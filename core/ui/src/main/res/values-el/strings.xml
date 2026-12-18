@@ -24,6 +24,7 @@
     <string name="hike_row_move_up_description">Μετακίνηση %1$s προς τα πάνω</string>
     <string name="hike_row_move_down_description">Μετακίνηση %1$s προς τα κάτω</string>
     <string name="hike_row_reorder_action">Αναδιάταξη πεζοποριών</string>
+    <string name="hike_row_delete_action">Διαγραφή πεζοπορίας</string>
     <string name="map_style_openhikes_name">OpenHikes</string>
     <string name="map_style_openhikes_dark_name">OpenHikes Σκούρος</string>
     <string name="map_style_openhikes_terrain_name">OpenHikes Ανάγλυφος</string>

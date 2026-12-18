@@ -24,6 +24,7 @@
     <string name="hike_row_move_up_description">Przenieś %1$s w górę</string>
     <string name="hike_row_move_down_description">Przenieś %1$s w dół</string>
     <string name="hike_row_reorder_action">Zmień kolejność wędrówek</string>
+    <string name="hike_row_delete_action">Usuń wędrówkę</string>
     <string name="map_style_openhikes_name">OpenHikes</string>
     <string name="map_style_openhikes_dark_name">OpenHikes ciemna</string>
     <string name="map_style_openhikes_terrain_name">OpenHikes rzeźba terenu</string>

@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
@@ -57,8 +60,14 @@ private const val SELECTED_CONTAINER_ALPHA = 0.14f
 
 /**
  * Reusable hike list item led by the hike's own line ([HikeLineTile], read from [lines] by a leaf
- * of its own), with merged metadata semantics, optional reorder controls, long-press reorder
- * offer, and an accessible delete button.
+ * of its own), with merged metadata semantics and optional reorder controls.
+ *
+ * A tap opens the hike, and the row holds nothing else beside that tap target. What else it offers
+ * sits behind a long press, which plays the long-press haptic `combinedClickable` gives and opens a
+ * Material menu anchored to the row: *Reorder Hikes* when [onRequestReorder] is given and the row is
+ * not [isPinned], and *Delete Hike* when [onDeleteClick] is. Delete is also a custom accessibility
+ * action on the row, so TalkBack and Switch Access reach it without the long press. While the list
+ * [isReordering], the row offers neither, only its moves.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -67,8 +76,8 @@ fun HikeRow(
     distanceUnit: DistanceUnit,
     isSelected: Boolean,
     onClick: () -> Unit,
-    onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onDeleteClick: (() -> Unit)? = null,
     walkPhase: TrailWalkPhase? = null,
     isRecording: Boolean = false,
     isReordering: Boolean = false,
@@ -78,7 +87,6 @@ fun HikeRow(
     onMoveUp: () -> Unit = {},
     onMoveDown: () -> Unit = {},
     onRequestReorder: (() -> Unit)? = null,
-    showDeleteButton: Boolean = true,
     lines: HikeLineLookup<HikeId> = HikeLineLookup.None
 ) {
     val routeTint = parseHexColorOrDefault(hike.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
@@ -90,9 +98,12 @@ fun HikeRow(
     val subtitle = remember(hike.distanceMeters, hike.dateEpochMillis, distanceUnit) {
         HikeMetricsFormatter.formatHikeSubtitle(hike.distanceMeters, hike.dateEpochMillis, distanceUnit)
     }
-    var showContextMenu by remember { mutableStateOf(false) }
-    val onLongClick = if (!isReordering && !isPinned && onRequestReorder != null) {
-        { showContextMenu = true }
+    val onReorderOffer = onRequestReorder?.takeUnless { isPinned }
+    val hasMenu = onReorderOffer != null || onDeleteClick != null
+    // Keyed on the mode, so a menu never outlives the mode it was opened in.
+    var showMenu by remember(isReordering) { mutableStateOf(false) }
+    val onLongClick = if (hasMenu && !isReordering) {
+        { showMenu = true }
     } else {
         null
     }
@@ -117,23 +128,67 @@ fun HikeRow(
                 canMoveDown = canMoveDown,
                 onClick = onClick,
                 onLongClick = onLongClick,
+                onDelete = onDeleteClick,
                 onMoveUp = onMoveUp,
                 onMoveDown = onMoveDown,
-                onDeleteClick = onDeleteClick,
-                showDeleteButton = showDeleteButton,
                 lines = lines
             )
-            if (onRequestReorder != null) {
-                RowReorderMenu(
-                    expanded = showContextMenu,
-                    label = stringResource(R.string.hike_row_reorder_action),
-                    onDismiss = { showContextMenu = false },
-                    onReorder = {
-                        showContextMenu = false
-                        onRequestReorder()
+            // Gone outright in reorder mode, rather than fading out with Delete still in it.
+            if (hasMenu && !isReordering) {
+                // A menu takes one choice: its items stay live while it animates out, so a tap that
+                // lands after the first choice, before the menu has left, does nothing.
+                fun choose(action: () -> Unit) {
+                    if (showMenu) {
+                        showMenu = false
+                        action()
                     }
+                }
+                HikeRowMenu(
+                    expanded = showMenu,
+                    hikeId = hike.id.value,
+                    onDismiss = { showMenu = false },
+                    onReorder = onReorderOffer?.let { reorder -> { choose(reorder) } },
+                    onDelete = onDeleteClick?.let { delete -> { choose(delete) } }
                 )
             }
+        }
+    }
+}
+
+/**
+ * What a long press on the row offers, in a Material menu that drops from the row it was opened
+ * on. [onReorder] and [onDelete] put the menu away themselves before they act. Delete comes last
+ * and in the error color, as it does in hike details, and only asks: the confirmation dialog
+ * behind [onDelete] is what removes the hike.
+ */
+@Composable
+private fun HikeRowMenu(
+    expanded: Boolean,
+    hikeId: String,
+    onDismiss: () -> Unit,
+    onReorder: (() -> Unit)?,
+    onDelete: (() -> Unit)?
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (onReorder != null) {
+            RowReorderMenuItem(
+                label = stringResource(R.string.hike_row_reorder_action),
+                onClick = onReorder
+            )
+        }
+        if (onDelete != null) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.hike_row_delete_action)) },
+                leadingIcon = {
+                    Icon(painter = painterResource(OpenHikesIcons.Delete), contentDescription = null)
+                },
+                onClick = onDelete,
+                colors = MenuDefaults.itemColors(
+                    textColor = MaterialTheme.colorScheme.error,
+                    leadingIconColor = MaterialTheme.colorScheme.error
+                ),
+                modifier = Modifier.testTag(OpenHikesTestTags.hikeRowDelete(hikeId))
+            )
         }
     }
 }
@@ -153,12 +208,12 @@ private fun HikeRowContent(
     canMoveDown: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onDeleteClick: () -> Unit,
-    showDeleteButton: Boolean,
     lines: HikeLineLookup<HikeId>
 ) {
+    val showsMoveButtons = isReordering && !isPinned
     Row(
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = RowMinHeight),
         verticalAlignment = Alignment.CenterVertically
@@ -171,31 +226,33 @@ private fun HikeRowContent(
             walkPhase = walkPhase,
             isRecording = isRecording,
             isReordering = isReordering,
-            isPinned = isPinned,
+            showsMoveButtons = showsMoveButtons,
             canMoveUp = canMoveUp,
             canMoveDown = canMoveDown,
             onClick = onClick,
             onLongClick = onLongClick,
+            onDelete = onDelete,
             onMoveUp = onMoveUp,
             onMoveDown = onMoveDown,
             lines = lines,
             modifier = Modifier.weight(1f)
         )
-        HikeRowTrailingControls(
-            hike = hike,
-            isReordering = isReordering,
-            isPinned = isPinned,
-            canMoveUp = canMoveUp,
-            canMoveDown = canMoveDown,
-            onMoveUp = onMoveUp,
-            onMoveDown = onMoveDown,
-            onDeleteClick = onDeleteClick,
-            showDeleteButton = showDeleteButton
-        )
+        if (showsMoveButtons) {
+            RowMoveButtons(
+                title = hike.displayTitle,
+                canMoveUp = canMoveUp,
+                canMoveDown = canMoveDown,
+                onMoveUp = onMoveUp,
+                onMoveDown = onMoveDown,
+                moveUpTestTag = OpenHikesTestTags.hikeRowMoveUp(hike.id.value),
+                moveDownTestTag = OpenHikesTestTags.hikeRowMoveDown(hike.id.value)
+            )
+        }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+@Suppress("LongParameterList")
 @Composable
 private fun HikeRowSummaryButton(
     hike: HikeSummary,
@@ -205,11 +262,12 @@ private fun HikeRowSummaryButton(
     walkPhase: TrailWalkPhase?,
     isRecording: Boolean,
     isReordering: Boolean,
-    isPinned: Boolean,
+    showsMoveButtons: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     lines: HikeLineLookup<HikeId>,
@@ -217,6 +275,7 @@ private fun HikeRowSummaryButton(
 ) {
     val moveUpLabel = stringResource(R.string.hike_row_move_up_description, hike.displayTitle)
     val moveDownLabel = stringResource(R.string.hike_row_move_down_description, hike.displayTitle)
+    val deleteLabel = stringResource(R.string.hike_row_delete_description, hike.displayTitle)
     val interactionModifier = if (isReordering) {
         Modifier
     } else {
@@ -232,8 +291,8 @@ private fun HikeRowSummaryButton(
             .then(interactionModifier)
             .semantics(mergeDescendants = true) {
                 selected = isSelected
-                if (isReordering && !isPinned) {
-                    val actions = rowMoveAccessibilityActions(
+                val actions = when {
+                    showsMoveButtons -> rowMoveAccessibilityActions(
                         moveUpLabel = moveUpLabel,
                         moveDownLabel = moveDownLabel,
                         canMoveUp = canMoveUp,
@@ -241,11 +300,20 @@ private fun HikeRowSummaryButton(
                         onMoveUp = onMoveUp,
                         onMoveDown = onMoveDown
                     )
-                    if (actions.isNotEmpty()) customActions = actions
+                    !isReordering && onDelete != null -> listOf(
+                        CustomAccessibilityAction(deleteLabel) {
+                            onDelete()
+                            true
+                        }
+                    )
+                    else -> emptyList()
                 }
+                if (actions.isNotEmpty()) customActions = actions
             }
             .padding(
                 start = RowPaddingHorizontal,
+                // The move buttons carry their own inset; with none, the title keeps clear of the edge.
+                end = if (showsMoveButtons) 0.dp else RowPaddingHorizontal,
                 top = RowPaddingVertical,
                 bottom = RowPaddingVertical
             )
@@ -321,35 +389,6 @@ private fun HikeRowMetadata(
 }
 
 @Composable
-private fun HikeRowTrailingControls(
-    hike: HikeSummary,
-    isReordering: Boolean,
-    isPinned: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-    onDeleteClick: () -> Unit,
-    showDeleteButton: Boolean
-) {
-    if (!isReordering) {
-        if (showDeleteButton) {
-            HikeRowDeleteButton(title = hike.displayTitle, hikeId = hike.id.value, onClick = onDeleteClick)
-        }
-    } else if (!isPinned) {
-        RowMoveButtons(
-            title = hike.displayTitle,
-            canMoveUp = canMoveUp,
-            canMoveDown = canMoveDown,
-            onMoveUp = onMoveUp,
-            onMoveDown = onMoveDown,
-            moveUpTestTag = OpenHikesTestTags.hikeRowMoveUp(hike.id.value),
-            moveDownTestTag = OpenHikesTestTags.hikeRowMoveDown(hike.id.value)
-        )
-    }
-}
-
-@Composable
 private fun WalkPhaseChip(phase: TrailWalkPhase) {
     val (labelRes, containerColor, contentColor) = when (phase) {
         TrailWalkPhase.FOLLOWING -> Triple(
@@ -381,23 +420,6 @@ private fun ActivityBadgeChip(label: String, containerColor: Color, contentColor
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-        )
-    }
-}
-
-@Composable
-private fun HikeRowDeleteButton(title: String, hikeId: String, onClick: () -> Unit) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .padding(end = 4.dp)
-            .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-            .testTag(OpenHikesTestTags.hikeRowDelete(hikeId))
-    ) {
-        Icon(
-            painter = painterResource(OpenHikesIcons.Delete),
-            contentDescription = stringResource(R.string.hike_row_delete_description, title),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
