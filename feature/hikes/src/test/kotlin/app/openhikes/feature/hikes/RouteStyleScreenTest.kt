@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,6 +20,7 @@ import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.testing.RouteStyleTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -61,6 +64,7 @@ class RouteStyleScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.routeBorderSwatch(RouteBorder.WHITE_HEX)).performClick()
         assertThat(uiState.borderHex).isEqualTo(RouteBorder.WHITE_HEX)
+        composeRule.onNodeWithTag(RouteStyleTestTags.ROUTE_BORDER_CAPTION).assertTextEquals("White border")
 
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STYLE_SCREEN).performScrollToKey("line")
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_WIDTH_SLIDER).performScrollTo().assertIsDisplayed()
@@ -86,5 +90,42 @@ class RouteStyleScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STYLE_BACK).performClick()
         assertThat(backClicked).isTrue()
+    }
+
+    @Test
+    fun givesAPickedBorderBlackIncludedBackToTheMap() {
+        var uiState by mutableStateOf(
+            RouteStyleUiState(
+                hikeId = HikeId("h1"),
+                title = "Thumsee",
+                borderHex = RouteBorder.BLACK_HEX,
+                isLoaded = true
+            )
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RouteStyleScreen(
+                    uiState = uiState,
+                    onBack = {},
+                    onTintSelected = {},
+                    onBorderSelected = { uiState = uiState.copy(borderHex = it) },
+                    onWidthChanged = {},
+                    onPatternSelected = {},
+                    onRouteColoringSelected = {},
+                    onDismissError = {}
+                )
+            }
+        }
+        val mapDefaultSwatch = composeRule.onNodeWithTag(OpenHikesTestTags.routeBorderSwatch(RouteBorder.NONE_HEX))
+
+        composeRule.onNodeWithTag(RouteStyleTestTags.ROUTE_BORDER_CAPTION).assertTextEquals("Black border")
+        mapDefaultSwatch.assertContentDescriptionEquals("Map default border").assertIsNotSelected()
+
+        mapDefaultSwatch.performClick()
+
+        assertThat(uiState.borderHex).isEqualTo(RouteBorder.NONE_HEX)
+        mapDefaultSwatch.assertIsSelected()
+        composeRule.onNodeWithTag(OpenHikesTestTags.routeBorderSwatch(RouteBorder.BLACK_HEX)).assertIsNotSelected()
+        composeRule.onNodeWithTag(RouteStyleTestTags.ROUTE_BORDER_CAPTION).assertTextEquals("Map default border")
     }
 }

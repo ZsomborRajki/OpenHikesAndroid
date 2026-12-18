@@ -18,7 +18,6 @@ class RouteStyleTest {
         assertThat(RouteBorder.isVisible(RouteBorder.NONE_HEX)).isTrue()
         assertThat(RouteBorder.isVisible(RouteBorder.TRANSPARENT_HEX)).isFalse()
         assertThat(RouteBorder.isVisible(RouteBorder.WHITE_HEX)).isTrue()
-        assertThat(RouteBorder.resolvedBorderHex(RouteBorder.NONE_HEX)).isEqualTo(RouteBorder.DEFAULT_HEX)
 
         assertThat(RouteLinePattern.SOLID.dashLengths(3.0)).isEmpty()
         assertThat(RouteLinePattern.DASHED.dashLengths(4.0)).containsExactly(12.0, 10.0).inOrder()
@@ -29,6 +28,21 @@ class RouteStyleTest {
 
         val update = RouteStyleUpdate(RouteTint.DEFAULT_HEX, RouteBorder.NONE_HEX, 99.0, RouteLinePattern.SOLID)
         assertThat(update.clampedWidthDp).isEqualTo(RouteStyleUpdate.MAX_ROUTE_WIDTH_DP)
+    }
+
+    @Test
+    fun anUnpickedBorderFollowsTheMapAndAPickedOneStaysOnEveryMap() {
+        assertThat(RouteBorder.resolvedBorderHex(RouteBorder.NONE_HEX, mapIsDark = false))
+            .isEqualTo(RouteBorder.BLACK_HEX)
+        assertThat(RouteBorder.resolvedBorderHex(RouteBorder.NONE_HEX, mapIsDark = true))
+            .isEqualTo(RouteBorder.WHITE_HEX)
+
+        for (picked in listOf(RouteBorder.BLACK_HEX, RouteBorder.WHITE_HEX, RouteBorder.CHARCOAL_HEX)) {
+            assertThat(RouteBorder.resolvedBorderHex(picked, mapIsDark = false)).isEqualTo(picked)
+            assertThat(RouteBorder.resolvedBorderHex(picked, mapIsDark = true)).isEqualTo(picked)
+        }
+        assertThat(RouteBorder.resolvedBorderHex(RouteBorder.TRANSPARENT_HEX, mapIsDark = true))
+            .isEqualTo(RouteBorder.TRANSPARENT_HEX)
     }
 
     @Test

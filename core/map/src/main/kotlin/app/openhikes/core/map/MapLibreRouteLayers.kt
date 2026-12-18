@@ -101,7 +101,11 @@ internal data class LibraryLineRenderPlan(
     val opacity: Float
 )
 
-internal fun buildLibraryLineRenderPlan(line: MapLibraryLineOverlay): LibraryLineRenderPlan {
+/**
+ * How one of the library's lines is drawn: its own tint, outlined as [outline] says for a line
+ * nobody picked a border for, line and outline faded together.
+ */
+internal fun buildLibraryLineRenderPlan(line: MapLibraryLineOverlay, outline: MapLineOutline): LibraryLineRenderPlan {
     val parsed = parseHexColorOrDefault(
         line.tintHex,
         parseHexColorOrDefault(RouteTint.DEFAULT_HEX, Color.Green)
@@ -111,7 +115,7 @@ internal fun buildLibraryLineRenderPlan(line: MapLibraryLineOverlay): LibraryLin
     return LibraryLineRenderPlan(
         lineColor = opaqueTint,
         lineWidthDp = LIBRARY_LINE_WIDTH_DP,
-        borderColor = Color.Black,
+        borderColor = outline.color,
         borderWidthDp = LIBRARY_LINE_WIDTH_DP + borderOutsetDp,
         opacity = LIBRARY_LINE_OPACITY
     )
@@ -119,15 +123,15 @@ internal fun buildLibraryLineRenderPlan(line: MapLibraryLineOverlay): LibraryLin
 
 /**
  * Draws every unselected finished hike in the user's library faded beneath the selected route,
- * oldest first so the newest hike renders on top.
+ * oldest first so the newest hike renders on top, each outlined as the map says ([outline]).
  */
 @Composable
 @MaplibreComposable
-internal fun LibraryLineOverlayLayers(libraryLines: List<MapLibraryLineOverlay>) {
+internal fun LibraryLineOverlayLayers(libraryLines: List<MapLibraryLineOverlay>, outline: MapLineOutline) {
     for (line in libraryLines.asReversed()) {
         if (line.runs.isEmpty()) continue
         key("library-${line.hikeId.value}") {
-            val plan = remember(line.tintHex) { buildLibraryLineRenderPlan(line) }
+            val plan = remember(line.tintHex, outline) { buildLibraryLineRenderPlan(line, outline) }
             val sourceData = remember(line.runs) { buildMultiLineFeatureCollection(line.runs) }
             val source = rememberGeoJsonSource(data = sourceData)
             LineLayer(
@@ -152,9 +156,12 @@ internal fun LibraryLineOverlayLayers(libraryLines: List<MapLibraryLineOverlay>)
     }
 }
 
+/**
+ * Draws each of [routes] in its own style, a border its owner never picked drawn as [outline] says.
+ */
 @Composable
 @MaplibreComposable
-internal fun RouteOverlayLayers(routes: List<MapRouteOverlay>, idPrefix: String = "") {
+internal fun RouteOverlayLayers(routes: List<MapRouteOverlay>, outline: MapLineOutline, idPrefix: String = "") {
     for (route in routes) {
         key("$idPrefix${route.hikeId.value}") {
             val lineColor = parseHexColorOrDefault(
@@ -165,7 +172,7 @@ internal fun RouteOverlayLayers(routes: List<MapRouteOverlay>, idPrefix: String 
             val opacity = if (route.isSelected) SELECTED_OPACITY else UNSELECTED_OPACITY
 
             if (route.walkedSegments.isNotEmpty()) {
-                WalkedRouteLayers(route = route, opacity = opacity, idPrefix = idPrefix)
+                WalkedRouteLayers(route = route, outline = outline, opacity = opacity, idPrefix = idPrefix)
             }
             if (route.pausedSegments.isNotEmpty()) {
                 PausedRouteLayer(route = route, lineColor = lineColor, widthDp = widthDp, idPrefix = idPrefix)
@@ -176,8 +183,8 @@ internal fun RouteOverlayLayers(routes: List<MapRouteOverlay>, idPrefix: String 
 
 @Composable
 @MaplibreComposable
-private fun WalkedRouteLayers(route: MapRouteOverlay, opacity: Float, idPrefix: String = "") {
-    val plan = remember(route) { buildWalkedRouteRenderPlan(route) }
+private fun WalkedRouteLayers(route: MapRouteOverlay, outline: MapLineOutline, opacity: Float, idPrefix: String = "") {
+    val plan = remember(route, outline) { buildWalkedRouteRenderPlan(route, outline) }
     val hasShading = route.shadedStretches.isNotEmpty()
     val usesPatternShading = hasShading && (!plan.drawsLine || plan.lineDashArray != null)
     val baseTintHex = remember(plan.lineColor) { colorToRgbHex(plan.lineColor) }
@@ -315,19 +322,19 @@ private fun RouteChevronLayers(
     )
 }
 
-internal fun buildWalkedRouteRenderPlan(route: MapRouteOverlay): WalkedRouteRenderPlan {
+/**
+ * How a hike's line is drawn: its owner's tint, width and pattern, and the border they picked, or
+ * the one [outline] gives a line nobody picked one for.
+ */
+internal fun buildWalkedRouteRenderPlan(route: MapRouteOverlay, outline: MapLineOutline): WalkedRouteRenderPlan {
     val lineColor = parseHexColorOrDefault(
         route.tintHex,
         parseHexColorOrDefault(RouteTint.DEFAULT_HEX, Color.Green)
     )
     val lineWidthDp = if (route.isSelected) route.widthDp + SELECTED_WIDTH_BONUS_DP else route.widthDp
     val drawsLine = route.linePattern.drawsLine
-    val hasBorder = RouteBorder.isVisible(route.borderHex)
-    val resolvedBorderColor = if (hasBorder) {
-        parseHexColorOrDefault(RouteBorder.resolvedBorderHex(route.borderHex), Color.Black)
-    } else {
-        null
-    }
+    val resolvedBorderColor = outline.borderFor(route.borderHex)
+    val hasBorder = resolvedBorderColor != null
     val borderOutsetDp = RouteBorder.width(lineWidthDp.toDouble()).toFloat() * BORDER_MULTIPLIER
     val borderWidthDp = if (drawsLine && hasBorder) lineWidthDp + borderOutsetDp else null
     val lineDashArray = if (drawsLine) {
@@ -459,10 +466,10 @@ private fun PausedRouteLayer(route: MapRouteOverlay, lineColor: Color, widthDp: 
 
 @Composable
 @MaplibreComposable
-internal fun LiveRecordingRouteLayers(liveOverlayState: StateFlow<MapRouteOverlay?>) {
+internal fun LiveRecordingRouteLayers(liveOverlayState: StateFlow<MapRouteOverlay?>, outline: MapLineOutline) {
     val liveRoute by liveOverlayState.collectAsStateWithLifecycle()
     val current = liveRoute ?: return
-    RouteOverlayLayers(routes = listOf(current))
+    RouteOverlayLayers(routes = listOf(current), outline = outline)
 }
 
 @Composable

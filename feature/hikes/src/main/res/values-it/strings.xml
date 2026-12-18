@@ -153,7 +153,7 @@
     <string name="route_style_line_width">Spessore della linea</string>
     <string name="route_style_pattern_label">Motivo</string>
     <string name="route_style_color_swatch_description">Seleziona il colore del percorso %1$s</string>
-    <string name="route_style_border_default">Bordo predefinito</string>
+    <string name="route_style_border_default">Bordo predefinito della mappa</string>
     <string name="route_style_border_none">Nessun bordo</string>
     <string name="route_style_border_black">Bordo nero</string>
     <string name="route_style_border_white">Bordo bianco</string>

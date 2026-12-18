@@ -157,7 +157,7 @@
     <string name="route_style_line_width">Grubość linii</string>
     <string name="route_style_pattern_label">Wzór</string>
     <string name="route_style_color_swatch_description">Wybierz kolor trasy %1$s</string>
-    <string name="route_style_border_default">Domyślna obwódka</string>
+    <string name="route_style_border_default">Domyślna obwódka mapy</string>
     <string name="route_style_border_none">Bez obwódki</string>
     <string name="route_style_border_black">Czarna obwódka</string>
     <string name="route_style_border_white">Biała obwódka</string>

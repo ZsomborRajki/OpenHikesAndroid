@@ -26,12 +26,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -40,6 +45,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,6 +62,9 @@ import app.openhikes.core.ui.components.RoutePatternSwatch
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.testing.RouteStyleTestTags
+import app.openhikes.core.ui.theme.OpenHikesMapLand
+import app.openhikes.core.ui.theme.isDrawnDark
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import kotlin.math.roundToInt
 
@@ -67,6 +76,9 @@ private val SwatchSelectedBorder = 2.5.dp
 private val PatternChipCorner = 14.dp
 private const val WIDTH_SLIDER_STEPS = 10
 private const val LIGHT_COLOR_LUMINANCE = 0.55f
+
+/** A mid gray that keeps over 4.5 to 1 against both halves of the map default swatch. */
+private val MapDefaultCheckTint = Color(0xFF767676)
 
 /**
  * Stateful route styling destination scoped to [hikeId].
@@ -100,6 +112,10 @@ fun RouteStyleRoute(
 /**
  * Stateless route styling screen for picking color, border, width, dash/chevron pattern, and
  * app-wide route coloring mode.
+ *
+ * The line is shown as the map draws it ([RouteStyleUiState.mapChrome]): a border nobody picked
+ * is black over a map drawn light and white over one drawn dark, and the pattern swatches stand on
+ * the map's own land. The first border swatch gives a picked border back to the map.
  */
 @Composable
 fun RouteStyleScreen(
@@ -113,6 +129,7 @@ fun RouteStyleScreen(
     onRouteColoringSelected: (RouteColoring) -> Unit = {},
     onDismissError: () -> Unit = {}
 ) {
+    val mapIsDark = uiState.mapChrome.isDrawnDark()
     Column(modifier = modifier.fillMaxSize()) {
         RouteStyleTopBar(onBack = onBack)
         if (uiState.hasSaveError) {
@@ -144,6 +161,7 @@ fun RouteStyleScreen(
                     selectedPattern = uiState.linePattern,
                     tintHex = uiState.tintHex,
                     borderHex = uiState.borderHex,
+                    mapIsDark = mapIsDark,
                     onWidthChanged = onWidthChanged,
                     onPatternSelected = onPatternSelected
                 )
@@ -195,7 +213,7 @@ private fun ColorsSection(
             ) {
                 RouteTint.palette.forEach { hex ->
                     ColorSwatchButton(
-                        color = parseHexColorOrDefault(hex, Color.Green),
+                        fill = SwatchFill.Solid(parseHexColorOrDefault(hex, Color.Green)),
                         isSelected = selectedTintHex.equals(hex, ignoreCase = true),
                         description = stringResource(R.string.route_style_color_swatch_description, hex),
                         onClick = { onTintSelected(hex) },
@@ -204,37 +222,79 @@ private fun ColorsSection(
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            BorderSwatchesBlock(selectedBorderHex = selectedBorderHex, onBorderSelected = onBorderSelected)
+        }
+    }
+}
+
+/**
+ * The border swatches, the first of which leaves the border to the map: black over a map drawn
+ * light and white over one drawn dark, drawn half one and half the other. Picking it gives a
+ * picked border, black included, back to the map, so it follows the map again.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BorderSwatchesBlock(selectedBorderHex: String, onBorderSelected: (String) -> Unit) {
+    val selectedSwatch = RouteBorder.borderSwatches.firstOrNull { selectedBorderHex.equals(it, ignoreCase = true) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text = stringResource(R.string.route_style_border_color),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                RouteBorder.borderSwatches.forEach { borderHex ->
-                    val swatchColor = when (borderHex) {
-                        RouteBorder.NONE_HEX -> Color.Black
-                        RouteBorder.TRANSPARENT_HEX -> MaterialTheme.colorScheme.surfaceVariant
-                        else -> parseHexColorOrDefault(borderHex, Color.Black)
-                    }
-                    ColorSwatchButton(
-                        color = swatchColor,
-                        isSelected = selectedBorderHex.equals(borderHex, ignoreCase = true),
-                        description = borderLabel(borderHex),
-                        onClick = { onBorderSelected(borderHex) },
-                        testTag = OpenHikesTestTags.routeBorderSwatch(borderHex)
-                    )
+            if (selectedSwatch != null) {
+                // Long enough in some languages to wrap, so it takes the room the label leaves.
+                Text(
+                    text = borderLabel(selectedSwatch),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp)
+                        .testTag(RouteStyleTestTags.ROUTE_BORDER_CAPTION)
+                )
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            RouteBorder.borderSwatches.forEach { borderHex ->
+                val fill = when (borderHex) {
+                    RouteBorder.NONE_HEX -> SwatchFill.MapDefault
+                    RouteBorder.TRANSPARENT_HEX -> SwatchFill.Solid(MaterialTheme.colorScheme.surfaceVariant)
+                    else -> SwatchFill.Solid(parseHexColorOrDefault(borderHex, Color.Black))
                 }
+                ColorSwatchButton(
+                    fill = fill,
+                    isSelected = borderHex == selectedSwatch,
+                    description = borderLabel(borderHex),
+                    onClick = { onBorderSelected(borderHex) },
+                    testTag = OpenHikesTestTags.routeBorderSwatch(borderHex)
+                )
             }
         }
     }
 }
 
+/** What a color swatch is filled with. */
+@Immutable
+private sealed interface SwatchFill {
+    data class Solid(val color: Color) : SwatchFill
+
+    /** Black and white side by side: the border the map picks, whichever it is drawn. */
+    data object MapDefault : SwatchFill
+}
+
 @Composable
 private fun ColorSwatchButton(
-    color: Color,
+    fill: SwatchFill,
     isSelected: Boolean,
     description: String,
     onClick: () -> Unit,
@@ -245,7 +305,10 @@ private fun ColorSwatchButton(
     } else {
         BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
-    val checkTint = if (color.luminance() > LIGHT_COLOR_LUMINANCE) Color.Black else Color.White
+    val checkTint = when (fill) {
+        is SwatchFill.Solid -> if (fill.color.luminance() > LIGHT_COLOR_LUMINANCE) Color.Black else Color.White
+        SwatchFill.MapDefault -> MapDefaultCheckTint
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -260,13 +323,14 @@ private fun ColorSwatchButton(
             .testTag(testTag)
     ) {
         Surface(
-            color = color,
+            color = (fill as? SwatchFill.Solid)?.color ?: Color.Transparent,
             shape = CircleShape,
             border = borderStroke,
             modifier = Modifier.size(SwatchSize)
         ) {
-            if (isSelected) {
-                Box(contentAlignment = Alignment.Center) {
+            val halves = if (fill == SwatchFill.MapDefault) Modifier.drawBehind { drawMapDefaultHalves() } else Modifier
+            Box(contentAlignment = Alignment.Center, modifier = halves) {
+                if (isSelected) {
                     Icon(
                         painter = painterResource(OpenHikesIcons.Check),
                         contentDescription = null,
@@ -279,6 +343,13 @@ private fun ColorSwatchButton(
     }
 }
 
+/** Black on the left half and white on the right, split on a level, pixel-aligned edge. */
+private fun DrawScope.drawMapDefaultHalves() {
+    val half = (size.width / 2f).roundToInt().toFloat()
+    drawRect(Color.Black, size = Size(half, size.height))
+    drawRect(Color.White, topLeft = Offset(half, 0f), size = Size(size.width - half, size.height))
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LineSection(
@@ -286,6 +357,7 @@ private fun LineSection(
     selectedPattern: RouteLinePattern,
     tintHex: String,
     borderHex: String,
+    mapIsDark: Boolean,
     onWidthChanged: (Double) -> Unit,
     onPatternSelected: (RouteLinePattern) -> Unit
 ) {
@@ -300,6 +372,7 @@ private fun LineSection(
                 selectedPattern = selectedPattern,
                 tintHex = tintHex,
                 borderHex = borderHex,
+                mapIsDark = mapIsDark,
                 onPatternSelected = onPatternSelected
             )
         }
@@ -352,6 +425,7 @@ private fun PatternSelectorBlock(
     selectedPattern: RouteLinePattern,
     tintHex: String,
     borderHex: String,
+    mapIsDark: Boolean,
     onPatternSelected: (RouteLinePattern) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -382,6 +456,7 @@ private fun PatternSelectorBlock(
                     isSelected = pattern == selectedPattern,
                     tintHex = tintHex,
                     borderHex = borderHex,
+                    mapIsDark = mapIsDark,
                     onClick = { onPatternSelected(pattern) }
                 )
             }
@@ -389,23 +464,29 @@ private fun PatternSelectorBlock(
     }
 }
 
+/**
+ * A pattern swatch on the map's own land, so its line and border read as they do on the map. The
+ * chip is never filled with a selection color, which would stand under the line in place of the
+ * map: the selection is the ring round it and the caption above.
+ */
 @Composable
 private fun PatternChip(
     pattern: RouteLinePattern,
     isSelected: Boolean,
     tintHex: String,
     borderHex: String,
+    mapIsDark: Boolean,
     onClick: () -> Unit
 ) {
     val label = patternLabel(pattern)
     Surface(
-        color = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        },
+        color = OpenHikesMapLand.of(mapIsDark),
         shape = RoundedCornerShape(PatternChipCorner),
-        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (isSelected) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        },
         modifier = Modifier
             .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
             .clip(RoundedCornerShape(PatternChipCorner))
@@ -423,7 +504,8 @@ private fun PatternChip(
             RoutePatternSwatch(
                 pattern = pattern,
                 tintHex = tintHex,
-                borderHex = borderHex
+                borderHex = borderHex,
+                mapIsDark = mapIsDark
             )
         }
     }
@@ -469,9 +551,10 @@ private fun RouteStyleErrorBanner(onDismiss: () -> Unit) {
 private fun borderLabel(borderHex: String): String = when (borderHex) {
     RouteBorder.NONE_HEX -> stringResource(R.string.route_style_border_default)
     RouteBorder.TRANSPARENT_HEX -> stringResource(R.string.route_style_border_none)
-    RouteBorder.DEFAULT_HEX -> stringResource(R.string.route_style_border_black)
+    RouteBorder.BLACK_HEX -> stringResource(R.string.route_style_border_black)
     RouteBorder.WHITE_HEX -> stringResource(R.string.route_style_border_white)
-    else -> stringResource(R.string.route_style_border_charcoal)
+    RouteBorder.CHARCOAL_HEX -> stringResource(R.string.route_style_border_charcoal)
+    else -> borderHex
 }
 
 @Composable

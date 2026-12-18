@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MapChrome
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteTint
@@ -37,8 +38,21 @@ fun RouteStyleLargeFontPreview() {
     RouteStylePreviewSurface(darkTheme = false)
 }
 
+// No border picked, over OpenHikes Dark with the phone light: the swatches stand on the dark map's
+// land, outlined in the white that map draws, and the map default swatch is the one selected.
+@PreviewTest
+@Preview(name = "Route Style Dark Map Light Phone", showBackground = true, widthDp = 411, heightDp = 720)
 @Composable
-private fun RouteStylePreviewSurface(darkTheme: Boolean) {
+fun RouteStyleDarkMapPreview() {
+    RouteStylePreviewSurface(darkTheme = false, mapChrome = MapChrome.DARK, borderHex = RouteBorder.NONE_HEX)
+}
+
+@Composable
+private fun RouteStylePreviewSurface(
+    darkTheme: Boolean,
+    mapChrome: MapChrome = MapChrome.LIGHT,
+    borderHex: String = RouteBorder.BLACK_HEX
+) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
             RouteStyleScreen(
@@ -46,9 +60,10 @@ private fun RouteStylePreviewSurface(darkTheme: Boolean) {
                     hikeId = HikeId("preview-thumsee"),
                     title = "Thumsee Loop",
                     tintHex = RouteTint.DEFAULT_HEX,
-                    borderHex = RouteBorder.DEFAULT_HEX,
+                    borderHex = borderHex,
                     widthDp = 4.0,
                     linePattern = RouteLinePattern.DIRECTIONAL,
+                    mapChrome = mapChrome,
                     isLoaded = true
                 ),
                 onBack = {},

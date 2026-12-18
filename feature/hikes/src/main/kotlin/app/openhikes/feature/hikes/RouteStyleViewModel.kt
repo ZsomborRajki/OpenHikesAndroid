@@ -10,6 +10,9 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.model.MapChrome
+import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteLinePattern
@@ -46,6 +49,11 @@ data class RouteStyleUiState(
     val widthDp: Double = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
     val linePattern: RouteLinePattern = RouteLinePattern.Default,
     val routeColoring: RouteColoring = RouteColoring.Default,
+    /**
+     * The appearance of the map the line is drawn on, which decides the border of a line nobody
+     * picked one for and the ground the swatches stand on.
+     */
+    val mapChrome: MapChrome = MapChrome.LIGHT,
     val isLoaded: Boolean = false,
     val hasSaveError: Boolean = false
 )
@@ -59,7 +67,8 @@ class RouteStyleViewModel @AssistedInject constructor(
     @Assisted rawHikeId: String,
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
-    private val mapClaimCoordinator: MapClaimCoordinator
+    private val mapClaimCoordinator: MapClaimCoordinator,
+    mapProviderKeys: MapProviderKeys
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -73,7 +82,7 @@ class RouteStyleViewModel @AssistedInject constructor(
     private val observedStyle = AtomicReference<RouteStyleUpdate?>(null)
     private val styleMutex = Mutex()
 
-    private val routeColoringFlow = userSettingsRepository.userSettings
+    private val sharedSettingsFlow = userSettingsRepository.userSettings
         .catch { exception ->
             if (exception is IOException) {
                 emit(UserSettings())
@@ -81,7 +90,12 @@ class RouteStyleViewModel @AssistedInject constructor(
                 throw exception
             }
         }
-        .map { it.routeColoring }
+        .map { settings ->
+            SharedStyleSettings(
+                routeColoring = settings.routeColoring,
+                mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).chrome
+            )
+        }
         .distinctUntilChanged()
 
     val uiState: StateFlow<RouteStyleUiState> = combine(
@@ -99,13 +113,14 @@ class RouteStyleViewModel @AssistedInject constructor(
             }
         },
         styleEditState,
-        routeColoringFlow,
+        sharedSettingsFlow,
         saveErrorState
-    ) { hike, edits, routeColoring, hasError ->
+    ) { hike, edits, shared, hasError ->
         if (hike == null) {
             RouteStyleUiState(
                 hikeId = hikeId,
-                routeColoring = routeColoring,
+                routeColoring = shared.routeColoring,
+                mapChrome = shared.mapChrome,
                 isLoaded = true,
                 hasSaveError = hasError
             )
@@ -118,7 +133,8 @@ class RouteStyleViewModel @AssistedInject constructor(
                 borderHex = active.routeBorderHex,
                 widthDp = active.clampedWidthDp,
                 linePattern = active.linePattern,
-                routeColoring = routeColoring,
+                routeColoring = shared.routeColoring,
+                mapChrome = shared.mapChrome,
                 isLoaded = true,
                 hasSaveError = hasError
             )
@@ -244,6 +260,9 @@ class RouteStyleViewModel @AssistedInject constructor(
         }
         return hasMoreWork
     }
+
+    /** What this screen shows from the settings every hike shares. */
+    private data class SharedStyleSettings(val routeColoring: RouteColoring, val mapChrome: MapChrome)
 
     private data class StyleEditState(
         val queuedStyle: RouteStyleUpdate? = null,

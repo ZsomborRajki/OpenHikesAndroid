@@ -73,7 +73,7 @@ internal data class MapStylePlan(
     val usesOpenHikesVector: Boolean = false,
     val openHikesVectorPalette: OpenHikesVectorPaletteId? = null,
     val reliefStyle: MapReliefStyle? = null,
-    val countryOutlineBackdrop: CountryOutlineBackdrop = CountryOutlineBackdrop.Default
+    val backdrop: MapBackdrop = MapBackdrop.Default
 )
 
 /**
@@ -90,7 +90,7 @@ internal fun resolveMapStylePlan(
     val style = MapStyleCatalog.renderable(overlayState.mapStyleId, mapProviderKeys)
     val remoteAllowed = allowRemoteRequests || style.id in loadedRemoteStyleIds
     val showsHikingRoutes = overlayState.showsHikingRoutes
-    val outlineBackdrop = countryOutlineBackdropFor(style)
+    val backdrop = mapBackdropFor(style)
     return when (style.kind) {
         MapStyleKind.OPENHIKES_VECTOR -> MapStylePlan(
             baseStyle = OpenHikesGlyphs.baseStyle,
@@ -98,7 +98,7 @@ internal fun resolveMapStylePlan(
             usesOpenHikesVector = true,
             openHikesVectorPalette = style.vectorPalette ?: OpenHikesVectorPaletteId.CARTO_LIGHT,
             reliefStyle = style.reliefStyle,
-            countryOutlineBackdrop = outlineBackdrop
+            backdrop = backdrop
         )
 
         MapStyleKind.REMOTE_VECTOR_STYLE -> {
@@ -108,7 +108,7 @@ internal fun resolveMapStylePlan(
                 baseStyle = usableUrl?.let(BaseStyle::Uri) ?: BaseStyle.Empty,
                 remoteStyleId = style.id.takeIf { usableUrl != null },
                 showsHikingRoutes = showsHikingRoutes,
-                countryOutlineBackdrop = outlineBackdrop
+                backdrop = backdrop
             )
         }
 
@@ -122,7 +122,7 @@ internal fun resolveMapStylePlan(
                 baseRasterTileUrl = rasterUrl,
                 baseRasterMaxZoom = style.maximumZoom,
                 showsHikingRoutes = showsHikingRoutes,
-                countryOutlineBackdrop = outlineBackdrop
+                backdrop = backdrop
             )
         }
     }
@@ -466,16 +466,19 @@ private fun rememberTrailMapState(
     }
     CountryOutlineLayers(
         outlines = overlayState.countryOutlines,
-        backdrop = stylePlan.countryOutlineBackdrop
+        backdrop = stylePlan.backdrop
     )
-    CommunityFadedRouteLayers(communityOverlayState = communityOverlayState)
-    LibraryLineOverlayLayers(libraryLines = overlayState.libraryLines)
-    CommunityPreviewedRouteLayers(communityOverlayState = communityOverlayState)
-    RouteOverlayLayers(routes = overlayState.routes)
-    RouteEditOverlayLayers(routeEditOverlayState = routeEditOverlayState)
-    TrailDraftOverlayLayers(trailDraftOverlayState = trailDraftOverlayState)
+    // Every line whose outline the app picks takes it from the map drawn, here and only here
+    // (see `MapLineOutline.kt`), so choosing another map restyles them all.
+    val lineOutline = stylePlan.backdrop.lineOutline()
+    CommunityFadedRouteLayers(communityOverlayState = communityOverlayState, outline = lineOutline)
+    LibraryLineOverlayLayers(libraryLines = overlayState.libraryLines, outline = lineOutline)
+    CommunityPreviewedRouteLayers(communityOverlayState = communityOverlayState, outline = lineOutline)
+    RouteOverlayLayers(routes = overlayState.routes, outline = lineOutline)
+    RouteEditOverlayLayers(routeEditOverlayState = routeEditOverlayState, outline = lineOutline)
+    TrailDraftOverlayLayers(trailDraftOverlayState = trailDraftOverlayState, outline = lineOutline)
     WalkCoverageOverlayLayers(walkCoverageState = walkCoverageOverlayState)
-    LiveRecordingRouteLayers(liveOverlayState = liveRecordingOverlayState)
+    LiveRecordingRouteLayers(liveOverlayState = liveRecordingOverlayState, outline = lineOutline)
     HighlightMarkerLayers(highlightState = highlightState)
     HikerPositionLayers(hikerPositionState = hikerPositionState)
     WalkTimeLeftShieldLayer(walkTimeLeftState = walkTimeLeft.state, placement = walkTimeLeft.placement)

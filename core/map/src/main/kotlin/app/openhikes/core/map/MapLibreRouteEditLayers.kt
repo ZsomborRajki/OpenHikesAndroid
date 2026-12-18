@@ -67,9 +67,13 @@ private const val PULL_PRESS_TIMEOUT_MS = 350L
 private const val PULL_REACH_DP = 70.0
 private const val LINE_TAP_TOLERANCE_DP = 24f
 
+/**
+ * Draws a route being edited: the ends being cut in gray, the line kept in its own style with a
+ * border its owner never picked drawn as [outline] says, and the stretch being worked on.
+ */
 @Composable
 @MaplibreComposable
-internal fun RouteEditOverlayLayers(routeEditOverlayState: StateFlow<MapRouteEditOverlay?>) {
+internal fun RouteEditOverlayLayers(routeEditOverlayState: StateFlow<MapRouteEditOverlay?>, outline: MapLineOutline) {
     val overlay by routeEditOverlayState.collectAsStateWithLifecycle()
     val current = overlay ?: return
 
@@ -100,7 +104,7 @@ internal fun RouteEditOverlayLayers(routeEditOverlayState: StateFlow<MapRouteEdi
                 isSelected = true
             )
         }
-        RouteOverlayLayers(routes = listOf(keptRoute), idPrefix = "edit-kept-")
+        RouteOverlayLayers(routes = listOf(keptRoute), outline = outline, idPrefix = "edit-kept-")
     }
 
     if (current.pullCoverSegments.isNotEmpty()) {

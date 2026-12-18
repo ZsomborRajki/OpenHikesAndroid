@@ -153,7 +153,7 @@
     <string name="route_style_line_width">Espessura da linha</string>
     <string name="route_style_pattern_label">Padrão</string>
     <string name="route_style_color_swatch_description">Selecionar a cor de percurso %1$s</string>
-    <string name="route_style_border_default">Contorno predefinido</string>
+    <string name="route_style_border_default">Contorno predefinido do mapa</string>
     <string name="route_style_border_none">Sem contorno</string>
     <string name="route_style_border_black">Contorno preto</string>
     <string name="route_style_border_white">Contorno branco</string>

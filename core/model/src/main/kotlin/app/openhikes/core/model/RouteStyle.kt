@@ -120,10 +120,16 @@ enum class RouteLinePattern(val id: String) {
 
 /**
  * Outline geometry and sentinel hex values for route polylines.
+ *
+ * A hike whose owner never picked a border stores [NONE_HEX], as the iOS app does, and the map it
+ * is drawn on decides that outline: black over a map drawn light and white over one drawn dark,
+ * where black is all but the map's own color ([mapDefaultHex]). A border the hiker did pick,
+ * [BLACK_HEX] included, stays as it is on every map. [TRANSPARENT_HEX] is a picked border faded to
+ * nothing, which is how a border is taken off.
  */
 object RouteBorder {
     const val NONE_HEX = ""
-    const val DEFAULT_HEX = "#000000FF"
+    const val BLACK_HEX = "#000000FF"
     const val TRANSPARENT_HEX = "#00000000"
     const val WHITE_HEX = "#FFFFFFFF"
     const val CHARCOAL_HEX = "#2B302CFF"
@@ -135,7 +141,7 @@ object RouteBorder {
     val borderSwatches: List<String> = listOf(
         NONE_HEX,
         TRANSPARENT_HEX,
-        DEFAULT_HEX,
+        BLACK_HEX,
         WHITE_HEX,
         CHARCOAL_HEX
     )
@@ -148,7 +154,16 @@ object RouteBorder {
         return !normalized.endsWith(ALPHA_ZERO_SUFFIX, ignoreCase = true)
     }
 
-    fun resolvedBorderHex(borderHex: String): String = borderHex.ifBlank { DEFAULT_HEX }
+    /**
+     * The outline the map draws where nobody picked one: white over a map drawn dark, black over
+     * one drawn light. Opaque either way, so the line reads against the map and against the
+     * stretches route coloring paints on it.
+     */
+    fun mapDefaultHex(mapIsDark: Boolean): String = if (mapIsDark) WHITE_HEX else BLACK_HEX
+
+    /** The outline [borderHex] is drawn in on a map drawn dark or light: the hiker's, or the map's. */
+    fun resolvedBorderHex(borderHex: String, mapIsDark: Boolean): String =
+        borderHex.ifBlank { mapDefaultHex(mapIsDark) }
 }
 
 /**

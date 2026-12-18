@@ -49,8 +49,9 @@ import org.maplibre.spatialk.geojson.Position
 private val DroppedPinColor = Color(0xFFD32F2F)
 private const val ALTERNATIVE_WIDTH_DP = 6.0f
 private const val ALTERNATIVE_OPACITY = 0.42f
-private const val LEG_BORDER_WIDTH_DP = 6.5f
-private const val LEG_STROKE_WIDTH_DP = 4.0f
+internal const val TRAIL_DRAFT_LEG_BORDER_WIDTH_DP = 6.5f
+internal const val TRAIL_DRAFT_LEG_BORDER_OPACITY = 0.9f
+internal const val TRAIL_DRAFT_LEG_STROKE_WIDTH_DP = 4.0f
 private const val PREVIEW_STROKE_WIDTH_DP = 3.0f
 private const val SHORT_DASH_ON = 0.9
 private const val SHORT_DASH_OFF = 2.0
@@ -68,9 +69,16 @@ internal data class TrailDraftLineBuckets(
     val preview: List<GeoCoordinate> = emptyList()
 )
 
+/**
+ * Draws the trail being drawn: its legs outlined as [outline] says, black over a map drawn light and
+ * white over one drawn dark, its alternatives and the leg being previewed.
+ */
 @Composable
 @MaplibreComposable
-internal fun TrailDraftOverlayLayers(trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>) {
+internal fun TrailDraftOverlayLayers(
+    trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
+    outline: MapLineOutline
+) {
     val overlay by trailDraftOverlayState.collectAsStateWithLifecycle()
     val current = overlay ?: return
     val buckets = remember(current) { partitionDraftLines(current) }
@@ -84,7 +92,7 @@ internal fun TrailDraftOverlayLayers(trailDraftOverlayState: StateFlow<MapTrailD
             opacity = ALTERNATIVE_OPACITY
         )
     }
-    TrailDraftPrimaryLineLayers(current = current, buckets = buckets)
+    TrailDraftPrimaryLineLayers(current = current, buckets = buckets, outline = outline)
     if (buckets.preview.isNotEmpty()) {
         DraftLineLayer(
             id = "trail-draft-preview",
@@ -98,15 +106,19 @@ internal fun TrailDraftOverlayLayers(trailDraftOverlayState: StateFlow<MapTrailD
 
 @Composable
 @MaplibreComposable
-private fun TrailDraftPrimaryLineLayers(current: MapTrailDraftOverlay, buckets: TrailDraftLineBuckets) {
+private fun TrailDraftPrimaryLineLayers(
+    current: MapTrailDraftOverlay,
+    buckets: TrailDraftLineBuckets,
+    outline: MapLineOutline
+) {
     val allMain = remember(buckets) { buckets.solid + buckets.routing + buckets.degraded }
     if (allMain.isNotEmpty()) {
         DraftLineLayer(
             id = "trail-draft-casing",
             segments = allMain,
-            color = TrailDraftBorderColor,
-            widthDp = LEG_BORDER_WIDTH_DP,
-            opacity = 0.9f
+            color = outline.color,
+            widthDp = TRAIL_DRAFT_LEG_BORDER_WIDTH_DP,
+            opacity = TRAIL_DRAFT_LEG_BORDER_OPACITY
         )
     }
     val showShading = current.draggedPinIndex == null &&
@@ -123,7 +135,7 @@ private fun TrailDraftPrimaryLineLayers(current: MapTrailDraftOverlay, buckets: 
                 id = "trail-draft-solid",
                 segments = buckets.solid,
                 color = TrailDraftAccentColor,
-                widthDp = LEG_STROKE_WIDTH_DP
+                widthDp = TRAIL_DRAFT_LEG_STROKE_WIDTH_DP
             )
         }
     }
@@ -132,7 +144,7 @@ private fun TrailDraftPrimaryLineLayers(current: MapTrailDraftOverlay, buckets: 
             id = "trail-draft-routing",
             segments = buckets.routing,
             color = TrailDraftAccentColor,
-            widthDp = LEG_STROKE_WIDTH_DP,
+            widthDp = TRAIL_DRAFT_LEG_STROKE_WIDTH_DP,
             dashPattern = listOf(SHORT_DASH_ON, SHORT_DASH_OFF)
         )
     }
@@ -141,7 +153,7 @@ private fun TrailDraftPrimaryLineLayers(current: MapTrailDraftOverlay, buckets: 
             id = "trail-draft-degraded",
             segments = buckets.degraded,
             color = TrailDraftAccentColor,
-            widthDp = LEG_STROKE_WIDTH_DP,
+            widthDp = TRAIL_DRAFT_LEG_STROKE_WIDTH_DP,
             dashPattern = listOf(LONG_DASH_ON, LONG_DASH_OFF)
         )
     }
@@ -167,7 +179,7 @@ private fun TrailDraftShadedLayer(
         id = "trail-draft-solid",
         source = shadedSource,
         color = feature[SHADE_COLOR_PROPERTY].convertToColor(const(TrailDraftAccentColor)),
-        width = const(LEG_STROKE_WIDTH_DP.dp),
+        width = const(TRAIL_DRAFT_LEG_STROKE_WIDTH_DP.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round)
     )
@@ -445,7 +457,7 @@ private fun MapOverlayScope.DraftDroppedPinMarker(coordinate: GeoCoordinate, onC
             Surface(
                 color = DroppedPinColor,
                 shape = CircleShape,
-                border = BorderStroke(TrailDraftPinBorderWidth, TrailDraftBorderColor),
+                border = BorderStroke(TrailDraftPinBorderWidth, TrailDraftPinBorderColor),
                 shadowElevation = TrailDraftPinShadowElevation,
                 modifier = Modifier.size(TrailDraftPinVisualDiameter)
             ) {}
