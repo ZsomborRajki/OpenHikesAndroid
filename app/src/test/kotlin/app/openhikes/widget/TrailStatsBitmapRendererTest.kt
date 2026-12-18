@@ -115,6 +115,20 @@ class TrailStatsBitmapRendererTest {
         assertThat(Color.red(shaded)).isIn(Color.red(ground) * 6 / 10..Color.red(ground) * 8 / 10)
     }
 
+    @Test
+    fun flatteningBlendsASeeThroughPixelToTheNearestWholeStepOnEveryMachine() {
+        val mask = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.argb(TRACK_ALPHA, 255, 255, 255))
+        }
+
+        val flat = TrailStatsBitmapRenderer.flatten(ground, listOf(TrailStatsBitmapRenderer.Layer(mask, Color.BLACK)))
+
+        val expected = { channel: Int -> (channel * (255 - TRACK_ALPHA) + 127) / 255 }
+        assertThat(flat.getPixel(1, 1)).isEqualTo(
+            Color.argb(255, expected(Color.red(ground)), expected(Color.green(ground)), expected(Color.blue(ground)))
+        )
+    }
+
     private fun pixels(bitmap: Bitmap): Sequence<Int> = sequence {
         for (y in 0 until bitmap.height) {
             for (x in 0 until bitmap.width) yield(bitmap.getPixel(x, y))
@@ -157,5 +171,8 @@ class TrailStatsBitmapRendererTest {
 
         /** Rounding in a premultiplied pixel read back at a low alpha. */
         const val CHANNEL_SLACK = 12f
+
+        /** The bar track mask's alpha. */
+        const val TRACK_ALPHA = 71
     }
 }

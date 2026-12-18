@@ -5,8 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import androidx.annotation.ColorInt
 import androidx.core.graphics.createBitmap
@@ -153,20 +151,33 @@ internal object TrailStatsBitmapRenderer {
     /**
      * [layers], bottom first, laid over an opaque [groundArgb] as the launcher lays them over the
      * widget's background, each mask tinted as the launcher tints it. The result is opaque.
+     *
+     * Blended here in whole numbers, pixel by pixel, rather than drawn with a canvas: a canvas
+     * rounds a see-through pixel differently from one machine to the next, and the screenshots
+     * this lays out must come out the same on every one.
      */
     fun flatten(@ColorInt groundArgb: Int, layers: List<Layer>): Bitmap {
         val width = layers.maxOfOrNull { it.bitmap.width } ?: MIN_BITMAP_PX
         val height = layers.maxOfOrNull { it.bitmap.height } ?: MIN_BITMAP_PX
-        val bitmap = createBitmap(width, height)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(opaque(groundArgb))
+        val out = IntArray(width * height) { opaque(groundArgb) }
+        val pixels = IntArray(width * height)
         for (layer in layers) {
-            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-                // As an `ImageView`'s color filter tints: the tint, wherever the mask is, as much as it is.
-                colorFilter = layer.tintArgb?.let { PorterDuffColorFilter(opaque(it), PorterDuff.Mode.SRC_ATOP) }
+            val source = if (layer.bitmap.width == width && layer.bitmap.height == height) {
+                layer.bitmap
+            } else {
+                Bitmap.createScaledBitmap(layer.bitmap, width, height, false)
             }
-            canvas.drawBitmap(layer.bitmap, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), paint)
+            source.getPixels(pixels, 0, width, 0, 0, width, height)
+            val tint = layer.tintArgb
+            for (index in pixels.indices) {
+                val pixel = pixels[index]
+                // As an `ImageView`'s color filter tints: the tint, wherever the mask is, as much as it is.
+                out[index] =
+                    blendOver(if (tint == null) pixel else (pixel and OPAQUE_MASK) or (tint and RGB_MASK), out[index])
+            }
         }
+        val bitmap = createBitmap(width, height)
+        bitmap.setPixels(out, 0, width, 0, 0, width, height)
         return bitmap
     }
 
@@ -230,6 +241,7 @@ internal object TrailStatsBitmapRenderer {
 
     private const val MIN_BITMAP_PX = 2
     private const val OPAQUE_MASK = -0x1000000
+    private const val RGB_MASK = 0x00FFFFFF
 
     /**
      * Alphas out of 255: the fill under the line, the hairline under the mark (a quarter and a half
@@ -248,3 +260,22 @@ internal object TrailStatsBitmapRenderer {
     private const val MARK_RADIUS_DP = 4.5f
     private const val MARK_RING_DP = 2f
 }
+
+/**
+ * [source], unpremultiplied, laid over the opaque [ground], each channel rounded to the nearest
+ * step: whole numbers only, so it comes out the same on every machine.
+ */
+@ColorInt
+private fun blendOver(@ColorInt source: Int, @ColorInt ground: Int): Int {
+    val alpha = Color.alpha(source)
+    fun channel(top: Int, bottom: Int) =
+        (top * alpha + bottom * (FULL_CHANNEL - alpha) + FULL_CHANNEL / 2) / FULL_CHANNEL
+    return Color.argb(
+        FULL_CHANNEL,
+        channel(Color.red(source), Color.red(ground)),
+        channel(Color.green(source), Color.green(ground)),
+        channel(Color.blue(source), Color.blue(ground))
+    )
+}
+
+private const val FULL_CHANNEL = 255
