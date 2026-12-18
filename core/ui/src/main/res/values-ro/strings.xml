@@ -26,6 +26,7 @@
     <string name="hike_row_move_up_description">Mutați %1$s în sus</string>
     <string name="hike_row_move_down_description">Mutați %1$s în jos</string>
     <string name="hike_row_reorder_action">Reordonați drumețiile</string>
+    <string name="hike_row_delete_action">Ștergeți drumeția</string>
     <string name="map_style_openhikes_name">OpenHikes</string>
     <string name="map_style_openhikes_dark_name">OpenHikes întunecată</string>
     <string name="map_style_openhikes_terrain_name">OpenHikes relief</string>
