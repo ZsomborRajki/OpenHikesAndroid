@@ -127,4 +127,12 @@
         <item quantity="many">Não foi possível guardar %1$d de definições. Verifique o armazenamento disponível e tente novamente.</item>
         <item quantity="other">Não foi possível guardar %1$d definições. Verifique o armazenamento disponível e tente novamente.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Mapas guardados com caminhadas</string>
+    <string name="settings_auto_save_tiles_title">Guardar blocos automaticamente</string>
+    <string name="settings_auto_save_tiles_summary">Guarda o mapa à volta de uma caminhada enquanto navega, para que esteja disponível sem rede. Para o mapa do OpenHikes, os Mapas offline descarregam um país inteiro.</string>
+    <string name="settings_delete_saved_tiles">Apagar todos os blocos guardados</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Apagar todos os blocos de mapa guardados?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">As suas caminhadas perdem os mapas offline, e a cache de mapas também é limpa. Os blocos voltam a ser descarregados quando voltar a ver mapas online.</string>
+    <string name="settings_delete_saved_tiles_confirm">Apagar tudo</string>
+    <string name="settings_delete_saved_tiles_cancel">Cancelar</string>
 </resources>

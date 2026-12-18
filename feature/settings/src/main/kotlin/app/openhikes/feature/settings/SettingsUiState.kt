@@ -16,7 +16,8 @@ enum class SettingsPreference {
     KEEP_SCREEN_AWAKE,
     SAVE_PHOTOS_TO_LIBRARY,
     SAVES_HIKES_TO_HEALTH_CONNECT,
-    COMMONS_PHOTOS
+    COMMONS_PHOTOS,
+    AUTO_SAVE_TILES
 }
 
 /**
@@ -66,6 +67,11 @@ data class SettingsUiState(
     val mapCacheBytes: Long? = null,
     /** Whether any cache holds something a clear would remove; disk use alone can't tell. */
     val canClearMapCache: Boolean = false,
+    /**
+     * What the tiles *Auto-Save Tiles* kept around the hikes take; `null` until measured and while
+     * they are being deleted.
+     */
+    val keptTileBytes: Long? = null,
     val isLoaded: Boolean = false,
     val saveError: SettingsSaveError? = null,
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,

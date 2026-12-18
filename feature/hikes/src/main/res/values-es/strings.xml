@@ -314,4 +314,12 @@
     <string name="shared_hike_already_saved">Ya añadiste esta excursión.</string>
     <string name="shared_hike_notes_heading">Notas</string>
     <string name="shared_hike_adding">Añadiendo a Mis excursiones…</string>
+    <string name="hike_detail_offline_tiles">Teselas sin conexión</string>
+    <string name="hike_detail_delete_offline_tiles">Eliminar las teselas sin conexión de esta excursión</string>
+    <string name="hike_detail_auto_saving_tiles">Guardando automáticamente teselas cerca del sendero mientras exploras el mapa (%1$d hasta ahora).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">%1$d tesela guardada automáticamente cerca del sendero: se ha alcanzado el límite de almacenamiento.</item>
+        <item quantity="many">%1$d teselas guardadas automáticamente cerca del sendero: se ha alcanzado el límite de almacenamiento.</item>
+        <item quantity="other">%1$d teselas guardadas automáticamente cerca del sendero: se ha alcanzado el límite de almacenamiento.</item>
+    </plurals>
 </resources>

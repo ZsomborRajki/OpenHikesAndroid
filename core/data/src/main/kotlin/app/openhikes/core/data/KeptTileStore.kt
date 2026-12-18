@@ -1,0 +1,83 @@
+package app.openhikes.core.data
+
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.KeptTileCorridor
+import app.openhikes.core.model.KeptTileKey
+import app.openhikes.core.model.KeptTileUsage
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * The map tiles *Auto-Save Tiles* kept near the hikes, so the map around a hike draws with no
+ * signal. Device-bound: it lives outside every backup and transfer, and nothing in a hike's
+ * portable data names a tile.
+ *
+ * Tiles are claimed per hike. A tile two hikes claim is stored once, and it is deleted only when
+ * the last hike claiming it lets it go: when a hike is deleted ([releaseHike]), when its line is
+ * edited and moves away from the tile ([releaseOutside]), or when the hiker deletes every kept tile
+ * ([clear]). Nothing else deletes a kept tile: not clearing the map cache, and not a launch whose
+ * library could not be opened and reads empty.
+ *
+ * Every write may fail (a full disk, a folder that cannot be made). A failed keep leaves the map
+ * as it was: the tile is simply not kept.
+ */
+interface KeptTileStore {
+    /** What the kept tiles take. [KeptTileUsage.isMeasured] is false until [load] has finished. */
+    val usage: StateFlow<KeptTileUsage>
+
+    /** Reads what is kept from disk, once; later calls return at once. */
+    suspend fun load()
+
+    /** The kept bytes of [key], or `null` when no hike keeps it. */
+    suspend fun read(key: KeptTileKey): ByteArray?
+
+    /**
+     * Claims [key] for [hikeId]. When no hike keeps the tile yet its [bytes] are written first;
+     * without them the outcome is [KeepTileOutcome.NEEDS_BYTES] and nothing changes. With
+     * [replacesStoredBytes], bytes fresh from the network replace a copy kept already.
+     */
+    suspend fun keep(
+        hikeId: HikeId,
+        key: KeptTileKey,
+        bytes: ByteArray?,
+        replacesStoredBytes: Boolean = false
+    ): KeepTileOutcome
+
+    /** Lets go of every tile [hikeId] keeps, deleting those no other hike claims. */
+    suspend fun releaseHike(hikeId: HikeId): Result<Unit>
+
+    /**
+     * Lets go of the tiles [hikeId] keeps that lie outside [corridor], its edited line's, deleting
+     * those no other hike claims.
+     */
+    suspend fun releaseOutside(hikeId: HikeId, corridor: KeptTileCorridor): Result<Unit>
+
+    /** Deletes every kept tile of every hike. */
+    suspend fun clear(): Result<Unit>
+}
+
+/** What [KeptTileStore.keep] did with one viewed tile. */
+enum class KeepTileOutcome {
+    /** The tile is now kept for the hike. */
+    KEPT,
+
+    /** The hike kept the tile already. */
+    ALREADY_KEPT,
+
+    /** No hike keeps the tile and no bytes came with it, so nothing changed. */
+    NEEDS_BYTES,
+
+    /** The tile is deeper than its map is ever read offline, so keeping it would waste room. */
+    NOT_KEPT_AT_THIS_ZOOM,
+
+    /** The hike keeps as many tiles as one hike may. */
+    REFUSED_AT_CAP,
+
+    /** The map's provider allows no more on this device. */
+    REFUSED_BY_QUOTA,
+
+    /** The disk is nearly full; tiles are not kept until there is room again. */
+    NO_ROOM,
+
+    /** Writing failed. Nothing was kept, and nothing that was kept is lost. */
+    FAILED
+}

@@ -314,4 +314,12 @@
     <string name="shared_hike_already_saved">Hai già aggiunto questa escursione.</string>
     <string name="shared_hike_notes_heading">Note</string>
     <string name="shared_hike_adding">Aggiunta alle mie escursioni…</string>
+    <string name="hike_detail_offline_tiles">Tasselli offline</string>
+    <string name="hike_detail_delete_offline_tiles">Elimina i tasselli offline di questa escursione</string>
+    <string name="hike_detail_auto_saving_tiles">Salvataggio automatico dei tasselli vicino al sentiero mentre esplori la mappa (%1$d finora).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Salvato automaticamente %1$d tassello vicino al sentiero: limite di spazio raggiunto.</item>
+        <item quantity="many">Salvati automaticamente %1$d tasselli vicino al sentiero: limite di spazio raggiunto.</item>
+        <item quantity="other">Salvati automaticamente %1$d tasselli vicino al sentiero: limite di spazio raggiunto.</item>
+    </plurals>
 </resources>

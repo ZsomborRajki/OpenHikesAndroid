@@ -44,9 +44,14 @@ sealed interface MapBasemapNotice {
  * [loadedRemoteStyleIds] are the online styles drawn while online this session. MapLibre keeps
  * what they showed, so they stay usable offline ("warm") where a style never drawn shows nothing
  * ("cold").
+ *
+ * [keptStyleIds] are the online styles with tiles *Auto-Save Tiles* kept on this device. Those
+ * draw offline from any launch, where they were kept, so they are never cold either. They are read
+ * from the device, not said by the hiker, but like the rest they only decide what draws now.
  */
 data class MapBasemapSession(
     val loadedRemoteStyleIds: Set<String> = emptySet(),
+    val keptStyleIds: Set<String> = emptySet(),
     val downloadedMapStyleIds: Set<String> = emptySet(),
     val dismissedNotices: Set<MapBasemapNotice> = emptySet()
 )
@@ -81,11 +86,14 @@ object OfflineBasemapPolicy {
     fun needsConnection(style: MapStyle): Boolean = style.kind != MapStyleKind.OPENHIKES_VECTOR
 
     /**
-     * Whether [style] cannot draw now: it needs a connection, has none, and was never drawn this
-     * session.
+     * Whether [style] cannot draw now: it needs a connection, has none, was never drawn this
+     * session, and has no tiles kept on this device.
      */
     fun isColdMiss(style: MapStyle, allowsRemoteRequests: Boolean, session: MapBasemapSession): Boolean =
-        needsConnection(style) && !allowsRemoteRequests && style.id !in session.loadedRemoteStyleIds
+        needsConnection(style) &&
+            !allowsRemoteRequests &&
+            style.id !in session.loadedRemoteStyleIds &&
+            style.id !in session.keptStyleIds
 
     fun decide(
         chosenStyle: MapStyle,

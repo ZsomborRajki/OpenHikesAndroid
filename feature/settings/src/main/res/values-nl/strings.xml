@@ -115,4 +115,12 @@
         <item quantity="one">Kan %1$d instelling niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</item>
         <item quantity="other">Kan %1$d instellingen niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Kaarten van wandelingen</string>
+    <string name="settings_auto_save_tiles_title">Bewaar tegels automatisch</string>
+    <string name="settings_auto_save_tiles_summary">Bewaart de kaart rond een wandeling terwijl je ernaar kijkt, zodat hij er ook zonder bereik is. Voor de OpenHikes-kaart download je in plaats daarvan een heel land via ‘Offline kaarten’.</string>
+    <string name="settings_delete_saved_tiles">Verwijder alle bewaarde tegels</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Alle bewaarde kaarttegels verwijderen?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Je wandelingen verliezen hun offline kaarten, en de kaartcache wordt ook gewist. Tegels worden opnieuw gedownload als je weer online kaarten bekijkt.</string>
+    <string name="settings_delete_saved_tiles_confirm">Verwijder alle</string>
+    <string name="settings_delete_saved_tiles_cancel">Annuleer</string>
 </resources>

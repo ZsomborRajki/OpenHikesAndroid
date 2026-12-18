@@ -124,4 +124,12 @@
     </plurals>
     <string name="settings_save_error_retry">Retry</string>
     <string name="settings_save_error_dismiss">Dismiss</string>
+    <string name="settings_hike_maps_title">Maps Saved with Hikes</string>
+    <string name="settings_auto_save_tiles_title">Auto-Save Tiles</string>
+    <string name="settings_auto_save_tiles_summary">Saves the map around a hike as you browse it, so it’s there without a signal. For the OpenHikes map, Offline Maps downloads a whole country instead.</string>
+    <string name="settings_delete_saved_tiles">Delete All Saved Tiles</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Delete every saved map tile?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Your hikes lose their offline maps, and the map cache is cleared too. Tiles re-download when you view maps online again.</string>
+    <string name="settings_delete_saved_tiles_confirm">Delete All</string>
+    <string name="settings_delete_saved_tiles_cancel">Cancel</string>
 </resources>

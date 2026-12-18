@@ -139,4 +139,12 @@
         <item quantity="many">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
         <item quantity="other">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Mapy uložené s túrami</string>
+    <string name="settings_auto_save_tiles_title">Automaticky ukládat dlaždice</string>
+    <string name="settings_auto_save_tiles_summary">Při procházení uloží mapu kolem túry, aby byla k dispozici i bez signálu. Pro mapu OpenHikes místo toho stáhněte celou zemi v Offline mapách.</string>
+    <string name="settings_delete_saved_tiles">Smazat všechny uložené dlaždice</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Smazat všechny uložené dlaždice map?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Vaše túry přijdou o offline mapy a vymaže se i mezipaměť map. Dlaždice se znovu stáhnou, až budete mapy zase prohlížet online.</string>
+    <string name="settings_delete_saved_tiles_confirm">Smazat vše</string>
+    <string name="settings_delete_saved_tiles_cancel">Zrušit</string>
 </resources>

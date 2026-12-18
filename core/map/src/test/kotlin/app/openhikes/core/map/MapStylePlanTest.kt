@@ -121,4 +121,41 @@ class MapStylePlanTest {
             .isEqualTo("https://tiles.stadiamaps.com/tiles/outdoors/{z}/{x}/{y}.png?api_key=demo-key")
         assertThat(stadiaWithKey.baseRasterMaxZoom).isEqualTo(20)
     }
+
+    @Test
+    fun aRasterStyleWithKeptTilesKeepsItsTilesOnAColdLaunchWithNoSignal() {
+        val keys = MapProviderKeys(thunderforestApiKey = "demo-key")
+        val overlay = MapOverlayState(mapStyleId = MapStyleId.THUNDERFOREST_OUTDOORS)
+
+        val nothingKept = resolveMapStylePlan(
+            overlayState = overlay,
+            allowRemoteRequests = false,
+            loadedRemoteStyleIds = emptySet(),
+            mapProviderKeys = keys
+        )
+        val kept = resolveMapStylePlan(
+            overlayState = overlay,
+            allowRemoteRequests = false,
+            loadedRemoteStyleIds = emptySet(),
+            mapProviderKeys = keys,
+            keptStyleIds = setOf(MapStyleId.THUNDERFOREST_OUTDOORS)
+        )
+
+        assertThat(nothingKept.baseRasterTileUrl).isNull()
+        assertThat(kept.baseRasterTileUrl)
+            .isEqualTo("https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey=demo-key")
+        assertThat(kept.baseRasterMaxZoom).isEqualTo(22)
+    }
+
+    @Test
+    fun keptTilesNeverOpenAMapWhoseTermsForbidKeeping() {
+        val osmOffline = resolveMapStylePlan(
+            overlayState = MapOverlayState(mapStyleId = MapStyleId.OSM_RASTER),
+            allowRemoteRequests = false,
+            loadedRemoteStyleIds = emptySet(),
+            keptStyleIds = setOf(MapStyleId.OSM_RASTER)
+        )
+
+        assertThat(osmOffline.baseRasterTileUrl).isNull()
+    }
 }

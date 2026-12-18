@@ -78,17 +78,22 @@ internal data class MapStylePlan(
 
 /**
  * An online style draws while a connection is allowed, and also without one once it has drawn this
- * session ([loadedRemoteStyleIds]): MapLibre keeps what it showed. One never drawn shows nothing
- * offline; [MapBasemapCoordinator] then offers the downloaded map in its place.
+ * session ([loadedRemoteStyleIds]): MapLibre keeps what it showed. A raster style with tiles kept
+ * on this device ([keptStyleIds]) draws without one from any launch: its tiles are asked for as
+ * ever, and [KeptRasterTiles] answers them from what was kept, with no network. One never drawn and
+ * with nothing kept shows nothing offline; [MapBasemapCoordinator] then offers the downloaded map
+ * in its place.
  */
 internal fun resolveMapStylePlan(
     overlayState: MapOverlayState,
     allowRemoteRequests: Boolean,
     loadedRemoteStyleIds: Set<String>,
-    mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty
+    mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty,
+    keptStyleIds: Set<String> = emptySet()
 ): MapStylePlan {
     val style = MapStyleCatalog.renderable(overlayState.mapStyleId, mapProviderKeys)
-    val remoteAllowed = allowRemoteRequests || style.id in loadedRemoteStyleIds
+    val keptOffline = style.kind == MapStyleKind.RASTER_TILES && style.keepsBrowsedTiles && style.id in keptStyleIds
+    val remoteAllowed = allowRemoteRequests || style.id in loadedRemoteStyleIds || keptOffline
     val showsHikingRoutes = overlayState.showsHikingRoutes
     val backdrop = mapBackdropFor(style)
     return when (style.kind) {
@@ -200,7 +205,8 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             overlayState = overlayState,
             allowRemoteRequests = allowRemoteRequests,
             loadedRemoteStyleIds = basemapSession.loadedRemoteStyleIds,
-            mapProviderKeys = mapProviderKeys
+            mapProviderKeys = mapProviderKeys,
+            keptStyleIds = basemapSession.keptStyleIds
         )
         val mapState = rememberTrailMapState(
             stylePlan = stylePlan,

@@ -106,9 +106,29 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   database file excluded from `<device-transfer>`.
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
   archives, atomic offline index, `TrackJournal` files, tile/routing caches,
-  first-run tip retirement, and the map's last viewpoint, which says roughly
-  where the hiker has been) in `Context.noBackupFilesDir` (or cache dir where
-  appropriate) as defense in depth alongside `dataExtractionRules`.
+  map tiles kept with hikes, first-run tip retirement, and the map's last
+  viewpoint, which says roughly where the hiker has been) in
+  `Context.noBackupFilesDir` (or cache dir where appropriate) as defense in
+  depth alongside `dataExtractionRules`.
+- **Map tiles kept with hikes (*Auto-Save Tiles*):** `FileKeptTileStore`
+  (`:core:data`) keeps them in `noBackupFilesDir/kept-map-tiles/`: each tile once
+  under `tiles/<source>/<z>/<x>/<y>.tile`, and each hike's claims in
+  `claims/<hex hike id>.claims`, one `<source> <z> <x> <y>` line per tile. No
+  Room table, so a schema reset or a library that reads empty cannot touch
+  them. A tile is written to a temporary file, synced and renamed; a claim is
+  appended and synced after its tile, and `load()` drops claims whose tile is
+  missing and sweeps tiles no claim holds. The rules (`KeptTileRules`,
+  `KeptTileCorridor`, `KeptTileClaims`, `KeptTileSource` in `:core:model`) are
+  iPhone's: a 1.5 km corridor around the route, cut at pauses; 3,000 tiles a
+  hike; claims per source, tile and hike, shared by overlapping hikes. Deleting
+  a hike or its recording draft releases its claims, and a saved or reverted
+  route edit releases those outside the new corridor
+  (`KeptTileAwareHikeRepository`); a tile goes only when no hike claims it.
+  Only the hiker's *Delete All Saved Tiles* or a hike's delete button removes
+  them otherwise; *Clear Map Cache* never does. A write needs 200 MB of free
+  space beyond the tile, and Stadia's tiles stay under 100 MB together; a
+  refused or failed write leaves the map drawing from the network as
+  before.
 - **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
   library leaves the phone whole is *Settings → Back Up Library*, which writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*
@@ -282,7 +302,27 @@ decision diverges them:
   the open file) and the square, trail, Overpass, Commons, and map-style preview
   caches (`NetworkCacheModule`). *Clear Map Cache* empties only those. Never
   bind a store holding anything that cannot be fetched again (downloaded
-  countries, hikes, photos, journals, drafts) as one.
+  countries, hikes, photos, journals, drafts, map tiles kept with hikes) as
+  one.
+- **Auto-Save Tiles:** while the switch is on and a hike is selected
+  (`MapClaimCoordinator`'s top claim), `BrowsedTileKeeper` keeps the tiles the
+  map fetches anyway inside that hike's corridor, never one more request. Only
+  maps whose terms allow keeping tiles on the device do it, each answer cited
+  next to its `MapStyleCatalog` entry (`MapStyle.keepsBrowsedTiles`): the
+  OpenHikes maps (basemap and extras to z14, past which they overzoom), Stadia
+  Outdoors and Stamen Terrain (Stadia's terms §8: up to 100 MB a device), and
+  Thunderforest Outdoors. OpenStreetMap's tile server forbids offline use and
+  OpenFreeMap's terms say nothing, so neither is kept. A tile a downloaded
+  country covers is never kept, and neither are Hiking Routes squares or
+  terrain relief. Vector tiles are kept by `OpenHikesVectorTileProviders`;
+  raster tiles go through `KeptRasterTiles`, which takes over MapLibre's
+  network loading for those maps' URLs (through the same
+  `MapResourceProvider`) only while the switch is on or tiles are kept. It
+  answers fresh drawn tiles without a request, revalidates the rest with
+  `If-None-Match`/`If-Modified-Since`, copies a tile MapLibre drew from its
+  ambient cache into the store, and with no signal answers from kept tiles. A
+  raster map with tiles kept is not treated as a cold miss offline
+  (`MapBasemapSession.keptStyleIds`), so it opens with no signal.
 - **Attribution:** Render OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0),
   Waymarked Trails style credit, and any enabled optional tile provider
   attributions visibly in map chrome and Map Modes.

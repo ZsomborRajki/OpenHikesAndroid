@@ -314,4 +314,12 @@
     <string name="shared_hike_already_saved">Ați adăugat deja această drumeție.</string>
     <string name="shared_hike_notes_heading">Notițe</string>
     <string name="shared_hike_adding">Se adaugă la drumețiile mele…</string>
+    <string name="hike_detail_offline_tiles">Dale offline</string>
+    <string name="hike_detail_delete_offline_tiles">Ștergeți dalele offline ale acestei drumeții</string>
+    <string name="hike_detail_auto_saving_tiles">Se salvează automat dalele de lângă traseu pe măsură ce explorați harta (%1$d până acum).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">S-a salvat automat %1$d dală lângă traseu – limita de spațiu a fost atinsă.</item>
+        <item quantity="few">S-au salvat automat %1$d dale lângă traseu – limita de spațiu a fost atinsă.</item>
+        <item quantity="other">S-au salvat automat %1$d de dale lângă traseu – limita de spațiu a fost atinsă.</item>
+    </plurals>
 </resources>

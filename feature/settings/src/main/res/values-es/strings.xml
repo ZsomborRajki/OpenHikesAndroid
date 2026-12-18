@@ -127,4 +127,12 @@
         <item quantity="many">No se pudieron guardar %1$d de ajustes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
         <item quantity="other">No se pudieron guardar %1$d ajustes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Mapas de las excursiones</string>
+    <string name="settings_auto_save_tiles_title">Guardado automático de teselas</string>
+    <string name="settings_auto_save_tiles_summary">Guarda el mapa alrededor de una excursión mientras lo exploras, para que esté disponible sin cobertura. Para el mapa de OpenHikes, «Mapas sin conexión» descarga en su lugar un país entero.</string>
+    <string name="settings_delete_saved_tiles">Eliminar todas las teselas guardadas</string>
+    <string name="settings_delete_saved_tiles_dialog_title">¿Eliminar todas las teselas de mapa guardadas?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Tus excursiones perderán sus mapas sin conexión, y también se borrará la caché de mapas. Las teselas se volverán a descargar cuando vuelvas a ver mapas con conexión.</string>
+    <string name="settings_delete_saved_tiles_confirm">Eliminar todo</string>
+    <string name="settings_delete_saved_tiles_cancel">Cancelar</string>
 </resources>

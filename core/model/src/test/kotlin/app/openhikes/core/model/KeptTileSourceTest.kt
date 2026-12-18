@@ -1,0 +1,68 @@
+package app.openhikes.core.model
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+class KeptTileSourceTest {
+    @Test
+    fun onlyMapsWhoseTermsAllowOfflineKeepingKeepTiles() {
+        val keeping = MapStyleCatalog.all.filter { it.keepsBrowsedTiles }.map { it.id }
+
+        assertThat(keeping).containsExactly(
+            MapStyleId.OPENHIKES,
+            MapStyleId.OPENHIKES_DARK,
+            MapStyleId.OPENHIKES_TERRAIN,
+            MapStyleId.OPENHIKES_TERRAIN_DARK,
+            MapStyleId.STADIA_OUTDOORS,
+            MapStyleId.STAMEN_TERRAIN,
+            MapStyleId.THUNDERFOREST_OUTDOORS
+        )
+        assertThat(MapStyleCatalog.openStreetMapRaster.keepsBrowsedTiles).isFalse()
+        assertThat(MapStyleCatalog.openFreeMap.keepsBrowsedTiles).isFalse()
+    }
+
+    @Test
+    fun everyKeepingRasterStyleHasItsOwnSource() {
+        val rasters = MapStyleCatalog.all.filter { it.kind == MapStyleKind.RASTER_TILES }
+
+        rasters.forEach { style ->
+            val source = KeptTileSource.forRasterStyle(style)
+            if (style.keepsBrowsedTiles) {
+                assertThat(source).isNotNull()
+                assertThat(source!!.maximumKeptZoom).isEqualTo(style.maximumZoom)
+            } else {
+                assertThat(source).isNull()
+            }
+        }
+    }
+
+    @Test
+    fun bothStadiaStylesShareOneHundredMegabytes() {
+        val usage = KeptTileUsage(
+            bytesBySource = mapOf(
+                KeptTileSource.STADIA_OUTDOORS to 30_000_000L,
+                KeptTileSource.STAMEN_TERRAIN to 20_000_000L,
+                KeptTileSource.THUNDERFOREST_OUTDOORS to 500_000_000L
+            )
+        )
+
+        assertThat(KeptTileQuota.STADIA.byteLimit).isEqualTo(100_000_000L)
+        assertThat(usage.bytes(KeptTileQuota.STADIA)).isEqualTo(50_000_000L)
+        assertThat(KeptTileSource.THUNDERFOREST_OUTDOORS.quota).isNull()
+    }
+
+    @Test
+    fun theOpenHikesMapKeepsOnlyTheZoomsItReadsOffline() {
+        assertThat(KeptTileSource.OPENHIKES_BASEMAP.keeps(14)).isTrue()
+        assertThat(KeptTileSource.OPENHIKES_BASEMAP.keeps(15)).isFalse()
+        assertThat(KeptTileSource.OPENHIKES_EXTRAS.keeps(15)).isFalse()
+    }
+
+    @Test
+    fun storageNamesRoundTrip() {
+        KeptTileSource.entries.forEach { source ->
+            assertThat(KeptTileSource.forStorageName(source.storageName)).isEqualTo(source)
+        }
+        assertThat(KeptTileSource.forStorageName("osm")).isNull()
+    }
+}

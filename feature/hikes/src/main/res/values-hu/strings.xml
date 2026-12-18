@@ -296,4 +296,11 @@
     <string name="shared_hike_already_saved">Ezt a túrát már hozzáadta.</string>
     <string name="shared_hike_notes_heading">Jegyzetek</string>
     <string name="shared_hike_adding">Hozzáadás a saját túrákhoz…</string>
+    <string name="hike_detail_offline_tiles">Offline csempék</string>
+    <string name="hike_detail_delete_offline_tiles">A túra offline csempéinek törlése</string>
+    <string name="hike_detail_auto_saving_tiles">Böngészés közben az útvonal közelében lévő csempék automatikus mentése (eddig %1$d).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Automatikusan mentve %1$d csempe az útvonal közelében – a tárhelykorlát betelt.</item>
+        <item quantity="other">Automatikusan mentve %1$d csempe az útvonal közelében – a tárhelykorlát betelt.</item>
+    </plurals>
 </resources>

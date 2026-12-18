@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,11 +14,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,9 +57,18 @@ private val BarHeight = 12.dp
 private val BarGap = 2.dp
 private const val DISABLED_CONTENT_ALPHA = 0.38f
 
+/** What the hiker can do in [SettingsStorageSection]. */
+internal class SettingsStorageActions(
+    val onOpenOfflineMaps: () -> Unit = {},
+    val onClearMapCache: () -> Unit = {},
+    val onAutoSaveTilesChange: (Boolean) -> Unit = {},
+    val onDeleteAllKeptTiles: () -> Unit = {}
+)
+
 /**
  * Settings' *Storage* section: what OpenHikes keeps on this device as one total and a bar, the
- * amounts the bar is made of, and *Clear Map Cache*, which frees only what can be fetched again.
+ * amounts the bar is made of, the *Auto-Save Tiles* switch, *Clear Map Cache*, which frees only
+ * what can be fetched again, and *Delete All Saved Tiles*, which also takes the maps the hikes kept.
  *
  * Each figure is `null` until measured, and the cache is `null` again while a clear is under way,
  * which also disables the button. The total and the bar wait for every figure: a total of two
@@ -64,38 +80,130 @@ internal fun SettingsStorageSection(
     photoBytes: Long?,
     mapCacheBytes: Long?,
     canClearMapCache: Boolean,
-    onOpenOfflineMaps: () -> Unit,
-    onClearMapCache: () -> Unit
+    keptTileBytes: Long?,
+    autoSavesTiles: Boolean,
+    actions: SettingsStorageActions
 ) {
-    val breakdown = if (photoBytes != null && mapCacheBytes != null) {
-        StorageBreakdown(offlineMapsBytes = offlineMapsBytes, photoBytes = photoBytes, mapCacheBytes = mapCacheBytes)
+    val breakdown = if (photoBytes != null && mapCacheBytes != null && keptTileBytes != null) {
+        StorageBreakdown(
+            offlineMapsBytes = offlineMapsBytes,
+            photoBytes = photoBytes,
+            mapCacheBytes = mapCacheBytes,
+            hikeMapsBytes = keptTileBytes
+        )
     } else {
         null
     }
+    var confirmsDeleteAll by rememberSaveable { mutableStateOf(false) }
     SettingsSection(
         title = stringResource(R.string.settings_section_storage),
         footer = stringResource(R.string.settings_map_cache_footer)
     ) {
         StorageSummary(breakdown = breakdown)
         SectionDivider()
-        OfflineMapsStorageRow(bytes = offlineMapsBytes, onClick = onOpenOfflineMaps)
-        SectionDivider()
-        StorageAmountRow(
-            part = Part.PHOTOS,
-            title = stringResource(R.string.settings_photos_storage_title),
-            bytes = photoBytes,
-            testTag = OpenHikesTestTags.SETTINGS_PHOTOS_STORAGE_ROW
+        StorageAmountRows(
+            offlineMapsBytes = offlineMapsBytes,
+            keptTileBytes = keptTileBytes,
+            photoBytes = photoBytes,
+            mapCacheBytes = mapCacheBytes,
+            onOpenOfflineMaps = actions.onOpenOfflineMaps
         )
         SectionDivider()
-        StorageAmountRow(
-            part = Part.MAP_CACHE,
-            title = stringResource(R.string.settings_map_cache_title),
-            bytes = mapCacheBytes,
-            testTag = OpenHikesTestTags.SETTINGS_MAP_CACHE_ROW
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_auto_save_tiles_title),
+            summary = stringResource(R.string.settings_auto_save_tiles_summary),
+            checked = autoSavesTiles,
+            onCheckedChange = actions.onAutoSaveTilesChange,
+            testTag = OpenHikesTestTags.AUTO_SAVE_TILES_TOGGLE
         )
         SectionDivider()
-        ClearMapCacheRow(enabled = mapCacheBytes != null && canClearMapCache, onClick = onClearMapCache)
+        StorageActionRow(
+            title = stringResource(R.string.settings_clear_map_cache),
+            enabled = mapCacheBytes != null && canClearMapCache,
+            isDestructive = false,
+            testTag = OpenHikesTestTags.SETTINGS_CLEAR_MAP_CACHE,
+            onClick = actions.onClearMapCache
+        )
+        SectionDivider()
+        StorageActionRow(
+            title = stringResource(R.string.settings_delete_saved_tiles),
+            enabled = keptTileBytes != null && mapCacheBytes != null && (keptTileBytes > 0L || canClearMapCache),
+            isDestructive = true,
+            testTag = OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES,
+            onClick = { confirmsDeleteAll = true }
+        )
     }
+    if (confirmsDeleteAll) {
+        DeleteSavedTilesDialog(
+            onConfirm = {
+                confirmsDeleteAll = false
+                actions.onDeleteAllKeptTiles()
+            },
+            onDismiss = { confirmsDeleteAll = false }
+        )
+    }
+}
+
+/** The amounts the bar is made of, in its order, each row with its marker. */
+@Composable
+private fun ColumnScope.StorageAmountRows(
+    offlineMapsBytes: Long,
+    keptTileBytes: Long?,
+    photoBytes: Long?,
+    mapCacheBytes: Long?,
+    onOpenOfflineMaps: () -> Unit
+) {
+    OfflineMapsStorageRow(bytes = offlineMapsBytes, onClick = onOpenOfflineMaps)
+    SectionDivider()
+    StorageAmountRow(
+        part = Part.HIKE_MAPS,
+        title = stringResource(R.string.settings_hike_maps_title),
+        bytes = keptTileBytes,
+        testTag = OpenHikesTestTags.SETTINGS_HIKE_MAPS_ROW
+    )
+    SectionDivider()
+    StorageAmountRow(
+        part = Part.PHOTOS,
+        title = stringResource(R.string.settings_photos_storage_title),
+        bytes = photoBytes,
+        testTag = OpenHikesTestTags.SETTINGS_PHOTOS_STORAGE_ROW
+    )
+    SectionDivider()
+    StorageAmountRow(
+        part = Part.MAP_CACHE,
+        title = stringResource(R.string.settings_map_cache_title),
+        bytes = mapCacheBytes,
+        testTag = OpenHikesTestTags.SETTINGS_MAP_CACHE_ROW
+    )
+}
+
+/** Asks before every hike loses its offline maps, as iPhone does; Cancel and Back keep them. */
+@Composable
+private fun DeleteSavedTilesDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES_DIALOG),
+        title = { Text(text = stringResource(R.string.settings_delete_saved_tiles_dialog_title)) },
+        text = { Text(text = stringResource(R.string.settings_delete_saved_tiles_dialog_message)) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = ActionRowMinHeight)
+                    .testTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES_CONFIRM)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_delete_saved_tiles_confirm),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.defaultMinSize(minHeight = ActionRowMinHeight)) {
+                Text(text = stringResource(R.string.settings_delete_saved_tiles_cancel))
+            }
+        }
+    )
 }
 
 @Composable
@@ -214,11 +322,17 @@ private fun StorageAmountRow(part: Part, title: String, bytes: Long?, testTag: S
 }
 
 @Composable
-private fun ClearMapCacheRow(enabled: Boolean, onClick: () -> Unit) {
-    val color = if (enabled) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+private fun StorageActionRow(
+    title: String,
+    enabled: Boolean,
+    isDestructive: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val color = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+        isDestructive -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary
     }
     Box(
         modifier = Modifier
@@ -226,11 +340,11 @@ private fun ClearMapCacheRow(enabled: Boolean, onClick: () -> Unit) {
             .defaultMinSize(minHeight = ActionRowMinHeight)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding)
-            .testTag(OpenHikesTestTags.SETTINGS_CLEAR_MAP_CACHE),
+            .testTag(testTag),
         contentAlignment = Alignment.CenterStart
     ) {
         Text(
-            text = stringResource(R.string.settings_clear_map_cache),
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             color = color
         )
@@ -263,13 +377,14 @@ private fun StorageMarker(color: Color) {
 
 /**
  * Theme roles rather than fixed colors, so the bar follows dynamic color and dark theme: the
- * countries take the primary, the photos the tertiary, and the cache the outline's neutral gray,
- * as what can always be fetched again.
+ * countries take the primary, the maps kept with hikes the secondary, the photos the tertiary, and
+ * the cache the outline's neutral gray, as what can always be fetched again.
  */
 @Composable
 @ReadOnlyComposable
 private fun Part.markerColor(): Color = when (this) {
     Part.OFFLINE_MAPS -> MaterialTheme.colorScheme.primary
+    Part.HIKE_MAPS -> MaterialTheme.colorScheme.secondary
     Part.PHOTOS -> MaterialTheme.colorScheme.tertiary
     Part.MAP_CACHE -> MaterialTheme.colorScheme.outline
 }

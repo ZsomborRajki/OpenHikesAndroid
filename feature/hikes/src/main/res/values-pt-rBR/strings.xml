@@ -314,4 +314,12 @@
     <string name="shared_hike_already_saved">Você já adicionou esta trilha.</string>
     <string name="shared_hike_notes_heading">Notas</string>
     <string name="shared_hike_adding">Adicionando a Minhas Trilhas…</string>
+    <string name="hike_detail_offline_tiles">Blocos off-line</string>
+    <string name="hike_detail_delete_offline_tiles">Apagar os blocos off-line desta trilha</string>
+    <string name="hike_detail_auto_saving_tiles">Salvando blocos perto da trilha automaticamente enquanto você navega (%1$d até agora).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">%1$d bloco salvo automaticamente perto da trilha — limite de armazenamento atingido.</item>
+        <item quantity="many">%1$d blocos salvos automaticamente perto da trilha — limite de armazenamento atingido.</item>
+        <item quantity="other">%1$d blocos salvos automaticamente perto da trilha — limite de armazenamento atingido.</item>
+    </plurals>
 </resources>

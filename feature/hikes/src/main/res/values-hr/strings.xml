@@ -314,4 +314,12 @@
     <string name="shared_hike_already_saved">Ovu ste turu već dodali.</string>
     <string name="shared_hike_notes_heading">Bilješke</string>
     <string name="shared_hike_adding">Dodavanje u Moje ture…</string>
+    <string name="hike_detail_offline_tiles">Izvanmrežne pločice</string>
+    <string name="hike_detail_delete_offline_tiles">Obriši izvanmrežne pločice ove ture</string>
+    <string name="hike_detail_auto_saving_tiles">Pločice uz stazu automatski se spremaju dok pregledavate (dosad %1$d).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Automatski spremljena %1$d pločica uz stazu – dosegnuto je ograničenje memorije.</item>
+        <item quantity="few">Automatski spremljene %1$d pločice uz stazu – dosegnuto je ograničenje memorije.</item>
+        <item quantity="other">Automatski spremljeno %1$d pločica uz stazu – dosegnuto je ograničenje memorije.</item>
+    </plurals>
 </resources>

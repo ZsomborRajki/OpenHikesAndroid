@@ -31,6 +31,18 @@ class OfflineBasemapPolicyTest {
     }
 
     @Test
+    fun aStyleWithTilesKeptOnTheDeviceIsNeverColdAndOffersNothing() {
+        val thunderforest = MapStyleCatalog.thunderforestOutdoors
+        val kept = MapBasemapSession(keptStyleIds = setOf(MapStyleId.THUNDERFOREST_OUTDOORS))
+
+        assertThat(OfflineBasemapPolicy.isColdMiss(thunderforest, allowsRemoteRequests = false, kept)).isFalse()
+        assertThat(decide(thunderforest, coverage = DownloadedBasemapCoverage.IN_VIEW, session = kept))
+            .isEqualTo(MapBasemapDecision(chosenStyleId = MapStyleId.THUNDERFOREST_OUTDOORS))
+        assertThat(decide(thunderforest, coverage = DownloadedBasemapCoverage.IN_VIEW).notice)
+            .isEqualTo(MapBasemapNotice.OfferDownloadedMap(MapStyleId.THUNDERFOREST_OUTDOORS))
+    }
+
+    @Test
     fun switchingToAnotherRemoteStyleAfterGoingOfflineIsColdEvenThoughTheFirstWasWarm() {
         val warmLiberty = MapBasemapSession(loadedRemoteStyleIds = setOf(MapStyleId.OPENFREEMAP))
         val decision = decide(osm, coverage = DownloadedBasemapCoverage.IN_VIEW, session = warmLiberty)

@@ -108,6 +108,12 @@ class MapBasemapCoordinator @Inject constructor(
         sessionState.update { it.copy(loadedRemoteStyleIds = it.loadedRemoteStyleIds + styleId) }
     }
 
+    /** Called with the online styles whose tiles are kept on this device, whenever they change. */
+    fun onKeptStylesChanged(styleIds: Set<String>) {
+        if (styleIds == sessionState.value.keptStyleIds) return
+        sessionState.update { it.copy(keptStyleIds = styleIds) }
+    }
+
     /** The hiker asked to see the downloaded map while [chosenStyleId] cannot draw. */
     fun useDownloadedMap(chosenStyleId: String) {
         sessionState.update { it.copy(downloadedMapStyleIds = it.downloadedMapStyleIds + chosenStyleId) }

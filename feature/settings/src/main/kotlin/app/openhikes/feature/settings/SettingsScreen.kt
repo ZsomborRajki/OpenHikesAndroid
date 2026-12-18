@@ -131,6 +131,8 @@ fun SettingsRoute(
         onRestoreLibrary = { restoreLauncher.launch(LIBRARY_BACKUP_PICKER_TYPES) },
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
         onClearMapCache = viewModel::onClearMapCache,
+        onAutoSaveTilesChange = viewModel::onAutoSaveTilesChange,
+        onDeleteAllKeptTiles = viewModel::onDeleteAllKeptTiles,
         modifier = modifier,
         onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange
     )
@@ -169,7 +171,9 @@ fun SettingsScreen(
     onDismissLibraryBackupOutcome: () -> Unit = {},
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
     onClearMapCache: () -> Unit = {},
-    onCommonsPhotosChange: (Boolean) -> Unit = {}
+    onCommonsPhotosChange: (Boolean) -> Unit = {},
+    onAutoSaveTilesChange: (Boolean) -> Unit = {},
+    onDeleteAllKeptTiles: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         SettingsTopBar(onClose = onClose)
@@ -198,6 +202,8 @@ fun SettingsScreen(
             onRestoreLibrary = onRestoreLibrary,
             onDismissLibraryBackupOutcome = onDismissLibraryBackupOutcome,
             onClearMapCache = onClearMapCache,
+            onAutoSaveTilesChange = onAutoSaveTilesChange,
+            onDeleteAllKeptTiles = onDeleteAllKeptTiles,
             modifier = Modifier.weight(1f)
         )
     }
@@ -222,6 +228,8 @@ private fun SettingsPreferenceList(
     onRestoreLibrary: () -> Unit,
     onDismissLibraryBackupOutcome: () -> Unit,
     onClearMapCache: () -> Unit,
+    onAutoSaveTilesChange: (Boolean) -> Unit,
+    onDeleteAllKeptTiles: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -269,8 +277,14 @@ private fun SettingsPreferenceList(
                 photoBytes = uiState.photoStorageBytes,
                 mapCacheBytes = uiState.mapCacheBytes,
                 canClearMapCache = uiState.canClearMapCache,
-                onOpenOfflineMaps = onOpenOfflineMaps,
-                onClearMapCache = onClearMapCache
+                keptTileBytes = uiState.keptTileBytes,
+                autoSavesTiles = uiState.settings.autoSaveTilesEnabled,
+                actions = SettingsStorageActions(
+                    onOpenOfflineMaps = onOpenOfflineMaps,
+                    onClearMapCache = onClearMapCache,
+                    onAutoSaveTilesChange = onAutoSaveTilesChange,
+                    onDeleteAllKeptTiles = onDeleteAllKeptTiles
+                )
             )
         }
         item(key = "backup") {
