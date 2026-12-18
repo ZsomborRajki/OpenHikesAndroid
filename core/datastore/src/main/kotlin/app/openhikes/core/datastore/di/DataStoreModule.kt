@@ -114,8 +114,8 @@ object DataStoreModule {
     )
 
     /**
-     * Google Play's last "no" about OpenHikes Pro. Device-local like the tips: a restored backup or
-     * a new phone asks Play afresh. A corrupt file only forgets the "no", so it is replaced.
+     * Google Play's last answer about OpenHikes Pro. Device-local like the tips: a restored backup or
+     * a new phone asks Play afresh. A corrupt file only forgets the answer, so it is replaced.
      */
     @Provides
     @Singleton

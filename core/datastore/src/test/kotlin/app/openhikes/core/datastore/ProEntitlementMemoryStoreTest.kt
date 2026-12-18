@@ -20,24 +20,31 @@ class ProEntitlementMemoryStoreTest {
     fun aNewInstallRemembersNothing() = runTest {
         val store = ProtoProEntitlementMemoryStore(createDataStore(backgroundScope, tempFolder.newFile("empty.pb")))
 
-        assertThat(store.remembersNotEntitled()).isFalse()
+        assertThat(store.lastAnswer()).isEqualTo(RememberedProAnswer.None)
     }
 
     @Test
-    fun theNegativeAnswerSurvivesAndAPositiveOneClearsIt() = runTest {
+    fun playsLastAnswerSurvivesARestart() = runTest {
         val file = tempFolder.newFile("memory.pb")
         val firstProcess = CoroutineScope(coroutineContext + Job())
-        ProtoProEntitlementMemoryStore(createDataStore(firstProcess, file)).remember(isEntitled = false)
+        ProtoProEntitlementMemoryStore(createDataStore(firstProcess, file))
+            .remember(isEntitled = false, atEpochMillis = 1_000L)
         firstProcess.cancel()
 
         val secondProcess = CoroutineScope(coroutineContext + Job())
         val reopened = ProtoProEntitlementMemoryStore(createDataStore(secondProcess, file))
-        assertThat(reopened.remembersNotEntitled()).isTrue()
-        reopened.remember(isEntitled = true)
+        assertThat(reopened.lastAnswer()).isEqualTo(RememberedProAnswer.NotEntitled)
+        reopened.remember(isEntitled = true, atEpochMillis = 2_000L)
         secondProcess.cancel()
 
-        val thirdProcess = ProtoProEntitlementMemoryStore(createDataStore(backgroundScope, file))
-        assertThat(thirdProcess.remembersNotEntitled()).isFalse()
+        val thirdProcess = CoroutineScope(coroutineContext + Job())
+        val again = ProtoProEntitlementMemoryStore(createDataStore(thirdProcess, file))
+        assertThat(again.lastAnswer()).isEqualTo(RememberedProAnswer.Entitled(answeredAtEpochMillis = 2_000L))
+        again.remember(isEntitled = false, atEpochMillis = 3_000L)
+        thirdProcess.cancel()
+
+        val fourthProcess = ProtoProEntitlementMemoryStore(createDataStore(backgroundScope, file))
+        assertThat(fourthProcess.lastAnswer()).isEqualTo(RememberedProAnswer.NotEntitled)
     }
 
     private fun createDataStore(scope: CoroutineScope, file: File): DataStore<ProEntitlementMemory> =

@@ -235,15 +235,20 @@ Play to pixels:
   after `PURCHASE_OUTCOME_TIMEOUT_MILLIS` (ten minutes) by reading what the
   account owns, and Restore ends it at once, so Subscribe and Try Again never
   stay disabled until the process dies. A failure (Play unreachable, a
-  transient error, no Play Store) is never an answer: it locks only while
-  nothing is known, is never remembered, and gives way to Play's next real
-  answer. An account on hold gets no Subscribe button, only the line that its
+  transient error, no Play Store) is never an answer: it is never remembered,
+  gives way to Play's next real answer, and while nothing is known this run it
+  locks, except that a failed check keeps waiting when Play said "yes" within
+  `UNANSWERED_GRACE_MILLIS` (three days). So nobody but a recent subscriber can
+  hold the `UNKNOWN` window open by keeping Play from answering. Offline is not a
+  failure: Play answers from its own cache. An account on hold gets no Subscribe button, only the line that its
   payment needs fixing and Google Play's subscription page.
-- **Memory (`:core:datastore`):** only `NOT_ENTITLED` is remembered
-  (`ProEntitlementMemoryStore`, `noBackupFilesDir/datastore/pro_entitlement.pb`),
-  so a relaunch after a "no" starts locked and asks no billed provider for a
-  tile before Play answers. A "yes" is never stored. Until the memory is read,
-  `entitlement` emits nothing.
+- **Memory (`:core:datastore`):** Play's last real answer
+  (`ProEntitlementMemoryStore`, `noBackupFilesDir/datastore/pro_entitlement.pb`,
+  excluded from backup and device transfer): a "no", or the time of a "yes".
+  A relaunch after a "no" starts locked and asks no billed provider for a tile
+  before Play answers; a "yes" only lets a failed check wait out its grace, and
+  never unlocks a launch by itself. Until the memory is read, `entitlement`
+  emits nothing.
 - **Gate (`:core:model`):** `ProEntitlement.allows(style)` and
   `tapAction(style)`. `UNKNOWN` allows drawing a stored Pro style (the last
   answer was not a "no") but makes its Map Modes card wait. Every place that

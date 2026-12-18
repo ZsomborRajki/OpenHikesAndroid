@@ -2,6 +2,7 @@ package app.openhikes.core.data.di
 
 import android.content.Context
 import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.billing.SubscriptionStore
 import app.openhikes.core.data.DefaultProEntitlementRepository
 import app.openhikes.core.data.ProEntitlementRepository
@@ -27,11 +28,13 @@ object ProEntitlementModule {
         store: SubscriptionStore,
         memory: ProEntitlementMemoryStore,
         @ApplicationScope scope: CoroutineScope,
+        clock: OpenHikesClock,
         @ApplicationContext context: Context
     ): ProEntitlementRepository = DefaultProEntitlementRepository(
         store = store,
         memory = memory,
         scope = scope,
+        clock = clock,
         packageName = context.packageName
     )
 }

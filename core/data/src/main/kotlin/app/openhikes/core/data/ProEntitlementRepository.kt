@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.billing.ProOfferSelection
 import app.openhikes.core.common.billing.StoreAnswer
 import app.openhikes.core.common.billing.StoreLaunch
@@ -8,6 +9,7 @@ import app.openhikes.core.common.billing.StorePurchaseState
 import app.openhikes.core.common.billing.StorePurchaseUpdate
 import app.openhikes.core.common.billing.SubscriptionStore
 import app.openhikes.core.datastore.ProEntitlementMemoryStore
+import app.openhikes.core.datastore.RememberedProAnswer
 import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.ProOfferState
 import app.openhikes.core.model.ProPurchaseState
@@ -17,6 +19,7 @@ import app.openhikes.core.model.ProStoreAvailability
 import app.openhikes.core.model.ProSubscription
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,11 +79,16 @@ interface ProEntitlementRepository {
  * - A `PENDING` purchase grants nothing; Pro unlocks when Play reports it purchased.
  * - Answers are ordered: one asked for earlier never replaces one asked for later, and an
  *   unreachable Play changes nothing.
- * - Only Play's own answer that this account holds no Pro is remembered across launches
- *   ([ProEntitlementMemoryStore]); a "yes" is asked for again each launch, and until it comes
- *   [ProEntitlement.UNKNOWN] lets a chosen style draw. A Play that cannot bill now (no Play Store,
- *   no account, an outdated or blocked one) locks Pro for this run only if nothing better is known,
- *   and is never remembered, so a passing outage never outlives the process.
+ * - Play's last real answer is remembered across launches ([ProEntitlementMemoryStore]): after a
+ *   "no" a launch starts locked; otherwise it starts [ProEntitlement.UNKNOWN], which lets a chosen
+ *   style draw for the moment Play takes to answer, so a subscriber's map does not flick locked.
+ * - A check that gets no answer never holds that window open. A Play that cannot bill now (no Play
+ *   Store, no account, an outdated or blocked one) locks Pro while nothing is known this run. So
+ *   does a failed check (Play unreachable, a hung or broken connection), unless Play said "yes"
+ *   within [UNANSWERED_GRACE_MILLIS]: a subscriber whose Play falters keeps Pro for that long, and a
+ *   lapsed one whose Play never answers again gets no more than that. Neither is remembered, and
+ *   Play's next real answer replaces it. (Play answers from its own cache with no network, so being
+ *   offline is not a failure: Play's cached answer is the one used.)
  * - A purchase sheet always ends: Play's answer that names no Pro purchase, a restore, or
  *   [PURCHASE_OUTCOME_TIMEOUT_MILLIS] without any answer returns the paywall to Subscribe.
  *
@@ -92,10 +100,12 @@ internal class DefaultProEntitlementRepository(
     private val store: SubscriptionStore,
     private val memory: ProEntitlementMemoryStore,
     private val scope: CoroutineScope,
+    private val clock: OpenHikesClock,
     packageName: String
 ) : ProEntitlementRepository {
     private val state = MutableStateFlow(ProStatus())
     private val memoryRead = MutableStateFlow(false)
+    private val remembered = CompletableDeferred<RememberedProAnswer>()
     private val answerLock = Mutex()
     private val issuedTickets = AtomicLong(0L)
     private var appliedTicket = 0L
@@ -110,12 +120,13 @@ internal class DefaultProEntitlementRepository(
 
     init {
         scope.launch {
-            val remembersNo = try {
-                memory.remembersNotEntitled()
+            val answer = try {
+                memory.lastAnswer()
             } catch (_: IOException) {
-                false
+                RememberedProAnswer.None
             }
-            if (remembersNo) {
+            remembered.complete(answer)
+            if (answer == RememberedProAnswer.NotEntitled) {
                 state.update { current ->
                     if (current.entitlement == ProEntitlement.UNKNOWN) {
                         current.copy(entitlement = ProEntitlement.NOT_ENTITLED)
@@ -182,8 +193,7 @@ internal class DefaultProEntitlementRepository(
         when (answer) {
             is StoreAnswer.Answered -> applyOwned(ticket, answer.value)
             StoreAnswer.Unavailable -> applyCannotBill(ticket)
-            // Play could not be reached: nothing is known, so nothing changes.
-            StoreAnswer.Failed -> Unit
+            StoreAnswer.Failed -> applyUnanswered(ticket)
         }
         return answer
     }
@@ -229,6 +239,31 @@ internal class DefaultProEntitlementRepository(
                     store = ProStoreAvailability.UNAVAILABLE,
                     purchase = ProPurchaseState.IDLE
                 )
+            }
+        }
+    }
+
+    /**
+     * Play could not be reached, or did not answer. That says nothing about the account, so an
+     * answer Play already gave this run stands and nothing is remembered. While nothing is known,
+     * only a "yes" Play gave within [UNANSWERED_GRACE_MILLIS] keeps a Pro style drawing; otherwise
+     * Pro locks for this run, so a Play that never answers cannot hold the unknown window open.
+     */
+    private suspend fun applyUnanswered(ticket: Long) {
+        val keepsWaiting = when (val last = remembered.await()) {
+            is RememberedProAnswer.Entitled ->
+                clock.nowEpochMillis() - last.answeredAtEpochMillis in 0..UNANSWERED_GRACE_MILLIS
+            RememberedProAnswer.NotEntitled, RememberedProAnswer.None -> false
+        }
+        if (keepsWaiting) return
+        answerLock.withLock {
+            if (ticket < appliedTicket) return@withLock
+            state.update { current ->
+                if (current.entitlement == ProEntitlement.UNKNOWN) {
+                    current.copy(entitlement = ProEntitlement.NOT_ENTITLED)
+                } else {
+                    current
+                }
             }
         }
     }
@@ -320,7 +355,7 @@ internal class DefaultProEntitlementRepository(
 
     private suspend fun rememberQuietly(isEntitled: Boolean) {
         try {
-            memory.remember(isEntitled)
+            memory.remember(isEntitled, clock.nowEpochMillis())
         } catch (_: IOException) {
             // Forgetting costs one launch of "unknown" at most; the next answer is remembered.
         }
@@ -329,5 +364,12 @@ internal class DefaultProEntitlementRepository(
     internal companion object {
         /** How long a purchase sheet may stay open with no answer from Play before the paywall resets. */
         const val PURCHASE_OUTCOME_TIMEOUT_MILLIS = 10 * 60 * 1_000L
+
+        /**
+         * How long after Play's last "yes" a launch whose check gets no answer keeps drawing Pro
+         * styles: enough to ride out a Play Store that falters for a day or two, short enough that
+         * a lapsed subscriber whose Play never answers again does not keep billed maps for free.
+         */
+        const val UNANSWERED_GRACE_MILLIS = 3 * 24 * 60 * 60 * 1_000L
     }
 }

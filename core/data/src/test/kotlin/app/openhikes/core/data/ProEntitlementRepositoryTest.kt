@@ -6,6 +6,7 @@ import app.openhikes.core.common.billing.StoreLaunch
 import app.openhikes.core.common.billing.StorePurchaseState
 import app.openhikes.core.common.billing.StorePurchaseUpdate
 import app.openhikes.core.datastore.ProEntitlementMemoryStore
+import app.openhikes.core.datastore.RememberedProAnswer
 import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.ProOfferState
 import app.openhikes.core.model.ProPurchaseState
@@ -14,7 +15,9 @@ import app.openhikes.core.model.ProStoreAvailability
 import app.openhikes.core.model.ProSubscription
 import app.openhikes.core.testing.FakeSubscriptionStore
 import app.openhikes.core.testing.FakeSubscriptionStore.Companion.proPurchase
+import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,6 +32,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProEntitlementRepositoryTest {
     private val store = FakeSubscriptionStore()
+    private val clock = TestClock()
     private val memory = InMemoryProEntitlementMemory()
 
     // The repository works in the background scope, which advanceUntilIdle leaves alone.
@@ -41,6 +45,7 @@ class ProEntitlementRepositoryTest {
         store = store,
         memory = memory,
         scope = scope,
+        clock = clock,
         packageName = "app.openhikes"
     )
 
@@ -57,7 +62,7 @@ class ProEntitlementRepositoryTest {
     }
 
     @Test
-    fun onlyTheNegativeAnswerIsRememberedAcrossProcessDeath() = runTest {
+    fun playsLastAnswerIsRememberedAcrossProcessDeath() = runTest {
         repository().apply {
             refresh()
             settle()
@@ -71,9 +76,9 @@ class ProEntitlementRepositoryTest {
         store.ownsPro()
         relaunched.refresh()
         settle()
-        assertThat(memory.remembersNo).isFalse()
+        assertThat(memory.answer).isEqualTo(RememberedProAnswer.Entitled(clock.nowEpochMillis()))
 
-        // A "yes" is never remembered: the next process asks again and waits as "unknown".
+        // A "yes" never unlocks a launch by itself: the next process asks again and waits as "unknown".
         val subscriberRelaunch = repository()
         assertThat(subscriberRelaunch.entitlement.first()).isEqualTo(ProEntitlement.UNKNOWN)
     }
@@ -208,14 +213,74 @@ class ProEntitlementRepositoryTest {
         repository.refresh()
         settle()
 
-        assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.UNKNOWN)
-        assertThat(memory.remembersNo).isFalse()
+        // Nothing known and no answer: locked for this run, but not remembered as Play's "no".
+        assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
+        assertThat(memory.answer).isEqualTo(RememberedProAnswer.None)
 
         store.ownsNothing()
         repository.refresh()
         settle()
         assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
         assertThat(memory.remembersNo).isTrue()
+    }
+
+    @Test
+    fun aPlayThatNeverAnswersCannotHoldTheUnknownWindowOpen() = runTest {
+        // A lapsed subscriber: Play's last answer was "yes", longer ago than the grace.
+        store.ownsPro()
+        repository().apply {
+            refresh()
+            settle()
+        }
+        clock.advanceBy(Duration.ofMillis(DefaultProEntitlementRepository.UNANSWERED_GRACE_MILLIS + 1))
+
+        // Play now fails every check, launch after launch: each launch locks once the check fails.
+        store.owned = StoreAnswer.Failed
+        repeat(2) {
+            val relaunched = repository()
+            assertThat(relaunched.entitlement.first()).isEqualTo(ProEntitlement.UNKNOWN)
+            relaunched.refresh()
+            settle()
+            assertThat(relaunched.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
+        }
+    }
+
+    @Test
+    fun aSubscriberWhosePlayFaltersKeepsProWithinTheGrace() = runTest {
+        store.ownsPro()
+        repository().apply {
+            refresh()
+            settle()
+        }
+        clock.advanceBy(Duration.ofHours(30))
+
+        store.owned = StoreAnswer.Failed
+        val relaunched = repository()
+        relaunched.refresh()
+        settle()
+        assertThat(relaunched.entitlement.first()).isEqualTo(ProEntitlement.UNKNOWN)
+
+        // Play comes back with its real answer, which replaces the wait either way.
+        store.ownsNothing()
+        relaunched.refresh()
+        settle()
+        assertThat(relaunched.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
+    }
+
+    @Test
+    fun aClockSetBackBeforePlaysLastYesGetsNoGrace() = runTest {
+        store.ownsPro()
+        repository().apply {
+            refresh()
+            settle()
+        }
+        clock.advanceBy(Duration.ofDays(-1))
+
+        store.owned = StoreAnswer.Failed
+        val relaunched = repository()
+        relaunched.refresh()
+        settle()
+        assertThat(relaunched.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
     }
 
     @Test
@@ -446,7 +511,12 @@ class ProEntitlementRepositoryTest {
 
 /** Memory that outlives a repository, as the file does a process. */
 private class InMemoryProEntitlementMemory : ProEntitlementMemoryStore {
-    var remembersNo = false
+    var answer: RememberedProAnswer = RememberedProAnswer.None
+    var remembersNo: Boolean
+        get() = answer == RememberedProAnswer.NotEntitled
+        set(value) {
+            answer = if (value) RememberedProAnswer.NotEntitled else RememberedProAnswer.None
+        }
     var holdReads = false
     private val readGate = CompletableDeferred<Unit>()
 
@@ -454,12 +524,12 @@ private class InMemoryProEntitlementMemory : ProEntitlementMemoryStore {
         readGate.complete(Unit)
     }
 
-    override suspend fun remembersNotEntitled(): Boolean {
+    override suspend fun lastAnswer(): RememberedProAnswer {
         if (holdReads) readGate.await()
-        return remembersNo
+        return answer
     }
 
-    override suspend fun remember(isEntitled: Boolean) {
-        remembersNo = !isEntitled
+    override suspend fun remember(isEntitled: Boolean, atEpochMillis: Long) {
+        answer = if (isEntitled) RememberedProAnswer.Entitled(atEpochMillis) else RememberedProAnswer.NotEntitled
     }
 }

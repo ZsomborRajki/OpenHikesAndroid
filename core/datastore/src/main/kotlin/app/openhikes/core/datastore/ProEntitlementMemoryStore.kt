@@ -10,17 +10,29 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 
+/** The last answer Google Play gave about OpenHikes Pro, as remembered across launches. */
+sealed interface RememberedProAnswer {
+    /** Play has not answered on this install, or what it said could not be read. */
+    data object None : RememberedProAnswer
+
+    /** Play's last answer: this account does not hold Pro. */
+    data object NotEntitled : RememberedProAnswer
+
+    /** Play's last answer: this account holds Pro, as of [answeredAtEpochMillis]. */
+    data class Entitled(val answeredAtEpochMillis: Long) : RememberedProAnswer
+}
+
 /**
- * Remembers only Google Play's negative answer about OpenHikes Pro, across launches.
+ * Remembers Google Play's last answer about OpenHikes Pro, across launches.
  *
  * Reads and writes may throw [java.io.IOException]; callers decide what a failure costs.
  */
 interface ProEntitlementMemoryStore {
-    /** Whether the last answer Play gave was that this account does not hold Pro. */
-    suspend fun remembersNotEntitled(): Boolean
+    /** The last answer Play gave on this install. */
+    suspend fun lastAnswer(): RememberedProAnswer
 
-    /** Records the latest answer: a "no" is remembered, a "yes" forgets it. */
-    suspend fun remember(isEntitled: Boolean)
+    /** Records Play's latest answer, given at [atEpochMillis]. */
+    suspend fun remember(isEntitled: Boolean, atEpochMillis: Long)
 }
 
 /**
@@ -29,14 +41,21 @@ interface ProEntitlementMemoryStore {
 @Singleton
 class ProtoProEntitlementMemoryStore @Inject constructor(private val dataStore: DataStore<ProEntitlementMemory>) :
     ProEntitlementMemoryStore {
-    override suspend fun remembersNotEntitled(): Boolean = dataStore.data.first().remembersNotEntitled
+    override suspend fun lastAnswer(): RememberedProAnswer {
+        val memory = dataStore.data.first()
+        return when {
+            memory.remembersNotEntitled -> RememberedProAnswer.NotEntitled
+            memory.entitledAnsweredAtEpochMillis > 0L ->
+                RememberedProAnswer.Entitled(memory.entitledAnsweredAtEpochMillis)
+            else -> RememberedProAnswer.None
+        }
+    }
 
-    override suspend fun remember(isEntitled: Boolean) {
+    override suspend fun remember(isEntitled: Boolean, atEpochMillis: Long) {
         dataStore.updateData { memory ->
-            if (memory.remembersNotEntitled == !isEntitled) {
-                memory
-            } else {
-                memory.copy { remembersNotEntitled = !isEntitled }
+            memory.copy {
+                remembersNotEntitled = !isEntitled
+                entitledAnsweredAtEpochMillis = if (isEntitled) atEpochMillis else 0L
             }
         }
     }

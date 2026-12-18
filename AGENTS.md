@@ -363,8 +363,9 @@ contracts across every slice:
   the map's outline and chrome follow the drawn style. Offline tiles of a Pro
   style are served only while it passes `renderable`, never answer a free
   style's requests, and stay on the device and in Storage through a lapse, to
-  come back with Pro. Only Google Play's "no" is remembered, in no-backup
-  storage; a failure or a phone without Play is never remembered. Play
+  come back with Pro. Play's last real answer is remembered, in no-backup
+  storage; a failure or a phone without Play is never remembered, and a check
+  that gets no answer locks Pro unless Play said "yes" within a short grace. Play
   Billing lives only in `:app` behind `SubscriptionStore`, connecting at every
   foreground (purchases made outside the app must be acknowledged within
   three days). Tests and UI-test launches never reach Play and start without
