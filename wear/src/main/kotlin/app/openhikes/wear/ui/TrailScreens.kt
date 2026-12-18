@@ -1,6 +1,5 @@
 package app.openhikes.wear.ui
 
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -194,16 +193,14 @@ private fun RecordHikeButton(watch: WatchRecordingState, waitingCount: Int, onCl
         waitingCount > 0 -> pluralStringResource(R.plurals.record_waiting, waitingCount, waitingCount)
         else -> stringResource(R.string.record_on_this_watch)
     }
-    val icon: @Composable BoxScope.() -> Unit = {
-        Icon(painterResource(R.drawable.ic_hiking_24), contentDescription = null)
-    }
+    // No icon: on a small watch at the largest font the label needs the whole row, or words such
+    // as “Enregistrement” and “Registrazione” split across lines (WatchHomeRecordRowWordsTest).
     val modifier = Modifier
         .fillMaxWidth()
         .testTag(WatchTestTags.RECORD_HIKE)
     if (watch.needsTheHiker) {
         Button(
             onClick = onClick,
-            icon = icon,
             label = { Text(label) },
             secondaryLabel = { Text(secondary, maxLines = 2) },
             modifier = modifier
@@ -211,7 +208,6 @@ private fun RecordHikeButton(watch: WatchRecordingState, waitingCount: Int, onCl
     } else {
         FilledTonalButton(
             onClick = onClick,
-            icon = icon,
             label = { Text(label) },
             secondaryLabel = { Text(secondary, maxLines = 2) },
             modifier = modifier
