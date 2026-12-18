@@ -24,9 +24,8 @@ import kotlinx.serialization.json.Json
  * another schema, an id that cannot name it, an end before its start, or more than
  * [WatchWalk.MAX_POINTS] points. One point that does not read ([WatchWalk.isValidPoint], the rule
  * the watch kept it by), lies outside the walk's span, or is out of time order costs that point
- * alone, never the walk: the point after it is joined to the one before only where
- * [WatchWalk.mayBridge] allows, and is a break in the line otherwise. A trail name too long to keep
- * costs the name.
+ * alone, never the walk: the point after it is a break in the line ([WatchWalk.breakAt]), since the
+ * one lost may have carried a pause's break. A trail name too long to keep costs the name.
  */
 object WatchWalkCodec {
     private const val SCHEMA_VERSION = 1
@@ -89,7 +88,7 @@ object WatchWalkCodec {
                 continue
             }
             val previous = kept.lastOrNull()
-            kept += if (lostSinceLast && previous != null && !WatchWalk.mayBridge(previous, point)) {
+            kept += if (lostSinceLast && previous != null) {
                 WatchWalk.breakAt(point)
             } else {
                 point

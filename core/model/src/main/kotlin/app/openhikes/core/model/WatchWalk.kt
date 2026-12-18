@@ -44,18 +44,11 @@ data class WatchWalk(
             id.length <= MAX_ID_LENGTH &&
             id.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
 
-        /**
-         * The longest gap a lost record may leave between two points that still counts as distance:
-         * a few of the watch's five-second fixes, never long enough to hide a pause.
-         */
-        const val MAX_BRIDGED_GAP_MILLIS = 30_000L
-
         private const val MIN_LATITUDE = -90.0
         private const val MAX_LATITUDE = 90.0
         private const val MIN_LONGITUDE = -180.0
         private const val MAX_LONGITUDE = 180.0
         private const val FULL_TURN_DEGREES = 360.0
-        private const val MILLIS_PER_SECOND = 1000.0
 
         /**
          * Whether [point] is one a walk can carry. The one rule for it: the watch keeps a fix only
@@ -84,20 +77,14 @@ data class WatchWalk(
         }
 
         /**
-         * Whether the ground from [previous] to [next] may count as distance when a record between
-         * them was lost (a journal line that no longer reads, or a point the phone could not read):
-         * only a short gap crossed at a walking pace, the speed [RecordingFixPolicy] keeps a fix
-         * by. Anything else is a break in the line ([RecordingPointFlags.RESUMED]), as a pause is,
-         * so a lost record never adds a straight line the hiker may not have walked.
+         * [point] as a break in the line: the ground before it is never distance. Where a record
+         * before it was lost (a journal line that no longer reads, or a point the phone could not
+         * read), the point after the loss always is one. The reader cannot know what was lost: a
+         * lost record may have been a pause, a resume, or the point that carried a resume's break,
+         * and joining across it, however short the gap, could count ground the hiker paused for
+         * ([RouteBoundary.PAUSED]). A lost fix costs a few metres of line; a bridged pause breaks
+         * the boundary rule.
          */
-        fun mayBridge(previous: RecordingPoint, next: RecordingPoint): Boolean {
-            val intervalMillis = next.timestampEpochMillis - previous.timestampEpochMillis
-            if (intervalMillis <= 0L || intervalMillis > MAX_BRIDGED_GAP_MILLIS) return false
-            val meters = RouteGeometry.distanceMeters(previous.coordinate, next.coordinate)
-            return meters / (intervalMillis / MILLIS_PER_SECOND) <= RecordingFixPolicy.MAXIMUM_SPEED_MPS
-        }
-
-        /** [point] as a break in the line: the ground before it is never distance. */
         fun breakAt(point: RecordingPoint): RecordingPoint = point.copy(
             flags =
             point.flags or RecordingPointFlags.RESUMED

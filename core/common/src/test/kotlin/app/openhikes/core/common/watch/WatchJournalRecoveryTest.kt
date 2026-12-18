@@ -4,7 +4,6 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchRecordingSession
-import app.openhikes.core.model.WatchWalk
 import com.google.common.truth.Truth.assertThat
 import java.util.Random
 import org.junit.Test
@@ -95,11 +94,10 @@ class WatchJournalRecoveryTest {
                 // than the two legs it replaces, and a lost pause or resume is still a break.
                 assertThat(recovered.distanceMeters).isAtMost(original.distanceMeters + 1e-6)
                 val walk = recovered.finish(recovered.lastRecordedAtEpochMillis)
-                walk.points.zipWithNext().forEach { (before, after) ->
-                    if (!after.hasFlag(RecordingPointFlags.RESUMED)) {
-                        assertThat(after.timestampEpochMillis - before.timestampEpochMillis)
-                            .isAtMost(WatchWalk.MAX_BRIDGED_GAP_MILLIS)
-                    }
+                // The point after a lost record starts a new piece of line.
+                val after = entries.drop(damaged + 1).firstNotNullOfOrNull { (it as? WatchJournalEntry.Point)?.point }
+                walk.points.firstOrNull { it.timestampEpochMillis == after?.timestampEpochMillis }?.let { point ->
+                    if (walk.points.first() != point) assertThat(point.hasFlag(RecordingPointFlags.RESUMED)).isTrue()
                 }
             }
         }

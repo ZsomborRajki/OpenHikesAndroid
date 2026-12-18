@@ -143,8 +143,8 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
      *
      * A record the journal could not read ([WatchJournalEntry.Unreadable]) costs that record alone.
      * A pause whose own record was lost is known from its resume, and a resume whose own record was
-     * lost from the point after it, which says it resumed. The point after a lost record is joined
-     * to the one before it only where [WatchWalk.mayBridge] allows, and is a break otherwise.
+     * lost from the point after it, which says it resumed. The point after a lost record is always a
+     * break in the line ([WatchWalk.breakAt]): what was lost may have been a pause.
      */
     fun apply(entry: WatchJournalEntry): Boolean = when (entry) {
         is WatchJournalEntry.Began -> false
@@ -188,12 +188,11 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
             applyResumed(maxOf(point.timestampEpochMillis, pausedAtEpochMillis ?: point.timestampEpochMillis))
         }
         val previous = recorded.lastOrNull()
-        val last = lastKept
         val follows = !isPaused &&
             window.admits(point.timestampEpochMillis) &&
             (previous == null || point.timestampEpochMillis > previous.timestampEpochMillis)
         if (follows) {
-            val kept = keptAs(point, previous, last)
+            val kept = keptAs(point, previous)
             recorded += kept
             accumulator.append(kept)
             lastKept = kept
@@ -205,13 +204,11 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
     }
 
     /**
-     * [point] as the walk keeps it: a break in the line after a pause, or after a lost record across
-     * a gap the walk may not bridge ([WatchWalk.mayBridge]).
+     * [point] as the walk keeps it: a break in the line after a pause, or after a lost record.
      */
-    private fun keptAs(point: RecordingPoint, previous: RecordingPoint?, last: RecordingPoint?): RecordingPoint = when {
+    private fun keptAs(point: RecordingPoint, previous: RecordingPoint?): RecordingPoint = when {
         point.hasFlag(RecordingPointFlags.RESUMED) -> point
-        resumesAfterPause && previous != null -> WatchWalk.breakAt(point)
-        gapPending && last != null && !WatchWalk.mayBridge(last, point) -> WatchWalk.breakAt(point)
+        (resumesAfterPause || gapPending) && previous != null -> WatchWalk.breakAt(point)
         else -> point
     }
 

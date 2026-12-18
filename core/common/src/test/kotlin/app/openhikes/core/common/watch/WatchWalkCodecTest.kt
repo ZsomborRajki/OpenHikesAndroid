@@ -68,12 +68,15 @@ class WatchWalkCodecTest {
 
         val read = checkNotNull(WatchWalkCodec.decode(WatchWalkCodec.encode(sent)))
 
-        // Ten seconds at a walking pace either side of the lost point: still one line.
-        assertThat(read.points).containsExactlyElementsIn(walking.take(2) + walking.drop(3)).inOrder()
+        // Ten seconds at a walking pace either side of the lost point, and still a break: the point
+        // lost may have been the one that carried a pause's break.
+        assertThat(read.points)
+            .containsExactlyElementsIn(walking.take(2) + WatchWalk.breakAt(walking[3]) + walking.drop(4))
+            .inOrder()
     }
 
     @Test
-    fun theGapALostPointLeavesIsABreakWhenItCouldNotHaveBeenWalked() {
+    fun theGapALostPointLeavesIsABreakInTheLine() {
         val before = RecordingPoint(47.5, 19.05, 5_000L, 4.0)
         val lost = RecordingPoint(47.5, 19.05, 10_000L, -1.0)
         val farAway = RecordingPoint(47.6, 19.05, 15_000L, 4.0)

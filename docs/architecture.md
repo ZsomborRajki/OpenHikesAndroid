@@ -588,8 +588,8 @@ own crash-safe journal and hands it to the phone's library.
   distance. Writer and readers share one rule for a point
   (`WatchWalk.isValidPoint`, a course of 360 kept as 0). Reading never changes
   the file: a torn last line is left out, a whole line that no longer reads
-  costs that record alone, and the point after it joins the line only where
-  `WatchWalk.mayBridge` allows. A journal found at launch is an interrupted
+  costs that record alone, and the point after it always starts a new piece of
+  line, since the lost record may have been a pause. A journal found at launch is an interrupted
   walk to continue (the gap becomes a pause), save, or discard; one that cannot
   be read is never taken for none. `WatchRecordingService` (`location`, not
   exported) carries an ongoing activity whose stopwatch runs from the walk's

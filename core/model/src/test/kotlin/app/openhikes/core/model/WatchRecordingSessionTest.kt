@@ -204,27 +204,45 @@ class WatchRecordingSessionTest {
     }
 
     @Test
-    fun aPointAfterALostRecordJoinsTheLineOnlyWhereItCouldHaveBeenWalked() {
+    fun aPointAfterALostRecordIsAlwaysABreakInTheLine() {
         val first = checkNotNull(WatchRecordingSession.begin(began).admit(fix(5, 0.0), startMillis + 5_000L))
         val walkedOn = checkNotNull(WatchRecordingSession.begin(began).admit(fix(15, 20.0), startMillis + 15_000L))
         val tooFar = walkedOn.copy(latitude = 47.0 + 500.0 / METERS_PER_DEGREE_LATITUDE)
         val lost = WatchJournalEntry.Unreadable
 
-        val walked = checkNotNull(
-            WatchRecordingSession.replay(
-                listOf(began, WatchJournalEntry.Point(first), lost, WatchJournalEntry.Point(walkedOn))
+        for (next in listOf(walkedOn, tooFar)) {
+            val replayed = checkNotNull(
+                WatchRecordingSession.replay(listOf(began, WatchJournalEntry.Point(first), lost, WatchJournalEntry.Point(next)))
             )
-        )
-        val jumped = checkNotNull(
-            WatchRecordingSession.replay(
-                listOf(began, WatchJournalEntry.Point(first), lost, WatchJournalEntry.Point(tooFar))
-            )
-        )
 
-        assertThat(walked.distanceMeters).isWithin(0.5).of(20.0)
-        assertThat(jumped.pointCount).isEqualTo(2)
-        assertThat(jumped.distanceMeters).isEqualTo(0.0)
-        assertThat(jumped.finish(startMillis + 20_000L).points.last().hasFlag(RecordingPointFlags.RESUMED)).isTrue()
+            assertThat(replayed.pointCount).isEqualTo(2)
+            assertThat(replayed.distanceMeters).isEqualTo(0.0)
+            assertThat(replayed.finish(startMillis + 20_000L).points.last().hasFlag(RecordingPointFlags.RESUMED)).isTrue()
+        }
+    }
+
+    @Test
+    fun aShortPauseWhoseRecordsWereAllLostIsNeverDistance() {
+        // A ten-second pause the hiker walked through: its pause, its resume, and the first point
+        // after it (the one carrying the break) all lost. What is left reads as two points twenty
+        // seconds apart at a walking pace, and still must not be joined.
+        val session = WatchRecordingSession.begin(began)
+        val before = checkNotNull(session.admit(fix(5, 0.0), startMillis + 5_000L))
+        session.apply(WatchJournalEntry.Point(before))
+        val paused = checkNotNull(session.pauseEntry(startMillis + 6_000L)).also(session::apply)
+        val resumed = checkNotNull(session.resumeEntry(startMillis + 16_000L)).also(session::apply)
+        val firstAfter = checkNotNull(session.admit(fix(20, 15.0), startMillis + 20_000L))
+        session.apply(WatchJournalEntry.Point(firstAfter))
+        val later = checkNotNull(session.admit(fix(25, 20.0), startMillis + 25_000L))
+        val journal = listOf(began, WatchJournalEntry.Point(before), paused, resumed, WatchJournalEntry.Point(firstAfter))
+        val lostAll = journal.mapIndexed { index, entry -> if (index in 2..4) WatchJournalEntry.Unreadable else entry } +
+            WatchJournalEntry.Point(later)
+
+        val replayed = checkNotNull(WatchRecordingSession.replay(lostAll))
+
+        assertThat(replayed.pointCount).isEqualTo(2)
+        assertThat(replayed.distanceMeters).isEqualTo(0.0)
+        assertThat(replayed.finish(startMillis + 30_000L).points.last().hasFlag(RecordingPointFlags.RESUMED)).isTrue()
     }
 
     @Test
