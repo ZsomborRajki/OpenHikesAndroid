@@ -127,8 +127,8 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   refusal and only on a durable launch); a tile goes only when no hike claims
   it. A released hike keeps nothing more, even from a tile queued before the
   delete, until it is selected again and the library still holds it; an edited
-  route keeps nothing outside its new corridor. At a durable launch the keeper
-  lets go of the tiles of hikes the library no longer holds. Only the hiker's
+  route keeps nothing outside its new corridor. Nothing lets go of tiles
+  because a library read lacks their hike. Only the hiker's
   *Delete All Saved Tiles* or a hike's delete button removes them otherwise;
   *Clear Map Cache* never does. A write needs 200 MB of free space beyond the
   tile, and Stadia's tiles stay under 100 MB together; a refused or failed

@@ -297,19 +297,18 @@ class BrowsedTileKeeperTest {
     }
 
     @Test
-    fun aLaunchWhoseLibraryOpenedLetsGoOfHikesItNoLongerHolds() = runTest {
+    fun aLaunchNeverLetsGoOfTilesBecauseTheLibraryLacksTheirHike() = runTest {
         val root = tempFolder.newFolder("kept")
-        val gone = HikeId("deleted-while-tiles-stayed")
+        val absent = HikeId("not-in-the-library-read")
         val seeded = FileKeptTileStore(root = root, ioDispatcher = StandardTestDispatcher(testScheduler))
-        seeded.keep(gone, keyOf(farTile), TILE_BYTES)
-        seeded.keep(hike, keyOf(nearTile), TILE_BYTES)
+        seeded.keep(absent, keyOf(farTile), TILE_BYTES)
 
-        val map = map(root, online = true, switchOn = false, selected = null, otherRoutes = mapOf(gone to null))
+        val map = map(root, online = true, switchOn = true, selected = null, otherRoutes = mapOf(absent to null))
         runCurrent()
 
-        assertThat(map.store.usage.value.tileCount(gone)).isEqualTo(0)
-        assertThat(map.store.read(keyOf(farTile))).isNull()
-        assertThat(map.store.usage.value.tileCount(hike)).isEqualTo(1)
+        assertThat(map.store.usage.value.isMeasured).isTrue()
+        assertThat(map.store.usage.value.tileCount(absent)).isEqualTo(1)
+        assertThat(map.store.read(keyOf(farTile))).isEqualTo(TILE_BYTES)
     }
 
     @Test

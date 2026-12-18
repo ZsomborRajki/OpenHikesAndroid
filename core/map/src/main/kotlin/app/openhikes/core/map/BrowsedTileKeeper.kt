@@ -78,9 +78,13 @@ data class KeepTarget(val hikeId: HikeId, val corridor: KeptTileCorridor)
  * tiles deleted by the hiker) claims again only once selected anew and read back from the library.
  *
  * On a launch whose library could not be opened nothing is kept: the hikes there are a temporary
- * stand-in's. On one whose library opened, the claims of hikes the library positively no longer
- * holds are let go of once, at launch: a hike deleted while its tiles could not be let go of (a
- * library restore that replaced it, a draft cleared as orphaned) does not keep them for ever.
+ * stand-in's.
+ *
+ * Nothing here lets go of tiles because the library lacks a hike. Claims go only when a hike is
+ * deleted or its line edited through the repository, or when the hiker deletes them. A claim left
+ * behind by a hike deleted some other way costs disk space, which *Delete All Saved Tiles* recovers;
+ * a sweep that read the library wrongly (in flight, mid-recovery, or after a schema reset) would
+ * cost a hiker their offline map on the trail.
  */
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -170,7 +174,6 @@ class BrowsedTileKeeper internal constructor(
         }
         scope.launch {
             runCatching { store.load() }
-            runCatching { letGoOfHikesTheLibraryNoLongerHolds() }
             store.usage
                 .map { usage ->
                     KeptTileSource.entries
@@ -234,23 +237,6 @@ class BrowsedTileKeeper internal constructor(
 
     private fun targetOf(hikeId: HikeId, route: List<RouteCoordinate>): KeepTarget? =
         KeptTileCorridor.around(route).takeUnless { it.isEmpty }?.let { KeepTarget(hikeId, it) }
-
-    /**
-     * Lets go, once a launch, of the tiles of hikes the library positively no longer holds. Only on
-     * a launch whose library opened: a temporary stand-in is empty and says nothing about the hikes
-     * on disk. A hike the library cannot be read for is left alone.
-     */
-    private suspend fun letGoOfHikesTheLibraryNoLongerHolds() {
-        if (!isLibraryDurable()) return
-        for (hikeId in store.usage.value.tilesByHike.keys) {
-            val isGone = try {
-                routeOf(hikeId).first() == null
-            } catch (_: IOException) {
-                false
-            }
-            if (isGone) store.releaseHike(hikeId)
-        }
-    }
 
     private class Offer(val hikeId: HikeId, val key: KeptTileKey, val bytes: ByteArray?)
 
