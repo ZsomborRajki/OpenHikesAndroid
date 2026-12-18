@@ -4,6 +4,8 @@
     <string name="tile_label">Túra a telefonodon</string>
     <string name="tile_description">Megmutatja a telefon által rögzített túrát, és szünetelteti vagy folytatja.</string>
     <string name="tile_open">Megnyitás</string>
+    <string name="tile_recording_title">Rögzítés</string>
+    <string name="tile_paused_title">Szüneteltetve</string>
     <string name="phone_recording_title">A telefonodon</string>
     <string name="phone_paused_title">Szüneteltetve a telefonon</string>
     <string name="phone_checking">A telefon ellenőrzése…</string>
@@ -36,12 +38,12 @@
     <string name="ongoing_channel_description">Megmutatja a telefon által rögzített túrát, amíg nem vagy az alkalmazásban.</string>
     <string name="ongoing_recording_title">Rögzítés a telefonon</string>
     <string name="ongoing_paused_title">Szüneteltetve a telefonon</string>
-    <string name="distance_meters">%1$s m</string>
-    <string name="distance_kilometers">%1$s km</string>
-    <string name="distance_feet">%1$s ft</string>
-    <string name="distance_miles">%1$s mi</string>
-    <string name="elapsed_minutes">%1$d perc</string>
-    <string name="elapsed_hours_minutes">%1$d ó %2$02d perc</string>
+    <string name="distance_meters">%1$s\u00A0m</string>
+    <string name="distance_kilometers">%1$s\u00A0km</string>
+    <string name="distance_feet">%1$s\u00A0ft</string>
+    <string name="distance_miles">%1$s\u00A0mi</string>
+    <string name="elapsed_minutes">%1$d\u00A0perc</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0ó %2$02d\u00A0perc</string>
 
     <string name="trails_header">Útvonalak a telefonjáról</string>
     <string name="trails_empty">Küldjön egy útvonalat a telefonján az OpenHikes egyik túrájának képernyőjéről, és kövesse itt.</string>

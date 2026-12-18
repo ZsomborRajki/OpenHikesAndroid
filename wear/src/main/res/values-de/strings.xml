@@ -4,6 +4,8 @@
     <string name="tile_label">Wanderung auf deinem Telefon</string>
     <string name="tile_description">Zeigt die Wanderung, die dein Telefon aufzeichnet, und pausiert oder setzt sie fort.</string>
     <string name="tile_open">Öffnen</string>
+    <string name="tile_recording_title">Aufzeichnung</string>
+    <string name="tile_paused_title">Pausiert</string>
     <string name="phone_recording_title">Auf deinem Telefon</string>
     <string name="phone_paused_title">Auf dem Telefon pausiert</string>
     <string name="phone_checking">Telefon wird geprüft…</string>
@@ -36,12 +38,12 @@
     <string name="ongoing_channel_description">Zeigt die Wanderung, die dein Telefon aufzeichnet, während du nicht in der App bist.</string>
     <string name="ongoing_recording_title">Aufzeichnung auf deinem Telefon</string>
     <string name="ongoing_paused_title">Auf dem Telefon pausiert</string>
-    <string name="distance_meters">%1$s m</string>
-    <string name="distance_kilometers">%1$s km</string>
-    <string name="distance_feet">%1$s ft</string>
-    <string name="distance_miles">%1$s mi</string>
-    <string name="elapsed_minutes">%1$d Min.</string>
-    <string name="elapsed_hours_minutes">%1$d Std. %2$02d Min.</string>
+    <string name="distance_meters">%1$s\u00A0m</string>
+    <string name="distance_kilometers">%1$s\u00A0km</string>
+    <string name="distance_feet">%1$s\u00A0ft</string>
+    <string name="distance_miles">%1$s\u00A0mi</string>
+    <string name="elapsed_minutes">%1$d\u00A0Min.</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0Std. %2$02d\u00A0Min.</string>
 
     <string name="trails_header">Routen von deinem Smartphone</string>
     <string name="trails_empty">Sende eine Route vom Bildschirm einer Wanderung in OpenHikes auf deinem Smartphone, um ihr hier zu folgen.</string>

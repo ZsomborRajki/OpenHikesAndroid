@@ -4,6 +4,8 @@
     <string name="tile_label">Wandeling op je telefoon</string>
     <string name="tile_description">Toont de wandeling die je telefoon opneemt, en pauzeert of hervat die.</string>
     <string name="tile_open">Openen</string>
+    <string name="tile_recording_title">Opname</string>
+    <string name="tile_paused_title">Gepauzeerd</string>
     <string name="phone_recording_title">Op je telefoon</string>
     <string name="phone_paused_title">Gepauzeerd op je telefoon</string>
     <string name="phone_checking">Telefoon controleren…</string>
@@ -36,12 +38,12 @@
     <string name="ongoing_channel_description">Toont de wandeling die je telefoon opneemt terwijl je niet in de app bent.</string>
     <string name="ongoing_recording_title">Opname op je telefoon</string>
     <string name="ongoing_paused_title">Gepauzeerd op je telefoon</string>
-    <string name="distance_meters">%1$s m</string>
-    <string name="distance_kilometers">%1$s km</string>
-    <string name="distance_feet">%1$s ft</string>
-    <string name="distance_miles">%1$s mi</string>
-    <string name="elapsed_minutes">%1$d min</string>
-    <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+    <string name="distance_meters">%1$s\u00A0m</string>
+    <string name="distance_kilometers">%1$s\u00A0km</string>
+    <string name="distance_feet">%1$s\u00A0ft</string>
+    <string name="distance_miles">%1$s\u00A0mi</string>
+    <string name="elapsed_minutes">%1$d\u00A0min</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0h %2$02d\u00A0min</string>
 
     <string name="trails_header">Routes van je telefoon</string>
     <string name="trails_empty">Stuur een route vanaf het scherm van een wandeling in OpenHikes op je telefoon om die hier te volgen.</string>
