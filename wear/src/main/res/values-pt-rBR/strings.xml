@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Ainda verificando se o celular está gravando. Tente de novo em instantes.</string>
     <string name="record_refusal_needs_location">O OpenHikes precisa da sua localização antes de gravar uma trilha.</string>
     <string name="record_refusal_storage">Este relógio está sem armazenamento. Libere espaço e tente novamente.</string>
+    <string name="record_refusal_service">Este relógio não conseguiu iniciar a gravação. Tente novamente.</string>
+    <string name="record_paused_service">Pausada porque este relógio não conseguiu continuar gravando com a tela apagada. Retome a gravação para continuar.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d trilha aguardando o celular</item>
         <item quantity="many">%1$d trilhas aguardando o celular</item>

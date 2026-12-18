@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Telefonunuzun kayıt yapıp yapmadığı hâlâ denetleniyor. Biraz sonra yeniden deneyin.</string>
     <string name="record_refusal_needs_location">OpenHikes’ın bir yürüyüş kaydedebilmesi için konumunuz gerekir.</string>
     <string name="record_refusal_storage">Bu saatin saklama alanı doldu. Biraz yer açın, sonra yeniden deneyin.</string>
+    <string name="record_refusal_service">Bu saat kaydı başlatamadı. Yeniden deneyin.</string>
+    <string name="record_paused_service">Ekran kapalıyken bu saat kayda devam edemediği için duraklatıldı. Devam etmek için kaydı sürdürün.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d yürüyüş telefonunuzu bekliyor</item>
         <item quantity="other">%1$d yürüyüş telefonunuzu bekliyor</item>

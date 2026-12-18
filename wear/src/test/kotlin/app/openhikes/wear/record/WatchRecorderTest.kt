@@ -232,7 +232,9 @@ class WatchRecorderTest {
 
         assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.PHONE_RECORDING))
         assertThat(journal.bytes).isNull()
-        assertThat(service.starts).isEqualTo(0)
+        // Started on the tap, before the phone answered; nothing needs it now, so it stops itself.
+        assertThat(service.starts).isEqualTo(1)
+        assertThat(recorder.state.value.needsService).isFalse()
     }
 
     @Test
@@ -263,6 +265,93 @@ class WatchRecorderTest {
     }
 
     @Test
+    fun theServiceStartsOnTheTapBeforeStartWaitsForThePhone() = runTest {
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
+        val recorder = recorder()
+
+        recorder.start()
+        runCurrent()
+
+        assertThat(service.starts).isEqualTo(1)
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(isStarting = true))
+        assertThat(recorder.state.value.needsService).isTrue()
+    }
+
+    @Test
+    fun aStartAndroidRefusesBeginsNothingAndSaysSo() = runTest {
+        service.refuses = true
+        val recorder = recorder()
+
+        recorder.start()
+        runCurrent()
+
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.SERVICE))
+        assertThat(journal.bytes).isNull()
+        assertThat(location.listeners).isEqualTo(0)
+    }
+
+    @Test
+    fun aServiceThatCannotStayWhileStartWaitsForThePhoneEndsTheStartRefused() = runTest {
+        link.setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf("phone"))
+        val recorder = recorder()
+        recorder.start()
+        runCurrent()
+
+        // The hiker lowered the wrist: the service could not enter the foreground.
+        recorder.onServiceRefused()
+        phone.receive(phonePush(WatchPhoneRecordingState.IDLE))
+        runCurrent()
+
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.SERVICE))
+        assertThat(journal.bytes).isNull()
+        assertThat(location.listeners).isEqualTo(0)
+    }
+
+    @Test
+    fun aWalkWhoseServiceIsLostIsPausedAndSaysWhyNeverShownRecordingWithoutFixes() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        walk(5, 10.0)
+
+        recorder.onServiceRefused()
+        runCurrent()
+
+        val paused = recorder.active()
+        assertThat(paused.isPaused).isTrue()
+        assertThat(paused.serviceRefused).isTrue()
+        assertThat(location.listeners).isEqualTo(0)
+        assertThat(journal.entries.last()).isInstanceOf(WatchJournalEntry.Paused::class.java)
+
+        service.refuses = true
+        recorder.resume()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(recorder.active().serviceRefused).isTrue()
+
+        service.refuses = false
+        recorder.resume()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isFalse()
+        assertThat(recorder.active().serviceRefused).isFalse()
+        assertThat(location.listeners).isEqualTo(1)
+    }
+
+    @Test
+    fun aContinueAndroidRefusesLeavesTheWalkInterruptedAndSaysSo() = runTest {
+        interruptedJournal()
+        val recorder = recorder()
+        service.refuses = true
+
+        recorder.continueInterrupted()
+        runCurrent()
+
+        val interrupted = recorder.state.value as WatchRecordingState.Interrupted
+        assertThat(interrupted.refusal).isEqualTo(WatchStartRefusal.SERVICE)
+        assertThat(interrupted.isStarting).isFalse()
+        assertThat(location.listeners).isEqualTo(0)
+    }
+
+    @Test
     fun withoutPreciseLocationNothingStarts() = runTest {
         location.precise = false
         val recorder = recorder()
@@ -283,7 +372,7 @@ class WatchRecorderTest {
         runCurrent()
 
         assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle(WatchStartRefusal.STORAGE))
-        assertThat(service.starts).isEqualTo(0)
+        assertThat(recorder.state.value.needsService).isFalse()
 
         recorder.acknowledge()
         runCurrent()
@@ -352,7 +441,7 @@ class WatchRecorderTest {
 
         val interrupted = recorder.state.value as WatchRecordingState.Interrupted
         assertThat(interrupted.refusal).isEqualTo(WatchStartRefusal.PHONE_RECORDING)
-        assertThat(service.starts).isEqualTo(0)
+        assertThat(interrupted.needsService).isFalse()
     }
 
     @Test

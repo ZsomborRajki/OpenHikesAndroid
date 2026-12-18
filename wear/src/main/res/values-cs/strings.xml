@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Stále se zjišťuje, zda telefon zaznamenává. Zkuste to za chvíli znovu.</string>
     <string name="record_refusal_needs_location">OpenHikes potřebuje vaši polohu, aby mohla zaznamenat túru.</string>
     <string name="record_refusal_storage">V těchto hodinkách došlo úložiště. Uvolněte trochu místa a zkuste to znovu.</string>
+    <string name="record_refusal_service">Tyto hodinky nemohly spustit záznam. Zkuste to znovu.</string>
+    <string name="record_paused_service">Pozastaveno, protože hodinky nemohly zaznamenávat při vypnuté obrazovce. Pokračujte obnovením záznamu.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d túra čeká na telefon</item>
         <item quantity="few">%1$d túry čekají na telefon</item>

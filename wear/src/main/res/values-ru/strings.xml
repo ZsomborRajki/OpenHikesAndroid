@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Еще проверяем, идет ли запись на телефоне. Повторите попытку чуть позже.</string>
     <string name="record_refusal_needs_location">Чтобы записать поход, приложению OpenHikes нужна ваша геопозиция.</string>
     <string name="record_refusal_storage">На часах закончилось место. Освободите его и повторите попытку.</string>
+    <string name="record_refusal_service">Часам не удалось начать запись. Повторите попытку.</string>
+    <string name="record_paused_service">Пауза: часы не смогли продолжить запись с выключенным экраном. Возобновите запись, чтобы продолжить.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d поход ждет телефон</item>
         <item quantity="few">%1$d похода ждут телефон</item>

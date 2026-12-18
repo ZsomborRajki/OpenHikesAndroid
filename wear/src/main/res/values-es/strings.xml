@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Aún se está comprobando si tu teléfono está grabando. Vuelve a intentarlo en un momento.</string>
     <string name="record_refusal_needs_location">OpenHikes necesita tu ubicación para poder grabar una excursión.</string>
     <string name="record_refusal_storage">Este reloj no tiene espacio. Libera espacio e inténtalo de nuevo.</string>
+    <string name="record_refusal_service">Este reloj no ha podido empezar a grabar. Inténtalo de nuevo.</string>
+    <string name="record_paused_service">En pausa porque este reloj no ha podido seguir grabando con la pantalla apagada. Reanuda la grabación para continuar.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d excursión a la espera de tu teléfono</item>
         <item quantity="many">%1$d excursiones a la espera de tu teléfono</item>

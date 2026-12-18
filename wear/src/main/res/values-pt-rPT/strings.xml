@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Ainda a verificar se o telemóvel está a gravar. Volte a tentar daqui a pouco.</string>
     <string name="record_refusal_needs_location">O OpenHikes precisa da sua localização antes de gravar uma caminhada.</string>
     <string name="record_refusal_storage">Este relógio está sem armazenamento. Liberte espaço e volte a tentar.</string>
+    <string name="record_refusal_service">Este relógio não conseguiu iniciar a gravação. Volte a tentar.</string>
+    <string name="record_paused_service">Em pausa porque este relógio não conseguiu continuar a gravar com o ecrã desligado. Retome a gravação para continuar.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d caminhada à espera do telemóvel</item>
         <item quantity="many">%1$d caminhadas à espera do telemóvel</item>

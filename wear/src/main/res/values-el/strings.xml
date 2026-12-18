@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Ελέγχεται ακόμη αν το τηλέφωνό σας καταγράφει. Δοκιμάστε ξανά σε λίγο.</string>
     <string name="record_refusal_needs_location">Το OpenHikes χρειάζεται την τοποθεσία σας για να μπορέσει να καταγράψει μια πεζοπορία.</string>
     <string name="record_refusal_storage">Ο χώρος αποθήκευσης αυτού του ρολογιού εξαντλήθηκε. Απελευθερώστε χώρο και δοκιμάστε ξανά.</string>
+    <string name="record_refusal_service">Αυτό το ρολόι δεν μπόρεσε να ξεκινήσει την καταγραφή. Δοκιμάστε ξανά.</string>
+    <string name="record_paused_service">Σε παύση, επειδή αυτό το ρολόι δεν μπόρεσε να συνεχίσει την καταγραφή με την οθόνη σβηστή. Συνεχίστε την καταγραφή για να προχωρήσετε.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d πεζοπορία σε αναμονή για το τηλέφωνό σας</item>
         <item quantity="other">%1$d πεζοπορίες σε αναμονή για το τηλέφωνό σας</item>

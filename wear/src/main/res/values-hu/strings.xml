@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Még folyik annak ellenőrzése, hogy a telefon rögzít-e. Próbálja újra egy pillanat múlva.</string>
     <string name="record_refusal_needs_location">Az OpenHikesnak szüksége van a helyzetére, mielőtt túrát rögzíthetne.</string>
     <string name="record_refusal_storage">Az óra tárhelye megtelt. Szabadítson fel helyet, majd próbálja újra.</string>
+    <string name="record_refusal_service">Az óra nem tudta elindítani a rögzítést. Próbálja újra.</string>
+    <string name="record_paused_service">Szüneteltetve, mert az óra kikapcsolt kijelzővel nem tudta folytatni a rögzítést. A továbblépéshez folytassa a rögzítést.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d túra vár a telefonra</item>
         <item quantity="other">%1$d túra vár a telefonra</item>

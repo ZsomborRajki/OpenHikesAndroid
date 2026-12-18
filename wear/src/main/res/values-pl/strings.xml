@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Wciąż sprawdzamy, czy telefon nagrywa. Spróbuj ponownie za chwilę.</string>
     <string name="record_refusal_needs_location">OpenHikes potrzebuje Twojego położenia, zanim będzie można nagrać wędrówkę.</string>
     <string name="record_refusal_storage">Na tym zegarku zabrakło miejsca. Zwolnij trochę miejsca i spróbuj ponownie.</string>
+    <string name="record_refusal_service">Ten zegarek nie mógł rozpocząć nagrywania. Spróbuj ponownie.</string>
+    <string name="record_paused_service">Wstrzymano, bo ten zegarek nie mógł nagrywać przy wyłączonym ekranie. Wznów nagrywanie, aby kontynuować.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d wędrówka czeka na telefon</item>
         <item quantity="few">%1$d wędrówki czekają na telefon</item>

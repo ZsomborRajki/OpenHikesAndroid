@@ -126,6 +126,7 @@ private val WatchStartRefusal.message: Int
         WatchStartRefusal.CHECKING_PHONE -> R.string.record_refusal_checking_phone
         WatchStartRefusal.NEEDS_LOCATION -> R.string.record_refusal_needs_location
         WatchStartRefusal.STORAGE -> R.string.record_refusal_storage
+        WatchStartRefusal.SERVICE -> R.string.record_refusal_service
     }
 
 private fun ScalingLazyListScope.idleItems(
@@ -193,6 +194,9 @@ private fun ScalingLazyListScope.activeItems(
         }
     }
     item { WalkControls(state.isPaused, onPause = actions.onPause, onResume = actions.onResume, onStop = onStop) }
+    if (state.serviceRefused) {
+        item { RecordNote(stringResource(R.string.record_paused_service), tag = WatchTestTags.RECORD_SERVICE_NOTE) }
+    }
     if (!state.isPaused && !state.hasFix) item { RecordNote(stringResource(R.string.follow_finding)) }
     state.trailName?.let { trail ->
         item {
@@ -205,7 +209,7 @@ private fun ScalingLazyListScope.activeItems(
             )
         }
     }
-    if (state.isPaused) item { RecordNote(stringResource(R.string.paused_by_hand_note)) }
+    if (state.isPaused && !state.serviceRefused) item { RecordNote(stringResource(R.string.paused_by_hand_note)) }
 }
 
 private fun ScalingLazyListScope.interruptedItems(
@@ -235,9 +239,14 @@ private fun ScalingLazyListScope.interruptedItems(
     }
     item {
         ActionButton(
-            label = if (needsPermission) R.string.follow_permission_allow else R.string.record_continue,
+            label = when {
+                state.isStarting -> R.string.record_starting
+                needsPermission -> R.string.follow_permission_allow
+                else -> R.string.record_continue
+            },
             onClick = actions.onContinue,
-            tag = WatchTestTags.RECORD_CONTINUE
+            tag = WatchTestTags.RECORD_CONTINUE,
+            enabled = !state.isStarting
         )
     }
     item { ActionButton(R.string.record_save, actions.onSaveInterrupted, WatchTestTags.RECORD_SAVE, ButtonStyle.TONAL) }
@@ -326,15 +335,21 @@ private fun Distance(meters: Double, unit: DistanceUnit) {
 private enum class ButtonStyle { FILLED, TONAL, OUTLINED }
 
 @Composable
-private fun ActionButton(label: Int, onClick: () -> Unit, tag: String, style: ButtonStyle = ButtonStyle.FILLED) {
+private fun ActionButton(
+    label: Int,
+    onClick: () -> Unit,
+    tag: String,
+    style: ButtonStyle = ButtonStyle.FILLED,
+    enabled: Boolean = true
+) {
     val modifier = Modifier
         .fillMaxWidth()
         .testTag(tag)
     val text: @Composable RowScope.() -> Unit = { Text(stringResource(label)) }
     when (style) {
-        ButtonStyle.FILLED -> Button(onClick = onClick, label = text, modifier = modifier)
-        ButtonStyle.TONAL -> FilledTonalButton(onClick = onClick, label = text, modifier = modifier)
-        ButtonStyle.OUTLINED -> OutlinedButton(onClick = onClick, label = text, modifier = modifier)
+        ButtonStyle.FILLED -> Button(onClick = onClick, label = text, modifier = modifier, enabled = enabled)
+        ButtonStyle.TONAL -> FilledTonalButton(onClick = onClick, label = text, modifier = modifier, enabled = enabled)
+        ButtonStyle.OUTLINED -> OutlinedButton(onClick = onClick, label = text, modifier = modifier, enabled = enabled)
     }
 }
 

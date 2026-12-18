@@ -142,6 +142,28 @@ class WatchRecordingScreenTest {
     }
 
     @Test
+    fun aStartAndroidRefusedSaysSo() {
+        show(WatchRecordingState.Idle(WatchStartRefusal.SERVICE))
+
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_REFUSAL)
+            .assert(hasTextEqualTo("This watch couldn’t start recording. Try again."))
+    }
+
+    @Test
+    fun aWalkPausedForItsLostServiceSaysWhyAndResumeIsOneTapAway() {
+        show(WatchRecordingFixtures.active(isPaused = true).copy(serviceRefused = true))
+
+        composeRule.onNodeWithText("Paused on this watch").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Resume recording on this watch").performClick()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_SERVICE_NOTE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_SERVICE_NOTE).assert(
+            hasTextEqualTo("Paused because this watch couldn’t keep recording with the screen off. Resume to carry on.")
+        )
+
+        assertThat(calls).containsExactly("resume")
+    }
+
+    @Test
     fun withoutLocationStartAsksForItAndSaysWhy() {
         needsPermission = true
         show(WatchRecordingState.Idle())

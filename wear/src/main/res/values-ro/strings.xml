@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Încă se verifică dacă telefonul înregistrează. Încearcă din nou peste o clipă.</string>
     <string name="record_refusal_needs_location">OpenHikes are nevoie de localizarea ta pentru a putea înregistra o drumeție.</string>
     <string name="record_refusal_storage">Spațiul de stocare al acestui ceas este plin. Eliberează spațiu, apoi încearcă din nou.</string>
+    <string name="record_refusal_service">Acest ceas nu a putut porni înregistrarea. Încearcă din nou.</string>
+    <string name="record_paused_service">În pauză, deoarece acest ceas nu a putut continua înregistrarea cu ecranul stins. Reia înregistrarea ca să continui.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d drumeție așteaptă telefonul</item>
         <item quantity="few">%1$d drumeții așteaptă telefonul</item>

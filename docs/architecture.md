@@ -498,7 +498,10 @@ own crash-safe journal and hands it to the phone's library.
   walk to continue (the gap becomes a pause), save, or discard; one that cannot
   be read is never taken for none. `WatchRecordingService` (`location`, not
   exported) carries an ongoing activity whose stopwatch runs from the walk's
-  clock, and stops itself when the walk is no longer active. Stop always asks,
+  clock, and stops itself when the walk is no longer active. Start and Continue
+  start it on the tap, before waiting for the phone, and Resume again; a start
+  Android refuses begins nothing and says so, and a service lost under a walk
+  pauses it and says why, so a walk is never shown recording without it. Stop always asks,
   writes the walk whole to `FileWatchWalkOutbox` (`noBackupFilesDir/walks`),
   and only then lets the journal go. The sender never offers a walk the
   recorder may still replace (`WatchQueueHold`, ported from iOS #1572): none

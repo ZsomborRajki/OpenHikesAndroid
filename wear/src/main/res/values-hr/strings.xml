@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Još se provjerava snima li vaš telefon. Pokušajte ponovno za trenutak.</string>
     <string name="record_refusal_needs_location">OpenHikes treba vašu lokaciju prije nego što može snimiti turu.</string>
     <string name="record_refusal_storage">Ovaj sat nema više memorije. Oslobodite malo prostora, a zatim pokušajte ponovno.</string>
+    <string name="record_refusal_service">Ovaj sat nije mogao započeti snimanje. Pokušajte ponovno.</string>
+    <string name="record_paused_service">Pauzirano jer ovaj sat nije mogao nastaviti snimati s isključenim zaslonom. Nastavite snimanje kako biste nastavili.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d tura čeka vaš telefon</item>
         <item quantity="few">%1$d ture čekaju vaš telefon</item>

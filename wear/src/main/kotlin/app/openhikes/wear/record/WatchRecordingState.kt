@@ -26,7 +26,10 @@ enum class WatchStartRefusal {
     NEEDS_LOCATION,
 
     /** The journal could not be started or carried on: the watch's storage is full. */
-    STORAGE
+    STORAGE,
+
+    /** Android would not run the service that keeps a walk recording with the screen off. */
+    SERVICE
 }
 
 /** How a Stop ended. */
@@ -59,7 +62,9 @@ sealed interface WatchRecordingState {
         val distanceMeters: Double,
         val distanceUnit: DistanceUnit,
         val trailName: String?,
-        val hasFix: Boolean
+        val hasFix: Boolean,
+        /** Paused because the service that records with the screen off was lost: Resume retries. */
+        val serviceRefused: Boolean = false
     ) : WatchRecordingState {
         val isPaused: Boolean
             get() = !clock.isRunning
@@ -67,14 +72,16 @@ sealed interface WatchRecordingState {
 
     /**
      * A walk whose process died while it recorded, read back from its journal: carry it on, save
-     * it as it stood at [stoppedAtEpochMillis], or discard it.
+     * it as it stood at [stoppedAtEpochMillis], or discard it. [isStarting] while a Continue waits
+     * to hear whether the phone records.
      */
     data class Interrupted(
         val distanceMeters: Double,
         val distanceUnit: DistanceUnit,
         val stoppedAtEpochMillis: Long,
         val refusal: WatchStartRefusal? = null,
-        val discardFailed: Boolean = false
+        val discardFailed: Boolean = false,
+        val isStarting: Boolean = false
     ) : WatchRecordingState
 
     /** A journal is on disk but cannot be read: Start waits until it is read or discarded. */
@@ -90,3 +97,12 @@ sealed interface WatchRecordingState {
     data class Unsaved(val distanceMeters: Double, val distanceUnit: DistanceUnit, val discardFailed: Boolean = false) :
         WatchRecordingState
 }
+
+/**
+ * Whether the recording service must stay in the foreground: a walk recording or paused, or a
+ * Start or Continue that started it and still waits to hear from the phone.
+ */
+val WatchRecordingState.needsService: Boolean
+    get() = this is WatchRecordingState.Active ||
+        (this is WatchRecordingState.Idle && isStarting) ||
+        (this is WatchRecordingState.Interrupted && isStarting)

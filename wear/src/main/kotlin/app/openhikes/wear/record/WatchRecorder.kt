@@ -38,11 +38,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 interface RecordingServiceStarter {
     /**
-     * Called only from the app on screen: Android starts a `location` service only from there. A
-     * start Android refuses leaves the walk recording only while the app's process lives; its
-     * journal keeps what it got either way.
+     * Called only on a tap in the app on screen (Start, Continue, Resume): Android starts a
+     * `location` service only from there. `false` when Android refused at once; a service that
+     * starts and then cannot enter the foreground says so through [WatchRecorder.onServiceRefused].
      */
-    fun start()
+    fun start(): Boolean
 }
 
 /**
@@ -71,6 +71,16 @@ interface RecordingServiceStarter {
  * The sender never offers a walk this recorder may still replace ([WatchQueueHold]): every walk
  * until the journal is read (or while it cannot be), then the walk being recorded, saved, or waited
  * on, until it is kept or thrown away. Each action sets the hold as it ends ([act]).
+ *
+ * ## Never recording without its service
+ *
+ * Fixes keep coming with the screen off only inside the `location` foreground service, and Android
+ * starts one only while the app is in front. So Start and Continue start it on the tap, before
+ * they wait to hear whether the phone records (it stops itself again if the phone is), and Resume
+ * starts it again. A start Android refuses ends the tap with nothing begun
+ * ([WatchStartRefusal.SERVICE]); a service lost under a walk that is recording pauses the walk and
+ * says why ([WatchRecordingState.Active.serviceRefused]), so no surface ever shows a walk recording
+ * that gets no fixes. Resume, from the app on screen, tries again.
  *
  * ## Location
  *
@@ -106,6 +116,13 @@ class WatchRecorder @Inject constructor(
     private var unsaved: Pair<WatchWalk, Double>? = null
     private var fixes: Job? = null
 
+    /** The service could not enter the foreground since the last tap that started it. */
+    @Volatile
+    private var serviceRefusedSinceStart = false
+
+    /** The walk was paused because its service was lost; under [mutex]. */
+    private var pausedForService = false
+
     val state: StateFlow<WatchRecordingState> = mutableState.asStateFlow()
 
     /** Reads the journal once a run, at the app's start. */
@@ -114,7 +131,7 @@ class WatchRecorder @Inject constructor(
     fun start(): Job = act {
         if (mutableState.value !is WatchRecordingState.Idle) return@act
         mutableState.value = WatchRecordingState.Idle(isStarting = true)
-        val refusal = startRefusal()
+        val refusal = locationRefusal() ?: startService() ?: phoneRefusal() ?: serviceRefusal()
         if (refusal != null) {
             mutableState.value = WatchRecordingState.Idle(refusal)
             return@act
@@ -129,9 +146,8 @@ class WatchRecorder @Inject constructor(
             return@act
         }
         session = WatchRecordingSession.begin(began)
-        // Published before the service starts, so the service finds the walk it is to keep going.
+        pausedForService = false
         publish()
-        service.start()
         startFixes()
     }
 
@@ -148,9 +164,34 @@ class WatchRecorder @Inject constructor(
     fun resume(): Job = act {
         val walk = session ?: return@act
         val entry = walk.resumeEntry(clock.nowEpochMillis()) ?: return@act
+        // The service may have been lost while paused: started again on the tap, from the screen.
+        if (startService() != null) {
+            pausedForService = true
+            publish()
+            return@act
+        }
         if (write { journal.append(entry) }) {
             walk.apply(entry)
+            pausedForService = false
             startFixes()
+            publish()
+        }
+    }
+
+    /**
+     * The recording service could not enter the foreground (Android refused it, or took location
+     * back). A Start or Continue still waiting ends refused; a walk recording is paused, and says
+     * why, rather than shown recording without fixes.
+     */
+    fun onServiceRefused(): Job {
+        serviceRefusedSinceStart = true
+        return act {
+            val walk = session ?: return@act
+            stopFixes()
+            walk.pauseEntry(clock.nowEpochMillis())?.let { entry ->
+                if (write { journal.append(entry) }) walk.apply(entry)
+            }
+            pausedForService = true
             publish()
         }
     }
@@ -166,8 +207,10 @@ class WatchRecorder @Inject constructor(
     /** Carries an interrupted walk on from now; the time it was not recording is a pause. */
     fun continueInterrupted(): Job = act {
         val walk = interrupted ?: return@act
-        val current = mutableState.value as? WatchRecordingState.Interrupted ?: return@act
-        val refusal = startRefusal()
+        val current = (mutableState.value as? WatchRecordingState.Interrupted)?.copy(refusal = null, isStarting = false)
+            ?: return@act
+        mutableState.value = current.copy(isStarting = true)
+        val refusal = locationRefusal() ?: startService() ?: phoneRefusal() ?: serviceRefusal()
         if (refusal != null) {
             mutableState.value = current.copy(refusal = refusal)
             return@act
@@ -180,8 +223,8 @@ class WatchRecorder @Inject constructor(
         entries.forEach(walk::apply)
         interrupted = null
         session = walk
+        pausedForService = false
         publish()
-        service.start()
         if (!walk.isPaused) startFixes()
     }
 
@@ -254,13 +297,24 @@ class WatchRecorder @Inject constructor(
         }
     }
 
+    /** Starts the recording service on a tap: [WatchStartRefusal.SERVICE] when Android refused. */
+    private fun startService(): WatchStartRefusal? {
+        serviceRefusedSinceStart = false
+        return if (service.start()) null else WatchStartRefusal.SERVICE
+    }
+
+    /** [WatchStartRefusal.SERVICE] when the service started on the tap could not stay. */
+    private fun serviceRefusal(): WatchStartRefusal? = if (serviceRefusedSinceStart) WatchStartRefusal.SERVICE else null
+
+    private fun locationRefusal(): WatchStartRefusal? =
+        if (location.hasPreciseLocation()) null else WatchStartRefusal.NEEDS_LOCATION
+
     /**
-     * Why the watch may not start recording now. Waits for the phone's answer while the watch is
-     * still asking whether it records, as long as the phone has to answer before its silence counts
-     * as nothing recording.
+     * Why the phone keeps the watch from recording now. Waits for the phone's answer while the
+     * watch is still asking whether it records, as long as the phone has to answer before its
+     * silence counts as nothing recording.
      */
-    private suspend fun startRefusal(): WatchStartRefusal? {
-        if (!location.hasPreciseLocation()) return WatchStartRefusal.NEEDS_LOCATION
+    private suspend fun phoneRefusal(): WatchStartRefusal? {
         if (phone.state.value.display == WatchPhoneRecordingDisplay.Checking) {
             phone.requestReadingIfQuiet()
             withTimeoutOrNull(PHONE_CHECK_TIMEOUT_MILLIS) {
@@ -363,7 +417,8 @@ class WatchRecorder @Inject constructor(
             distanceMeters = walk.distanceMeters,
             distanceUnit = units.current(),
             trailName = walk.trailName,
-            hasFix = walk.hasFixSinceResume
+            hasFix = walk.hasFixSinceResume,
+            serviceRefused = pausedForService
         )
     }
 

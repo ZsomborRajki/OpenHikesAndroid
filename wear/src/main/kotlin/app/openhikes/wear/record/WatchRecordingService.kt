@@ -31,14 +31,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 
 /**
  * The `location` foreground service that keeps a hike recorded on the watch going with the screen
  * off: fixes keep coming, and the process is not reclaimed mid-walk.
  *
- * Not exported; started only by [WatchRecorder] from the app on screen, and stopping itself once
- * nothing records. Its notification carries the walk's ongoing activity on the watch face: the
+ * Not exported; started only by [WatchRecorder] on a tap in the app on screen (Start and Continue
+ * start it before they wait to hear from the phone, and Resume again), and stopping itself once
+ * nothing records or waits to ([needsService]). A start that cannot enter the foreground tells the
+ * recorder ([WatchRecorder.onServiceRefused]), which never leaves a walk shown recording without it. Its notification carries the walk's ongoing activity on the watch face: the
  * watch's own recording outranks the phone's and a followed trail's there, because the watch is
  * the only place to stop it. It is local to the watch, never bridged to the phone.
  */
@@ -70,12 +74,13 @@ class WatchRecordingService : Service() {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
-        val active = recorder.state.value as? WatchRecordingState.Active
-        if (!enterForeground(active)) {
+        val current = recorder.state.value
+        if (!enterForeground(current as? WatchRecordingState.Active)) {
             // Android refused (location permission taken back, or not started from the app on
-            // screen). The walk stays recorded as far as it got; its journal is untouched.
+            // screen). The recorder pauses a walk recording, and says why; its journal is kept.
+            recorder.onServiceRefused()
             stopSelf(startId)
-        } else if (active == null) {
+        } else if (!current.needsService) {
             stopRecordingService()
         } else if (notificationJob?.isActive != true) {
             notificationJob = serviceScope?.launch { keepNotificationCurrent() }
@@ -105,17 +110,18 @@ class WatchRecordingService : Service() {
 
     private suspend fun keepNotificationCurrent() {
         recorder.state
+            .takeWhile { it.needsService }
             .map { it as? WatchRecordingState.Active }
             // Redrawn when its words or its clock's running change, not on every fix's metres.
             .distinctUntilChanged { old, new -> old?.let(::notificationKey) == new?.let(::notificationKey) }
+            .onCompletion { cause -> if (cause == null) stopRecordingService() }
             .collect { active ->
-                if (active == null) {
-                    stopRecordingService()
-                } else if (ContextCompat.checkSelfPermission(
-                        this@WatchRecordingService,
-                        Manifest.permission.POST_NOTIFICATIONS
-                    ) == PackageManager.PERMISSION_GRANTED
-                ) {
+                // A Start still waiting to hear from the phone keeps the starting notification.
+                val canNotify = ContextCompat.checkSelfPermission(
+                    this@WatchRecordingService,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (active != null && canNotify) {
                     NotificationManagerCompat.from(this@WatchRecordingService)
                         .notify(NOTIFICATION_ID, notification(active))
                 }
@@ -137,7 +143,7 @@ class WatchRecordingService : Service() {
     private fun distance(active: WatchRecordingState.Active): String =
         WatchFigureFormatter.distance(resources, active.distanceMeters, active.distanceUnit)
 
-    /** Shown for the moment a start that came after the walk stopped takes to stop again. */
+    /** Shown while a Start waits to hear from the phone, or the moment a late start takes to stop. */
     private fun endingNotification(): Notification {
         ensureChannel(this)
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -211,12 +217,13 @@ class WatchRecordingService : Service() {
  */
 class SystemRecordingServiceStarter @Inject constructor(@ApplicationContext private val context: Context) :
     RecordingServiceStarter {
-    override fun start() {
-        try {
-            ContextCompat.startForegroundService(context, Intent(context, WatchRecordingService::class.java))
-        } catch (_: IllegalStateException) {
-            // ForegroundServiceStartNotAllowedException: the app left the screen while Start
-            // waited for the phone's answer.
-        }
+    override fun start(): Boolean = try {
+        ContextCompat.startForegroundService(context, Intent(context, WatchRecordingService::class.java))
+        true
+    } catch (_: IllegalStateException) {
+        // ForegroundServiceStartNotAllowedException: the app was not in front.
+        false
+    } catch (_: SecurityException) {
+        false
     }
 }

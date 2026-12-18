@@ -101,6 +101,8 @@
     <string name="record_refusal_checking_phone">Er wordt nog gekeken of je telefoon opneemt. Probeer het zo opnieuw.</string>
     <string name="record_refusal_needs_location">OpenHikes heeft je locatie nodig voordat het een wandeling kan opnemen.</string>
     <string name="record_refusal_storage">De opslag van dit horloge is vol. Maak wat ruimte vrij en probeer het opnieuw.</string>
+    <string name="record_refusal_service">Dit horloge kon de opname niet starten. Probeer het opnieuw.</string>
+    <string name="record_paused_service">Gepauzeerd omdat dit horloge niet kon blijven opnemen met het scherm uit. Hervat de opname om verder te gaan.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d wandeling wacht op je telefoon</item>
         <item quantity="other">%1$d wandelingen wachten op je telefoon</item>
