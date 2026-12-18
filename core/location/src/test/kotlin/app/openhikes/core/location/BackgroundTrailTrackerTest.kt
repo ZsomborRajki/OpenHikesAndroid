@@ -237,6 +237,35 @@ class BackgroundTrailTrackerTest {
     }
 
     @Test
+    fun followTurnedOffSinceTheHikeWasReadStopsAClosedAppArrival() = runTest {
+        val (controller, _) = createArmedTracker()
+        // The hiker turned Follow off; the arrival still holds the copy read before.
+        assertThat(controller.setAutoFollowEnabled(hike.id, false)).isTrue()
+
+        val start = controller.confirmArrival(hike)
+
+        assertThat(start).isEqualTo(TrailArrivalStart.NOT_STARTED)
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+    }
+
+    @Test
+    fun followTurnedOnOnlyByTheHikeScreenLetsAStaleOffCopyArrive() = runTest {
+        val followOff = hike.copy(autoFollowEnabled = false)
+        hikeRepository.replaceHikes(listOf(followOff))
+        val (controller, _) = createTracker()
+
+        // Stored off and nothing chosen since: no arrival.
+        assertThat(controller.confirmArrival(followOff)).isEqualTo(TrailArrivalStart.NOT_STARTED)
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
+
+        // The hike screen turned it on: the older copy no longer decides.
+        assertThat(controller.setAutoFollowEnabled(hike.id, true)).isTrue()
+        assertThat(controller.confirmArrival(followOff)).isEqualTo(TrailArrivalStart.CONFIRMING)
+        assertThat(controller.sessionState.value.arrivingTrail?.hikeId).isEqualTo(hike.id)
+    }
+
+    @Test
     fun aPhoneThatSleptThroughTheTimeLimitGivesUpWhenItsAlarmWakesIt() = runTest {
         val (controller, tracker) = createArmedTracker()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))

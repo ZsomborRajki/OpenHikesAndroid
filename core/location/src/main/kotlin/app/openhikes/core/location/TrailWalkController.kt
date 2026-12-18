@@ -240,7 +240,17 @@ interface TrailWalkController {
     suspend fun handOffToRecording(expectedWalk: AskedWalkKey): TrailWalkHandOff =
         TrailWalkHandOff(end = endWalk(expectedWalk), seed = null)
 
-    fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean)
+    /**
+     * Stores a hike's *Follow This Trail* as [enabled] and, only once it is stored, applies it to
+     * the walk: a failed write leaves the walk as it was. Returns whether it was stored;
+     * cancellation still propagates, and a caller cancelled before the write returns leaves the walk
+     * to the next copy of the hike it reads, whether the write landed or not. This is the only way
+     * to change a stored hike's Follow value. Changes from every screen are stored and applied one
+     * at a time, in the same order, so the walk always ends on the value the store ends on. From
+     * then on the walk keeps the stored choice over the one in any copy of the hike it is given,
+     * which may have been read before the change.
+     */
+    suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean
 
     fun onHikeDeleted(hikeId: HikeId)
 
@@ -265,7 +275,9 @@ interface TrailWalkController {
     /**
      * Stores whether junction warnings are on and, only once the setting is saved, applies it to
      * the walk: a failed write leaves warnings, their spoken prompt and the trail-data note as
-     * they were. Returns whether the setting was saved; cancellation still propagates.
+     * they were. Returns whether the setting was saved; cancellation still propagates. A saved
+     * setting outranks any read of the settings the walk hears of later, which may have been read
+     * before it was saved.
      */
     suspend fun setJunctionWarningsEnabled(enabled: Boolean): Boolean
 
