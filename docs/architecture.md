@@ -16,7 +16,8 @@ OpenHikesAndroid/
 ├── gradle/
 │   └── libs.versions.toml       # Single dependency & plugin catalog
 ├── app/                         # Composition root, MainActivity, Nav3 host,
-│                                #   adaptive map shell, debug launch harness
+│                                #   adaptive map shell, debug launch harness,
+│                                #   Google Play in-app review behind AppReviewPrompt
 ├── core/
 │   ├── model/                   # Pure JVM: Hike, HikeWalk, TrailPoint,
 │   │                            #   RouteProfile, RouteBoundary, coordinates,
@@ -40,8 +41,8 @@ OpenHikesAndroid/
 │   │                            #   RecordingFixPolicy, Live Updates controller
 │   ├── map/                     # Map surface contract + MapLibre Compose adapter,
 │   │                            #   PMTiles/offline country source, route renderers
-│   ├── wearable/                # The only Play services code: Wearable Data Layer
-│   │                            #   MessageClient behind WearableMessageLink
+│   ├── wearable/                # The only Play services module: Wearable Data
+│   │                            #   Layer MessageClient behind WearableMessageLink
 │   ├── testing/                 # Pure JVM: TestClock, TestDispatchers, domain &
 │   │                            #   repository fakes, bundled GPX/graph fixtures
 │   └── testing-android/         # Android/Compose: TrailMapHost fake, Robolectric
@@ -338,6 +339,22 @@ decision diverges them:
   `IncomingSharedHikeLink` passes only what `SharedHikeLinkId.fromLink` accepts
   to `SharedHikeRoute`, which shows the hike over the map through its map claim's
   `previewRoute` and saves nothing until the hiker taps *Add to My Hikes*.
+- **Google Play rating prompt:** `AppReviewPolicy` (`:core:model`) decides the
+  two moments; callers ask through `AppReviewPrompt` (`:core:common`) with its
+  `recordingWasNamed`, `walkWasKept` and `walkWasEndedAndSaved` helpers. The
+  recording screen remembers whose Stop put its name question up (its own
+  button, or the tile's or an exported link's request through
+  `RecordingEntryCoordinator`); the map controls' Stop and End are the app's
+  own; the hike sheet's and the map controls' *End and Save Hike* report the
+  walk they kept; and the walk engine reports every walk it keeps, so one that
+  reached its end asks wherever the hiker is. `PlayAppReviewPrompt` (`:app`,
+  `com.google.android.play:review`, not `review-ktx`, which would bring
+  Fragments) makes its `ReviewManager` on the first moment, hops to the main
+  thread, and asks only while `MainActivity` is resumed (`ScreenInFront`),
+  again when Play answers; a UI-test launch, a missing Play Store, a refused
+  request, or a throwing library ends quietly. The library declares no
+  permission and no keep rules; it merges Play Core's non-exported
+  `PlayCoreDialogWrapperActivity`.
 
 ---
 

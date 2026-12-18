@@ -1,0 +1,181 @@
+package app.openhikes.feature.recording
+
+import androidx.lifecycle.ViewModelStore
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.location.RecordingEntryCoordinator
+import app.openhikes.core.map.AddPlaceRequestRelay
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.PhotoCaptureController
+import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.AppReviewMoment
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingStatsSnapshot
+import app.openhikes.core.model.RecordingStopStep
+import app.openhikes.core.model.RecordingTraceSnapshot
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.FakeAppReviewPrompt
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeRecordingController
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import com.google.common.truth.Truth.assertThat
+import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * The recording screen asks for the store's rating prompt after one moment only: a save from the
+ * name question the screen's own Stop put up. A failed save, its *Retry Save*, a discard, and a
+ * question raised from outside the app (the tile, an exported link) never ask.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RecordingViewModelReviewPromptTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val controller = FakeRecordingController()
+    private val entryCoordinator = RecordingEntryCoordinator()
+    private val reviewPrompt = FakeAppReviewPrompt()
+    private val store = ViewModelStore()
+
+    @After
+    fun clearScreen() {
+        store.clear()
+    }
+
+    @Test
+    fun aSaveFromTheNameQuestionTheScreensStopPutUpAsksOnce() = runTest {
+        val viewModel = openScreen()
+        startRecordingWithALine(viewModel)
+
+        viewModel.onAction(RecordingAction.Stop)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.stopDialogStep).isEqualTo(RecordingStopStep.ASK_NAME)
+        assertThat(reviewPrompt.asked).isEmpty() // asking for a name is not a finish
+
+        viewModel.onAction(RecordingAction.ConfirmStopSave)
+        advanceUntilIdle()
+
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
+    }
+
+    @Test
+    fun aFailedSaveAndItsRetryAskNothing() = runTest {
+        val viewModel = openScreen()
+        startRecordingWithALine(viewModel)
+        viewModel.onAction(RecordingAction.Stop)
+        advanceUntilIdle()
+
+        controller.nextStopFailure = IOException("Disk full")
+        viewModel.onAction(RecordingAction.ConfirmStopSave)
+        advanceUntilIdle()
+        assertThat(controller.state.value.canRetrySave).isTrue()
+
+        viewModel.onAction(RecordingAction.RetrySave)
+        advanceUntilIdle()
+
+        assertThat(controller.retrySaveCount).isEqualTo(1)
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(reviewPrompt.asked).isEmpty()
+    }
+
+    @Test
+    fun aSaveFromTheQuestionAnExportedLinkPutUpAsksNothing() = runTest {
+        val viewModel = openScreen()
+        startRecordingWithALine(viewModel)
+
+        entryCoordinator.requestStopQuestion()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.stopDialogStep).isEqualTo(RecordingStopStep.ASK_NAME)
+        viewModel.onAction(RecordingAction.ConfirmStopSave)
+        advanceUntilIdle()
+
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(reviewPrompt.asked).isEmpty()
+    }
+
+    @Test
+    fun aSaveFromTheQuestionTheQuickSettingsTilePutUpAsksNothing() = runTest {
+        val viewModel = openScreen()
+        startRecordingWithALine(viewModel)
+
+        entryCoordinator.requestStopPrompt()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.stopDialogStep).isEqualTo(RecordingStopStep.ASK_NAME)
+        viewModel.onAction(RecordingAction.ConfirmStopSave)
+        advanceUntilIdle()
+
+        assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(reviewPrompt.asked).isEmpty()
+
+        // The screen's own Stop on the next recording still asks: the source is the question's own.
+        startRecordingWithALine(viewModel)
+        viewModel.onAction(RecordingAction.Stop)
+        advanceUntilIdle()
+        viewModel.onAction(RecordingAction.ConfirmStopSave)
+        advanceUntilIdle()
+        assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
+    }
+
+    @Test
+    fun aRecordingDiscardedFromTheNameQuestionAsksNothing() = runTest {
+        val viewModel = openScreen()
+        startRecordingWithALine(viewModel)
+        viewModel.onAction(RecordingAction.Stop)
+        advanceUntilIdle()
+
+        viewModel.onAction(RecordingAction.ConfirmStopDiscard)
+        viewModel.onAction(RecordingAction.ConfirmDiscard)
+        advanceUntilIdle()
+
+        assertThat(controller.discardCount).isEqualTo(1)
+        assertThat(reviewPrompt.asked).isEmpty()
+    }
+
+    private fun TestScope.openScreen(): RecordingViewModel {
+        val viewModel = RecordingViewModel(
+            recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
+            appReviewPrompt = reviewPrompt,
+            recordingEntryCoordinator = entryCoordinator,
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
+        )
+        store.put("recording", viewModel)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        return viewModel
+    }
+
+    /** Starts a recording that has walked a line, so its Stop asks for a name. */
+    private fun TestScope.startRecordingWithALine(viewModel: RecordingViewModel) {
+        viewModel.onAction(RecordingAction.Start)
+        advanceUntilIdle()
+        val sessionId = checkNotNull(controller.state.value.sessionId)
+        controller.emitStats(RecordingStatsSnapshot(distanceMeters = 120.0, pointCount = 2))
+        controller.emitTrace(
+            RecordingTraceSnapshot(
+                hikeId = HikeId(sessionId),
+                points = listOf(RouteCoordinate(47.71842, 12.83177), RouteCoordinate(47.71920, 12.83090))
+            )
+        )
+    }
+}

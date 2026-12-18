@@ -13,6 +13,7 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -198,6 +199,7 @@ class TrailWalkHapticCueTest {
                 ): TrailJunctionRead = TrailJunctionRead(emptyList())
             },
             junctionVoice = SilentJunctionVoice(),
+            appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope
         )
         // Every cue published from here on, in order, read the way the shell reads them.

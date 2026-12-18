@@ -124,6 +124,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.play.review)
     ksp(libs.androidx.hilt.compiler)
 
     testImplementation(projects.core.testing)

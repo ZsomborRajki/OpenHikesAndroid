@@ -19,6 +19,7 @@ import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.TrailWidgetDeepLink
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
@@ -74,6 +75,9 @@ class AssistantRecordingLinksJourneyTest {
 
     @Inject
     lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var reviewPrompt: FakeAppReviewPrompt
 
     @Inject
     @RecordingJournalDir
@@ -174,6 +178,29 @@ class AssistantRecordingLinksJourneyTest {
             assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_KEEP_BUTTON).performClick()
             assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        }
+    }
+
+    /**
+     * A recording the hiker saves from the question a link put up is still saved, but the Stop was
+     * not the app's own, so Google Play's rating prompt is never asked for.
+     */
+    @Test
+    fun aRecordingSavedFromTheStopLinksQuestionNeverAsksForARating() {
+        ActivityScenario.launch<MainActivity>(homeIntent()).use { scenario ->
+            composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
+            recordTwoWalkedFixes()
+
+            scenario.deliverNewIntentKeepingLaunchIntent(linkIntent(TrailWidgetDeepLink.askToStopRecordingUri()))
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON).performClick()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
+            assertThat(recordingController.state.value.isActive).isFalse()
+            assertThat(reviewPrompt.asked).isEmpty()
         }
     }
 

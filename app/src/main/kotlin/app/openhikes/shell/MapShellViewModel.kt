@@ -3,6 +3,7 @@ package app.openhikes.shell
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.AppReviewPrompt
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
@@ -186,7 +187,8 @@ class MapShellViewModel internal constructor(
     private val trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator? = null,
     mapViewpointRepository: MapViewpointRepository? = null,
     private val communitySessionStore: CommunitySessionStore? = null,
-    private val basemapCoordinator: MapBasemapCoordinator? = null
+    private val basemapCoordinator: MapBasemapCoordinator? = null,
+    appReviewPrompt: AppReviewPrompt? = null
 ) : ViewModel() {
     @Inject
     constructor(
@@ -218,6 +220,7 @@ class MapShellViewModel internal constructor(
         mapViewpointRepository: MapViewpointRepository,
         communitySessionStore: CommunitySessionStore,
         basemapCoordinator: MapBasemapCoordinator,
+        appReviewPrompt: AppReviewPrompt,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -248,7 +251,8 @@ class MapShellViewModel internal constructor(
         trailWidgetSnapshotCoordinator = trailWidgetSnapshotCoordinator as TrailWidgetSnapshotCoordinator?,
         mapViewpointRepository = mapViewpointRepository as MapViewpointRepository?,
         communitySessionStore = communitySessionStore as CommunitySessionStore?,
-        basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?
+        basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?,
+        appReviewPrompt = appReviewPrompt as AppReviewPrompt?
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private var cameraReadBusyToken: Long? = null
@@ -257,7 +261,8 @@ class MapShellViewModel internal constructor(
     private val activityCapsuleCoordinator = MapActivityCapsuleCoordinator(
         recordingController = recordingController,
         trailWalkController = trailWalkController,
-        scope = viewModelScope
+        scope = viewModelScope,
+        appReviewPrompt = appReviewPrompt
     )
     private val walkSwitchCoordinator = WalkSwitchRecordingCoordinator(
         recordingController = recordingController,
