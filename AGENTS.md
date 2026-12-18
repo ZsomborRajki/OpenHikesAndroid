@@ -336,8 +336,9 @@ contracts across every slice:
   carries only its simplified line, pause breaks, and junction turns, and
   following it there records nothing. A hike the watch records alone stays on
   the watch until the phone answers that it stored it, and reaches the
-  library only through `WatchWalkReceiver`, keyed by the watch's walk id so a
-  resend is never a second hike, changing no recording on the phone.
+  library only through `WatchWalkReceiver`, keyed by the watch's walk id and
+  the digest of the version sent, so a resend is never a second hike and a
+  different version is never lost, changing no recording on the phone.
 - **Exported links only show or ask:** `openhikes://` links on the exported
   `MainActivity` (widgets, recent-hike shortcuts, Assistant capabilities) never
   start, stop, or discard a recording by themselves. Commands that act arrive
