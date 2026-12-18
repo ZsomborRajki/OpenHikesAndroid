@@ -4,6 +4,8 @@
     <string name="tile_label">Wędrówka na telefonie</string>
     <string name="tile_description">Pokazuje wędrówkę nagrywaną przez telefon oraz wstrzymuje lub wznawia ją.</string>
     <string name="tile_open">Otwórz</string>
+    <string name="tile_recording_title">Nagrywanie</string>
+    <string name="tile_paused_title">Wstrzymano</string>
     <string name="phone_recording_title">Na telefonie</string>
     <string name="phone_paused_title">Wstrzymano na telefonie</string>
     <string name="phone_checking">Sprawdzanie telefonu…</string>
@@ -36,12 +38,12 @@
     <string name="ongoing_channel_description">Pokazuje wędrówkę nagrywaną przez telefon, gdy nie korzystasz z aplikacji.</string>
     <string name="ongoing_recording_title">Nagrywanie na telefonie</string>
     <string name="ongoing_paused_title">Wstrzymano na telefonie</string>
-    <string name="distance_meters">%1$s m</string>
-    <string name="distance_kilometers">%1$s km</string>
-    <string name="distance_feet">%1$s ft</string>
-    <string name="distance_miles">%1$s mi</string>
-    <string name="elapsed_minutes">%1$d min</string>
-    <string name="elapsed_hours_minutes">%1$d godz. %2$02d min</string>
+    <string name="distance_meters">%1$s\u00A0m</string>
+    <string name="distance_kilometers">%1$s\u00A0km</string>
+    <string name="distance_feet">%1$s\u00A0ft</string>
+    <string name="distance_miles">%1$s\u00A0mi</string>
+    <string name="elapsed_minutes">%1$d\u00A0min</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0godz. %2$02d\u00A0min</string>
 
     <string name="trails_header">Trasy z telefonu</string>
     <string name="trails_empty">Wyślij trasę z ekranu wędrówki w OpenHikes na telefonie, aby podążać nią tutaj.</string>
