@@ -114,6 +114,14 @@ class WatchRecorder @Inject constructor(
 
     /** The stopped walk that could not be written, and its distance; under [mutex]. */
     private var unsaved: Pair<WatchWalk, Double>? = null
+
+    /**
+     * A kept walk whose journal would not go; under [mutex]. Sent, it would leave the phone with it
+     * and the journal reading as a walk interrupted, which carried on would reach the phone again
+     * longer: so it waits until its journal goes (a later Stop, Start, or launch removes or
+     * replaces the file).
+     */
+    private var lingeringJournal: String? = null
     private var fixes: Job? = null
 
     /** The service could not enter the foreground since the last tap that started it. */
@@ -148,6 +156,8 @@ class WatchRecorder @Inject constructor(
             mutableState.value = WatchRecordingState.Idle(WatchStartRefusal.STORAGE)
             return@act
         }
+        // The new journal took the place of any that would not go.
+        lingeringJournal = null
         session = WatchRecordingSession.begin(began)
         pausedForService = false
         storageFull = false
@@ -258,6 +268,7 @@ class WatchRecorder @Inject constructor(
         if (write { journal.remove() }) {
             interrupted = null
             unsaved = null
+            lingeringJournal = null
             mutableState.value = WatchRecordingState.Idle()
         } else {
             mutableState.value = when (current) {
@@ -292,7 +303,7 @@ class WatchRecorder @Inject constructor(
 
     /** What the sender must hold back now; under [mutex]. */
     private fun queueHold(): WatchQueueHold {
-        val walkId = session?.walkId ?: interrupted?.walkId ?: unsaved?.first?.id
+        val walkId = session?.walkId ?: interrupted?.walkId ?: unsaved?.first?.id ?: lingeringJournal
         return when {
             walkId != null -> WatchQueueHold.Walk(walkId)
             mutableState.value == WatchRecordingState.Loading -> WatchQueueHold.Everything
@@ -349,7 +360,7 @@ class WatchRecorder @Inject constructor(
             recovered == null -> WatchRecordingState.Unreadable()
             withContext(ioDispatcher) { outbox.waiting() }.any { it.walkId == recovered.walkId } -> {
                 // Stopped and kept, then the process died before the journal went: it is done.
-                write { journal.remove() }
+                lingeringJournal = recovered.walkId.takeUnless { write { journal.remove() } }
                 WatchRecordingState.Idle()
             }
             else -> {
@@ -372,8 +383,9 @@ class WatchRecorder @Inject constructor(
             return
         }
         if (write { outbox.put(walk) }) {
-            // A journal that will not go is found beside its kept walk at the next start, and let go.
-            write { journal.remove() }
+            // A journal that will not go is found beside its kept walk at the next start, and let go;
+            // until it goes, the walk is not sent.
+            lingeringJournal = walk.id.takeUnless { write { journal.remove() } }
             unsaved = null
             mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(walk.id, distance, units.current()))
             sender.reload()

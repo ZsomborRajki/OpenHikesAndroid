@@ -577,7 +577,7 @@ class WatchRecorderTest {
         interruptedJournal()
         val lines = journal.bytes!!.decodeToString().lines().filter { it.isNotEmpty() }
         journal.bytes =
-            (listOf(lines[0], lines[1], "{\"e\":\"po#{", lines[3]).joinToString("\n") + "\n").encodeToByteArray()
+            (listOf(lines[0], "{\"e\":\"po#{", lines[2], lines[3]).joinToString("\n") + "\n").encodeToByteArray()
         val written = journal.bytes!!.copyOf()
 
         val recorder = recorder()
@@ -607,6 +607,42 @@ class WatchRecorderTest {
         assertThat(journal.bytes).isNull()
         assertThat(phone.stored).containsExactly(kept.id)
         assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun aKeptWalkWhoseJournalWouldNotGoIsNotSentUntilItGoesSoItCanNeverBeCarriedOnAfterArriving() = runTest {
+        val phone = StoringPhone()
+        val recorder = recorder(walkLink = phone)
+        recorder.start()
+        runCurrent()
+        walk(5, 0.0)
+        walk(5, 10.0)
+        walk(5, 20.0)
+        journal.failRemove = true
+
+        recorder.stop()
+        runCurrent()
+        sender.send()
+        runCurrent()
+
+        val kept = (recorder.state.value as WatchRecordingState.Stopped).outcome as WatchStopOutcome.Kept
+        assertThat(journal.bytes).isNotNull()
+        assertThat(phone.offered).isEmpty()
+
+        // The next launch finds the journal beside its kept walk; it still will not go.
+        val relaunched = recorder(walkLink = phone)
+        sender.send()
+        runCurrent()
+        assertThat(relaunched.state.value).isEqualTo(WatchRecordingState.Idle())
+        assertThat(phone.offered).isEmpty()
+
+        // Once it goes, the walk does.
+        journal.failRemove = false
+        val again = recorder(walkLink = phone)
+        runCurrent()
+        assertThat(again.state.value).isEqualTo(WatchRecordingState.Idle())
+        assertThat(journal.bytes).isNull()
+        assertThat(phone.stored).containsExactly(kept.walkId)
     }
 
     @Test
