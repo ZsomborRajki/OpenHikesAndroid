@@ -182,7 +182,8 @@ class RouteStyleScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.routeBorderSwatch(RouteBorder.BLACK_HEX)).assertIsSelected()
         uiState = uiState.copy(borderHex = "#FFFF00")
         caption.assertTextEquals("Custom border")
-        composeRule.onNodeWithTag(OpenHikesTestTags.routeBorderSwatch(RouteBorder.TRANSPARENT_HEX)).assertIsNotSelected()
+        val noBorderSwatch = OpenHikesTestTags.routeBorderSwatch(RouteBorder.TRANSPARENT_HEX)
+        composeRule.onNodeWithTag(noBorderSwatch).assertIsNotSelected()
     }
 
     @Test
