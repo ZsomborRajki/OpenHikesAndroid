@@ -370,7 +370,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
                 if (hike != null && !hasAutoFitted) {
                     hasAutoFitted = true
                     GeoBoundingBox.from(hike.route.map { it.coordinate })?.let { bounds ->
-                        mapClaimCoordinator.requestCameraCommand(
+                        mapClaimCoordinator.requestOpeningCameraCommand(
                             routeKey = routeKey,
                             command = MapCameraCommand.FitBounds(
                                 id = mapClaimCoordinator.nextCommandId(),

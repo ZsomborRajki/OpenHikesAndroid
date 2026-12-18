@@ -88,10 +88,7 @@
         <item quantity="few">%1$d poze</item>
         <item quantity="other">%1$d de poze</item>
     </plurals>
-    <string name="community_photo_viewer_title_with_author">%1$d din %2$d · de %3$s</string>
     <string name="community_photo_viewer_title_plain">%1$d din %2$d</string>
-    <string name="community_photo_previous">Poza anterioară</string>
-    <string name="community_photo_next">Poza următoare</string>
     <string name="community_photo_show_on_map">Afișați pe hartă</string>
     <string name="community_photo_share">Partajați</string>
     <string name="community_photo_unavailable">Această poză nu poate fi afișată.</string>

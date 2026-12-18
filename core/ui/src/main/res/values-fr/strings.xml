@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">Supprimer %1$s</string>
     <string name="sheet_header_close">Fermer</string>
     <string name="sheet_header_back">Retour</string>
+    <string name="sheet_header_title_show_whole">Afficher tout le titre</string>
     <string name="sheet_action_take_photo">Prendre une photo</string>
     <string name="sheet_action_add_photos">Ajouter des photos</string>
     <string name="sheet_action_add_place">Ajouter un lieu</string>
@@ -227,4 +228,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Occupation du sol ©</string>
     <string name="map_credit_hiking_routes_prefix">Itinéraires de randonnée ©</string>
+    <string name="photo_viewer_zoom_in">Zoom avant</string>
+    <string name="photo_viewer_zoom_out">Zoom arrière</string>
+    <string name="photo_viewer_next">Photo suivante</string>
+    <string name="photo_viewer_previous">Photo précédente</string>
+    <string name="photo_viewer_hide_controls">Masquer les commandes</string>
+    <string name="photo_viewer_show_controls">Afficher les commandes</string>
+    <string name="photo_caption_from_commons">Source : Wikimedia Commons</string>
+    <string name="photo_caption_by">Photo par %1$s</string>
+    <string name="photo_caption_by_license">Photo par %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Photo · %1$s</string>
+    <string name="photo_viewer_position">Photo %1$d sur %2$d</string>
+    <string name="photo_viewer_position_credit">Photo %1$d sur %2$d, %3$s</string>
 </resources>

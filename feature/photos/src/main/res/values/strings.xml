@@ -1,12 +1,9 @@
 <resources>
-    <string name="photos_nav_back">Back</string>
     <string name="photos_viewer_fallback_title">Photo</string>
     <string name="photos_viewer_position_title">%1$d of %2$d</string>
     <string name="photos_action_show_on_map">Show where this photo was taken</string>
     <string name="photos_action_share">Share photo</string>
     <string name="photos_action_delete">Delete photo</string>
-    <string name="photos_action_previous">Previous photo</string>
-    <string name="photos_action_next">Next photo</string>
     <string name="photos_action_try_again">Try Again</string>
     <string name="photos_action_remove">Remove Photo</string>
     <string name="photos_action_close">Close</string>
@@ -14,12 +11,6 @@
     <string name="photos_delete_dialog_title">Delete this photograph?</string>
     <string name="photos_delete_dialog_message">The photo is removed from this hike. Any copy stored in OpenHikes on this device is deleted for good.</string>
     <string name="photos_delete_dialog_confirm">Delete Photo</string>
-    <string name="photos_credit_by">Photo by %1$s</string>
-    <string name="photos_credit_by_license">Photo by %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Photo · %1$s</string>
-    <string name="photos_license_dialog_title">Photo attribution</string>
-    <string name="photos_license_view_commons">View on Wikimedia Commons</string>
-    <string name="photos_license_about">About the %1$s License</string>
     <string name="photos_unavailable_place_only_title">No Photo in the File</string>
     <string name="photos_unavailable_place_only_body">This came from a GPX file, which records where a photo was taken but not the photo itself. Its place is on the map.</string>
     <string name="photos_unavailable_not_on_device_title">Not on This Device</string>

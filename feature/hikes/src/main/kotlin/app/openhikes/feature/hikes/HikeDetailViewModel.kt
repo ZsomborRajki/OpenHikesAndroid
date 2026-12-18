@@ -241,7 +241,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             latestProfile = prepared?.profile
             val bounds = prepared?.profile?.boundingBox
             if (bounds != null && hasAutoFitted.compareAndSet(false, true)) {
-                dispatchFitBounds(bounds)
+                mapClaimCoordinator.requestOpeningCameraCommand(routeKey, fitBounds(bounds))
             }
         }
 
@@ -1278,14 +1278,11 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     private fun dispatchFitBounds(bounds: GeoBoundingBox) {
-        mapClaimCoordinator.requestCameraCommand(
-            routeKey = routeKey,
-            command = MapCameraCommand.FitBounds(
-                id = mapClaimCoordinator.nextCommandId(),
-                bounds = bounds
-            )
-        )
+        mapClaimCoordinator.requestCameraCommand(routeKey = routeKey, command = fitBounds(bounds))
     }
+
+    private fun fitBounds(bounds: GeoBoundingBox) =
+        MapCameraCommand.FitBounds(id = mapClaimCoordinator.nextCommandId(), bounds = bounds)
 
     private data class PreparedDetailData(
         val profile: RouteProfile,

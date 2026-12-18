@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photos_nav_back">Zpět</string>
     <string name="photos_viewer_fallback_title">Fotka</string>
     <string name="photos_viewer_position_title">%1$d z %2$d</string>
     <string name="photos_action_show_on_map">Ukázat, kde byla tato fotka pořízena</string>
     <string name="photos_action_share">Sdílet fotku</string>
     <string name="photos_action_delete">Smazat fotku</string>
-    <string name="photos_action_previous">Předchozí fotka</string>
-    <string name="photos_action_next">Další fotka</string>
     <string name="photos_action_try_again">Zkusit znovu</string>
     <string name="photos_action_remove">Odstranit fotku</string>
     <string name="photos_action_close">Zavřít</string>
@@ -15,12 +12,6 @@
     <string name="photos_delete_dialog_title">Smazat tuto fotografii?</string>
     <string name="photos_delete_dialog_message">Fotka bude z této túry odebrána. Kopie uložená v OpenHikes v tomto zařízení bude trvale smazána.</string>
     <string name="photos_delete_dialog_confirm">Smazat fotku</string>
-    <string name="photos_credit_by">Autor fotky: %1$s</string>
-    <string name="photos_credit_by_license">Autor fotky: %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Fotka · %1$s</string>
-    <string name="photos_license_dialog_title">Autorství fotky</string>
-    <string name="photos_license_view_commons">Zobrazit na Wikimedia Commons</string>
-    <string name="photos_license_about">O licenci %1$s</string>
     <string name="photos_unavailable_place_only_title">V souboru není fotka</string>
     <string name="photos_unavailable_place_only_body">Pochází ze souboru GPX, který zaznamenává, kde byla fotka pořízena, ale ne samotnou fotku. Místo je vyznačené na mapě.</string>
     <string name="photos_unavailable_not_on_device_title">Není v tomto zařízení</string>

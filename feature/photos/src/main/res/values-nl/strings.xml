@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photos_nav_back">Terug</string>
     <string name="photos_viewer_fallback_title">Foto</string>
     <string name="photos_viewer_position_title">%1$d van %2$d</string>
     <string name="photos_action_show_on_map">Toon waar deze foto is gemaakt</string>
     <string name="photos_action_share">Deel foto</string>
     <string name="photos_action_delete">Verwijder foto</string>
-    <string name="photos_action_previous">Vorige foto</string>
-    <string name="photos_action_next">Volgende foto</string>
     <string name="photos_action_try_again">Probeer opnieuw</string>
     <string name="photos_action_remove">Verwijder foto</string>
     <string name="photos_action_close">Sluit</string>
@@ -15,12 +12,6 @@
     <string name="photos_delete_dialog_title">Deze foto verwijderen?</string>
     <string name="photos_delete_dialog_message">De foto wordt uit deze wandeling verwijderd. Een kopie die OpenHikes op dit apparaat bewaart, wordt definitief verwijderd.</string>
     <string name="photos_delete_dialog_confirm">Verwijder foto</string>
-    <string name="photos_credit_by">Foto van %1$s</string>
-    <string name="photos_credit_by_license">Foto van %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Foto · %1$s</string>
-    <string name="photos_license_dialog_title">Bronvermelding foto</string>
-    <string name="photos_license_view_commons">Bekijk op Wikimedia Commons</string>
-    <string name="photos_license_about">Over de %1$s-licentie</string>
     <string name="photos_unavailable_place_only_title">Geen foto in het bestand</string>
     <string name="photos_unavailable_place_only_body">Dit komt uit een GPX-bestand, dat vastlegt waar een foto is gemaakt, maar niet de foto zelf. De plek staat op de kaart.</string>
     <string name="photos_unavailable_not_on_device_title">Niet op dit apparaat</string>

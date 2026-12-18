@@ -9,16 +9,10 @@ import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapPhotoPinItem
-import app.openhikes.core.map.MapRouteHighlight
-import app.openhikes.core.map.MapTrailPhotosOverlay
-import app.openhikes.core.map.RouteHighlightState
-import app.openhikes.core.map.TrailPhotosClaim
-import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsCopy
 import app.openhikes.core.model.CommonsPhotoRefetchOutcome
 import app.openhikes.core.model.CommonsRefetchHold
-import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
@@ -32,7 +26,6 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,8 +37,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Coordinates the full-screen photograph viewer: chronological ordering, map-pin synchronization,
- * Show-on-map / re-expand transitions, share preparation, and confirmed deletion.
+ * Coordinates the full-screen photograph viewer: chronological ordering, Show on Map, share
+ * preparation, and confirmed deletion.
+ *
+ * The viewer covers the map, so it publishes no photo pins of its own. It holds the deepest map
+ * claim only so Show on Map can frame the photo's spot; the pin it opens belongs to the screen it
+ * closes onto (see [MapClaimCoordinator.claimBeneath] and [TrailPhotosOverlayState.openPhotoPin]).
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 @HiltViewModel(assistedFactory = HikePhotoViewerViewModel.Factory::class)
@@ -54,7 +51,6 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     @Assisted("startPhotoId") startPhotoId: String,
     private val hikeRepository: HikeRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
-    routeHighlightState: RouteHighlightState,
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
     private val commonsPhotoRefetch: CommonsPhotoRefetchRepository,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
@@ -70,37 +66,15 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
 
     val hikeId: HikeId = HikeId(rawHikeId)
 
-    /** The viewer's own pin: closing takes it off, and leaves the one the screen beneath put back. */
-    private val routeHighlightState = routeHighlightState.pin()
-
     private val routeKey = HikePhotoViewerRoute(hikeId = hikeId, startPhotoId = startPhotoId)
-    private val actionTokens = AtomicLong(0L)
     private val stateFlow = MutableStateFlow(HikePhotoViewerUiState(currentPhotoId = startPhotoId))
     private var orderedPhotos: OrderedHikePhotos = OrderedHikePhotos.Empty
     private var lastTintHex: String = DEFAULT_TINT_HEX
     private var hasReceivedFirstHike = false
     private var deletingPhotoId: String? = null
-    private var syncedMapState: SyncedMapPhoto? = null
     private var shareJob: Job? = null
 
     val uiState: StateFlow<HikePhotoViewerUiState> = stateFlow.asStateFlow()
-
-    private val mapHandler = object : TrailPhotosMapInteractionHandler {
-        override fun onTapPhotoPin(pinId: String) {
-            trailPhotosOverlayState.selectPhoto(routeKey, pinId)
-        }
-
-        override fun onTapPhotoCallout(photoId: String) {
-            onOpenFromMapPin(photoId)
-        }
-
-        override fun onDismissPhotoCallout() {
-            trailPhotosOverlayState.selectPhoto(routeKey, null)
-        }
-
-        override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? =
-            hikeRepository.readPhotoThumbnailBytes(photo)
-    }
 
     init {
         mapClaimCoordinator.registerClaim(
@@ -120,10 +94,7 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     fun onAction(action: HikePhotoViewerAction) {
         when (action) {
             is HikePhotoViewerAction.SelectPhoto -> selectPhoto(action.photoId)
-            HikePhotoViewerAction.StepPrevious -> stepBy(-1)
-            HikePhotoViewerAction.StepNext -> stepBy(1)
             HikePhotoViewerAction.ShowOnMap -> showCurrentOnMap()
-            HikePhotoViewerAction.TapPhotoSurface -> handlePhotoSurfaceTap()
             HikePhotoViewerAction.ShareCurrent -> shareCurrentPhoto()
             HikePhotoViewerAction.RequestDelete -> requestDelete(photoId = null)
             is HikePhotoViewerAction.RequestDeletePhoto -> requestDelete(photoId = action.photoId)
@@ -137,9 +108,7 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
         when (action) {
             HikePhotoViewerAction.DismissDelete -> stateFlow.update { it.copy(pendingDelete = null) }
             HikePhotoViewerAction.DismissError -> stateFlow.update { it.copy(errorMessage = null) }
-            HikePhotoViewerAction.ConsumeRevealMap -> stateFlow.update { it.copy(pendingRevealMapToken = 0L) }
-            HikePhotoViewerAction.ConsumeExpandFullHeight ->
-                stateFlow.update { it.copy(pendingExpandFullHeightToken = 0L) }
+            HikePhotoViewerAction.ConsumeCloseOntoMap -> stateFlow.update { it.copy(closesOntoMap = false) }
             HikePhotoViewerAction.ConsumeShareFile -> stateFlow.update { it.copy(pendingSharePhoto = null) }
             HikePhotoViewerAction.ShareSheetFailed -> stateFlow.update {
                 it.copy(pendingSharePhoto = null, errorMessage = PhotoViewerError.SHARE_FAILED)
@@ -174,8 +143,6 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     }
 
     override fun onCleared() {
-        routeHighlightState.clear()
-        trailPhotosOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
     }
 
@@ -205,14 +172,12 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
         lastTintHex = hike.tintHex
         val previousPhotos = orderedPhotos
         orderedPhotos = nextOrdered
-        var resolvedCurrentId: String? = null
         stateFlow.update { current ->
             val currentId = resolveCurrentPhotoId(
                 previousPhotos = previousPhotos,
                 previousCurrentId = current.currentPhotoId,
                 nextPhotos = nextOrdered
             )
-            resolvedCurrentId = currentId
             current.copy(
                 hikeTitle = hike.displayTitle,
                 photos = sorted,
@@ -222,7 +187,6 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
                 shouldClose = false
             )
         }
-        syncOverlaysAndMap(photos = sorted, currentPhotoId = resolvedCurrentId)
     }
 
     private suspend fun resolveShareableIds(photos: List<HikePhoto>): Set<String> {
@@ -239,29 +203,16 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
         if (photoId == deletingPhotoId && stateFlow.value.currentPhotoId != photoId) return
         if (orderedPhotos.indexOf(photoId) == null || stateFlow.value.currentPhotoId == photoId) return
         stateFlow.update { it.copy(currentPhotoId = photoId) }
-        if (stateFlow.value.isMapRevealed) {
-            followPhotoOnMap(photoId)
-        }
     }
 
-    private fun stepBy(delta: Int) {
-        val state = stateFlow.value
-        val nextIndex = state.currentIndex + delta
-        if (nextIndex in state.photos.indices) {
-            selectPhoto(state.photos[nextIndex].id)
-        }
-    }
-
+    /**
+     * Frames the photo's spot and opens its pin on the screen the viewer closes onto: the hike, the
+     * place or the recording beneath. A photo that screen leaves off the map gets a pin of its own
+     * there until the screen next draws its photos. The route then closes the viewer.
+     */
     private fun showCurrentOnMap() {
         val current = stateFlow.value.currentPhoto ?: return
         val coordinate = current.coordinate ?: return
-        routeHighlightState.move(
-            MapRouteHighlight(
-                hikeId = hikeId,
-                coordinate = coordinate,
-                tintHex = lastTintHex
-            )
-        )
         mapClaimCoordinator.requestCameraCommand(
             routeKey = routeKey,
             command = MapCameraCommand.FitBounds(
@@ -269,68 +220,24 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
                 bounds = TrailPhotosOverlayState.photoSpotBounds(coordinate)
             )
         )
-        trailPhotosOverlayState.selectPhoto(routeKey, current.id)
-        syncedMapState = SyncedMapPhoto(current.id, coordinate, lastTintHex)
-        stateFlow.update {
-            it.copy(
-                isMapRevealed = true,
-                pendingRevealMapToken = actionTokens.incrementAndGet()
-            )
+        mapClaimCoordinator.handCameraBeneath(routeKey)
+        mapClaimCoordinator.claimBeneath(routeKey)?.let { beneath ->
+            trailPhotosOverlayState.openPhotoPin(beneath.routeKey, current.id, pinHolding(current.id))
         }
+        stateFlow.update { it.copy(closesOntoMap = true) }
     }
 
-    private fun followPhotoOnMap(photoId: String) {
-        val coordinate = orderedPhotos.photo(photoId)?.coordinate
-        if (coordinate != null) {
-            routeHighlightState.move(
-                MapRouteHighlight(
-                    hikeId = hikeId,
-                    coordinate = coordinate,
-                    tintHex = lastTintHex
+    private fun pinHolding(photoId: String): MapPhotoPinItem? =
+        PhotoMapPin.pinsFor(orderedPhotos.photos).firstOrNull { pin -> pin.contains(photoId) }
+            ?.let { pin ->
+                MapPhotoPinItem(
+                    pin = pin,
+                    tintHex = lastTintHex,
+                    spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, photoPinWords),
+                    subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
+                    previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin, photoPinWords)
                 )
-            )
-            trailPhotosOverlayState.selectPhoto(routeKey, photoId)
-            mapClaimCoordinator.requestCameraCommand(
-                routeKey = routeKey,
-                command = MapCameraCommand.MoveTo(
-                    id = mapClaimCoordinator.nextCommandId(),
-                    center = coordinate,
-                    zoom = null
-                )
-            )
-        } else {
-            routeHighlightState.clear()
-            trailPhotosOverlayState.selectPhoto(routeKey, null)
-        }
-        syncedMapState = SyncedMapPhoto(photoId, coordinate, lastTintHex)
-    }
-
-    private fun handlePhotoSurfaceTap() {
-        if (!stateFlow.value.isMapRevealed) return
-        syncedMapState = null
-        routeHighlightState.clear()
-        trailPhotosOverlayState.selectPhoto(routeKey, null)
-        stateFlow.update {
-            it.copy(
-                isMapRevealed = false,
-                pendingExpandFullHeightToken = actionTokens.incrementAndGet()
-            )
-        }
-    }
-
-    private fun onOpenFromMapPin(photoId: String) {
-        if (orderedPhotos.indexOf(photoId) == null) return
-        syncedMapState = null
-        routeHighlightState.clear()
-        trailPhotosOverlayState.selectPhoto(routeKey, null)
-        stateFlow.update {
-            it.copy(
-                currentPhotoId = photoId,
-                isMapRevealed = false,
-                pendingExpandFullHeightToken = actionTokens.incrementAndGet()
-            )
-        }
-    }
+            }
 
     /**
      * Copies the visible photo for the share sheet. A tap while a copy is being written, or while
@@ -468,21 +375,16 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
         val remaining = previousPhotos.photos.filterNot { it.id == deletedPhotoId }
         if (remaining.isEmpty()) {
             orderedPhotos = OrderedHikePhotos.Empty
-            syncedMapState = null
-            routeHighlightState.clear()
-            trailPhotosOverlayState.clearClaim(routeKey)
             return
         }
         val nextOrdered = OrderedHikePhotos.from(remaining)
         orderedPhotos = nextOrdered
-        var resolvedCurrentId: String? = null
         stateFlow.update { current ->
             val currentId = resolveCurrentPhotoId(
                 previousPhotos = previousPhotos,
                 previousCurrentId = current.currentPhotoId,
                 nextPhotos = nextOrdered
             )
-            resolvedCurrentId = currentId
             current.copy(
                 photos = nextOrdered.photos,
                 currentPhotoId = currentId,
@@ -492,18 +394,10 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
                 shouldClose = false
             )
         }
-        syncOverlaysAndMap(
-            photos = nextOrdered.photos,
-            currentPhotoId = resolvedCurrentId,
-            forcePinReselect = true
-        )
     }
 
     private fun closeViewer(hikeTitle: String) {
         deletingPhotoId = null
-        syncedMapState = null
-        routeHighlightState.clear()
-        trailPhotosOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
         stateFlow.update {
             it.copy(
@@ -547,66 +441,6 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     ): PendingPhotoDeletion? = pending?.takeIf {
         it.hikeId == hikeId && photos.photo(it.photoId) != null
     }
-
-    private fun syncOverlaysAndMap(
-        photos: List<HikePhoto>,
-        currentPhotoId: String?,
-        forcePinReselect: Boolean = false
-    ) {
-        val isMapRevealed = stateFlow.value.isMapRevealed
-        publishPhotoPinsOverlay(photos = photos, selectedPhotoId = currentPhotoId.takeIf { isMapRevealed })
-        if (!isMapRevealed || currentPhotoId == null) return
-
-        val coordinate = orderedPhotos.photo(currentPhotoId)?.coordinate
-        val previousSynced = syncedMapState
-        val photoChanged = previousSynced?.photoId != currentPhotoId
-        val coordinateChanged = previousSynced?.coordinate != coordinate
-        val tintChanged = previousSynced?.tintHex != lastTintHex
-
-        if (photoChanged || coordinateChanged) {
-            followPhotoOnMap(currentPhotoId)
-        } else if (tintChanged && coordinate != null) {
-            routeHighlightState.move(
-                MapRouteHighlight(
-                    hikeId = hikeId,
-                    coordinate = coordinate,
-                    tintHex = lastTintHex
-                )
-            )
-            syncedMapState = SyncedMapPhoto(currentPhotoId, coordinate, lastTintHex)
-        } else if (forcePinReselect) {
-            trailPhotosOverlayState.selectPhoto(routeKey, currentPhotoId.takeIf { coordinate != null })
-        }
-    }
-
-    private fun publishPhotoPinsOverlay(photos: List<HikePhoto>, selectedPhotoId: String?) {
-        val pins = PhotoMapPin.pinsFor(photos).map { pin ->
-            MapPhotoPinItem(
-                pin = pin,
-                tintHex = lastTintHex,
-                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, photoPinWords),
-                subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
-                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin, photoPinWords)
-            )
-        }
-        val selectedPinId = selectedPhotoId?.let { id -> pins.firstOrNull { item -> item.contains(id) }?.id }
-        val existingOverlay = trailPhotosOverlayState.claimFor(routeKey)?.overlay
-        val updatedOverlay = MapTrailPhotosOverlay(
-            pins = pins,
-            selectedPinId = selectedPinId,
-            selectionToken = existingOverlay?.selectionToken ?: 0L
-        )
-        if (existingOverlay == updatedOverlay) return
-        trailPhotosOverlayState.setClaim(
-            TrailPhotosClaim(
-                routeKey = routeKey,
-                overlay = updatedOverlay,
-                handler = mapHandler
-            )
-        )
-    }
-
-    private data class SyncedMapPhoto(val photoId: String, val coordinate: GeoCoordinate?, val tintHex: String)
 
     private companion object {
         const val VIEWER_CLAIM_DEPTH = 3

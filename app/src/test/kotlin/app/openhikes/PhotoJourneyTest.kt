@@ -2,6 +2,7 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
@@ -17,8 +18,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -32,6 +35,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -96,7 +100,7 @@ class PhotoJourneyTest {
     }
 
     @Test
-    fun viewerShowsOnMapOpensFromCalloutAndDeletesDownToLastPhoto() {
+    fun showOnMapClosesTheViewerOntoTheHikeWithThePhotosPinOpenAndDeletingEveryPhotoClosesIt() {
         ActivityScenario.launch<MainActivity>(seededPhotosIntent(photoCount = 2)).use { _ ->
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             openSeededHike()
@@ -104,41 +108,29 @@ class PhotoJourneyTest {
             composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPhotosOverlay.value?.pins?.size == 2
             }
-            val pins = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins)
-            val firstPin = pins[0]
-            val secondPin = pins[1]
+            val firstPin = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.first())
             val firstPhotoId = firstPin.pin.photo.id
 
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
-            composeRule.onNodeWithTag(OpenHikesTestTags.hikePhotoTile(firstPhotoId)).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER))
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON),
-                timeoutMillis = JOURNEY_WAIT_MILLIS
-            )
+            openPhotoInViewer(firstPhotoId)
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_SHARE_BUTTON),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON).assertIsDisplayed()
 
-            // Show on map selects the pin and moves highlight onto the first photo spot.
+            // Show on Map closes onto the hike, frames the photo's spot and opens its pin there.
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER), JOURNEY_WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).assertExists()
             composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPhotosOverlay.value?.selectedPinId == firstPin.id &&
-                    renderer.lastHighlight.value?.coordinate == firstPin.coordinate
+                    renderer.handledCommands.value.lastOrNull() is MapCameraCommand.FitBounds
             }
 
-            // Confirm delete moves pin, highlight, and map camera to the second photo; second delete closes cleanly.
+            // Deleting both photos from the viewer closes it onto a hike without photos.
+            openPhotoInViewer(firstPhotoId)
             deleteCurrentPhotoInViewer()
-            composeRule.waitUntilMainLooperShows {
-                val overlay = renderer.lastTrailPhotosOverlay.value
-                val move = renderer.handledCommands.value.lastOrNull() as? MapCameraCommand.MoveTo
-                overlay?.pins?.size == 1 &&
-                    overlay.selectedPinId == secondPin.id &&
-                    renderer.lastHighlight.value?.coordinate == secondPin.coordinate &&
-                    move?.center == secondPin.coordinate
-            }
+            composeRule.waitUntilExactlyOneExists(hasText("1 of 1"), JOURNEY_WAIT_MILLIS)
             deleteCurrentPhotoInViewer()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
@@ -147,9 +139,78 @@ class PhotoJourneyTest {
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.waitUntilMainLooperShows {
-                renderer.lastTrailPhotosOverlay.value?.pins.isNullOrEmpty() &&
-                    renderer.lastHighlight.value == null
+                renderer.lastTrailPhotosOverlay.value?.pins.isNullOrEmpty()
             }
+        }
+    }
+
+    @Test
+    fun theViewerKeepsItsPhotoThroughARotationAndBackClosesItOntoTheSidePanel() {
+        ActivityScenario.launch<MainActivity>(seededPhotosIntent(photoCount = 2)).use { scenario ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            openSeededHike()
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastTrailPhotosOverlay.value?.pins?.size == 2
+            }
+            val secondPhotoId = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.get(1)?.pin?.photo?.id)
+
+            openPhotoInViewer(secondPhotoId)
+            composeRule.waitUntilExactlyOneExists(hasText("2 of 2"), JOURNEY_WAIT_MILLIS)
+
+            // Turned to a landscape phone, the same photo still covers the whole window.
+            RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasText("2 of 2"), JOURNEY_WAIT_MILLIS)
+            val rootWidth = composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT).getUnclippedBoundsInRoot().right
+            assertThat(composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER).getUnclippedBoundsInRoot().right)
+                .isEqualTo(rootWidth)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).assertDoesNotExist()
+
+            // Back closes it onto the hike, in the side panel beside the map.
+            Espresso.pressBack()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER), JOURNEY_WAIT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            val panelEdge = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL)
+                .getUnclippedBoundsInRoot().right.value
+            assertThat(panelEdge).isLessThan(rootWidth.value * 0.55f)
+        }
+    }
+
+    @Test
+    fun showOnMapAfterProcessDeathWithThePhotoOnTopFramesThePhotoRatherThanTheHike() {
+        val intent = seededPhotosIntent(photoCount = 2)
+        val renderer = trailMapRenderer as FakeTrailMapRenderer
+        val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+        openSeededHike()
+        composeRule.waitUntilMainLooperShows {
+            renderer.lastTrailPhotosOverlay.value?.pins?.size == 2
+        }
+        val pin = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.get(1)).pin
+        openPhotoInViewer(pin.photo.id)
+
+        // The process dies with the photo on top: the hike beneath it has no ViewModel until the
+        // photo closes.
+        val saved = Bundle()
+        first.pause().stop().saveInstanceState(saved).destroy()
+        Robolectric.buildActivity(MainActivity::class.java, intent).setup(saved).use { _ ->
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            val handledBefore = renderer.handledCommands.value.size
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER), JOURNEY_WAIT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            // The hike opens on its photos' pins, which come after its first framing would have.
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastTrailPhotosOverlay.value?.pins?.size == 2
+            }
+
+            val framings = renderer.handledCommands.value.drop(handledBefore)
+                .filterIsInstance<MapCameraCommand.FitBounds>()
+            assertThat(framings.map { it.bounds })
+                .containsExactly(TrailPhotosOverlayState.photoSpotBounds(pin.coordinate))
         }
     }
 
@@ -181,7 +242,7 @@ class PhotoJourneyTest {
     }
 
     @Test
-    fun landscapeGalleryFillsWindowNarrowsOnShowOnMapAndSettingsShowsPhotosStorage() {
+    fun landscapeShowOnMapClosesBesideTheMapAndSettingsShowsPhotosStorage() {
         RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
         ActivityScenario.launch<MainActivity>(seededPhotosIntent(photoCount = 1)).use { _ ->
             val renderer = trailMapRenderer as FakeTrailMapRenderer
@@ -192,30 +253,21 @@ class PhotoJourneyTest {
             }
             val photoId = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.single()?.pin?.photo?.id)
 
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
-            composeRule.onNodeWithTag(OpenHikesTestTags.hikePhotoTile(photoId)).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER))
-
+            openPhotoInViewer(photoId)
             val rootWidth = composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT).getUnclippedBoundsInRoot().right.value
-            val expandedWidth = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL)
+            val viewerWidth = composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER)
                 .getUnclippedBoundsInRoot().right.value
-            assertThat(expandedWidth).isGreaterThan(rootWidth * 0.9f)
+            assertThat(viewerWidth).isGreaterThan(rootWidth * 0.9f)
 
-            // Show on map narrows side panel back beside the live map.
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON),
-                timeoutMillis = JOURNEY_WAIT_MILLIS
-            )
+            // Show on Map closes onto the hike in the side panel beside the live map.
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON).performClick()
-            composeRule.waitUntilMainLooperShows {
-                val narrowed = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL)
-                    .getUnclippedBoundsInRoot().right.value
-                narrowed < rootWidth * 0.55f
-            }
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER), JOURNEY_WAIT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            val panelEdge = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL)
+                .getUnclippedBoundsInRoot().right.value
+            assertThat(panelEdge).isLessThan(rootWidth * 0.55f)
 
             // Navigate back to library and verify Settings photo storage row & toggle.
-            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
@@ -277,6 +329,16 @@ class PhotoJourneyTest {
         composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
+    }
+
+    private fun openPhotoInViewer(photoId: String) {
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikePhotoTile(photoId)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER))
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON),
             timeoutMillis = JOURNEY_WAIT_MILLIS
         )
     }

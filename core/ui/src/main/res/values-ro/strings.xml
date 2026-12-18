@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">Ștergeți %1$s</string>
     <string name="sheet_header_close">Închideți</string>
     <string name="sheet_header_back">Înapoi</string>
+    <string name="sheet_header_title_show_whole">Afișați tot titlul</string>
     <string name="sheet_action_take_photo">Fotografiați</string>
     <string name="sheet_action_add_photos">Adăugați poze</string>
     <string name="sheet_action_add_place">Adăugați un loc</string>
@@ -227,4 +228,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Acoperirea terenului ©</string>
     <string name="map_credit_hiking_routes_prefix">Trasee turistice ©</string>
+    <string name="photo_viewer_zoom_in">Zoom înainte</string>
+    <string name="photo_viewer_zoom_out">Zoom înapoi</string>
+    <string name="photo_viewer_next">Poza următoare</string>
+    <string name="photo_viewer_previous">Poza anterioară</string>
+    <string name="photo_viewer_hide_controls">Ascundeți comenzile</string>
+    <string name="photo_viewer_show_controls">Afișați comenzile</string>
+    <string name="photo_caption_from_commons">Din Wikimedia Commons</string>
+    <string name="photo_caption_by">Poză de %1$s</string>
+    <string name="photo_caption_by_license">Poză de %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Poză · %1$s</string>
+    <string name="photo_viewer_position">Poza %1$d din %2$d</string>
+    <string name="photo_viewer_position_credit">Poza %1$d din %2$d, %3$s</string>
 </resources>

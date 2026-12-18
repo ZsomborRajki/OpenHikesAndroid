@@ -37,8 +37,14 @@ object CommunityNavigationModule {
                 ownerKey = route.ownerKey,
                 startPhotoId = route.startPhotoId,
                 onBack = { navigator.pop() },
-                onRevealMap = { navigator.revealMap() },
-                onExpandFullHeight = { navigator.expandFullHeight() }
+                onShowOnMap = { photoId ->
+                    navigator.closeOntoMap(route)
+                    // An area photo's pin is its Commons card, so the card beneath turns to it.
+                    val beneath = navigator.currentRoute
+                    if (beneath is CommonsPhotoDetailRoute && beneath.photoId != photoId) {
+                        navigator.replaceTop(CommonsPhotoDetailRoute(photoId))
+                    }
+                }
             )
         }
         entry<CommonsPhotoDetailRoute> { route ->
