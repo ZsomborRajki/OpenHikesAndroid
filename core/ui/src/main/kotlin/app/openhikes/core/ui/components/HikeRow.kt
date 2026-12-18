@@ -133,13 +133,22 @@ fun HikeRow(
                 onMoveDown = onMoveDown,
                 lines = lines
             )
-            if (hasMenu) {
+            // Gone outright in reorder mode, rather than fading out with Delete still in it.
+            if (hasMenu && !isReordering) {
+                // A menu takes one choice: its items stay live while it animates out, so a tap that
+                // lands after the first choice, before the menu has left, does nothing.
+                fun choose(action: () -> Unit) {
+                    if (showMenu) {
+                        showMenu = false
+                        action()
+                    }
+                }
                 HikeRowMenu(
                     expanded = showMenu,
                     hikeId = hike.id.value,
                     onDismiss = { showMenu = false },
-                    onReorder = onReorderOffer,
-                    onDelete = onDeleteClick
+                    onReorder = onReorderOffer?.let { reorder -> { choose(reorder) } },
+                    onDelete = onDeleteClick?.let { delete -> { choose(delete) } }
                 )
             }
         }
@@ -148,9 +157,9 @@ fun HikeRow(
 
 /**
  * What a long press on the row offers, in a Material menu that drops from the row it was opened
- * on. Choosing either puts the menu away first. Delete comes last and in the error color, as it
- * does in hike details, and only asks: the confirmation dialog behind [onDelete] is what removes
- * the hike.
+ * on. [onReorder] and [onDelete] put the menu away themselves before they act. Delete comes last
+ * and in the error color, as it does in hike details, and only asks: the confirmation dialog
+ * behind [onDelete] is what removes the hike.
  */
 @Composable
 private fun HikeRowMenu(
@@ -164,10 +173,7 @@ private fun HikeRowMenu(
         if (onReorder != null) {
             RowReorderMenuItem(
                 label = stringResource(R.string.hike_row_reorder_action),
-                onClick = {
-                    onDismiss()
-                    onReorder()
-                }
+                onClick = onReorder
             )
         }
         if (onDelete != null) {
@@ -176,10 +182,7 @@ private fun HikeRowMenu(
                 leadingIcon = {
                     Icon(painter = painterResource(OpenHikesIcons.Delete), contentDescription = null)
                 },
-                onClick = {
-                    onDismiss()
-                    onDelete()
-                },
+                onClick = onDelete,
                 colors = MenuDefaults.itemColors(
                     textColor = MaterialTheme.colorScheme.error,
                     leadingIconColor = MaterialTheme.colorScheme.error

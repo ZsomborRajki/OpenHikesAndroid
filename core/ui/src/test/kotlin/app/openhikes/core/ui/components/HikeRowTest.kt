@@ -217,6 +217,66 @@ class HikeRowTest {
     }
 
     @Test
+    fun theMenuTakesNoDeleteOnceReorderModeStartsWhileItIsStillLeaving() {
+        var isReordering by mutableStateOf(false)
+        var deleted = 0
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeRow(
+                    hike = loop,
+                    distanceUnit = DistanceUnit.METRIC,
+                    isSelected = false,
+                    onClick = {},
+                    onDeleteClick = { deleted += 1 },
+                    isReordering = isReordering,
+                    onRequestReorder = { isReordering = true }
+                )
+            }
+        }
+        row(loop).performTouchInput { longClick() }
+        composeRule.onNodeWithText("Reorder Hikes").assertIsDisplayed()
+
+        // Hold the clock so the menu's exit animation cannot finish on its own.
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("Reorder Hikes").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+
+        // The move controls are live, so the menu is gone at once rather than fading with Delete in it.
+        composeRule.onNodeWithText("Delete Hike").assertDoesNotExist()
+        assertThat(deleted).isEqualTo(0)
+    }
+
+    @Test
+    fun aMenuOnItsWayOutTakesNoSecondChoice() {
+        var deleted = 0
+        var reorderRequested = 0
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeRow(
+                    hike = loop,
+                    distanceUnit = DistanceUnit.METRIC,
+                    isSelected = false,
+                    onClick = {},
+                    onDeleteClick = { deleted += 1 },
+                    // As in the library, where reorder mode arrives through the view model's state a
+                    // moment after the choice.
+                    onRequestReorder = { reorderRequested += 1 }
+                )
+            }
+        }
+        row(loop).performTouchInput { longClick() }
+        composeRule.onNodeWithText("Reorder Hikes").assertIsDisplayed()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithText("Reorder Hikes").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithText("Delete Hike").performClick()
+
+        assertThat(reorderRequested).isEqualTo(1)
+        assertThat(deleted).isEqualTo(0)
+    }
+
+    @Test
     fun aRowOfferingNothingButItsTapHasNoLongPressAndNoActions() {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
