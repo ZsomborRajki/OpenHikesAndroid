@@ -27,6 +27,12 @@ class TrailDraftEngine {
         get() = _legs
     val snapsToPaths: Boolean
         get() = _snapsToPaths
+
+    /**
+     * The drawing's travel mode, always one Trail Maker offers ([TrailTravelMode.isOffered]): a
+     * mode set or restored that is not offered is drawn in its [TrailTravelMode.offeredMode], so
+     * the selector always shows the mode the line was routed in and the hiker can change it.
+     */
     val travelMode: TrailTravelMode
         get() = _travelMode
     val startIsOpen: Boolean
@@ -139,13 +145,17 @@ class TrailDraftEngine {
     fun replace(stored: StoredTrailDraft) {
         _drag = null
         _waypoints = stored.waypoints
-        _travelMode = stored.travelMode
+        _travelMode = stored.travelMode.offeredMode
         _startIsOpen = stored.waypoints.size == 1 && stored.startIsOpen
         _returnsToStart = stored.returnsToStart
         _places = stored.places.map(TrailDraftPlace::toTrailPoint)
         memo.clear()
         choices.clear()
-        for (choice in stored.chosenLegs) choices[choice.ends] = choice
+        // Ways chosen in a mode the drawing no longer has were offered for that mode, so they go
+        // with it, as on a change of mode.
+        if (_travelMode == stored.travelMode) {
+            for (choice in stored.chosenLegs) choices[choice.ends] = choice
+        }
         _legs = emptyList()
         _snapsToPaths = stored.snapsToPaths
         rebuildLegs()
@@ -414,10 +424,12 @@ class TrailDraftEngine {
         return true
     }
 
+    /** Draws the route in [mode], or in its [TrailTravelMode.offeredMode] when it is not offered. */
     fun setTravelMode(mode: TrailTravelMode): Boolean {
-        if (_travelMode == mode) return false
+        val offered = mode.offeredMode
+        if (_travelMode == offered) return false
         _drag = null
-        _travelMode = mode
+        _travelMode = offered
         memo.clear()
         choices.clear()
         straightenLegs()
@@ -485,12 +497,11 @@ class TrailDraftEngine {
     /**
      * Legs drawn without the trail graph's say: a straight line the router found no path for, or
      * one it could not read the graph for. An area downloaded since may hold the path, so these
-     * may be asked again. A leg the hiker chose a way for, a leg too long to route, a mode the
-     * graph cannot carry, a leg still being asked, and every leg of a drawing that does not follow
-     * paths keep what they have.
+     * may be asked again. A leg the hiker chose a way for, a leg too long to route, a leg still
+     * being asked, and every leg of a drawing that does not follow paths keep what they have.
      */
     fun legsDrawnWithoutGraph(): List<TrailLegEnds> {
-        if (!_snapsToPaths || _travelMode.trailGraphNetwork == null) return emptyList()
+        if (!_snapsToPaths) return emptyList()
         return _legs.mapNotNull { leg -> leg.ends.takeIf { leg.isDrawnWithoutGraph() } }
     }
 
@@ -502,10 +513,7 @@ class TrailDraftEngine {
      */
     fun refreshRoute(ends: TrailLegEnds, route: TrailLegRoute): Boolean {
         // A refusal says nothing new about the ground, so it never replaces a settled answer.
-        val lands = !route.snap.isRouting &&
-            !route.snap.isRetryable &&
-            _snapsToPaths &&
-            _travelMode.trailGraphNetwork != null
+        val lands = !route.snap.isRouting && !route.snap.isRetryable && _snapsToPaths
         var refreshes = false
         val updated = _legs.map { leg ->
             val replaces = lands &&

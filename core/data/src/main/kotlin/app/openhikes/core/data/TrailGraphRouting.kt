@@ -229,11 +229,10 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
  * over its own [TrailTravelMode.trailGraphNetwork], with a cached spatial index per network and a
  * bounded oldest-first answer cache per mode.
  *
- * Cycling and Driving have no network in the graph (see [TrailTravelMode.trailGraphNetwork]), and
- * the app has no directions service that fits its no-account, no-key rule, so their legs come back
- * as straight lines marked [TrailLegGap.UNSUPPORTED_MODE] rather than as a route the data cannot
- * vouch for. No coordinate leaves the device for any mode beyond the routing squares Hiking
- * already reads.
+ * Cycling and Driving have no network in the graph (see [TrailTravelMode.trailGraphNetwork]), so
+ * Trail Maker does not offer them and this router has no answer for them: it never reads the graph
+ * for them, and no coordinate leaves the device for any mode beyond the routing squares Hiking and
+ * Walking read.
  */
 @Singleton
 internal class OsmTrailLegRouter @Inject constructor(
@@ -251,11 +250,7 @@ internal class OsmTrailLegRouter @Inject constructor(
 
     override suspend fun route(ends: TrailLegEnds, mode: TrailTravelMode): TrailLegRoute? {
         val network = mode.trailGraphNetwork
-        return when {
-            network == null -> TrailLegRoute.straight(ends, TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
-            !graphProvider.isAvailable -> null
-            else -> routeOverGraph(ends, mode, network)
-        }
+        return if (network != null && graphProvider.isAvailable) routeOverGraph(ends, mode, network) else null
     }
 
     private suspend fun routeOverGraph(
