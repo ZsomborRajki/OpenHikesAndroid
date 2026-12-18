@@ -25,6 +25,16 @@ object TrailWidgetPreviewData {
         GeoCoordinate(47.6304, 12.8596)
     )
 
+    /**
+     * The placeholder loop's heights at even steps: up to a shoulder, a short dip, the top at about
+     * three quarters of the way, and down to the start. 945 m stands where the walk is.
+     */
+    private val placeholderProfileMeters: List<Double> = listOf(
+        620, 628, 641, 655, 672, 690, 707, 722, 735, 752, 771, 790, 806, 818, 829, 845,
+        862, 880, 896, 908, 915, 918, 916, 912, 910, 914, 921, 929, 937, 945, 956, 970,
+        986, 1002, 1018, 1031, 1040, 1034, 1012, 978, 937, 892, 843, 790, 738, 690, 651, 625
+    ).map(Int::toDouble)
+
     val followedTrailSnapshot: SharedTrailSnapshot = SharedTrailSnapshot(
         hikeId = HikeId("preview-pine-ridge-loop"),
         title = "Pine Ridge Loop",
@@ -36,6 +46,7 @@ object TrailWidgetPreviewData {
         elevationHighMeters = 1_040.0,
         elevationGainMeters = 420.0,
         elevationLossMeters = 415.0,
+        elevationProfileMeters = placeholderProfileMeters,
         liveFix = SharedTrailSnapshot.LiveFix(
             coordinate = placeholderPolyline[3],
             distanceAlongRouteMeters = 5_200.0,
@@ -50,7 +61,8 @@ object TrailWidgetPreviewData {
             activeSeconds = 3_900.0,
             startedAtEpochMillis = PREVIEW_EPOCH_MILLIS - 3_900_000L,
             secondsLeft = 2_400.0,
-            metersLeft = 3_200.0
+            metersLeft = 3_200.0,
+            ascentLeftMeters = 95.0
         ),
         updatedAtEpochMillis = PREVIEW_EPOCH_MILLIS
     )
@@ -63,6 +75,7 @@ object TrailWidgetPreviewData {
         polyline = placeholderPolyline.take(5),
         elevationGainMeters = 240.0,
         averageSpeedMps = 1.35,
+        elapsedSeconds = 2_040.0,
         isCapturingFixes = true,
         updatedAtEpochMillis = PREVIEW_EPOCH_MILLIS
     )
@@ -106,6 +119,24 @@ object TrailWidgetPreviewData {
         trail = null,
         recording = pausedRecordingSnapshot,
         weather = hikerWeather
+    )
+
+    /** The placeholder loop with nobody on it: its length, climb and heights. */
+    fun idleTrailEntry(): TrailWidgetEntry = TrailWidgetEntry(
+        dateEpochMillis = PREVIEW_EPOCH_MILLIS,
+        trail = followedTrailSnapshot.copy(liveFix = null, walk = null),
+        recording = null,
+        weather = trailWeather
+    )
+
+    /** The placeholder walk, paused partway. */
+    fun pausedWalkEntry(): TrailWidgetEntry = TrailWidgetEntry(
+        dateEpochMillis = PREVIEW_EPOCH_MILLIS,
+        trail = followedTrailSnapshot.copy(
+            walk = followedTrailSnapshot.walk?.copy(state = SharedTrailSnapshot.Walk.State.PAUSED)
+        ),
+        recording = null,
+        weather = null
     )
 
     fun emptyEntry(): TrailWidgetEntry = TrailWidgetEntry(

@@ -84,6 +84,8 @@
     <string name="activity_capsule_walk_paused">Πεζοπορία σε παύση</string>
     <string name="trail_widget_name">Μονοπάτι</string>
     <string name="trail_widget_description">Δείχνει το επιλεγμένο μονοπάτι σας ή μια πεζοπορία που καταγράφεται αυτήν τη στιγμή.</string>
+    <string name="trail_stats_widget_name">Στατιστικά μονοπατιού</string>
+    <string name="trail_stats_widget_description">Δείχνει τα στοιχεία του επιλεγμένου μονοπατιού σας, ή μιας πεζοπορίας που καταγράφεται αυτήν τη στιγμή, δίπλα στον χάρτη.</string>
     <string name="trail_widget_empty_prompt">Επιλέξτε μονοπάτι στο OpenHikes</string>
     <string name="trail_widget_pinned_missing">Το μονοπάτι δεν είναι διαθέσιμο – πατήστε για να ανοίξει το OpenHikes</string>
     <string name="trail_widget_config_title">Widget μονοπατιού</string>

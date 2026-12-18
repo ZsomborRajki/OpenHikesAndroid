@@ -573,7 +573,7 @@ class HikeDetailScreenTest {
     fun followSwitchShowsTheValueBeingSavedSoASecondTapAsksForTheOpposite() {
         val requested = mutableListOf<HikeWalkAction>()
         val uiState = sampleDetailUiState().copy(
-            requestedControlValues = mapOf(HikeControl.FOLLOW_TRAIL to false)
+            shownControlValues = mapOf(HikeControl.FOLLOW_TRAIL to false)
         )
 
         composeRule.setContent {

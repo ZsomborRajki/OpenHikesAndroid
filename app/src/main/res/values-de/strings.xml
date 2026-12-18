@@ -84,6 +84,8 @@
     <string name="activity_capsule_walk_paused">Wanderung pausiert</string>
     <string name="trail_widget_name">Weg</string>
     <string name="trail_widget_description">Zeigt deinen ausgewählten Weg oder eine Wanderung, die gerade aufgezeichnet wird.</string>
+    <string name="trail_stats_widget_name">Wegstatistik</string>
+    <string name="trail_stats_widget_description">Zeigt die Werte deines ausgewählten Wegs oder einer Wanderung, die gerade aufgezeichnet wird, neben der Karte.</string>
     <string name="trail_widget_empty_prompt">Wähle einen Weg in OpenHikes</string>
     <string name="trail_widget_pinned_missing">Weg nicht verfügbar – tippe, um OpenHikes zu öffnen</string>
     <string name="trail_widget_config_title">Weg-Widget</string>

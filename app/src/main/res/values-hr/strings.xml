@@ -84,6 +84,8 @@
     <string name="activity_capsule_walk_paused">Tura pauzirana</string>
     <string name="trail_widget_name">Staza</string>
     <string name="trail_widget_description">Prikazuje vašu odabranu stazu ili turu koja se trenutačno snima.</string>
+    <string name="trail_stats_widget_name">Statistika staze</string>
+    <string name="trail_stats_widget_description">Prikazuje podatke vaše odabrane staze ili ture koja se trenutačno snima, uz kartu.</string>
     <string name="trail_widget_empty_prompt">Odaberite stazu u OpenHikesu</string>
     <string name="trail_widget_pinned_missing">Staza nije dostupna – dodirnite za otvaranje aplikacije OpenHikes</string>
     <string name="trail_widget_config_title">Widget staze</string>
