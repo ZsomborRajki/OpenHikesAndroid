@@ -103,6 +103,31 @@ class StepCountCredibilityTest {
     }
 
     @Test
+    fun aGapSteeperThanEveryStretchItsStrideWasMeasuredOnIsNoEvidence() {
+        // About 190 m walked across the gap, climbing 60 m: a grade of 0.31, on a stride measured on the flat.
+        assertThat(walk(sparseSteps = 260, sparseRise = 60.0).verdict()).isEqualTo(Verdict.STEEPER_THAN_CALIBRATION)
+        assertThat(walk(sparseSteps = 260, sparseRise = -60.0).verdict()).isEqualTo(Verdict.STEEPER_THAN_CALIBRATION)
+        // A few metres of GPS elevation scatter are allowed for.
+        assertThat(walk(sparseSteps = 260, sparseRise = 8.0).verdict()).isEqualTo(Verdict.CREDIBLE)
+    }
+
+    @Test
+    fun aGapNoSteeperThanTheClimbItsStrideWasMeasuredOnIsCredible() {
+        val climbing = StrideCalibration(0.74, steepestGrade = 0.3)
+
+        assertThat(walk(sparseSteps = 260, sparseRise = 60.0).verdict(climbing)).isEqualTo(Verdict.CREDIBLE)
+    }
+
+    @Test
+    fun aGapWithoutAnElevationAtEitherEndCannotShowItIsNotSteeper() {
+        val walk = walk(sparseSteps = 260)
+        val to = walk.sparseTo.copy(elevationMeters = null)
+
+        assertThat(StepCountCredibility.verdict(walk.sparseFrom, to, walk.trace, stride))
+            .isEqualTo(Verdict.STEEPER_THAN_CALIBRATION)
+    }
+
+    @Test
     fun withoutAStrideACountSaysNoDistance() {
         val points = listOf(point(0.0, T0), point(178.0, T0 + 130_000))
         val trace = trace(listOf(T0 to 0L, T0 + 130_000 to 300L))

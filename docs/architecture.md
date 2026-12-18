@@ -385,8 +385,10 @@ decision diverges them:
   across each sparse leg into a distance range: `StepCountCredibility` decides
   whether the count is a walk between the fixes at all, `StrideCalibrator` takes
   the stride from this recording's own dense, well-fixed blocks within 30
-  minutes of the leg and within 25% of its cadence, and the range's relative
-  error (30–40%) from how much those blocks vary and how few they are. The
+  minutes of the leg and within 25% of its walking cadence (rests left out), and
+  the range's relative error (30–40%) from how much those blocks vary and how
+  few they are. A gap steeper than every block it is calibrated on gives no
+  evidence. The
   matcher only settles a branch no other path fits; a branch other than the one
   GPS alone would draw must also rule GPS's out at twice the stated error, so a
   count wrong past its estimate ends in review, never in a confident branch

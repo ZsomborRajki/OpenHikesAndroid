@@ -98,6 +98,39 @@ class StrideCalibratorTest {
         assertThat(strideForGap(seconds = 200, steps = 240)).isWithin(0.02).of(6.6 / 12)
     }
 
+    /**
+     * The same climb and flat, then a gap walked on the flat at 1.8 steps a second with a 100 s
+     * rest halfway: over its whole time it averages 1.02 a second, the climb's pace, but it was
+     * walked at the flat's, and takes the flat's stride.
+     */
+    @Test
+    fun aRestInsideTheGapDoesNotLendItTheStrideOfASlowerPace() {
+        val climb = (0..40).map { point(northMeters = it * 6.6, millis = T0 + it * 10_000L) }
+        val walked =
+            climb + (1..40).map { point(northMeters = 40 * 6.6 + it * 13.3, millis = T0 + (40 + it) * 10_000L) }
+        val readings = walked.mapIndexed { index, point ->
+            point.timestampEpochMillis to FIRST_COUNT + 12L * minOf(index, 40) + 18L * maxOf(0, index - 40)
+        }
+        val end = walked.last()
+        val last = readings.last().second
+        val gap = (1..6).map { end.timestampEpochMillis + it * 10_000L to last + 18L * it } +
+            (7..13).map { end.timestampEpochMillis + 100_000L + it * 10_000L to last + 18L * it }
+        val to = point(northMeters = 40 * 6.6 + 40 * 13.3 + 173.0, millis = gap.last().first)
+
+        val stride = StrideCalibrator(walked + to, trace(readings + gap)).forLeg(end, to)
+
+        assertThat(stride!!.meters).isWithin(0.02).of(13.3 / 18)
+    }
+
+    @Test
+    fun aCalibrationKnowsTheSteepestStretchItWasMeasuredOn() {
+        // Each dense leg climbs 2 m over 13.34 m.
+        val stride = walk(sparseSteps = 260, legRise = 2.0).stride()!!
+
+        assertThat(stride.steepestGrade).isWithin(0.01).of(2.0 / LEG_METERS)
+        assertThat(walk(sparseSteps = 260).stride()!!.steepestGrade).isEqualTo(0.0)
+    }
+
     @Test
     fun aLegAtAPaceNoCalibrationWalkedHasNoStride() {
         // The dense walk was stepped at 1.8 a second; 390 steps in 130 s is 3 a second.

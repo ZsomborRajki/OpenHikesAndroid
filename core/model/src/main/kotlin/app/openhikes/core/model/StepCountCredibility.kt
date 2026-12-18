@@ -1,5 +1,7 @@
 package app.openhikes.core.model
 
+import kotlin.math.abs
+
 /**
  * Whether the steps counted across one sparse leg are a walk between its fixes at all, before any
  * distance is read from them.
@@ -20,7 +22,10 @@ package app.openhikes.core.model
  * - neither fix was marked as travel other than on foot ([Verdict.NOT_ON_FOOT]);
  * - neither point was carried over from a trail walk: its time is shared out by length, not
  *   measured, so no count can be read against it ([Verdict.NOT_COVERED]);
- * - this recording has a stride for the leg ([StrideCalibrator]; [Verdict.NO_STRIDE]).
+ * - this recording has a stride for the leg ([StrideCalibrator]; [Verdict.NO_STRIDE]);
+ * - the leg is no steeper than the stretches that stride was measured on, give or take
+ *   [GRADE_ALLOWANCE], judged from the elevations at its ends over the count's distance; a leg
+ *   missing either elevation cannot show it is not ([Verdict.STEEPER_THAN_CALIBRATION]).
  *
  * There is no upper bound from the straight distance: an out-and-back to a viewpoint really is
  * much longer than the line between its fixes, and the time and cadence bounds already cap it.
@@ -42,6 +47,12 @@ object StepCountCredibility {
     /** How far the stride may undershoot before a count is too short for the fixes. */
     const val STRIDE_TOLERANCE = 0.85
 
+    /**
+     * How much steeper than its calibration's steepest stretch a leg may be, rise over length:
+     * about what GPS elevation's scatter puts on a gap of a few hundred metres.
+     */
+    const val GRADE_ALLOWANCE = 0.05
+
     enum class Verdict {
         CREDIBLE,
         NOT_COVERED,
@@ -50,7 +61,8 @@ object StepCountCredibility {
         TOO_FAST,
         TOO_SHORT_FOR_FIXES,
         NOT_ON_FOOT,
-        NO_STRIDE
+        NO_STRIDE,
+        STEEPER_THAN_CALIBRATION
     }
 
     /** Whether the steps [trace] counted from [from] to [to] are a walk between them at [calibration]'s stride. */
@@ -98,8 +110,20 @@ object StepCountCredibility {
         return when {
             distance / seconds > TrailMatcher.SPARSE_MAXIMUM_SPEED_MPS -> Verdict.TOO_FAST
             distance < reachableMinimumMeters(from, to) -> Verdict.TOO_SHORT_FOR_FIXES
+            !isWithinCalibratedGrade(from, to, distance, calibration) -> Verdict.STEEPER_THAN_CALIBRATION
             else -> Verdict.CREDIBLE
         }
+    }
+
+    private fun isWithinCalibratedGrade(
+        from: RecordingPoint,
+        to: RecordingPoint,
+        distance: Double,
+        calibration: StrideCalibration
+    ): Boolean {
+        val start = from.elevationMeters?.takeIf { it.isFinite() } ?: return false
+        val end = to.elevationMeters?.takeIf { it.isFinite() } ?: return false
+        return abs(end - start) / distance <= calibration.steepestGrade + GRADE_ALLOWANCE
     }
 
     /** The least a walk between the fixes can measure: their straight line less both accuracies, with stride slack. */

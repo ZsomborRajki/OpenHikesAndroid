@@ -170,6 +170,7 @@ class StepCounterDistanceEvidenceSourceTest {
         latitude = latitude,
         longitude = 12.8317,
         timestampEpochMillis = clock.now().toEpochMilli(),
-        horizontalAccuracyMeters = 5.0
+        horizontalAccuracyMeters = 5.0,
+        elevationMeters = 540.0
     )
 }

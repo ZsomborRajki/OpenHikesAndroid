@@ -43,6 +43,11 @@ class StepDistanceEvidenceTest {
     }
 
     @Test
+    fun aGapSteeperThanItsCalibrationGivesNothing() {
+        assertThat(walk(sparseSteps = 260, sparseRise = 60.0).gapDistances()).isEmpty()
+    }
+
+    @Test
     fun aLegWithoutAStrideGivesNothing() {
         assertThat(walk(sparseSteps = 390).gapDistances()).isEmpty()
     }
