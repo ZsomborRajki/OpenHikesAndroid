@@ -14,6 +14,11 @@ import java.util.concurrent.TimeUnit
  *
  * The app reads the real `gps` provider, so this replaces it for every app on the device until
  * [close]. The test package needs the mock-location app op first (see [DeviceGrants]).
+ *
+ * Each fix carries the device's own time, as a GPS chip's does: the app drops a fix older than its
+ * clock allows or stamped ahead of it, and the minified app has no clock seam a test could set. The
+ * walk is therefore paced by the real clock; the journey only waits for enough points, and checks
+ * nothing that depends on the time.
  */
 class WalkingGps(context: Context) : AutoCloseable {
     private val locationManager = context.getSystemService(LocationManager::class.java)

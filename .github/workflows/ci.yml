@@ -43,6 +43,11 @@ jobs:
       - name: Check formatting and run static analysis
         run: ./gradlew ktlintCheck detektAll lintDebug --stacktrace
 
+      # A dry run: connectedCheck must never install the minified release
+      # journey's app on whatever phone a developer has plugged in.
+      - name: Check the release journey stays off connected devices
+        run: .github/scripts/check-release-journey-device-guard.sh
+
       - name: Build the debug app and test APKs
         run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
 
@@ -199,10 +204,18 @@ jobs:
         # Gradle does not report when a boot fails. The setup task may already
         # have snapshotted the AVD at 2 GB, which the emulator then refuses to
         # load, so drop that snapshot and let the test task take a new one.
+        # The emulator download is sometimes corrupt ("Archive is not a ZIP
+        # archive"); the setup then fails before any test. Drop the partial
+        # download and try once more.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
-          ./gradlew "${modules[0]}:${DEVICE}Setup" "${flags[@]}" --stacktrace
+          setup=(./gradlew "${modules[0]}:${DEVICE}Setup" "${flags[@]}" --stacktrace)
+          if ! "${setup[@]}"; then
+            echo "::warning::Managed device setup failed; dropping partial SDK downloads and trying again."
+            rm -rf "${ANDROID_HOME:?}/.temp" "${ANDROID_HOME:?}/.downloadIntermediates"
+            "${setup[@]}"
+          fi
           emulator="${ANDROID_HOME:?}/emulator/emulator"
           mv "$emulator" "$emulator-without-ram-override"
           cat > "$emulator" <<'SH'
@@ -223,21 +236,9 @@ jobs:
           SH
           sed -i "s|__LOG_DIR__|$GITHUB_WORKSPACE/build/emulator-logs|" "$emulator"
           chmod +x "$emulator"
-          # The setup task's emulator can outlive the task while it shuts
-          # down; booting the same AVD again then fails with "Another emulator
-          # instance is running". Wait for it to exit, end it if it hangs,
-          # and clear the locks it leaves behind.
-          for _ in $(seq 1 60); do
-            pgrep -f qemu-system > /dev/null || break
-            sleep 1
-          done
-          pkill -9 -f qemu-system || true
-          # Managed AVDs live under $XDG_CONFIG_HOME/.android on hosted runners.
-          while IFS= read -r avd; do
-            echo "Dropping the setup snapshot and locks of $avd"
-            rm -rf "$avd/snapshots"
-            find "$avd" -maxdepth 1 -name '*.lock' -exec rm -rf {} +
-          done < <(find "$HOME" -maxdepth 6 -type d -path '*/avd/gradle-managed/*.avd' -prune -print 2>/dev/null)
+          # The setup task's emulator can outlive the task; a second boot of
+          # the same AVD then fails with "Another emulator instance is running".
+          .github/scripts/stop-lingering-emulator.sh --drop-snapshots
 
       - name: Build the app and test APKs
         id: build
@@ -276,12 +277,9 @@ jobs:
         if: ${{ !cancelled() && matrix.release-journey && steps.build.outcome == 'success' }}
         run: |
           read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
-          # The debug journeys' emulator can still be shutting down; wait for
-          # it so two 6 GB emulators never share the runner.
-          for _ in $(seq 1 60); do
-            pgrep -f qemu-system > /dev/null || break
-            sleep 1
-          done
+          # The debug journeys' emulator can still be shutting down; make sure
+          # it is gone so two 6 GB emulators never share the runner.
+          .github/scripts/stop-lingering-emulator.sh
           ./gradlew ":releasetest:${DEVICE}BenchmarkReleaseAndroidTest" "${flags[@]}" --stacktrace
 
       - name: Verify instrumented tests executed

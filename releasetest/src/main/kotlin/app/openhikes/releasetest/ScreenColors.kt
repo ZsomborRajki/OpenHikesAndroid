@@ -2,29 +2,77 @@ package app.openhikes.releasetest
 
 import android.app.UiAutomation
 import android.graphics.Rect
+import kotlin.math.abs
+
+/** What a band of the screen shows: how many points were sampled and how many show the map's background. */
+data class BandColors(val samples: Int, val background: Int) {
+    /** Points showing anything else: the app's layers drawn over the background, or chrome. */
+    val others: Int get() = samples - background
+
+    val backgroundShare: Float get() = if (samples == 0) 0f else background.toFloat() / samples
+}
 
 /**
- * Counts what is drawn on screen: a map with no tiles is one flat color, a drawn one hundreds.
+ * Reads what the screen shows in a band of it, against the map style's own background color: a
+ * map MapLibre has drawn shows that color where it has no data, and a map it failed to draw never
+ * does (it stays black or shows the window behind it).
  */
 object ScreenColors {
-    /**
-     * How many distinct colors, to 5 bits a channel, show in a band across the middle of [area]
-     * (from 40 to 70 percent of its width and height), clear of the chrome along its edges.
-     */
-    fun inMiddleBand(automation: UiAutomation, area: Rect): Int {
-        val screenshot = automation.takeScreenshot() ?: return 0
-        val xs = area.left + (area.width() * BAND_START).toInt() until area.left + (area.width() * BAND_END).toInt()
-        val ys = area.top + (area.height() * BAND_START).toInt() until area.top + (area.height() * BAND_END).toInt()
-        val colors = HashSet<Int>()
-        for (y in ys step SAMPLE_STEP_PX) {
-            for (x in xs step SAMPLE_STEP_PX) colors += screenshot.getPixel(x, y) and FIVE_BITS_A_CHANNEL
+    fun inBand(automation: UiAutomation, band: Rect, backgroundRgb: Int): BandColors {
+        val screenshot = automation.takeScreenshot() ?: return NOTHING
+        val clipped = Rect(band)
+        var samples = 0
+        var background = 0
+        if (clipped.intersect(0, 0, screenshot.width, screenshot.height)) {
+            for (y in clipped.top until clipped.bottom step SAMPLE_STEP_PX) {
+                for (x in clipped.left until clipped.right step SAMPLE_STEP_PX) {
+                    samples++
+                    if (isNear(screenshot.getPixel(x, y), backgroundRgb)) background++
+                }
+            }
         }
         screenshot.recycle()
-        return colors.size
+        return BandColors(samples = samples, background = background)
     }
 
-    private const val BAND_START = 0.4f
-    private const val BAND_END = 0.7f
+    private fun isNear(pixel: Int, rgb: Int): Boolean = CHANNEL_SHIFTS.all { shift ->
+        abs((pixel shr shift and CHANNEL) - (rgb shr shift and CHANNEL)) <= CHANNEL_TOLERANCE
+    }
+
+    private val NOTHING = BandColors(samples = 0, background = 0)
     private const val SAMPLE_STEP_PX = 4
-    private const val FIVE_BITS_A_CHANNEL = 0x00F8F8F8
+    private const val CHANNEL = 0xFF
+    private val CHANNEL_SHIFTS = intArrayOf(16, 8, 0)
+
+    // Room for rounding in the renderer; no chrome color comes this close to the map's water.
+    private const val CHANNEL_TOLERANCE = 6
+}
+
+/** The bands of the map a journey reads, clear of the chrome that floats over it. */
+object MapBands {
+    /**
+     * The middle of the home map on a phone held upright: below the search pill and chips, inside
+     * the controls along the trailing edge, and above the sheet resting at its peek.
+     */
+    fun homeMiddle(map: Rect): Rect = map.part(left = 0.3f, top = 0.25f, right = 0.7f, bottom = 0.6f)
+
+    /**
+     * The middle of the map beside the side panel (a phone on its side), where a screen frames
+     * what it shows: clear of the controls in the map's corners and the credits along its foot.
+     */
+    fun besidePanel(map: Rect, panel: Rect): Rect {
+        val strip = if (panel.centerX() <= map.centerX()) {
+            Rect(panel.right, map.top, map.right, map.bottom)
+        } else {
+            Rect(map.left, map.top, panel.left, map.bottom)
+        }
+        return strip.part(left = 0.2f, top = 0.2f, right = 0.8f, bottom = 0.8f)
+    }
+
+    private fun Rect.part(left: Float, top: Float, right: Float, bottom: Float): Rect = Rect(
+        this.left + (width() * left).toInt(),
+        this.top + (height() * top).toInt(),
+        this.left + (width() * right).toInt(),
+        this.top + (height() * bottom).toInt()
+    )
 }

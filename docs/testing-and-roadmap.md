@@ -93,22 +93,39 @@ run time, and only in that build. One journey therefore launches it.
   package's own data. A benchmark or Baseline Profile module can be another
   module of this kind, on the same build type and managed devices.
 - **What `MinifiedReleaseJourneyTest` does:** grants the app's permissions up
-  front, replaces GPS with a test provider walking north from Thumsee once a
-  second (`WalkingGps`), launches the app, and waits until the map has drawn
-  its tiles (a band across its middle shows a hundred colors or more, not one
-  flat background). It records three points, stops and saves the hike under a
-  title, turns the phone on its side and back with the hike's details open
-  (the activity is recreated and the back stack's route keys are serialized
-  and read back), and finds the hike in My Hikes. It then force-stops the app,
-  launches it cold, finds the hike again, hosts the app's widget in an
-  `AppWidgetHost` of its own, picks the hike on the widget's setup screen, and
-  waits until the widget shows its title. Any crash the app logged on the way
-  fails the journey, even one the next screen hid.
-- **Steps live in `OpenHikesDevice`** and find leaves by `OpenHikesTestTags`,
-  which Compose exposes as resource ids where a root sets
-  `testTagsAsResourceId` (the shell, and the widget's setup activity). A new
-  journey reuses these steps; a screen on a new Compose root needs that
-  semantics flag before UiAutomator can see its tags.
+  front, takes the device out of signal (`NoSignal`: airplane mode, Wi-Fi and
+  mobile data off, checked through `ConnectivityManager`), replaces GPS with a
+  test provider walking north from Thumsee once a second (`WalkingGps`),
+  launches the app, and waits until MapLibre has drawn the default style's own
+  background across the middle of the map. It records three points, stops and
+  saves the hike under a title, and turns the phone on its side and back with
+  the hike's details open (the activity is recreated and the back stack's route
+  keys are serialized and read back); on its side it waits until the map
+  beside the panel shows the hike drawn over that background. It finds the hike
+  in My Hikes, force-stops the app, launches it cold, finds the hike again,
+  hosts the app's widget in an `AppWidgetHost` of its own, picks the hike on the
+  widget's setup screen, and waits until the widget shows its title. Any crash
+  the app logged on the way fails the journey, even one the next screen hid.
+- **It reads no server, but runs on the real clock.** The minified app keeps
+  no test hooks, so nothing can point it at fakes: with no signal it runs its
+  real no-signal path (its tile sources refuse to fetch, and MapLibre still
+  calls them), so what the journey checks on the map, the style's background
+  and the app's own layers, comes from the build alone, and an outage of
+  `tiles.openhikes.app` cannot fail it. The app has no clock seam either, and a
+  build that added one would no longer be the one testers install, so the walk
+  is the bounded exception to the deterministic-seam rule in `AGENTS.md`: each
+  fix carries the device's own time, as a GPS chip's does, the walk is paced by
+  it, and the journey checks nothing that depends on the time.
+- **Steps live in `OpenHikesDevice`** and find leaves by test tags, which
+  Compose exposes as resource ids where a root sets `testTagsAsResourceId` (the
+  shell, and the widget's setup activity). No class of the app's is on the test
+  APK's classpath, so the journeys keep their own copies of the tags and map
+  colors they read in `releasetest/src/appContract` (`AppTestTags`,
+  `AppMapLook`); `:core:map`'s unit tests compile that folder, and
+  `ReleaseJourneyContractTest` fails when a copy no longer matches the app. A
+  new journey reuses these steps and adds the tags it needs there; a screen on
+  a new Compose root needs that semantics flag before UiAutomator can see its
+  tags.
 - **A missing keep rule goes in the module that owns the code** as a consumer
   rule (`consumer-rules.pro`, wired through `consumerProguardFiles`) with the
   reason beside it, like `:core:datastore`'s rule for protobuf-lite fields.
@@ -118,14 +135,26 @@ run time, and only in that build. One journey therefore launches it.
   `./gradlew :releasetest:pixelPhoneApi36BenchmarkReleaseAndroidTest`. Results,
   logcat, and the window dumped on a failure land under
   `releasetest/build/outputs/androidTest-results/managedDevice/benchmarkrelease/`.
+- **Managed devices only.** On a phone plugged in for `connectedCheck` the
+  journey would install the app under its release ID (AGP uninstalls the tested
+  APKs afterwards, taking a debug-signed install's hikes with them), turn
+  location on, replace GPS for every app, and turn the radios off. So
+  `connectedCheck` and `connectedAndroidTest` leave `:releasetest` out, and
+  asking for `:releasetest:connectedBenchmarkReleaseAndroidTest` fails before
+  anything builds unless `-Popenhikes.releasetest.connectedDevices=true` is
+  passed. `verify` checks both by dry run
+  (`.github/scripts/check-release-journey-device-guard.sh`).
 - **In CI:** `verify` builds `:app:assembleRelease :wear:assembleRelease` in a
   stage of their own, so R8 or resource shrinking failing breaks the gate. The
   phone leg of `instrumented` alone (an R8 break does not depend on the screen)
   builds the minified app and `:releasetest` after the debug APKs, before any
   emulator boots, and runs the journey after the debug journeys, even when one
-  of those failed. Its result joins the job summary, and on failure the R8
-  mapping uploads as the `release-journey-r8-mapping` artifact. The watch's
-  release build is built but never launched, since it has no managed device.
+  of those failed, once the debug journeys' emulator is gone
+  (`.github/scripts/stop-lingering-emulator.sh` ends it if it lingers, and
+  fails the step if it cannot). Its result joins the job summary, and on
+  failure the R8 mapping uploads as the `release-journey-r8-mapping` artifact.
+  The watch's release build is built but never launched, since it has no
+  managed device.
 
 ---
 

@@ -80,7 +80,11 @@ Supporting reference docs:
 - **Deterministic test seams.** Tests never touch the network, real GPS, wall
   clock, or singletons. Every external dependency sits behind an injectable seam
   in `:core:*` with fakes in `:core:testing` (pure JVM) or
-  `:core:testing-android` (Android/Compose).
+  `:core:testing-android` (Android/Compose). The one bounded exception is
+  `:releasetest`'s journey against the minified build, which by design has no
+  seams: it takes the device offline and stands in for GPS with the platform's
+  test provider, but its walk runs on the device's real clock (see
+  [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md#the-minified-release-journey-releasetest)).
 - **No fixed sleeps as barriers.** Never use `Thread.sleep` or arbitrary
   `delay(...)` to wait for UI or async work. Use Compose clock/semantics
   synchronization, `waitUntil`, `TestDispatcher`, and Turbine.
@@ -191,8 +195,11 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    Tests replace it with `FakeWearableMessageLink`.
 8. `:releasetest` (`openhikes.android.test`) drives `:app`'s minified
    `benchmarkRelease` build from its own process through UiAutomator, with no
-   test hooks in the app. It sees `:core:ui` at compile time only, for
-   `OpenHikesTestTags`, and depends on no other project module.
+   test hooks in the app, on Gradle Managed Devices only (its connected-device
+   runs are refused unless `-Popenhikes.releasetest.connectedDevices=true`).
+   It depends on no project module: it keeps its own copies of the test tags
+   and map colors it reads (`releasetest/src/appContract`), which `:core:map`'s
+   unit tests compile and check against the app's.
 
 ### Storage & backup policy
 

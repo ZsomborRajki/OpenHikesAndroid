@@ -19,12 +19,18 @@ import org.junit.runner.RunWith
  * Hilt, Room, Glance, WorkManager, MapLibre), and only in this build, so the journey drives the
  * installed app from its own process with the real GPS replaced by a walking test provider. Any
  * crash the app logs on the way fails the journey, even one the next screen hides.
+ *
+ * The device has no signal throughout ([NoSignal]), so the journey reads no server: the map it
+ * checks is the style's own background and the hike's line, both drawn from what the build
+ * carries. The app has no clock seam, and must not gain one, so the walk runs on the device's
+ * real clock, one fix a second; nothing the journey checks depends on the time.
  */
 @RunWith(AndroidJUnit4::class)
 class MinifiedReleaseJourneyTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = OpenHikesDevice(instrumentation, packageName = APP_PACKAGE)
     private val gps = WalkingGps(instrumentation.targetContext)
+    private val noSignal = NoSignal(instrumentation)
 
     @get:Rule
     val dumpScreenOnFailure = DumpScreenOnFailure(app.device)
@@ -34,6 +40,7 @@ class MinifiedReleaseJourneyTest {
         val grants = DeviceGrants(instrumentation)
         grants.allowTestPackageToMockLocationAndBindWidgets()
         grants.grantRuntimePermissions(APP_PACKAGE)
+        noSignal.start()
         app.crashLog.clear()
         gps.start()
     }
@@ -41,6 +48,7 @@ class MinifiedReleaseJourneyTest {
     @After
     fun tearDown() {
         gps.close()
+        noSignal.close()
     }
 
     @Test

@@ -14,6 +14,12 @@ android {
             matchingFallbacks += "release"
         }
     }
+
+    // The journeys' own copies of the app's test tags and map look: no class of the app's may be
+    // on this APK's classpath. :core:map's unit tests compile the same folder and check each copy.
+    sourceSets.named("main") {
+        kotlin.directories += "src/appContract/kotlin"
+    }
 }
 
 androidComponents {
@@ -23,9 +29,6 @@ androidComponents {
 }
 
 dependencies {
-    // Test tags only: they are compile-time constants, so none of :core:ui ships in the test APK.
-    compileOnly(projects.core.ui)
-
     implementation(libs.androidx.test.ext.junit)
     implementation(libs.androidx.test.runner)
     implementation(libs.androidx.test.uiautomator)

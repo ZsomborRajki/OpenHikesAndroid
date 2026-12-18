@@ -7,6 +7,9 @@
         android:name="android.permission.ACCESS_MOCK_LOCATION"
         tools:ignore="MockLocation,ProtectedPermissions" />
 
+    <!-- The journey runs with no signal, and checks the device has no network left. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Package visibility: launch the app and find its widget provider. -->
     <queries>
         <package android:name="app.openhikes" />
