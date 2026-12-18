@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">%1$s löschen</string>
     <string name="sheet_header_close">Schließen</string>
     <string name="sheet_header_back">Zurück</string>
+    <string name="sheet_header_title_show_whole">Ganzen Titel anzeigen</string>
     <string name="sheet_action_take_photo">Foto aufnehmen</string>
     <string name="sheet_action_add_photos">Fotos hinzufügen</string>
     <string name="sheet_action_add_place">Ort hinzufügen</string>
