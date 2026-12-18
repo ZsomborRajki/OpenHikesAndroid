@@ -276,13 +276,18 @@ class WalkShareCardRendererTest {
         val rendered = WalkShareCardRenderer.renderBitmap(renderInput(photo, showsRoute = false, icon = icon))
         photo.recycle()
 
-        val y = (rendered.height * (1.0 - WalkShareLayout.WORDMARK_BAND / 2.0)).roundToInt()
-        val iconGreen = Color.rgb(0x1B, 0x5E, 0x3A)
-        val greenPixels = (0 until rendered.width).count { x -> rendered.getPixel(x, y) == iconGreen }
+        val middle = (rendered.height * (1.0 - WalkShareLayout.WORDMARK_BAND / 2.0)).roundToInt()
+        val trailPixels = (middle - 6..middle + 6).sumOf { y ->
+            (0 until rendered.width).count { x ->
+                val pixel = rendered.getPixel(x, y)
+                Color.red(pixel) > 160 && Color.blue(pixel) < 110
+            }
+        }
         rendered.recycle()
 
-        // The icon is drawn in its own colors, a few units of it either side of its white mountain.
-        assertThat(greenPixels).isGreaterThan(10)
+        // The icon is drawn in its own colors: the trail across its sphere is warm where it climbs,
+        // which nothing else on a black card with a white name is.
+        assertThat(trailPixels).isGreaterThan(20)
     }
 
     @Test
