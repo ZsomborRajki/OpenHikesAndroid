@@ -13,12 +13,32 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.WalkTimeLeftMark
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Announcement shown over the map when an automatic walk begins from movement along a trail.
  */
 data class TrailWalkStartNotice(val hikeId: HikeId, val title: String)
+
+/**
+ * The trail whose screen the hiker opened last, as *Background Trail Tracking* arms it. [visit]
+ * grows each time a trail's screen opens afresh, so an open screen whose hike merely changed can be
+ * told apart from the hiker opening it again.
+ */
+data class OpenedTrail(val hike: Hike, val visit: Long)
+
+/** What a walk asked for by an arrival at the armed trail, with OpenHikes closed, came to. */
+enum class TrailArrivalStart {
+    /** Following, in the location foreground service. */
+    STARTED,
+
+    /** Nothing started: a walk or recording already under way, the trail gone, or its checkpoint unsaved. */
+    NOT_STARTED,
+
+    /** Android refused the foreground service, so the walk could not follow the hiker. */
+    SERVICE_REFUSED
+}
 
 /**
  * Prompt raised once per committed off-trail departure while actively following a hike.
@@ -154,6 +174,18 @@ interface TrailWalkController {
 
     fun attachForegroundHike(hike: Hike, profile: RouteProfile)
 
+    /** The trail whose screen was opened last; kept when the screen closes, cleared when it is deleted. */
+    val openedTrail: StateFlow<OpenedTrail?>
+        get() = NO_OPENED_TRAIL
+
+    /**
+     * Starts following [hikeId] because the hiker arrived at it while OpenHikes was closed: a walk
+     * saved before the process ended is restored first, and the start then follows the same rules
+     * as one the trail's open screen makes (no recording or walk under way, *Follow This Trail* on,
+     * precise location), with the same start notice.
+     */
+    suspend fun startOnArrival(hikeId: HikeId): TrailArrivalStart = TrailArrivalStart.NOT_STARTED
+
     fun detachForegroundHike(hikeId: HikeId)
 
     suspend fun startByHand(hikeId: HikeId): Boolean
@@ -210,3 +242,5 @@ interface TrailWalkController {
 
     fun onAppForegrounded()
 }
+
+private val NO_OPENED_TRAIL: StateFlow<OpenedTrail?> = MutableStateFlow(null)

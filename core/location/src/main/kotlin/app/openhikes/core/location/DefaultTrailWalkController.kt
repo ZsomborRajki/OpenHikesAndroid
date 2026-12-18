@@ -110,10 +110,13 @@ internal class DefaultTrailWalkController @Inject constructor(
         publishFlows = { now -> publishFlowsLocked(now) }
     )
     private val sessionStateFlow = MutableStateFlow(TrailWalkSessionState())
+    private val openedTrailFlow = MutableStateFlow<OpenedTrail?>(null)
+    private var openedVisit = 0L
     private val progressStateFlow = MutableStateFlow(TrailWalkProgressState())
 
     override val sessionState: StateFlow<TrailWalkSessionState> = sessionStateFlow.asStateFlow()
     override val progressState: StateFlow<TrailWalkProgressState> = progressStateFlow.asStateFlow()
+    override val openedTrail: StateFlow<OpenedTrail?> = openedTrailFlow.asStateFlow()
 
     init {
         hikeReminderController.onPausedWalkWatchEnded = {
@@ -240,6 +243,8 @@ internal class DefaultTrailWalkController @Inject constructor(
     private suspend fun attachLocked(hike: Hike, profile: RouteProfile) {
         locationFeed.refreshPermissionStatus()
         val now = clock.now().toEpochMilli()
+        if (runtime.foregroundHike?.id != hike.id) openedVisit += 1
+        openedTrailFlow.value = OpenedTrail(hike, openedVisit)
         runtime.foregroundHike = hike
         runtime.foregroundProfile = profile
         val active = runtime.activeRecord
@@ -286,7 +291,43 @@ internal class DefaultTrailWalkController @Inject constructor(
                 routeRevision = TrailWalkRecord.routeRevision(hike.route),
                 walkId = TrailWalkRecord.newWalkId()
             )
-            activateFollowingWalkLocked(started, hike, profile, startNotice = null, byHand = true, now = now)
+            activateFollowingWalkLocked(started, hike, profile, startNotice = null, byHand = true, now = now) !=
+                WalkActivation.NOT_STARTED
+        }
+    }
+
+    override suspend fun startOnArrival(hikeId: HikeId): TrailArrivalStart = withContext(engineContext) {
+        mutex.withLock {
+            if (!hasRestoredAtLaunch) {
+                hasRestoredAtLaunch = true
+                recoverySupport.restoreAtLaunchLocked()
+            }
+            val now = clock.now().toEpochMilli()
+            endIfAbandonedLocked(now)
+            val hike = resolveHikeLocked(hikeId)
+            val profile = hike?.let { resolveProfileLocked(it) }
+            val ready = hike != null &&
+                profile != null &&
+                runtime.canAutoStart(hike) &&
+                profile.totalDistanceMeters > 0.0 &&
+                runtime.verifyFineLocationPermission()
+            if (!ready) {
+                publishFlowsLocked(now)
+                return@withLock TrailArrivalStart.NOT_STARTED
+            }
+            val record = TrailWalkRecord(
+                hikeId = hike.id.value,
+                startedAtEpochMillis = now,
+                routeDistanceMeters = profile.totalDistanceMeters,
+                routeRevision = TrailWalkRecord.routeRevision(hike.route),
+                walkId = TrailWalkRecord.newWalkId()
+            )
+            val notice = TrailWalkStartNotice(hikeId = hike.id, title = hike.displayTitle)
+            when (activateFollowingWalkLocked(record, hike, profile, notice, byHand = false, now = now)) {
+                WalkActivation.FOLLOWING -> TrailArrivalStart.STARTED
+                WalkActivation.NOT_STARTED -> TrailArrivalStart.NOT_STARTED
+                WalkActivation.SERVICE_REFUSED -> TrailArrivalStart.SERVICE_REFUSED
+            }
         }
     }
 
@@ -410,6 +451,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     runtime.foregroundHike = null
                     runtime.foregroundProfile = null
                 }
+                if (openedTrailFlow.value?.hike?.id == hikeId) openedTrailFlow.value = null
                 if (runtime.activeRecord?.hikeId == hikeId.value) {
                     runtime.clearActiveWalkState()
                     hikeReminderController.walkDidResumeOrEnd()
@@ -646,11 +688,11 @@ internal class DefaultTrailWalkController @Inject constructor(
         startNotice: TrailWalkStartNotice?,
         byHand: Boolean,
         now: Long
-    ): Boolean {
+    ): WalkActivation {
         if (!runtime.persistMilestone(record, now)) {
             if (byHand) runtime.signal(ActivityHaptic.FAILED)
             publishFlowsLocked(now)
-            return false
+            return WalkActivation.NOT_STARTED
         }
         runtime.adoptWalk(record, hike, profile)
         recordingController.letGoOfUnclaimedWalk()
@@ -679,7 +721,12 @@ internal class DefaultTrailWalkController @Inject constructor(
             else -> recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
         }
         if (!serviceStarted && byHand) feelLocked(ActivityHaptic.FAILED, now)
-        return serviceStarted || runtime.activeRecord?.hikeId == hike.id.value
+        return when {
+            serviceStarted -> WalkActivation.FOLLOWING
+            runtime.activeRecord?.hikeId == hike.id.value -> WalkActivation.SERVICE_REFUSED
+            // The walk was taken back off disk: for a start by hand, it never began.
+            else -> if (byHand) WalkActivation.NOT_STARTED else WalkActivation.SERVICE_REFUSED
+        }
     }
 
     private suspend fun endIfAbandonedLocked(nowEpochMillis: Long) {
@@ -724,4 +771,13 @@ private sealed interface ForegroundChange {
     data class Attach(val hike: Hike, val profile: RouteProfile) : ForegroundChange
 
     data class Detach(val hikeId: HikeId) : ForegroundChange
+}
+
+/** How [DefaultTrailWalkController]'s start of a walk ended. */
+private enum class WalkActivation {
+    FOLLOWING,
+
+    /** The service could not start: the walk was taken back, or kept paused when it could not be. */
+    SERVICE_REFUSED,
+    NOT_STARTED
 }

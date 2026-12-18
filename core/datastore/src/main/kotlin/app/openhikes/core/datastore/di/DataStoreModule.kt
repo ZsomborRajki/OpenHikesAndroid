@@ -8,6 +8,8 @@ import androidx.datastore.dataStoreFile
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.datastore.ArmedTrailPreferences
+import app.openhikes.core.datastore.ArmedTrailSerializer
 import app.openhikes.core.datastore.FirstRunTipsPreferences
 import app.openhikes.core.datastore.FirstRunTipsSerializer
 import app.openhikes.core.datastore.FirstRunTipsStore
@@ -40,6 +42,8 @@ object DataStoreModule {
     private const val ISOLATED_TIPS_DIR_NAME = "openhikes-test-tips"
     private const val MAP_VIEWPOINT_FILE_NAME = "map_viewpoint.pb"
     private const val ISOLATED_VIEWPOINT_DIR_NAME = "openhikes-test-viewpoint"
+    private const val ARMED_TRAIL_FILE_NAME = "armed_trail.pb"
+    private const val ISOLATED_ARMED_TRAIL_DIR_NAME = "openhikes-test-armed-trail"
 
     @Provides
     @Singleton
@@ -103,6 +107,32 @@ object DataStoreModule {
                 File(context.cacheDir, "$ISOLATED_VIEWPOINT_DIR_NAME/map_viewpoint_${UUID.randomUUID()}.pb")
             } else {
                 File(File(context.noBackupFilesDir, NO_BACKUP_DATASTORE_DIR_NAME), MAP_VIEWPOINT_FILE_NAME)
+            }
+        }
+    )
+
+    /**
+     * The trail Background Trail Tracking is armed for, with a simplified copy of its line: which
+     * trail the hiker means to walk next, so it stays in `noBackupFilesDir`, out of cloud backups
+     * and device-to-device transfers, like `HikeLocalState`. A corrupt file only costs the arming.
+     */
+    @Provides
+    @Singleton
+    fun provideArmedTrailDataStore(
+        @ApplicationContext context: Context,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        @ApplicationScope applicationScope: CoroutineScope,
+        launchConfigHolder: LaunchConfigHolder
+    ): DataStore<ArmedTrailPreferences> = DataStoreFactory.create(
+        serializer = ArmedTrailSerializer,
+        corruptionHandler = ReplaceFileCorruptionHandler { ArmedTrailPreferences.getDefaultInstance() },
+        scope = CoroutineScope(applicationScope.coroutineContext + ioDispatcher),
+        produceFile = {
+            val config = launchConfigHolder.current.value
+            if (config.useIsolatedDataStore || config.isUiTesting) {
+                File(context.cacheDir, "$ISOLATED_ARMED_TRAIL_DIR_NAME/armed_trail_${UUID.randomUUID()}.pb")
+            } else {
+                File(File(context.noBackupFilesDir, NO_BACKUP_DATASTORE_DIR_NAME), ARMED_TRAIL_FILE_NAME)
             }
         }
     )

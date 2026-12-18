@@ -105,8 +105,9 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   database file excluded from `<device-transfer>`.
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
   archives, atomic offline index, `TrackJournal` files, tile/routing caches,
-  first-run tip retirement, and the map's last viewpoint, which says roughly
-  where the hiker has been) in `Context.noBackupFilesDir` (or cache dir where
+  first-run tip retirement, the map's last viewpoint, which says roughly
+  where the hiker has been, and the trail Background Trail Tracking is armed
+  for, `datastore/armed_trail.pb`) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
 - **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
   library leaves the phone whole is *Settings → Back Up Library*, which writes
@@ -311,6 +312,27 @@ decision diverges them:
     reports that promotion is unavailable.
   - Rate-limit notification updates and expose Pause/Resume actions only — never
     a one-tap destructive Stop from the lock screen.
+- **Background Trail Tracking (`BackgroundTrailTracker`, `:core:location`):**
+  Off by default. Turning the Settings switch on shows the Play-required
+  disclosure, then Android's two-step grant (precise location while in use,
+  then *Allow all the time* in the app's settings page). The trail last opened
+  with *Follow This Trail* on is armed as a `TrailArrivalFence` (walked pieces,
+  simplified to at most 1,000 points) in `armed_trail.pb`. `TrailArming` and
+  `TrailArrivalDecision` (`:core:model`) hold every rule; Android sits behind
+  `TrailArrivalWatch`, `ArmedTrailStore`, and `BackgroundLocationAccessSource`
+  (fakes in `:core:testing`). `AndroidTrailArrivalWatch` asks the platform
+  `LocationManager` (fused provider when present, never Play services) for
+  balanced-power updates delivered to the non-exported `TrailArrivalReceiver`
+  through a `PendingIntent`. Android throttles them to a few an hour for a
+  closed app, and each delivery carries a short allowance to start a
+  foreground service, which is what lets an arrival (within 150 m of the line,
+  on foot, nothing recording) start the walk through
+  `TrailWalkController.startOnArrival` in the `location` service. When Android
+  refuses the service anyway, `TrailArrivalNotifier` posts a *You’re at* notice
+  that opens the trail. `BackgroundTrailTrackingRestartReceiver` re-arms after
+  `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`; every process start re-arms too.
+  A walk starting on the trail, Follow turned off, the hike deleted, or the
+  switch turned off clears the arming and stops the updates.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.

@@ -399,6 +399,8 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
+    override suspend fun hasUnsettledRecording(): Boolean = state.value.isActive || journal.hasSession()
+
     override suspend fun recoverOpenSession(automaticallyResume: Boolean) = withContext(engineContext) {
         engineMutex.withLock {
             recoverySupport.recoverOpenSession(automaticallyResume)

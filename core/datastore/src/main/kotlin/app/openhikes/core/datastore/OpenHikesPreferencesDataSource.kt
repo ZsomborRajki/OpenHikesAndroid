@@ -90,6 +90,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
+    suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) {
+        userPreferences.updateData { prefs ->
+            prefs.copy { backgroundTrailTrackingEnabled = enabled }
+        }
+    }
+
     suspend fun setCommonsPhotosEnabled(enabled: Boolean) {
         userPreferences.updateData { prefs ->
             prefs.copy { commonsPhotosEnabled = enabled }
@@ -203,6 +209,7 @@ private fun UserPreferences.toUserSettings(): UserSettings {
         autoSaveTilesEnabled = autoSaveTilesEnabled,
         savePhotosToLibrary = savePhotosToLibrary,
         savesHikesToHealthConnect = savesHikesToHealthConnect,
+        backgroundTrailTrackingEnabled = backgroundTrailTrackingEnabled,
         mapStyleId = mapStyleId.ifBlank { MapStyleId.OPENHIKES },
         offlineCountriesExtraDetail = if (hasOfflineCountriesExtraDetail()) {
             offlineCountriesExtraDetail

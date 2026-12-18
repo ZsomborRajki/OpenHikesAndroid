@@ -32,6 +32,8 @@
     <string name="reminder_long_auto_pause_body">Záznam je automaticky pozastavený (%1$s) a stále využívá polohu. Pokud je túra u konce, záznam zastavte.</string>
     <string name="reminder_pause_recording_title">Dáváte si pauzu?</string>
     <string name="reminder_pause_recording_body">Bez pohybu: %1$s. Pozastavte záznam, aby se zastávka nezapočítala do času v pohybu.</string>
+    <string name="trail_arrival_title">Dorazili jste k trase %1$s</string>
+    <string name="trail_arrival_body">Otevřete OpenHikes a začněte jít po trase.</string>
     <string name="junction_warnings_enabled_announcement">Upozornění na rozcestí zapnuta</string>
     <string name="junction_cue_keep_left_at_fork">Na rozdvojení se držte vlevo</string>
     <string name="junction_cue_keep_left_at_fork_in">Za %1$s se na rozdvojení držte vlevo</string>

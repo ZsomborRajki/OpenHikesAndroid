@@ -32,6 +32,8 @@
     <string name="reminder_long_auto_pause_body">Запис на автопаузі вже %1$s і досі використовує геопозицію. Якщо похід завершено, зупиніть запис.</string>
     <string name="reminder_pause_recording_title">Відпочиваєте?</string>
     <string name="reminder_pause_recording_body">Ви не рухаєтеся вже %1$s. Призупиніть запис, щоб зупинка не входила в час у русі.</string>
+    <string name="trail_arrival_title">Ви біля стежки %1$s</string>
+    <string name="trail_arrival_body">Відкрийте OpenHikes, щоб почати йти стежкою.</string>
     <string name="junction_warnings_enabled_announcement">Підказки на перехрестях увімкнено</string>
     <string name="junction_cue_keep_left_at_fork">На розвилці тримайтеся лівіше</string>
     <string name="junction_cue_keep_left_at_fork_in">До розвилки %1$s: тримайтеся лівіше</string>

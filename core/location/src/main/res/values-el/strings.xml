@@ -32,6 +32,8 @@
     <string name="reminder_long_auto_pause_body">Η εγγραφή σας είναι σε αυτόματη παύση εδώ και %1$s και χρησιμοποιεί ακόμη την τοποθεσία. Αν η πεζοπορία σας τελείωσε, διακόψτε την εγγραφή.</string>
     <string name="reminder_pause_recording_title">Κάνετε διάλειμμα;</string>
     <string name="reminder_pause_recording_body">Δεν έχετε κινηθεί εδώ και %1$s. Θέστε την εγγραφή σε παύση για να μη μετρήσει η στάση στον χρόνο σε κίνηση.</string>
+    <string name="trail_arrival_title">Φτάσατε στο %1$s</string>
+    <string name="trail_arrival_body">Ανοίξτε το OpenHikes για να αρχίσετε να ακολουθείτε το μονοπάτι.</string>
     <string name="junction_warnings_enabled_announcement">Προειδοποιήσεις διασταυρώσεων ενεργές</string>
     <string name="junction_cue_keep_left_at_fork">Κρατήστε αριστερά στη διακλάδωση</string>
     <string name="junction_cue_keep_left_at_fork_in">Κρατήστε αριστερά στη διακλάδωση σε %1$s</string>

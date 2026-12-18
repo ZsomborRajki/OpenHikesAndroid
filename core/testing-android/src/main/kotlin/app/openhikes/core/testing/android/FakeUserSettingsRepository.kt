@@ -85,6 +85,11 @@ class FakeUserSettingsRepository(
         settingsState.update { it.copy(savesHikesToHealthConnect = enabled) }
     }
 
+    override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) {
+        consumeWriteFailureIfPresent()
+        settingsState.update { it.copy(backgroundTrailTrackingEnabled = enabled) }
+    }
+
     override suspend fun setCommonsPhotosEnabled(enabled: Boolean) {
         consumeWriteFailureIfPresent()
         settingsState.update { it.copy(commonsPhotosEnabled = enabled) }

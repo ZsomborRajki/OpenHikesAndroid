@@ -20,6 +20,8 @@ data class UserSettings(
     val autoSaveTilesEnabled: Boolean = DEFAULT_AUTO_SAVE_TILES_ENABLED,
     val savePhotosToLibrary: Boolean = DEFAULT_SAVE_PHOTOS_TO_LIBRARY,
     val savesHikesToHealthConnect: Boolean = DEFAULT_SAVES_HIKES_TO_HEALTH_CONNECT,
+    /** *Background Trail Tracking*: see [TrailArming]. */
+    val backgroundTrailTrackingEnabled: Boolean = DEFAULT_BACKGROUND_TRAIL_TRACKING_ENABLED,
     val mapStyleId: String = MapStyleId.OPENHIKES,
     val offlineCountriesExtraDetail: Boolean = DEFAULT_OFFLINE_COUNTRIES_EXTRA_DETAIL,
     val offlineCountriesElevationData: Boolean = DEFAULT_OFFLINE_COUNTRIES_ELEVATION_DATA,
@@ -53,6 +55,12 @@ data class UserSettings(
          * recording a walk is no reason for OpenHikes to write into it.
          */
         const val DEFAULT_SAVES_HIKES_TO_HEALTH_CONNECT = false
+
+        /**
+         * Off until the hiker turns it on: it is the one feature that asks for location all the
+         * time, and Android asks the hiker for that only when they choose it.
+         */
+        const val DEFAULT_BACKGROUND_TRAIL_TRACKING_ENABLED = false
         const val DEFAULT_OFFLINE_COUNTRIES_EXTRA_DETAIL = true
         const val DEFAULT_OFFLINE_COUNTRIES_ELEVATION_DATA = true
         const val DEFAULT_JUNCTION_WARNINGS_ENABLED = false

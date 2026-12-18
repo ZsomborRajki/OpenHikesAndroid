@@ -32,6 +32,8 @@
     <string name="reminder_long_auto_pause_body">Vaše je snimanje automatski pauzirano već %1$s i još koristi lokaciju. Ako je tura gotova, zaustavite snimanje.</string>
     <string name="reminder_pause_recording_title">Odmarate se?</string>
     <string name="reminder_pause_recording_body">Niste se pomaknuli već %1$s. Pauzirajte snimanje kako se stanka ne bi uračunala u vrijeme kretanja.</string>
+    <string name="trail_arrival_title">Stigli ste do staze %1$s</string>
+    <string name="trail_arrival_body">Otvorite OpenHikes i počnite pratiti stazu.</string>
     <string name="junction_warnings_enabled_announcement">Upozorenja na raskrižjima uključena</string>
     <string name="junction_cue_keep_left_at_fork">Na račvanju držite se lijevo</string>
     <string name="junction_cue_keep_left_at_fork_in">Za %1$s na račvanju držite se lijevo</string>

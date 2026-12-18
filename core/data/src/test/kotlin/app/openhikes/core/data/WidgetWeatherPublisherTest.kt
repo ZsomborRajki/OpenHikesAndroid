@@ -197,6 +197,8 @@ class WidgetWeatherPublisherTest {
         override suspend fun setSavePhotosToLibrary(enabled: Boolean) = Unit
         override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) = Unit
 
+        override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) = Unit
+
         override suspend fun setCommonsPhotosEnabled(enabled: Boolean) = Unit
         override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) = Unit
         override suspend fun setOfflineCountriesElevationData(enabled: Boolean) = Unit

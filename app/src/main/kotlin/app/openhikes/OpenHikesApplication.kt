@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.res.Configuration as ResourcesConfiguration
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import app.openhikes.core.location.BackgroundTrailTracker
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
@@ -15,7 +16,8 @@ import javax.inject.Inject
 
 /**
  * Application entry point bootstrapping Hilt dependency injection, MapLibre request hooks,
- * Hilt-backed WorkManager, and the paired watch's recording mirror.
+ * Hilt-backed WorkManager, the paired watch's recording mirror, and *Background Trail Tracking*,
+ * which a process started by a background location delivery or a reboot needs running first.
  */
 @HiltAndroidApp
 class OpenHikesApplication :
@@ -42,12 +44,16 @@ class OpenHikesApplication :
     @Inject
     lateinit var junctionVoice: JunctionVoice
 
+    @Inject
+    lateinit var backgroundTrailTracker: BackgroundTrailTracker
+
     override fun onCreate() {
         super.onCreate()
         mapRuntimeConfigurator.ensureConfigured()
         trailWidgetSnapshotCoordinator.start()
         watchRecordingMirror.start()
         watchTrailLink.start()
+        backgroundTrailTracker.start()
     }
 
     /**

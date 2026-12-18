@@ -1,6 +1,7 @@
 package app.openhikes.feature.settings
 
 import androidx.compose.runtime.Immutable
+import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
@@ -16,7 +17,8 @@ enum class SettingsPreference {
     KEEP_SCREEN_AWAKE,
     SAVE_PHOTOS_TO_LIBRARY,
     SAVES_HIKES_TO_HEALTH_CONNECT,
-    COMMONS_PHOTOS
+    COMMONS_PHOTOS,
+    BACKGROUND_TRAIL_TRACKING
 }
 
 /**
@@ -54,6 +56,26 @@ data class HealthConnectPrompt(val id: Long, val kind: Kind) {
 }
 
 /**
+ * *Background Trail Tracking* as Settings shows it: what stops it running, or which trail it
+ * watches for, and whether the explanation Android's location prompts must follow is open.
+ */
+@Immutable
+data class BackgroundTrackingSetting(
+    val status: BackgroundTrailTrackingStatus = BackgroundTrailTrackingStatus.OFF,
+    val watchedTrailTitle: String? = null,
+    val showsDisclosure: Boolean = false
+)
+
+/**
+ * Android's location prompts for *Background Trail Tracking*, launched once by [SettingsRoute] and
+ * reported back through `SettingsViewModel.onBackgroundLocationPromptHandled`. The route asks for
+ * location while in use first when OpenHikes has no precise grant yet, then for all the time:
+ * Android grants the second only on top of the first.
+ */
+@Immutable
+data class BackgroundLocationPrompt(val id: Long)
+
+/**
  * Immutable UI state rendered by [SettingsScreen].
  */
 @Immutable
@@ -71,7 +93,9 @@ data class SettingsUiState(
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,
     val hasHikes: Boolean = false,
     val healthConnect: HealthConnectSetting = HealthConnectSetting(),
-    val healthConnectPrompt: HealthConnectPrompt? = null
+    val healthConnectPrompt: HealthConnectPrompt? = null,
+    val backgroundTracking: BackgroundTrackingSetting = BackgroundTrackingSetting(),
+    val backgroundLocationPrompt: BackgroundLocationPrompt? = null
 ) {
     /**
      * The switch reads as on only while hikes would actually be saved: the hiker turned it on and

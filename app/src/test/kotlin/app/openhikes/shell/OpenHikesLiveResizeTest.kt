@@ -35,6 +35,7 @@ import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
@@ -187,7 +188,8 @@ class OpenHikesLiveResizeTest {
             libraryBackupRepository = FakeLibraryBackupRepository(),
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway()
+            healthConnectGateway = FakeHealthConnectGateway(),
+            backgroundTrailTracking = FakeBackgroundTrailTracking()
         )
         return { navigator ->
             entry<SettingsRoute> {

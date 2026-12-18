@@ -17,6 +17,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
@@ -93,6 +94,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var mapFocusGate: MapFocusGate
 
+    @Inject
+    lateinit var backgroundTrailTracking: BackgroundTrailTracking
+
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
@@ -152,6 +156,8 @@ class MainActivity : ComponentActivity() {
         trailWalkController.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
+        // Location access may have changed in Android's settings while OpenHikes was away.
+        backgroundTrailTracking.refreshAccess()
         lifecycleScope.launch {
             vectorTileArchivesManager.refresh()
         }

@@ -292,6 +292,13 @@ contracts across every slice:
   on this device are written, keyed by hike ID so a retry or route edit
   replaces the session and a deletion removes it; the privacy policy lists
   exactly what a session carries.
+- **Background location is opt-in and for one feature:** only *Background
+  Trail Tracking* uses location while OpenHikes is closed. Its switch is off by
+  default, the in-app disclosure comes before Android's grant is asked for, and
+  `ACCESS_BACKGROUND_LOCATION` is requested only from that switch. It watches
+  through the platform `LocationManager`, never Play services, keeps its armed
+  trail in no-backup storage, and starts nothing while a recording is under
+  way; the privacy policy says what it keeps and when it is cleared.
 - **One recording, one owner:** the device that started a recording owns it.
   The watch mirrors and drives a phone recording only through the paths the
   Quick Settings tile uses (`RecordingController` pause/resume against the

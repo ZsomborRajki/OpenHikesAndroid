@@ -32,6 +32,8 @@
     <string name="reminder_long_auto_pause_body">A sua gravação está em pausa automática há %1$s e continua a usar a localização. Se a sua caminhada terminou, pare a gravação.</string>
     <string name="reminder_pause_recording_title">A fazer uma pausa?</string>
     <string name="reminder_pause_recording_body">Não se mexe há %1$s. Pause a gravação para que a paragem não conte no seu tempo em movimento.</string>
+    <string name="trail_arrival_title">Chegou a %1$s</string>
+    <string name="trail_arrival_body">Abra o OpenHikes para começar a seguir o trilho.</string>
     <string name="junction_warnings_enabled_announcement">Avisos de cruzamento ativados</string>
     <string name="junction_cue_keep_left_at_fork">Mantenha-se à esquerda na bifurcação</string>
     <string name="junction_cue_keep_left_at_fork_in">Mantenha-se à esquerda na bifurcação em %1$s</string>

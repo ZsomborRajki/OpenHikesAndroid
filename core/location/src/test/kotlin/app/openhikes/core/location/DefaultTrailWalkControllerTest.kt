@@ -29,6 +29,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -814,9 +815,13 @@ class DefaultTrailWalkControllerTest {
         override val totalsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
             kotlinx.coroutines.flow.MutableStateFlow(0L)
 
-        override fun observeHike(hikeId: HikeId) = kotlinx.coroutines.flow.flowOf(
-            hikesFlow.value.firstOrNull { it.id == hikeId }
-        )
+        override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> =
+            hikesFlow.map { hikes -> hikes.firstOrNull { it.id == hikeId } }
+
+        /** The library as it is now: a hike left out reads as deleted, one changed as edited. */
+        fun replaceHikes(hikes: List<Hike>) {
+            hikesFlow.value = hikes
+        }
 
         override fun observeLocalState(hikeId: HikeId) = kotlinx.coroutines.flow.flowOf(null)
 
