@@ -51,6 +51,7 @@
     <string name="recording_failure_precise_required">Pro přesné trasy je potřeba přístup k přesné poloze.</string>
     <string name="recording_failure_too_short">Před uložením túry zaznamenejte alespoň dva body GPS.</string>
     <string name="recording_failure_storage_unavailable">Úložiště teď v tomto zařízení není k dispozici.</string>
+    <string name="recording_failure_library_unavailable">Uložené túry se nepodařilo otevřít, takže záznam je zatím vypnutý. Rozpracovaný záznam zůstane v tomto zařízení, dokud je nepůjde otevřít.</string>
     <string name="recording_failure_save_generic">Tuto túru se zatím nepodařilo uložit. Vaše trasa je v bezpečí v místním deníku – zkuste to znovu, až budete připraveni.</string>
     <string name="recording_places_section_title">Místa</string>
     <string name="recording_photos_section_title">Fotky</string>

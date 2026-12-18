@@ -1,6 +1,8 @@
 package app.openhikes.watch
 
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.location.TrailJunctionProvider
@@ -56,20 +58,22 @@ class WatchTrailLinkTest {
         route = route
     )
 
-    private fun TestScope.started(): WatchTrailLink = WatchTrailLink(
-        link = link,
-        hikeRepository = hikes,
-        junctionProvider = junctions,
-        userSettingsRepository = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL)),
-        clock = object : OpenHikesClock {
-            override fun now(): Instant = Instant.ofEpochMilli(BASE_EPOCH_MILLIS + testScheduler.currentTime)
-        },
-        defaultDispatcher = StandardTestDispatcher(testScheduler),
-        applicationScope = backgroundScope
-    ).also {
-        it.start()
-        runCurrent()
-    }
+    private fun TestScope.started(libraryStorage: LibraryStorage = LibraryStorage.Durable): WatchTrailLink =
+        WatchTrailLink(
+            link = link,
+            hikeRepository = hikes,
+            junctionProvider = junctions,
+            userSettingsRepository = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL)),
+            clock = object : OpenHikesClock {
+                override fun now(): Instant = Instant.ofEpochMilli(BASE_EPOCH_MILLIS + testScheduler.currentTime)
+            },
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope,
+            libraryStorage = libraryStorage
+        ).also {
+            it.start()
+            runCurrent()
+        }
 
     private fun sentTrails() = link.sentTo(WatchLinkPaths.TRAIL).map {
         checkNotNull(WatchLinkCodec.decodeTrail(it.payload))
@@ -161,6 +165,27 @@ class WatchTrailLinkTest {
         assertThat(refreshed.trail.title).isEqualTo("Lake loop")
         val gone = link.sentTo(WatchLinkPaths.TRAIL_GONE).single()
         assertThat(WatchLinkCodec.decodeTrailsGone(gone.payload)).containsExactly("short", "never-here")
+    }
+
+    /**
+     * A launch whose library could not be opened finds none of the watch's trails in its empty
+     * stand-in. Answered, the watch would delete every one; so it is not answered, and nothing is
+     * offered or sent from a library that is gone with the launch.
+     */
+    @Test
+    fun aLaunchOnTemporaryStorageNeitherAnswersAWatchCheckNorSendsATrail() = runTest {
+        val sender = started(libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY })
+
+        link.deliver(
+            WATCH,
+            WatchLinkPaths.TRAIL_CHECK,
+            WatchLinkCodec.encodeTrailCheck(listOf(WatchTrailReceipt("kept", "r"), WatchTrailReceipt("elsewhere", "r")))
+        )
+        runCurrent()
+
+        assertThat(sender.isWatchNearby.first()).isFalse()
+        assertThat(sender.send(HikeId("kept"))).isEqualTo(WatchTrailSendOutcome.UNREACHABLE)
+        assertThat(link.sent).isEmpty()
     }
 
     @Test

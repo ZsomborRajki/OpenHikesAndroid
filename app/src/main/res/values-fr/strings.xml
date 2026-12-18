@@ -39,6 +39,9 @@
     <string name="photo_alert_library_failed_title">Impossible d’ajouter les photos</string>
     <string name="photo_alert_library_failed_message">Une ou plusieurs photos sélectionnées n’ont pas pu être ajoutées à cette randonnée.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Randonnées enregistrées indisponibles</string>
+    <string name="library_storage_temporary_body">OpenHikes n’a pas pu ouvrir ses randonnées enregistrées. Ce lancement utilise un stockage temporaire : les modifications seront perdues au prochain lancement. Les données existantes n’ont pas été modifiées.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Rechercher dans cette zone</string>
     <string name="map_search_area_searching">Recherche…</string>
     <string name="walk_started_pill_label">Randonnée commencée sur %1$s</string>

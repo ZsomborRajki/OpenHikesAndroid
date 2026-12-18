@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photos_nav_back">Vissza</string>
     <string name="photos_viewer_fallback_title">Fotó</string>
     <string name="photos_viewer_position_title">%1$d / %2$d</string>
     <string name="photos_action_show_on_map">A fotó készítési helyének megjelenítése</string>
     <string name="photos_action_share">Fotó megosztása</string>
     <string name="photos_action_delete">Fotó törlése</string>
-    <string name="photos_action_previous">Előző fotó</string>
-    <string name="photos_action_next">Következő fotó</string>
     <string name="photos_action_try_again">Újrapróbálkozás</string>
     <string name="photos_action_remove">Fotó eltávolítása</string>
     <string name="photos_action_close">Bezárás</string>
@@ -15,12 +12,6 @@
     <string name="photos_delete_dialog_title">Törli ezt a fényképet?</string>
     <string name="photos_delete_dialog_message">A fotó lekerül erről a túráról. Az OpenHikesban ezen a készüléken tárolt példány véglegesen törlődik.</string>
     <string name="photos_delete_dialog_confirm">Fotó törlése</string>
-    <string name="photos_credit_by">Fotó: %1$s</string>
-    <string name="photos_credit_by_license">Fotó: %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Fotó · %1$s</string>
-    <string name="photos_license_dialog_title">A fotó forrása</string>
-    <string name="photos_license_view_commons">Megtekintés a Wikimedia Commonson</string>
-    <string name="photos_license_about">A licencről: %1$s</string>
     <string name="photos_unavailable_place_only_title">Nincs fotó a fájlban</string>
     <string name="photos_unavailable_place_only_body">Ez egy GPX-fájlból származik, amely rögzíti, hol készült egy fotó, de magát a fotót nem. A helye a térképen van.</string>
     <string name="photos_unavailable_not_on_device_title">Nincs ezen a készüléken</string>

@@ -93,10 +93,7 @@
         <item quantity="other">%1$d photos</item>
     </plurals>
 
-    <string name="community_photo_viewer_title_with_author">%1$d of %2$d · by %3$s</string>
     <string name="community_photo_viewer_title_plain">%1$d of %2$d</string>
-    <string name="community_photo_previous">Previous photo</string>
-    <string name="community_photo_next">Next photo</string>
     <string name="community_photo_show_on_map">Show on Map</string>
     <string name="community_photo_share">Share</string>
     <string name="community_photo_unavailable">Couldn’t display this photo.</string>

@@ -86,10 +86,7 @@
         <item quantity="one">%1$d φωτογραφία</item>
         <item quantity="other">%1$d φωτογραφίες</item>
     </plurals>
-    <string name="community_photo_viewer_title_with_author">%1$d από %2$d · από %3$s</string>
     <string name="community_photo_viewer_title_plain">%1$d από %2$d</string>
-    <string name="community_photo_previous">Προηγούμενη φωτογραφία</string>
-    <string name="community_photo_next">Επόμενη φωτογραφία</string>
     <string name="community_photo_show_on_map">Εμφάνιση στον χάρτη</string>
     <string name="community_photo_share">Κοινή χρήση</string>
     <string name="community_photo_unavailable">Αδυναμία εμφάνισης αυτής της φωτογραφίας.</string>

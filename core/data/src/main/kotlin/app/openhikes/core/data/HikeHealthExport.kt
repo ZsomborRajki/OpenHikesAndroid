@@ -4,6 +4,8 @@ import android.database.SQLException
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.database.dao.HealthConnectExportDao
 import app.openhikes.core.database.entity.HealthConnectExportEntity
 import app.openhikes.core.model.HealthConnectAvailability
@@ -72,6 +74,12 @@ interface HikeHealthExport {
  * A hike is marked as asked before Health Connect hears anything, because a write can land without
  * answering. That mark is what tells a deletion, or a line that lost its clock, to take a session
  * out; a hike never asked has nothing in Health Connect to remove.
+ *
+ * ## Never from temporary storage
+ *
+ * On a launch whose library could not be opened ([LibraryStorage]), nothing is filed and Health
+ * Connect hears nothing. The filings are device-local rows beside the hikes they are for, so a
+ * session written from the stand-in would be one no later launch could find, replace, or remove.
  */
 @Singleton
 @Suppress("LongParameterList")
@@ -82,7 +90,8 @@ internal class HealthConnectHikeExport @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     private val clock: OpenHikesClock,
     @ApplicationScope private val applicationScope: CoroutineScope,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : HikeHealthExport {
     private val turn = Mutex()
 
@@ -100,7 +109,7 @@ internal class HealthConnectHikeExport @Inject constructor(
 
     /** Files a recording about to be saved as owed, when the hiker has the switch on. */
     suspend fun fileFinishedRecording(hikeId: HikeId) {
-        if (!isSwitchedOn()) return
+        if (!isSwitchedOn() || !libraryStorage.isDurable()) return
         storage { exportDao.fileOwed(hikeId.value, clock.nowEpochMillis()) }
     }
 
@@ -174,6 +183,7 @@ internal class HealthConnectHikeExport @Inject constructor(
     }
 
     private suspend fun settle(hikeId: HikeId) = turn.withLock {
+        if (!libraryStorage.isDurable()) return@withLock
         withContext(ioDispatcher) {
             // Read under the same lock a change files under, so a filing read here is never one
             // whose change is still to commit; the change's own turn settles it once it has.
