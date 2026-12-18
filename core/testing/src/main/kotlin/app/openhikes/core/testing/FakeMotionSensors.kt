@@ -13,6 +13,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * [StepCountSensor] fake playing cumulative counts stamped on the test clock to every listener,
  * as the one hardware registration does; readings sent while nobody listens are lost, like a
  * stopped counter's.
+ *
+ * [holdsBatch] plays the screen-off counter, a non-wake-up sensor whose readings wait in the
+ * sensor hub: they reach listeners only with [deliverBatch] (the phone waking) or a completed
+ * [flush]. [completesFlushes] off plays a counter that never confirms a flush.
  */
 class FakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
     /** Whether the phone has a counter the hiker allows OpenHikes to read. */
@@ -24,7 +28,19 @@ class FakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
 
     /** While set and open, flushes never complete: nothing confirms the batch was delivered. */
     var flushGate: CompletableDeferred<Unit>? = null
+
+    /** While true, readings wait in the batch instead of reaching listeners. */
+    var holdsBatch: Boolean = false
+
+    /** While false, a flush returns without delivering anything or confirming the batch. */
+    var completesFlushes: Boolean = true
+
+    /** Flushes asked for, completed or not. */
+    var flushCount: Int = 0
+        private set
+
     private val listeners = LinkedHashSet<StepCountSensor.Listener>()
+    private val batch = ArrayList<StepCountSample>()
 
     val isListening: Boolean
         get() = listeners.isNotEmpty()
@@ -43,8 +59,19 @@ class FakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
     override fun nowEpochMillis(): Long = clock.now().toEpochMilli()
 
     override suspend fun flush() {
+        flushCount += 1
+        if (!completesFlushes) return
+        val requestedAt = clock.now().toEpochMilli()
         flushGate?.await()
-        listeners.toList().forEach { it.onDelivered(clock.now().toEpochMilli()) }
+        deliverBatch()
+        listeners.toList().forEach { it.onDelivered(requestedAt) }
+    }
+
+    /** The phone wakes and the batched readings arrive, with no word that the batch is complete. */
+    fun deliverBatch() {
+        val held = batch.toList()
+        batch.clear()
+        held.forEach { sample -> listeners.toList().forEach { it.onReading(sample) } }
     }
 
     override fun stop(listener: StepCountSensor.Listener) {
@@ -56,7 +83,11 @@ class FakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
 
     fun emit(cumulativeSteps: Long, atEpochMillis: Long = clock.now().toEpochMilli()) {
         val sample = StepCountSample(epochMillis = atEpochMillis, cumulativeSteps = cumulativeSteps)
-        listeners.toList().forEach { it.onReading(sample) }
+        if (holdsBatch) {
+            if (listeners.isNotEmpty()) batch += sample
+        } else {
+            listeners.toList().forEach { it.onReading(sample) }
+        }
     }
 }
 

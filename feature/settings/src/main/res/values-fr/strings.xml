@@ -8,8 +8,8 @@
     <string name="settings_auto_pause_title">Pause auto</string>
     <string name="settings_auto_pause_summary">Met un enregistrement en pause quand vous vous arrêtez cinq minutes, et le reprend quand vous repartez.</string>
     <string name="settings_motion_sensors_title">Capteurs de mouvement</string>
-    <string name="settings_motion_sensors_summary_allowed">OpenHikes lit votre podomètre pendant l’enregistrement pour que la pause auto distingue une halte de la marche, même quand le GPS n’y arrive pas.</string>
-    <string name="settings_motion_sensors_summary_not_allowed">Autorisez OpenHikes à lire votre podomètre pendant l’enregistrement pour que la pause auto distingue une halte de la marche, même quand le GPS n’y arrive pas.</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes lit votre podomètre pendant un enregistrement avec la pause auto activée, pour distinguer une halte de la marche, même quand le GPS n’y arrive pas.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Autorisez OpenHikes à lire votre podomètre pendant un enregistrement avec la pause auto activée, pour distinguer une halte de la marche, même quand le GPS n’y arrive pas.</string>
     <string name="settings_motion_sensors_allow">Autoriser</string>
     <string name="settings_motion_sensors_open_system_settings">S’ouvre dans les paramètres du système</string>
     <string name="settings_hike_reminders_title">Rappels de randonnée</string>

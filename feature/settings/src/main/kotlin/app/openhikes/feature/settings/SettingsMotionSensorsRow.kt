@@ -21,6 +21,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.ui.components.MotionSensorsDisclosureDialog
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val RowMinHeight = 56.dp
@@ -39,23 +44,35 @@ private val RowVerticalPadding = 12.dp
 private val IconSize = 20.dp
 
 /**
- * What a tap on the Motion Sensors row does: put up Android's prompt while it still shows one,
- * and otherwise open OpenHikes's page in system settings. Android stops showing the prompt after
- * the hiker declines twice, and access once given is withdrawn there too.
+ * What a tap on the Motion Sensors row does: while Android still shows its prompt, explain in the
+ * app what is read and why ([MotionSensorsDisclosureDialog]) and put the prompt up only if the
+ * hiker continues; otherwise open OpenHikes's page in system settings. Android stops showing the
+ * prompt after the hiker declines twice, and access once given is withdrawn there too.
  */
 @Composable
 internal fun rememberMotionSensorsClick(uiState: SettingsUiState, viewModel: SettingsViewModel): () -> Unit {
     val context = LocalContext.current
     val activity = LocalActivity.current
+    var disclosing by rememberSaveable { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.onMotionAccessAnswered()
+    }
+    if (disclosing) {
+        MotionSensorsDisclosureDialog(
+            onContinue = {
+                disclosing = false
+                viewModel.onMotionAccessAsked()
+                permission.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+            },
+            onNotNow = { disclosing = false },
+            onDismiss = { disclosing = false }
+        )
     }
     return {
         val promptShows = !uiState.settings.motionAccessAsked ||
             activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION) == true
         if (!uiState.motionSensors.isGranted && promptShows) {
-            viewModel.onMotionAccessAsked()
-            permission.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+            disclosing = true
         } else {
             openAppSystemSettings(context)
         }

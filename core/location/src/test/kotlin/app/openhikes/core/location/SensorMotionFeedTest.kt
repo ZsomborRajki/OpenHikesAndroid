@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.model.RecordingMotionState
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.FakeSignificantMotionSensor
 import app.openhikes.core.testing.FakeStepCountSensor
@@ -70,8 +71,93 @@ class SensorMotionFeedTest {
 
             // The car pulls away; the sensor fires once and never again for the whole ride.
             movement.move()
+            assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.MOVING)
+            pass(seconds = 30)
             assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.UNKNOWN)
             pass(seconds = 1_800)
+            assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.UNKNOWN)
+        }
+    }
+
+    @Test
+    fun aRestIsStillOnlyOnceAFlushConfirmsTheCounterHadNothingWaiting() = runTest {
+        withFeed { feed ->
+            feed.start()
+            steps.emit(count)
+            pass(seconds = 29)
+            assertThat(steps.flushCount).isEqualTo(0)
+            pass(seconds = 1)
+            assertThat(steps.flushCount).isEqualTo(1)
+            assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.STATIONARY)
+
+            // While still, the counter is asked again every ten seconds and the rest holds.
+            pass(seconds = 60)
+            assertThat(steps.flushCount).isEqualTo(7)
+            assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.STATIONARY)
+        }
+    }
+
+    @Test
+    fun stepsWaitingInTheBatchAreNeverTakenForARest() = runTest {
+        withFeed { feed ->
+            feed.start()
+            steps.emit(count)
+            // The screen goes off and the hiker walks on: the counter keeps every step to itself.
+            steps.holdsBatch = true
+            walk(seconds = 29)
+            assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.UNKNOWN)
+
+            // The quiet window ends: the flush asked for delivers the walk before anything is said.
+            walk(seconds = 1)
+            assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.PEDESTRIAN)
+        }
+    }
+
+    @Test
+    fun aCounterThatNeverConfirmsItsBatchNeverSaysStillAndIsNotAskedInALoop() = runTest {
+        steps.completesFlushes = false
+        withFeed { feed ->
+            feed.start()
+            steps.emit(count)
+            pass(seconds = 600)
+
+            assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.UNKNOWN)
+            assertThat(steps.flushCount).isAtMost(60)
+        }
+    }
+
+    @Test
+    fun stillnessExpiresOnItsOwnOnceTheCounterStopsConfirmingIt() = runTest {
+        withFeed { feed ->
+            feed.start()
+            steps.emit(count)
+            pass(seconds = 30)
+            assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.STATIONARY)
+
+            steps.completesFlushes = false
+            pass(seconds = 20)
+            assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.STATIONARY)
+            pass(seconds = 1)
+            assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.UNKNOWN)
+            assertThat(feed.currentState()).isEqualTo(RecordingMotionState.UNKNOWN)
+        }
+    }
+
+    @Test
+    fun theSensorsFollowTheAutoPauseSwitch() = runTest {
+        val settings = LocalFakeUserSettingsRepository(UserSettings(autoPauseEnabled = false))
+        withFeed(settings = settings) { feed ->
+            feed.start()
+            assertThat(steps.isListening).isFalse()
+            assertThat(movement.isListening).isFalse()
+
+            settings.setAutoPauseEnabled(true)
+            assertThat(steps.listenerCount).isEqualTo(1)
+            assertThat(movement.isListening).isTrue()
+
+            settings.setAutoPauseEnabled(false)
+            assertThat(steps.isListening).isFalse()
+            assertThat(movement.isListening).isFalse()
             assertThat(feed.motionState.value).isEqualTo(RecordingMotionState.UNKNOWN)
         }
     }
@@ -150,11 +236,12 @@ class SensorMotionFeedTest {
 
     private suspend fun TestScope.withFeed(
         access: FakeMotionSensorAccess = FakeMotionSensorAccess(),
+        settings: LocalFakeUserSettingsRepository = LocalFakeUserSettingsRepository(),
         body: suspend TestScope.(SensorMotionFeed) -> Unit
     ) {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         try {
-            body(SensorMotionFeed(steps, movement, access, scope))
+            body(SensorMotionFeed(steps, movement, access, settings, scope))
         } finally {
             scope.cancel()
         }

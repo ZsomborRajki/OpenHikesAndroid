@@ -10,6 +10,7 @@ import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RouteBoundary
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.EnglishRecordingTitleWords
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.FakeRecordingStartTownSource
@@ -98,31 +99,122 @@ class RecordingMotionEvidenceTest {
     }
 
     @Test
-    fun aDriveAwayFromAnAutoPausedStopStaysPausedUntilTheHikerWalksOn() = runTest {
+    fun aDriveAwayFromAnAutoPausedStopStaysPausedWhileTheSensorsStaySilent() = runTest {
+        // The car pulls away and the significant-motion sensor, which Android lets miss a
+        // movement, never fires: the phone still looks still. GPS speed must keep the stop.
+        val drive: suspend Harness.() -> Unit = {
+            startWalking(seconds = 60)
+            stand(seconds = 300, withFixes = true)
+            assertThat(controller.state.value.isAutoPaused).isTrue()
+            repeat(120) {
+                pass(seconds = 5)
+                northMeters += 75.0
+                locationFeed.emitFix(fixHere(speedMps = 15.0))
+                assertThat(controller.state.value.isAutoPaused).isTrue()
+            }
+        }
+        val withSensors = outcome(FakeMotionSensorAccess()) {
+            drive()
+            assertThat(motionFeed.motionState.value).isEqualTo(RecordingMotionState.STATIONARY)
+            walk(seconds = 60)
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(motionFeed.motionState.value).isEqualTo(RecordingMotionState.PEDESTRIAN)
+        }
+        val withoutSensors = outcome(FakeMotionSensorAccess(granted = false)) {
+            drive()
+            walk(seconds = 60)
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        }
+
+        withSensors.assertNoWorseThan(withoutSensors)
+    }
+
+    @Test
+    fun rollingOnFromARestThroughAGpsOutageIsNeverPausedWithTheSensors() = runTest {
+        // A wheelchair or a pushchair: no counted steps, the significant-motion sensor firing
+        // now and then. The rest before it must not outlive the roll into a six-minute outage.
+        val roll: suspend Harness.() -> Unit = {
+            startRecordingStanding(seconds = 35)
+            roll(seconds = 120, withFixes = true, moveEverySeconds = 20)
+            roll(seconds = 360, withFixes = false, moveEverySeconds = 20)
+            roll(seconds = 30, withFixes = true, moveEverySeconds = 20)
+        }
+        val withSensors = outcome(FakeMotionSensorAccess()) {
+            roll()
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        }
+        val withoutSensors = outcome(FakeMotionSensorAccess(granted = false)) { roll() }
+
+        assertThat(withSensors.firstAutoPausedSecond).isNull()
+        withSensors.assertNoWorseThan(withoutSensors)
+    }
+
+    @Test
+    fun aRollTheSensorStopsNoticingIsNeverTakenForARest() = runTest {
+        // As above, but the sensor fires once as the roll begins and never again.
+        val roll: suspend Harness.() -> Unit = {
+            startRecordingStanding(seconds = 35)
+            movement.move()
+            roll(seconds = 120, withFixes = true, moveEverySeconds = null)
+            roll(seconds = 360, withFixes = false, moveEverySeconds = null)
+            roll(seconds = 30, withFixes = true, moveEverySeconds = null)
+        }
+        val withSensors = outcome(FakeMotionSensorAccess()) { roll() }
+        val withoutSensors = outcome(FakeMotionSensorAccess(granted = false)) { roll() }
+
+        assertThat(withSensors.firstAutoPausedSecond).isNull()
+        withSensors.assertNoWorseThan(withoutSensors)
+    }
+
+    @Test
+    fun aScrambleWithFewCountedStepsThroughAGpsOutageIsNeverPausedWithTheSensors() = runTest {
+        // Hands on rock: a step counted every few seconds, never a walking cadence.
+        val scramble: suspend Harness.() -> Unit = {
+            startRecordingStanding(seconds = 35)
+            repeat(96) {
+                roll(seconds = 5, withFixes = it < 24 || it >= 90, moveEverySeconds = null)
+                stepCount += 1
+                steps.emit(stepCount)
+            }
+        }
+        val withSensors = outcome(FakeMotionSensorAccess()) { scramble() }
+        val withoutSensors = outcome(FakeMotionSensorAccess(granted = false)) { scramble() }
+
+        assertThat(withSensors.firstAutoPausedSecond).isNull()
+        withSensors.assertNoWorseThan(withoutSensors)
+    }
+
+    @Test
+    fun theSensorsAreReadOnlyWhileAutoPauseIsOn() = runTest {
+        val settings = LocalFakeUserSettingsRepository(UserSettings(autoPauseEnabled = false))
+        withHarness(settings = settings) { harness ->
+            harness.startWalking(seconds = 20)
+            assertThat(harness.steps.isListening).isFalse()
+            assertThat(harness.movement.isListening).isFalse()
+
+            settings.setAutoPauseEnabled(true)
+            assertThat(harness.steps.listenerCount).isEqualTo(1)
+            assertThat(harness.movement.isListening).isTrue()
+            harness.steps.emit(harness.stepCount)
+            harness.walk(seconds = 20)
+            assertThat(harness.motionFeed.motionState.value).isEqualTo(RecordingMotionState.PEDESTRIAN)
+
+            settings.setAutoPauseEnabled(false)
+            assertThat(harness.steps.isListening).isFalse()
+            assertThat(harness.movement.isListening).isFalse()
+            assertThat(harness.motionFeed.motionState.value).isEqualTo(RecordingMotionState.UNKNOWN)
+        }
+    }
+
+    @Test
+    fun pointsTakenAtARestCarryNoStillnessMarkSoTheSensorsNeverChangeDistance() = runTest {
         withHarness { harness ->
             harness.startWalking(seconds = 60)
             harness.stand(seconds = 100, withFixes = true)
-            // Points recorded while resting carry the sensors' word for it.
-            assertThat(harness.journalPoints().last().flags and RecordingPointFlags.MOTION_STATIONARY)
-                .isEqualTo(RecordingPointFlags.MOTION_STATIONARY)
-            harness.stand(seconds = 200, withFixes = true)
-            assertThat(harness.controller.state.value.isAutoPaused).isTrue()
+            assertThat(harness.motionFeed.motionState.value).isEqualTo(RecordingMotionState.STATIONARY)
 
-            // The car pulls away: the sensor fires once, then the ride is smooth for ten minutes.
-            harness.movement.move()
-            val states = mutableSetOf<RecordingMotionState>()
-            repeat(120) {
-                harness.pass(seconds = 5)
-                harness.northMeters += 75.0
-                harness.locationFeed.emitFix(harness.fixHere(speedMps = 15.0))
-                states += harness.motionFeed.motionState.value
-                assertThat(harness.controller.state.value.isAutoPaused).isTrue()
-            }
-            assertThat(states).containsExactly(RecordingMotionState.UNKNOWN)
-
-            harness.walk(seconds = 60)
-            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
-            assertThat(harness.motionFeed.motionState.value).isEqualTo(RecordingMotionState.PEDESTRIAN)
+            assertThat(harness.journalPoints().map { it.flags and RecordingPointFlags.MOTION_STATIONARY }.toSet())
+                .containsExactly(RecordingPointFlags.NONE)
         }
     }
 
@@ -245,9 +337,34 @@ class RecordingMotionEvidenceTest {
         return journalDir
     }
 
+    /** What became of a recording: when it was first auto-paused, and the distance it kept. */
+    private data class Outcome(val firstAutoPausedSecond: Long?, val distanceMeters: Double) {
+        /** Never paused earlier, and never less distance, than [baseline] on GPS alone. */
+        fun assertNoWorseThan(baseline: Outcome) {
+            if (firstAutoPausedSecond != null) {
+                assertThat(baseline.firstAutoPausedSecond).isNotNull()
+                assertThat(firstAutoPausedSecond).isAtLeast(checkNotNull(baseline.firstAutoPausedSecond))
+            }
+            assertThat(distanceMeters).isAtLeast(baseline.distanceMeters - DISTANCE_TOLERANCE_METERS)
+        }
+    }
+
+    private suspend fun TestScope.outcome(
+        access: FakeMotionSensorAccess,
+        scenario: suspend Harness.() -> Unit
+    ): Outcome {
+        var outcome: Outcome? = null
+        withHarness(access = access) { harness ->
+            harness.scenario()
+            outcome = Outcome(harness.firstAutoPausedSecond, harness.controller.stats.value.distanceMeters)
+        }
+        return checkNotNull(outcome)
+    }
+
     private suspend fun TestScope.withHarness(
         access: FakeMotionSensorAccess = FakeMotionSensorAccess(),
         journalDir: File = tempFolder.newFolder(),
+        settings: LocalFakeUserSettingsRepository = LocalFakeUserSettingsRepository(),
         body: suspend (Harness) -> Unit
     ) {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
@@ -255,9 +372,9 @@ class RecordingMotionEvidenceTest {
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val steps = FakeStepCountSensor(clock)
         val movement = FakeSignificantMotionSensor()
-        val motionFeed = SensorMotionFeed(steps, movement, access, scope)
+        val userSettingsRepository = settings
+        val motionFeed = SensorMotionFeed(steps, movement, access, userSettingsRepository, scope)
         val locationFeed = LocalFakeLocationFeed()
-        val userSettingsRepository = LocalFakeUserSettingsRepository()
         val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
         val controller = DefaultRecordingController(
             clock = clock,
@@ -314,6 +431,31 @@ class RecordingMotionEvidenceTest {
         var northMeters: Double = 0.0
         private var second: Long = 0L
 
+        /** The second of the recording at which Auto-Pause first paused it, if it has. */
+        var firstAutoPausedSecond: Long? = null
+            private set
+
+        /** Starts a recording standing still at the trailhead for [seconds], GPS on. */
+        suspend fun startRecordingStanding(seconds: Int) {
+            controller.start()
+            steps.emit(stepCount)
+            locationFeed.emitFix(fixHere(speedMps = 0.0))
+            stand(seconds, withFixes = true)
+        }
+
+        /**
+         * Moving on at walking pace without a counted step, the significant-motion sensor firing
+         * every [moveEverySeconds] (never, when `null`), GPS every five seconds when [withFixes].
+         */
+        suspend fun roll(seconds: Int, withFixes: Boolean, moveEverySeconds: Int?) {
+            repeat(seconds) {
+                pass(seconds = 1)
+                northMeters += WALKING_SPEED_MPS
+                if (moveEverySeconds != null && second % moveEverySeconds == 0L) movement.move()
+                if (withFixes && second % FIX_INTERVAL_SECONDS == 0L) locationFeed.emitFix(fixHere(WALKING_SPEED_MPS))
+            }
+        }
+
         /** Starts a recording, with the counter's report on activation, and walks off. */
         suspend fun startWalking(seconds: Int) {
             controller.start()
@@ -347,6 +489,7 @@ class RecordingMotionEvidenceTest {
                 clock.advanceBy(Duration.ofSeconds(1))
                 test.testScheduler.advanceTimeBy(1_000L)
                 test.testScheduler.runCurrent()
+                if (firstAutoPausedSecond == null && controller.state.value.isAutoPaused) firstAutoPausedSecond = second
             }
         }
 
@@ -376,5 +519,6 @@ class RecordingMotionEvidenceTest {
         const val METERS_PER_DEGREE = 111_195.0
         const val WALKING_SPEED_MPS = 1.4
         const val FIX_INTERVAL_SECONDS = 5L
+        const val DISTANCE_TOLERANCE_METERS = 0.5
     }
 }

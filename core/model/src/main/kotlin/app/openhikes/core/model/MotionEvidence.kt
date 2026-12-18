@@ -13,9 +13,18 @@ package app.openhikes.core.model
  * @property maximumStepsPerSecond a count rising faster than this is no gait (a phone shaken in a
  *   pack or on a rough road), so the window says nothing.
  * @property stillWindowMillis how long the counter and the significant-motion sensor must both
- *   stay quiet, while listening, before the phone is called still. The significant-motion sensor
- *   must fire within 10 s of a walk starting, and the counter reports a batch at least every
- *   10 s, so 30 s of silence from both is a rest, not a gap in delivery.
+ *   stay quiet, while listening, before the phone may be called still. The significant-motion
+ *   sensor is a wake-up sensor that fires within seconds of a movement starting. The counter is
+ *   not: with the screen off its batch waits in the sensor hub until the phone wakes, so its
+ *   silence proves nothing by itself, and stillness also waits for
+ *   [stillConfirmationMillis].
+ * @property stillConfirmationMillis how long a completed flush of the counter vouches for its
+ *   silence. A flush delivers every step counted up to when it was asked for, so a quiet window
+ *   is still only once a flush asked for after it ended has completed, and stays still only while
+ *   the latest such flush is younger than this. A phone that never completes one never says
+ *   still.
+ * @property stillRefreshMillis how long after a completed flush the counter is asked again while
+ *   the phone is still, so a rest stays confirmed without a break while the phone is awake.
  * @property walkMovementGraceMillis how long after the last reading of a walk the
  *   significant-motion sensor may still fire for that walk: it fires a few seconds into a movement
  *   and the counter's batch may land up to 10 s late.
@@ -27,10 +36,15 @@ data class MotionEvidencePolicy(
     val maximumStepsPerSecond: Double = DEFAULT_MAXIMUM_STEPS_PER_SECOND,
     val stillWindowMillis: Long = DEFAULT_STILL_WINDOW_MILLIS,
     val walkMovementGraceMillis: Long = DEFAULT_WALK_MOVEMENT_GRACE_MILLIS,
+    val stillConfirmationMillis: Long = DEFAULT_STILL_CONFIRMATION_MILLIS,
+    val stillRefreshMillis: Long = DEFAULT_STILL_REFRESH_MILLIS,
     val maximumSamples: Int = DEFAULT_MAXIMUM_SAMPLES
 ) {
     init {
         require(onFootWindowMillis > 0L && stillWindowMillis > 0L) { "Windows must be positive" }
+        require(stillRefreshMillis in 1L until stillConfirmationMillis) {
+            "The counter is asked again before its last confirmation runs out"
+        }
         require(walkMovementGraceMillis >= 0L) { "The grace after a walk cannot be negative" }
         require(minimumOnFootSteps > 0L) { "A walk takes at least one step" }
         require(maximumStepsPerSecond > 0.0) { "The cadence ceiling must be positive" }
@@ -43,6 +57,8 @@ data class MotionEvidencePolicy(
         const val DEFAULT_MAXIMUM_STEPS_PER_SECOND = 4.0
         const val DEFAULT_STILL_WINDOW_MILLIS = 30_000L
         const val DEFAULT_WALK_MOVEMENT_GRACE_MILLIS = 10_000L
+        const val DEFAULT_STILL_CONFIRMATION_MILLIS = 20_000L
+        const val DEFAULT_STILL_REFRESH_MILLIS = 10_000L
         const val DEFAULT_MAXIMUM_SAMPLES = 256
 
         val Standard = MotionEvidencePolicy()
@@ -50,11 +66,17 @@ data class MotionEvidencePolicy(
 }
 
 /**
- * What [MotionEvidence] says at one instant: [state], and [reconsiderAtEpochMillis], the instant
+ * What [MotionEvidence] says at one instant: [state]; [reconsiderAtEpochMillis], the instant
  * from which the same evidence, with nothing new heard, may say something else (`null` when only
- * a new reading can change it).
+ * a new reading can change it); and [flushFromEpochMillis], the instant from which the counter
+ * should be asked to deliver its batch, because stillness waits on a flush (`null` when none
+ * would change anything).
  */
-data class MotionReading(val state: RecordingMotionState, val reconsiderAtEpochMillis: Long? = null) {
+data class MotionReading(
+    val state: RecordingMotionState,
+    val reconsiderAtEpochMillis: Long? = null,
+    val flushFromEpochMillis: Long? = null
+) {
     companion object {
         val Unknown = MotionReading(RecordingMotionState.UNKNOWN)
     }
@@ -72,15 +94,20 @@ data class MotionReading(val state: RecordingMotionState, val reconsiderAtEpochM
  * - **On foot** ([RecordingMotionState.PEDESTRIAN]): the counter rose by a walking cadence over
  *   the last [MotionEvidencePolicy.onFootWindowMillis]. It expires on its own once those steps
  *   are older than the window.
- * - **Still** ([RecordingMotionState.STATIONARY]): the counter has reported, and neither it nor the
+ * - **Moving** ([RecordingMotionState.MOVING]): the significant-motion sensor fired within the
+ *   last [MotionEvidencePolicy.stillWindowMillis]. It ends stillness at once, whatever the kind of
+ *   movement: a wheelchair, a pushchair, a phone on a handlebar or in a pack, and a scramble all
+ *   count too few steps to be a walk.
+ * - **Still** ([RecordingMotionState.STATIONARY]): the counter has reported, neither it nor the
  *   significant-motion sensor has stirred for [MotionEvidencePolicy.stillWindowMillis] since the
- *   last walk (or since listening began). Movement without a walk (a car, a bike, a gondola, the
- *   hiker scrambling on their hands) withholds stillness until the next walk, because a ride whose
- *   vibration the sensor stops noticing would otherwise look like a rest, and a rest is what lets
- *   Auto-Pause resume when the phone moves fast. A phone without a significant-motion sensor never
+ *   last walk (or since listening began), and a flush of the counter asked for since then, within
+ *   [MotionEvidencePolicy.stillConfirmationMillis], has confirmed no step was waiting in its batch.
+ *   Without that confirmation stillness expires on its own. Movement without a walk withholds
+ *   stillness until the next walk, because a ride or a roll whose vibration the sensor stops
+ *   noticing would otherwise look like a rest. A phone without a significant-motion sensor never
  *   says still: a quiet counter alone is as true of a car as of a rest.
  * - **Carried** ([RecordingMotionState.NON_PEDESTRIAN]) is never said: neither sensor tells a ride
- *   from a scramble. Auto-Pause keeps telling a ride by the speed GPS measures.
+ *   from a roll or a scramble. Auto-Pause keeps telling a ride by the speed GPS measures.
  *
  * Everything else, including a counter that has not reported yet, is
  * [RecordingMotionState.UNKNOWN], which leaves Auto-Pause on positions alone. Readings live in
@@ -96,7 +123,9 @@ class MotionEvidence private constructor(
     private val countChangedAtEpochMillis: Long?,
     /** The last reading that ended a walking cadence. */
     private val lastWalkEpochMillis: Long?,
-    val lastMovementEpochMillis: Long?
+    val lastMovementEpochMillis: Long?,
+    /** Every reading taken up to here has been delivered, by the counter's word (a completed flush). */
+    private val deliveredThroughEpochMillis: Long?
 ) {
     /** The run with [sample], the counter's cumulative count, added. */
     fun withSteps(sample: StepCountSample): MotionEvidence {
@@ -134,23 +163,32 @@ class MotionEvidence private constructor(
         return copy(lastMovementEpochMillis = maxOf(stamped, lastMovementEpochMillis ?: stamped))
     }
 
+    /** The run with the counter's word that every reading up to [throughEpochMillis] is delivered. */
+    fun withDelivered(throughEpochMillis: Long): MotionEvidence =
+        copy(deliveredThroughEpochMillis = maxOf(throughEpochMillis, deliveredThroughEpochMillis ?: throughEpochMillis))
+
     /** What the run says at [nowEpochMillis]. */
     fun readingAt(nowEpochMillis: Long): MotionReading {
-        val latest = samples.lastOrNull() ?: return MotionReading.Unknown
+        val latest = samples.lastOrNull()
         val baseIndex = baseIndexAt(samples, nowEpochMillis)
-        val footSteps = latest.cumulativeSteps - samples[baseIndex].cumulativeSteps
+        val footSteps = latest?.let { it.cumulativeSteps - samples[baseIndex].cumulativeSteps } ?: 0L
+        val movedAt = lastMovementEpochMillis
         return when {
+            latest != null && isWalk(footSteps) -> MotionReading(
+                state = RecordingMotionState.PEDESTRIAN,
+                reconsiderAtEpochMillis = onFootUntil(latest)
+            )
+            movedAt != null && nowEpochMillis < movedAt + policy.stillWindowMillis -> MotionReading(
+                state = RecordingMotionState.MOVING,
+                reconsiderAtEpochMillis = movedAt + policy.stillWindowMillis
+            )
+            latest == null -> MotionReading.Unknown
             footSteps > plausibleSteps -> MotionReading(
                 state = RecordingMotionState.UNKNOWN,
                 // The window says something else only once it opens after the next reading.
                 reconsiderAtEpochMillis = samples.getOrNull(baseIndex + 1)?.let {
-                    it.epochMillis +
-                        policy.onFootWindowMillis
+                    it.epochMillis + policy.onFootWindowMillis
                 }
-            )
-            footSteps >= policy.minimumOnFootSteps -> MotionReading(
-                state = RecordingMotionState.PEDESTRIAN,
-                reconsiderAtEpochMillis = onFootUntil(latest)
             )
             else -> stillnessAt(nowEpochMillis)
         }
@@ -192,10 +230,23 @@ class MotionEvidence private constructor(
             movedAt ?: Long.MIN_VALUE
         )
         val stillFrom = quietSince + policy.stillWindowMillis
+        // Only a flush asked for once the quiet window ended proves no step of it was batched.
+        val confirmedAt = deliveredThroughEpochMillis?.takeIf { it >= stillFrom }
         return when {
             !detectsMovement || rodeSinceWalking -> MotionReading.Unknown
-            nowEpochMillis >= stillFrom -> MotionReading(RecordingMotionState.STATIONARY)
-            else -> MotionReading(RecordingMotionState.UNKNOWN, reconsiderAtEpochMillis = stillFrom)
+            nowEpochMillis < stillFrom -> MotionReading(
+                state = RecordingMotionState.UNKNOWN,
+                reconsiderAtEpochMillis = stillFrom,
+                flushFromEpochMillis = stillFrom
+            )
+            confirmedAt != null && nowEpochMillis - confirmedAt <= policy.stillConfirmationMillis -> MotionReading(
+                state = RecordingMotionState.STATIONARY,
+                reconsiderAtEpochMillis = confirmedAt + policy.stillConfirmationMillis + 1,
+                flushFromEpochMillis = confirmedAt + policy.stillRefreshMillis
+            )
+            // Quiet for long enough, but nothing confirms the counter has delivered what it
+            // counted, or its last word has grown old: not still until a flush says so.
+            else -> MotionReading(RecordingMotionState.UNKNOWN, flushFromEpochMillis = stillFrom)
         }
     }
 
@@ -214,7 +265,8 @@ class MotionEvidence private constructor(
         samples: List<StepCountSample> = this.samples,
         countChangedAtEpochMillis: Long? = this.countChangedAtEpochMillis,
         lastWalkEpochMillis: Long? = this.lastWalkEpochMillis,
-        lastMovementEpochMillis: Long? = this.lastMovementEpochMillis
+        lastMovementEpochMillis: Long? = this.lastMovementEpochMillis,
+        deliveredThroughEpochMillis: Long? = this.deliveredThroughEpochMillis
     ): MotionEvidence = MotionEvidence(
         policy = policy,
         listeningSinceEpochMillis = listeningSinceEpochMillis,
@@ -222,7 +274,8 @@ class MotionEvidence private constructor(
         samples = samples,
         countChangedAtEpochMillis = countChangedAtEpochMillis,
         lastWalkEpochMillis = lastWalkEpochMillis,
-        lastMovementEpochMillis = lastMovementEpochMillis
+        lastMovementEpochMillis = lastMovementEpochMillis,
+        deliveredThroughEpochMillis = deliveredThroughEpochMillis
     )
 
     companion object {
@@ -243,7 +296,8 @@ class MotionEvidence private constructor(
             samples = emptyList(),
             countChangedAtEpochMillis = null,
             lastWalkEpochMillis = null,
-            lastMovementEpochMillis = null
+            lastMovementEpochMillis = null,
+            deliveredThroughEpochMillis = null
         )
     }
 }

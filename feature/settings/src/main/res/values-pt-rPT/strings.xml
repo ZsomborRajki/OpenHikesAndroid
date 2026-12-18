@@ -8,8 +8,8 @@
     <string name="settings_auto_pause_title">Pausa automática</string>
     <string name="settings_auto_pause_summary">Põe uma gravação em pausa quando para durante cinco minutos e retoma-a quando volta a andar.</string>
     <string name="settings_motion_sensors_title">Sensores de movimento</string>
-    <string name="settings_motion_sensors_summary_allowed">O OpenHikes lê o seu contador de passos enquanto grava, para que a pausa automática distinga um descanso de uma caminhada mesmo quando o GPS não consegue.</string>
-    <string name="settings_motion_sensors_summary_not_allowed">Permita que o OpenHikes leia o seu contador de passos enquanto grava, para que a pausa automática distinga um descanso de uma caminhada mesmo quando o GPS não consegue.</string>
+    <string name="settings_motion_sensors_summary_allowed">O OpenHikes lê o seu contador de passos enquanto grava com a pausa automática ativada, para distinguir um descanso de uma caminhada mesmo quando o GPS não consegue.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Permita que o OpenHikes leia o seu contador de passos enquanto grava com a pausa automática ativada, para distinguir um descanso de uma caminhada mesmo quando o GPS não consegue.</string>
     <string name="settings_motion_sensors_allow">Permitir</string>
     <string name="settings_motion_sensors_open_system_settings">Abre nas definições do sistema</string>
     <string name="settings_hike_reminders_title">Lembretes de caminhada</string>

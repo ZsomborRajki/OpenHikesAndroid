@@ -79,8 +79,8 @@ fun RecordingRoute(
         onOpenPhoto = onOpenPhoto
     )
     RecordingMotionAccessEffect(
-        askForMotionAccess = uiState.askForMotionAccess,
-        onAsked = { viewModel.onAction(RecordingAction.MotionAccessAsked) },
+        requestMotionAccess = uiState.requestMotionAccess,
+        onPromptShown = { viewModel.onAction(RecordingAction.MotionAccessPromptShown) },
         onAnswered = { viewModel.onAction(RecordingAction.MotionAccessAnswered) }
     )
     RecordingScreen(
@@ -189,21 +189,25 @@ private fun RecordingLocationPermissionEffect(
 }
 
 /**
- * Asks once, in context, for the physical activity permission Auto-Pause's motion sensors need:
- * after the recording is under way, never alongside the location prompt. Declined, recording goes
- * on exactly as before, on GPS alone; Settings can ask again.
+ * Puts up Android's physical activity prompt once the hiker has read the in-app explanation and
+ * chosen Continue: never by itself, and never alongside the location prompt. Declined, recording
+ * goes on exactly as before, on GPS alone; Settings can ask again.
  */
 @Composable
-private fun RecordingMotionAccessEffect(askForMotionAccess: Boolean, onAsked: () -> Unit, onAnswered: () -> Unit) {
+private fun RecordingMotionAccessEffect(
+    requestMotionAccess: Boolean,
+    onPromptShown: () -> Unit,
+    onAnswered: () -> Unit
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { onAnswered() }
 
-    LaunchedEffect(askForMotionAccess) {
-        if (!askForMotionAccess) return@LaunchedEffect
+    LaunchedEffect(requestMotionAccess) {
+        if (!requestMotionAccess) return@LaunchedEffect
         lifecycleOwner.withStateAtLeast(Lifecycle.State.RESUMED) {}
-        onAsked()
+        onPromptShown()
         permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
     }
 }

@@ -92,6 +92,7 @@ internal class DefaultRecordingController @Inject constructor(
         userSettingsRepository = userSettingsRepository,
         launchConfigHolder = launchConfigHolder,
         hikeReminderController = hikeReminderController,
+        motionFeed = motionFeed,
         scope = applicationScope,
         onReplayFix = { fix, receivedAt -> lifecycleSupport.acceptFix(fix, receivedAt) },
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },

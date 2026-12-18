@@ -35,6 +35,7 @@ internal class RecordingAutoPauseSupport(
     private val userSettingsRepository: UserSettingsRepository,
     private val launchConfigHolder: LaunchConfigHolder,
     private val hikeReminderController: HikeReminderController,
+    private val motionFeed: MotionFeed,
     private val scope: CoroutineScope,
     private val onReplayFix: suspend (LocationFix, Long) -> Unit,
     private val onParkPausedSensors: () -> Unit,
@@ -72,7 +73,7 @@ internal class RecordingAutoPauseSupport(
             horizontalAccuracyMeters = fix.horizontalAccuracyMeters,
             elevationMeters = trustedElevation,
             speedMps = fix.speedMps,
-            motion = AutoPauseWatch.Motion.from(runtime.latestMotionState)
+            motion = currentMotion()
         )
         return when (val event = watch.observe(watchFix)) {
             is AutoPauseWatch.Event.Stopped -> beginAutoPause(event.sinceEpochMillis)
@@ -101,7 +102,7 @@ internal class RecordingAutoPauseSupport(
                     horizontalAccuracyMeters = fix.horizontalAccuracyMeters,
                     elevationMeters = null,
                     speedMps = fix.speedMps,
-                    motion = AutoPauseWatch.Motion.from(runtime.latestMotionState)
+                    motion = currentMotion()
                 )
                 heldFixes.addLast(HeldFix(fix, receivedAtMillis))
                 while (heldFixes.size > MAXIMUM_HELD_FIXES) {
@@ -125,10 +126,16 @@ internal class RecordingAutoPauseSupport(
         if (!enabled) return
         val event = watch.tick(
             nowEpochMillis = clock.now().toEpochMilli(),
-            motion = AutoPauseWatch.Motion.from(runtime.latestMotionState)
+            motion = currentMotion()
         )
         if (event is AutoPauseWatch.Event.Stopped) beginAutoPause(event.sinceEpochMillis) else scheduleCheck()
     }
+
+    /**
+     * Motion as the evidence stands now, not as last published: a stillness whose confirmation ran
+     * out while the phone slept reads as unknown, so no decision rests on it.
+     */
+    private fun currentMotion(): AutoPauseWatch.Motion = AutoPauseWatch.Motion.from(motionFeed.currentState())
 
     fun takeOverAsManualPause() {
         if (!isAutoPaused) return
@@ -169,6 +176,8 @@ internal class RecordingAutoPauseSupport(
 
         timerJob = scope.launch {
             delay(delayMillis)
+            // The phone may have slept until now: let the sensors deliver what they batched first.
+            motionFeed.refresh()
             engineMutex.withLock {
                 timerJob = null
                 if (runtime.stateFlow.value.phase != RecordingPhase.RECORDING) return@withLock
@@ -178,7 +187,7 @@ internal class RecordingAutoPauseSupport(
                 if (!enabled) return@withLock
                 val event = watch.tick(
                     nowEpochMillis = clock.now().toEpochMilli(),
-                    motion = AutoPauseWatch.Motion.from(runtime.latestMotionState)
+                    motion = currentMotion()
                 )
                 if (event is AutoPauseWatch.Event.Stopped) {
                     beginAutoPause(event.sinceEpochMillis)

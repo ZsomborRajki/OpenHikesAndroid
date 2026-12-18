@@ -28,7 +28,10 @@ interface StepCountSensor {
      */
     fun nowEpochMillis(): Long
 
-    /** Waits, briefly, for readings the hardware has batched but not yet delivered. */
+    /**
+     * Asks the hardware to deliver what it has batched and waits, briefly, for it. Once it has,
+     * every listener hears [Listener.onDelivered]; a counter that cannot flush says nothing.
+     */
     suspend fun flush()
 
     /**

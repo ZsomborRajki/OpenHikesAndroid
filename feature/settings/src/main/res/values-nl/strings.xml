@@ -8,8 +8,8 @@
     <string name="settings_auto_pause_title">Automatische pauze</string>
     <string name="settings_auto_pause_summary">Pauzeert een opname als je vijf minuten stilstaat, en hervat als je verder loopt.</string>
     <string name="settings_motion_sensors_title">Bewegingssensoren</string>
-    <string name="settings_motion_sensors_summary_allowed">OpenHikes leest tijdens het opnemen je stappenteller, zodat automatische pauze een rustmoment van lopen kan onderscheiden, ook als GPS dat niet kan.</string>
-    <string name="settings_motion_sensors_summary_not_allowed">Sta OpenHikes toe om tijdens het opnemen je stappenteller te lezen, zodat automatische pauze een rustmoment van lopen kan onderscheiden, ook als GPS dat niet kan.</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes leest tijdens het opnemen met automatische pauze aan je stappenteller, zodat het een rustmoment van lopen kan onderscheiden, ook als GPS dat niet kan.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Sta OpenHikes toe om tijdens het opnemen met automatische pauze aan je stappenteller te lezen, zodat het een rustmoment van lopen kan onderscheiden, ook als GPS dat niet kan.</string>
     <string name="settings_motion_sensors_allow">Toestaan</string>
     <string name="settings_motion_sensors_open_system_settings">Opent in systeeminstellingen</string>
     <string name="settings_hike_reminders_title">Wandelherinneringen</string>

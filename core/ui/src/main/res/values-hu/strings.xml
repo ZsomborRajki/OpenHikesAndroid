@@ -221,4 +221,9 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Felszínborítás ©</string>
     <string name="map_credit_hiking_routes_prefix">Turistautak ©</string>
+    <string name="motion_sensors_action">Mozgásérzékelők</string>
+    <string name="motion_sensors_disclosure_title">Használja a mozgásérzékelőket az automatikus szünethez?</string>
+    <string name="motion_sensors_disclosure_body">Az OpenHikes bekapcsolt automatikus szünettel végzett rögzítés közben olvashatja a telefon lépésszámlálóját és mozgásérzékelőjét, hogy megkülönböztesse a pihenést a gyaloglástól ott, ahol a GPS nem tudja, például épületben vagy szurdokban. A lépésszámok ezen a telefonon maradnak: nagyjából fél percig tárolódnak, soha nem kerülnek mentésre egy túrával, és soha nem kerülnek elküldésre.\n\nHa nem szeretné, a rögzítés és az automatikus szünet ugyanúgy működik, mint most, csak GPS alapján. Ezt bármikor módosíthatja a Beállításokban.</string>
+    <string name="motion_sensors_disclosure_continue">Tovább</string>
+    <string name="motion_sensors_disclosure_not_now">Most nem</string>
 </resources>

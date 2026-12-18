@@ -8,8 +8,8 @@
     <string name="settings_auto_pause_title">Otomatik Duraklatma</string>
     <string name="settings_auto_pause_summary">Beş dakika durduğunuzda kaydı duraklatır, yürümeye devam ettiğinizde sürdürür.</string>
     <string name="settings_motion_sensors_title">Hareket Sensörleri</string>
-    <string name="settings_motion_sensors_summary_allowed">OpenHikes kayıt sırasında adım sayacınızı okur; böylece Otomatik Duraklatma, GPS’in yetmediği yerlerde bile molayı yürüyüşten ayırt edebilir.</string>
-    <string name="settings_motion_sensors_summary_not_allowed">OpenHikes’ın kayıt sırasında adım sayacınızı okumasına izin verin; böylece Otomatik Duraklatma, GPS’in yetmediği yerlerde bile molayı yürüyüşten ayırt edebilir.</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes, Otomatik Duraklatma açıkken kayıt sırasında adım sayacınızı okur; böylece GPS’in yetmediği yerlerde bile molayı yürüyüşten ayırt edebilir.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">OpenHikes’ın Otomatik Duraklatma açıkken kayıt sırasında adım sayacınızı okumasına izin verin; böylece GPS’in yetmediği yerlerde bile molayı yürüyüşten ayırt edebilir.</string>
     <string name="settings_motion_sensors_allow">İzin ver</string>
     <string name="settings_motion_sensors_open_system_settings">Sistem ayarlarında açılır</string>
     <string name="settings_hike_reminders_title">Yürüyüş Hatırlatmaları</string>

@@ -8,8 +8,8 @@
     <string name="settings_auto_pause_title">Автопауза</string>
     <string name="settings_auto_pause_summary">Ставит запись на паузу, когда вы останавливаетесь на пять минут, и возобновляет ее, когда вы идете дальше.</string>
     <string name="settings_motion_sensors_title">Датчики движения</string>
-    <string name="settings_motion_sensors_summary_allowed">OpenHikes считывает шагомер во время записи, чтобы автопауза отличала отдых от ходьбы, даже когда GPS не может.</string>
-    <string name="settings_motion_sensors_summary_not_allowed">Разрешите OpenHikes считывать шагомер во время записи, чтобы автопауза отличала отдых от ходьбы, даже когда GPS не может.</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes считывает шагомер во время записи с включённой автопаузой, чтобы отличать отдых от ходьбы, даже когда GPS не может.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Разрешите OpenHikes считывать шагомер во время записи с включённой автопаузой, чтобы отличать отдых от ходьбы, даже когда GPS не может.</string>
     <string name="settings_motion_sensors_allow">Разрешить</string>
     <string name="settings_motion_sensors_open_system_settings">Откроется в настройках системы</string>
     <string name="settings_hike_reminders_title">Напоминания в походе</string>

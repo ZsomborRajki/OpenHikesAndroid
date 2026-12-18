@@ -93,4 +93,72 @@ class AutoPauseWatchTest {
         assertThat(stoppedWatch.observe(walkOff))
             .isEqualTo(AutoPauseWatch.Event.Departed(sinceEpochMillis = baseMillis + 35_000L))
     }
+
+    @Test
+    fun aStillRunThatMotionStopsConfirmingCannotCallASilenceAStop() {
+        val watch = AutoPauseWatch(AutoPausePolicy.Standard)
+        // Standing at the trailhead with GPS, the phone still.
+        watch.observe(
+            AutoPauseWatch.Fix(47.71850, 12.83170, baseMillis, 5.0, motion = AutoPauseWatch.Motion.STATIONARY)
+        )
+        // Rolling off without a counted step: the evidence can no longer vouch for stillness.
+        val rolling = AutoPauseWatch.Fix(
+            47.71890,
+            12.83170,
+            baseMillis + 40_000L,
+            5.0,
+            speedMps = 1.4,
+            motion = AutoPauseWatch.Motion.UNKNOWN
+        )
+        watch.observe(rolling)
+        // GPS goes quiet; later the evidence calls the phone still again on a smooth stretch.
+        assertThat(watch.tick(baseMillis + 340_000L, AutoPauseWatch.Motion.UNKNOWN)).isNull()
+        assertThat(watch.tick(baseMillis + 345_000L, AutoPauseWatch.Motion.STATIONARY)).isNull()
+    }
+
+    @Test
+    fun movementTheSensorsCannotNameEndsStillnessButLeavesARideToSpeed() {
+        val watch = AutoPauseWatch(AutoPausePolicy.Standard)
+        watch.observe(
+            AutoPauseWatch.Fix(47.71850, 12.83170, baseMillis, 5.0, motion = AutoPauseWatch.Motion.STATIONARY)
+        )
+        assertThat(watch.tick(baseMillis + 20_000L, AutoPauseWatch.Motion.MOVING)).isNull()
+        assertThat(watch.tick(baseMillis + 300_000L, AutoPauseWatch.Motion.STATIONARY)).isNull()
+
+        // Auto-paused, a hiker rolling away at walking pace leaves the stop as they would on GPS alone.
+        val stopped = AutoPauseWatch(AutoPausePolicy.Standard)
+        stopped.resumeStop(AutoPauseWatch.Fix(47.71850, 12.83170, baseMillis, 5.0))
+        val rollingAway = (1..6).map { step ->
+            AutoPauseWatch.Fix(
+                latitude = 47.71850 + step * 0.0001,
+                longitude = 12.83170,
+                timestampEpochMillis = baseMillis + step * 8_000L,
+                horizontalAccuracyMeters = 5.0,
+                speedMps = 1.4,
+                motion = AutoPauseWatch.Motion.MOVING
+            )
+        }
+        assertThat(rollingAway.firstNotNullOfOrNull { stopped.observe(it) })
+            .isInstanceOf(AutoPauseWatch.Event.Departed::class.java)
+    }
+
+    @Test
+    fun aFixFasterThanWalkingIsCarriedWhateverMotionSays() {
+        val watch = AutoPauseWatch(AutoPausePolicy.Standard)
+        watch.resumeStop(AutoPauseWatch.Fix(47.71850, 12.83170, baseMillis, 5.0))
+        // A car pulls away and the sensors, quiet, still call the phone still.
+        val drive = (1..12).map { step ->
+            AutoPauseWatch.Fix(
+                latitude = 47.71850 + step * 0.00068,
+                longitude = 12.83170,
+                timestampEpochMillis = baseMillis + step * 5_000L,
+                horizontalAccuracyMeters = 5.0,
+                speedMps = 15.0,
+                motion = AutoPauseWatch.Motion.STATIONARY
+            )
+        }
+
+        assertThat(drive.mapNotNull { watch.observe(it) }).isEmpty()
+        assertThat(watch.isStopped).isTrue()
+    }
 }

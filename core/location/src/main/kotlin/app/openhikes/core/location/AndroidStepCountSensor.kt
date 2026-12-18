@@ -26,14 +26,18 @@ import kotlinx.coroutines.withTimeoutOrNull
  * The counter is a low-power hardware sensor: readings are batched for up to
  * [MAXIMUM_REPORT_LATENCY_MICROS] so the phone can sleep, which is safe because a count is
  * cumulative. It needs no foreground activity and keeps counting with the screen off while the
- * location foreground service runs. Readings are stamped on the elapsed-realtime clock and moved
- * onto the wall clock the fixes use through the offset between the two taken when the
- * registration starts, so a clock changed by hand mid-run moves no reading (fixes carry GNSS
- * time, and the recorder already refuses fixes that disagree with the wall clock by more than
- * seconds). A reading that would lie in the future is dropped. A completed flush tells listeners
- * up to when their readings are all delivered, since a batched counter's silence proves nothing
- * before. A listener that joins a running registration first hears the last count it delivered,
- * the count the counter holds as far as anyone knows.
+ * location foreground service runs, but it is a non-wake-up sensor: while the phone is suspended
+ * its readings wait in the sensor hub and arrive only once something wakes the phone, so the
+ * report latency holds only while the phone is awake. Silence from it proves nothing until a
+ * [flush] completes, which is how motion evidence confirms a rest.
+ *
+ * Readings are stamped on the elapsed-realtime clock and moved onto the wall clock the fixes use
+ * through the offset between the two taken when the registration starts, so a clock changed by
+ * hand mid-run moves no reading (fixes carry GNSS time, and the recorder already refuses fixes
+ * that disagree with the wall clock by more than seconds). A reading that would lie in the future
+ * is dropped. A completed flush tells listeners up to when their readings are all delivered. A
+ * listener that joins a running registration first hears the last count it delivered, the count
+ * the counter holds as far as anyone knows.
  *
  * Android 10+ only delivers step counts with [Manifest.permission.ACTIVITY_RECOGNITION], which
  * the hiker grants for Auto-Pause; without it, [start] refuses and nothing registers.

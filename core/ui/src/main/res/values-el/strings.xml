@@ -221,4 +221,9 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Κάλυψη γης ©</string>
     <string name="map_credit_hiking_routes_prefix">Πεζοπορικές διαδρομές ©</string>
+    <string name="motion_sensors_action">Αισθητήρες κίνησης</string>
+    <string name="motion_sensors_disclosure_title">Χρήση αισθητήρων κίνησης για την αυτόματη παύση;</string>
+    <string name="motion_sensors_disclosure_body">Το OpenHikes μπορεί να διαβάζει τον μετρητή βημάτων και τον αισθητήρα κίνησης του τηλεφώνου σας κατά την εγγραφή με ενεργή την αυτόματη παύση, ώστε να ξεχωρίζει τη στάση από το περπάτημα εκεί όπου το GPS δεν μπορεί, όπως σε εσωτερικούς χώρους ή σε ένα φαράγγι. Οι μετρήσεις βημάτων μένουν σε αυτό το τηλέφωνο: κρατούνται για περίπου μισό λεπτό, δεν αποθηκεύονται ποτέ με μια πεζοπορία και δεν αποστέλλονται ποτέ πουθενά.\n\nΑν δεν το θέλετε, η εγγραφή και η αυτόματη παύση λειτουργούν όπως τώρα, μόνο με το GPS. Μπορείτε να το αλλάξετε οποτεδήποτε στις Ρυθμίσεις.</string>
+    <string name="motion_sensors_disclosure_continue">Συνέχεια</string>
+    <string name="motion_sensors_disclosure_not_now">Όχι τώρα</string>
 </resources>

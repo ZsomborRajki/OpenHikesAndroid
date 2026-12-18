@@ -8,8 +8,8 @@
     <string name="settings_auto_pause_title">Automatikus szünet</string>
     <string name="settings_auto_pause_summary">Szünetelteti a rögzítést, ha öt percre megáll, és folytatja, amikor továbbindul.</string>
     <string name="settings_motion_sensors_title">Mozgásérzékelők</string>
-    <string name="settings_motion_sensors_summary_allowed">Az OpenHikes rögzítés közben olvassa a lépésszámlálót, így az automatikus szünet akkor is meg tudja különböztetni a pihenést a gyaloglástól, amikor a GPS nem.</string>
-    <string name="settings_motion_sensors_summary_not_allowed">Engedélyezze, hogy az OpenHikes rögzítés közben olvassa a lépésszámlálót, így az automatikus szünet akkor is meg tudja különböztetni a pihenést a gyaloglástól, amikor a GPS nem.</string>
+    <string name="settings_motion_sensors_summary_allowed">Az OpenHikes bekapcsolt automatikus szünettel végzett rögzítés közben olvassa a lépésszámlálót, így akkor is meg tudja különböztetni a pihenést a gyaloglástól, amikor a GPS nem.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Engedélyezze, hogy az OpenHikes bekapcsolt automatikus szünettel végzett rögzítés közben olvassa a lépésszámlálót, így akkor is meg tudja különböztetni a pihenést a gyaloglástól, amikor a GPS nem.</string>
     <string name="settings_motion_sensors_allow">Engedélyezés</string>
     <string name="settings_motion_sensors_open_system_settings">A rendszerbeállításokban nyílik meg</string>
     <string name="settings_hike_reminders_title">Túraemlékeztetők</string>

@@ -229,4 +229,9 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Krajinný pokryv ©</string>
     <string name="map_credit_hiking_routes_prefix">Turistické trasy ©</string>
+    <string name="motion_sensors_action">Snímače pohybu</string>
+    <string name="motion_sensors_disclosure_title">Používat snímače pohybu pro automatické pozastavení?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes může při záznamu se zapnutým automatickým pozastavením číst krokoměr a snímač pohybu telefonu, aby rozeznal odpočinek od chůze tam, kde to GPS nedokáže, třeba uvnitř budovy nebo v soutěsce. Počty kroků zůstávají v tomto telefonu: uchovávají se asi půl minuty, nikdy se neukládají k túře a nikdy se nikam neodesílají.\n\nPokud nechcete, záznam i automatické pozastavení fungují dál jako dosud, jen podle GPS. Změnit to můžete kdykoli v Nastavení.</string>
+    <string name="motion_sensors_disclosure_continue">Pokračovat</string>
+    <string name="motion_sensors_disclosure_not_now">Teď ne</string>
 </resources>

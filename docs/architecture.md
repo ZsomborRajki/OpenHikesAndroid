@@ -327,14 +327,20 @@ decision diverges them:
   - Rate-limit notification updates and expose Pause/Resume actions only — never
     a one-tap destructive Stop from the lock screen.
 - **Auto-Pause motion evidence:** `SensorMotionFeed` reads the platform step
-  counter (`ACTIVITY_RECOGNITION`, asked in context) and significant-motion
-  trigger while a recording captures fixes, through the `StepCountSensor`,
-  `SignificantMotionSensor`, and `MotionSensorAccess` seams in `:core:common`.
-  `MotionEvidence` (`:core:model`) turns them into stationary, on foot, or
-  unknown; it never reports a vehicle, which stays a GPS-speed decision in
-  `AutoPauseWatch`. The running `location` foreground service is what lets the
-  sensors deliver in the background, so no other service type is declared.
-  Play services activity recognition is not used, keeping
+  counter (`ACTIVITY_RECOGNITION`, offered from a chip under the recording
+  sheet's title or the Settings row, after an in-app explanation) and the
+  significant-motion trigger while a recording captures fixes with Auto-Pause
+  on, through the `StepCountSensor`, `SignificantMotionSensor`, and
+  `MotionSensorAccess` seams in `:core:common`. `MotionEvidence` (`:core:model`)
+  turns them into on foot, moving, stationary, or unknown. It never reports a
+  vehicle, which stays a GPS-speed decision in `AutoPauseWatch`, and GPS speed
+  outranks its stillness. Stillness waits for a completed flush of the
+  non-wake-up counter and expires without one, and `AutoPauseWatch` ends a still
+  run on any other answer, so stale or thin evidence falls back to positions
+  alone. The evidence serves Auto-Pause only: it marks no recording point, so it
+  never changes distance. The running `location` foreground service is what
+  lets the sensors deliver in the background, so no other service type is
+  declared. Play services activity recognition is not used, keeping
   `com.google.android.gms.*` inside `:core:wearable`.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
