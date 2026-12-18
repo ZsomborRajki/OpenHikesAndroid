@@ -47,14 +47,15 @@ fun rememberAssistiveServiceOn(): Boolean {
 }
 
 /**
- * TalkBack shows as touch exploration. Switch Access has no such flag of its own, but it filters
- * key events, since a switch is a key, which services that only read the screen (a password
- * manager, say) do not ask for.
+ * TalkBack shows as touch exploration. Switch Access has no such state of its own, but it is made
+ * to filter key events, since a switch is a key (it declares capabilities 41 on an API 36 Pixel
+ * image, the key filter among them), which services that only read the screen, such as a password
+ * manager, are not.
  */
 private fun AccessibilityManager.assistiveServiceOn(): Boolean = isEnabled &&
     (
         isTouchExplorationEnabled ||
             getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).any { service ->
-                service.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0
+                service.capabilities and AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_FILTER_KEY_EVENTS != 0
             }
         )
