@@ -250,6 +250,11 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Земний покрив ©</string>
     <string name="map_credit_hiking_routes_prefix">Піші маршрути ©</string>
+    <string name="motion_sensors_action">Датчики руху</string>
+    <string name="motion_sensors_disclosure_title">Використовувати датчики руху для автопаузи?</string>
+    <string name="motion_sensors_disclosure_body">Під час запису з увімкненою автопаузою OpenHikes може зчитувати крокомір і датчик руху телефона, щоб відрізняти відпочинок від ходьби там, де GPS не може, наприклад у приміщенні чи в ущелині. Дані про кроки залишаються на цьому телефоні: вони зберігаються близько пів хвилини, ніколи не зберігаються разом із походом і нікуди не надсилаються.\n\nЯкщо ви не хочете, запис і автопауза працюють як зараз, лише за GPS. Змінити це можна будь-коли в налаштуваннях.</string>
+    <string name="motion_sensors_disclosure_continue">Продовжити</string>
+    <string name="motion_sensors_disclosure_not_now">Не зараз</string>
     <string name="photo_viewer_zoom_in">Наблизити</string>
     <string name="photo_viewer_zoom_out">Віддалити</string>
     <string name="photo_viewer_next">Наступне фото</string>

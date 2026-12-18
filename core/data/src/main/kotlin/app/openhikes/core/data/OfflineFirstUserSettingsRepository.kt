@@ -91,6 +91,10 @@ internal class OfflineFirstUserSettingsRepository @Inject constructor(
         preferencesDataSource.setTrailPhotosShown(shown)
     }
 
+    override suspend fun setMotionAccessAsked(asked: Boolean) = withContext(ioDispatcher) {
+        preferencesDataSource.setMotionAccessAsked(asked)
+    }
+
     override suspend fun setHikeListSort(sort: HikeListSort) = withContext(ioDispatcher) {
         preferencesDataSource.setHikeListSort(sort)
     }

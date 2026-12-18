@@ -7,6 +7,11 @@
     <string name="settings_section_recording">Snimanje i staza</string>
     <string name="settings_auto_pause_title">Automatska pauza</string>
     <string name="settings_auto_pause_summary">Pauzira snimanje kad stanete na pet minuta i nastavlja ga kad krenete dalje.</string>
+    <string name="settings_motion_sensors_title">Senzori pokreta</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes tijekom snimanja s uključenom automatskom pauzom čita brojač koraka kako bi razlikovao odmor od hodanja i kad GPS to ne može.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Dopustite aplikaciji OpenHikes da tijekom snimanja s uključenom automatskom pauzom čita brojač koraka kako bi razlikovala odmor od hodanja i kad GPS to ne može.</string>
+    <string name="settings_motion_sensors_allow">Dopusti</string>
+    <string name="settings_motion_sensors_open_system_settings">Otvara se u postavkama sustava</string>
     <string name="settings_hike_reminders_title">Podsjetnici za ture</string>
     <string name="settings_hike_reminders_summary">Obavještava vas kad krenete dok je tura pauzirana, kad stanete na 15 minuta tijekom snimanja ili na 30 minuta uz Automatsku pauzu, kad napustite stazu koju pratite ili kad biste mogli završiti po mraku.</string>
     <string name="settings_live_updates_title">Ažuriranja uživo</string>

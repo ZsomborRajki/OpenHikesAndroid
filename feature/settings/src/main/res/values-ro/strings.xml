@@ -7,6 +7,11 @@
     <string name="settings_section_recording">Înregistrare și traseu</string>
     <string name="settings_auto_pause_title">Suspendare automată</string>
     <string name="settings_auto_pause_summary">Suspendă o înregistrare când vă opriți cinci minute și o continuă când porniți din nou.</string>
+    <string name="settings_motion_sensors_title">Senzori de mișcare</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes citește contorul de pași în timpul unei înregistrări cu suspendarea automată activată, pentru a deosebi o pauză de mers chiar și când GPS-ul nu poate.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Permiteți aplicației OpenHikes să citească contorul de pași în timpul unei înregistrări cu suspendarea automată activată, pentru a deosebi o pauză de mers chiar și când GPS-ul nu poate.</string>
+    <string name="settings_motion_sensors_allow">Permiteți</string>
+    <string name="settings_motion_sensors_open_system_settings">Se deschide în setările sistemului</string>
     <string name="settings_hike_reminders_title">Mementouri pentru drumeții</string>
     <string name="settings_hike_reminders_summary">Vă anunță când vă puneți în mișcare în timp ce o drumeție este suspendată, când vă opriți 15 minute în timpul înregistrării sau 30 de minute cu Suspendare automată, când părăsiți traseul pe care îl urmați sau când s-ar putea să terminați după lăsarea întunericului.</string>
     <string name="settings_live_updates_title">Actualizări live</string>

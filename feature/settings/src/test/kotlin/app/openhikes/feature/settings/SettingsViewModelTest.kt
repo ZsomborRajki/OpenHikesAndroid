@@ -14,6 +14,7 @@ import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
@@ -476,6 +477,42 @@ class SettingsViewModelTest {
         }
     }
 
+    @Test
+    fun followsMotionSensorAccessAndRemembersItAsked() = runTest {
+        val access = FakeMotionSensorAccess(granted = false)
+        val settings = FakeUserSettingsRepository()
+        val viewModel = SettingsViewModel(
+            userSettingsRepository = settings,
+            offlineCountryRepository = FakeOfflineCountryRepository(),
+            hikeRepository = FakeHikeRepository(),
+            libraryBackupRepository = FakeLibraryBackupRepository(),
+            mapCacheRepository = FakeMapCacheRepository(),
+            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
+            healthConnectGateway = FakeHealthConnectGateway(),
+            motionSensorAccess = access
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().motionSensors)
+                .isEqualTo(MotionSensorsSetting(isSupported = true, isGranted = false))
+
+            viewModel.onMotionAccessAsked()
+            advanceUntilIdle()
+            assertThat(settings.currentSettings.motionAccessAsked).isTrue()
+
+            access.grant()
+            viewModel.onMotionAccessAnswered()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().motionSensors.isGranted).isTrue()
+
+            // Back from system settings, where the hiker may have changed it.
+            viewModel.onResume()
+            assertThat(access.refreshCount).isEqualTo(2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun createViewModel(repository: UserSettingsRepository): SettingsViewModel = SettingsViewModel(
         userSettingsRepository = repository,
         offlineCountryRepository = FakeOfflineCountryRepository(),
@@ -484,7 +521,8 @@ class SettingsViewModelTest {
         mapCacheRepository = FakeMapCacheRepository(),
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
         healthConnectGateway = FakeHealthConnectGateway(),
-        proEntitlementRepository = FakeProEntitlementRepository()
+        proEntitlementRepository = FakeProEntitlementRepository(),
+        motionSensorAccess = FakeMotionSensorAccess()
     )
 
     @Test
@@ -500,7 +538,8 @@ class SettingsViewModelTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
-            proEntitlementRepository = FakeProEntitlementRepository()
+            proEntitlementRepository = FakeProEntitlementRepository(),
+            motionSensorAccess = FakeMotionSensorAccess()
         )
 
         assertThat(viewModel.backupFileName()).isEqualTo("OpenHikes Library 2026-12-14.zip")
@@ -542,7 +581,8 @@ class SettingsViewModelTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
-            proEntitlementRepository = FakeProEntitlementRepository()
+            proEntitlementRepository = FakeProEntitlementRepository(),
+            motionSensorAccess = FakeMotionSensorAccess()
         )
 
         viewModel.uiState.test {
@@ -576,7 +616,8 @@ class SettingsViewModelTest {
             mapCacheRepository = cache,
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
-            proEntitlementRepository = FakeProEntitlementRepository()
+            proEntitlementRepository = FakeProEntitlementRepository(),
+            motionSensorAccess = FakeMotionSensorAccess()
         )
 
         viewModel.uiState.test {
@@ -708,7 +749,8 @@ class SettingsViewModelTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = gateway,
-            proEntitlementRepository = FakeProEntitlementRepository()
+            proEntitlementRepository = FakeProEntitlementRepository(),
+            motionSensorAccess = FakeMotionSensorAccess()
         )
         backgroundScope.launch { viewModel.uiState.collect {} }
         advanceUntilIdle()

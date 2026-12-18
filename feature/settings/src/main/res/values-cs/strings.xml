@@ -7,6 +7,11 @@
     <string name="settings_section_recording">Záznam a trasa</string>
     <string name="settings_auto_pause_title">Automatické pozastavení</string>
     <string name="settings_auto_pause_summary">Pozastaví záznam, když se na pět minut zastavíte, a pokračuje, když vyrazíte dál.</string>
+    <string name="settings_motion_sensors_title">Snímače pohybu</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes při záznamu se zapnutým automatickým pozastavením čte krokoměr, aby rozeznal odpočinek od chůze, i když to GPS nedokáže.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Povolte OpenHikes při záznamu se zapnutým automatickým pozastavením číst krokoměr, aby rozeznal odpočinek od chůze, i když to GPS nedokáže.</string>
+    <string name="settings_motion_sensors_allow">Povolit</string>
+    <string name="settings_motion_sensors_open_system_settings">Otevře se v nastavení systému</string>
     <string name="settings_hike_reminders_title">Připomínky během túry</string>
     <string name="settings_hike_reminders_summary">Upozorní vás, když vyrazíte při pozastavené túře, zastavíte se na 15 minut během záznamu nebo na 30 minut při automatickém pozastavení, opustíte sledovanou trasu nebo když hrozí, že dorazíte po setmění.</string>
     <string name="settings_live_updates_title">Živé aktualizace</string>

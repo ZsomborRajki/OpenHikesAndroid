@@ -7,6 +7,11 @@
     <string name="settings_section_recording">Запис і стежка</string>
     <string name="settings_auto_pause_title">Автопауза</string>
     <string name="settings_auto_pause_summary">Ставить запис на паузу, коли ви зупиняєтеся на п’ять хвилин, і поновлює його, коли ви йдете далі.</string>
+    <string name="settings_motion_sensors_title">Датчики руху</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes зчитує крокомір під час запису з увімкненою автопаузою, щоб відрізняти відпочинок від ходьби, навіть коли GPS не може.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Дозвольте OpenHikes зчитувати крокомір під час запису з увімкненою автопаузою, щоб відрізняти відпочинок від ходьби, навіть коли GPS не може.</string>
+    <string name="settings_motion_sensors_allow">Дозволити</string>
+    <string name="settings_motion_sensors_open_system_settings">Відкриється в налаштуваннях системи</string>
     <string name="settings_hike_reminders_title">Нагадування в поході</string>
     <string name="settings_hike_reminders_summary">Сповіщає, коли ви рушаєте в дорогу під час призупиненого походу, стоїте на місці 15 хвилин під час запису або 30 хвилин на автопаузі, сходите зі стежки, якою йдете, або можете завершити похід уже після настання темряви.</string>
     <string name="settings_live_updates_title">Оновлення в реальному часі</string>
