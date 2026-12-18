@@ -8,8 +8,9 @@ import org.junit.Test
 /**
  * The debug build's launch-only Pro grant can never reach a release build: the release build
  * compiles `src/main` and `src/release` (and a release-like build type its own set), so no source
- * set but the debug build's and the tests' may name the grant, and the release billing module binds Google Play alone. Unit tests
- * run against the debug build only, so this reads the release sources themselves.
+ * set but the debug build's and the tests' may name the grant, and the release billing module
+ * binds Google Play alone. Unit tests run against the debug build only, so this reads the release
+ * sources themselves.
  */
 class ReleaseProGrantContractTest {
     private val app = File(repositoryRoot(), "app")
