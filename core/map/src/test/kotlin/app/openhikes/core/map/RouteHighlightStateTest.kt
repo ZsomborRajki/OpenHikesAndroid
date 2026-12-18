@@ -28,4 +28,23 @@ class RouteHighlightStateTest {
         state.clear()
         assertThat(state.highlight.value).isNull()
     }
+
+    @Test
+    fun clearPlacedAtTakesOffOnlyThePinStillPlacedThere() {
+        val state = RouteHighlightState()
+        val summaryPin = MapRouteHighlight(HikeId("h1"), GeoCoordinate(47.71, 12.83), "#1B7F3B")
+        val photoPin = summaryPin.copy(coordinate = GeoCoordinate(47.72, 12.84))
+
+        val placed = state.move(summaryPin)
+        state.clear(placedAt = placed)
+        assertThat(state.highlight.value).isNull()
+
+        val replaced = state.move(summaryPin)
+        state.move(photoPin)
+        state.clear(placedAt = replaced)
+        assertThat(state.highlight.value).isEqualTo(photoPin)
+
+        state.clear(placedAt = null)
+        assertThat(state.highlight.value).isEqualTo(photoPin)
+    }
 }

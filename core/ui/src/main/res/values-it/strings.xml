@@ -12,6 +12,8 @@
     <string name="elevation_chart_step_backward">Un passo indietro lungo il sentiero</string>
     <string name="elevation_chart_no_data">Nessun dato altimetrico</string>
     <string name="elevation_chart_state_description">%1$s a %2$s, al %3$d%% del sentiero</string>
+    <string name="elevation_chart_hiked">Percorso</string>
+    <string name="elevation_chart_not_hiked">Non percorso</string>
     <string name="elevation_placeholder_reading">Lettura dell’altitudine…</string>
     <string name="elevation_placeholder_empty">Nessun dato altimetrico per questa escursione</string>
     <string name="hike_segments_section_title">Segmenti</string>

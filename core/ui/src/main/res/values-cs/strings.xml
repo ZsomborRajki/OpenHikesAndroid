@@ -12,6 +12,8 @@
     <string name="elevation_chart_step_backward">O krok zpět po trase</string>
     <string name="elevation_chart_no_data">Žádná výšková data</string>
     <string name="elevation_chart_state_description">%1$s v %2$s, %3$d %% trasy</string>
+    <string name="elevation_chart_hiked">Projito</string>
+    <string name="elevation_chart_not_hiked">Neprojito</string>
     <string name="elevation_placeholder_reading">Načítá se nadmořská výška…</string>
     <string name="elevation_placeholder_empty">Pro tuto túru nejsou výšková data</string>
     <string name="hike_segments_section_title">Segmenty</string>

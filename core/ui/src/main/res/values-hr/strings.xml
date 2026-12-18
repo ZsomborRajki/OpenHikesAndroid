@@ -12,6 +12,8 @@
     <string name="elevation_chart_step_backward">Korak natrag duž staze</string>
     <string name="elevation_chart_no_data">Nema podataka o visini</string>
     <string name="elevation_chart_state_description">%1$s na %2$s, %3$d %% staze</string>
+    <string name="elevation_chart_hiked">Prijeđeno</string>
+    <string name="elevation_chart_not_hiked">Nije prijeđeno</string>
     <string name="elevation_placeholder_reading">Čitanje visine…</string>
     <string name="elevation_placeholder_empty">Nema podataka o visini za ovu turu</string>
     <string name="hike_segments_section_title">Dionice</string>

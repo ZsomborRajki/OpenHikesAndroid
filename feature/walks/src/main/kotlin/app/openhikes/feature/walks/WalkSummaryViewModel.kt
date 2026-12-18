@@ -8,18 +8,19 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.MapWalkCoverageOverlay
+import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.WalkOverlayState
-import app.openhikes.core.model.GeoBoundingBox
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeWalk
-import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.OrderedHikePhotos
 import app.openhikes.core.model.RouteTint
-import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
-import app.openhikes.core.model.climb
-import app.openhikes.core.model.coveredPolylineSegments
+import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -28,32 +29,49 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * Scoped ViewModel for [WalkSummaryRoute] loading the finished walk, verifying route revision
- * alignment, and projecting covered stretches onto the live map when "Show on Map" is tapped.
+ * Scoped ViewModel for [WalkSummaryRoute]: what one finished walk came to, laid out as the hike's
+ * own screen is — the trail's profile with the stretches the walk covered drawn on it, the walk's
+ * own figures, and the hike's photos.
+ *
+ * The covered stretches are on the map for as long as the summary owns it, and leave with it. They
+ * used to wait for *Show on Map*, so the map behind the summary said nothing about the walk until it
+ * was asked; *Show on Map* now brings the map to the trail they are drawn over. The map's pin stands
+ * under the graph's tracker, which starts at the furthest point the walk reached, and moves with a
+ * touch on the graph.
+ *
+ * "Owns the map" is the [MapClaimCoordinator]'s answer, never the composition's: a screen pushed over
+ * the summary that claims the map (the photo viewer, Offline Maps) takes the stretches and the pin
+ * off, and the summary puts them back, the pin where the hiker left the tracker, when it owns the map
+ * again. Each is taken off by the revision that put it there, so a pin or stretches another screen
+ * placed since are left alone.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = WalkSummaryViewModel.Factory::class)
 class WalkSummaryViewModel @AssistedInject constructor(
     @Assisted(ASSISTED_HIKE_ID) rawHikeId: String,
     @Assisted(ASSISTED_WALK_ID) val walkId: String,
-    hikeRepository: HikeRepository,
+    private val hikeRepository: HikeRepository,
     userSettingsRepository: UserSettingsRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val walkOverlayState: WalkOverlayState,
+    private val routeHighlightState: RouteHighlightState,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     @AssistedFactory
@@ -67,72 +85,83 @@ class WalkSummaryViewModel @AssistedInject constructor(
     val hikeId: HikeId = HikeId(rawHikeId)
     private val routeKey = WalkSummaryRoute(hikeId = hikeId, walkId = walkId)
 
-    @Volatile
-    private var latestPrepared: PreparedWalkRoute? = null
+    private val scrubDistanceState = MutableStateFlow(0.0)
+
+    /**
+     * The graph's tracker, apart from [uiState] so a scrub redraws the chart's leaves and nothing
+     * above them.
+     */
+    val scrubDistanceMeters: StateFlow<Double> = scrubDistanceState.asStateFlow()
+
+    /** The revision the stretches this summary has on the map were shown at — see [WalkOverlayState]. */
+    private var shownStretchesAt: Long? = null
+
+    /** The revision the pin this summary placed was placed at — see [RouteHighlightState]. */
+    private var placedPinAt: Long? = null
+
+    /** The trail and walk the tracker was last stood for, so it is stood once per trail. */
+    private var trackerStoodFor: Pair<String, String>? = null
 
     @Volatile
-    private var latestWalk: HikeWalk? = null
+    private var latestTrail: WalkSummaryTrail? = null
 
     @Volatile
     private var latestTintHex: String = RouteTint.DEFAULT_HEX
 
-    private val hikeFlow = hikeRepository.observeHike(hikeId).onEach { hike ->
-        if (hike != null) {
-            latestTintHex = hike.tintHex
-        }
-    }
+    private val hikeFlow: SharedFlow<Hike?> = hikeRepository.observeHike(hikeId)
+        .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
 
-    private val preparedFlow = hikeRepository.observeHike(hikeId)
+    private val walkFlow: SharedFlow<HikeWalk?> = hikeRepository.observeWalk(walkId)
+        .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+
+    /** The trail as this screen reads it, prepared off the main thread once per line. */
+    private val trailFlow: SharedFlow<WalkSummaryTrail?> = hikeFlow
         .map { it?.route }
         .distinctUntilChanged()
-        .mapLatest { route ->
-            if (route.isNullOrEmpty()) {
-                null
-            } else {
-                val profile = RouteProfile.from(route)
-                val revision = TrailWalkRecord.routeRevision(route)
-                val ascent = profile.climb(0.0, profile.totalDistanceMeters)?.gainMeters
-                PreparedWalkRoute(profile = profile, revision = revision, ascentMeters = ascent)
-            }
-        }
+        .mapLatest { route -> route?.takeIf { it.isNotEmpty() }?.let(WalkSummaryTrail::prepare) }
         .flowOn(defaultDispatcher)
-        .onEach { latestPrepared = it }
+        .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
 
-    private val walkFlow = hikeRepository.observeWalk(walkId).onEach { latestWalk = it }
+    /**
+     * The stretches the walk covered along the trail, as lines for the map, or `null` where there
+     * are none to draw: a walk that covered nothing, or a trail that has changed since the walk.
+     * Keyed on what the walk covered as well as the line, so a walk that catches up with an edited
+     * line gets its stretches on the map as well as on the graph.
+     */
+    private val stretchesFlow: StateFlow<WalkSummaryStretches?> = combine(trailFlow, walkFlow) { trail, walk ->
+        trail to walk?.takeIf { trail != null && trail.isWalkedBy(it) }?.coverage?.ranges.orEmpty()
+    }
+        .distinctUntilChanged()
+        .mapLatest { (trail, ranges) -> trail?.coveredStretches(ranges) }
+        .flowOn(defaultDispatcher)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val photosFlow: Flow<List<HikePhoto>> = hikeFlow
+        .map { it?.photos.orEmpty() }
+        .distinctUntilChanged()
+        .map { OrderedHikePhotos.from(it).photos }
+
+    private val ownsMap: Flow<Boolean> = mapClaimCoordinator.activeClaim
+        .map { it?.routeKey == routeKey }
+        .distinctUntilChanged()
 
     val uiState: StateFlow<WalkSummaryUiState> = combine(
         hikeFlow,
         walkFlow,
-        preparedFlow,
+        trailFlow,
         userSettingsRepository.userSettings.catch { exception ->
-            if (exception is IOException) {
-                emit(UserSettings())
-            } else {
-                throw exception
-            }
-        }
-    ) { hike: Hike?, walk: HikeWalk?, prepared: PreparedWalkRoute?, settings: UserSettings ->
-        val routeChanged = walk != null && prepared != null && !walk.isAlong(prepared.revision)
-        val canShow = walk != null && prepared != null && !routeChanged && walk.coverage.ranges.isNotEmpty()
-        val canShare = walk != null && prepared != null
-        WalkSummaryUiState(
-            hikeId = hikeId,
-            walkId = walkId,
-            hikeTitle = hike?.displayTitle.orEmpty(),
-            tintHex = hike?.tintHex ?: RouteTint.DEFAULT_HEX,
-            walk = walk,
-            trailAscentMeters = prepared?.ascentMeters,
-            distanceUnit = settings.distanceUnit,
-            isRouteChanged = routeChanged,
-            canShowOnMap = canShow,
-            canShare = canShare,
-            isLoaded = true
+            if (exception is IOException) emit(UserSettings()) else throw exception
+        },
+        photosFlow
+    ) { hike: Hike?, walk: HikeWalk?, trail: WalkSummaryTrail?, settings: UserSettings, photos: List<HikePhoto> ->
+        summaryState(hike = hike, walk = walk, trail = trail, settings = settings, photos = photos)
+    }
+        .flowOn(defaultDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = WalkSummaryUiState(hikeId = hikeId, walkId = walkId)
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = WalkSummaryUiState(hikeId = hikeId, walkId = walkId)
-    )
 
     init {
         mapClaimCoordinator.registerClaim(
@@ -142,53 +171,133 @@ class WalkSummaryViewModel @AssistedInject constructor(
                 selectedHikeId = hikeId
             )
         )
+        viewModelScope.launch {
+            combine(ownsMap, stretchesFlow, hikeFlow) { owns, stretches, hike ->
+                hike?.let { latestTintHex = it.tintHex }
+                stretches?.takeIf { owns && hike != null }
+            }.collect { shown -> if (shown != null) showStretches(shown) else takeStretchesOff() }
+        }
+        viewModelScope.launch {
+            combine(ownsMap, trailFlow, walkFlow, ::PinInputs).collect(::updatePin)
+        }
     }
 
     override fun onCleared() {
-        walkOverlayState.clearIfHike(hikeId)
+        takeStretchesOff()
+        releasePin()
         mapClaimCoordinator.releaseClaim(routeKey)
     }
 
-    fun onShowOnMap(onCollapseSheet: () -> Unit) {
-        val walk = latestWalk
-        val prepared = latestPrepared
-        val ranges = if (walk != null && prepared != null && walk.isAlong(prepared.revision)) {
-            walk.coverage.ranges
-        } else {
-            emptyList()
-        }
-        if (prepared == null || ranges.isEmpty()) return
-        val tint = latestTintHex.ifBlank { RouteTint.DEFAULT_HEX }
-
-        viewModelScope.launch {
-            val (segments, bounds) = withContext(defaultDispatcher) {
-                val polylines = prepared.profile.coveredPolylineSegments(ranges)
-                val box = GeoBoundingBox.from(polylines.flatten()) ?: prepared.profile.boundingBox
-                polylines to box
-            }
-            if (segments.isNotEmpty()) {
-                walkOverlayState.show(
-                    MapWalkCoverageOverlay(
-                        hikeId = hikeId,
-                        segments = segments,
-                        tintHex = tint
-                    )
-                )
-                if (bounds != null) {
-                    mapClaimCoordinator.requestCameraCommand(
-                        routeKey = routeKey,
-                        command = MapCameraCommand.FitBounds(
-                            id = mapClaimCoordinator.nextCommandId(),
-                            bounds = bounds
-                        )
-                    )
-                }
-                onCollapseSheet()
-            }
+    /**
+     * Moves the graph's tracker, and the map's pin under it, to [distanceMeters] along the trail.
+     */
+    fun onScrubDistance(distanceMeters: Double) {
+        val trail = latestTrail ?: return
+        val clamped = distanceMeters.coerceIn(0.0, trail.profile.totalDistanceMeters)
+        scrubDistanceState.value = clamped
+        if (mapClaimCoordinator.activeClaim.value?.routeKey == routeKey) {
+            placePin(trail.profile.coordinateAt(clamped))
         }
     }
 
-    private data class PreparedWalkRoute(val profile: RouteProfile, val revision: String, val ascentMeters: Double?)
+    suspend fun loadPhotoThumbnailBytes(photo: HikePhoto): ByteArray? = hikeRepository.readPhotoThumbnailBytes(photo)
+
+    /**
+     * Fits the map to the trail the stretches are drawn over, and lowers the sheet out of its way.
+     * Off where there is nothing to show: a walk that covered nothing, or a trail changed since.
+     */
+    fun onShowOnMap(onCollapseSheet: () -> Unit) {
+        val stretches = stretchesFlow.value
+        val bounds = latestTrail?.profile?.boundingBox ?: stretches?.bounds
+        if (stretches == null || bounds == null) return
+        // Drawn again first, for stretches something else took off the map since.
+        showStretches(stretches)
+        mapClaimCoordinator.requestCameraCommand(
+            routeKey = routeKey,
+            command = MapCameraCommand.FitBounds(id = mapClaimCoordinator.nextCommandId(), bounds = bounds)
+        )
+        onCollapseSheet()
+    }
+
+    private fun summaryState(
+        hike: Hike?,
+        walk: HikeWalk?,
+        trail: WalkSummaryTrail?,
+        settings: UserSettings,
+        photos: List<HikePhoto>
+    ): WalkSummaryUiState {
+        val walked = if (walk != null && trail != null && trail.isWalkedBy(walk)) walk else null
+        return WalkSummaryUiState(
+            hikeId = hikeId,
+            walkId = walkId,
+            hikeTitle = hike?.displayTitle.orEmpty(),
+            tintHex = hike?.tintHex ?: RouteTint.DEFAULT_HEX,
+            walk = walk,
+            graph = if (walk != null && trail != null) trail.graph(hike, walk) else WalkSummaryGraph.Bar,
+            figures = walk?.let {
+                WalkShareFigures.from(it, title = "", profile = trail?.profile?.takeIf { walked != null })
+            },
+            trailAscentMeters = trail?.ascentMeters,
+            distanceUnit = settings.distanceUnit,
+            isRouteChanged = walk != null && trail != null && walked == null,
+            canShowOnMap = walked != null && walked.coverage.ranges.isNotEmpty(),
+            canShare = walk != null && trail != null,
+            hasHike = hike != null,
+            photos = if (hike != null) photos else emptyList(),
+            isLoaded = true
+        )
+    }
+
+    private fun showStretches(stretches: WalkSummaryStretches) {
+        shownStretchesAt = walkOverlayState.show(
+            MapWalkCoverageOverlay(
+                hikeId = hikeId,
+                segments = stretches.segments,
+                tintHex = latestTintHex.ifBlank { RouteTint.DEFAULT_HEX }
+            )
+        )
+    }
+
+    private fun takeStretchesOff() {
+        walkOverlayState.clear(shownAt = shownStretchesAt)
+        shownStretchesAt = null
+    }
+
+    private fun updatePin(inputs: PinInputs) {
+        val trail = inputs.trail
+        val walk = inputs.walk
+        latestTrail = trail
+        if (trail == null || walk == null) {
+            releasePin()
+            return
+        }
+        // Once per trail: back from a screen pushed over the summary, the tracker is where the
+        // hiker left it, and the pin goes back under it.
+        val standFor = trail.revision to walk.id
+        if (trackerStoodFor != standFor) {
+            trackerStoodFor = standFor
+            scrubDistanceState.value = trail.trackerStart(walk)
+        }
+        if (inputs.ownsMap) placePin(trail.profile.coordinateAt(scrubDistanceState.value)) else releasePin()
+    }
+
+    private fun placePin(coordinate: GeoCoordinate?) {
+        if (coordinate == null) return
+        placedPinAt = routeHighlightState.move(
+            MapRouteHighlight(
+                hikeId = hikeId,
+                coordinate = coordinate,
+                tintHex = latestTintHex.ifBlank { RouteTint.DEFAULT_HEX }
+            )
+        )
+    }
+
+    private fun releasePin() {
+        routeHighlightState.clear(placedAt = placedPinAt)
+        placedPinAt = null
+    }
+
+    private data class PinInputs(val ownsMap: Boolean, val trail: WalkSummaryTrail?, val walk: HikeWalk?)
 
     companion object {
         const val ASSISTED_HIKE_ID = "hikeId"

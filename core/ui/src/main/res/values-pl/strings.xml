@@ -12,6 +12,8 @@
     <string name="elevation_chart_step_backward">Krok wstecz po szlaku</string>
     <string name="elevation_chart_no_data">Brak danych o wysokości</string>
     <string name="elevation_chart_state_description">%1$s przy %2$s, %3$d%% szlaku</string>
+    <string name="elevation_chart_hiked">Przebyto</string>
+    <string name="elevation_chart_not_hiked">Nie przebyto</string>
     <string name="elevation_placeholder_reading">Odczytywanie wysokości…</string>
     <string name="elevation_placeholder_empty">Brak danych o wysokości dla tej wędrówki</string>
     <string name="hike_segments_section_title">Segmenty</string>

@@ -12,6 +12,8 @@
     <string name="elevation_chart_step_backward">Egy lépés hátra az útvonalon</string>
     <string name="elevation_chart_no_data">Nincsenek magassági adatok</string>
     <string name="elevation_chart_state_description">%1$s itt: %2$s, az útvonal %3$d%%-ánál</string>
+    <string name="elevation_chart_hiked">Bejárva</string>
+    <string name="elevation_chart_not_hiked">Nincs bejárva</string>
     <string name="elevation_placeholder_reading">Magasság beolvasása…</string>
     <string name="elevation_placeholder_empty">Ehhez a túrához nincsenek magassági adatok</string>
     <string name="hike_segments_section_title">Szegmensek</string>

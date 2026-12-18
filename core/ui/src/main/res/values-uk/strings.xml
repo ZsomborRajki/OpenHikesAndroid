@@ -12,6 +12,8 @@
     <string name="elevation_chart_step_backward">Крок назад стежкою</string>
     <string name="elevation_chart_no_data">Немає даних про висоту</string>
     <string name="elevation_chart_state_description">%1$s на позначці %2$s, %3$d%% шляху</string>
+    <string name="elevation_chart_hiked">Пройдено</string>
+    <string name="elevation_chart_not_hiked">Не пройдено</string>
     <string name="elevation_placeholder_reading">Зчитування висоти…</string>
     <string name="elevation_placeholder_empty">Немає даних про висоту для цього походу</string>
     <string name="hike_segments_section_title">Сегменти</string>
