@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">Eliminar %1$s</string>
     <string name="sheet_header_close">Cerrar</string>
     <string name="sheet_header_back">Atrás</string>
+    <string name="sheet_header_title_show_whole">Mostrar todo el título</string>
     <string name="sheet_action_take_photo">Tomar foto</string>
     <string name="sheet_action_add_photos">Añadir fotos</string>
     <string name="sheet_action_add_place">Añadir lugar</string>
@@ -232,4 +233,16 @@
     <string name="motion_sensors_disclosure_body">OpenHikes puede leer el contador de pasos y el sensor de movimiento de tu teléfono mientras grabas con la pausa automática activada, para distinguir un descanso de una caminata donde el GPS no puede, como en interiores o en un desfiladero. Los recuentos de pasos se quedan en este teléfono: se conservan durante aproximadamente medio minuto, nunca se guardan con una ruta y nunca se envían a ningún sitio.\n\nSi prefieres que no, la grabación y la pausa automática funcionan igual que ahora, solo con el GPS. Puedes cambiarlo cuando quieras en Ajustes.</string>
     <string name="motion_sensors_disclosure_continue">Continuar</string>
     <string name="motion_sensors_disclosure_not_now">Ahora no</string>
+    <string name="photo_viewer_zoom_in">Acercar</string>
+    <string name="photo_viewer_zoom_out">Alejar</string>
+    <string name="photo_viewer_next">Foto siguiente</string>
+    <string name="photo_viewer_previous">Foto anterior</string>
+    <string name="photo_viewer_hide_controls">Ocultar controles</string>
+    <string name="photo_viewer_show_controls">Mostrar controles</string>
+    <string name="photo_caption_from_commons">De Wikimedia Commons</string>
+    <string name="photo_caption_by">Foto: %1$s</string>
+    <string name="photo_caption_by_license">Foto: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Foto · %1$s</string>
+    <string name="photo_viewer_position">Foto %1$d de %2$d</string>
+    <string name="photo_viewer_position_credit">Foto %1$d de %2$d, %3$s</string>
 </resources>

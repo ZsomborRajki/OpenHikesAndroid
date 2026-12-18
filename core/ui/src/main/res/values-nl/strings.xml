@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">Verwijder %1$s</string>
     <string name="sheet_header_close">Sluit</string>
     <string name="sheet_header_back">Terug</string>
+    <string name="sheet_header_title_show_whole">Hele titel tonen</string>
     <string name="sheet_action_take_photo">Maak foto</string>
     <string name="sheet_action_add_photos">Voeg foto’s toe</string>
     <string name="sheet_action_add_place">Voeg plaats toe</string>
@@ -228,4 +229,16 @@
     <string name="motion_sensors_disclosure_body">OpenHikes kan tijdens het opnemen met automatische pauze aan de stappenteller en bewegingssensor van je telefoon lezen, om een rustmoment van lopen te onderscheiden waar GPS dat niet kan, zoals binnen of in een kloof. Stappentellingen blijven op deze telefoon: ze worden ongeveer een halve minuut bewaard, nooit bij een wandeling opgeslagen en nooit ergens naartoe gestuurd.\n\nWil je dat liever niet, dan werken opnemen en automatische pauze net als nu, alleen met GPS. Je kunt dit altijd wijzigen in Instellingen.</string>
     <string name="motion_sensors_disclosure_continue">Doorgaan</string>
     <string name="motion_sensors_disclosure_not_now">Niet nu</string>
+    <string name="photo_viewer_zoom_in">Zoom in</string>
+    <string name="photo_viewer_zoom_out">Zoom uit</string>
+    <string name="photo_viewer_next">Volgende foto</string>
+    <string name="photo_viewer_previous">Vorige foto</string>
+    <string name="photo_viewer_hide_controls">Bediening verbergen</string>
+    <string name="photo_viewer_show_controls">Bediening tonen</string>
+    <string name="photo_caption_from_commons">Van Wikimedia Commons</string>
+    <string name="photo_caption_by">Foto van %1$s</string>
+    <string name="photo_caption_by_license">Foto van %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Foto · %1$s</string>
+    <string name="photo_viewer_position">Foto %1$d van %2$d</string>
+    <string name="photo_viewer_position_credit">Foto %1$d van %2$d, %3$s</string>
 </resources>

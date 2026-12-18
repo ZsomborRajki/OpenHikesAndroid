@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">Obriši %1$s</string>
     <string name="sheet_header_close">Zatvori</string>
     <string name="sheet_header_back">Natrag</string>
+    <string name="sheet_header_title_show_whole">Prikaži cijeli naziv</string>
     <string name="sheet_action_take_photo">Snimi fotografiju</string>
     <string name="sheet_action_add_photos">Dodaj fotografije</string>
     <string name="sheet_action_add_place">Dodaj mjesto</string>
@@ -232,4 +233,16 @@
     <string name="motion_sensors_disclosure_body">OpenHikes može tijekom snimanja s uključenom automatskom pauzom čitati brojač koraka i senzor pokreta vašeg telefona kako bi razlikovao odmor od hodanja ondje gdje GPS to ne može, primjerice u zatvorenom ili u klancu. Broj koraka ostaje na ovom telefonu: čuva se otprilike pola minute, nikad se ne sprema uz planinarenje i nikad se nikamo ne šalje.\n\nAko ne želite, snimanje i automatska pauza rade kao i dosad, samo s GPS-om. To možete promijeniti bilo kad u Postavkama.</string>
     <string name="motion_sensors_disclosure_continue">Nastavi</string>
     <string name="motion_sensors_disclosure_not_now">Ne sada</string>
+    <string name="photo_viewer_zoom_in">Povećaj</string>
+    <string name="photo_viewer_zoom_out">Smanji</string>
+    <string name="photo_viewer_next">Sljedeća fotografija</string>
+    <string name="photo_viewer_previous">Prethodna fotografija</string>
+    <string name="photo_viewer_hide_controls">Sakrij kontrole</string>
+    <string name="photo_viewer_show_controls">Prikaži kontrole</string>
+    <string name="photo_caption_from_commons">S Wikimedia Commonsa</string>
+    <string name="photo_caption_by">Foto: %1$s</string>
+    <string name="photo_caption_by_license">Foto: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Fotografija · %1$s</string>
+    <string name="photo_viewer_position">Fotografija %1$d od %2$d</string>
+    <string name="photo_viewer_position_credit">Fotografija %1$d od %2$d, %3$s</string>
 </resources>

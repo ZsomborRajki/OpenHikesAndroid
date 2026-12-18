@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">%1$s törlése</string>
     <string name="sheet_header_close">Bezárás</string>
     <string name="sheet_header_back">Vissza</string>
+    <string name="sheet_header_title_show_whole">Teljes cím mutatása</string>
     <string name="sheet_action_take_photo">Fotó készítése</string>
     <string name="sheet_action_add_photos">Fotók hozzáadása</string>
     <string name="sheet_action_add_place">Hely hozzáadása</string>
@@ -228,4 +229,16 @@
     <string name="motion_sensors_disclosure_body">Az OpenHikes bekapcsolt automatikus szünettel végzett rögzítés közben olvashatja a telefon lépésszámlálóját és mozgásérzékelőjét, hogy megkülönböztesse a pihenést a gyaloglástól ott, ahol a GPS nem tudja, például épületben vagy szurdokban. A lépésszámok ezen a telefonon maradnak: nagyjából fél percig tárolódnak, soha nem kerülnek mentésre egy túrával, és soha nem kerülnek elküldésre.\n\nHa nem szeretné, a rögzítés és az automatikus szünet ugyanúgy működik, mint most, csak GPS alapján. Ezt bármikor módosíthatja a Beállításokban.</string>
     <string name="motion_sensors_disclosure_continue">Tovább</string>
     <string name="motion_sensors_disclosure_not_now">Most nem</string>
+    <string name="photo_viewer_zoom_in">Nagyítás</string>
+    <string name="photo_viewer_zoom_out">Kicsinyítés</string>
+    <string name="photo_viewer_next">Következő fotó</string>
+    <string name="photo_viewer_previous">Előző fotó</string>
+    <string name="photo_viewer_hide_controls">Vezérlők elrejtése</string>
+    <string name="photo_viewer_show_controls">Vezérlők megjelenítése</string>
+    <string name="photo_caption_from_commons">A Wikimedia Commonsból</string>
+    <string name="photo_caption_by">Fotó: %1$s</string>
+    <string name="photo_caption_by_license">Fotó: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Fotó · %1$s</string>
+    <string name="photo_viewer_position">%1$d. fotó / %2$d</string>
+    <string name="photo_viewer_position_credit">%1$d. fotó / %2$d, %3$s</string>
 </resources>

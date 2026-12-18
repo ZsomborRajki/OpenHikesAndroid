@@ -36,12 +36,11 @@ data class HikePhotoViewerUiState(
     val hikeTitle: String = "",
     val photos: List<HikePhoto> = emptyList(),
     val currentPhotoId: String? = null,
-    val isMapRevealed: Boolean = false,
     val shareablePhotoIds: Set<String> = emptySet(),
     val pendingDelete: PendingPhotoDeletion? = null,
     val isDeleting: Boolean = false,
-    val pendingRevealMapToken: Long = 0L,
-    val pendingExpandFullHeightToken: Long = 0L,
+    /** Show on Map framed the photo: the viewer closes onto the screen beneath with its pin open. */
+    val closesOntoMap: Boolean = false,
     val pendingSharePhoto: PreparedSharePhoto? = null,
     val errorMessage: PhotoViewerError? = null,
     val shouldClose: Boolean = false,
@@ -63,12 +62,6 @@ data class HikePhotoViewerUiState(
     val currentPhoto: HikePhoto?
         get() = currentIndex.takeIf { it in photos.indices }?.let { photos[it] }
 
-    val canStepPrevious: Boolean
-        get() = currentIndex > 0
-
-    val canStepNext: Boolean
-        get() = currentIndex in 0 until photos.lastIndex
-
     val canShareCurrent: Boolean
         get() = currentPhoto?.id?.let { it in shareablePhotoIds } == true
 }
@@ -84,13 +77,7 @@ enum class PhotoViewerError {
 sealed interface HikePhotoViewerAction {
     data class SelectPhoto(val photoId: String) : HikePhotoViewerAction
 
-    data object StepPrevious : HikePhotoViewerAction
-
-    data object StepNext : HikePhotoViewerAction
-
     data object ShowOnMap : HikePhotoViewerAction
-
-    data object TapPhotoSurface : HikePhotoViewerAction
 
     data object ShareCurrent : HikePhotoViewerAction
 
@@ -106,9 +93,7 @@ sealed interface HikePhotoViewerAction {
 
     data object DismissError : HikePhotoViewerAction
 
-    data object ConsumeRevealMap : HikePhotoViewerAction
-
-    data object ConsumeExpandFullHeight : HikePhotoViewerAction
+    data object ConsumeCloseOntoMap : HikePhotoViewerAction
 
     data object ConsumeShareFile : HikePhotoViewerAction
 

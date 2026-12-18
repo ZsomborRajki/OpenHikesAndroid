@@ -57,6 +57,7 @@ import app.openhikes.core.ui.components.HikePhotoTileSpacing
 import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.rememberFocusReturn
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -313,6 +314,7 @@ private fun CommonsPhotosSearchingRow() {
 
 @Composable
 private fun CommonsPhotoTile(photo: CommonsTrailPhoto, index: Int, totalCount: Int, onClick: () -> Unit) {
+    val focusReturn = rememberFocusReturn()
     val bitmap = rememberDecodedFileBitmap(photo.localFilePath, PHOTO_TILE_DECODE_PX)
     val tileDescription = stringResource(R.string.community_preview_photo_tile_cd, index + 1, totalCount)
     Box(
@@ -321,7 +323,11 @@ private fun CommonsPhotoTile(photo: CommonsTrailPhoto, index: Int, totalCount: I
             .size(HikePhotoTileSize)
             .clip(RoundedCornerShape(HikePhotoTileCornerRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(onClick = onClick)
+            .then(focusReturn.modifier)
+            .clickable {
+                focusReturn.opening()
+                onClick()
+            }
             .semantics {
                 role = Role.Button
                 contentDescription = tileDescription

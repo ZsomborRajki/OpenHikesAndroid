@@ -6,6 +6,7 @@
     <string name="hike_row_delete_description">Delete %1$s</string>
     <string name="sheet_header_close">Close</string>
     <string name="sheet_header_back">Back</string>
+    <string name="sheet_header_title_show_whole">Show Whole Title</string>
     <string name="sheet_action_take_photo">Take Photo</string>
     <string name="sheet_action_add_photos">Add Photos</string>
     <string name="sheet_action_add_place">Add Place</string>
@@ -243,4 +244,17 @@
     <string name="motion_sensors_disclosure_body">OpenHikes can read your phone’s step counter and motion sensor while you record with Auto-Pause on, to tell a rest from a walk where GPS can’t, such as indoors or in a gorge. Step counts stay on this phone: they’re kept for about half a minute, never saved with a hike, and never sent anywhere.\n\nIf you’d rather not, recording and Auto-Pause work just as they do now, on GPS alone. You can change this anytime in Settings.</string>
     <string name="motion_sensors_disclosure_continue">Continue</string>
     <string name="motion_sensors_disclosure_not_now">Not Now</string>
+    <string name="photo_viewer_zoom_in">Zoom in</string>
+    <string name="photo_viewer_zoom_out">Zoom out</string>
+    <string name="photo_viewer_next">Next photo</string>
+    <string name="photo_viewer_previous">Previous photo</string>
+    <string name="photo_viewer_hide_controls">Hide controls</string>
+    <string name="photo_viewer_show_controls">Show controls</string>
+    <string name="photo_caption_from_commons">From Wikimedia Commons</string>
+    <string name="photo_caption_commons_name" translatable="false">Wikimedia Commons</string>
+    <string name="photo_caption_by">Photo by %1$s</string>
+    <string name="photo_caption_by_license">Photo by %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Photo · %1$s</string>
+    <string name="photo_viewer_position">Photo %1$d of %2$d</string>
+    <string name="photo_viewer_position_credit">Photo %1$d of %2$d, %3$s</string>
 </resources>

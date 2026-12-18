@@ -90,10 +90,7 @@
         <item quantity="many">%1$d фото</item>
         <item quantity="other">%1$d фото</item>
     </plurals>
-    <string name="community_photo_viewer_title_with_author">%1$d з %2$d · автор: %3$s</string>
     <string name="community_photo_viewer_title_plain">%1$d з %2$d</string>
-    <string name="community_photo_previous">Попереднє фото</string>
-    <string name="community_photo_next">Наступне фото</string>
     <string name="community_photo_show_on_map">Показати на карті</string>
     <string name="community_photo_share">Поширити</string>
     <string name="community_photo_unavailable">Не вдалося показати це фото.</string>

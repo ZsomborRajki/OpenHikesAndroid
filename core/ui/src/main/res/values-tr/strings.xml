@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">%1$s öğesini sil</string>
     <string name="sheet_header_close">Kapat</string>
     <string name="sheet_header_back">Geri</string>
+    <string name="sheet_header_title_show_whole">Tüm Başlığı Göster</string>
     <string name="sheet_action_take_photo">Fotoğraf Çek</string>
     <string name="sheet_action_add_photos">Fotoğraf Ekle</string>
     <string name="sheet_action_add_place">Yer Ekle</string>
@@ -228,4 +229,16 @@
     <string name="motion_sensors_disclosure_body">OpenHikes, Otomatik Duraklatma açıkken kayıt sırasında telefonunuzun adım sayacını ve hareket sensörünü okuyarak GPS’in yetmediği yerlerde, örneğin kapalı alanlarda veya bir kanyonda, molayı yürüyüşten ayırt edebilir. Adım sayıları bu telefonda kalır: yaklaşık yarım dakika tutulur, hiçbir zaman bir yürüyüşle birlikte kaydedilmez ve hiçbir yere gönderilmez.\n\nİstemezseniz kayıt ve Otomatik Duraklatma şimdi olduğu gibi yalnızca GPS ile çalışır. Bunu istediğiniz zaman Ayarlar’dan değiştirebilirsiniz.</string>
     <string name="motion_sensors_disclosure_continue">Devam</string>
     <string name="motion_sensors_disclosure_not_now">Şimdi Değil</string>
+    <string name="photo_viewer_zoom_in">Yakınlaştır</string>
+    <string name="photo_viewer_zoom_out">Uzaklaştır</string>
+    <string name="photo_viewer_next">Sonraki fotoğraf</string>
+    <string name="photo_viewer_previous">Önceki fotoğraf</string>
+    <string name="photo_viewer_hide_controls">Denetimleri gizle</string>
+    <string name="photo_viewer_show_controls">Denetimleri göster</string>
+    <string name="photo_caption_from_commons">Wikimedia Commons’tan</string>
+    <string name="photo_caption_by">Fotoğraf: %1$s</string>
+    <string name="photo_caption_by_license">Fotoğraf: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Fotoğraf · %1$s</string>
+    <string name="photo_viewer_position">Fotoğraf %1$d / %2$d</string>
+    <string name="photo_viewer_position_credit">Fotoğraf %1$d / %2$d, %3$s</string>
 </resources>

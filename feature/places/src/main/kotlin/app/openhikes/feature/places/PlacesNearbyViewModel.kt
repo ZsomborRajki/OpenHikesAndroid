@@ -292,7 +292,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         val region = PlacesNearbyFrame.region(line = traceCoords, position = position)
         if (region != null) {
             if (originCoordinate == null) originCoordinate = position ?: region.center
-            mapClaimCoordinator.requestCameraCommand(
+            mapClaimCoordinator.requestOpeningCameraCommand(
                 routeKey = routeKey,
                 command = MapCameraCommand.FitBounds(
                     id = mapClaimCoordinator.nextCommandId(),

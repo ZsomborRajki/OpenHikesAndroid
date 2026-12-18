@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">Smazat %1$s</string>
     <string name="sheet_header_close">Zavřít</string>
     <string name="sheet_header_back">Zpět</string>
+    <string name="sheet_header_title_show_whole">Zobrazit celý název</string>
     <string name="sheet_action_take_photo">Pořídit fotku</string>
     <string name="sheet_action_add_photos">Přidat fotky</string>
     <string name="sheet_action_add_place">Přidat místo</string>
@@ -236,4 +237,16 @@
     <string name="motion_sensors_disclosure_body">OpenHikes může při záznamu se zapnutým automatickým pozastavením číst krokoměr a snímač pohybu telefonu, aby rozeznal odpočinek od chůze tam, kde to GPS nedokáže, třeba uvnitř budovy nebo v soutěsce. Počty kroků zůstávají v tomto telefonu: uchovávají se asi půl minuty, nikdy se neukládají k túře a nikdy se nikam neodesílají.\n\nPokud nechcete, záznam i automatické pozastavení fungují dál jako dosud, jen podle GPS. Změnit to můžete kdykoli v Nastavení.</string>
     <string name="motion_sensors_disclosure_continue">Pokračovat</string>
     <string name="motion_sensors_disclosure_not_now">Teď ne</string>
+    <string name="photo_viewer_zoom_in">Přiblížit</string>
+    <string name="photo_viewer_zoom_out">Oddálit</string>
+    <string name="photo_viewer_next">Další fotka</string>
+    <string name="photo_viewer_previous">Předchozí fotka</string>
+    <string name="photo_viewer_hide_controls">Skrýt ovládání</string>
+    <string name="photo_viewer_show_controls">Zobrazit ovládání</string>
+    <string name="photo_caption_from_commons">Z Wikimedia Commons</string>
+    <string name="photo_caption_by">Autor fotky: %1$s</string>
+    <string name="photo_caption_by_license">Autor fotky: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Fotka · %1$s</string>
+    <string name="photo_viewer_position">Fotka %1$d z %2$d</string>
+    <string name="photo_viewer_position_credit">Fotka %1$d z %2$d, %3$s</string>
 </resources>

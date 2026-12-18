@@ -12,7 +12,6 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.TrailPhotosClaim
-import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.GeoBoundingBox
@@ -63,171 +62,73 @@ class CommunityPhotoViewerViewModelTest {
     private val photos = listOf(first, second, sameSpotAsSecond)
 
     @Test
-    fun showOnMapSelectsThePinOfTheVisiblePageAndPagingMovesItWithoutZooming() = runTest {
+    fun showOnMapFramesTheVisiblePhotoAndOpensItsPinOnThePreviewBeneath() = runTest {
         val harness = createHarness(startPhotoId = first.id)
         val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
         harness.publishPreviewPins(photos)
         advanceUntilIdle()
 
-        assertThat(harness.viewerOverlay()?.pins?.map { it.id }).containsExactlyElementsIn(harness.previewPinIds())
-        assertThat(harness.viewerOverlay()?.selectedPinId).isNull()
+        // Paging only follows the hiker: the map it covers stays where it is.
+        harness.viewModel.onSelectIndex(1)
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.currentPhoto?.id).isEqualTo(second.id)
+        assertThat(harness.coordinator.pendingCameraCommand.value).isNull()
 
         harness.viewModel.onShowOnMap()
         advanceUntilIdle()
-        assertThat(harness.viewModel.uiState.value.isMapRevealed).isTrue()
-        assertThat(harness.viewerOverlay()?.selectedPin?.contains(first.id)).isTrue()
-        assertThat(harness.coordinator.pendingCameraCommand.value).isInstanceOf(MapCameraCommand.FitBounds::class.java)
+        val fit = harness.coordinator.pendingCameraCommand.value as MapCameraCommand.FitBounds
+        assertThat(fit.bounds).isEqualTo(TrailPhotosOverlayState.photoSpotBounds(second.coordinate))
+        assertThat(harness.previewOverlay()?.selectedPin?.contains(second.id)).isTrue()
+        assertThat(harness.overlayState.claimFor(harness.viewerKey)).isNull()
+        assertThat(harness.viewModel.uiState.value.closesOntoMap).isTrue()
 
-        harness.viewModel.onStepNext()
+        harness.viewModel.onConsumeCloseOntoMap()
         advanceUntilIdle()
-        assertThat(harness.viewerOverlay()?.selectedPin?.contains(second.id)).isTrue()
-        val move = harness.coordinator.pendingCameraCommand.value as MapCameraCommand.MoveTo
-        assertThat(move.center).isEqualTo(second.coordinate)
-        assertThat(move.zoom).isNull()
-
-        harness.viewModel.onSelectIndex(0)
-        advanceUntilIdle()
-        assertThat(harness.viewerOverlay()?.selectedPin?.contains(first.id)).isTrue()
-        assertThat((harness.coordinator.pendingCameraCommand.value as MapCameraCommand.MoveTo).center)
-            .isEqualTo(first.coordinate)
-
-        harness.viewModel.onTapSurface()
-        advanceUntilIdle()
-        assertThat(harness.viewModel.uiState.value.isMapRevealed).isFalse()
-        assertThat(harness.viewModel.uiState.value.pendingExpandFullHeightToken).isGreaterThan(0L)
-        assertThat(harness.viewerOverlay()?.selectedPinId).isNull()
-
-        // Paging with the gallery raised leaves the map alone.
-        val commandBefore = harness.coordinator.pendingCameraCommand.value
-        harness.viewModel.onStepNext()
-        advanceUntilIdle()
-        assertThat(harness.viewerOverlay()?.selectedPinId).isNull()
-        assertThat(harness.coordinator.pendingCameraCommand.value).isEqualTo(commandBefore)
+        assertThat(harness.viewModel.uiState.value.closesOntoMap).isFalse()
         collector.cancel()
     }
 
     @Test
-    fun aPinLandingAfterShowOnMapOpensWhenItArrives() = runTest {
-        val harness = createHarness(startPhotoId = second.id)
-        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
-        harness.publishPreviewPins(listOf(first))
-        harness.sessionStore.setPreviewPhotos(LISTING_ID, listOf(first, second))
-        advanceUntilIdle()
-
-        harness.viewModel.onShowOnMap()
-        advanceUntilIdle()
-        assertThat(harness.viewerOverlay()?.selectedPinId).isNull()
-
-        harness.publishPreviewPins(listOf(first, second))
-        advanceUntilIdle()
-        assertThat(harness.viewerOverlay()?.pins).hasSize(2)
-        assertThat(harness.viewerOverlay()?.selectedPin?.contains(second.id)).isTrue()
-        collector.cancel()
-    }
-
-    @Test
-    fun aLatePinDoesNotOverrideAPinTheHikerOpenedOrClosedMeanwhile() = runTest {
-        val harness = createHarness(startPhotoId = second.id)
-        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
-        harness.publishPreviewPins(listOf(first))
-        advanceUntilIdle()
-        harness.viewModel.onShowOnMap()
-        advanceUntilIdle()
-
-        val firstPin = requireNotNull(harness.viewerOverlay()?.pins?.single())
-        harness.viewerHandler().onTapPhotoPin(firstPin.id)
-        advanceUntilIdle()
-        harness.publishPreviewPins(listOf(first, second))
-        advanceUntilIdle()
-        assertThat(harness.viewerOverlay()?.selectedPinId).isEqualTo(firstPin.id)
-
-        harness.viewerHandler().onDismissPhotoCallout()
-        advanceUntilIdle()
-        harness.publishPreviewPins(photos)
-        advanceUntilIdle()
-        assertThat(harness.viewerOverlay()?.selectedPinId).isNull()
-        collector.cancel()
-    }
-
-    @Test
-    fun photosAtOneSpotShareAPinAndItsPictureKeepsTheGalleryOnTheVisiblePhoto() = runTest {
+    fun photosAtOneSpotOpenThePinTheyShare() = runTest {
         val harness = createHarness(startPhotoId = sameSpotAsSecond.id)
         val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
         harness.publishPreviewPins(photos)
         advanceUntilIdle()
-        assertThat(harness.viewerOverlay()?.pins).hasSize(2)
+        assertThat(harness.previewOverlay()?.pins).hasSize(2)
 
         harness.viewModel.onShowOnMap()
         advanceUntilIdle()
-        val sharedPin = requireNotNull(harness.viewerOverlay()?.selectedPin)
+
+        val sharedPin = requireNotNull(harness.previewOverlay()?.selectedPin)
         assertThat(sharedPin.contains(second.id)).isTrue()
         assertThat(sharedPin.contains(sameSpotAsSecond.id)).isTrue()
-
-        harness.viewModel.onStepPrevious()
-        advanceUntilIdle()
-        assertThat(harness.viewerOverlay()?.selectedPinId).isEqualTo(sharedPin.id)
-
-        harness.viewModel.onStepNext()
-        advanceUntilIdle()
-        // The shared pin's picture shows its first photo, but the gallery stays on the one in view.
-        harness.viewerHandler().onTapPhotoCallout(sharedPin.pin.photo.id)
-        advanceUntilIdle()
-        assertThat(harness.viewModel.uiState.value.currentPhoto?.id).isEqualTo(sameSpotAsSecond.id)
-        assertThat(harness.viewModel.uiState.value.isMapRevealed).isFalse()
-        assertThat(harness.viewerOverlay()?.selectedPinId).isNull()
         collector.cancel()
     }
 
     @Test
-    fun anotherPinsPictureReopensTheSameGalleryAtThatPhoto() = runTest {
-        val harness = createHarness(startPhotoId = second.id)
-        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
-        harness.publishPreviewPins(photos)
-        advanceUntilIdle()
-        harness.viewModel.onShowOnMap()
-        advanceUntilIdle()
-
-        val firstPin = requireNotNull(harness.viewerOverlay()?.pins?.first { it.contains(first.id) })
-        harness.viewerHandler().onTapPhotoPin(firstPin.id)
-        advanceUntilIdle()
-        assertThat(harness.viewerOverlay()?.selectedPinId).isEqualTo(firstPin.id)
-
-        harness.viewerHandler().onTapPhotoCallout(first.id)
-        advanceUntilIdle()
-        val state = harness.viewModel.uiState.value
-        assertThat(state.currentPhoto?.id).isEqualTo(first.id)
-        assertThat(state.isMapRevealed).isFalse()
-        assertThat(state.pendingExpandFullHeightToken).isGreaterThan(0L)
-        assertThat(harness.viewerOverlay()?.selectedPinId).isNull()
-        // The preview's own pins and selection are untouched.
-        assertThat(harness.previewOverlay()?.selectedPinId).isNull()
-        collector.cancel()
-    }
-
-    @Test
-    fun thumbnailsComeFromThePreviewAndLeavingWithdrawsThePinsAndClaim() = runTest {
+    fun leavingReleasesTheClaimAndLeavesThePreviewPinsAlone() = runTest {
         val harness = createHarness(startPhotoId = first.id)
         val store = ViewModelStore().apply { put("viewer", harness.viewModel) }
         harness.publishPreviewPins(photos)
         advanceUntilIdle()
-        harness.viewModel.onShowOnMap()
-        advanceUntilIdle()
         assertThat(harness.coordinator.activeClaim.value?.routeKey).isEqualTo(harness.viewerKey)
 
-        val pinPhoto = requireNotNull(harness.viewerOverlay()?.pins?.first()?.pin?.photo)
-        assertThat(harness.viewerHandler().loadThumbnailBytes(pinPhoto)).isEqualTo(THUMBNAIL_BYTES)
-
         store.clear()
-        assertThat(harness.overlayState.claimFor(harness.viewerKey)).isNull()
-        assertThat(harness.overlayState.claimFor(harness.previewKey)).isNotNull()
+        assertThat(harness.overlayState.claimFor(harness.previewKey)?.overlay?.pins).hasSize(2)
         assertThat(harness.coordinator.activeClaim.value?.routeKey).isNotEqualTo(harness.viewerKey)
     }
 
     @Test
-    fun areaPhotosAreNotMirroredBecauseTheirPinsAlreadyStandOnTheMap() = runTest {
+    fun anAreaPhotoFramesItsSpotWithoutTouchingTrailPins() = runTest {
         val harness = createHarness(startPhotoId = first.id, ownerKey = CommunitySessionStore.AREA_OWNER_KEY)
         harness.publishPreviewPins(photos)
         advanceUntilIdle()
+
+        harness.viewModel.onShowOnMap()
+        advanceUntilIdle()
+
+        // An area photo's pin is its Commons card, which the route turns to; no trail pin opens.
+        assertThat(harness.previewOverlay()?.selectedPinId).isNull()
         assertThat(harness.overlayState.claimFor(harness.viewerKey)).isNull()
     }
 
@@ -326,7 +227,6 @@ class CommunityPhotoViewerViewModelTest {
             photoShareRepository = shareRepository
         )
         return ViewerHarness(
-            sessionStore = sessionStore,
             shareRepository = shareRepository,
             overlayState = overlayState,
             coordinator = coordinator,
@@ -336,7 +236,6 @@ class CommunityPhotoViewerViewModelTest {
     }
 
     private class ViewerHarness(
-        val sessionStore: CommunitySessionStore,
         val shareRepository: FakePhotoShareRepository,
         val overlayState: TrailPhotosOverlayState,
         val coordinator: MapClaimCoordinator,
@@ -344,10 +243,6 @@ class CommunityPhotoViewerViewModelTest {
         val viewerKey: CommunityPhotoViewerRoute
     ) {
         val previewKey = CommunityTrailPreviewRoute(LISTING_ID)
-
-        private val previewHandler = object : TrailPhotosMapInteractionHandler {
-            override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray = THUMBNAIL_BYTES
-        }
 
         /** Publishes the preview's pins the way the Community preview does, under its own key. */
         fun publishPreviewPins(photos: List<CommonsTrailPhoto>) {
@@ -366,20 +261,12 @@ class CommunityPhotoViewerViewModelTest {
             overlayState.setClaim(
                 TrailPhotosClaim(
                     routeKey = previewKey,
-                    overlay = MapTrailPhotosOverlay(pins = pins),
-                    handler = previewHandler
+                    overlay = MapTrailPhotosOverlay(pins = pins)
                 )
             )
         }
 
-        fun previewPinIds(): List<String> = previewOverlay()?.pins?.map { it.id }.orEmpty()
-
         fun previewOverlay(): MapTrailPhotosOverlay? = overlayState.claimFor(previewKey)?.overlay
-
-        fun viewerOverlay(): MapTrailPhotosOverlay? = overlayState.claimFor(viewerKey)?.overlay
-
-        fun viewerHandler(): TrailPhotosMapInteractionHandler =
-            requireNotNull(overlayState.claimFor(viewerKey)?.handler)
     }
 
     private companion object {
@@ -390,7 +277,6 @@ class CommunityPhotoViewerViewModelTest {
         const val FIRST_CREDIT = "Photo by Clara Berg · CC BY-SA 4.0\n" +
             "https://commons.wikimedia.org/wiki/File:Gorge.jpg\n" +
             "https://creativecommons.org/licenses/by-sa/4.0/"
-        val THUMBNAIL_BYTES = byteArrayOf(1, 2, 3)
         val PICTURE_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 4, 5, 6)
     }
 }

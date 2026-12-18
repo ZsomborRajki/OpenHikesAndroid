@@ -23,8 +23,7 @@ object PhotosNavigationModule {
                 hikeId = route.hikeId,
                 startPhotoId = route.startPhotoId,
                 onBack = { navigator.pop() },
-                onRevealMap = { navigator.revealMap() },
-                onExpandFullHeight = { navigator.expandFullHeight() }
+                onShowOnMap = { navigator.closeOntoMap(route) }
             )
         }
         entry<PhotoDiscoveryRoute> { route ->
