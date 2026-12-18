@@ -75,7 +75,8 @@ private data class ViewportChromeMetrics(
     val viewportPadding: PaddingValues,
     val cameraFocusPadding: PaddingValues,
     val topChromeInset: Dp,
-    val sheetExpandedTop: Dp
+    val sheetExpandedTop: Dp,
+    val homeSheetExpandedTop: Dp
 )
 
 /**
@@ -150,6 +151,7 @@ internal fun OpenHikesShellStage(
             navHostState = navHostState,
             isSheetHidden = bareMapTaps.isChromeHidden,
             sheetExpandedTop = metrics.sheetExpandedTop,
+            homeSheetExpandedTop = metrics.homeSheetExpandedTop,
             onSheetTopOffsetChange = { sheetTopOffsetProvider = it },
             onPanelEdgeChanged = { measuredPanelEdge = it }
         )
@@ -550,7 +552,8 @@ private fun BoxWithConstraintsScope.rememberViewportChromeMetrics(
         viewportPadding = viewportPadding,
         cameraFocusPadding = PaddingValues(bottom = sheetInsets.focusBottom),
         topChromeInset = topChromeInset,
-        sheetExpandedTop = expandedTop
+        sheetExpandedTop = expandedTop,
+        homeSheetExpandedTop = safeTop + homeTopInset + SheetBelowSearchGap
     )
 }
 
@@ -671,15 +674,16 @@ private fun AdaptiveChromeHost(
     navHostState: ShellNavigationHostState,
     isSheetHidden: Boolean,
     sheetExpandedTop: Dp,
+    homeSheetExpandedTop: Dp,
     onSheetTopOffsetChange: (() -> Float) -> Unit,
     onPanelEdgeChanged: (Dp) -> Unit
 ) {
     val sheetContent = navHostState.navigationContent
     when {
-        navHostState.fillsEntireWindow -> Box(modifier = Modifier.fillMaxSize()) { sheetContent() }
+        navHostState.fillsEntireWindow -> Box(modifier = Modifier.fillMaxSize()) { sheetContent(NoHomeShortfall) }
         shellLayout == ShellLayout.SIDE_PANEL -> MapSidePanel(
             onPanelEdgeChanged = onPanelEdgeChanged,
-            content = sheetContent
+            content = { sheetContent(NoHomeShortfall) }
         )
         else -> MapBottomSheet(
             detent = navHostState.sheetDetent,
@@ -687,7 +691,7 @@ private fun AdaptiveChromeHost(
             onSheetTopOffsetChange = onSheetTopOffsetChange,
             expandedTop = sheetExpandedTop,
             isHidden = isSheetHidden,
-            content = sheetContent
+            content = { sheetTopPx -> sheetContent(rememberHomeSheetShortfall(homeSheetExpandedTop, sheetTopPx)) }
         )
     }
 }

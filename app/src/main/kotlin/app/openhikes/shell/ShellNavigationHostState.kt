@@ -75,7 +75,8 @@ internal data class ShellNavigationHostState(
     val onOpenWeather: () -> Unit,
     val onOpenOfflineMaps: () -> Unit,
     val onDropPin: (MapPlaceSuggestion) -> Unit,
-    val navigationContent: @Composable () -> Unit
+    /** The one `NavDisplay`, told the home screen's [FitHomeToItsSheet] shortfall where it is drawn. */
+    val navigationContent: @Composable (homeShortfall: () -> Int) -> Unit
 )
 
 /**
@@ -349,7 +350,7 @@ private fun buildShellNavigationHostState(
     activeRecordingHikeId: HikeId?,
     actions: ShellNavActions,
     homeScope: ShellHomeScope,
-    navigationContent: @Composable () -> Unit
+    navigationContent: @Composable (homeShortfall: () -> Int) -> Unit
 ): ShellNavigationHostState {
     val topRoute = controllers.backStack.lastOrNull()
     val showAddPlaceButton = topRoute is HikeDetailRoute ||
@@ -571,13 +572,14 @@ private fun rememberNavigationContent(
     homeScope: ShellHomeScope,
     placeCallbacks: SearchedPlaceCallbacks,
     homeContent: @Composable (ShellHomeScope) -> Unit
-): @Composable () -> Unit {
+): @Composable (homeShortfall: () -> Int) -> Unit {
     val currentHomeScope by rememberUpdatedState(homeScope)
     val currentHomeContent by rememberUpdatedState(homeContent)
     val currentPlaceCallbacks by rememberUpdatedState(placeCallbacks)
 
     return remember(backStack, navigator, entryProviderInstallers) {
-        movableContentOf {
+        movableContentOf { homeShortfall: () -> Int ->
+            val currentHomeShortfall by rememberUpdatedState(homeShortfall)
             NavDisplay(
                 backStack = backStack,
                 onBack = { navigator.pop() },
@@ -590,8 +592,8 @@ private fun rememberNavigationContent(
                 predictivePopTransitionSpec = FullWindowTransitions.predictivePop,
                 entryProvider = entryProvider<NavKey> {
                     entry<MapHomeRoute> {
-                        // The home screen keeps its size under a route opened over it; see HoldSizeWhileCovered.
-                        HoldSizeWhileCovered(isCovered = { backStack.size > 1 }) {
+                        // Never measured taller than its own sheet, under a route too; see FitHomeToItsSheet.
+                        FitHomeToItsSheet(shortfall = { currentHomeShortfall() }) {
                             currentHomeContent(currentHomeScope)
                         }
                     }

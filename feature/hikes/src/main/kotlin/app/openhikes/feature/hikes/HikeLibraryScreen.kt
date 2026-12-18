@@ -466,10 +466,12 @@ private fun rememberLibraryListState(
     itemCount: Int
 ): LazyListState {
     val listState = rememberLazyListState()
-    var previousFirstId by remember { mutableStateOf(firstHikeId) }
-    var previousCount by remember { mutableIntStateOf(itemCount) }
-    // Saved with the list, so coming back from a hike opened from it is no new order and no new
-    // search: the list stays where the hiker left it rather than starting again at the top.
+    // Saved with the list, as all of what follows, so a hike that came to the top while the list was
+    // away (a recording started from a screen opened over it) still brings the list to the top.
+    var previousFirstId by rememberSaveable { mutableStateOf(firstHikeId?.value) }
+    var previousCount by rememberSaveable { mutableIntStateOf(itemCount) }
+    // Coming back from a hike opened from the list is no new order and no new search: the list
+    // stays where the hiker left it rather than starting again at the top.
     var listedSort by rememberSaveable { mutableStateOf(sort.rawValue) }
     var listedWhileSearching by rememberSaveable { mutableStateOf(isSearching) }
     LaunchedEffect(sort, isSearching) {
@@ -480,9 +482,9 @@ private fun rememberLibraryListState(
         }
     }
     LaunchedEffect(firstHikeId, itemCount, isReordering) {
-        val newTopItem = firstHikeId != null && firstHikeId != previousFirstId
+        val newTopItem = firstHikeId != null && firstHikeId.value != previousFirstId
         val prependedAtTop = !isReordering && newTopItem && itemCount > previousCount
-        previousFirstId = firstHikeId
+        previousFirstId = firstHikeId?.value
         previousCount = itemCount
         if (prependedAtTop) {
             listState.scrollToItem(0)

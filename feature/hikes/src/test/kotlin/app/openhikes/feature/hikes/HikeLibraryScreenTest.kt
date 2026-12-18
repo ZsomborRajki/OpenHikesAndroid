@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -16,11 +17,13 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -35,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class HikeLibraryScreenTest {
@@ -412,6 +416,77 @@ class HikeLibraryScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).assertIsDisplayed()
     }
 
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun theListKeepsItsPlaceAcrossAScreenOpenedOverItAndGoesToTheTopForANewOrderOrAHikeStartedMeanwhile() {
+        val hikes = (0 until LONG_LIBRARY).map { index ->
+            HikeSummary(
+                id = HikeId("h-$index"),
+                title = "Hike $index",
+                distanceMeters = 1_000.0,
+                dateEpochMillis = 1_000_000L - index
+            )
+        }
+        var uiState by mutableStateOf(HikeLibraryUiState(hikes = hikes))
+        // Whether the library is on top; a screen opened over it takes it out of composition, as Nav3 does.
+        var isOnTop by mutableStateOf(true)
+        composeRule.setContent {
+            val holder = rememberSaveableStateHolder()
+            OpenHikesTheme(dynamicColor = false) {
+                if (isOnTop) {
+                    holder.SaveableStateProvider("home") {
+                        HikeLibraryScreen(
+                            uiState = uiState,
+                            searchQuery = "",
+                            onSearchQueryChange = {},
+                            onClearSearch = {},
+                            onSearchFocusChanged = {},
+                            onOpenSettings = {},
+                            onImportGpxClick = {},
+                            onOpenHike = {},
+                            onRequestDelete = {},
+                            onConfirmDelete = {},
+                            onCancelDelete = {}
+                        )
+                    }
+                }
+            }
+        }
+        val deep = OpenHikesTestTags.hikeRow("h-${LONG_LIBRARY - 2}")
+        val top = OpenHikesTestTags.hikeRow("h-0")
+        fun scrollDeep() {
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).performScrollToNode(hasTestTag(deep))
+            composeRule.onNodeWithTag(top).assertDoesNotExist()
+        }
+
+        // Back from a hike finds the list where it was left.
+        scrollDeep()
+        isOnTop = false
+        composeRule.waitForIdle()
+        isOnTop = true
+        composeRule.onNodeWithTag(deep).assertIsDisplayed()
+        composeRule.onNodeWithTag(top).assertDoesNotExist()
+
+        // A new order starts at the top, once.
+        uiState = uiState.copy(sort = HikeListSort.HILLIEST)
+        composeRule.onNodeWithTag(top).assertIsDisplayed()
+        scrollDeep()
+        isOnTop = false
+        composeRule.waitForIdle()
+        isOnTop = true
+        composeRule.onNodeWithTag(deep).assertIsDisplayed()
+
+        // A recording started from a screen opened over the list is pinned on top when it comes back.
+        val recording =
+            HikeSummary(id = HikeId("rec"), title = "Recording", distanceMeters = 0.0, dateEpochMillis = 2_000_000L)
+        isOnTop = false
+        composeRule.waitForIdle()
+        uiState =
+            uiState.copy(hikes = listOf(recording) + hikes, activeHikeId = recording.id, recordingHikeId = recording.id)
+        isOnTop = true
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(recording.id.value)).assertIsDisplayed()
+    }
+
     private fun rowActionLabels(hike: HikeSummary): List<String> =
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(hike.id.value))
             .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
@@ -433,4 +508,9 @@ class HikeLibraryScreenTest {
         HikeSummary(id = HikeId("h-1"), title = "First Ridge", distanceMeters = 6_000.0, dateEpochMillis = 20_000L),
         HikeSummary(id = HikeId("h-2"), title = "Second Valley", distanceMeters = 9_000.0, dateEpochMillis = 10_000L)
     )
+
+    private companion object {
+        /** More hikes than the test window shows, so the list has a far end to scroll to. */
+        const val LONG_LIBRARY = 30
+    }
 }
