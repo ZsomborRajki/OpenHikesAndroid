@@ -39,6 +39,9 @@
     <string name="photo_alert_library_failed_title">Не удалось добавить фото</string>
     <string name="photo_alert_library_failed_message">Одно или несколько выбранных фото не удалось добавить в этот поход.</string>
     <string name="photo_alert_dismiss">ОК</string>
+    <string name="library_storage_temporary_title">Сохраненные походы недоступны</string>
+    <string name="library_storage_temporary_body">Не удалось открыть сохраненные походы. В этом запуске OpenHikes использует временное хранилище, поэтому изменения пропадут при следующем запуске. Существующие данные не тронуты.</string>
+    <string name="library_storage_temporary_dismiss">ОК</string>
     <string name="map_search_area_label">Искать здесь</string>
     <string name="map_search_area_searching">Поиск…</string>
     <string name="walk_started_pill_label">Поход начат: %1$s</string>

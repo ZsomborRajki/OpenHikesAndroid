@@ -108,6 +108,7 @@
     <string name="settings_restore_error_too_large">This backup is too large to restore. Free up some space, then try again.</string>
     <string name="settings_restore_error_unreadable">Couldn’t read this backup. It may be damaged or incomplete.</string>
     <string name="settings_restore_error_save">Couldn’t save every restored hike. Check available storage, then restore again to add the rest.</string>
+    <string name="settings_library_unavailable_error">OpenHikes couldn’t open its saved hikes, so backing up and restoring are off for now. Your saved hikes were left untouched.</string>
     <string name="settings_backup_outcome_dismiss">Dismiss</string>
 
     <string name="settings_section_about">About</string>

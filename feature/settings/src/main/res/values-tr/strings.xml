@@ -114,6 +114,7 @@
     <string name="settings_restore_error_too_large">Bu yedek geri yüklenemeyecek kadar büyük. Biraz yer açıp yeniden deneyin.</string>
     <string name="settings_restore_error_unreadable">Bu yedek okunamadı. Hasarlı veya eksik olabilir.</string>
     <string name="settings_restore_error_save">Geri yüklenen yürüyüşlerin hepsi kaydedilemedi. Kullanılabilir depolamayı kontrol edip kalanları eklemek için yeniden geri yükleyin.</string>
+    <string name="settings_library_unavailable_error">OpenHikes kayıtlı yürüyüşlerini açamadı, bu yüzden yedekleme ve geri yükleme şimdilik kapalı. Kayıtlı yürüyüşlerinize dokunulmadı.</string>
     <string name="settings_backup_outcome_dismiss">Kapat</string>
     <string name="settings_save_error_single_message">“%1$s” kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
     <plurals name="settings_save_error_multiple_message">

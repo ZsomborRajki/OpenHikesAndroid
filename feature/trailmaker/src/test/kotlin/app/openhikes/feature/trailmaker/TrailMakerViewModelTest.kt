@@ -23,7 +23,6 @@ import app.openhikes.core.model.TrailGraphEdge
 import app.openhikes.core.model.TrailGraphEdgeId
 import app.openhikes.core.model.TrailGraphNode
 import app.openhikes.core.model.TrailGraphProvider
-import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegPath
 import app.openhikes.core.model.TrailLegRoute
@@ -181,7 +180,7 @@ class TrailMakerViewModelTest {
         val handler = requireNotNull(overlayState.interactionHandler)
         handler.onDropPin(midCoord, legEnds = null)
         vm.onAction(TrailMakerAction.OpenStopSearch(TrailStopSearchTarget.Open(TrailStopRole.Start)))
-        vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.CYCLING))
+        vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING))
         var closed = false
         vm.onCloseRequested { closed = true }
         vm.onDiscardTrail { closed = true }
@@ -359,8 +358,8 @@ class TrailMakerViewModelTest {
     }
 
     @Test
-    fun switchingTravelModeClearsRoutingAndReportsUnsupportedDirections() = runTest(testDispatcher) {
-        val router = FakeTrailLegRouter()
+    fun withNoTrailGraphToReadEitherModeDrawsStraightLinesAndAsksNothing() = runTest(testDispatcher) {
+        val router = FakeTrailLegRouter(supportedModes = emptySet())
         val overlayState = TrailDraftOverlayState()
         val vm = createViewModel(router = router, overlayState = overlayState)
         advanceUntilIdle()
@@ -372,13 +371,16 @@ class TrailMakerViewModelTest {
         vm.onAction(TrailMakerAction.AddStopFromPlaceCard)
         advanceUntilIdle()
 
-        vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.CYCLING))
+        vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING))
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.travelMode).isEqualTo(TrailTravelMode.CYCLING)
+        assertThat(vm.uiState.value.travelMode).isEqualTo(TrailTravelMode.WALKING)
         assertThat(vm.uiState.value.canBeSaved).isTrue()
-        assertThat(vm.uiState.value.worstLegSnap).isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
         assertThat(vm.uiState.value.canSnapToPaths).isFalse()
+        // Nothing was asked, so nothing is claimed: no route, and no notice of a failed one.
+        assertThat(vm.uiState.value.worstLegSnap).isNull()
+        assertThat(router.requestedLegs).isEmpty()
+        assertThat(overlayState.overlay.value?.legs?.single()?.snap).isEqualTo(TrailLegSnap.Freehand)
     }
 
     @Test
@@ -624,7 +626,7 @@ class TrailMakerViewModelTest {
         assertThat(overlayState.overlay.value?.shadedStretches).isEmpty()
         assertThat(vm.uiState.value.showsColoringSection).isTrue()
 
-        vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.DRIVING))
+        vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING))
         advanceUntilIdle()
         assertThat(vm.uiState.value.showsColoringSection).isFalse()
 
@@ -646,7 +648,7 @@ class TrailMakerViewModelTest {
         val draftRepo = FakeTrailDraftRepository(
             initialDraft = StoredTrailDraft(
                 waypoints = listOf(wp1, wp2),
-                travelMode = TrailTravelMode.CYCLING,
+                travelMode = TrailTravelMode.WALKING,
                 snapsToPaths = false
             )
         )
@@ -658,7 +660,7 @@ class TrailMakerViewModelTest {
 
         val saved = draftRepo.loadDraft()
         assertThat(saved.waypoints.map { it.name }).containsExactly("Thumsee", "Kaitl", "Overlook").inOrder()
-        assertThat(saved.travelMode).isEqualTo(TrailTravelMode.CYCLING)
+        assertThat(saved.travelMode).isEqualTo(TrailTravelMode.WALKING)
         assertThat(saved.snapsToPaths).isFalse()
         assertThat(vm.uiState.value.rows.map { it.name }).containsExactly("Thumsee", "Kaitl", "Overlook").inOrder()
     }

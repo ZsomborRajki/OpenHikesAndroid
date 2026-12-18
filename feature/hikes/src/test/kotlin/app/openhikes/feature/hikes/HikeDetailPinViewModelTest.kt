@@ -1,0 +1,179 @@
+package app.openhikes.feature.hikes
+
+import app.cash.turbine.test
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.location.TrailWalkProgressState
+import app.openhikes.core.map.AddPlaceRequestRelay
+import app.openhikes.core.map.MapClaim
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.PhotoCaptureController
+import app.openhikes.core.map.RouteHighlightState
+import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.FakeAppReviewPrompt
+import app.openhikes.core.testing.FakeRouteElevationSource
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.FakeTrailPointSource
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
+import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeRecordingController
+import app.openhikes.core.testing.android.FakeTrailWalkController
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.FakeWatchTrailSender
+import app.openhikes.core.ui.navigation.HikeDetailRoute
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * The map's pin under the hike's graph tracker belongs to the hike's screen only while that screen
+ * owns the map: a screen pushed over it (a walk's summary, a photo) has the map and its own pin, and
+ * the hike's pin comes back when the hike's screen owns the map again.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HikeDetailPinViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun pinStaysWithTheScreenOnTopAndComesBackUnderTheTrackerWhenTheScreenOwnsTheMapAgain() = runTest {
+        val hike = sampleDetailHike()
+        val coordinator = MapClaimCoordinator()
+        val highlightState = RouteHighlightState()
+        val walkController = FakeTrailWalkController()
+        val viewModel = createViewModel(hike, walkController, coordinator, highlightState)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val profile = checkNotNull(expectMostRecentItem().profile)
+
+            // Nothing stood the tracker yet, so owning the map places no pin.
+            assertThat(highlightState.highlight.value).isNull()
+            viewModel.onScrubDistance(profile.totalDistanceMeters * 0.7)
+            val hikePin = checkNotNull(highlightState.highlight.value)
+            val pushedRoute = "walk-summary"
+
+            // A walk's summary pushed over the hike's screen takes the map and stands its own pin.
+            coordinator.syncBackStack(listOf(HikeDetailRoute(hike.id), pushedRoute))
+            coordinator.registerClaim(MapClaim(routeKey = pushedRoute, depth = 1, selectedHikeId = hike.id))
+            val summaryPin = highlightState.pin()
+            summaryPin.move(hikePin.copy(coordinate = checkNotNull(profile.coordinateAt(10.0))))
+            advanceUntilIdle()
+
+            // The follow marker moves the tracker, but the pin under the summary stays its own.
+            walkController.setProgress(
+                TrailWalkProgressState(
+                    hikeId = hike.id,
+                    followMarkerHikeId = hike.id,
+                    followMarkerDistanceMeters = profile.totalDistanceMeters * 0.4
+                )
+            )
+            advanceUntilIdle()
+            assertThat(viewModel.scrubDistanceMeters.value).isWithin(1e-3).of(profile.totalDistanceMeters * 0.4)
+            assertThat(highlightState.highlight.value?.coordinate).isEqualTo(profile.coordinateAt(10.0))
+
+            // Popped: the hike's screen owns the map again and puts its pin back under its tracker
+            // before the summary's ViewModel is cleared, which leaves that pin alone.
+            coordinator.syncBackStack(listOf(HikeDetailRoute(hike.id)))
+            advanceUntilIdle()
+            summaryPin.clear()
+            assertThat(highlightState.highlight.value?.coordinate)
+                .isEqualTo(profile.coordinateAt(profile.totalDistanceMeters * 0.4))
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun followMarkerKeepsMovingThePinUnderAScreenThatPlacedNoPinOfItsOwn() = runTest {
+        val hike = sampleDetailHike()
+        val coordinator = MapClaimCoordinator()
+        val highlightState = RouteHighlightState()
+        val walkController = FakeTrailWalkController()
+        val viewModel = createViewModel(hike, walkController, coordinator, highlightState)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val profile = checkNotNull(expectMostRecentItem().profile)
+            walkController.setProgress(followMarkerAt(hike, profile.totalDistanceMeters * 0.2))
+            advanceUntilIdle()
+            assertThat(highlightState.highlight.value?.coordinate)
+                .isEqualTo(profile.coordinateAt(profile.totalDistanceMeters * 0.2))
+
+            // Record (or Edit Route, or a place) pushed over the hike's screen takes the map but
+            // places no pin, so the walk's pin goes on following the hiker.
+            val pushedRoute = "recording"
+            coordinator.syncBackStack(listOf(HikeDetailRoute(hike.id), pushedRoute))
+            coordinator.registerClaim(MapClaim(routeKey = pushedRoute, depth = 1))
+            advanceUntilIdle()
+            walkController.setProgress(followMarkerAt(hike, profile.totalDistanceMeters * 0.6))
+            advanceUntilIdle()
+            assertThat(highlightState.highlight.value?.coordinate)
+                .isEqualTo(profile.coordinateAt(profile.totalDistanceMeters * 0.6))
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun followMarkerAt(hike: Hike, distanceMeters: Double) = TrailWalkProgressState(
+        hikeId = hike.id,
+        followMarkerHikeId = hike.id,
+        followMarkerDistanceMeters = distanceMeters
+    )
+
+    private fun createViewModel(
+        hike: Hike,
+        walkController: FakeTrailWalkController,
+        coordinator: MapClaimCoordinator,
+        highlightState: RouteHighlightState
+    ): HikeDetailViewModel = HikeDetailViewModel(
+        rawHikeId = hike.id.value,
+        photoPinWords = EnglishPhotoPinWords,
+        hikeRepository = FakeHikeRepository(listOf(hike)),
+        userSettingsRepository = FakeUserSettingsRepository(),
+        offlineCountryRepository = FakeOfflineCountryRepository(),
+        trailWalkController = walkController,
+        recordingController = FakeRecordingController(),
+        mapClaimCoordinator = coordinator,
+        routeHighlightState = highlightState,
+        trailPlacesOverlayState = TrailPlacesOverlayState(),
+        trailPhotosOverlayState = TrailPhotosOverlayState(),
+        photoCaptureController = PhotoCaptureController(),
+        addPlaceRequestRelay = AddPlaceRequestRelay(),
+        trailPointSource = FakeTrailPointSource(),
+        trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+        routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+        hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
+        mapProviderKeys = MapProviderKeys.Empty,
+        launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        applicationScope = TestScope(mainDispatcherRule.testDispatcher),
+        watchTrailSender = FakeWatchTrailSender(),
+        appReviewPrompt = FakeAppReviewPrompt()
+    )
+
+    private fun sampleDetailHike(): Hike = Hike(
+        id = HikeId("h1"),
+        title = "Thumsee Loop",
+        distanceMeters = 1500.0,
+        dateEpochMillis = 20_000L,
+        route = listOf(
+            RouteCoordinate(47.7180, 12.8300, elevationMeters = 530.0, timestampEpochMillis = 0L),
+            RouteCoordinate(47.7200, 12.8320, elevationMeters = 560.0, timestampEpochMillis = 600_000L)
+        )
+    )
+}

@@ -114,6 +114,7 @@
     <string name="settings_restore_error_too_large">Ez a mentés túl nagy a visszaállításhoz. Szabadíts fel helyet, majd próbáld újra.</string>
     <string name="settings_restore_error_unreadable">Nem sikerült beolvasni ezt a mentést. Lehet, hogy sérült vagy hiányos.</string>
     <string name="settings_restore_error_save">Nem sikerült minden visszaállított túrát menteni. Ellenőrizd a szabad tárhelyet, és állítsd vissza újra a többi hozzáadásához.</string>
+    <string name="settings_library_unavailable_error">Az OpenHikes nem tudta megnyitni a mentett túráit, ezért a biztonsági mentés és a visszaállítás egyelőre ki van kapcsolva. A mentett túrák érintetlenek maradtak.</string>
     <string name="settings_backup_outcome_dismiss">Bezárás</string>
     <string name="settings_save_error_single_message">Nem sikerült menteni: „%1$s”. Ellenőrizd a szabad tárhelyet, és próbáld újra.</string>
     <plurals name="settings_save_error_multiple_message">

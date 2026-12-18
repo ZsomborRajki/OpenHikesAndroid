@@ -16,8 +16,6 @@
         <item quantity="other">%1$d százalék teljesítve, még %2$s</item>
     </plurals>
     <string name="walk_summary_uncovered">Az útvonalból %1$s nincs bejárva</string>
-    <string name="walk_summary_section_stats">Túra részletei</string>
-    <string name="walk_summary_stat_active_time">Aktív idő</string>
     <string name="walk_summary_stat_furthest_point">Legtávolabbi pont</string>
     <string name="walk_summary_stat_trail_distance">Útvonal hossza</string>
     <string name="walk_summary_stat_trail_ascent">Útvonal emelkedése</string>
@@ -26,6 +24,10 @@
     <string name="walk_summary_show_on_map">Megjelenítés a térképen</string>
     <string name="walk_summary_share_description">Túrakártya megosztása</string>
     <string name="walk_summary_trail_changed">Ez az útvonal a túra óta megváltozott, így a bejárt szakaszok már nem rajzolhatók rá.</string>
+    <string name="walk_summary_section_details">Részletek</string>
+    <string name="walk_summary_section_photos">Fotók</string>
+    <string name="walk_summary_find_photos">A túra fotóinak keresése</string>
+    <string name="walk_summary_commons_attribution">Fotók a Wikimedia Commonsról, mindegyik saját licenccel. Nyiss meg egyet, hogy lásd, ki készítette.</string>
     <string name="walk_share_close_description">Bezárás</string>
     <string name="walk_share_choose_from_library">Választás a fotókönyvtárból</string>
     <string name="walk_share_photo_tile_description">%1$d. fotó</string>

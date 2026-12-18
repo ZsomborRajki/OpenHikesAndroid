@@ -26,13 +26,11 @@
     <string name="trail_draft_try_again">Erneut versuchen</string>
     <string name="trail_snap_title">Wegen folgen</string>
     <string name="trail_snap_footer_hiking">Abschnitte verlaufen entlang von Wegen aus OpenStreetMap. Deaktiviere dies, um gerade Linien zu zeichnen.</string>
-    <string name="trail_snap_footer_other">Schalte dies aus, um gerade Linien zwischen den Stopps zu zeichnen.</string>
     <string name="trail_maker_on_map_title">Auf der Karte</string>
     <string name="trail_notice_routing">Weg wird gesucht …</string>
     <string name="trail_notice_no_path">Hier ist kein Weg kartiert</string>
     <string name="trail_notice_offline_paths">Folgt jetzt Wegen aus Offlinekarten</string>
     <string name="trail_notice_too_far">Zu weit auseinander, um einem Weg zu folgen</string>
-    <string name="trail_notice_mode_unsupported">Für diese Fortbewegungsart gibt es keine Routen, daher verbinden gerade Linien die Stopps</string>
     <string name="trail_notice_off_network">Prüfe den Zugang zwischen den Stopps und der Route</string>
     <string name="trail_notice_offline">Offline – OpenStreetMap nicht erreichbar</string>
     <string name="trail_notice_rate_limited">OpenStreetMap ist gerade ausgelastet</string>

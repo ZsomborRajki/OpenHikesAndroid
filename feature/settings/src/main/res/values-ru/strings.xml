@@ -136,6 +136,7 @@
     <string name="settings_restore_error_too_large">Эта резервная копия слишком велика для восстановления. Освободите место и попробуйте снова.</string>
     <string name="settings_restore_error_unreadable">Не удалось прочитать резервную копию. Возможно, она повреждена или неполная.</string>
     <string name="settings_restore_error_save">Не удалось сохранить все восстановленные походы. Проверьте свободное место и восстановите снова, чтобы добавить остальные.</string>
+    <string name="settings_library_unavailable_error">Не удалось открыть сохраненные походы, поэтому резервное копирование и восстановление пока отключены. Сохраненные походы не тронуты.</string>
     <string name="settings_backup_outcome_dismiss">Закрыть</string>
     <string name="settings_save_error_single_message">Не удалось сохранить «%1$s». Проверьте свободное место и попробуйте снова.</string>
     <plurals name="settings_save_error_multiple_message">

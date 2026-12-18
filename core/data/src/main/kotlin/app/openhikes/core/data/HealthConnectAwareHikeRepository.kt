@@ -11,8 +11,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The [HikeRepository] every screen and service uses: the Room library, with each save, edit, and
- * deletion that changes what Health Connect should hold filed with [HealthConnectHikeExport].
+ * The Room library, as every screen and service uses it through [DurableLibraryHikeRepository], with
+ * each save, edit, and deletion that changes what Health Connect should hold filed with [HealthConnectHikeExport].
  *
  * Filing happens in the repository rather than in the screens, so a recording stopped from the
  * Quick Settings tile, a route edit, heights filled in from map data, and a deletion from the

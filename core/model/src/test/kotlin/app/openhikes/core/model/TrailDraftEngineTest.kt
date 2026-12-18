@@ -259,11 +259,67 @@ class TrailDraftEngineTest {
             TrailLegRoute(listOf(pointA, pointMid, pointB), 120.0, TrailLegSnap.Snapped)
         )
 
-        engine.setTravelMode(TrailTravelMode.CYCLING)
+        engine.setTravelMode(TrailTravelMode.WALKING)
 
-        assertThat(engine.travelMode).isEqualTo(TrailTravelMode.CYCLING)
+        assertThat(engine.travelMode).isEqualTo(TrailTravelMode.WALKING)
         assertThat(engine.waypoints).hasSize(2)
         assertThat(engine.legs.first().snap).isEqualTo(TrailLegSnap.Freehand)
+    }
+
+    @Test
+    fun aModeTrailMakerDoesNotOfferIsDrawnInWalking() {
+        for (hidden in listOf(TrailTravelMode.CYCLING, TrailTravelMode.DRIVING)) {
+            val engine = TrailDraftEngine()
+            engine.append(pointA)
+            engine.append(pointB)
+
+            assertThat(engine.setTravelMode(hidden)).isTrue()
+            assertThat(engine.travelMode).isEqualTo(TrailTravelMode.WALKING)
+            assertThat(engine.toStoredDraft().travelMode).isEqualTo(TrailTravelMode.WALKING)
+            // Already walking, so nothing changes and no leg is asked again.
+            engine.beginRouting(engine.legsAwaitingRoutes(retryingRefusals = false))
+            assertThat(engine.setTravelMode(hidden)).isFalse()
+            assertThat(engine.legs.single().snap).isEqualTo(TrailLegSnap.Routing)
+        }
+    }
+
+    @Test
+    fun aDrawingKeptInCyclingOrDrivingOpensInWalkingWithItsStopsLoopAndChoiceOfStraightLines() {
+        val stops = listOf(
+            TrailWaypoint.at(pointA, name = "Car Park", id = "a"),
+            TrailWaypoint.at(pointB, name = "Hut", id = "b"),
+            TrailWaypoint.at(pointC, name = "Summit", id = "c")
+        )
+        val ridden = TrailLegChoice(
+            start = pointA,
+            end = pointB,
+            coordinates = listOf(pointA, pointMid, pointB),
+            distanceMeters = 200.0
+        )
+        for (hidden in listOf(TrailTravelMode.CYCLING, TrailTravelMode.DRIVING)) {
+            for (following in listOf(true, false)) {
+                val engine = TrailDraftEngine()
+                engine.replace(
+                    StoredTrailDraft(
+                        waypoints = stops,
+                        snapsToPaths = following,
+                        travelMode = hidden,
+                        chosenLegs = listOf(ridden),
+                        returnsToStart = true
+                    )
+                )
+
+                assertThat(engine.travelMode).isEqualTo(TrailTravelMode.WALKING)
+                assertThat(engine.waypoints.map { it.id }).containsExactly("a", "b", "c").inOrder()
+                assertThat(engine.returnsToStart).isTrue()
+                assertThat(engine.snapsToPaths).isEqualTo(following)
+                // A way chosen for the bike or the car is not one walking offered.
+                assertThat(engine.chosenLegs).isEmpty()
+                assertThat(engine.legs.map { it.snap }.distinct()).containsExactly(TrailLegSnap.Freehand)
+                assertThat(engine.legsAwaitingRoutes(retryingRefusals = false)).hasSize(if (following) 3 else 0)
+                assertThat(engine.toStoredDraft().travelMode).isEqualTo(TrailTravelMode.WALKING)
+            }
+        }
     }
 
     @Test

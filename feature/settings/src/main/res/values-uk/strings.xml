@@ -136,6 +136,7 @@
     <string name="settings_restore_error_too_large">Ця резервна копія завелика для відновлення. Звільніть місце й спробуйте ще раз.</string>
     <string name="settings_restore_error_unreadable">Не вдалося прочитати резервну копію. Можливо, вона пошкоджена або неповна.</string>
     <string name="settings_restore_error_save">Не вдалося зберегти всі відновлені походи. Перевірте вільне місце й відновіть знову, щоб додати решту.</string>
+    <string name="settings_library_unavailable_error">Не вдалося відкрити збережені походи, тому резервне копіювання та відновлення поки вимкнено. Збережені походи не змінено.</string>
     <string name="settings_backup_outcome_dismiss">Закрити</string>
     <string name="settings_save_error_single_message">Не вдалося зберегти «%1$s». Перевірте вільне місце й спробуйте ще раз.</string>
     <plurals name="settings_save_error_multiple_message">
