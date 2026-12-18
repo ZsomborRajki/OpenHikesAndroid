@@ -174,8 +174,8 @@ fun PlacesNearbySaveRefusedDarkPreview() {
 
 /**
  * The same long names at 200% in the side panel at its narrowest, a landscape phone's 336 dp,
- * given a tablet's height so the list shows under the chips. A word wider than the whole row is
- * hyphenated.
+ * given a tablet's height so the list shows under the chips. A word wider than the whole row
+ * breaks where the line runs out, with no hyphen the place's language might not put there.
  */
 @PreviewTest
 @Preview(

@@ -17,12 +17,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -163,7 +166,10 @@ fun TrailPlaceBadge(
  * name such as *Wanderparkplatz*), the distance moves under the text and the name takes the
  * row's whole width, so it breaks between words instead of inside one. The name is never cut:
  * the row is how a hiker tells places apart. A single word wider than the whole row (a compound
- * name at 200% in the side panel) is hyphenated rather than losing its end.
+ * name at 200% in the side panel) breaks where the line runs out, with no hyphen: a name is in
+ * its place's language, not the app's, so the app language's hyphenation would split it in the
+ * wrong place (English rules give `Aussicht-spunkt`) and add a hyphen a reader could take for
+ * part of the name (`Hans-Ertl-Weg`).
  */
 @Composable
 fun TrailPlaceRowContent(
@@ -223,53 +229,118 @@ private const val MIN_NAME_SHARE = 2f / 3f
  * distance under the text once beside it would squeeze the name (see [TrailPlaceRowContent]).
  * Side by side it places everything exactly as a `Row` with `spacedBy(RowSpacing)`, a weighted
  * text column, and `CenterVertically` would.
+ *
+ * Its intrinsic sizes follow the same choice, so a parent that asks for them (`IntrinsicSize`, a
+ * lazy list's item sizing) gets the height the row will really have. The default intrinsics a
+ * `Layout` derives from [measure] would not: they hand back a child as wide as the constraints
+ * allow, which would leave the name no room at all.
  */
-private val TrailPlaceRowMeasurePolicy = MeasurePolicy { measurables, constraints ->
-    val spacing = RowSpacing.roundToPx()
-    val textGap = RowTextSpacing.roundToPx()
-    val icon = measurables[0].measure(Constraints())
-    val textColumn = measurables[1]
-    val textStart = icon.width + spacing
-    val bounded = constraints.hasBoundedWidth
-    val afterIcon = if (bounded) (constraints.maxWidth - textStart).coerceAtLeast(0) else Constraints.Infinity
-    val distance = measurables.getOrNull(2)?.measure(Constraints(maxWidth = afterIcon))
+private object TrailPlaceRowMeasurePolicy : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val spacing = RowSpacing.roundToPx()
+        val textGap = RowTextSpacing.roundToPx()
+        val icon = measurables[0].measure(Constraints())
+        val textColumn = measurables[1]
+        val textStart = icon.width + spacing
+        val bounded = constraints.hasBoundedWidth
+        val afterIcon = if (bounded) (constraints.maxWidth - textStart).coerceAtLeast(0) else Constraints.Infinity
+        val distance = measurables.getOrNull(2)?.measure(Constraints(maxWidth = afterIcon))
 
-    val besideWidth = if (distance == null) afterIcon else (afterIcon - spacing - distance.width).coerceAtLeast(0)
-    val stacked = distance != null && bounded && squeezesName(besideWidth, afterIcon, textColumn)
-    val columnWidth = when {
-        !bounded -> textColumn.maxIntrinsicWidth(Constraints.Infinity)
-        stacked -> afterIcon
-        else -> besideWidth
-    }
-    val text = textColumn.measure(
-        Constraints(minWidth = columnWidth, maxWidth = columnWidth, maxHeight = constraints.maxHeight)
-    )
-    val textBlockHeight = if (stacked) text.height + textGap + distance.height else text.height
-    val contentHeight = maxOf(icon.height, textBlockHeight, if (stacked) 0 else distance?.height ?: 0)
-    val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
-    val width = if (bounded) {
-        constraints.maxWidth
-    } else {
-        textStart + text.width + (distance?.let { spacing + it.width } ?: 0)
-    }.coerceAtLeast(constraints.minWidth)
-
-    layout(width, height) {
-        val center = Alignment.CenterVertically
-        icon.placeRelative(0, center.align(icon.height, height))
-        if (stacked) {
-            val top = center.align(textBlockHeight, height)
-            text.placeRelative(textStart, top)
-            distance.placeRelative(textStart, top + text.height + textGap)
-        } else {
-            text.placeRelative(textStart, center.align(text.height, height))
-            distance?.placeRelative(textStart + text.width + spacing, center.align(distance.height, height))
+        val stacked = distance != null && bounded && isStacked(afterIcon, distance.width, spacing, textColumn)
+        val columnWidth = when {
+            !bounded -> textColumn.maxIntrinsicWidth(Constraints.Infinity)
+            stacked || distance == null -> afterIcon
+            else -> besideWidth(afterIcon, distance.width, spacing)
         }
+        val text = textColumn.measure(
+            Constraints(minWidth = columnWidth, maxWidth = columnWidth, maxHeight = constraints.maxHeight)
+        )
+        val textBlockHeight = if (stacked) text.height + textGap + distance.height else text.height
+        val contentHeight = maxOf(icon.height, textBlockHeight, if (stacked) 0 else distance?.height ?: 0)
+        val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+        val width = if (bounded) {
+            constraints.maxWidth
+        } else {
+            textStart + text.width + (distance?.let { spacing + it.width } ?: 0)
+        }.coerceAtLeast(constraints.minWidth)
+
+        return layout(width, height) {
+            val center = Alignment.CenterVertically
+            icon.placeRelative(0, center.align(icon.height, height))
+            if (stacked) {
+                val top = center.align(textBlockHeight, height)
+                text.placeRelative(textStart, top)
+                distance.placeRelative(textStart, top + text.height + textGap)
+            } else {
+                text.placeRelative(textStart, center.align(text.height, height))
+                distance?.placeRelative(textStart + text.width + spacing, center.align(distance.height, height))
+            }
+        }
+    }
+
+    /** Narrowest the row gets: the distance under the name, which then breaks at every chance. */
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
+        val textWidth = maxOf(
+            measurables[1].minIntrinsicWidth(Constraints.Infinity),
+            measurables.getOrNull(2)?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
+        )
+        return measurables[0].maxIntrinsicWidth(Constraints.Infinity) + RowSpacing.roundToPx() + textWidth
+    }
+
+    /** Widest the row wants: everything on one line, side by side. */
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
+        val spacing = RowSpacing.roundToPx()
+        val distance = measurables.getOrNull(2)?.let { spacing + it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+        return measurables[0].maxIntrinsicWidth(Constraints.Infinity) + spacing +
+            measurables[1].maxIntrinsicWidth(Constraints.Infinity) + distance
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        heightAt(measurables, width) { child, childWidth -> child.minIntrinsicHeight(childWidth) }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        heightAt(measurables, width) { child, childWidth -> child.maxIntrinsicHeight(childWidth) }
+
+    /** The height [measure] gives the row at [width], with each child's height from [childHeight]. */
+    private inline fun IntrinsicMeasureScope.heightAt(
+        measurables: List<IntrinsicMeasurable>,
+        width: Int,
+        childHeight: (IntrinsicMeasurable, Int) -> Int
+    ): Int {
+        val spacing = RowSpacing.roundToPx()
+        val icon = measurables[0]
+        val iconWidth = icon.maxIntrinsicWidth(Constraints.Infinity)
+        val iconHeight = childHeight(icon, iconWidth)
+        val textColumn = measurables[1]
+        val distance = measurables.getOrNull(2)
+        val afterIcon = (width - iconWidth - spacing).coerceAtLeast(0)
+        val distanceWidth = distance?.maxIntrinsicWidth(Constraints.Infinity)?.coerceAtMost(afterIcon) ?: 0
+        val distanceHeight = distance?.let { childHeight(it, distanceWidth) } ?: 0
+        val textHeight = when {
+            // Unbounded, the row lays everything out on one line, side by side.
+            width == Constraints.Infinity -> childHeight(textColumn, textColumn.maxIntrinsicWidth(Constraints.Infinity))
+            distance == null -> childHeight(textColumn, afterIcon)
+            isStacked(afterIcon, distanceWidth, spacing, textColumn) ->
+                childHeight(textColumn, afterIcon) + RowTextSpacing.roundToPx() + distanceHeight
+            else -> childHeight(textColumn, besideWidth(afterIcon, distanceWidth, spacing))
+        }
+        return maxOf(iconHeight, textHeight, distanceHeight)
     }
 }
 
-/** Whether [besideWidth] leaves the name too little of [afterIcon], or less than its longest word. */
-private fun squeezesName(besideWidth: Int, afterIcon: Int, textColumn: IntrinsicMeasurable): Boolean =
-    besideWidth < afterIcon * MIN_NAME_SHARE || besideWidth < textColumn.minIntrinsicWidth(Constraints.Infinity)
+/** Room the name keeps when the distance sits beside it. */
+private fun besideWidth(afterIcon: Int, distanceWidth: Int, spacing: Int): Int =
+    (afterIcon - spacing - distanceWidth).coerceAtLeast(0)
+
+/**
+ * Whether the distance beside the name would leave it less than [MIN_NAME_SHARE] of [afterIcon], or
+ * less than its longest unbreakable run of text: a word in scripts that space their words, a single
+ * character in Chinese and Japanese, which break between characters.
+ */
+private fun isStacked(afterIcon: Int, distanceWidth: Int, spacing: Int, textColumn: IntrinsicMeasurable): Boolean {
+    val beside = besideWidth(afterIcon, distanceWidth, spacing)
+    return beside < afterIcon * MIN_NAME_SHARE || beside < textColumn.minIntrinsicWidth(Constraints.Infinity)
+}
 
 @Composable
 private fun TrailPlaceRowTextColumn(
@@ -285,7 +356,7 @@ private fun TrailPlaceRowTextColumn(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.Auto),
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
         if (offTrailText != null) {
