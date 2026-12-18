@@ -6,6 +6,7 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.motion.StepCountSensor
 import app.openhikes.core.model.StepCountSample
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -84,7 +85,7 @@ class AndroidStepCountSensorTest {
                 .setTimestamp(SystemClock.elapsedRealtimeNanos() + Duration.ofMinutes(5).toNanos())
                 .build()
         )
-        sensor.stop()
+        sensor.stop(listener)
 
         assertThat(readings).containsExactly(
             StepCountSample(epochMillis = clock.now().toEpochMilli() - 10_000, cumulativeSteps = 4_321)
@@ -111,7 +112,7 @@ class AndroidStepCountSensorTest {
         )
 
         assertThat(readings).containsExactly(StepCountSample(epochMillis = startedAt + 20_000, cumulativeSteps = 100))
-        sensor.stop()
+        sensor.stop(listener)
     }
 
     @Test
@@ -123,11 +124,53 @@ class AndroidStepCountSensorTest {
         assertThat(sensor.start(listener)).isTrue()
         ShadowSystemClock.advanceBy(Duration.ofSeconds(40))
 
-        sensor.stop()
+        sensor.stop(listener)
         assertThat(delivered).isEmpty()
         ShadowLooper.idleMainLooper()
 
         assertThat(delivered).containsExactly(startedAt + 40_000)
+        assertThat(shadowSensorManager.listeners).isEmpty()
+    }
+
+    @Test
+    fun everyListenerSharesOneRegistrationThatEndsWithTheLast() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
+        val counter = addStepCounter()
+        val sensor = AndroidStepCountSensor(app, clock)
+        val other = ArrayList<StepCountSample>()
+        val otherListener = object : StepCountSensor.Listener {
+            override fun onReading(sample: StepCountSample) {
+                other += sample
+            }
+
+            override fun onDelivered(throughEpochMillis: Long) = Unit
+        }
+
+        assertThat(sensor.start(listener)).isTrue()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        shadowSensorManager.sendSensorEventToListeners(
+            SensorEventBuilder.newBuilder(counter, floatArrayOf(7_000f))
+                .setTimestamp(SystemClock.elapsedRealtimeNanos())
+                .build()
+        )
+        // A second listener joins the running counter and first hears the count it holds.
+        assertThat(sensor.start(otherListener)).isTrue()
+        assertThat(shadowSensorManager.listeners).hasSize(1)
+        assertThat(other.map { it.cumulativeSteps }).containsExactly(7_000L)
+
+        sensor.stop(listener)
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS)
+        assertThat(shadowSensorManager.listeners).hasSize(1)
+        shadowSensorManager.sendSensorEventToListeners(
+            SensorEventBuilder.newBuilder(counter, floatArrayOf(7_012f))
+                .setTimestamp(SystemClock.elapsedRealtimeNanos())
+                .build()
+        )
+        assertThat(readings.map { it.cumulativeSteps }).containsExactly(7_000L)
+        assertThat(other.map { it.cumulativeSteps }).containsExactly(7_000L, 7_012L).inOrder()
+
+        sensor.stop(otherListener)
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS)
         assertThat(shadowSensorManager.listeners).isEmpty()
     }
 

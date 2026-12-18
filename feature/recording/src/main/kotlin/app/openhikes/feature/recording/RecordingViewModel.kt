@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.AppReviewPrompt
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
@@ -72,7 +73,7 @@ class RecordingViewModel @Inject constructor(
     private val recordingController: RecordingController,
     recordingEntryCoordinator: RecordingEntryCoordinator,
     private val hikeRepository: HikeRepository,
-    userSettingsRepository: UserSettingsRepository,
+    private val userSettingsRepository: UserSettingsRepository,
     private val firstRunTipsRepository: FirstRunTipsRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
@@ -81,7 +82,8 @@ class RecordingViewModel @Inject constructor(
     private val addPlaceRequestRelay: AddPlaceRequestRelay,
     private val launchConfigHolder: LaunchConfigHolder,
     private val photoPinWords: PhotoPinWords,
-    private val appReviewPrompt: AppReviewPrompt
+    private val appReviewPrompt: AppReviewPrompt,
+    private val motionSensorAccess: MotionSensorAccess
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
@@ -149,13 +151,15 @@ class RecordingViewModel @Inject constructor(
             activeDraftFlow,
             pendingOpenPlaceIdState,
             pendingOpenPhotoIdState,
-            firstRunTipsRepository.state
-        ) { draft, openPlace, openPhoto, tipsState ->
+            firstRunTipsRepository.state,
+            motionSensorAccess.isGranted
+        ) { draft, openPlace, openPhoto, tipsState, motionAccessGranted ->
             RecordingExtrasBundle(
                 draft = draft,
                 pendingOpenPlaceId = openPlace,
                 pendingOpenPhotoId = openPhoto,
-                isAddPlaceTipDue = tipsState.currentRecordingTip == FirstRunTip.ADD_PLACE
+                isAddPlaceTipDue = tipsState.currentRecordingTip == FirstRunTip.ADD_PLACE,
+                motionAccessGranted = motionAccessGranted
             )
         }
     ) { session, settings, launchConfig, dialog, extras ->
@@ -172,6 +176,15 @@ class RecordingViewModel @Inject constructor(
             discardCompleted = dialog.discardCompleted,
             discardedHikeId = dialog.discardedHikeId,
             requestLocationPermission = dialog.requestLocationPermission,
+            offerMotionAccess = session.phase == RecordingPhase.RECORDING &&
+                settings.autoPauseEnabled &&
+                !settings.motionAccessAsked &&
+                motionSensorAccess.isSupported &&
+                !extras.motionAccessGranted &&
+                !dialog.requestLocationPermission &&
+                !launchConfig.isUiTesting,
+            showMotionAccessDisclosure = dialog.showMotionAccessDisclosure,
+            requestMotionAccess = dialog.requestMotionAccess,
             places = extras.draft.places,
             pendingOpenPlaceId = extras.pendingOpenPlaceId,
             photos = extras.draft.photos,
@@ -308,6 +321,12 @@ class RecordingViewModel @Inject constructor(
             RecordingAction.TakePhoto -> photoCaptureController.requestCamera()
             RecordingAction.AddPhotosFromLibrary -> photoCaptureController.requestLibrary()
             RecordingAction.AddPlace -> addPlaceRequestRelay.requestAddPlace()
+            RecordingAction.OpenMotionAccess -> dialogState.update { it.copy(showMotionAccessDisclosure = true) }
+            RecordingAction.MotionAccessContinue -> answerMotionAccess(requestPrompt = true)
+            RecordingAction.MotionAccessNotNow -> answerMotionAccess(requestPrompt = false)
+            RecordingAction.DismissMotionAccess -> dialogState.update { it.copy(showMotionAccessDisclosure = false) }
+            RecordingAction.MotionAccessPromptShown -> dialogState.update { it.copy(requestMotionAccess = false) }
+            RecordingAction.MotionAccessAnswered -> motionSensorAccess.refresh()
         }
     }
 
@@ -593,8 +612,18 @@ class RecordingViewModel @Inject constructor(
         val draft: DraftKeepsakes,
         val pendingOpenPlaceId: String?,
         val pendingOpenPhotoId: String?,
-        val isAddPlaceTipDue: Boolean
+        val isAddPlaceTipDue: Boolean,
+        val motionAccessGranted: Boolean
     )
+
+    /** Either answer in the explanation is the one ask: the chip is not offered again. */
+    private fun answerMotionAccess(requestPrompt: Boolean) {
+        dialogState.update { it.copy(showMotionAccessDisclosure = false, requestMotionAccess = requestPrompt) }
+        viewModelScope.launch {
+            // Unsaved, the worst case is the chip offered once more at the next recording.
+            runCatching { userSettingsRepository.setMotionAccessAsked(true) }
+        }
+    }
 
     private data class RecordingDialogState(
         val stopDialogStep: RecordingStopStep? = null,
@@ -605,7 +634,9 @@ class RecordingViewModel @Inject constructor(
         val savedHikeId: HikeId? = null,
         val discardCompleted: Boolean = false,
         val discardedHikeId: HikeId? = null,
-        val requestLocationPermission: Boolean = false
+        val requestLocationPermission: Boolean = false,
+        val showMotionAccessDisclosure: Boolean = false,
+        val requestMotionAccess: Boolean = false
     )
 
     private companion object {

@@ -3,6 +3,7 @@ package app.openhikes.feature.settings
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.data.HealthConnectGateway
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LibraryBackupRepository
@@ -45,7 +46,8 @@ class SettingsViewModel @Inject constructor(
     private val libraryBackupRepository: LibraryBackupRepository,
     private val mapCacheRepository: MapCacheRepository,
     appBuildInfo: AppBuildInfo,
-    private val healthConnectGateway: HealthConnectGateway
+    private val healthConnectGateway: HealthConnectGateway,
+    private val motionSensorAccess: MotionSensorAccess
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
     private val writeTokenGenerator = AtomicLong(0L)
@@ -80,6 +82,12 @@ class SettingsViewModel @Inject constructor(
 
     private val measuredStorage = combine(photoStorageBytesState, mapCacheState, ::MeasuredStorage)
 
+    private val healthAndMotion = combine(
+        healthConnectState,
+        healthConnectPromptState,
+        motionSensorAccess.isGranted.map { granted -> MotionSensorsSetting(motionSensorAccess.isSupported, granted) }
+    ) { healthConnect, prompt, motionSensors -> HealthAndMotion(healthConnect, prompt, motionSensors) }
+
     val uiState: StateFlow<SettingsUiState> = combine(
         userSettingsRepository.userSettings.catch { exception ->
             if (exception is IOException) {
@@ -91,13 +99,13 @@ class SettingsViewModel @Inject constructor(
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         measuredStorage,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
-        combine(libraryBackupState, healthConnectState, healthConnectPromptState, ::Triple)
+        combine(libraryBackupState, healthAndMotion, ::Pair)
     ) {
             settings,
             offlineInstalledBytes,
             storage,
             saveError,
-            (libraryBackupAndHikes, healthConnect, healthConnectPrompt)
+            (libraryBackupAndHikes, healthAndMotion)
         ->
         val (libraryBackup, hasHikes) = libraryBackupAndHikes
         SettingsUiState(
@@ -111,8 +119,9 @@ class SettingsViewModel @Inject constructor(
             saveError = saveError,
             libraryBackup = libraryBackup,
             hasHikes = hasHikes,
-            healthConnect = healthConnect,
-            healthConnectPrompt = healthConnectPrompt
+            healthConnect = healthAndMotion.healthConnect,
+            healthConnectPrompt = healthAndMotion.healthConnectPrompt,
+            motionSensors = healthAndMotion.motionSensors
         )
     }.stateIn(
         scope = viewModelScope,
@@ -227,6 +236,19 @@ class SettingsViewModel @Inject constructor(
     /** Settings came back to the front, perhaps from Health Connect, where permissions may have changed. */
     fun onResume() {
         refreshHealthConnect()
+        motionSensorAccess.refresh()
+    }
+
+    /**
+     * The Motion Sensors row is about to ask with the system prompt, so the recording screen
+     * never asks again on its own.
+     */
+    fun onMotionAccessAsked() {
+        viewModelScope.launch { runCatching { userSettingsRepository.setMotionAccessAsked(true) } }
+    }
+
+    fun onMotionAccessAnswered() {
+        motionSensorAccess.refresh()
     }
 
     /**
@@ -409,6 +431,12 @@ class SettingsViewModel @Inject constructor(
     }
 
     private data class MeasuredStorage(val photoBytes: Long?, val mapCache: MapCacheUsage?)
+
+    private data class HealthAndMotion(
+        val healthConnect: HealthConnectSetting,
+        val healthConnectPrompt: HealthConnectPrompt?,
+        val motionSensors: MotionSensorsSetting
+    )
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
