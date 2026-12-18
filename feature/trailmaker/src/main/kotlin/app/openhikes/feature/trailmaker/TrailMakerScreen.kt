@@ -176,7 +176,6 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
             item(key = "follow_paths") {
                 FollowPathsCard(
                     snapsToPaths = uiState.snapsToPaths,
-                    travelMode = uiState.travelMode,
                     enabled = uiState.isEditingEnabled,
                     onToggle = { onAction(TrailMakerAction.ToggleSnapToPaths(it)) }
                 )

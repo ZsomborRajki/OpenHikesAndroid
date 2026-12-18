@@ -70,6 +70,11 @@ private val RowVerticalPadding = 8.dp
 private val FooterTopPadding = 8.dp
 private val NoticeSpacing = 6.dp
 
+/**
+ * The travel modes Trail Maker offers ([TrailTravelMode.offered]), one segment each, drawn by its
+ * symbol and spoken by its word. A selectable group, so TalkBack places each segment in the row
+ * ("1 of 2") as it reads it.
+ */
 @Composable
 internal fun TrailTravelModeBar(
     selectedMode: TrailTravelMode,
@@ -77,7 +82,7 @@ internal fun TrailTravelModeBar(
     onSelectMode: (TrailTravelMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val modes = TrailTravelMode.ordered
+    val modes = TrailTravelMode.offered
     SingleChoiceSegmentedButtonRow(
         modifier = modifier
             .fillMaxWidth()
@@ -275,7 +280,7 @@ private fun TrailStopRowBody(
     } else {
         stopLine.spokenDetail(row.name, row.heightMeters, row.role, row.distanceMeters)
     }
-    val spokenState = (spokenDetail + listOfNotNull(row.arrivingSnap?.let { legRowNoticeText(it) }))
+    val spokenState = (spokenDetail + listOfNotNull(row.arrivingSnap?.let { legNoticeText(it) }))
         .joinToString(", ")
     val a11yActions = if (enabled) {
         stopRowReorderActions(
@@ -601,7 +606,6 @@ private fun OfflinePathsNotice() {
 @Composable
 internal fun FollowPathsCard(
     snapsToPaths: Boolean,
-    travelMode: TrailTravelMode,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -634,13 +638,7 @@ internal fun FollowPathsCard(
                 )
             }
             Text(
-                text = stringResource(
-                    if (travelMode.trailGraphNetwork != null) {
-                        R.string.trail_snap_footer_hiking
-                    } else {
-                        R.string.trail_snap_footer_other
-                    }
-                ),
+                text = stringResource(R.string.trail_snap_footer_hiking),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

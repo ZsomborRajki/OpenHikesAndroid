@@ -17,6 +17,11 @@ internal fun stopRoleLabel(role: TrailStopRole): String = when (role) {
     is TrailStopRole.Stop -> stringResource(R.string.trail_stop_numbered, role.number)
 }
 
+/**
+ * The word TalkBack says for a travel mode. Every mode keeps its word and its symbol
+ * ([travelModeIcon]), offered or not, so offering Cycling or Driving again needs no new copy in
+ * any language; the selector shows only [TrailTravelMode.offered].
+ */
 @Composable
 internal fun travelModeLabel(mode: TrailTravelMode): String = when (mode) {
     TrailTravelMode.HIKING -> stringResource(R.string.trail_mode_hiking)
@@ -39,7 +44,6 @@ internal fun legNoticeText(snap: TrailLegSnap): String? = when (snap) {
     is TrailLegSnap.Unmapped -> when (snap.gap) {
         TrailLegGap.NO_PATH_BETWEEN -> stringResource(R.string.trail_notice_no_path)
         TrailLegGap.TOO_FAR_APART -> stringResource(R.string.trail_notice_too_far)
-        TrailLegGap.UNSUPPORTED_MODE -> stringResource(R.string.trail_notice_mode_unsupported)
         TrailLegGap.ENDPOINT_OFF_NETWORK -> stringResource(R.string.trail_notice_off_network)
     }
     is TrailLegSnap.Refused -> when (snap.outage) {
@@ -48,15 +52,6 @@ internal fun legNoticeText(snap: TrailLegSnap): String? = when (snap) {
         TrailLegOutage.UNAVAILABLE -> stringResource(R.string.trail_notice_unavailable)
     }
 }
-
-/**
- * The notice one leg carries in its own row. A travel mode the app cannot route makes every leg
- * straight for the same reason, so the sheet says that once under the stops and no row repeats it,
- * to the eye or to TalkBack.
- */
-@Composable
-internal fun legRowNoticeText(snap: TrailLegSnap): String? =
-    if (snap == TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE)) null else legNoticeText(snap)
 
 @Composable
 internal fun placeCardPlacementHintText(hint: TrailStopPlacementHint): String = when (hint) {

@@ -26,13 +26,11 @@
     <string name="trail_draft_try_again">Újrapróbálkozás</string>
     <string name="trail_snap_title">Utak követése</string>
     <string name="trail_snap_footer_hiking">A szakaszok az OpenStreetMapen feltérképezett utakat követik. Kapcsolja ki, ha egyenes vonalakat szeretne rajzolni.</string>
-    <string name="trail_snap_footer_other">Kapcsolja ki, ha egyenes vonalakat szeretne rajzolni a megállók között.</string>
     <string name="trail_maker_on_map_title">A térképen</string>
     <string name="trail_notice_routing">Út keresése…</string>
     <string name="trail_notice_no_path">Itt nincs feltérképezett út</string>
     <string name="trail_notice_offline_paths">Mostantól az offline térképek útjait követi</string>
     <string name="trail_notice_too_far">Túl messze vannak egymástól egy út követéséhez</string>
-    <string name="trail_notice_mode_unsupported">Ehhez a közlekedési módhoz nem érhetők el útvonalak, ezért a megállókat egyenes vonalak kötik össze</string>
     <string name="trail_notice_off_network">Ellenőrizze a megközelítést a megállók és az útvonal között</string>
     <string name="trail_notice_offline">Offline – az OpenStreetMap nem érhető el</string>
     <string name="trail_notice_rate_limited">Az OpenStreetMap most túlterhelt</string>
