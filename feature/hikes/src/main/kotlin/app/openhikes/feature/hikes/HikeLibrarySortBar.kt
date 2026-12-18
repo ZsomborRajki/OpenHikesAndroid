@@ -14,7 +14,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,9 +44,15 @@ private val SortBarTouchMinHeight = 48.dp
 private val SortBarGap = 8.dp
 
 /**
- * Material 3 Expressive control bar below the library header offering the active sort menu
- * (or Done button while reordering) alongside the Totals entry point.
+ * Material 3 Expressive control bar below the library header: the order the hikes are listed in
+ * (or Done while reordering) at the leading end, and the *History* switch at the trailing end.
+ *
+ * While the History is on the order means nothing, since it lists activities by the day they were
+ * made, so *Totals* takes the order's place: the History is the activities and Totals what they
+ * add up to, one beside the other. The switch is hidden while reordering, whose Done is the only
+ * way out of a mode in which a tap on a row moves nothing.
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun HikeLibrarySortBar(
     sort: HikeListSort,
@@ -55,7 +63,9 @@ internal fun HikeLibrarySortBar(
     onEnterReorderMode: () -> Unit,
     onExitReorderMode: () -> Unit,
     onOpenTotals: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isHistoryShown: Boolean = false,
+    onToggleHistory: () -> Unit = {}
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -87,33 +97,69 @@ internal fun HikeLibrarySortBar(
                 modifier = Modifier.weight(1f)
             )
         } else {
-            SortOrderMenuButton(
-                sort = sort,
-                isCustomOrder = isCustomOrder,
-                canReorder = canReorder,
-                onSelectSort = onSelectSort,
-                onEnterReorderMode = onEnterReorderMode
-            )
-            Spacer(modifier = Modifier.width(SortBarGap))
-            FilledTonalButton(
-                onClick = onOpenTotals,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = SortBarTouchMinHeight)
-                    .testTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.BarChart),
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                )
-                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                Text(
-                    text = stringResource(R.string.hikes_totals_button),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            Box(modifier = Modifier.weight(1f, fill = false)) {
+                if (isHistoryShown) {
+                    TotalsButton(onOpenTotals = onOpenTotals)
+                } else {
+                    SortOrderMenuButton(
+                        sort = sort,
+                        isCustomOrder = isCustomOrder,
+                        canReorder = canReorder,
+                        onSelectSort = onSelectSort,
+                        onEnterReorderMode = onEnterReorderMode
+                    )
+                }
             }
+            Spacer(modifier = Modifier.width(SortBarGap))
+            HistoryToggle(isOn = isHistoryShown, onToggle = onToggleHistory)
         }
+    }
+}
+
+@Composable
+private fun TotalsButton(onOpenTotals: () -> Unit) {
+    FilledTonalButton(
+        onClick = onOpenTotals,
+        modifier = Modifier
+            .defaultMinSize(minHeight = SortBarTouchMinHeight)
+            .testTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.BarChart),
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.IconSize)
+        )
+        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+        Text(
+            text = stringResource(R.string.hikes_totals_button),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** *History*, a switch: filled while the list is the hiker's activities, tonal while it is the hikes. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HistoryToggle(isOn: Boolean, onToggle: () -> Unit) {
+    FilledTonalToggleButton(
+        checked = isOn,
+        onCheckedChange = { onToggle() },
+        modifier = Modifier
+            .defaultMinSize(minHeight = SortBarTouchMinHeight)
+            .testTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.History),
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.IconSize)
+        )
+        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+        Text(
+            text = stringResource(R.string.hikes_history_button),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

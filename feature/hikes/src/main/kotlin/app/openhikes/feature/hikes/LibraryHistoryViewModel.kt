@@ -1,0 +1,168 @@
+package app.openhikes.feature.hikes
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.model.LibraryHistory
+import app.openhikes.core.model.LibraryHistoryRowFigures
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.ZoneId
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * The library's *History* switch, and the hiker's activities the list shows while it is on: what
+ * Totals counts, newest first, a month to a section ([LibraryHistory]).
+ *
+ * ## The switch
+ *
+ * Kept in the home screen's saved state, so it stays as the hiker left it across a rotation, a
+ * window turning the sheet into the side panel, a trip to a walk's summary and back, and the
+ * system ending the app in the background. A launch starts with the hikes, as the iOS app's does:
+ * the list is what the sheet is about, and the History a way to look at it.
+ *
+ * ## Reading
+ *
+ * Only while the switch is on and the list is shown: a hiker who never turns it on never pays for
+ * the sweep, and nothing is read while the screen is stopped. A read is the store's sweep of every
+ * hike and walk, so it runs again on what changes Totals ([HikeRepository.totalsInvalidation]),
+ * not on every library emission, and the rows are matched to the hikes as they are now off the main
+ * thread, so a rename shows without a read and a hike deleted since takes its rows with it at once.
+ * What was read last is kept while the switch is off, so turning it back on shows it at once while
+ * it is read again, never a loading state. A failed read says so, with Try Again
+ * ([onRetry]), which is a loading state, because the hiker asked for one.
+ *
+ * Read as of the injected clock in the hiker's zone, as Totals is: the route asks again each
+ * minute and whenever the clock, date or zone changes ([onTimeChanged]), and the history is read
+ * again only once it has stopped being true, when an outing ahead begins, the clock is set back,
+ * or the zone moves its months.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class LibraryHistoryViewModel internal constructor(
+    private val hikeRepository: HikeRepository,
+    private val clock: OpenHikesClock,
+    private val zoneIdProvider: () -> ZoneId,
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val savedState: SavedStateHandle
+) : ViewModel() {
+    @Inject
+    constructor(
+        hikeRepository: HikeRepository,
+        clock: OpenHikesClock,
+        @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
+        savedState: SavedStateHandle
+    ) : this(hikeRepository, clock, ZoneId::systemDefault, defaultDispatcher, savedState)
+
+    private val isShown: StateFlow<Boolean> = savedState.getStateFlow(SHOWN_KEY, false)
+    private val readState = MutableStateFlow<HistoryRead>(HistoryRead.Reading)
+    private val retryTrigger = MutableStateFlow(0)
+    private val timeTrigger = MutableStateFlow(0)
+
+    val uiState: StateFlow<LibraryHistoryUiState> = isShown
+        .flatMapLatest { shown -> if (shown) shownState() else flowOf(HIDDEN) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = LibraryHistoryUiState(isShown = isShown.value)
+        )
+
+    fun onToggle() {
+        savedState[SHOWN_KEY] = !isShown.value
+    }
+
+    fun onRetry() {
+        readState.value = HistoryRead.Reading
+        retryTrigger.value += 1
+    }
+
+    /**
+     * The minute, the date, the clock or the zone may have changed while the list is shown: reads
+     * again, without a loading state, only once the history has stopped being true.
+     */
+    fun onTimeChanged() {
+        val history = (readState.value as? HistoryRead.Done)?.history ?: return
+        val now = clock.nowEpochMillis()
+        val outingHasBegun = history.refreshAtEpochMillis?.let { now >= it } ?: false
+        val clockWentBack = now < history.asOfEpochMillis
+        if (outingHasBegun || clockWentBack || zoneIdProvider() != history.zoneId) {
+            timeTrigger.value += 1
+        }
+    }
+
+    private fun shownState(): Flow<LibraryHistoryUiState> = channelFlow {
+        launch {
+            combine(hikeRepository.totalsInvalidation, retryTrigger, timeTrigger) { revision, attempt, tick ->
+                Triple(revision, attempt, tick)
+            }.collectLatest {
+                val result = hikeRepository.computeLibraryHistory(
+                    asOfEpochMillis = clock.nowEpochMillis(),
+                    zoneId = zoneIdProvider()
+                )
+                readState.value = result.fold(
+                    onSuccess = { history -> HistoryRead.Done(history) },
+                    onFailure = { HistoryRead.Failed }
+                )
+            }
+        }
+        combine(readState, hikeRepository.hikes) { read, hikes ->
+            LibraryHistoryUiState(isShown = true, content = contentOf(read, hikes))
+        }.flowOn(defaultDispatcher).collect { send(it) }
+    }
+
+    private sealed interface HistoryRead {
+        data object Reading : HistoryRead
+
+        data object Failed : HistoryRead
+
+        data class Done(val history: LibraryHistory) : HistoryRead
+    }
+
+    private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+        const val SHOWN_KEY = "library_history_shown"
+        val HIDDEN = LibraryHistoryUiState(isShown = false)
+
+        fun contentOf(read: HistoryRead, hikes: List<HikeSummary>): LibraryHistoryContent = when (read) {
+            HistoryRead.Reading -> LibraryHistoryContent.Loading
+            HistoryRead.Failed -> LibraryHistoryContent.Failed
+            is HistoryRead.Done -> LibraryHistoryContent.Read(sectionsOf(read.history, hikes))
+        }
+
+        /** The months as the hikes now held can draw them, each row with its hike as it is now. */
+        fun sectionsOf(history: LibraryHistory, hikes: List<HikeSummary>): List<LibraryHistoryMonthSection> {
+            val byId = hikes.associateBy { it.id }
+            return history.drawing(byId.keys).map { month ->
+                LibraryHistoryMonthSection(
+                    key = month.key,
+                    yearMonth = month.yearMonth,
+                    rows = month.entries.map { entry ->
+                        LibraryHistoryRowState(
+                            key = entry.key,
+                            hike = byId.getValue(entry.hikeId),
+                            walkId = entry.walk?.id,
+                            figures = LibraryHistoryRowFigures.of(entry, history.zoneId)
+                        )
+                    }
+                )
+            }
+        }
+    }
+}

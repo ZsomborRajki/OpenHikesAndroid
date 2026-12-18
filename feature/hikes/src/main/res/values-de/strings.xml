@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Fertig</string>
     <string name="hikes_reorder_hint">Ordne deine Bibliothek mit den Pfeilen.</string>
     <string name="hikes_totals_button">Gesamtwerte</string>
+    <string name="hikes_history_button">Verlauf</string>
+    <string name="hikes_history_empty_title">Noch keine Wanderungen</string>
+    <string name="hikes_history_error_title">Dein Verlauf konnte nicht geladen werden</string>
+    <string name="hikes_history_row_hiked">%1$s gewandert</string>
     <string name="library_totals_title">Gesamtwerte</string>
     <string name="library_totals_all_time">Gesamt</string>
     <string name="library_totals_records">Rekorde</string>

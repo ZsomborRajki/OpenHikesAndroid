@@ -156,6 +156,7 @@ data class ShellHomeScope(
     val onOpenSettings: () -> Unit,
     val onOpenTotals: () -> Unit = {},
     val onOpenHike: (HikeId) -> Unit,
+    val onOpenWalk: (HikeId, String) -> Unit = { _, _ -> },
     val onOpenPlace: (MapPlaceSuggestion) -> Unit = {},
     val onOpenCommunityPreview: (String) -> Unit = {},
     val onOpenRecording: () -> Unit = {},

@@ -19,6 +19,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.HikeTrailBreakdowns
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.LibraryHistory
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryPhotoMatch
 import app.openhikes.core.model.LibraryTotals
@@ -311,6 +312,12 @@ interface HikeRepository {
     suspend fun validateElevationMetrics(hikeIds: List<HikeId>): Result<Boolean>
 
     suspend fun computeLibraryTotals(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryTotals>
+
+    /**
+     * The hiker's activities as of [asOfEpochMillis], newest first, a month to a section in
+     * [zoneId]: exactly the outings [computeLibraryTotals] counts, read by the same sweep.
+     */
+    suspend fun computeLibraryHistory(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryHistory>
 
     suspend fun seedFixtureIfConfigured(): HikeId?
 }

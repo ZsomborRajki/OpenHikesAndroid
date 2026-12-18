@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -302,18 +303,15 @@ class HikeLibraryScreenTest {
     }
 
     @Test
-    fun sortMenuTotalsButtonAndReorderControlsWorkWithPinnedActiveHike() {
+    fun historySwitchPutsTotalsInPlaceOfTheOrderAndKeepsTheActiveHikePinned() {
         val (active, first, second) = sampleReorderHikes()
-        var uiState by mutableStateOf(
-            HikeLibraryUiState(
-                hikes = listOf(active, first, second),
-                activeHikeId = active.id,
-                recordingHikeId = active.id
-            )
+        val uiState = HikeLibraryUiState(
+            hikes = listOf(active, first, second),
+            activeHikeId = active.id,
+            recordingHikeId = active.id
         )
-        var selectedSort: HikeListSort? = null
         var openedTotals = false
-        val moves = mutableListOf<Pair<Int, Int>>()
+        var history by mutableStateOf(LibraryHistoryUiState())
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -330,6 +328,59 @@ class HikeLibraryScreenTest {
                     onRequestDelete = {},
                     onConfirmDelete = {},
                     onCancelDelete = {},
+                    history = history,
+                    onToggleHistory = { history = history.copy(isShown = !history.isShown) }
+                )
+            }
+        }
+
+        // Totals stands where the order does while the History is on: the activities and their sum.
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+            .performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_LOADING).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(active.id.value)).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(first.id.value)).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).performClick()
+        assertThat(openedTotals).isTrue()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(first.id.value)).assertIsDisplayed()
+    }
+
+    @Test
+    fun sortMenuAndReorderControlsWorkWithPinnedActiveHike() {
+        val (active, first, second) = sampleReorderHikes()
+        var uiState by mutableStateOf(
+            HikeLibraryUiState(
+                hikes = listOf(active, first, second),
+                activeHikeId = active.id,
+                recordingHikeId = active.id
+            )
+        )
+        var selectedSort: HikeListSort? = null
+        val moves = mutableListOf<Pair<Int, Int>>()
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = uiState,
+                    searchQuery = "",
+                    onSearchQueryChange = {},
+                    onClearSearch = {},
+                    onSearchFocusChanged = {},
+                    onOpenSettings = {},
+                    onImportGpxClick = {},
+                    onOpenHike = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
                     onSelectSort = { selectedSort = it },
                     onEnterReorderMode = { uiState = uiState.copy(isReordering = true) },
                     onExitReorderMode = { uiState = uiState.copy(isReordering = false) },
@@ -338,9 +389,6 @@ class HikeLibraryScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).performClick()
-        assertThat(openedTotals).isTrue()
-
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeSortOption(HikeListSort.HILLIEST.rawValue)).performClick()
         assertThat(selectedSort).isEqualTo(HikeListSort.HILLIEST)
@@ -348,6 +396,8 @@ class HikeLibraryScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_REORDER_ACTION).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON).assertIsDisplayed()
+        // Done is the only way out of reordering, so the switch waits until it is pressed.
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).assertDoesNotExist()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveUp(active.id.value)).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowMoveDown(active.id.value)).assertDoesNotExist()
@@ -359,6 +409,7 @@ class HikeLibraryScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).assertIsDisplayed()
     }
 
     private fun rowActionLabels(hike: HikeSummary): List<String> =

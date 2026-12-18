@@ -46,6 +46,7 @@ import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.core.ui.navigation.WalkShareRoute
+import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import app.openhikes.feature.map.SearchedPlaceRoute
 
@@ -96,6 +97,7 @@ private data class ShellNavActions(
     val onOpenSettings: () -> Unit,
     val onOpenTotals: () -> Unit,
     val onOpenHike: (HikeId) -> Unit,
+    val onOpenWalk: (HikeId, String) -> Unit,
     val onOpenPlace: (MapPlaceSuggestion) -> Unit,
     val onDropPin: (MapPlaceSuggestion) -> Unit,
     val onOpenCommunityPreview: (String) -> Unit,
@@ -360,6 +362,7 @@ private fun ShellNavActions.toHomeScope(
     onOpenSettings = onOpenSettings,
     onOpenTotals = onOpenTotals,
     onOpenHike = onOpenHike,
+    onOpenWalk = onOpenWalk,
     onOpenPlace = onOpenPlace,
     onOpenCommunityPreview = onOpenCommunityPreview,
     onOpenRecording = onOpenRecording,
@@ -450,6 +453,9 @@ private fun rememberShellNavActions(
         onOpenSettings = { controllers.openSettings(exitSearch) },
         onOpenTotals = { controllers.openTotals(exitSearch, clearFocus) },
         onOpenHike = { hikeId -> controllers.openRouteFromSearch(HikeDetailRoute(hikeId), clearFocus) },
+        onOpenWalk = { hikeId, walkId ->
+            controllers.openRouteFromSearch(WalkSummaryRoute(hikeId, walkId), clearFocus)
+        },
         onOpenPlace = { place -> controllers.openRouteFromSearch(place.toRoute(), clearFocus) },
         onDropPin = { pin -> controllers.dropPin(pin.toRoute(), clearFocus) },
         onOpenCommunityPreview = { id -> controllers.openRouteFromSearch(CommunityTrailPreviewRoute(id), clearFocus) },

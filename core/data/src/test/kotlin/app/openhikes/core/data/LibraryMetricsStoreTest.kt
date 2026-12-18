@@ -247,6 +247,91 @@ class LibraryMetricsStoreTest {
         assertThat(repo.hikes.first().first { it.id == drawn.id }.walkCount).isEqualTo(3)
     }
 
+    @Test
+    fun computeLibraryHistoryListsWhatTotalsCountsWithEachWalksOwnFigures() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig.Production, dispatcher)
+        val route = climbingRoute()
+        val profile = RouteProfile.from(route)
+        val totalDist = profile.totalDistanceMeters
+        val halfDist = profile.distances[20]
+        val walkStart = ZonedDateTime.of(2026, 5, 10, 10, 0, 0, 0, utc).toInstant().toEpochMilli()
+        val revision = TrailWalkRecord.routeRevision(route)
+        val drawn = repo.saveDrawnTrail("Ridge", totalDist, route, walkStart - 86_400_000L).getOrThrow()
+        finishSampleWalk(
+            repo = repo,
+            hikeId = drawn.id.value,
+            walkId = "walk-half",
+            startedAtMillis = walkStart,
+            coverage = TrailWalkCoverage.fromStored(listOf(0.0, halfDist), halfDist),
+            routeDistanceMeters = totalDist,
+            routeRevision = revision
+        )
+        finishSampleWalk(
+            repo = repo,
+            hikeId = drawn.id.value,
+            walkId = "walk-whole",
+            startedAtMillis = walkStart + 40 * 86_400_000L,
+            coverage = TrailWalkCoverage.fromStored(listOf(0.0, totalDist), totalDist),
+            routeDistanceMeters = totalDist,
+            routeRevision = revision
+        )
+        seedZurichRecording(repo, walkStart + 86_400_000L)
+        val asOf = ZonedDateTime.of(2026, 7, 1, 0, 0, 0, 0, utc).toInstant().toEpochMilli()
+
+        val history = repo.computeLibraryHistory(asOfEpochMillis = asOf, zoneId = utc).getOrThrow()
+        val totals = repo.computeLibraryTotals(asOfEpochMillis = asOf, zoneId = utc).getOrThrow()
+
+        assertThat(history.count).isEqualTo(totals.allTime.outings)
+        assertThat(history.months.map { it.key }).containsExactly("month:2026-06", "month:2026-05").inOrder()
+        assertThat(history.months.flatMap { month -> month.entries.map { it.key } })
+            .containsExactly("walk:walk-whole", "hike:rec-zurich", "walk:walk-half")
+            .inOrder()
+        val half = history.months.last().entries.last()
+        assertThat(half.hikeId).isEqualTo(drawn.id)
+        assertThat(half.distanceMeters).isWithin(1.0).of(halfDist)
+        assertThat(half.seconds).isEqualTo(3_600.0)
+        assertThat(half.walk?.coveredFraction).isWithin(0.01).of(halfDist / totalDist)
+    }
+
+    @Test
+    fun aRecordingWhoseLineHasNoStampsCountsByTheClockItsOwnWalkKeeps() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig.Production, dispatcher)
+        val start = ZonedDateTime.of(2026, 5, 10, 10, 0, 0, 0, utc).toInstant().toEpochMilli()
+        // Edit Route takes the stamps off a line it turns round; its recording's walk keeps them.
+        val unstamped = climbingRoute()
+        val length = RouteGeometry.routeLengthMeters(unstamped)
+        val recId = HikeId("turned-round")
+        repo.createOrClaimRecordingDraft(recId, start, "Turned Round").getOrThrow()
+        repo.finalizeRecordingDraft(
+            hikeId = recId,
+            title = "Turned Round",
+            customName = null,
+            startedAtEpochMillis = start,
+            endedAtEpochMillis = start + 5_400_000L,
+            prepared = PreparedRecording(
+                route = unstamped,
+                distanceMeters = length,
+                routeLengthMeters = length,
+                recordedSeconds = 4_800.0,
+                elevationGainMeters = 400.0,
+                elevationLossMeters = 0.0,
+                startedAtEpochMillis = start
+            )
+        ).getOrThrow()
+        val asOf = ZonedDateTime.of(2026, 6, 1, 0, 0, 0, 0, utc).toInstant().toEpochMilli()
+
+        val totals = repo.computeLibraryTotals(asOfEpochMillis = asOf, zoneId = utc).getOrThrow()
+        val history = repo.computeLibraryHistory(asOfEpochMillis = asOf, zoneId = utc).getOrThrow()
+
+        assertThat(totals.allTime.outings).isEqualTo(1)
+        assertThat(totals.allTime.movingSeconds).isEqualTo(4_800.0)
+        val entry = history.months.single().entries.single()
+        assertThat(entry.key).isEqualTo("hike:${recId.value}")
+        assertThat(entry.startedAtEpochMillis).isEqualTo(start)
+    }
+
     @Suppress("LongParameterList")
     private suspend fun finishSampleWalk(
         repo: OfflineFirstHikeRepository,

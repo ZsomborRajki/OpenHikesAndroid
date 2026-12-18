@@ -40,6 +40,7 @@ import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.HikeTrailBreakdowns
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.LibraryHistory
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryPhotoMatch
 import app.openhikes.core.model.LibraryTotals
@@ -748,6 +749,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     override suspend fun computeLibraryTotals(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryTotals> =
         libraryMetricsStore.computeLibraryTotals(asOfEpochMillis, zoneId)
+
+    override suspend fun computeLibraryHistory(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryHistory> =
+        libraryMetricsStore.computeLibraryHistory(asOfEpochMillis, zoneId)
 
     override suspend fun seedFixtureIfConfigured(): HikeId? {
         val config = launchConfigHolder.current.value

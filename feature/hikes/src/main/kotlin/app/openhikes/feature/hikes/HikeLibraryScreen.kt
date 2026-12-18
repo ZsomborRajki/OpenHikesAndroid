@@ -98,10 +98,17 @@ fun HikeLibraryRoute(
     modifier: Modifier = Modifier,
     showSearchHeader: Boolean = true,
     onOpenTotals: () -> Unit = {},
+    onOpenWalk: (HikeId, String) -> Unit = { _, _ -> },
     onImportGpxClick: (() -> Unit)? = null,
-    viewModel: HikeLibraryViewModel = hiltViewModel()
+    viewModel: HikeLibraryViewModel = hiltViewModel(),
+    historyViewModel: LibraryHistoryViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val history by historyViewModel.uiState.collectAsStateWithLifecycle()
+    if (history.isShown) {
+        // A new month, or an outing ahead beginning, shows without leaving the list.
+        TimeChangeEffect(onTimeChanged = historyViewModel::onTimeChanged)
+    }
     val lines = rememberHikeLineLookup(viewModel.rowLines.collectAsStateWithLifecycle())
     // Several files in one trip, so a trek kept as one file per day is one pick rather than one per day.
     val importLauncher = rememberLauncherForActivityResult(
@@ -140,6 +147,10 @@ fun HikeLibraryRoute(
         onExitReorderMode = viewModel::onExitReorderMode,
         onMoveHike = viewModel::onMoveHike,
         showSearchHeader = showSearchHeader,
+        history = history,
+        onToggleHistory = historyViewModel::onToggle,
+        onOpenWalk = onOpenWalk,
+        onRetryHistory = historyViewModel::onRetry,
         lines = lines,
         modifier = modifier
     )
@@ -147,6 +158,9 @@ fun HikeLibraryRoute(
 
 /**
  * Stateless hike library screen shared across runtime, Compose tests, and screenshots.
+ *
+ * While [history] is shown, and no search is typed, the list is the hiker's activities rather than
+ * the hikes ([LibraryHistoryList]), under the hike under way.
  */
 @Suppress("LongParameterList", "LongMethod")
 @Composable
@@ -177,6 +191,10 @@ fun HikeLibraryScreen(
     onEnterReorderMode: () -> Unit = {},
     onExitReorderMode: () -> Unit = {},
     onMoveHike: (Int, Int) -> Unit = { _, _ -> },
+    history: LibraryHistoryUiState = LibraryHistoryUiState(),
+    onToggleHistory: () -> Unit = {},
+    onOpenWalk: (HikeId, String) -> Unit = { _, _ -> },
+    onRetryHistory: () -> Unit = {},
     lines: HikeLineLookup<HikeId> = HikeLineLookup.None
 ) {
     val filteredHikes = remember(uiState.hikes, searchQuery) {
@@ -227,7 +245,9 @@ fun HikeLibraryScreen(
                 onSelectSort = onSelectSort,
                 onEnterReorderMode = onEnterReorderMode,
                 onExitReorderMode = onExitReorderMode,
-                onOpenTotals = onOpenTotals
+                onOpenTotals = onOpenTotals,
+                isHistoryShown = history.isShown,
+                onToggleHistory = onToggleHistory
             )
         }
         LibraryErrorBanners(
@@ -244,19 +264,33 @@ fun HikeLibraryScreen(
             ImportSummaryBanner(summary = summary, onDismiss = onDismissImportSummary)
         }
         Spacer(modifier = Modifier.height(ContentSpacing))
-        HikeLibraryBody(
-            uiState = uiState,
-            searchQuery = searchQuery,
-            filteredHikes = filteredHikes,
-            canReorder = canReorder,
-            onClearSearch = onClearSearch,
-            onOpenHike = onOpenHike,
-            onRequestDelete = onRequestDelete,
-            onEnterReorderMode = onEnterReorderMode,
-            onMoveHike = onMoveHike,
-            lines = lines,
-            modifier = Modifier.weight(1f)
-        )
+        if (history.isShown && searchQuery.isBlank() && !uiState.isReordering) {
+            val pinned = remember(uiState) { LibraryHistoryPinnedHike.of(uiState) }
+            LibraryHistoryList(
+                content = history.content,
+                distanceUnit = uiState.distanceUnit,
+                pinned = pinned,
+                onOpenHike = onOpenHike,
+                onOpenWalk = onOpenWalk,
+                onRetry = onRetryHistory,
+                lines = lines,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            HikeLibraryBody(
+                uiState = uiState,
+                searchQuery = searchQuery,
+                filteredHikes = filteredHikes,
+                canReorder = canReorder,
+                onClearSearch = onClearSearch,
+                onOpenHike = onOpenHike,
+                onRequestDelete = onRequestDelete,
+                onEnterReorderMode = onEnterReorderMode,
+                onMoveHike = onMoveHike,
+                lines = lines,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 
     uiState.pendingDeleteHike?.let { hike ->

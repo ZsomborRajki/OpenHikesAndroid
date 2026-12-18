@@ -22,7 +22,8 @@ hike library private on your device.
   recording screen, which asks before it starts or stops anything.
 - **Personal hike library & GPX:** Local hike library with GPX 1.1 import and
   export, interactive elevation profiles, surface and difficulty analysis,
-  route coloring, sorting, and library totals.
+  route coloring, sorting, library totals, and a History of every hike and
+  walk you made, month by month.
 - **Sharing & library backup:** Share a hike’s GPX file, or its archive with
   photos, through the Android share sheet or Save to Files, and open a hike
   someone shared as an `openhikes.app` link. Back Up Library and Restore
