@@ -26,13 +26,11 @@
     <string name="trail_draft_try_again">Riprova</string>
     <string name="trail_snap_title">Segui i sentieri</string>
     <string name="trail_snap_footer_hiking">I tratti seguono i sentieri mappati in OpenStreetMap. Disattiva questa opzione per disegnare linee rette.</string>
-    <string name="trail_snap_footer_other">Disattiva questa opzione per tracciare linee rette tra le tappe.</string>
     <string name="trail_maker_on_map_title">Sulla mappa</string>
     <string name="trail_notice_routing">Ricerca di un tragitto…</string>
     <string name="trail_notice_no_path">Nessun sentiero mappato qui</string>
     <string name="trail_notice_offline_paths">Ora segue i sentieri delle mappe offline</string>
     <string name="trail_notice_too_far">Tappe troppo distanti per seguire un sentiero</string>
-    <string name="trail_notice_mode_unsupported">Non ci sono percorsi per questo mezzo di trasporto, quindi le tappe sono unite da linee rette</string>
     <string name="trail_notice_off_network">Verifica l’accesso tra le tappe e il percorso</string>
     <string name="trail_notice_offline">Offline – impossibile raggiungere OpenStreetMap</string>
     <string name="trail_notice_rate_limited">OpenStreetMap è occupato in questo momento</string>
