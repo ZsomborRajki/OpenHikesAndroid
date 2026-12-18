@@ -300,14 +300,18 @@ internal object WalkShareWordmarkPainter {
     }
 
     /**
-     * The icon, drawn into its own small canvas first: a vector draws itself at the size of the
-     * canvas it is given, which on the reference card is a fraction of the pixels it will cover.
+     * The icon, given the pixels it will cover as its bounds and drawn on a canvas scaled back to
+     * the reference card: a drawable draws itself at the size it is given, which on the reference
+     * card is a fraction of those pixels on the picture that is sent and several times them on a
+     * small preview. The launcher's mark reduces itself to its bounds, so bounds larger than the
+     * pixels would leave the canvas to reduce it again in one long step.
      */
     private fun drawIcon(canvas: Canvas, icon: Drawable, bounds: RectF, unit: Float, pixelScale: Float) {
-        val scale = max(1f, pixelScale)
+        val pixelWidth = max(1, (bounds.width() * pixelScale).roundToInt())
+        val pixelHeight = max(1, (bounds.height() * pixelScale).roundToInt())
         canvas.withTranslation(bounds.left, bounds.top) {
-            scale(1f / scale, 1f / scale)
-            icon.setBounds(0, 0, (bounds.width() * scale).roundToInt(), (bounds.height() * scale).roundToInt())
+            scale(bounds.width() / pixelWidth, bounds.height() / pixelHeight)
+            icon.setBounds(0, 0, pixelWidth, pixelHeight)
             icon.draw(this)
         }
         val corner = WalkShareCardMetrics.WORDMARK_ICON_CORNER * unit

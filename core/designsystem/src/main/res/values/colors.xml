@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- The launcher icon’s ground, which the share card’s signature stands the same icon on. -->
-    <color name="launcher_background">#1B5E3A</color>
-</resources>

@@ -5,8 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withScale
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
@@ -276,13 +280,49 @@ class WalkShareCardRendererTest {
         val rendered = WalkShareCardRenderer.renderBitmap(renderInput(photo, showsRoute = false, icon = icon))
         photo.recycle()
 
-        val y = (rendered.height * (1.0 - WalkShareLayout.WORDMARK_BAND / 2.0)).roundToInt()
-        val iconGreen = Color.rgb(0x1B, 0x5E, 0x3A)
-        val greenPixels = (0 until rendered.width).count { x -> rendered.getPixel(x, y) == iconGreen }
+        val middle = (rendered.height * (1.0 - WalkShareLayout.WORDMARK_BAND / 2.0)).roundToInt()
+        val trailPixels = (middle - 6..middle + 6).sumOf { y ->
+            (0 until rendered.width).count { x ->
+                val pixel = rendered.getPixel(x, y)
+                Color.red(pixel) > 160 && Color.blue(pixel) < 110
+            }
+        }
         rendered.recycle()
 
-        // The icon is drawn in its own colors, a few units of it either side of its white mountain.
-        assertThat(greenPixels).isGreaterThan(10)
+        // The icon is drawn in its own colors: the trail across its sphere is warm where it climbs,
+        // which nothing else on a black card with a white name is.
+        assertThat(trailPixels).isGreaterThan(20)
+    }
+
+    @Test
+    fun aPreviewSmallerThanTheReferenceCardGivesTheIconThePixelsItCovers() {
+        val card = WalkShareCardGeometry.referenceCanvas(WalkShareFormat.STORY)
+        // 0.46 is a landscape preview on a screen of one pixel to a dp; 3 is the picture that is sent.
+        for (pixelScale in listOf(0.46f, 1f, 3f)) {
+            val icon = FilledIcon(Color.MAGENTA)
+            val preview = createBitmap(
+                (card.width * pixelScale).roundToInt(),
+                (card.height * pixelScale).roundToInt()
+            )
+            Canvas(preview).withScale(pixelScale, pixelScale) {
+                WalkShareWordmarkPainter.draw(this, icon, "OpenHikes", card, pixelScale)
+            }
+            val side = WalkShareCardMetrics.WORDMARK_ICON_SIZE * WalkShareWordmarkPainter.signatureUnit(card) *
+                pixelScale
+
+            // Asked for those pixels, the icon reduces itself to them. Asked for more, the canvas
+            // would reduce it again in one long step, which a line as thin as its rim does not survive.
+            assertThat(icon.bounds.width()).isEqualTo(side.roundToInt())
+            assertThat(icon.bounds.height()).isEqualTo(side.roundToInt())
+            // And it still covers its square on the card, under the hairline round it.
+            val y = (preview.height * (1.0 - WalkShareLayout.WORDMARK_BAND / 2.0)).roundToInt()
+            val covered = (0 until preview.width).count { x ->
+                val pixel = preview.getPixel(x, y)
+                Color.alpha(pixel) > 127 && Color.red(pixel) > 200 && Color.green(pixel) < 100
+            }
+            assertThat(abs(covered - side)).isAtMost(1.5f)
+            preview.recycle()
+        }
     }
 
     @Test
@@ -400,4 +440,18 @@ class WalkShareCardRendererTest {
           </trk>
         </gpx>
     """.trimIndent()
+
+    /** An icon that fills the bounds it is given. */
+    private class FilledIcon(argb: Int) : Drawable() {
+        private val paint = Paint().apply { color = argb }
+
+        override fun draw(canvas: Canvas) = canvas.drawRect(bounds, paint)
+
+        override fun setAlpha(alpha: Int) = Unit
+
+        override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.OPAQUE
+    }
 }
