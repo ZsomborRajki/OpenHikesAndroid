@@ -4,6 +4,8 @@
     <string name="tile_label">Randonnée sur votre téléphone</string>
     <string name="tile_description">Affiche la randonnée enregistrée par votre téléphone et la met en pause ou la reprend.</string>
     <string name="tile_open">Ouvrir</string>
+    <string name="tile_recording_title">Enregistrement</string>
+    <string name="tile_paused_title">En pause</string>
     <string name="phone_recording_title">Sur votre téléphone</string>
     <string name="phone_paused_title">En pause sur le téléphone</string>
     <string name="phone_checking">Vérification du téléphone…</string>

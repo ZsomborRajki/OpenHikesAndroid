@@ -40,6 +40,7 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
+import app.openhikes.wear.format.figureLocale
 import kotlinx.coroutines.delay
 
 /**
@@ -108,6 +109,9 @@ private fun ScalingLazyListScope.activeItems(
         }
     }
     item { PhoneRecordingClock(held = display.held, nowMonotonicMillis = nowMonotonicMillis) }
+    // Pause or Resume right under the clock: on a small round watch, below the figures it sits
+    // under the bottom of the screen until the hiker scrolls.
+    item { RecordingControls(display = display, onPress = onPress, onStop = onStop) }
     item {
         val resources = LocalResources.current
         Text(
@@ -127,7 +131,6 @@ private fun ScalingLazyListScope.activeItems(
             )
         }
     }
-    item { RecordingControls(display = display, onPress = onPress, onStop = onStop) }
     if (display.isPaused) {
         item {
             Text(
@@ -183,7 +186,7 @@ private fun PhoneRecordingClock(
         }
     }
     val label = stringResource(R.string.time_hiking)
-    val reading = WatchFigureFormatter.clock(elapsedSeconds)
+    val reading = WatchFigureFormatter.clock(elapsedSeconds, LocalResources.current.figureLocale)
     Text(
         text = reading,
         style = MaterialTheme.typography.numeralMedium,

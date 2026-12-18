@@ -12,10 +12,19 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.max
 
+/** The locale these resources draw their words in, which the figures among them must follow. */
+val Resources.figureLocale: Locale
+    get() = configuration.locales[0]
+
 /**
  * Locale-aware words and figures for the watch, in the unit the hiker chose on the phone. Follows
  * the phone's own rounding: meters below a kilometer, feet below a tenth of a mile, one decimal
  * above.
+ *
+ * Every figure follows the locale of the configuration it is drawn for (the [figureLocale] of the
+ * screen's or the tile's resources), never the JVM's default: the words come from that
+ * configuration, and a figure formatted any other way sits in a sentence of another language
+ * (`5.2 km` in French).
  */
 object WatchFigureFormatter {
     private const val METERS_PER_KILOMETER = 1000.0
@@ -29,7 +38,7 @@ object WatchFigureFormatter {
         resources: Resources,
         meters: Double,
         unit: DistanceUnit,
-        locale: Locale = Locale.getDefault()
+        locale: Locale = resources.figureLocale
     ): String {
         val safeMeters = max(0.0, meters)
         return when (unit) {
@@ -50,7 +59,7 @@ object WatchFigureFormatter {
     }
 
     /** A stopwatch reading: `12:03`, or `1:02:03` past the hour. */
-    fun clock(elapsedSeconds: Double, locale: Locale = Locale.getDefault()): String {
+    fun clock(elapsedSeconds: Double, locale: Locale): String {
         val total = max(0.0, elapsedSeconds).toLong()
         val hours = total / SECONDS_PER_HOUR
         val minutes = (total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
@@ -98,7 +107,7 @@ object WatchFigureFormatter {
         resources: Resources,
         cue: JunctionCue,
         unit: DistanceUnit,
-        locale: Locale = Locale.getDefault()
+        locale: Locale = resources.figureLocale
     ): String {
         val maneuver = cue.maneuver
         val ahead = cue.roundedAheadValue(unit) ?: return resources.getString(cueAt(maneuver))
@@ -114,10 +123,10 @@ object WatchFigureFormatter {
         resources: Resources,
         ahead: WatchJunctionAhead,
         unit: DistanceUnit,
-        locale: Locale = Locale.getDefault()
+        locale: Locale = resources.figureLocale
     ): String = resources.getString(cueIn(ahead.maneuver), distance(resources, ahead.metersAhead, unit, locale))
 
-    fun percent(fraction: Double, locale: Locale = Locale.getDefault()): String =
+    fun percent(fraction: Double, locale: Locale): String =
         NumberFormat.getPercentInstance(locale).format(fraction.coerceIn(0.0, 1.0))
 
     private fun cueAt(maneuver: JunctionManeuver): Int = when (maneuver) {

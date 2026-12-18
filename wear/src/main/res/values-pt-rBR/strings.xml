@@ -4,6 +4,8 @@
     <string name="tile_label">Trilha no celular</string>
     <string name="tile_description">Mostra a trilha que o celular está gravando e a pausa ou retoma.</string>
     <string name="tile_open">Abrir</string>
+    <string name="tile_recording_title">Gravação</string>
+    <string name="tile_paused_title">Pausada</string>
     <string name="phone_recording_title">No celular</string>
     <string name="phone_paused_title">Pausada no celular</string>
     <string name="phone_checking">Verificando o celular…</string>

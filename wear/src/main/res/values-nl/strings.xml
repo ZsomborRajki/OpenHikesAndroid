@@ -4,6 +4,8 @@
     <string name="tile_label">Wandeling op je telefoon</string>
     <string name="tile_description">Toont de wandeling die je telefoon opneemt, en pauzeert of hervat die.</string>
     <string name="tile_open">Openen</string>
+    <string name="tile_recording_title">Opname</string>
+    <string name="tile_paused_title">Gepauzeerd</string>
     <string name="phone_recording_title">Op je telefoon</string>
     <string name="phone_paused_title">Gepauzeerd op je telefoon</string>
     <string name="phone_checking">Telefoon controleren…</string>

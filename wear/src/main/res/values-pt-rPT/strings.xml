@@ -4,6 +4,8 @@
     <string name="tile_label">Caminhada no telemóvel</string>
     <string name="tile_description">Mostra a caminhada que o telemóvel está a gravar e coloca-a em pausa ou retoma-a.</string>
     <string name="tile_open">Abrir</string>
+    <string name="tile_recording_title">Gravação</string>
+    <string name="tile_paused_title">Em pausa</string>
     <string name="phone_recording_title">No telemóvel</string>
     <string name="phone_paused_title">Em pausa no telemóvel</string>
     <string name="phone_checking">A verificar o telemóvel…</string>

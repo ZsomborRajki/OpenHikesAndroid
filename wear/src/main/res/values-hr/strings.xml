@@ -4,6 +4,8 @@
     <string name="tile_label">Tura na telefonu</string>
     <string name="tile_description">Prikazuje turu koju telefon snima te je pauzira ili nastavlja.</string>
     <string name="tile_open">Otvori</string>
+    <string name="tile_recording_title">Snimanje</string>
+    <string name="tile_paused_title">Pauzirano</string>
     <string name="phone_recording_title">Na telefonu</string>
     <string name="phone_paused_title">Pauzirano na telefonu</string>
     <string name="phone_checking">Provjera telefona…</string>

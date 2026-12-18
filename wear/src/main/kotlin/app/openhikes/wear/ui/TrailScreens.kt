@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -29,6 +30,7 @@ import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.FilledTonalButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
@@ -39,6 +41,7 @@ import app.openhikes.wear.R
 import app.openhikes.wear.follow.ShownJunctionCue
 import app.openhikes.wear.follow.TrailFollowState
 import app.openhikes.wear.format.WatchFigureFormatter
+import app.openhikes.wear.format.figureLocale
 import kotlinx.coroutines.delay
 
 /**
@@ -200,8 +203,16 @@ fun TrailDetailScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             item {
+                // The whole name, however many lines it takes (the header's own limit is three):
+                // the list scrolls, and two trails can share a long start. A word too long for a
+                // line is hyphenated rather than broken at its last letter that fits.
                 ListHeader(modifier = Modifier.semantics { heading() }) {
-                    Text(trail.title, textAlign = TextAlign.Center, maxLines = 3)
+                    Text(
+                        text = trail.title,
+                        textAlign = TextAlign.Center,
+                        maxLines = Int.MAX_VALUE,
+                        style = LocalTextStyle.current.copy(hyphens = Hyphens.Auto)
+                    )
                 }
             }
             item { Text(WatchFigureFormatter.distance(resources, trail.lengthMeters, trail.distanceUnit)) }
@@ -347,8 +358,9 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
             )
         }
         item {
+            val walked = WatchFigureFormatter.percent(reading.coveredFraction, LocalResources.current.figureLocale)
             Text(
-                text = stringResource(R.string.follow_walked, WatchFigureFormatter.percent(reading.coveredFraction)),
+                text = stringResource(R.string.follow_walked, walked),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.watchListTextPadding()

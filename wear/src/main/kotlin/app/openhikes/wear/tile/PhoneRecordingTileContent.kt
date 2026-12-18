@@ -12,6 +12,11 @@ import app.openhikes.wear.format.WatchFigureFormatter
  *
  * The tile offers Pause or Resume and nothing more. Stop asks a question the hiker answers in the
  * app, so the tile's other way in is to open it.
+ *
+ * The [title] is one line, so it holds a word that fits a small watch in every language: the
+ * hike's state, or the app's name above a sentence that says why there is no hike to show. The
+ * tile is the "Hike on your phone" tile and its button says what it does on the phone, so no title
+ * repeats "on your phone".
  */
 data class PhoneRecordingTileContent(
     val title: String,
@@ -37,12 +42,12 @@ data class PhoneRecordingTileContent(
                     openLabel = openLabel
                 )
                 WatchPhoneRecordingDisplay.OutOfReach -> idle(
-                    title = resources.getString(R.string.phone_out_of_reach_title),
+                    title = resources.getString(R.string.app_name),
                     headline = resources.getString(R.string.phone_out_of_reach_body),
                     openLabel = openLabel
                 )
                 WatchPhoneRecordingDisplay.NotRecording -> idle(
-                    title = resources.getString(R.string.phone_not_recording_title),
+                    title = resources.getString(R.string.app_name),
                     headline = resources.getString(R.string.phone_not_recording_body),
                     openLabel = openLabel
                 )
@@ -80,7 +85,7 @@ data class PhoneRecordingTileContent(
             }
             return PhoneRecordingTileContent(
                 title = resources.getString(
-                    if (display.isPaused) R.string.phone_paused_title else R.string.phone_recording_title
+                    if (display.isPaused) R.string.tile_paused_title else R.string.tile_recording_title
                 ),
                 headline = WatchFigureFormatter.minutes(resources, display.held.elapsedSecondsAt(nowMonotonicMillis)),
                 detail = refusal ?: listOfNotNull(distance, trail).joinToString(separator = " · "),

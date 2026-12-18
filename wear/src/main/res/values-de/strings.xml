@@ -4,6 +4,8 @@
     <string name="tile_label">Wanderung auf deinem Telefon</string>
     <string name="tile_description">Zeigt die Wanderung, die dein Telefon aufzeichnet, und pausiert oder setzt sie fort.</string>
     <string name="tile_open">Öffnen</string>
+    <string name="tile_recording_title">Aufzeichnung</string>
+    <string name="tile_paused_title">Pausiert</string>
     <string name="phone_recording_title">Auf deinem Telefon</string>
     <string name="phone_paused_title">Auf dem Telefon pausiert</string>
     <string name="phone_checking">Telefon wird geprüft…</string>

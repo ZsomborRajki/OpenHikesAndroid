@@ -4,6 +4,8 @@
     <string name="tile_label">Túra v telefonu</string>
     <string name="tile_description">Zobrazuje túru, kterou telefon zaznamenává, a pozastaví nebo obnoví ji.</string>
     <string name="tile_open">Otevřít</string>
+    <string name="tile_recording_title">Záznam</string>
+    <string name="tile_paused_title">Pozastaveno</string>
     <string name="phone_recording_title">V telefonu</string>
     <string name="phone_paused_title">Pozastaveno v telefonu</string>
     <string name="phone_checking">Kontrola telefonu…</string>

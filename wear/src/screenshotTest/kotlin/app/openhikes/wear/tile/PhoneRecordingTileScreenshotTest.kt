@@ -32,14 +32,17 @@ fun phoneRecordingTilePausedPreview(context: Context): TilePreviewData =
 fun phoneRecordingTileOutOfReachPreview(context: Context): TilePreviewData =
     phoneRecordingTilePreview(context, WatchScreenshotFixtures.phoneOutOfReach)
 
-/** The tile as [PhoneRecordingTileService] builds it for [state], in the service's Material 3 scope. */
+/**
+ * The tile as [PhoneRecordingTileService] builds it for [state], in the service's Material 3 scope:
+ * dynamic colors allowed, which a preview has none of, so it shows the pine palette.
+ */
 private fun phoneRecordingTilePreview(context: Context, state: WatchPhoneLinkState) = TilePreviewData { request ->
     val content = PhoneRecordingTileContent.from(
         resources = context.resources,
         state = state,
         nowMonotonicMillis = WatchScreenshotFixtures.NOW_MONOTONIC_MILLIS
     )
-    val layout = materialScope(context, request.deviceConfiguration) {
+    val layout = materialScope(context, request.deviceConfiguration, defaultColorScheme = PineTileColorScheme) {
         phoneRecordingTileLayout(
             content = content,
             openApp = clickable(id = "open"),

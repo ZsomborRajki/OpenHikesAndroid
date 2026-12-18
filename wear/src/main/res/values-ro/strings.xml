@@ -4,6 +4,8 @@
     <string name="tile_label">Drumeție pe telefon</string>
     <string name="tile_description">Arată drumeția înregistrată de telefon și o întrerupe sau o reia.</string>
     <string name="tile_open">Deschide</string>
+    <string name="tile_recording_title">Înregistrare</string>
+    <string name="tile_paused_title">În pauză</string>
     <string name="phone_recording_title">Pe telefon</string>
     <string name="phone_paused_title">Întrerupt pe telefon</string>
     <string name="phone_checking">Se verifică telefonul…</string>

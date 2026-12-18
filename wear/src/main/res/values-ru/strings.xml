@@ -4,6 +4,8 @@
     <string name="tile_label">Поход на телефоне</string>
     <string name="tile_description">Показывает поход, который записывает телефон, и ставит его на паузу или возобновляет.</string>
     <string name="tile_open">Открыть</string>
+    <string name="tile_recording_title">Запись</string>
+    <string name="tile_paused_title">На паузе</string>
     <string name="phone_recording_title">На телефоне</string>
     <string name="phone_paused_title">Пауза на телефоне</string>
     <string name="phone_checking">Проверка телефона…</string>

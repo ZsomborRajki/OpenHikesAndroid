@@ -4,6 +4,8 @@
     <string name="tile_label">Telefondaki yürüyüş</string>
     <string name="tile_description">Telefonunuzun kaydettiği yürüyüşü gösterir, duraklatır veya devam ettirir.</string>
     <string name="tile_open">Aç</string>
+    <string name="tile_recording_title">Kayıt</string>
+    <string name="tile_paused_title">Duraklatıldı</string>
     <string name="phone_recording_title">Telefonunuzda</string>
     <string name="phone_paused_title">Telefonda duraklatıldı</string>
     <string name="phone_checking">Telefon kontrol ediliyor…</string>

@@ -25,10 +25,8 @@ private const val LARGEST_FONT_SCALE = 1.24f
 
 /**
  * The translation with the longest strings on the watch's screens, measured over its `values-*`.
- *
- * The renderer switches the resources to it but leaves the JVM's default locale in English, so the
- * figures `WatchFigureFormatter` formats with `Locale.getDefault()` keep English number style in
- * these goldens (`5.2 km`, not `5,2 km`). On a watch both follow the system language.
+ * The renderer switches the configuration to it, and the figures follow (`5,2 km`): the watch
+ * formats them in its configuration's locale, never the JVM's default.
  */
 private const val LONG_WORDS_LOCALE = "fr"
 

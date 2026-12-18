@@ -75,7 +75,8 @@ Its screens and its tile have goldens in the same screenshot suite
   `@WatchTilePreviews` (`WatchPreviews.kt`) record each screen and tile layout
   on a small (192 dp) and a large (227 dp) round watch, at the largest Wear OS
   font size (`1.24`), and in French — the watch's translation with the longest
-  strings on these screens — alone and at that size. The renderer draws them
+  strings on these screens — alone and at that size (the exception to English
+  goldens that `AGENTS.md` records). The renderer draws them
   round (`isScreenRound` is true, the corners outside the screen transparent),
   so a golden shows what the bezel cuts.
 - **Adding a screen:** one function marked `@PreviewTest` and
@@ -93,8 +94,7 @@ Its screens and its tile have goldens in the same screenshot suite
   after deleting the goldens a change should redraw (the update task keeps a
   golden that differs by less than the 0.1% limit). Open every golden it
   writes: the point is to see clipped text, content under the bezel, and
-  buttons cut by the curve. The renderer leaves the JVM's default locale in
-  English, so French goldens show English number style.
+  buttons cut by the curve.
 
 ---
 

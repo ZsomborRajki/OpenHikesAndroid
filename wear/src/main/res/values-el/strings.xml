@@ -4,6 +4,8 @@
     <string name="tile_label">Πεζοπορία στο τηλέφωνο</string>
     <string name="tile_description">Δείχνει την πεζοπορία που καταγράφει το τηλέφωνό σας και τη θέτει σε παύση ή τη συνεχίζει.</string>
     <string name="tile_open">Άνοιγμα</string>
+    <string name="tile_recording_title">Εγγραφή</string>
+    <string name="tile_paused_title">Σε παύση</string>
     <string name="phone_recording_title">Στο τηλέφωνο</string>
     <string name="phone_paused_title">Σε παύση στο τηλέφωνο</string>
     <string name="phone_checking">Έλεγχος τηλεφώνου…</string>

@@ -4,6 +4,8 @@
     <string name="tile_label">Wędrówka na telefonie</string>
     <string name="tile_description">Pokazuje wędrówkę nagrywaną przez telefon oraz wstrzymuje lub wznawia ją.</string>
     <string name="tile_open">Otwórz</string>
+    <string name="tile_recording_title">Nagrywanie</string>
+    <string name="tile_paused_title">Wstrzymano</string>
     <string name="phone_recording_title">Na telefonie</string>
     <string name="phone_paused_title">Wstrzymano na telefonie</string>
     <string name="phone_checking">Sprawdzanie telefonu…</string>

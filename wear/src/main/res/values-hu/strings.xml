@@ -4,6 +4,8 @@
     <string name="tile_label">Túra a telefonodon</string>
     <string name="tile_description">Megmutatja a telefon által rögzített túrát, és szünetelteti vagy folytatja.</string>
     <string name="tile_open">Megnyitás</string>
+    <string name="tile_recording_title">Rögzítés</string>
+    <string name="tile_paused_title">Szüneteltetve</string>
     <string name="phone_recording_title">A telefonodon</string>
     <string name="phone_paused_title">Szüneteltetve a telefonon</string>
     <string name="phone_checking">A telefon ellenőrzése…</string>

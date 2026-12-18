@@ -5,6 +5,8 @@
     <string name="tile_label">Hike on your phone</string>
     <string name="tile_description">Shows the hike your phone is recording, and pauses or resumes it.</string>
     <string name="tile_open">Open</string>
+    <string name="tile_recording_title">Recording</string>
+    <string name="tile_paused_title">Paused</string>
 
     <string name="phone_recording_title">On your phone</string>
     <string name="phone_paused_title">Paused on your phone</string>

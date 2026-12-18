@@ -4,6 +4,8 @@
     <string name="tile_label">Excursión en tu teléfono</string>
     <string name="tile_description">Muestra la excursión que graba tu teléfono y la pausa o la reanuda.</string>
     <string name="tile_open">Abrir</string>
+    <string name="tile_recording_title">Grabación</string>
+    <string name="tile_paused_title">En pausa</string>
     <string name="phone_recording_title">En tu teléfono</string>
     <string name="phone_paused_title">En pausa en tu teléfono</string>
     <string name="phone_checking">Comprobando tu teléfono…</string>

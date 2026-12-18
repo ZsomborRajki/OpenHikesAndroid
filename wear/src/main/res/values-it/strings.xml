@@ -4,6 +4,8 @@
     <string name="tile_label">Escursione sul telefono</string>
     <string name="tile_description">Mostra l’escursione che il telefono sta registrando e la mette in pausa o la riprende.</string>
     <string name="tile_open">Apri</string>
+    <string name="tile_recording_title">Registrazione</string>
+    <string name="tile_paused_title">In pausa</string>
     <string name="phone_recording_title">Sul telefono</string>
     <string name="phone_paused_title">In pausa sul telefono</string>
     <string name="phone_checking">Controllo del telefono…</string>
