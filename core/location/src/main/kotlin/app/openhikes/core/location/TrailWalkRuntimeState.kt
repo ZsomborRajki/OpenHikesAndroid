@@ -170,12 +170,23 @@ internal class TrailWalkRuntimeState(
             coveredFraction = record?.coveredFraction ?: 0.0,
             metersLeft = metersLeft,
             secondsLeft = secondsLeft,
+            ascentLeftMeters = ascentLeftMeters(record, profile, position),
             timeLeftMark = mark,
             lastMatchedDistanceMeters = position,
             isOnRoute = lastIsOnRoute,
             followMarkerHikeId = followMarkerHikeId,
             followMarkerDistanceMeters = followMarkerDistanceMeters
         )
+    }
+
+    /**
+     * A way ahead with heights but no climb on it measures zero, which the widget states as nothing
+     * left to climb; only a route with no heights, or a walk not yet placed on it, leaves it unknown.
+     */
+    private fun ascentLeftMeters(record: TrailWalkRecord?, profile: RouteProfile?, position: Double?): Double? {
+        val measured = profile?.takeIf { it.samples.isNotEmpty() }
+        if (record == null || position == null || measured == null) return null
+        return WalkTimeLeft.climbAhead(measured, position, record.coverage)?.gainMeters ?: 0.0
     }
 
     fun syncLocationFeed() {

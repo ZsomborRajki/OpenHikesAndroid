@@ -618,7 +618,10 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
         letGoOfUnclaimedWalkCount += 1
     }
 
-    override fun elapsedSeconds(): Double = 0.0
+    /** What [elapsedSeconds] reports: the session clock a test sets. */
+    var elapsed: Double = 0.0
+
+    override fun elapsedSeconds(): Double = elapsed
     override fun photoCoordinateAt(shutterEpochMillis: Long?): app.openhikes.core.model.GeoCoordinate? = null
     override fun consumeCompletedSave(hikeId: HikeId) = Unit
     override suspend fun start() {

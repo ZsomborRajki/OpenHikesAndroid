@@ -1,5 +1,6 @@
 package app.openhikes.core.testing.android
 
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.location.OffTrailQuestion
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
@@ -19,6 +20,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,11 +29,15 @@ import kotlinx.coroutines.flow.update
 
 /**
  * Controllable in-memory [TrailWalkController] fake for ViewModel and Compose screen tests.
+ *
+ * [setAutoFollowEnabled] stores Follow This Trail in [autoFollowStore] and records the change only
+ * once it is stored, as the real walk does; with no store, every change counts as stored.
  */
 @Suppress("TooManyFunctions")
 class FakeTrailWalkController(
     initialSession: TrailWalkSessionState = TrailWalkSessionState(),
-    initialProgress: TrailWalkProgressState = TrailWalkProgressState()
+    initialProgress: TrailWalkProgressState = TrailWalkProgressState(),
+    private val autoFollowStore: HikeRepository? = null
 ) : TrailWalkController {
     private val sessionFlow = MutableStateFlow(initialSession)
     private val progressFlow = MutableStateFlow(initialProgress)
@@ -68,7 +74,7 @@ class FakeTrailWalkController(
     var lastAutoFollowChange: Pair<HikeId, Boolean>? = null
         private set
 
-    /** Every Follow change the engine was told about, in order. */
+    /** Every Follow change stored through the engine, in order. */
     val autoFollowChanges: MutableList<Pair<HikeId, Boolean>> = mutableListOf()
 
     /** When set, the next junction warnings change fails to save and leaves the session as it was. */
@@ -238,9 +244,19 @@ class FakeTrailWalkController(
         return TrailWalkHandOff(end = end, seed = nextHandOffSeed.takeIf { ended })
     }
 
-    override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) {
-        lastAutoFollowChange = hikeId to enabled
-        autoFollowChanges += hikeId to enabled
+    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean {
+        val stored = try {
+            autoFollowStore?.setAutoFollowEnabled(hikeId, enabled)?.isSuccess ?: true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+        if (stored) {
+            lastAutoFollowChange = hikeId to enabled
+            autoFollowChanges += hikeId to enabled
+        }
+        return stored
     }
 
     override fun onHikeDeleted(hikeId: HikeId) {
