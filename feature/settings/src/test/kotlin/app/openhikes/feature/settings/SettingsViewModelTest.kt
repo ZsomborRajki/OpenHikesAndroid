@@ -489,7 +489,8 @@ class SettingsViewModelTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
-            motionSensorAccess = access
+            motionSensorAccess = access,
+            proEntitlementRepository = FakeProEntitlementRepository()
         )
 
         viewModel.uiState.test {

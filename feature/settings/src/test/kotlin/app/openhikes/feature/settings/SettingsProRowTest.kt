@@ -17,6 +17,7 @@ import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.ProStatus
 import app.openhikes.core.model.ProStoreAvailability
+import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
@@ -112,6 +113,7 @@ class SettingsProRowTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
+            motionSensorAccess = FakeMotionSensorAccess(),
             proEntitlementRepository = repository
         )
         composeRule.setContent {
