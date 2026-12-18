@@ -26,13 +26,21 @@ internal fun MaterialScope.phoneRecordingTileLayout(
 ): LayoutElement = primaryLayout(
     titleSlot = { text(content.title.layoutString) },
     mainSlot = {
+        // In the scheme's primary color: left to its default, a text takes Material 3's baseline
+        // purple whatever the scheme, the app's pine palette and the watch's dynamic colors alike.
         val headline = text(
             text = content.headline.layoutString,
             typography = if (content.detail != null) Typography.DISPLAY_SMALL else Typography.BODY_MEDIUM,
+            color = colorScheme.primary,
             maxLines = HEADLINE_MAX_LINES
         )
         val detail = content.detail?.let {
-            text(text = it.layoutString, typography = Typography.BODY_SMALL, maxLines = DETAIL_MAX_LINES)
+            text(
+                text = it.layoutString,
+                typography = Typography.BODY_SMALL,
+                color = colorScheme.primary,
+                maxLines = DETAIL_MAX_LINES
+            )
         }
         LayoutElementBuilders.Column.Builder()
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)

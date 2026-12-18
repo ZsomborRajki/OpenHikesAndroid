@@ -31,6 +31,7 @@ import app.openhikes.core.location.HikeReminderNotifier
 import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.LocationFeed
+import app.openhikes.core.location.MinuteTicks
 import app.openhikes.core.location.MotionFeed
 import app.openhikes.core.location.NoDistanceEvidenceSource
 import app.openhikes.core.location.NotificationPoster
@@ -38,6 +39,7 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingDistanceEvidenceSource
 import app.openhikes.core.location.RecordingServiceBridge
 import app.openhikes.core.location.SensorMotionFeed
+import app.openhikes.core.location.SystemMinuteTicks
 import app.openhikes.core.location.TrackJournal
 import app.openhikes.core.location.TrailJunctionProvider
 import app.openhikes.core.location.TrailWalkController
@@ -157,6 +159,9 @@ abstract class LocationHardwareModule {
     @Binds
     @Singleton
     internal abstract fun bindHikeReminderNotifier(impl: AndroidHikeReminderNotifier): HikeReminderNotifier
+
+    @Binds
+    internal abstract fun bindMinuteTicks(impl: SystemMinuteTicks): MinuteTicks
 
     companion object {
         private const val JOURNAL_DIR_NAME = "recording"

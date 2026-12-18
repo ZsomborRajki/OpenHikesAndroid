@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 
 /**
  * Off-main Android [Canvas] renderer producing crisp anti-aliased route bitmaps and bottom progress
- * hairlines for [TrailGlanceWidget] and Compose widget previews.
+ * hairlines for [TrailGlanceWidget], [TrailStatsGlanceWidget] and their Compose widget previews.
  */
 object TrailWidgetBitmapRenderer {
     const val RECORDING_TINT_ARGB: Int = 0xFFDC2626.toInt()
@@ -89,26 +89,90 @@ object TrailWidgetBitmapRenderer {
         val safeWidth = widthPx.coerceAtLeast(MIN_BITMAP_PX)
         val safeHeight = heightPx.coerceAtLeast(MIN_BITMAP_PX)
         val bitmap = createBitmap(safeWidth, safeHeight)
-        val canvas = Canvas(bitmap)
+        drawTrail(
+            canvas = Canvas(bitmap),
+            polyline = polyline,
+            pauseIndices = pauseIndices,
+            liveFix = liveFix,
+            tintColorArgb = tintColorArgb,
+            lineWidthPx = lineWidthPx,
+            widthPx = safeWidth,
+            heightPx = safeHeight,
+            insetPx = insetPx,
+            isDarkTheme = isDarkTheme
+        )
+        return bitmap
+    }
 
-        drawSubtleGrid(canvas, safeWidth, safeHeight, isDarkTheme)
+    /**
+     * Draws [renderTrailBitmap]'s grid, line and live position onto [canvas], fitted to a
+     * [widthPx] by [heightPx] area at its origin, so another renderer can put them on its own ground.
+     */
+    @Suppress("LongParameterList")
+    internal fun drawTrail(
+        canvas: Canvas,
+        polyline: List<GeoCoordinate>,
+        pauseIndices: List<Int>,
+        liveFix: GeoCoordinate?,
+        @ColorInt tintColorArgb: Int,
+        lineWidthPx: Float,
+        widthPx: Int,
+        heightPx: Int,
+        insetPx: Float,
+        isDarkTheme: Boolean
+    ) {
+        drawSubtleGrid(canvas, widthPx, heightPx, isDarkTheme)
+        drawLine(
+            canvas = canvas,
+            polyline = polyline,
+            pauseIndices = pauseIndices,
+            liveFix = liveFix,
+            tintColorArgb = tintColorArgb,
+            lineWidthPx = lineWidthPx,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            insetPx = insetPx,
+            casingArgb = if (isDarkTheme) {
+                Color.argb(CASING_DARK_ALPHA, 0, 0, 0)
+            } else {
+                Color.argb(CASING_LIGHT_ALPHA, BYTE_MASK, BYTE_MASK, BYTE_MASK)
+            }
+        )
+    }
 
+    /**
+     * Draws the trail alone, fitted as [drawTrail] fits it: its paused stretches, its walked runs
+     * cased in [casingArgb] where there is one, and the live position. Nothing in it depends on the
+     * theme without a casing, so it can lie over a ground the launcher colors.
+     */
+    @Suppress("LongParameterList")
+    internal fun drawLine(
+        canvas: Canvas,
+        polyline: List<GeoCoordinate>,
+        pauseIndices: List<Int>,
+        liveFix: GeoCoordinate?,
+        @ColorInt tintColorArgb: Int,
+        lineWidthPx: Float,
+        widthPx: Int,
+        heightPx: Int,
+        insetPx: Float,
+        @ColorInt casingArgb: Int?
+    ) {
         val projected = TrailWidgetProjection.project(
             polyline = polyline,
             pauseIndices = pauseIndices,
             liveFix = liveFix,
-            widthPx = safeWidth.toDouble(),
-            heightPx = safeHeight.toDouble(),
+            widthPx = widthPx.toDouble(),
+            heightPx = heightPx.toDouble(),
             insetPx = insetPx.toDouble()
-        ) ?: return bitmap
+        ) ?: return
 
         val strokeWidth = max(lineWidthPx, 1.5f)
         drawPausedStretches(canvas, projected.pausedStretches, tintColorArgb, strokeWidth)
-        drawWalkedRuns(canvas, projected.walkedRuns, tintColorArgb, strokeWidth, isDarkTheme)
+        drawWalkedRuns(canvas, projected.walkedRuns, tintColorArgb, strokeWidth, casingArgb)
         projected.liveFixPoint?.let { point ->
             drawLiveFixDot(canvas, point, tintColorArgb, strokeWidth)
         }
-        return bitmap
     }
 
     /**
@@ -197,22 +261,20 @@ object TrailWidgetBitmapRenderer {
         runs: List<List<WalkSharePoint>>,
         @ColorInt tintColorArgb: Int,
         strokeWidth: Float,
-        isDarkTheme: Boolean
+        @ColorInt casingArgb: Int?
     ) {
         if (runs.isEmpty()) return
         val path = buildMultiPolylinePath(runs)
-        val casingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (isDarkTheme) {
-                Color.argb(CASING_DARK_ALPHA, 0, 0, 0)
-            } else {
-                Color.argb(CASING_LIGHT_ALPHA, BYTE_MASK, BYTE_MASK, BYTE_MASK)
+        if (casingArgb != null) {
+            val casingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = casingArgb
+                style = Paint.Style.STROKE
+                this.strokeWidth = strokeWidth + CASING_WIDTH_BONUS
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
             }
-            style = Paint.Style.STROKE
-            this.strokeWidth = strokeWidth + CASING_WIDTH_BONUS
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
+            canvas.drawPath(path, casingPaint)
         }
-        canvas.drawPath(path, casingPaint)
 
         val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = tintColorArgb

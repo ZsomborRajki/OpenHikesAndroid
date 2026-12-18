@@ -33,9 +33,14 @@ enum class ControlSaveOutcome {
  * clears the failure that the newer one decides. Failures are state ([failedControls]), not events,
  * so a screen that rotates still shows them.
  *
- * [requestedValues] and [shownValue] tell what was asked for while a write is under way. Both
- * screens show it on the switch, so the switch moves under the hiker's finger at once and a second
- * tap during a slow write undoes the first; what the control drives follows the stored value only.
+ * [shownValues] and [shownValue] tell what each switch shows: the value asked for while its write is
+ * under way, so the switch moves under the hiker's finger at once and a second tap during a slow
+ * write undoes the first, and else the value [onStored] last reported. What the control drives
+ * follows the stored value only. Both come from the one state that also decides when the asked-for
+ * value stops showing, so a switch never shows an older value than the one asked for: a screen that
+ * read the stored value from its own subscription could hear of the save after this class did, and
+ * show the old value for a moment once the asked-for one stopped showing. A screen reads its stored
+ * value only for a control this class has neither a request nor a report for yet.
  *
  * Writes run in [scope]. Give it the application's scope, not the screen's, so the hiker's last
  * choice is still stored when the screen closes while a write is queued or under way. A failure that
@@ -62,14 +67,14 @@ class ControlSaves<C : Any>(
     val failedControls: Flow<Set<C>> = state.map { it.failedValues.keys.toSet() }.distinctUntilChanged()
 
     /**
-     * The value last asked for on each control, until its write fails or the stored value catches
-     * up with it.
+     * What each control's switch shows: the value last asked for, until its write fails or the stored
+     * value catches up with it, else the value last reported stored. A control with neither is left
+     * out.
      */
-    val requestedValues: Flow<Map<C, Boolean>> =
-        state.map { current -> current.requests.mapValues { it.value.enabled } }.distinctUntilChanged()
+    val shownValues: Flow<Map<C, Boolean>> = state.map { it.shown() }.distinctUntilChanged()
 
-    /** The value last asked for on [control], or [stored] when no change is on its way. */
-    fun shownValue(control: C, stored: Boolean): Boolean = state.value.requests[control]?.enabled ?: stored
+    /** What [control]'s switch shows now (see [shownValues]), or [unreported] when there is nothing to tell. */
+    fun shownValue(control: C, unreported: Boolean): Boolean = state.value.shown()[control] ?: unreported
 
     /**
      * Tells which value is stored now. A saved request stops overriding the switch once the store
@@ -121,6 +126,8 @@ class ControlSaves<C : Any>(
     fun dismissFailure(control: C) {
         state.update { it.copy(failedValues = it.failedValues - control) }
     }
+
+    private fun State<C>.shown(): Map<C, Boolean> = stored + requests.mapValues { it.value.enabled }
 
     private fun isLatest(control: C, token: Long): Boolean = state.value.requests[control]?.token == token
 

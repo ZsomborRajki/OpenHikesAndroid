@@ -8,6 +8,7 @@ import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
 import app.openhikes.core.model.TrailWidgetPolicy
 import com.google.common.truth.Truth.assertThat
+import java.time.ZoneOffset
 import java.util.Locale
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -157,5 +158,265 @@ class TrailWidgetFormatterTest {
         assertThat(TrailWidgetFormatter.pointCountText(1, russianWords, russian)).isEqualTo("1 точка")
         assertThat(TrailWidgetFormatter.pointCountText(3, russianWords, russian)).isEqualTo("3 точки")
         assertThat(TrailWidgetFormatter.pointCountText(120, russianWords, russian)).isEqualTo("120 точек")
+    }
+
+    private val utc = ZoneOffset.UTC
+
+    /** The placeholder loop: 8.4 km, a walk 62 % along it with 40 minutes and 3.2 km to go. */
+    private val walkingTrail = SharedTrailSnapshot(
+        hikeId = HikeId("pine-ridge"),
+        title = "Pine Ridge Loop",
+        tintHex = "#2E7D32FF",
+        totalDistanceMeters = 8_400.0,
+        polyline = listOf(GeoCoordinate(47.63, 12.86), GeoCoordinate(47.64, 12.87)),
+        elevationLowMeters = 620.0,
+        elevationHighMeters = 1_040.0,
+        elevationGainMeters = 420.0,
+        elevationLossMeters = 415.0,
+        elevationProfileMeters = listOf(620.0, 945.0, 1_040.0, 625.0),
+        liveFix = SharedTrailSnapshot.LiveFix(
+            coordinate = GeoCoordinate(47.635, 12.865),
+            distanceAlongRouteMeters = 5_200.0,
+            offRouteMeters = 3.0,
+            timestampEpochMillis = now,
+            elevationMeters = 945.0
+        ),
+        walk = SharedTrailSnapshot.Walk(
+            state = SharedTrailSnapshot.Walk.State.ACTIVE,
+            coveredFraction = 0.62,
+            furthestDistanceMeters = 5_200.0,
+            activeSeconds = 3_900.0,
+            startedAtEpochMillis = now - 3_900_000L,
+            secondsLeft = 2_400.0,
+            metersLeft = 3_200.0,
+            ascentLeftMeters = 95.0
+        ),
+        updatedAtEpochMillis = now
+    )
+
+    private val recording = SharedRecordingSnapshot(
+        sessionId = "session",
+        startedAtEpochMillis = now - 2_100_000L,
+        distanceMeters = 3_420.0,
+        pointCount = 185,
+        polyline = listOf(GeoCoordinate(47.63, 12.86)),
+        elevationGainMeters = 240.0,
+        averageSpeedMps = 1.35,
+        elapsedSeconds = 2_040.0,
+        updatedAtEpochMillis = now
+    )
+
+    private fun String.plainSpaces(): String = replace('\u202F', ' ').replace('\u00A0', ' ')
+
+    @Test
+    fun aWalkUnderWayLeadsWithTheTimeLeftOverTheDistanceLeftAndWhenItArrives() {
+        val stats = TrailWidgetFormatter.trailStats(walkingTrail, now, DistanceUnit.METRIC, words, Locale.US, utc)
+
+        assertThat(stats.title).isEqualTo("Pine Ridge Loop")
+        assertThat(stats.stateGlyph).isNull()
+        assertThat(stats.heading).isEqualTo("40m left")
+        // Written at 15:06:40 UTC with 40 minutes to go.
+        assertThat(stats.detail?.plainSpaces()).isEqualTo("3.2 km · arrive about 3:46 PM")
+        assertThat(stats.chips).isEmpty()
+        assertThat(stats.progress?.fraction).isWithin(1e-9).of(0.62)
+        assertThat(stats.progress?.percent).isEqualTo("62%")
+        assertThat(stats.lines.map { it.text }).containsExactly(
+            "95 m still to climb",
+            "945 m now · top 1,040 m"
+        ).inOrder()
+        assertThat(stats.grid.map { "${it.spokenLabel} ${it.value}" }).containsExactly(
+            "Climb left 95 m",
+            "Elevation 945 m",
+            "Highest point 1,040 m",
+            "Elapsed 1h 5m",
+            "Hiked 5.2 km",
+            "Length 8.4 km"
+        ).inOrder()
+        assertThat(stats.profile?.position).isWithin(1e-9).of(5_200.0 / 8_400.0)
+        assertThat(stats.isGridProminent).isFalse()
+    }
+
+    @Test
+    fun theWalksWidgetIsOneSpokenElementInWordsWithTheFiguresItsSizeDraws() {
+        val stats = TrailWidgetFormatter.trailStats(walkingTrail, now, DistanceUnit.METRIC, words, Locale.US, utc)
+        val weather = checkNotNull(
+            SharedWeatherReading.create(14.0, now, SharedWeatherReading.Subject.Trail(walkingTrail.hikeId))
+        )
+        val weatherSpoken = TrailWidgetFormatter.temperatureSpoken(weather, DistanceUnit.METRIC, Locale.US)
+
+        assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken).plainSpaces())
+            .isEqualTo(
+                "Pine Ridge Loop, 40 minutes left, 3.2 kilometers, arrive about 3:46 PM, 62 percent hiked, " +
+                    "95 meters still to climb, 945 meters now · top 1,040 meters, 14 degrees Celsius"
+            )
+        assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.GRID, weatherSpoken = null))
+            .contains("Highest point 1,040 meters, Elapsed 1 hour 5 minutes, Hiked 5.2 kilometers")
+    }
+
+    @Test
+    fun aTrailNobodyIsOnLeadsWithItsLengthClimbAndHeights() {
+        val idle = walkingTrail.copy(liveFix = null, walk = null)
+
+        val stats = TrailWidgetFormatter.trailStats(idle, now, DistanceUnit.METRIC, words, Locale.US, utc)
+
+        assertThat(stats.heading).isEqualTo("8.4 km")
+        assertThat(stats.detail).isNull()
+        assertThat(stats.chips.map { it.value }).containsExactly("420 m", "415 m").inOrder()
+        assertThat(stats.progress).isNull()
+        assertThat(stats.lines.map { it.text }).containsExactly("Lowest 620 m · top 1,040 m")
+        assertThat(stats.grid.map { it.value }).containsExactly("1,040 m", "620 m").inOrder()
+        assertThat(stats.profile?.position).isNull()
+        assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken = null))
+            .isEqualTo(
+                "Pine Ridge Loop, 8.4 kilometers long, Ascent 420 meters, Descent 415 meters, " +
+                    "Lowest 620 meters · top 1,040 meters"
+            )
+    }
+
+    @Test
+    fun aPausedWalkSaysSoAndNamesNoArrival() {
+        val paused = walkingTrail.copy(
+            walk = walkingTrail.walk?.copy(state = SharedTrailSnapshot.Walk.State.PAUSED)
+        )
+
+        val stats = TrailWidgetFormatter.trailStats(paused, now, DistanceUnit.METRIC, words, Locale.US, utc)
+
+        assertThat(stats.stateGlyph).isEqualTo(TrailStatsPresentation.StateGlyph.PAUSED)
+        assertThat(stats.heading).isEqualTo("40m left")
+        assertThat(stats.detail).isEqualTo("3.2 km")
+        assertThat(stats.spokenLead.first()).isEqualTo("Paused")
+    }
+
+    @Test
+    fun anArrivalTheHikerHasAlreadyPassedIsLeftOut() {
+        // Five minutes to go when written, and drawn again five minutes on: still live, but arrived.
+        val closeToTheEnd = walkingTrail.copy(walk = walkingTrail.walk?.copy(secondsLeft = 300.0))
+        val stats = TrailWidgetFormatter.trailStats(
+            snapshot = closeToTheEnd,
+            nowEpochMillis = now + 300_000L,
+            unit = DistanceUnit.METRIC,
+            words = words,
+            locale = Locale.US,
+            zoneId = utc
+        )
+
+        assertThat(stats.detail).isEqualTo("3.2 km")
+    }
+
+    @Test
+    fun aFinishedWalkAndAWalkWithNoEstimateLeadWithWhatTheyCanSay() {
+        val walk = checkNotNull(walkingTrail.walk)
+        val finished = walkingTrail.copy(walk = walk.copy(state = SharedTrailSnapshot.Walk.State.FINISHED))
+        val noEstimate = walkingTrail.copy(walk = walk.copy(secondsLeft = null))
+
+        assertThat(TrailWidgetFormatter.trailStats(finished, now, DistanceUnit.METRIC, words, Locale.US, utc).heading)
+            .isEqualTo("Finished")
+        val untimed = TrailWidgetFormatter.trailStats(noEstimate, now, DistanceUnit.METRIC, words, Locale.US, utc)
+        assertThat(untimed.heading).isEqualTo("3.2 km left")
+        assertThat(untimed.detail).isEqualTo("8.4 km long")
+    }
+
+    @Test
+    fun noClimbAheadDrawsNoClimbLineAndAnUnmeasuredOneFallsBackToTheRoutesClimb() {
+        val walk = checkNotNull(walkingTrail.walk)
+        val downhill = walkingTrail.copy(walk = walk.copy(ascentLeftMeters = 0.0))
+        val unmeasured = walkingTrail.copy(walk = walk.copy(ascentLeftMeters = null))
+
+        assertThat(
+            TrailWidgetFormatter.trailStats(downhill, now, DistanceUnit.METRIC, words, Locale.US, utc).lines.map {
+                it.text
+            }
+        ).containsExactly("945 m now · top 1,040 m")
+        assertThat(
+            TrailWidgetFormatter.trailStats(
+                unmeasured,
+                now,
+                DistanceUnit.METRIC,
+                words,
+                Locale.US,
+                utc
+            ).lines.first().text
+        ).isEqualTo("Ascent 420 m")
+    }
+
+    @Test
+    fun aRecordingLeadsWithItsClockInWholeMinutesAndWhenTheClockStarted() {
+        val stats = TrailWidgetFormatter.recordingStats(
+            snapshot = recording,
+            nowEpochMillis = now + 300_000L,
+            unit = DistanceUnit.METRIC,
+            words = words,
+            locale = Locale.US,
+            zoneId = utc
+        )
+
+        assertThat(stats.title).isEqualTo("Recording Hike")
+        assertThat(stats.stateGlyph).isEqualTo(TrailStatsPresentation.StateGlyph.RECORDING)
+        // 34 minutes when written, five more since.
+        assertThat(stats.heading).isEqualTo("39m")
+        assertThat(stats.detail?.plainSpaces()).isEqualTo("Started 2:32 PM")
+        assertThat(stats.progress).isNull()
+        assertThat(stats.profile).isNull()
+        assertThat(stats.lines.map { it.text }).containsExactly("3.4 km · 4.9 km/h", "240 m climbed").inOrder()
+        assertThat(stats.grid.map { it.value }).containsExactly("3.4 km", "4.9 km/h", "240 m", "185").inOrder()
+        assertThat(stats.isGridProminent).isTrue()
+        assertThat(stats.spokenLead.first()).isEqualTo("Elapsed 39 minutes")
+    }
+
+    @Test
+    fun aMovingWalkThatHasGoneQuietKeepsWhereItGotToButNotWhatRunsOnWithTheClock() {
+        // Nothing written for as long as a walk under way never goes quiet: its process is gone.
+        val later = now + TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS
+
+        val stats = TrailWidgetFormatter.trailStats(walkingTrail, later, DistanceUnit.METRIC, words, Locale.US, utc)
+
+        assertThat(stats.heading).isEqualTo("3.2 km left")
+        // No arrival: the detail falls back to the route's length, as for a walk with no estimate.
+        assertThat(stats.detail).isEqualTo("8.4 km long")
+        assertThat(stats.progress?.percent).isEqualTo("62%")
+        assertThat(stats.grid.map { it.spokenLabel }).doesNotContain("Elapsed")
+        assertThat(stats.grid.map { it.spokenLabel }).contains("Hiked")
+        // A minute short of that, it is still under way.
+        val justBefore = TrailWidgetFormatter.trailStats(
+            walkingTrail,
+            later - 60_000L,
+            DistanceUnit.METRIC,
+            words,
+            Locale.US,
+            utc
+        )
+        assertThat(justBefore.heading).isEqualTo("40m left")
+    }
+
+    @Test
+    fun aPausedRecordingSaysSoInPlaceOfAClockThatWouldStandStill() {
+        val stats = TrailWidgetFormatter.recordingStats(
+            snapshot = recording.copy(isCapturingFixes = false),
+            nowEpochMillis = now,
+            unit = DistanceUnit.METRIC,
+            words = words,
+            locale = Locale.US,
+            zoneId = utc
+        )
+
+        assertThat(stats.title).isEqualTo("Recording Paused")
+        assertThat(stats.stateGlyph).isEqualTo(TrailStatsPresentation.StateGlyph.PAUSED)
+        // The widget is not redrawn as the minutes of a pause turn, so no clock is shown to stop.
+        assertThat(stats.heading).isEqualTo("Paused")
+        assertThat(stats.detail?.plainSpaces()).isEqualTo("Started 2:32 PM")
+        assertThat(stats.spokenLead.first()).isEqualTo("Paused")
+    }
+
+    @Test
+    @Config(qualifiers = "ru")
+    fun theStatsAreWholeSentencesInTheAppLanguage() {
+        val russian = Locale.forLanguageTag("ru")
+        val russianWords = ResourceFormatterWords(RuntimeEnvironment.getApplication())
+
+        val stats = TrailWidgetFormatter.trailStats(walkingTrail, now, DistanceUnit.METRIC, russianWords, russian, utc)
+
+        assertThat(stats.heading.plainSpaces()).isEqualTo("Осталось 40 мин")
+        assertThat(stats.lines.first().text.plainSpaces()).isEqualTo("Осталось 95 м подъема")
+        assertThat(stats.spokenLead.last().plainSpaces()).isEqualTo("Пройдено 62 %")
     }
 }

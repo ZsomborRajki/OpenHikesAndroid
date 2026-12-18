@@ -24,14 +24,21 @@ enum class TrailWidgetSizeClass(val metricLimit: Int, val routeLineWidthDp: Floa
 }
 
 /**
- * Stat chip slots rendered in the widget's top-end corner.
+ * The figures the trail widgets draw: the Trail widget's chips in its top-end corner, and the Trail
+ * Stats widget's grid ([TrailStatsFigures]).
  */
 enum class TrailWidgetMetricKind {
     ASCENT,
+    ASCENT_LEFT,
     AVERAGE_SPEED,
     CURRENT_ELEVATION,
+    DESCENT,
     DISTANCE,
-    LENGTH
+    ELAPSED,
+    HIGH_POINT,
+    LENGTH,
+    LOW_POINT,
+    POINTS
 }
 
 /**
@@ -139,10 +146,16 @@ data class TrailWidgetEntry(
         weather = null
     )
 
+    /**
+     * When this entry next needs drawing again with nothing new written: see
+     * [TrailWidgetPolicy.nextRefreshAt]. A walk's arrival is dropped once it passes, and a walk that
+     * stops writing stops reading as live, both at a moment the entry already knows.
+     */
     fun nextRefreshAtEpochMillis(): Long = TrailWidgetPolicy.nextRefreshAt(
         afterEpochMillis = dateEpochMillis,
         isCapturingRecording = recording?.isCapturingFixes == true,
-        weatherExpiresAtEpochMillis = weather?.expiresAtEpochMillis
+        weatherExpiresAtEpochMillis = weather?.expiresAtEpochMillis,
+        changesAtEpochMillis = listOfNotNull(trail?.arrivalEpochMillis, trail?.walkLiveUntilEpochMillis)
     )
 }
 
@@ -154,6 +167,24 @@ object TrailWidgetPolicy {
     const val RECORDING_REFRESH_MILLIS = 20L * 60L * 1_000L
     const val RECORDING_SNAPSHOT_THROTTLE_MILLIS = 15L * 60L * 1_000L
     const val WALK_SNAPSHOT_THROTTLE_MILLIS = 45L * 1_000L
+
+    /**
+     * How long a moving walk's payload is shown as live without a newer one: a walk that is getting
+     * somewhere writes far more often than this (see [WALK_SNAPSHOT_THROTTLE_MILLIS]), so one that has
+     * gone longer has stopped moving or stopped being followed. See [walkLiveUntilEpochMillis].
+     *
+     * A walk followed by a running app is written at least every [WALK_HEARTBEAT_MILLIS] even while
+     * the hiker stands still (a rest, a lunch stop, a phone with no fix under trees), so going this
+     * long without a write means the app is no longer following it: the system ended it, or it
+     * crashed. Then the widget keeps where the walk got to and drops what would run on with it.
+     */
+    const val WALK_LIVE_FOR_MILLIS = 15L * 60L * 1_000L
+
+    /**
+     * How often a walk being followed is written again with nothing new to say, well inside
+     * [WALK_LIVE_FOR_MILLIS], so a rest on the trail never reads as a walk nobody follows.
+     */
+    const val WALK_HEARTBEAT_MILLIS = 5L * 60L * 1_000L
 
     /**
      * Resolves what a placed widget renders at [nowEpochMillis].
@@ -227,40 +258,41 @@ object TrailWidgetPolicy {
 
     /**
      * Computes when the widget should next refresh: 20 minutes while actively capturing fixes,
-     * otherwise a 6-hour safety net, pulled earlier if a displayed weather reading expires sooner.
+     * otherwise a 6-hour safety net, pulled earlier to the first of [changesAtEpochMillis] and a
+     * displayed weather reading's expiry still ahead: moments at which what is drawn changes by
+     * itself, such as an arrival time passing.
      */
     fun nextRefreshAt(
         afterEpochMillis: Long,
         isCapturingRecording: Boolean = false,
-        weatherExpiresAtEpochMillis: Long? = null
+        weatherExpiresAtEpochMillis: Long? = null,
+        changesAtEpochMillis: List<Long> = emptyList()
     ): Long {
         val scheduled = afterEpochMillis + if (isCapturingRecording) {
             RECORDING_REFRESH_MILLIS
         } else {
             SAFETY_NET_REFRESH_MILLIS
         }
-        return if (weatherExpiresAtEpochMillis != null && weatherExpiresAtEpochMillis > afterEpochMillis) {
-            min(scheduled, weatherExpiresAtEpochMillis)
-        } else {
-            scheduled
-        }
+        return (changesAtEpochMillis + listOfNotNull(weatherExpiresAtEpochMillis))
+            .filter { it > afterEpochMillis }
+            .fold(scheduled, ::min)
     }
 
-    private fun positiveCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =
+    internal fun positiveCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =
         if (value != null && value.isFinite() && value > 0.0) {
             TrailWidgetMetricCandidate(kind = kind, rawValue = value)
         } else {
             null
         }
 
-    private fun finiteCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =
+    internal fun finiteCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =
         if (value != null && value.isFinite()) {
             TrailWidgetMetricCandidate(kind = kind, rawValue = value)
         } else {
             null
         }
 
-    private fun selectBand(
+    internal fun selectBand(
         candidates: List<TrailWidgetMetricCandidate?>,
         limit: Int
     ): List<TrailWidgetMetricCandidate> {

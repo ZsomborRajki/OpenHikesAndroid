@@ -202,6 +202,24 @@
         <item quantity="many">%1$s b.</item>
         <item quantity="other">%1$s b.</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Zbývající stoupání</string>
+    <string name="trail_widget_metric_descent">Klesání</string>
+    <string name="trail_widget_metric_elapsed">Uplynulo</string>
+    <string name="trail_widget_metric_high_point">Nejvyšší bod</string>
+    <string name="trail_widget_metric_low_point">Nejnižší bod</string>
+    <string name="trail_widget_metric_points">Body stopy</string>
+    <string name="trail_stats_left">Zbývá %1$s</string>
+    <string name="trail_stats_arrival">příchod kolem %1$s</string>
+    <string name="trail_stats_ascent_left">Zbývá %1$s stoupání</string>
+    <string name="trail_stats_climbed">Nastoupáno %1$s</string>
+    <string name="trail_stats_heights">Min. %1$s · max. %2$s</string>
+    <string name="trail_stats_heights_now">Nyní %1$s · max. %2$s</string>
+    <string name="trail_stats_length">Délka %1$s</string>
+    <string name="trail_stats_finished">Ukončeno</string>
+    <string name="trail_stats_paused">Pozastaveno</string>
+    <string name="trail_stats_percent_hiked">Ujito %1$s %%</string>
+    <string name="trail_stats_percent_complete">Dokončeno %1$s %%</string>
+    <string name="trail_stats_started">Začátek v %1$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>

@@ -202,6 +202,24 @@
         <item quantity="many">%1$s точок</item>
         <item quantity="other">%1$s точки</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Залишилося підйому</string>
+    <string name="trail_widget_metric_descent">Спуск</string>
+    <string name="trail_widget_metric_elapsed">Минуло</string>
+    <string name="trail_widget_metric_high_point">Найвища точка</string>
+    <string name="trail_widget_metric_low_point">Найнижча точка</string>
+    <string name="trail_widget_metric_points">Точки треку</string>
+    <string name="trail_stats_left">Залишилося %1$s</string>
+    <string name="trail_stats_arrival">прибуття близько %1$s</string>
+    <string name="trail_stats_ascent_left">Залишилося %1$s підйому</string>
+    <string name="trail_stats_climbed">Набрано %1$s</string>
+    <string name="trail_stats_heights">Мін. %1$s · макс. %2$s</string>
+    <string name="trail_stats_heights_now">Зараз %1$s · макс. %2$s</string>
+    <string name="trail_stats_length">Довжина %1$s</string>
+    <string name="trail_stats_finished">Завершено</string>
+    <string name="trail_stats_paused">Призупинено</string>
+    <string name="trail_stats_percent_hiked">Пройдено %1$s%%</string>
+    <string name="trail_stats_percent_complete">Завершено на %1$s%%</string>
+    <string name="trail_stats_started">Почато о %1$s</string>
     <string name="storage_size_bytes">%1$s Б</string>
     <string name="storage_size_kilobytes">%1$s КБ</string>
     <string name="storage_size_megabytes">%1$s МБ</string>

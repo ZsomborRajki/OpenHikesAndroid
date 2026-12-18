@@ -22,6 +22,12 @@ interface WidgetUpdateDispatcher {
     suspend fun requestTrailWidgetUpdateUnlessRecording(): Boolean
 
     /**
+     * Redraws the widgets that lead with a recording's running clock, where any is placed, so the
+     * clock reads the minute that has just begun. Nothing new is written for it.
+     */
+    fun requestRecordingClockRedraw()
+
+    /**
      * Requests a Quick Settings tile refresh when recording availability or phase changes.
      */
     fun requestQuickSettingsTileUpdate()
@@ -45,6 +51,8 @@ object NoOpWidgetUpdateDispatcher : WidgetUpdateDispatcher {
     override fun requestTrailWidgetUpdate() = Unit
 
     override suspend fun requestTrailWidgetUpdateUnlessRecording(): Boolean = false
+
+    override fun requestRecordingClockRedraw() = Unit
 
     override fun requestQuickSettingsTileUpdate() = Unit
 
