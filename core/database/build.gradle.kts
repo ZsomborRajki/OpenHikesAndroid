@@ -1,26 +1,27 @@
 plugins {
     id("openhikes.android.library")
+    id("openhikes.android.room")
     id("openhikes.hilt")
     id("openhikes.lint")
-    alias(libs.plugins.ksp)
 }
 
 android {
     namespace = "app.openhikes.core.database"
+
+    buildFeatures {
+        // BuildConfig.DEBUG picks the migration policy: only a debug build may drop a database.
+        buildConfig = true
+    }
 }
 
 dependencies {
     api(projects.core.model)
     implementation(projects.core.common)
 
-    implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(projects.core.testing)
-    testImplementation(libs.androidx.room.testing)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.junit4)

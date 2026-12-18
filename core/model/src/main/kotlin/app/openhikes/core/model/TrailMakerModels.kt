@@ -4,7 +4,19 @@ import java.util.UUID
 import kotlinx.serialization.Serializable
 
 /**
- * Travel mode selected in Trail Maker, governing pace estimation and routing behavior.
+ * Travel mode of a Trail Maker drawing, governing pace estimation and routing behavior.
+ *
+ * Trail Maker offers only the modes it can route ([isOffered]): Hiking and Walking, over the
+ * OpenHikes trail graph. Cycling and Driving are kept but not offered. The graph cannot route them
+ * honestly (see [trailGraphNetwork]), and the app asks no outside directions service, which would
+ * need an account or a key and would send a hiker's stops away. A drawing in a mode the hiker can
+ * neither see nor change would be worse than none, so they are hidden rather than drawn as
+ * straight lines.
+ *
+ * They come back once the routing squares carry what a bike and a car must obey: `oneway`,
+ * `bicycle` and `motor_vehicle`. A network for them in [trailGraphNetwork] then offers them, with
+ * the word and symbol each already has. Until then their names stay readable, so a drawing kept in
+ * one of them before they were hidden still opens, in its [offeredMode].
  */
 @Serializable
 enum class TrailTravelMode(val id: String, val paceKmPerHour: Double) {
@@ -24,8 +36,7 @@ enum class TrailTravelMode(val id: String, val paceKmPerHour: Double) {
      * plain `access` tag, and leave out motorways and trunk roads. That is enough for a hike and
      * for a walk. It is not enough for a bike or a car: there is no `oneway`, `bicycle` or
      * `motor_vehicle` tag, so a route could ride a footway where bikes are banned or drive the
-     * wrong way down a one-way street. Those modes draw straight lines and say so
-     * ([TrailLegGap.UNSUPPORTED_MODE]) until a source that knows those rules exists.
+     * wrong way down a one-way street.
      */
     val trailGraphNetwork: TrailGraphIndex.Network?
         get() = when (this) {
@@ -34,8 +45,22 @@ enum class TrailTravelMode(val id: String, val paceKmPerHour: Double) {
             CYCLING, DRIVING -> null
         }
 
+    /** Whether Trail Maker offers this mode: only one it can route, over its [trailGraphNetwork]. */
+    val isOffered: Boolean
+        get() = trailGraphNetwork != null
+
+    /**
+     * The mode a drawing in this mode is drawn in: itself when offered, and otherwise Walking, the
+     * offered mode nearest to a ride or a drive, taking the shortest way along streets and easy
+     * paths where a hike would take the trail. [TrailDraftEngine] reads every mode through this,
+     * so no drawing is ever in a mode its selector does not show.
+     */
+    val offeredMode: TrailTravelMode
+        get() = if (isOffered) this else WALKING
+
     companion object {
-        val ordered: List<TrailTravelMode> = listOf(HIKING, WALKING, CYCLING, DRIVING)
+        /** The modes Trail Maker's selector shows, in its order. */
+        val offered: List<TrailTravelMode> = entries.filter { it.isOffered }
         private const val METERS_PER_KILOMETER = 1_000.0
         private const val SECONDS_PER_HOUR = 3_600.0
     }
@@ -164,9 +189,6 @@ data class TrailLegEnds(val start: GeoCoordinate, val end: GeoCoordinate) {
 enum class TrailLegGap {
     NO_PATH_BETWEEN,
     TOO_FAR_APART,
-
-    /** No source the app has can route the draft's travel mode, so the leg is a straight line. */
-    UNSUPPORTED_MODE,
     ENDPOINT_OFF_NETWORK
 }
 
@@ -421,8 +443,14 @@ class TrailLegAnswerCache {
  * Seam for routing a single drawn leg between two stops.
  */
 interface TrailLegRouter {
+    /** Whether [route] can answer in [mode] now: a mode this router carries, over data it can read. */
     fun supportsMode(mode: TrailTravelMode): Boolean
 
+    /**
+     * The way between [ends] in [mode], or `null` when this router has no answer: a mode it does
+     * not carry, or no data to route over. A leg with no answer keeps the straight line it was
+     * drawn as.
+     */
     suspend fun route(ends: TrailLegEnds, mode: TrailTravelMode): TrailLegRoute?
 }
 
@@ -525,6 +553,10 @@ data class TrailStopSearchResult(val id: String, val name: String, val subtitle:
 
 /**
  * Persisted device-local snapshot of an in-progress drawn trail.
+ *
+ * [travelMode] is stored as it was drawn, so a drawing kept in Cycling or Driving before Trail
+ * Maker stopped offering them still reads; [TrailDraftEngine.replace] opens it in the mode's
+ * [TrailTravelMode.offeredMode].
  */
 @Serializable
 data class StoredTrailDraft(

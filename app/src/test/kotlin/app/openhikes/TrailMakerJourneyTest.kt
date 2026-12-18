@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
@@ -177,14 +178,16 @@ class TrailMakerJourneyTest {
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsEnabled()
 
-            // Turn Follow Paths back on, then switch to Cycling -> unsupported notice, Save stays enabled.
+            // Turn Follow Paths back on, then switch to Walking: the leg is asked again, Save stays enabled.
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("travel_mode")
-            composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("cycling")).performClick()
-            composeRule.waitUntilAtLeastOneExists(
-                hasText("Routes aren’t available for this travel mode, so stops are joined by straight lines"),
-                timeoutMillis = JOURNEY_WAIT_MILLIS
-            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("walking")).performClick()
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastTrailDraftOverlay.value?.legs?.singleOrNull()?.snap?.let { snap ->
+                    snap != TrailLegSnap.Freehand && !snap.isRouting
+                } == true
+            }
+            composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("walking")).assertIsSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsEnabled()
         }
     }

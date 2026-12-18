@@ -51,6 +51,7 @@
     <string name="recording_failure_precise_required">Для точного запису стежок потрібен доступ до точної геопозиції.</string>
     <string name="recording_failure_too_short">Запишіть принаймні дві точки GPS, перш ніж зберігати похід.</string>
     <string name="recording_failure_storage_unavailable">Сховище на цьому пристрої зараз недоступне.</string>
+    <string name="recording_failure_library_unavailable">Не вдалося відкрити збережені походи, тому запис поки вимкнено. Розпочатий запис залишається на цьому пристрої, доки їх не вдасться відкрити.</string>
     <string name="recording_failure_save_generic">Поки не вдалося зберегти цей похід. Ваша стежка в безпеці в локальному журналі — спробуйте ще раз, коли будете готові.</string>
     <string name="recording_places_section_title">Місця</string>
     <string name="recording_photos_section_title">Фото</string>

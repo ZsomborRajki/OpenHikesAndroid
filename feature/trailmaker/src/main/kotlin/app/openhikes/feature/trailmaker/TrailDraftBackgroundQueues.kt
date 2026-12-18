@@ -34,9 +34,8 @@ internal class TrailDraftBackgroundQueues(
 
     fun resolveLegs(retryingRefusals: Boolean) {
         val mode = engine.travelMode
-        // A mode the trail graph cannot carry is still asked, so its legs say why they are straight.
-        val shouldRoute = trailLegRouter.supportsMode(mode) || mode.trailGraphNetwork == null
-        val pending = if (shouldRoute) engine.legsAwaitingRoutes(retryingRefusals) else emptyList()
+        val routes = trailLegRouter.supportsMode(mode)
+        val pending = if (routes) engine.legsAwaitingRoutes(retryingRefusals) else emptyList()
         // A leg kept from before an area finished downloading, while the drawing could not change.
         coverageRefresher.refresh(coverageChanged = false)
         if (pending.isEmpty()) return

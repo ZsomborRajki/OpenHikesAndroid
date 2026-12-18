@@ -3,6 +3,8 @@ package app.openhikes.widget
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
@@ -38,6 +40,12 @@ import kotlinx.coroutines.withContext
 /**
  * App-scoped coordinator keeping device-local widget snapshots synchronized with live recordings,
  * active trail walks, selected/pinned hike edits, deleted hike pruning, and distance-unit changes.
+ *
+ * On a launch whose library could not be opened ([LibraryStorage]) the selected and pinned trails
+ * are left exactly as they are. The empty stand-in would read every pinned hike as deleted, and a
+ * pinned snapshot is written only when its widget is configured, so a pruned pin would read *Trail
+ * unavailable* for good; a hike selected from the stand-in would replace the selected trail with one
+ * that is gone at the end of the launch.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
@@ -52,7 +60,8 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     private val clock: OpenHikesClock,
     private val installedWidgetPins: InstalledTrailWidgetPins,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-    @ApplicationScope private val applicationScope: CoroutineScope
+    @ApplicationScope private val applicationScope: CoroutineScope,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) {
     private val started = AtomicBoolean(false)
     private val selectedHikeIdState = MutableStateFlow<HikeId?>(null)
@@ -62,10 +71,13 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         if (!started.compareAndSet(false, true)) return
         recordingWidgetSync.start()
         trailWalkWidgetSync.start()
-        observeSelectedHike()
-        observePinnedHikes()
-        observeLibraryChanges()
         observeDistanceUnit()
+        applicationScope.launch {
+            if (!libraryStorage.isDurable()) return@launch
+            observeSelectedHike()
+            observePinnedHikes()
+            observeLibraryChanges()
+        }
     }
 
     fun onHikeSelected(hikeId: HikeId) {

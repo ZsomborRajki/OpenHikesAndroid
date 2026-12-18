@@ -26,13 +26,11 @@
     <string name="trail_draft_try_again">Νέα δοκιμή</string>
     <string name="trail_snap_title">Ακολούθηση μονοπατιών</string>
     <string name="trail_snap_footer_hiking">Τα σκέλη ακολουθούν μονοπάτια χαρτογραφημένα στο OpenStreetMap. Απενεργοποιήστε το για να σχεδιάζετε ευθείες γραμμές.</string>
-    <string name="trail_snap_footer_other">Απενεργοποιήστε το για να σχεδιάζετε ευθείες γραμμές ανάμεσα στις στάσεις.</string>
     <string name="trail_maker_on_map_title">Στον χάρτη</string>
     <string name="trail_notice_routing">Αναζήτηση διαδρομής…</string>
     <string name="trail_notice_no_path">Δεν υπάρχει χαρτογραφημένο μονοπάτι εδώ</string>
     <string name="trail_notice_offline_paths">Ακολουθεί πλέον μονοπάτια από χάρτες εκτός σύνδεσης</string>
     <string name="trail_notice_too_far">Πολύ μακριά μεταξύ τους για να ακολουθηθεί μονοπάτι</string>
-    <string name="trail_notice_mode_unsupported">Δεν υπάρχουν διαδρομές για αυτόν τον τρόπο μετακίνησης, οπότε οι στάσεις ενώνονται με ευθείες γραμμές</string>
     <string name="trail_notice_off_network">Έλεγχος πρόσβασης ανάμεσα στις στάσεις και τη διαδρομή</string>
     <string name="trail_notice_offline">Εκτός σύνδεσης – αδυναμία σύνδεσης με το OpenStreetMap</string>
     <string name="trail_notice_rate_limited">Το OpenStreetMap είναι φορτωμένο αυτήν τη στιγμή</string>

@@ -244,6 +244,7 @@ private fun failureMessage(outcome: LibraryBackupOutcome.Failed): Int = when (ou
     }
     LibraryBackupFailure.UNREADABLE -> R.string.settings_restore_error_unreadable
     LibraryBackupFailure.SAVE_FAILED -> R.string.settings_restore_error_save
+    LibraryBackupFailure.LIBRARY_UNAVAILABLE -> R.string.settings_library_unavailable_error
 }
 
 private const val DISABLED_CONTENT_ALPHA = 0.38f

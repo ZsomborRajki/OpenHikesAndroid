@@ -7,21 +7,21 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.map.MapTrailDraftLeg
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.TrailLegGap
+import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailTravelMode
+import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -31,6 +31,7 @@ import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -40,7 +41,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Picking a travel mode in Trail Maker over a real trail graph: a hike follows the shore path, a
- * walk the shorter lane, and Cycling draws a straight line and says it cannot be routed.
+ * walk the shorter lane, and those two are all the selector offers. A drawing kept in Cycling,
+ * which Trail Maker no longer offers, opens in Walking, chosen on the selector and walked on the map.
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -55,6 +57,9 @@ class TrailMakerTravelModeJourneyTest {
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var trailDraftRepository: TrailDraftRepository
 
     // Ends of the shore-or-lane fixture, the bend of its shore path, and the middle of its lane.
     private val south = GeoCoordinate(47.7184, 12.83)
@@ -90,19 +95,9 @@ class TrailMakerTravelModeJourneyTest {
             assertThat(walked.coordinates).doesNotContain(shorePathBend)
             assertThat(walked.ends).isEqualTo(hiked.ends)
 
-            // Cycling: the graph cannot carry it, so a straight line and a notice saying so.
-            selectMode(TrailTravelMode.CYCLING)
-            assertModeSelected(TrailTravelMode.CYCLING)
-            val cycled = awaitSingleLeg(renderer) {
-                it.snap == TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE)
-            }
-            assertThat(cycled.coordinates).containsExactly(south, north).inOrder()
-            composeRule.waitUntilExactlyOneExists(hasText(UNSUPPORTED_NOTICE), JOURNEY_WAIT_MILLIS)
-            composeRule.onNodeWithText(UNSUPPORTED_NOTICE).performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP).assertDoesNotExist()
-
             // Back to Hiking: the shore path again.
             selectMode(TrailTravelMode.HIKING)
+            assertModeSelected(TrailTravelMode.HIKING)
             val hikedAgain = awaitSingleLeg(renderer) {
                 it.snap == TrailLegSnap.Snapped && it.coordinates.contains(shorePathBend)
             }
@@ -110,14 +105,56 @@ class TrailMakerTravelModeJourneyTest {
         }
     }
 
-    private fun selectMode(mode: TrailTravelMode) {
-        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode(mode.id)).performScrollTo().performClick()
+    @Test
+    fun aDrawingKeptInCyclingOpensInWalkingAlongTheLane() {
+        ActivityScenario.launch<MainActivity>(baseIntent()).use { _ ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            runBlocking {
+                trailDraftRepository.saveDraft(
+                    StoredTrailDraft(
+                        waypoints = listOf(TrailWaypoint.at(south, id = "a"), TrailWaypoint.at(north, id = "b")),
+                        travelMode = TrailTravelMode.CYCLING
+                    )
+                ).getOrThrow()
+            }
+            openTrailMaker()
+
+            // Walking is the mode shown, the line follows its lane, and Follow Paths is offered.
+            assertModeSelected(TrailTravelMode.WALKING)
+            val walked = awaitSingleLeg(renderer) {
+                it.snap == TrailLegSnap.Snapped && it.coordinates.contains(laneMiddle)
+            }
+            assertThat(walked.coordinates).doesNotContain(shorePathBend)
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("follow_paths")
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP).assertIsDisplayed()
+
+            // And the hiker can change it.
+            selectMode(TrailTravelMode.HIKING)
+            assertModeSelected(TrailTravelMode.HIKING)
+            awaitSingleLeg(renderer) { it.snap == TrailLegSnap.Snapped && it.coordinates.contains(shorePathBend) }
+        }
     }
 
+    private fun selectMode(mode: TrailTravelMode) {
+        scrollToModes()
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode(mode.id)).performClick()
+    }
+
+    private fun scrollToModes() {
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("travel_mode")
+    }
+
+    /** [mode] is chosen, the other offered mode is not, and no hidden mode has a button. */
     private fun assertModeSelected(mode: TrailTravelMode) {
-        for (each in TrailTravelMode.ordered) {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN), JOURNEY_WAIT_MILLIS)
+        scrollToModes()
+        for (each in TrailTravelMode.entries) {
             val node = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode(each.id))
-            if (each == mode) node.assertIsSelected() else node.assertIsNotSelected()
+            when {
+                !each.isOffered -> node.assertDoesNotExist()
+                each == mode -> node.assertIsSelected()
+                else -> node.assertIsNotSelected()
+            }
         }
     }
 
@@ -167,10 +204,5 @@ class TrailMakerTravelModeJourneyTest {
             putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
             putExtra(LaunchConfigReader.EXTRA_TRAIL_GRAPH, TestFixtures.THUMSEE_SHORE_OR_LANE_GRAPH_NAME)
         }
-    }
-
-    private companion object {
-        const val UNSUPPORTED_NOTICE =
-            "Routes aren’t available for this travel mode, so stops are joined by straight lines"
     }
 }

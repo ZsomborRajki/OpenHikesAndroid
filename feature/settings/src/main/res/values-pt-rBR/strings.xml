@@ -120,6 +120,7 @@
     <string name="settings_restore_error_too_large">Este backup é grande demais para restaurar. Libere espaço e tente de novo.</string>
     <string name="settings_restore_error_unreadable">Não foi possível ler este backup. Ele pode estar danificado ou incompleto.</string>
     <string name="settings_restore_error_save">Não foi possível salvar todas as trilhas restauradas. Verifique o armazenamento disponível e restaure de novo para adicionar o restante.</string>
+    <string name="settings_library_unavailable_error">O OpenHikes não conseguiu abrir as trilhas salvas, então o backup e a restauração estão desativados por enquanto. Suas trilhas salvas não foram alteradas.</string>
     <string name="settings_backup_outcome_dismiss">Dispensar</string>
     <string name="settings_save_error_single_message">Não foi possível salvar “%1$s”. Verifique o armazenamento disponível e tente de novo.</string>
     <plurals name="settings_save_error_multiple_message">

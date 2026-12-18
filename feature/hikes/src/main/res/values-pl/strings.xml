@@ -64,6 +64,7 @@
     <string name="hikes_import_error_too_large">Ten plik GPX jest zbyt duży, aby go zaimportować.</string>
     <string name="hikes_import_error_too_short">Ta wędrówka potrzebuje co najmniej dwóch punktów, aby utworzyć trasę.</string>
     <string name="hikes_import_error_unreadable">Nie udało się odczytać tego pliku. Sprawdź, czy to prawidłowy plik .gpx.</string>
+    <string name="hikes_import_error_library_unavailable">Nie udało się otworzyć zapisanych wędrówek, więc importowanie jest na razie wyłączone. Nic nie zostało zaimportowane.</string>
     <string name="hikes_error_dismiss">Zamknij</string>
     <string name="hikes_delete_dialog_title">Usunąć wędrówkę?</string>
     <string name="hikes_delete_dialog_body">Usunąć „%1$s” z biblioteki? Zapisana trasa i miejsca zostaną usunięte z tego urządzenia.</string>

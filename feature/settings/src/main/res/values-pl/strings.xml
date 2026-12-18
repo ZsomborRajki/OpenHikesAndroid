@@ -131,6 +131,7 @@
     <string name="settings_restore_error_too_large">Ta kopia jest za duża do przywrócenia. Zwolnij miejsce i spróbuj ponownie.</string>
     <string name="settings_restore_error_unreadable">Nie udało się odczytać tej kopii. Może być uszkodzona lub niekompletna.</string>
     <string name="settings_restore_error_save">Nie udało się zapisać wszystkich przywróconych wędrówek. Sprawdź dostępne miejsce i przywróć ponownie, aby dodać resztę.</string>
+    <string name="settings_library_unavailable_error">Nie udało się otworzyć zapisanych wędrówek, więc tworzenie i przywracanie kopii zapasowej jest na razie wyłączone. Zapisane wędrówki pozostały nietknięte.</string>
     <string name="settings_backup_outcome_dismiss">Zamknij</string>
     <string name="settings_save_error_single_message">Nie udało się zapisać „%1$s”. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
     <plurals name="settings_save_error_multiple_message">

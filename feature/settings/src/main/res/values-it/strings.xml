@@ -120,6 +120,7 @@
     <string name="settings_restore_error_too_large">Questo backup è troppo grande da ripristinare. Libera spazio, poi riprova.</string>
     <string name="settings_restore_error_unreadable">Impossibile leggere questo backup. Potrebbe essere danneggiato o incompleto.</string>
     <string name="settings_restore_error_save">Impossibile salvare tutte le escursioni ripristinate. Controlla lo spazio disponibile e ripristina di nuovo per aggiungere le altre.</string>
+    <string name="settings_library_unavailable_error">OpenHikes non ha potuto aprire le escursioni salvate, quindi backup e ripristino sono disattivati per ora. Le escursioni salvate non sono state toccate.</string>
     <string name="settings_backup_outcome_dismiss">Chiudi</string>
     <string name="settings_save_error_single_message">Impossibile salvare «%1$s». Controlla lo spazio disponibile e riprova.</string>
     <plurals name="settings_save_error_multiple_message">

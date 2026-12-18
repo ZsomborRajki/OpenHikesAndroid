@@ -160,7 +160,7 @@ class TrailMakerElevationViewModelTest {
         advanceUntilIdle()
         assertThat(vm.uiState.value.elevationSummary?.gainMeters).isWithin(1e-6).of(720.0)
 
-        vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.CYCLING))
+        vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING))
         advanceUntilIdle()
         assertThat(vm.uiState.value.showsColoringSection).isFalse()
         assertThat(overlayState.overlay.value?.shadedStretches).isEmpty()

@@ -5,6 +5,7 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryStore
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.data.AndroidGpxFileSink
 import app.openhikes.core.data.AndroidGpxFileSource
 import app.openhikes.core.data.AndroidPhotoFileIo
@@ -28,9 +29,9 @@ import app.openhikes.core.data.DefaultPhotoShareRepository
 import app.openhikes.core.data.DefaultReliefSquaresSource
 import app.openhikes.core.data.DefaultSharedHikeRepository
 import app.openhikes.core.data.DefaultWeatherRepository
-import app.openhikes.core.data.DiskHikePhotoStore
 import app.openhikes.core.data.DownloadedElevationSquares
 import app.openhikes.core.data.DownloadedTrailCells
+import app.openhikes.core.data.DurableLibraryHikeRepository
 import app.openhikes.core.data.FileKeptTileStore
 import app.openhikes.core.data.FileWeatherReadingStore
 import app.openhikes.core.data.FileWidgetSnapshotStore
@@ -42,7 +43,6 @@ import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
-import app.openhikes.core.data.KeptTileAwareHikeRepository
 import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.LaunchAwareCommonsPhotoRefetchSource
 import app.openhikes.core.data.LaunchAwareCommonsPhotoSource
@@ -50,6 +50,7 @@ import app.openhikes.core.data.LaunchAwareCuratedTrailSource
 import app.openhikes.core.data.LaunchAwareMapPlaceSearchSource
 import app.openhikes.core.data.LaunchAwareRouteElevationSource
 import app.openhikes.core.data.LaunchAwareWeatherReadingSource
+import app.openhikes.core.data.LibraryHikePhotoStore
 import app.openhikes.core.data.LocalTrailStopGround
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.MediaStorePhotoLibraryMirror
@@ -124,7 +125,7 @@ abstract class DataModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindHikeRepository(impl: KeptTileAwareHikeRepository): HikeRepository
+    internal abstract fun bindHikeRepository(impl: DurableLibraryHikeRepository): HikeRepository
 
     @Binds
     @Singleton
@@ -350,6 +351,7 @@ object OfflineStoreProvidesModule {
     fun provideHikePhotoStore(
         @ApplicationContext context: Context,
         launchConfigHolder: LaunchConfigHolder,
+        libraryStorage: LibraryStorage,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ): HikePhotoStore {
@@ -359,8 +361,10 @@ object OfflineStoreProvidesModule {
         } else {
             File(context.noBackupFilesDir, HikePhotoStore.DIRECTORY_NAME)
         }
-        return DiskHikePhotoStore(
-            rootDir = directory,
+        return LibraryHikePhotoStore(
+            libraryStorage = libraryStorage,
+            durableDirectory = directory,
+            temporaryDirectory = File(context.cacheDir, LibraryHikePhotoStore.TEMPORARY_DIRECTORY_NAME),
             ioDispatcher = ioDispatcher,
             defaultDispatcher = defaultDispatcher
         )
