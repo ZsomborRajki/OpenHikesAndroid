@@ -8,6 +8,9 @@
     <string name="recording_notification_state_paused">Pausiert</string>
     <string name="recording_notification_state_saving">Wanderung wird gespeichert …</string>
     <string name="recording_notification_state_following">Weg wird gefolgt</string>
+    <string name="following_notification_state_near_trail">Am Weg</string>
+    <string name="following_notification_near_trail_text">Das Folgen beginnt, sobald du losgehst.</string>
+    <string name="following_notification_action_not_now">Nicht jetzt</string>
     <string name="recording_notification_chip_paused">Pausiert</string>
     <string name="recording_notification_chip_saving">Wird gespeichert</string>
     <string name="recording_notification_action_pause">Pausieren</string>
@@ -32,6 +35,8 @@
     <string name="reminder_long_auto_pause_body">Deine Aufzeichnung ist seit %1$s automatisch angehalten und nutzt weiter deinen Standort. Wenn deine Wanderung vorbei ist, beende die Aufzeichnung.</string>
     <string name="reminder_pause_recording_title">Machst du eine Pause?</string>
     <string name="reminder_pause_recording_body">Du hast dich seit %1$s nicht bewegt. Pausiere die Aufzeichnung, damit der Halt nicht in deine Bewegungszeit einfließt.</string>
+    <string name="trail_arrival_title">Du bist bei %1$s angekommen</string>
+    <string name="trail_arrival_body">Öffne OpenHikes, um dem Weg zu folgen.</string>
     <string name="junction_warnings_enabled_announcement">Abzweigungshinweise an</string>
     <string name="junction_cue_keep_left_at_fork">Halte dich an der Gabelung links</string>
     <string name="junction_cue_keep_left_at_fork_in">%1$s bis zur Gabelung: Halte dich links</string>

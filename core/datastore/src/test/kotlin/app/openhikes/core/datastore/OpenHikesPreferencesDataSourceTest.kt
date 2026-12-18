@@ -60,6 +60,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(settings.commonsPhotosEnabled).isTrue()
         assertThat(settings.motionAccessAsked).isFalse()
         assertThat(settings.motionDisclosureAcceptedVersion).isEqualTo(0)
+        assertThat(settings.backgroundTrailTrackingEnabled).isFalse()
     }
 
     @Test
@@ -85,6 +86,7 @@ class OpenHikesPreferencesDataSourceTest {
         firstSource.setCommonsPhotosEnabled(false)
         firstSource.setMotionAccessAsked(true)
         firstSource.setMotionDisclosureAccepted(2)
+        firstSource.setBackgroundTrailTrackingEnabled(true)
         val customLayout = WalkShareLayout.Standard
             .copy(
                 format = WalkShareFormat.SQUARE,
@@ -115,6 +117,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(reloaded.motionAccessAsked).isTrue()
         assertThat(reloaded.motionDisclosureAcceptedVersion).isEqualTo(2)
         assertThat(reloaded.commonsPhotosEnabled).isFalse()
+        assertThat(reloaded.backgroundTrailTrackingEnabled).isTrue()
         assertThat(reloaded.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
         assertThat(reloaded.mapStyleId).isEqualTo("custom-topo")
         assertThat(reloaded.hikeListSort).isEqualTo(HikeListSort.HILLIEST)

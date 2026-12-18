@@ -18,6 +18,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
@@ -96,6 +97,9 @@ class MainActivity : ComponentActivity() {
     lateinit var mapFocusGate: MapFocusGate
 
     @Inject
+    lateinit var backgroundTrailTracking: BackgroundTrailTracking
+
+    @Inject
     lateinit var screenInFront: ScreenInFront
 
     @Inject
@@ -162,6 +166,8 @@ class MainActivity : ComponentActivity() {
         trailWalkController.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
+        // Location access may have changed in Android's settings while OpenHikes was away.
+        backgroundTrailTracking.refreshAccess()
         // Every foreground, as Google Play asks: a renewal, a lapse, a refund or a purchase made on
         // another device while OpenHikes was away is picked up here.
         proEntitlementRepository.refresh()
@@ -172,6 +178,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (!isChangingConfigurations) trailWalkController.onAppBackgrounded()
         lifecycleScope.launch {
             recordingController.flushJournal()
         }

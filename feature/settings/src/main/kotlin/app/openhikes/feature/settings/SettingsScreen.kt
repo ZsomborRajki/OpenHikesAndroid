@@ -76,6 +76,7 @@ private val TouchTargetMinSize = 48.dp
  * Stateful route composable collecting [SettingsViewModel] state for the settings screen.
  */
 @Composable
+@Suppress("LongMethod") // One argument per screen callback; splitting would only scatter the wiring.
 fun SettingsRoute(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -99,6 +100,16 @@ fun SettingsRoute(
         viewModel.onResume()
         onPauseOrDispose {}
     }
+    BackgroundLocationPrompts(
+        prompt = uiState.backgroundLocationPrompt,
+        onAnswered = viewModel::onBackgroundLocationResult,
+        onHandled = viewModel::onBackgroundLocationPromptHandled
+    )
+    val backgroundTracking = rememberBackgroundTrackingActions(
+        onChange = viewModel::onBackgroundTrailTrackingChange,
+        onDisclosureContinue = viewModel::onBackgroundTrackingDisclosureContinue,
+        onDisclosureDismiss = viewModel::onBackgroundTrackingDisclosureDismiss
+    )
     val healthConnectPrompt = uiState.healthConnectPrompt
     LaunchedEffect(healthConnectPrompt) {
         if (healthConnectPrompt == null) return@LaunchedEffect
@@ -135,7 +146,8 @@ fun SettingsRoute(
         modifier = modifier,
         onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange,
         onOpenPro = { openPro(uiState.isProSubscribed, viewModel.manageSubscriptionUrl, uriHandler, onOpenPaywall) },
-        onMotionSensorsClick = rememberMotionSensorsClick(uiState, viewModel)
+        onMotionSensorsClick = rememberMotionSensorsClick(uiState, viewModel),
+        backgroundTracking = backgroundTracking
     )
 }
 
@@ -174,8 +186,16 @@ fun SettingsScreen(
     onClearMapCache: () -> Unit = {},
     onCommonsPhotosChange: (Boolean) -> Unit = {},
     onOpenPro: () -> Unit = {},
-    onMotionSensorsClick: () -> Unit = {}
+    onMotionSensorsClick: () -> Unit = {},
+    backgroundTracking: BackgroundTrackingActions = BackgroundTrackingActions()
 ) {
+    if (uiState.backgroundTracking.showsDisclosure) {
+        BackgroundTrackingDisclosureDialog(
+            optionLabel = backgroundTracking.optionLabel,
+            onContinue = backgroundTracking.onDisclosureContinue,
+            onDismiss = backgroundTracking.onDisclosureDismiss
+        )
+    }
     Column(modifier = modifier.fillMaxSize()) {
         SettingsTopBar(onClose = onClose)
         val saveError = uiState.saveError
@@ -205,6 +225,7 @@ fun SettingsScreen(
             onClearMapCache = onClearMapCache,
             onOpenPro = onOpenPro,
             onMotionSensorsClick = onMotionSensorsClick,
+            backgroundTracking = backgroundTracking,
             modifier = Modifier.weight(1f)
         )
     }
@@ -231,6 +252,7 @@ private fun SettingsPreferenceList(
     onClearMapCache: () -> Unit,
     onOpenPro: () -> Unit,
     onMotionSensorsClick: () -> Unit,
+    backgroundTracking: BackgroundTrackingActions,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -252,13 +274,13 @@ private fun SettingsPreferenceList(
         }
         item(key = "recording") {
             SettingsRecordingSection(
-                settings = uiState.settings,
-                motionSensors = uiState.motionSensors,
+                uiState = uiState,
                 onAutoPauseChange = onAutoPauseChange,
                 onMotionSensorsClick = onMotionSensorsClick,
                 onHikeRemindersChange = onHikeRemindersChange,
                 onLiveUpdatesChange = onLiveUpdatesChange,
-                onKeepScreenAwakeChange = onKeepScreenAwakeChange
+                onKeepScreenAwakeChange = onKeepScreenAwakeChange,
+                backgroundTracking = backgroundTracking
             )
         }
         item(key = "health") {
@@ -397,14 +419,16 @@ private fun UnitToggleButton(
 
 @Composable
 private fun SettingsRecordingSection(
-    settings: UserSettings,
-    motionSensors: MotionSensorsSetting,
+    uiState: SettingsUiState,
     onAutoPauseChange: (Boolean) -> Unit,
     onMotionSensorsClick: () -> Unit,
     onHikeRemindersChange: (Boolean) -> Unit,
     onLiveUpdatesChange: (Boolean) -> Unit,
-    onKeepScreenAwakeChange: (Boolean) -> Unit
+    onKeepScreenAwakeChange: (Boolean) -> Unit,
+    backgroundTracking: BackgroundTrackingActions
 ) {
+    val settings = uiState.settings
+    val motionSensors = uiState.motionSensors
     SettingsSection(title = stringResource(R.string.settings_section_recording)) {
         SettingsSwitchRow(
             title = stringResource(R.string.settings_auto_pause_title),
@@ -429,6 +453,14 @@ private fun SettingsRecordingSection(
             checked = settings.hikeRemindersEnabled,
             onCheckedChange = onHikeRemindersChange,
             testTag = OpenHikesTestTags.HIKE_REMINDERS_TOGGLE
+        )
+        SectionDivider()
+        BackgroundTrailTrackingRows(
+            isOn = settings.backgroundTrailTrackingEnabled,
+            setting = uiState.backgroundTracking,
+            onCheckedChange = backgroundTracking.onChange,
+            onOpenAppSettings = backgroundTracking.onOpenAppSettings,
+            onOpenNotificationSettings = backgroundTracking.onOpenNotificationSettings
         )
         SectionDivider()
         SettingsSwitchRow(

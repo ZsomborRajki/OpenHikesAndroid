@@ -53,7 +53,8 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(createOpenAppIntent(payload))
             .setShortCriticalText(chipText)
-            .setRequestPromotedOngoing(requestPromoted)
+            // Waiting at the trail is no activity yet: it stays an ordinary ongoing notification.
+            .setRequestPromotedOngoing(requestPromoted && payload.runState != LiveUpdateRunState.NEAR_TRAIL)
             .setStyle(buildProgressStyle(payload))
 
         applyChronometer(builder, payload)
@@ -94,6 +95,17 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
                     createServiceActionIntent(RecordingForegroundService.ACTION_RESUME, REQUEST_CODE_RESUME)
                 ).build()
             )
+            // Waiting at the trail costs GPS: the hiker can end it there and then.
+            LiveUpdateRunState.NEAR_TRAIL -> builder.addAction(
+                NotificationCompat.Action.Builder(
+                    IconCompat.createWithResource(context, OpenHikesIcons.Close),
+                    context.getString(R.string.following_notification_action_not_now),
+                    createServiceActionIntent(
+                        RecordingForegroundService.ACTION_DISMISS_ARRIVAL,
+                        REQUEST_CODE_DISMISS_ARRIVAL
+                    )
+                ).build()
+            )
             LiveUpdateRunState.SAVING -> Unit
         }
     }
@@ -126,23 +138,40 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         LiveUpdateRunState.PAUSED -> context.getString(R.string.recording_notification_state_paused)
         LiveUpdateRunState.SAVING -> context.getString(R.string.recording_notification_state_saving)
         LiveUpdateRunState.FOLLOWING -> context.getString(R.string.recording_notification_state_following)
+        LiveUpdateRunState.NEAR_TRAIL -> context.getString(R.string.following_notification_state_near_trail)
     }
 
     private fun buildMetricsLine(payload: LiveUpdatePayload, distanceText: String, distanceUnit: DistanceUnit): String {
         val status = statusText(payload.runState)
-        if (payload.kind == LiveUpdateKind.FOLLOWING) {
-            val remaining = payload.remainingSeconds
-            return if (remaining != null && remaining > 0.0) {
-                context.getString(
-                    R.string.following_notification_metrics_with_eta,
-                    distanceText,
-                    HikeMetricsFormatter.formatDuration(remaining),
-                    status
-                )
-            } else {
-                context.getString(R.string.following_notification_metrics_line, distanceText, status)
-            }
+        return when {
+            // Near the trail there is nothing to measure yet: the line says what happens next.
+            payload.runState == LiveUpdateRunState.NEAR_TRAIL ->
+                context.getString(R.string.following_notification_near_trail_text)
+            payload.kind == LiveUpdateKind.FOLLOWING -> followingMetricsLine(payload, distanceText, status)
+            else -> recordingMetricsLine(payload, distanceText, distanceUnit, status)
         }
+    }
+
+    private fun followingMetricsLine(payload: LiveUpdatePayload, distanceText: String, status: String): String {
+        val remaining = payload.remainingSeconds
+        return if (remaining != null && remaining > 0.0) {
+            context.getString(
+                R.string.following_notification_metrics_with_eta,
+                distanceText,
+                HikeMetricsFormatter.formatDuration(remaining),
+                status
+            )
+        } else {
+            context.getString(R.string.following_notification_metrics_line, distanceText, status)
+        }
+    }
+
+    private fun recordingMetricsLine(
+        payload: LiveUpdatePayload,
+        distanceText: String,
+        distanceUnit: DistanceUnit,
+        status: String
+    ): String {
         val gain = payload.elevationGainMeters
         return if (gain != null && gain > 0.0) {
             context.getString(
@@ -163,6 +192,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         LiveUpdateRunState.SAVING -> context.getString(R.string.recording_notification_chip_saving)
         LiveUpdateRunState.RECORDING -> distanceText
         LiveUpdateRunState.FOLLOWING -> payload.progressPercent?.let { "$it%" } ?: distanceText
+        LiveUpdateRunState.NEAR_TRAIL -> context.getString(R.string.following_notification_state_near_trail)
     }
 
     private fun createOpenAppIntent(payload: LiveUpdatePayload): PendingIntent {
@@ -199,6 +229,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         private const val REQUEST_CODE_OPEN_APP = 3100
         private const val REQUEST_CODE_PAUSE = 3101
         private const val REQUEST_CODE_RESUME = 3102
+        private const val REQUEST_CODE_DISMISS_ARRIVAL = 3103
         private val COLOR_ACTIVE_SEGMENT = Color.rgb(27, 127, 59)
         private val COLOR_PAUSED_SEGMENT = Color.rgb(120, 128, 122)
     }

@@ -15,7 +15,9 @@ hike library private on your device.
   auto-pause, barometric elevation filtering, live trail matching, trail
   following with pace-calibrated ETA and hike reminders, Android 16+ Live
   Updates (standard ongoing notifications on Android 15), home screen Trail
-  and Trail Stats widgets, and a Quick Settings tile.
+  and Trail Stats widgets, and a Quick Settings tile. Optional Background Trail
+  Tracking starts following the trail you last opened once you set off along
+  it, even with the app closed.
 - **Launcher shortcuts & Assistant links:** Long-press the app icon to record
   a hike, make a trail, or reopen one of your two most recently opened hikes.
   Asking the Assistant to start, pause, resume, or stop a hike opens the

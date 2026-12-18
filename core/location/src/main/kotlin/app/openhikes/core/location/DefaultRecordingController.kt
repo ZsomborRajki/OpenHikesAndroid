@@ -415,6 +415,8 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
+    override suspend fun hasUnsettledRecording(): Boolean = state.value.isActive || journal.hasSession()
+
     override suspend fun recoverOpenSession(automaticallyResume: Boolean) = withContext(engineContext) {
         engineMutex.withLock {
             // The journal is left as it is for a launch that can save what it holds.

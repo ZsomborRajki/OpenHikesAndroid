@@ -8,6 +8,7 @@ import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.common.motion.SignificantMotionSensor
 import app.openhikes.core.common.motion.StepCountSensor
+import app.openhikes.core.location.AndroidArrivalGiveUpAlarm
 import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
 import app.openhikes.core.location.AndroidHikeReminderNotifier
@@ -20,6 +21,7 @@ import app.openhikes.core.location.AndroidRecordingServiceBridge
 import app.openhikes.core.location.AndroidRecordingTitleWords
 import app.openhikes.core.location.AndroidSignificantMotionSensor
 import app.openhikes.core.location.AndroidStepCountSensor
+import app.openhikes.core.location.ArrivalGiveUpAlarm
 import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DefaultHikeReminderController
 import app.openhikes.core.location.DefaultRecordingController
@@ -80,6 +82,9 @@ abstract class LocationBindingsModule {
     @Binds
     @Singleton
     internal abstract fun bindHikeReminderController(impl: DefaultHikeReminderController): HikeReminderController
+
+    @Binds
+    internal abstract fun bindArrivalGiveUpAlarm(impl: AndroidArrivalGiveUpAlarm): ArrivalGiveUpAlarm
 
     @Binds
     @Singleton

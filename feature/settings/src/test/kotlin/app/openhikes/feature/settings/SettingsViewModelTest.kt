@@ -17,6 +17,7 @@ import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
@@ -482,16 +483,9 @@ class SettingsViewModelTest {
     fun followsMotionSensorAccessAndRemembersItAsked() = runTest {
         val access = FakeMotionSensorAccess(granted = false)
         val settings = FakeUserSettingsRepository()
-        val viewModel = SettingsViewModel(
-            userSettingsRepository = settings,
-            offlineCountryRepository = FakeOfflineCountryRepository(),
-            hikeRepository = FakeHikeRepository(),
-            libraryBackupRepository = FakeLibraryBackupRepository(),
-            mapCacheRepository = FakeMapCacheRepository(),
-            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway(),
-            motionSensorAccess = access,
-            proEntitlementRepository = FakeProEntitlementRepository()
+        val viewModel = createViewModel(
+            repository = settings,
+            motionSensorAccess = access
         )
 
         viewModel.uiState.test {
@@ -517,33 +511,35 @@ class SettingsViewModelTest {
         }
     }
 
-    private fun createViewModel(repository: UserSettingsRepository): SettingsViewModel = SettingsViewModel(
+    @Suppress("LongParameterList")
+    private fun createViewModel(
+        repository: UserSettingsRepository = FakeUserSettingsRepository(),
+        hikeRepository: FakeHikeRepository = FakeHikeRepository(),
+        libraryBackupRepository: FakeLibraryBackupRepository = FakeLibraryBackupRepository(),
+        mapCacheRepository: FakeMapCacheRepository = FakeMapCacheRepository(),
+        healthConnectGateway: FakeHealthConnectGateway = FakeHealthConnectGateway(),
+        motionSensorAccess: FakeMotionSensorAccess = FakeMotionSensorAccess()
+    ): SettingsViewModel = SettingsViewModel(
         userSettingsRepository = repository,
         offlineCountryRepository = FakeOfflineCountryRepository(),
-        hikeRepository = FakeHikeRepository(),
-        libraryBackupRepository = FakeLibraryBackupRepository(),
-        mapCacheRepository = FakeMapCacheRepository(),
+        hikeRepository = hikeRepository,
+        libraryBackupRepository = libraryBackupRepository,
+        mapCacheRepository = mapCacheRepository,
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-        healthConnectGateway = FakeHealthConnectGateway(),
+        healthConnectGateway = healthConnectGateway,
         proEntitlementRepository = FakeProEntitlementRepository(),
-        motionSensorAccess = FakeMotionSensorAccess()
+        motionSensorAccess = motionSensorAccess,
+        backgroundTrailTracking = FakeBackgroundTrailTracking()
     )
 
     @Test
     fun startsBackupAndRestoreFromPickedDocumentsAndKeepsEachOutcomeUntilDismissed() = runTest {
         val backup = FakeLibraryBackupRepository(fileName = "OpenHikes Library 2026-12-14.zip")
-        val viewModel = SettingsViewModel(
-            userSettingsRepository = FakeUserSettingsRepository(),
-            offlineCountryRepository = FakeOfflineCountryRepository(),
+        val viewModel = createViewModel(
             hikeRepository = FakeHikeRepository(
                 listOf(Hike(id = HikeId("ridge"), title = "Ridge", distanceMeters = 1_000.0, dateEpochMillis = 0L))
             ),
-            libraryBackupRepository = backup,
-            mapCacheRepository = FakeMapCacheRepository(),
-            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway(),
-            proEntitlementRepository = FakeProEntitlementRepository(),
-            motionSensorAccess = FakeMotionSensorAccess()
+            libraryBackupRepository = backup
         )
 
         assertThat(viewModel.backupFileName()).isEqualTo("OpenHikes Library 2026-12-14.zip")
@@ -575,18 +571,11 @@ class SettingsViewModelTest {
     @Test
     fun surfacesBackupTooLargeFailureInSettingsStateUntilDismissed() = runTest {
         val backup = FakeLibraryBackupRepository()
-        val viewModel = SettingsViewModel(
-            userSettingsRepository = FakeUserSettingsRepository(),
-            offlineCountryRepository = FakeOfflineCountryRepository(),
+        val viewModel = createViewModel(
             hikeRepository = FakeHikeRepository(
                 listOf(Hike(id = HikeId("ridge"), title = "Ridge", distanceMeters = 1_000.0, dateEpochMillis = 0L))
             ),
-            libraryBackupRepository = backup,
-            mapCacheRepository = FakeMapCacheRepository(),
-            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway(),
-            proEntitlementRepository = FakeProEntitlementRepository(),
-            motionSensorAccess = FakeMotionSensorAccess()
+            libraryBackupRepository = backup
         )
 
         viewModel.uiState.test {
@@ -612,16 +601,8 @@ class SettingsViewModelTest {
             bytesWithNoEntries = 8_192L
             bytesLeftAfterClear = 8_192L
         }
-        val viewModel = SettingsViewModel(
-            userSettingsRepository = FakeUserSettingsRepository(),
-            offlineCountryRepository = FakeOfflineCountryRepository(),
-            hikeRepository = FakeHikeRepository(),
-            libraryBackupRepository = FakeLibraryBackupRepository(),
-            mapCacheRepository = cache,
-            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway(),
-            proEntitlementRepository = FakeProEntitlementRepository(),
-            motionSensorAccess = FakeMotionSensorAccess()
+        val viewModel = createViewModel(
+            mapCacheRepository = cache
         )
 
         viewModel.uiState.test {
@@ -745,16 +726,9 @@ class SettingsViewModelTest {
         repository: FakeUserSettingsRepository,
         gateway: FakeHealthConnectGateway
     ): SettingsViewModel {
-        val viewModel = SettingsViewModel(
-            userSettingsRepository = repository,
-            offlineCountryRepository = FakeOfflineCountryRepository(),
-            hikeRepository = FakeHikeRepository(),
-            libraryBackupRepository = FakeLibraryBackupRepository(),
-            mapCacheRepository = FakeMapCacheRepository(),
-            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = gateway,
-            proEntitlementRepository = FakeProEntitlementRepository(),
-            motionSensorAccess = FakeMotionSensorAccess()
+        val viewModel = createViewModel(
+            repository = repository,
+            healthConnectGateway = gateway
         )
         backgroundScope.launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
