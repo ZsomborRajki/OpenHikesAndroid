@@ -3,6 +3,8 @@
     <string name="hike_row_delete_description">Smazat %1$s</string>
     <string name="sheet_header_close">Zavřít</string>
     <string name="sheet_header_back">Zpět</string>
+    <string name="sheet_header_title_show_whole">Zobrazit celý název</string>
+    <string name="sheet_header_title_show_less">Zobrazit méně</string>
     <string name="sheet_action_take_photo">Pořídit fotku</string>
     <string name="sheet_action_add_photos">Přidat fotky</string>
     <string name="sheet_action_add_place">Přidat místo</string>

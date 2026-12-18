@@ -3,6 +3,8 @@
     <string name="hike_row_delete_description">Ștergeți %1$s</string>
     <string name="sheet_header_close">Închideți</string>
     <string name="sheet_header_back">Înapoi</string>
+    <string name="sheet_header_title_show_whole">Afișați tot titlul</string>
+    <string name="sheet_header_title_show_less">Afișați mai puțin</string>
     <string name="sheet_action_take_photo">Fotografiați</string>
     <string name="sheet_action_add_photos">Adăugați poze</string>
     <string name="sheet_action_add_place">Adăugați un loc</string>

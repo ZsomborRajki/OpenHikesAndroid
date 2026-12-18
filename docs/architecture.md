@@ -443,11 +443,15 @@ haptics. Recording on the watch alone with its own journal is a later slice.
     then stops beneath the chips). `HomeChipTips` (`:core:model`) picks the tip
     and its host. *Make a trail* and *Offline maps* always open at the half
     detent, because both are used by tapping the map.
-  - `SheetHeader` (`:core:ui`) on every sheet screen: a title that is never
-    cut, optional subtitle, the screen’s own actions, and its
+  - `SheetHeader` (`:core:ui`) on every sheet screen: a title that wraps,
+    optional subtitle, the screen’s own actions, and its
     `SheetContextActionRow`. A title that does not fit beside the actions takes
     a second line; at large text, or when two lines are not enough, the actions
-    move to a row under the title instead. Photo
+    move to a row under the title instead. The whole header stays within 45% of
+    the window’s height, so in a short window (a landscape phone’s side panel)
+    a long name at large text ends in an ellipsis after the lines that fit and
+    the screen’s own list keeps the rest; tapping the title shows it whole.
+    Photo
     viewers, the walk share editor, and the weather sheet keep their own bars,
     because they draw over a photo or a sky gradient instead of the sheet.
   - `AssistChip` / `FilterChip` action row (`SheetContextActionRow`) under a

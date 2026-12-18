@@ -3,6 +3,8 @@
     <string name="hike_row_delete_description">Supprimer %1$s</string>
     <string name="sheet_header_close">Fermer</string>
     <string name="sheet_header_back">Retour</string>
+    <string name="sheet_header_title_show_whole">Afficher tout le titre</string>
+    <string name="sheet_header_title_show_less">Afficher moins</string>
     <string name="sheet_action_take_photo">Prendre une photo</string>
     <string name="sheet_action_add_photos">Ajouter des photos</string>
     <string name="sheet_action_add_place">Ajouter un lieu</string>

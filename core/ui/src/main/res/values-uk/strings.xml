@@ -3,6 +3,8 @@
     <string name="hike_row_delete_description">Видалити %1$s</string>
     <string name="sheet_header_close">Закрити</string>
     <string name="sheet_header_back">Назад</string>
+    <string name="sheet_header_title_show_whole">Показати всю назву</string>
+    <string name="sheet_header_title_show_less">Показати менше</string>
     <string name="sheet_action_take_photo">Зробити знімок</string>
     <string name="sheet_action_add_photos">Додати фото</string>
     <string name="sheet_action_add_place">Додати місце</string>
