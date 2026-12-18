@@ -24,6 +24,7 @@
     <string name="hike_row_move_up_description">Перемістити %1$s вгору</string>
     <string name="hike_row_move_down_description">Перемістити %1$s вниз</string>
     <string name="hike_row_reorder_action">Змінити порядок походів</string>
+    <string name="hike_row_delete_action">Видалити похід</string>
     <string name="map_style_openhikes_name">OpenHikes</string>
     <string name="map_style_openhikes_dark_name">OpenHikes темна</string>
     <string name="map_style_openhikes_terrain_name">OpenHikes рельєф</string>
