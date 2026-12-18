@@ -47,8 +47,8 @@ class MinifiedReleaseJourneyTest {
 
     @After
     fun tearDown() {
-        gps.close()
-        noSignal.close()
+        // The radios come back on even when GPS fails to let go.
+        noSignal.use { gps.close() }
     }
 
     @Test

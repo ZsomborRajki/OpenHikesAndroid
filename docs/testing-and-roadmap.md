@@ -101,7 +101,8 @@ run time, and only in that build. One journey therefore launches it.
   saves the hike under a title, and turns the phone on its side and back with
   the hike's details open (the activity is recreated and the back stack's route
   keys are serialized and read back); on its side it waits until the map
-  beside the panel shows the hike drawn over that background. It finds the hike
+  beside the panel shows the hike's line, in one of the app's route tints
+  (`RouteTint.palette`), drawn over that background. It finds the hike
   in My Hikes, force-stops the app, launches it cold, finds the hike again,
   hosts the app's widget in an `AppWidgetHost` of its own, picks the hike on the
   widget's setup screen, and waits until the widget shows its title. Any crash
@@ -143,7 +144,9 @@ run time, and only in that build. One journey therefore launches it.
   asking for `:releasetest:connectedBenchmarkReleaseAndroidTest` fails before
   anything builds unless `-Popenhikes.releasetest.connectedDevices=true` is
   passed. `verify` checks both by dry run
-  (`.github/scripts/check-release-journey-device-guard.sh`).
+  (`.github/scripts/check-release-journey-device-guard.sh`). Android Studio's
+  run button on the test class asks for that connected-device run, so it
+  fails the same way; run the managed-device task above instead.
 - **In CI:** `verify` builds `:app:assembleRelease :wear:assembleRelease` in a
   stage of their own, so R8 or resource shrinking failing breaks the gate. The
   phone leg of `instrumented` alone (an R8 break does not depend on the screen)

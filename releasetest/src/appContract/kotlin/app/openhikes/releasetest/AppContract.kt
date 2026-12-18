@@ -37,4 +37,10 @@ object AppMapLook {
      * signal and no downloaded country, MapLibre draws this and the app's own layers, nothing else.
      */
     const val DEFAULT_STYLE_BACKGROUND_RGB = 0xAAD3DF
+
+    /**
+     * The colors the app gives a hike's line (`RouteTint.palette`), as `0xRRGGBB`, in order: a new
+     * hike takes the next one, so the journey's first hike is drawn in one of these.
+     */
+    val HIKE_LINE_PALETTE_RGB = listOf(0x1B7F3B, 0xD85A17, 0x1E64B4, 0xB92B47, 0xC4820E, 0x7845A8, 0x0E7C7B, 0x3A5199)
 }

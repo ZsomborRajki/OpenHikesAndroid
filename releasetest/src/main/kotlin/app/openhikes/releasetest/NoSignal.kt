@@ -20,13 +20,14 @@ class NoSignal(instrumentation: Instrumentation) : AutoCloseable {
     private val connectivity = instrumentation.targetContext.getSystemService(ConnectivityManager::class.java)
 
     fun start() {
-        device.executeShellCommand("cmd connectivity airplane-mode enable")
-        device.executeShellCommand("svc wifi disable")
-        device.executeShellCommand("svc data disable")
+        // The shell prints a refusal rather than failing the call, so keep what it said.
+        val replies = OFFLINE_COMMANDS.associateWith { command -> device.executeShellCommand(command).trim() }
         val offline = device.wait(Condition<UiDevice, Boolean> { connectivity.activeNetwork == null }, TIMEOUT_MILLIS)
         check(offline == true) {
             val network = connectivity.activeNetwork
-            "The device kept a network with airplane mode on: ${connectivity.getNetworkCapabilities(network)}"
+            val said = replies.filterValues(String::isNotEmpty).entries.joinToString { (command, reply) -> "$command: $reply" }
+            "The device kept a network after going offline: ${connectivity.getNetworkCapabilities(network)}" +
+                if (said.isEmpty()) "" else "; the shell said $said"
         }
     }
 
@@ -38,5 +39,10 @@ class NoSignal(instrumentation: Instrumentation) : AutoCloseable {
 
     private companion object {
         const val TIMEOUT_MILLIS = 15_000L
+        val OFFLINE_COMMANDS = listOf(
+            "cmd connectivity airplane-mode enable",
+            "svc wifi disable",
+            "svc data disable"
+        )
     }
 }

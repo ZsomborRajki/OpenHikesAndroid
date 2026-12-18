@@ -82,7 +82,7 @@ class OpenHikesDevice(private val instrumentation: Instrumentation, val packageN
         val panel = awaitTag(AppTestTags.MAP_SIDE_PANEL).visibleBounds
         val mapArea = awaitTag(AppTestTags.TRAIL_MAP).visibleBounds
         awaitMapBand("the map to draw the hike beside its details", MapBands.besidePanel(mapArea, panel)) { colors ->
-            colors.background >= MIN_SAMPLES_DRAWN && colors.others >= MIN_SAMPLES_DRAWN
+            colors.background >= MIN_SAMPLES_DRAWN && colors.hikeLine >= MIN_SAMPLES_DRAWN
         }
         device.setOrientationNatural()
         awaitTag(AppTestTags.HIKE_DETAIL_SCREEN)
@@ -121,10 +121,11 @@ class OpenHikesDevice(private val instrumentation: Instrumentation, val packageN
     /** Waits until what [band] of the map shows is [accepted], saying what it last showed if it never is. */
     private fun awaitMapBand(what: String, band: Rect, accepted: (BandColors) -> Boolean) {
         val background = AppMapLook.DEFAULT_STYLE_BACKGROUND_RGB
+        val hikeLine = AppMapLook.HIKE_LINE_PALETTE_RGB
         var last: BandColors? = null
         val met = device.wait(
             Condition<UiDevice, Boolean> {
-                val colors = ScreenColors.inBand(instrumentation.uiAutomation, band, background)
+                val colors = ScreenColors.inBand(instrumentation.uiAutomation, band, background, hikeLine)
                 last = colors
                 accepted(colors)
             },
@@ -162,7 +163,8 @@ class OpenHikesDevice(private val instrumentation: Instrumentation, val packageN
         // quarter leaves room for the hiker's dot, a library line, or a tip card over the band.
         const val HOME_MIN_BACKGROUND_SHARE = 0.25f
 
-        // A hike's line a few density-independent pixels wide, framed in the band, covers far more.
+        // A hike's line a few density-independent pixels wide, framed in the band, covers far more,
+        // and the background shows round it.
         const val MIN_SAMPLES_DRAWN = 8
     }
 }

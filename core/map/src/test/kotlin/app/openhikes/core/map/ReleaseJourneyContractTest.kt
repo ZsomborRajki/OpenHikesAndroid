@@ -2,6 +2,7 @@ package app.openhikes.core.map
 
 import androidx.compose.ui.graphics.toArgb
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.RouteTint
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.releasetest.AppMapLook
 import app.openhikes.releasetest.AppTestTags
@@ -34,6 +35,13 @@ class ReleaseJourneyContractTest {
         val background = openHikesVectorPaletteFor(paletteId).water.toArgb() and RGB
 
         assertThat(AppMapLook.DEFAULT_STYLE_BACKGROUND_RGB).isEqualTo(background)
+    }
+
+    @Test
+    fun theJourneysHikeLineColorsAreTheAppsRouteTints() {
+        val tints = RouteTint.palette.map { hex -> hex.removePrefix("#").toInt(radix = 16) }
+
+        assertThat(AppMapLook.HIKE_LINE_PALETTE_RGB).containsExactlyElementsIn(tints).inOrder()
     }
 
     private companion object {

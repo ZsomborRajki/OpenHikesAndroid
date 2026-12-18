@@ -34,4 +34,9 @@ dependencies {
     implementation(libs.androidx.test.uiautomator)
     implementation(libs.junit4)
     implementation(libs.truth)
+
+    // UiAutomator asks for an older kotlinx-coroutines; keep the catalog's one version.
+    constraints {
+        implementation(libs.kotlinx.coroutines.core)
+    }
 }
