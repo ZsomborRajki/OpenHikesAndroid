@@ -1,14 +1,11 @@
-package app.openhikes.wear.record
+package app.openhikes.core.common.watch
 
-import app.openhikes.core.common.watch.WatchLinkPaths
-import app.openhikes.core.common.watch.WatchWalkCodec
-import app.openhikes.core.common.watch.WatchWalkTransferCodec
-import app.openhikes.core.common.watch.WearableMessage
-import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkTransfer
+import app.openhikes.core.testing.InMemoryWatchWalkOutbox
+import app.openhikes.core.testing.WatchWalkFixtures
 import com.google.common.truth.Truth.assertThat
 import java.util.Random
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -105,8 +102,8 @@ class WatchWalkSenderTest {
 
     @Test
     fun walksGoOldestFirst() = runTest {
-        outbox.put(WatchRecordingFixtures.walk(id = "later", startedAt = WatchRecordingFixtures.START_MILLIS + 60_000L))
-        outbox.put(WatchRecordingFixtures.walk(id = "earlier"))
+        outbox.put(WatchWalkFixtures.walk(id = "later", startedAt = WatchWalkFixtures.START_MILLIS + 60_000L))
+        outbox.put(WatchWalkFixtures.walk(id = "earlier"))
         val order = mutableListOf<String>()
         phone.verdict = { walk ->
             order += walk.id
@@ -121,7 +118,7 @@ class WatchWalkSenderTest {
 
     @Test
     fun withNoPhoneInReachTheWalkWaitsAndIsTriedAgainAfterAMinute() = runTest {
-        outbox.put(WatchRecordingFixtures.walk())
+        outbox.put(WatchWalkFixtures.walk())
         phone.nearby = false
         val sender = started()
 
@@ -139,7 +136,7 @@ class WatchWalkSenderTest {
 
     @Test
     fun anAnswerLostOnTheWayKeepsTheWalkForTheNextRound() = runTest {
-        outbox.put(WatchRecordingFixtures.walk())
+        outbox.put(WatchWalkFixtures.walk())
         phone.answers = false
         val sender = started()
 
@@ -156,7 +153,7 @@ class WatchWalkSenderTest {
 
     @Test
     fun aPhoneThatCannotStoreNowKeepsTheWalkOnTheWatch() = runTest {
-        outbox.put(WatchRecordingFixtures.walk())
+        outbox.put(WatchWalkFixtures.walk())
         phone.verdict = { WatchWalkAnswer.Unavailable(it.id, WatchWalkCodec.digest(WatchWalkCodec.encode(it))) }
         val sender = started()
 
@@ -169,7 +166,7 @@ class WatchWalkSenderTest {
 
     @Test
     fun aRejectedWalkIsKeptShownAndNotOfferedAgainThisRun() = runTest {
-        outbox.put(WatchRecordingFixtures.walk())
+        outbox.put(WatchWalkFixtures.walk())
         phone.verdict = { WatchWalkAnswer.Rejected(it.id, WatchWalkCodec.digest(WatchWalkCodec.encode(it))) }
         val sender = started()
         sender.send()
@@ -186,7 +183,7 @@ class WatchWalkSenderTest {
 
     @Test
     fun aWalkThePhoneAlreadyHasIsLetGoWithoutSendingItAgain() = runTest {
-        val walk = WatchRecordingFixtures.walk()
+        val walk = WatchWalkFixtures.walk()
         phone.stored[walk.id] = walk
         outbox.put(walk)
 
@@ -199,7 +196,7 @@ class WatchWalkSenderTest {
 
     @Test
     fun thePhoneAskingForWalksStartsARound() = runTest {
-        outbox.put(WatchRecordingFixtures.walk())
+        outbox.put(WatchWalkFixtures.walk())
         val sender = started()
 
         sender.receive(WearableMessage(PHONE, WatchLinkPaths.WALK_REQUEST, WatchWalkTransferCodec.encodeWalkRequest()))
@@ -210,7 +207,7 @@ class WatchWalkSenderTest {
 
     @Test
     fun thePhoneComingBackInReachStartsARound() = runTest {
-        outbox.put(WatchRecordingFixtures.walk())
+        outbox.put(WatchWalkFixtures.walk())
         val sender = started()
 
         sender.peerReachabilityChanged(WatchLinkPaths.PHONE_CAPABILITY, isNearbyReachable = true)
@@ -221,7 +218,7 @@ class WatchWalkSenderTest {
 
     @Test
     fun anAnswerForAnotherWalkIsNotTakenForThisOne() = runTest {
-        outbox.put(WatchRecordingFixtures.walk())
+        outbox.put(WatchWalkFixtures.walk())
         phone.answers = false
         val sender = started()
         sender.send()
@@ -242,10 +239,10 @@ class WatchWalkSenderTest {
     /** Thousands of fixes whose figures do not repeat, so the walk is several chunks even gzipped. */
     private fun longWalk(): WatchWalk {
         val random = Random(SEED)
-        val start = WatchRecordingFixtures.START_MILLIS
+        val start = WatchWalkFixtures.START_MILLIS
         val points = (0 until LONG_WALK_POINTS).map { index ->
             RecordingPoint(
-                latitude = 47.0 + index * 9.0 / WatchRecordingFixtures.METERS_PER_DEGREE + random.nextDouble() * 1e-6,
+                latitude = 47.0 + index * 9.0 / WatchWalkFixtures.METERS_PER_DEGREE + random.nextDouble() * 1e-6,
                 longitude = 19.0 + random.nextDouble() * 1e-6,
                 timestampEpochMillis = start + (index + 1) * 5_000L,
                 horizontalAccuracyMeters = 3.0 + random.nextDouble(),

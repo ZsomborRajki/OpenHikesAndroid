@@ -1,13 +1,7 @@
-package app.openhikes.wear.record
+package app.openhikes.core.common.watch
 
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
-import app.openhikes.core.common.watch.WatchLinkPaths
-import app.openhikes.core.common.watch.WatchWalkCodec
-import app.openhikes.core.common.watch.WatchWalkTransferCodec
-import app.openhikes.core.common.watch.WearableLinkReceiver
-import app.openhikes.core.common.watch.WearableMessage
-import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkChunk
 import app.openhikes.core.model.WatchWalkOffer

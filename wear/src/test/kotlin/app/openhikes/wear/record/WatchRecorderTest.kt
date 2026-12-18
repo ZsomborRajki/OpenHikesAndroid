@@ -3,6 +3,7 @@ package app.openhikes.wear.record
 import app.openhikes.core.common.watch.WatchJournalCodec
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.WearableMessage
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RecordingPointFlags
@@ -11,6 +12,7 @@ import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingSession
 import app.openhikes.core.testing.FakeWearableMessageLink
+import app.openhikes.core.testing.InMemoryWatchWalkOutbox
 import app.openhikes.core.testing.TestClock
 import app.openhikes.wear.follow.FollowServiceStarter
 import app.openhikes.wear.follow.TrailFollowController

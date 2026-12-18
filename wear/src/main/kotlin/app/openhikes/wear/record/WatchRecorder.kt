@@ -4,6 +4,8 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.watch.WatchJournalRead
+import app.openhikes.core.common.watch.WatchWalkOutbox
+import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchPhoneRecordingDisplay

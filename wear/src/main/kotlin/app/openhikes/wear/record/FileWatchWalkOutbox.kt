@@ -1,7 +1,9 @@
 package app.openhikes.wear.record
 
 import android.content.Context
+import app.openhikes.core.common.watch.WaitingWalk
 import app.openhikes.core.common.watch.WatchWalkCodec
+import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.model.WatchWalk
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -11,27 +13,6 @@ import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/** A stopped walk the watch keeps until the phone has stored it. */
-data class WaitingWalk(val walkId: String, val startedAtEpochMillis: Long)
-
-/**
- * The stopped walks this watch keeps for its phone, each written whole before anything tries to
- * send it, and deleted only once the phone says it stored it. Blocking, and failing with
- * [IOException], like [WatchJournalStore].
- */
-interface WatchWalkOutbox {
-    /** Every waiting walk, oldest first. */
-    fun waiting(): List<WaitingWalk>
-
-    /** The walk's encoded bytes, fixed since it was saved; `null` when it is not here. */
-    fun read(walkId: String): ByteArray?
-
-    /** Keeps [walk], whole or not at all. Keeping one already here changes nothing. */
-    fun put(walk: WatchWalk)
-
-    fun remove(walkId: String)
-}
 
 /**
  * [WatchWalkOutbox] as one file a walk in the app's no-backup files, named by when the walk began

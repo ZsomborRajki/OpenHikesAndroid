@@ -25,8 +25,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
+import app.openhikes.core.common.watch.WaitingWalks
 import app.openhikes.core.model.DistanceUnit
-import app.openhikes.wear.record.WaitingWalks
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchStartRefusal

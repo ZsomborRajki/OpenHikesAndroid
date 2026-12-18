@@ -28,11 +28,11 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import app.openhikes.core.common.watch.WaitingWalks
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
 import app.openhikes.wear.format.figureLocale
-import app.openhikes.wear.record.WaitingWalks
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchStartRefusal
 import app.openhikes.wear.record.WatchStopOutcome

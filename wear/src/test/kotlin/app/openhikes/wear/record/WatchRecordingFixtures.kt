@@ -2,13 +2,11 @@ package app.openhikes.wear.record
 
 import app.openhikes.core.common.watch.WatchJournalCodec
 import app.openhikes.core.common.watch.WatchJournalRead
-import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LocationFix
-import app.openhikes.core.model.RecordingPoint
-import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchWalk
+import app.openhikes.core.testing.WatchWalkFixtures
 import app.openhikes.wear.follow.WatchLocationSource
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -18,8 +16,8 @@ import kotlinx.coroutines.flow.onStart
 
 /** States, walks, and in-memory stand-ins for the watch's own recording. */
 object WatchRecordingFixtures {
-    const val START_MILLIS = 1_767_225_600_000L
-    const val METERS_PER_DEGREE = 111_195.0
+    const val START_MILLIS = WatchWalkFixtures.START_MILLIS
+    const val METERS_PER_DEGREE = WatchWalkFixtures.METERS_PER_DEGREE
 
     fun active(
         walkId: String = "walk-1",
@@ -42,21 +40,8 @@ object WatchRecordingFixtures {
     )
 
     /** A walk of [points] fixes ten meters apart, five seconds apart. */
-    fun walk(id: String = "walk-1", startedAt: Long = START_MILLIS, points: Int = 20): WatchWalk = WatchWalk(
-        id = id,
-        startedAtEpochMillis = startedAt,
-        endedAtEpochMillis = startedAt + points * 5_000L + 1_000L,
-        trailName = null,
-        points = (0 until points).map { index ->
-            RecordingPoint(
-                latitude = 47.0 + index * 10.0 / METERS_PER_DEGREE,
-                longitude = 19.0,
-                timestampEpochMillis = startedAt + (index + 1) * 5_000L,
-                horizontalAccuracyMeters = 5.0,
-                flags = RecordingPointFlags.NONE
-            )
-        }
-    )
+    fun walk(id: String = "walk-1", startedAt: Long = START_MILLIS, points: Int = 20): WatchWalk =
+        WatchWalkFixtures.walk(id, startedAt, points)
 
     fun fixAt(epochMillis: Long, metersNorth: Double) = LocationFix(
         latitude = 47.0 + metersNorth / METERS_PER_DEGREE,
@@ -100,32 +85,6 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     override fun remove() {
         if (failRemove) throw IOException("stuck")
         bytes = null
-    }
-}
-
-/** [WatchWalkOutbox] in memory, oldest first. */
-class InMemoryWatchWalkOutbox : WatchWalkOutbox {
-    private val walks = linkedMapOf<String, Pair<Long, ByteArray>>()
-    var failWrites = false
-
-    val walkIds: List<String>
-        get() = waiting().map { it.walkId }
-
-    fun walk(walkId: String): WatchWalk? = walks[walkId]?.second?.let(WatchWalkCodec::decode)
-
-    override fun waiting(): List<WaitingWalk> = synchronized(walks) {
-        walks.map { (id, entry) -> WaitingWalk(id, entry.first) }.sortedBy { it.startedAtEpochMillis }
-    }
-
-    override fun read(walkId: String): ByteArray? = synchronized(walks) { walks[walkId]?.second }
-
-    override fun put(walk: WatchWalk) {
-        if (failWrites) throw IOException("full")
-        synchronized(walks) { walks.getOrPut(walk.id) { walk.startedAtEpochMillis to WatchWalkCodec.encode(walk) } }
-    }
-
-    override fun remove(walkId: String) {
-        synchronized(walks) { walks.remove(walkId) }
     }
 }
 

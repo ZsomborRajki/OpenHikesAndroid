@@ -5,7 +5,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.wear.WatchScreenPreviews
 import app.openhikes.wear.WatchScreenshotFixtures
 import app.openhikes.wear.WatchScreenshotHost
-import app.openhikes.wear.record.WaitingWalks
+import app.openhikes.core.common.watch.WaitingWalks
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchStopOutcome
 import com.android.tools.screenshot.PreviewTest

@@ -7,6 +7,8 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.SystemOpenHikesClock
+import app.openhikes.core.common.watch.WatchWalkOutbox
+import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.WearableLinkReceiver
 import app.openhikes.wear.follow.FollowServiceStarter
 import app.openhikes.wear.follow.PlatformWatchLocationSource
@@ -22,8 +24,6 @@ import app.openhikes.wear.record.RecordingServiceStarter
 import app.openhikes.wear.record.SystemRecordingServiceStarter
 import app.openhikes.wear.record.WatchDistanceUnitSource
 import app.openhikes.wear.record.WatchJournalStore
-import app.openhikes.wear.record.WatchWalkOutbox
-import app.openhikes.wear.record.WatchWalkSender
 import app.openhikes.wear.surfaces.NotificationOngoingRecordingSurface
 import app.openhikes.wear.surfaces.OngoingRecordingSurface
 import app.openhikes.wear.surfaces.TileRefresher

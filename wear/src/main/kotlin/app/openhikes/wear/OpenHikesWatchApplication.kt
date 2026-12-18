@@ -1,8 +1,8 @@
 package app.openhikes.wear
 
 import android.app.Application
+import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.wear.record.WatchRecorder
-import app.openhikes.wear.record.WatchWalkSender
 import app.openhikes.wear.surfaces.WatchSurfacesSync
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
