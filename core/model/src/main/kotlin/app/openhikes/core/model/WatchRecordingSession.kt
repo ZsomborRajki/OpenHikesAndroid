@@ -15,6 +15,13 @@ sealed interface WatchJournalEntry {
     data class Paused(val atEpochMillis: Long) : WatchJournalEntry
 
     data class Resumed(val atEpochMillis: Long) : WatchJournalEntry
+
+    /**
+     * A record the journal holds but can no longer read (a damaged line, or one a later version
+     * wrote). Never written; reading puts it where the record was, so a replay knows something
+     * happened there ([WatchRecordingSession.apply]) and keeps every record after it.
+     */
+    data object Unreadable : WatchJournalEntry
 }
 
 /**
@@ -42,6 +49,9 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
     private val window = RecordingFixWindow(startedAtEpochMillis)
     private var lastKept: RecordingPoint? = null
     private var resumesAfterPause = false
+
+    /** A record before the next point could not be read: the point may not follow the last one. */
+    private var gapPending = false
 
     /** When the journal last recorded anything: a point, a pause or a resume, or the start. */
     var lastRecordedAtEpochMillis: Long = startedAtEpochMillis
@@ -90,6 +100,7 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
         return if (!kept) {
             null
         } else {
+            // Kept only when it reads back by the journal's and the phone's own rule.
             RecordingPoint(
                 latitude = fix.latitude,
                 longitude = fix.longitude,
@@ -99,7 +110,7 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
                 courseDegrees = LocationFixPolicy.course(fix),
                 speedMps = fix.speedMps?.takeIf { it.isFinite() && it >= 0.0 },
                 flags = if (resumesAfterPause) RecordingPointFlags.RESUMED else RecordingPointFlags.NONE
-            )
+            ).takeIf(WatchWalk::isValidPoint)
         }
     }
 
@@ -129,6 +140,11 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
      * Applies an entry the journal holds. Answers `false`, changing nothing, for one that does not
      * follow from what came before (a second start, a pause while paused, a point while paused or
      * from before the walk last resumed), which a replay skips.
+     *
+     * A record the journal could not read ([WatchJournalEntry.Unreadable]) costs that record alone.
+     * A pause whose own record was lost is known from its resume, and a resume whose own record was
+     * lost from the point after it, which says it resumed. The point after a lost record is joined
+     * to the one before it only where [WatchWalk.mayBridge] allows, and is a break otherwise.
      */
     fun apply(entry: WatchJournalEntry): Boolean = when (entry) {
         is WatchJournalEntry.Began -> false
@@ -140,32 +156,55 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
             lastRecordedAtEpochMillis = entry.atEpochMillis
             true
         }
-        is WatchJournalEntry.Resumed -> {
-            val open = pauses.lastOrNull()
-            if (!isPaused || open == null || entry.atEpochMillis < open.startedAtEpochMillis) {
-                false
-            } else {
-                pauses[pauses.lastIndex] = open.copy(endedAtEpochMillis = entry.atEpochMillis)
-                window.reopen(entry.atEpochMillis)
-                lastKept = null
-                resumesAfterPause = true
-                lastRecordedAtEpochMillis = entry.atEpochMillis
-                true
-            }
+        is WatchJournalEntry.Resumed -> applyResumed(entry.atEpochMillis)
+        WatchJournalEntry.Unreadable -> {
+            gapPending = true
+            true
+        }
+    }
+
+    private fun applyResumed(atEpochMillis: Long): Boolean {
+        if (!isPaused && gapPending && atEpochMillis >= lastRecordedAtEpochMillis) {
+            // Its pause was the record that did not read: the walk stood still from its last record.
+            pauses += RecordingPauseInterval(startedAtEpochMillis = lastRecordedAtEpochMillis)
+        }
+        val open = pauses.lastOrNull()
+        return if (!isPaused || open == null || atEpochMillis < open.startedAtEpochMillis) {
+            false
+        } else {
+            pauses[pauses.lastIndex] = open.copy(endedAtEpochMillis = atEpochMillis)
+            window.reopen(atEpochMillis)
+            lastKept = null
+            resumesAfterPause = true
+            lastRecordedAtEpochMillis = atEpochMillis
+            true
         }
     }
 
     private fun applyPoint(point: RecordingPoint): Boolean {
+        if (!WatchWalk.isValidPoint(point)) return false
+        if (isPaused && (gapPending || point.hasFlag(RecordingPointFlags.RESUMED))) {
+            // Its resume was a record that did not read: the walk resumed no later than this point.
+            applyResumed(maxOf(point.timestampEpochMillis, pausedAtEpochMillis ?: point.timestampEpochMillis))
+        }
         val previous = recorded.lastOrNull()
+        val last = lastKept
         val follows = !isPaused &&
             window.admits(point.timestampEpochMillis) &&
             (previous == null || point.timestampEpochMillis > previous.timestampEpochMillis)
         if (follows) {
-            recorded += point
-            accumulator.append(point)
-            lastKept = point
+            val kept = when {
+                point.hasFlag(RecordingPointFlags.RESUMED) -> point
+                resumesAfterPause && previous != null -> WatchWalk.breakAt(point)
+                gapPending && last != null && !WatchWalk.mayBridge(last, point) -> WatchWalk.breakAt(point)
+                else -> point
+            }
+            recorded += kept
+            accumulator.append(kept)
+            lastKept = kept
             resumesAfterPause = false
-            lastRecordedAtEpochMillis = maxOf(lastRecordedAtEpochMillis, point.timestampEpochMillis)
+            gapPending = false
+            lastRecordedAtEpochMillis = maxOf(lastRecordedAtEpochMillis, kept.timestampEpochMillis)
         }
         return follows
     }

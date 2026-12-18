@@ -12,11 +12,13 @@ import kotlinx.serialization.json.Json
  */
 sealed interface WatchJournalRead {
     /**
-     * The entries the file holds whole, the first being [WatchJournalEntry.Began]. [validByteCount]
-     * is where they end: anything after it is a line the process died while writing (a torn tail),
-     * which the watch cuts off before it appends again.
+     * The records the file holds, the first being [WatchJournalEntry.Began], each in its place: a
+     * whole line that does not read is [WatchJournalEntry.Unreadable], counted in [skippedRecords],
+     * and costs that line alone. [tornTailBytes] are the bytes after the last newline, a line the
+     * process died while writing, which is left out. Nothing here changes the file.
      */
-    class Entries(val entries: List<WatchJournalEntry>, val validByteCount: Int) : WatchJournalRead
+    class Entries(val entries: List<WatchJournalEntry>, val skippedRecords: Int = 0, val tornTailBytes: Int = 0) :
+        WatchJournalRead
 
     /**
      * The file has bytes but no readable start. Not the same as no journal: the walk may be in
@@ -29,10 +31,12 @@ sealed interface WatchJournalRead {
  * The watch's recording journal as JSON lines: one [WatchJournalEntry] a line, each line ended
  * by a newline, appended as the entry happens.
  *
- * Reading stops at the first line that is not whole and readable, so a line torn by a process that
- * died mid-write, or a dead battery, costs that line and nothing before it. Every value is checked
- * as the link checks it (finite coordinates on the globe, a bounded id and trail name), so a damaged
- * file can never put an impossible point into a hike.
+ * Every record is read on its own. A line torn by a process that died mid-write, or a dead battery,
+ * has no newline yet and is left out; a whole line that does not read (a damaged block, or a kind a
+ * later version wrote) is kept in place as [WatchJournalEntry.Unreadable], and every record after
+ * it still counts. A point reads back by [WatchWalk.isValidPoint], the very rule the watch kept it
+ * by, and every other value is checked as the link checks it (a bounded id and trail name), so a
+ * damaged file can never put an impossible point into a hike.
  */
 object WatchJournalCodec {
     private const val SCHEMA_VERSION = 1
@@ -46,28 +50,38 @@ object WatchJournalCodec {
         explicitNulls = false
     }
 
-    /** [entry] as one line, newline included. */
-    fun encodeLine(entry: WatchJournalEntry): ByteArray =
-        (json.encodeToString(entry.toWire()) + "\n").encodeToByteArray()
+    /** [entry] as one line, newline included. [WatchJournalEntry.Unreadable] is never written. */
+    fun encodeLine(entry: WatchJournalEntry): ByteArray {
+        require(entry != WatchJournalEntry.Unreadable) { "An unreadable record is only ever read" }
+        return (json.encodeToString(entry.toWire()) + "\n").encodeToByteArray()
+    }
 
     fun decode(bytes: ByteArray): WatchJournalRead {
         val entries = ArrayList<WatchJournalEntry>()
+        var skipped = 0
         var lineStart = 0
-        var validByteCount = 0
-        while (lineStart < bytes.size) {
+        while (true) {
             val lineEnd = bytes.indexOf(NEWLINE, from = lineStart)
-            val entry = (if (lineEnd < 0) null else decodeLine(bytes.decodeToString(lineStart, lineEnd)))
-                // Began opens the journal, and only it does.
-                ?.takeIf { entries.isEmpty() == (it is WatchJournalEntry.Began) }
-                ?: break
-            entries += entry
+            if (lineEnd < 0) break
+            // An empty line is the newline a write put after a torn tail: no record at all.
+            if (lineEnd > lineStart) {
+                val entry = decodeLine(bytes.decodeToString(lineStart, lineEnd))
+                when {
+                    // Began opens the journal, and only it does: a journal without one is no walk.
+                    entries.isEmpty() -> if (entry is WatchJournalEntry.Began) entries += entry else break
+                    entry == null || entry is WatchJournalEntry.Began -> {
+                        entries += WatchJournalEntry.Unreadable
+                        skipped += 1
+                    }
+                    else -> entries += entry
+                }
+            }
             lineStart = lineEnd + 1
-            validByteCount = lineStart
         }
-        return if (entries.isEmpty() && bytes.isNotEmpty()) {
+        return if (entries.isEmpty() && bytes.any { it != NEWLINE }) {
             WatchJournalRead.Unreadable
         } else {
-            WatchJournalRead.Entries(entries, validByteCount)
+            WatchJournalRead.Entries(entries, skipped, tornTailBytes = bytes.size - lineStart)
         }
     }
 
@@ -90,6 +104,7 @@ object WatchJournalCodec {
         is WatchJournalEntry.Point -> EntryWire(kind = POINT, point = WalkPointWire.from(point))
         is WatchJournalEntry.Paused -> EntryWire(kind = PAUSED, at = atEpochMillis)
         is WatchJournalEntry.Resumed -> EntryWire(kind = RESUMED, at = atEpochMillis)
+        WatchJournalEntry.Unreadable -> error("An unreadable record is only ever read")
     }
 
     private fun EntryWire.toModel(): WatchJournalEntry? {
@@ -145,41 +160,19 @@ internal data class WalkPointWire(
     @SerialName("s") val speedMps: Double? = null,
     @SerialName("f") val flags: Int = 0
 ) {
-    fun toModel(): RecordingPoint? = if (hasValidPlace() && hasValidReadings()) {
-        RecordingPoint(
-            latitude = latitude,
-            longitude = longitude,
-            timestampEpochMillis = timestampEpochMillis,
-            horizontalAccuracyMeters = horizontalAccuracyMeters,
-            elevationMeters = elevationMeters,
-            courseDegrees = courseDegrees,
-            speedMps = speedMps,
-            flags = flags
-        )
-    } else {
-        null
-    }
-
-    private fun hasValidPlace(): Boolean = latitude.isFinite() &&
-        longitude.isFinite() &&
-        latitude in MIN_LATITUDE..MAX_LATITUDE &&
-        longitude in MIN_LONGITUDE..MAX_LONGITUDE &&
-        timestampEpochMillis >= 0L
-
-    private fun hasValidReadings(): Boolean = horizontalAccuracyMeters.isFinite() &&
-        horizontalAccuracyMeters >= 0.0 &&
-        elevationMeters?.isFinite() != false &&
-        courseDegrees?.let { it.isFinite() && it >= 0.0 && it < FULL_TURN_DEGREES } != false &&
-        speedMps?.let { it.isFinite() && it >= 0.0 } != false &&
-        flags >= 0
+    /** The point, or `null` when it is not one a walk can carry ([WatchWalk.isValidPoint]). */
+    fun toModel(): RecordingPoint? = RecordingPoint(
+        latitude = latitude,
+        longitude = longitude,
+        timestampEpochMillis = timestampEpochMillis,
+        horizontalAccuracyMeters = horizontalAccuracyMeters,
+        elevationMeters = elevationMeters,
+        courseDegrees = courseDegrees,
+        speedMps = speedMps,
+        flags = flags
+    ).takeIf(WatchWalk::isValidPoint)
 
     companion object {
-        private const val MIN_LATITUDE = -90.0
-        private const val MAX_LATITUDE = 90.0
-        private const val MIN_LONGITUDE = -180.0
-        private const val MAX_LONGITUDE = 180.0
-        private const val FULL_TURN_DEGREES = 360.0
-
         fun from(point: RecordingPoint) = WalkPointWire(
             latitude = point.latitude,
             longitude = point.longitude,

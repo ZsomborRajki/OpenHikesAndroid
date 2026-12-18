@@ -18,9 +18,15 @@ import kotlinx.serialization.json.Json
  * the points in the journal's own form ([WalkPointWire]).
  *
  * The bytes are fixed once the watch saves a walk, so their SHA-256 ([digest]) names one version
- * of it through a transfer. Decoding checks what the journal checks, plus what a hike needs: points
- * in time order inside the walk's span, at most [WatchWalk.MAX_POINTS], and a bounded inflated
- * size, so a damaged or hostile file is refused whole rather than read in part.
+ * of it through a transfer.
+ *
+ * Decoding refuses only a walk that is not one: bytes that do not inflate within a bound or parse,
+ * another schema, an id that cannot name it, an end before its start, or more than
+ * [WatchWalk.MAX_POINTS] points. One point that does not read ([WatchWalk.isValidPoint], the rule
+ * the watch kept it by), lies outside the walk's span, or is out of time order costs that point
+ * alone, never the walk: the point after it is joined to the one before only where
+ * [WatchWalk.mayBridge] allows, and is a break in the line otherwise. A trail name too long to keep
+ * costs the name.
  */
 object WatchWalkCodec {
     private const val SCHEMA_VERSION = 1
@@ -52,29 +58,46 @@ object WatchWalkCodec {
         val wire = bytes.takeIf { it.isNotEmpty() && it.size <= WatchWalkTransfer.MAX_WALK_BYTES }
             ?.let(::inflate)
             ?.let { runCatching { json.decodeFromString<WalkWire>(it.decodeToString()) }.getOrNull() }
-        // One point that does not read makes the whole walk unreadable, never a walk with a gap.
-        val points = wire?.points?.mapNotNull { it.toModel() }?.takeIf { it.size == wire.points.size }
-        return if (wire != null && points != null && wire.isValid(points)) {
-            WatchWalk(
-                id = wire.id,
-                startedAtEpochMillis = wire.startedAtEpochMillis,
-                endedAtEpochMillis = wire.endedAtEpochMillis,
-                trailName = wire.trailName,
-                points = points
-            )
-        } else {
-            null
-        }
+            ?.takeIf { it.isWhole() }
+            ?: return null
+        return WatchWalk(
+            id = wire.id,
+            startedAtEpochMillis = wire.startedAtEpochMillis,
+            endedAtEpochMillis = wire.endedAtEpochMillis,
+            trailName = wire.trailName?.takeIf { it.length <= WatchJournalCodec.MAX_TRAIL_NAME_CHARACTERS },
+            points = readablePoints(wire)
+        )
     }
 
-    private fun WalkWire.isValid(points: List<RecordingPoint>): Boolean = schemaVersion == SCHEMA_VERSION &&
+    private fun WalkWire.isWhole(): Boolean = schemaVersion == SCHEMA_VERSION &&
         WatchWalk.isValidId(id) &&
         startedAtEpochMillis >= 0L &&
         endedAtEpochMillis >= startedAtEpochMillis &&
-        (trailName == null || trailName.length <= WatchJournalCodec.MAX_TRAIL_NAME_CHARACTERS) &&
-        points.size <= WatchWalk.MAX_POINTS &&
-        points.all { it.timestampEpochMillis in startedAtEpochMillis..endedAtEpochMillis } &&
-        points.zipWithNext().all { (earlier, later) -> later.timestampEpochMillis > earlier.timestampEpochMillis }
+        points.size <= WatchWalk.MAX_POINTS
+
+    /** Every point that reads, in order and inside the walk's span; a point lost leaves a gap. */
+    private fun readablePoints(wire: WalkWire): List<RecordingPoint> {
+        val kept = ArrayList<RecordingPoint>(wire.points.size)
+        var lostSinceLast = false
+        for (candidate in wire.points) {
+            val point = candidate.toModel()?.takeIf { point ->
+                point.timestampEpochMillis in wire.startedAtEpochMillis..wire.endedAtEpochMillis &&
+                    kept.lastOrNull()?.let { point.timestampEpochMillis > it.timestampEpochMillis } != false
+            }
+            if (point == null) {
+                lostSinceLast = true
+                continue
+            }
+            val previous = kept.lastOrNull()
+            kept += if (lostSinceLast && previous != null && !WatchWalk.mayBridge(previous, point)) {
+                WatchWalk.breakAt(point)
+            } else {
+                point
+            }
+            lostSinceLast = false
+        }
+        return kept
+    }
 
     /** The SHA-256 of [bytes] in lower-case hex: what a transfer names the walk's bytes by. */
     fun digest(bytes: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))

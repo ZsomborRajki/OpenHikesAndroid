@@ -49,7 +49,7 @@ class FileWatchJournalStoreTest {
     }
 
     @Test
-    fun aTornLastLineIsCutOffSoTheNextEntryFollowsTheLastWholeOne() {
+    fun aTornLastLineIsLeftOutAndTheNextEntryStillReads() {
         store.begin(began)
         store.append(point)
         val file = File(directory, "journal.jsonl")
@@ -59,7 +59,25 @@ class FileWatchJournalStoreTest {
         store.append(WatchJournalEntry.Paused(8_000L))
 
         assertThat(entries(store.read()))
-            .containsExactly(began, point, WatchJournalEntry.Paused(8_000L)).inOrder()
+            .containsExactly(began, point, WatchJournalEntry.Unreadable, WatchJournalEntry.Paused(8_000L)).inOrder()
+    }
+
+    @Test
+    fun readingNeverChangesTheFileAndKeepsEveryRecordAfterOneThatDoesNotRead() {
+        store.begin(began)
+        store.append(point)
+        val file = File(directory, "journal.jsonl")
+        file.appendBytes("{\"e\":\"lap\",\"at\":6500}\n".encodeToByteArray())
+        val later = WatchJournalEntry.Point(RecordingPoint(47.0001, 19.0, 11_000L, 5.0))
+        store.append(later)
+        file.appendBytes("{\"e\":\"pau".encodeToByteArray())
+        val before = file.readBytes()
+
+        val read = store.read() as WatchJournalRead.Entries
+
+        assertThat(read.entries).containsExactly(began, point, WatchJournalEntry.Unreadable, later).inOrder()
+        assertThat(read.skippedRecords).isEqualTo(1)
+        assertThat(file.readBytes()).isEqualTo(before)
     }
 
     @Test

@@ -428,6 +428,45 @@ class WatchRecorderTest {
         assertThat(journal.bytes).isNull()
     }
 
+    @Test
+    fun aFixWithACourseOfAFullTurnIsKeptAndTheWholeWalkComesBackAfterTheProcessDied() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        clock.advanceBy(Duration.ofSeconds(5))
+        location.fixes.tryEmit(fixAt(clock.nowEpochMillis(), 10.0).copy(courseDegrees = 360.0, speedMps = 1.2))
+        runCurrent()
+        listOf(20.0, 30.0, 40.0, 50.0).forEach { walk(5, it) }
+        assertThat(recorder.active().distanceMeters).isWithin(0.5).of(50.0)
+        val written = journal.bytes!!.copyOf()
+
+        // The process dies; the next one reads the journal back.
+        val next = recorder()
+
+        assertThat(journal.bytes).isEqualTo(written)
+        assertThat((next.state.value as WatchRecordingState.Interrupted).distanceMeters).isWithin(0.5).of(50.0)
+        next.saveInterrupted()
+        runCurrent()
+        assertThat(outbox.walk(outbox.walkIds.single())!!.points).hasSize(6)
+    }
+
+    @Test
+    fun aJournalLineThatNoLongerReadsCostsThatLineAndNothingIsDeletedBeforeTheHikerChooses() = runTest {
+        interruptedJournal()
+        val lines = journal.bytes!!.decodeToString().lines().filter { it.isNotEmpty() }
+        journal.bytes =
+            (listOf(lines[0], lines[1], "{\"e\":\"po#{", lines[3]).joinToString("\n") + "\n").encodeToByteArray()
+        val written = journal.bytes!!.copyOf()
+
+        val recorder = recorder()
+
+        val interrupted = recorder.state.value as WatchRecordingState.Interrupted
+        assertThat(interrupted.stoppedAtEpochMillis).isEqualTo(START_MILLIS + 15_000L)
+        assertThat(journal.bytes).isEqualTo(written)
+        recorder.saveInterrupted()
+        runCurrent()
+        assertThat(outbox.walk(outbox.walkIds.single())!!.points).hasSize(2)
+    }
+
     /** A journal left by a walk of three fixes whose process died at the third. */
     private fun interruptedJournal() {
         val began = WatchJournalEntry.Began("walk-1", START_MILLIS, null)

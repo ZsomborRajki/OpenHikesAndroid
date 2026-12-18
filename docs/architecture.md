@@ -489,8 +489,12 @@ own crash-safe journal and hands it to the phone's library.
   walk. Fixes come from the follow's source and cadence, pass the phone's
   `RecordingFixPolicy` (`WatchRecordingSession`, `:core:model`), and are
   appended to `FileWatchJournalStore` (`noBackupFilesDir/recording`, one JSON
-  line each, a torn last line cut off) before the walk counts them; a pause is
-  a journal entry, never distance. A journal found at launch is an interrupted
+  line each) before the walk counts them; a pause is a journal entry, never
+  distance. Writer and readers share one rule for a point
+  (`WatchWalk.isValidPoint`, a course of 360 kept as 0). Reading never changes
+  the file: a torn last line is left out, a whole line that no longer reads
+  costs that record alone, and the point after it joins the line only where
+  `WatchWalk.mayBridge` allows. A journal found at launch is an interrupted
   walk to continue (the gap becomes a pause), save, or discard; one that cannot
   be read is never taken for none. `WatchRecordingService` (`location`, not
   exported) carries an ongoing activity whose stopwatch runs from the walk's

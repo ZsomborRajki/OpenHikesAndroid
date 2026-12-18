@@ -48,14 +48,47 @@ class WatchWalkCodecTest {
     }
 
     @Test
-    fun pointsOutOfOrderOrOutsideTheWalkAreRefusedWhole() {
-        val backwards = walk.copy(points = walk.points.reversed())
+    fun aPointOutOfOrderOrOutsideTheWalkCostsThatPointAndNeverTheWalk() {
         val afterTheEnd = walk.copy(endedAtEpochMillis = 20_000L)
         val repeated = walk.copy(points = walk.points + walk.points.last())
 
-        assertThat(WatchWalkCodec.decode(WatchWalkCodec.encode(backwards))).isNull()
-        assertThat(WatchWalkCodec.decode(WatchWalkCodec.encode(afterTheEnd))).isNull()
-        assertThat(WatchWalkCodec.decode(WatchWalkCodec.encode(repeated))).isNull()
+        assertThat(WatchWalkCodec.decode(WatchWalkCodec.encode(afterTheEnd))?.points)
+            .containsExactlyElementsIn(walk.points.take(2))
+            .inOrder()
+        assertThat(WatchWalkCodec.decode(WatchWalkCodec.encode(repeated))).isEqualTo(walk)
+    }
+
+    @Test
+    fun aPointThatDoesNotReadCostsThatPointAndNeverTheWalk() {
+        val walking = (0 until 5).map { index ->
+            RecordingPoint(47.5 + index * 0.00005, 19.05, 5_000L + index * 5_000L, 4.0)
+        }
+        val unreadable = walking[2].copy(courseDegrees = 360.0)
+        val sent = walk.copy(endedAtEpochMillis = 30_000L, points = walking.take(2) + unreadable + walking.drop(3))
+
+        val read = checkNotNull(WatchWalkCodec.decode(WatchWalkCodec.encode(sent)))
+
+        // Ten seconds at a walking pace either side of the lost point: still one line.
+        assertThat(read.points).containsExactlyElementsIn(walking.take(2) + walking.drop(3)).inOrder()
+    }
+
+    @Test
+    fun theGapALostPointLeavesIsABreakWhenItCouldNotHaveBeenWalked() {
+        val before = RecordingPoint(47.5, 19.05, 5_000L, 4.0)
+        val lost = RecordingPoint(47.5, 19.05, 10_000L, -1.0)
+        val farAway = RecordingPoint(47.6, 19.05, 15_000L, 4.0)
+        val sent = walk.copy(endedAtEpochMillis = 20_000L, points = listOf(before, lost, farAway))
+
+        val read = checkNotNull(WatchWalkCodec.decode(WatchWalkCodec.encode(sent)))
+
+        assertThat(read.points.map { it.hasFlag(RecordingPointFlags.RESUMED) }).containsExactly(false, true).inOrder()
+    }
+
+    @Test
+    fun aTrailNameTooLongCostsTheNameAndNotTheWalk() {
+        val named = walk.copy(trailName = "x".repeat(WatchJournalCodec.MAX_TRAIL_NAME_CHARACTERS + 1))
+
+        assertThat(WatchWalkCodec.decode(WatchWalkCodec.encode(named))).isEqualTo(walk.copy(trailName = null))
     }
 
     @Test

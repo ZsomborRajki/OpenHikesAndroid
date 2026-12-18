@@ -202,4 +202,39 @@ class WatchRecordingSessionTest {
     private companion object {
         const val METERS_PER_DEGREE_LATITUDE = 111_195.0
     }
+
+    @Test
+    fun aPointAfterALostRecordJoinsTheLineOnlyWhereItCouldHaveBeenWalked() {
+        val first = checkNotNull(WatchRecordingSession.begin(began).admit(fix(5, 0.0), startMillis + 5_000L))
+        val walkedOn = checkNotNull(WatchRecordingSession.begin(began).admit(fix(15, 20.0), startMillis + 15_000L))
+        val tooFar = walkedOn.copy(latitude = 47.0 + 500.0 / METERS_PER_DEGREE_LATITUDE)
+        val lost = WatchJournalEntry.Unreadable
+
+        val walked = checkNotNull(
+            WatchRecordingSession.replay(
+                listOf(began, WatchJournalEntry.Point(first), lost, WatchJournalEntry.Point(walkedOn))
+            )
+        )
+        val jumped = checkNotNull(
+            WatchRecordingSession.replay(
+                listOf(began, WatchJournalEntry.Point(first), lost, WatchJournalEntry.Point(tooFar))
+            )
+        )
+
+        assertThat(walked.distanceMeters).isWithin(0.5).of(20.0)
+        assertThat(jumped.pointCount).isEqualTo(2)
+        assertThat(jumped.distanceMeters).isEqualTo(0.0)
+        assertThat(jumped.finish(startMillis + 20_000L).points.last().hasFlag(RecordingPointFlags.RESUMED)).isTrue()
+    }
+
+    @Test
+    fun aCourseOfAFullTurnIsKeptAsDueNorthAndEveryKeptPointIsValid() {
+        val session = WatchRecordingSession.begin(began)
+        val north = fix(5, 0.0).copy(courseDegrees = 360.0, speedMps = 1.2)
+
+        val point = checkNotNull(session.admit(north, north.timestampEpochMillis))
+
+        assertThat(point.courseDegrees).isEqualTo(0.0)
+        assertThat(WatchWalk.isValidPoint(point)).isTrue()
+    }
 }

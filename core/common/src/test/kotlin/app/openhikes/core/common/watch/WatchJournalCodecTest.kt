@@ -3,6 +3,7 @@ package app.openhikes.core.common.watch
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchJournalEntry
+import app.openhikes.core.model.WatchWalk
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -42,7 +43,8 @@ class WatchJournalCodecTest {
         val read = entriesOf(bytes)
 
         assertThat(read.entries).containsExactlyElementsIn(entries).inOrder()
-        assertThat(read.validByteCount).isEqualTo(bytes.size)
+        assertThat(read.skippedRecords).isEqualTo(0)
+        assertThat(read.tornTailBytes).isEqualTo(0)
     }
 
     @Test
@@ -53,21 +55,52 @@ class WatchJournalCodecTest {
         val read = entriesOf(torn)
 
         assertThat(read.entries).containsExactly(began, point).inOrder()
-        assertThat(read.validByteCount).isEqualTo(whole.size)
+        assertThat(read.tornTailBytes).isEqualTo(torn.size - whole.size)
     }
 
     @Test
-    fun readingStopsAtTheFirstLineThatCannotBeRead() {
-        val garbled = journal(began) + "{not json}\n".encodeToByteArray() + WatchJournalCodec.encodeLine(point)
+    fun aLineThatCannotBeReadCostsThatLineAndKeepsEveryLineAfterIt() {
+        val paused = WatchJournalEntry.Paused(7_000L)
+        val garbled = journal(began) + "{not json}\n".encodeToByteArray() + journal(point, paused)
 
-        assertThat(entriesOf(garbled).entries).containsExactly(began)
+        val read = entriesOf(garbled)
+
+        assertThat(read.entries).containsExactly(began, WatchJournalEntry.Unreadable, point, paused).inOrder()
+        assertThat(read.skippedRecords).isEqualTo(1)
+    }
+
+    @Test
+    fun aKindALaterVersionWroteIsOneLostRecordNotTheEndOfTheJournal() {
+        val later = journal(began) + "{\"e\":\"lap\",\"at\":6500}\n".encodeToByteArray() + journal(point)
+
+        assertThat(entriesOf(later).entries).containsExactly(began, WatchJournalEntry.Unreadable, point).inOrder()
     }
 
     @Test
     fun aSecondStartIsNotPartOfTheWalk() {
         val bytes = journal(began, point, began.copy(walkId = "walk-2"))
 
-        assertThat(entriesOf(bytes).entries).containsExactly(began, point).inOrder()
+        assertThat(entriesOf(bytes).entries).containsExactly(began, point, WatchJournalEntry.Unreadable).inOrder()
+    }
+
+    @Test
+    fun theNewlineAWritePutsAfterATornLineIsNoRecord() {
+        val torn = journal(began) + "{\"e\":\"po".encodeToByteArray() + "\n".encodeToByteArray() + journal(point)
+
+        val read = entriesOf(torn)
+
+        assertThat(read.entries).containsExactly(began, WatchJournalEntry.Unreadable, point).inOrder()
+        assertThat(read.tornTailBytes).isEqualTo(0)
+    }
+
+    @Test
+    fun aCourseOfAFullTurnIsNeverWrittenAndNeverReadAsAPoint() {
+        val fullTurn = point.point.copy(courseDegrees = 360.0)
+
+        assertThat(WatchWalk.isValidPoint(fullTurn)).isFalse()
+        assertThat(entriesOf(journal(began, WatchJournalEntry.Point(fullTurn))).entries)
+            .containsExactly(began, WatchJournalEntry.Unreadable)
+            .inOrder()
     }
 
     @Test
@@ -81,7 +114,7 @@ class WatchJournalCodecTest {
         val read = entriesOf(ByteArray(0))
 
         assertThat(read.entries).isEmpty()
-        assertThat(read.validByteCount).isEqualTo(0)
+        assertThat(read.skippedRecords).isEqualTo(0)
     }
 
     @Test
@@ -90,8 +123,12 @@ class WatchJournalCodecTest {
         val negativeAccuracy = """{"e":"point","p":{"la":47.0,"lo":19.0,"t":6000,"a":-1.0}}""" + "\n"
         val badId = """{"e":"began","v":1,"walkId":"../x","at":1000}""" + "\n"
 
-        assertThat(entriesOf(journal(began) + offTheGlobe.encodeToByteArray()).entries).containsExactly(began)
-        assertThat(entriesOf(journal(began) + negativeAccuracy.encodeToByteArray()).entries).containsExactly(began)
+        assertThat(entriesOf(journal(began) + offTheGlobe.encodeToByteArray()).entries)
+            .containsExactly(began, WatchJournalEntry.Unreadable)
+            .inOrder()
+        assertThat(entriesOf(journal(began) + negativeAccuracy.encodeToByteArray()).entries)
+            .containsExactly(began, WatchJournalEntry.Unreadable)
+            .inOrder()
         assertThat(WatchJournalCodec.decode(badId.encodeToByteArray())).isEqualTo(WatchJournalRead.Unreadable)
     }
 

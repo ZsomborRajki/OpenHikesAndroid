@@ -86,7 +86,15 @@ class InMemoryWatchJournalStore : WatchJournalStore {
 
     override fun append(entry: WatchJournalEntry) {
         if (failWrites) throw IOException("full")
-        bytes = (bytes ?: ByteArray(0)) + WatchJournalCodec.encodeLine(entry)
+        val before = bytes ?: ByteArray(0)
+        val separator = if (before.isNotEmpty() &&
+            before.last() != '\n'.code.toByte()
+        ) {
+            "\n".encodeToByteArray()
+        } else {
+            ByteArray(0)
+        }
+        bytes = before + separator + WatchJournalCodec.encodeLine(entry)
     }
 
     override fun remove() {

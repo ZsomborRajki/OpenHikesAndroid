@@ -24,15 +24,18 @@ import javax.inject.Singleton
  */
 interface WatchJournalStore {
     /**
-     * What the journal holds, or `null` when there is none. A torn last line is cut off here, so
-     * the next entry is appended after the last whole one.
+     * What the journal holds, or `null` when there is none. Reading never changes the file: it
+     * changes only by [begin], [append], and [remove], the hiker's own choices and a confirmed Stop.
      */
     fun read(): WatchJournalRead?
 
     /** Starts the journal of a new walk with [began], whole or not at all. */
     fun begin(began: WatchJournalEntry.Began)
 
-    /** Appends [entry]; on a failure the journal is left as it was before. */
+    /**
+     * Appends [entry] on a line of its own, after a torn last line if one is there; on a failure
+     * the journal is left as it was before.
+     */
     fun append(entry: WatchJournalEntry)
 
     /** Deletes the journal; throws when it is still there afterwards. */
@@ -46,7 +49,10 @@ interface WatchJournalStore {
  * half-begun. Each later entry is appended and synced to the disk before the walk takes it in, one
  * entry a write: a fix every few seconds is a write the watch's flash storage handles without
  * notice, and buffering several would lose them all to a flat battery. A failed append is cut back
- * to the journal's length before it, so a full disk leaves no torn line behind.
+ * to the journal's length before it, so a full disk leaves no torn line behind; and an append after
+ * a torn line (one the process died writing, or a cut back that failed) starts with a newline, so
+ * the torn bytes are a line of their own that reads as one lost record and never take the new
+ * entry down with them. Reading changes nothing on disk ([WatchJournalCodec.decode]).
  */
 @Singleton
 class FileWatchJournalStore(private val directory: File) : WatchJournalStore {
@@ -57,12 +63,7 @@ class FileWatchJournalStore(private val directory: File) : WatchJournalStore {
 
     override fun read(): WatchJournalRead? {
         if (!file.exists()) return null
-        val bytes = file.readBytes()
-        val read = WatchJournalCodec.decode(bytes)
-        if (read is WatchJournalRead.Entries && read.validByteCount < bytes.size) {
-            RandomAccessFile(file, "rw").use { it.setLength(read.validByteCount.toLong()) }
-        }
-        return read
+        return WatchJournalCodec.decode(file.readBytes())
     }
 
     override fun begin(began: WatchJournalEntry.Began) {
@@ -84,8 +85,13 @@ class FileWatchJournalStore(private val directory: File) : WatchJournalStore {
         RandomAccessFile(file, "rw").use { journal ->
             val before = journal.length()
             try {
+                val endsTorn = before > 0L &&
+                    journal.run {
+                        seek(before - 1)
+                        readByte() != NEWLINE
+                    }
                 journal.seek(before)
-                journal.write(line)
+                journal.write(if (endsTorn) byteArrayOf(NEWLINE) + line else line)
                 journal.fd.sync()
             } catch (failure: IOException) {
                 runCatching { journal.setLength(before) }
@@ -110,5 +116,6 @@ class FileWatchJournalStore(private val directory: File) : WatchJournalStore {
     private companion object {
         const val DIRECTORY = "recording"
         const val FILE_NAME = "journal.jsonl"
+        const val NEWLINE = '\n'.code.toByte()
     }
 }
