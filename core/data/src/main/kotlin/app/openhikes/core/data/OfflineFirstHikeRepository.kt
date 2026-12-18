@@ -15,6 +15,7 @@ import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
+import app.openhikes.core.database.dao.LibraryHikeKeyRow
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.CommonsPhotoSource
@@ -71,6 +72,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -262,10 +264,31 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         .map { rows -> libraryMetricsStore.toLibraryLines(rows) }
         .flowOn(defaultDispatcher)
 
-    override val totalsInvalidation: Flow<Long> = combine(
-        hikeDao.observeAllHikes(),
+    private val walkCountChanges: Flow<Int> = hikeWalkDao.observeTotalWalkCount()
+
+    /**
+     * Totals' records name their hikes, so a rename sums Totals again; nothing else written to a
+     * hike's row that no outing is made of (a color, auto-follow, a breakdown) does.
+     */
+    override val totalsInvalidation: Flow<Long> = libraryInvalidation(
+        hikeDao.observeLibraryHikeKeys().distinctUntilChanged()
+    )
+
+    /**
+     * Route chunks and walks are written only when a route or a walk is made, changed or deleted,
+     * so any write to either counts; a hike's row counts only when a column an outing is read from
+     * changes, never its name or its look.
+     */
+    override val libraryOutingsInvalidation: Flow<Long> = libraryInvalidation(
+        hikeDao.observeLibraryHikeKeys()
+            .map { rows -> rows.map { row -> row.copy(title = "", customName = null) } }
+            .distinctUntilChanged()
+    )
+
+    private fun libraryInvalidation(hikeKeys: Flow<List<LibraryHikeKeyRow>>): Flow<Long> = combine(
+        hikeKeys,
         hikeDao.observeRouteChunkCount(),
-        hikeWalkDao.observeTotalWalkCount()
+        walkCountChanges
     ) { _, _, _ ->
         totalsRevisionCounter.incrementAndGet()
     }

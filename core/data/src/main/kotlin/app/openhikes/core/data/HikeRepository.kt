@@ -66,10 +66,20 @@ interface HikeRepository {
     val libraryLines: Flow<List<LibraryLine>>
 
     /**
-     * Emits a fresh revision token whenever portable hike rows, route chunks, or walk records
-     * mutate so [LibraryTotals] screens re-sum even when distance, climb, and walk count are unchanged.
+     * Emits a fresh revision token whenever what [LibraryTotals] is summed from may have changed,
+     * so its screen sums again even when distance, climb and walk count come out the same: what
+     * [libraryOutingsInvalidation] follows, and the hikes' names, which its records carry.
      */
     val totalsInvalidation: Flow<Long>
+
+    /**
+     * Emits a fresh revision token whenever the library's outings may have changed, which is what
+     * the History lists and Totals counts: a finished hike added or removed, its date, distance or
+     * source, its route, or its walks. A write that changes no outing (a name, a color, auto-follow,
+     * a trail breakdown) emits nothing. Its first value on collection is the library as it is, not
+     * a change.
+     */
+    val libraryOutingsInvalidation: Flow<Long>
 
     fun observeHike(hikeId: HikeId): Flow<Hike?>
 

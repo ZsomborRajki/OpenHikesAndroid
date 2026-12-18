@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -42,12 +44,18 @@ import kotlinx.coroutines.launch
  *
  * Only while the switch is on and the list is shown: a hiker who never turns it on never pays for
  * the sweep, and nothing is read while the screen is stopped. A read is the store's sweep of every
- * hike and walk, so it runs again on what changes Totals ([HikeRepository.totalsInvalidation]),
- * not on every library emission, and the rows are matched to the hikes as they are now off the main
- * thread, so a rename shows without a read and a hike deleted since takes its rows with it at once.
- * What was read last is kept while the switch is off, so turning it back on shows it at once while
- * it is read again, never a loading state. A failed read says so, with Try Again
- * ([onRetry]), which is a loading state, because the hiker asked for one.
+ * hike and walk, so it runs again only once what the History lists may have changed
+ * ([HikeRepository.libraryOutingsInvalidation]: a route, a walk, a hike added or deleted), never
+ * for coming back to the screen, turning the switch back on, or a rename or a new color. Those
+ * changes are watched from the first time the switch is on for as long as the screen lives, which
+ * costs a query of a few columns per write and no sweep, so a change made while the list was away
+ * is read when it comes back and nothing else is. The rows are matched to the hikes as they are now
+ * off the main thread, so a rename shows without a read and a hike deleted since takes its rows
+ * with it at once.
+ *
+ * The switch shows the tap at once, with the list last drawn while the hikes are matched again,
+ * never a loading state: it is kept for that while the switch is off. A failed read says so, with
+ * Try Again ([onRetry]), which is a loading state, because the hiker asked for one.
  *
  * Read as of the injected clock in the hiker's zone, as Totals is: the route asks again each
  * minute and whenever the clock, date or zone changes ([onTimeChanged]), and the history is read
@@ -76,13 +84,29 @@ class LibraryHistoryViewModel internal constructor(
     private val retryTrigger = MutableStateFlow(0)
     private val timeTrigger = MutableStateFlow(0)
 
+    /** The library's outings as last seen changing; null until the switch is first turned on. */
+    private val libraryRevision = MutableStateFlow<Long?>(null)
+
+    /** What the last read was asked for; on the main thread only. */
+    private var lastReadKey: ReadKey? = null
+
+    /** The list as last drawn, which the switch shows at once when it is turned back on. */
+    private val drawnContent = MutableStateFlow<LibraryHistoryContent>(LibraryHistoryContent.Loading)
+
     val uiState: StateFlow<LibraryHistoryUiState> = isShown
         .flatMapLatest { shown -> if (shown) shownState() else flowOf(HIDDEN) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = LibraryHistoryUiState(isShown = isShown.value)
+            initialValue = LibraryHistoryUiState(isShown = isShown.value, content = drawnContent.value)
         )
+
+    init {
+        viewModelScope.launch {
+            isShown.first { it }
+            hikeRepository.libraryOutingsInvalidation.collect { revision -> libraryRevision.value = revision }
+        }
+    }
 
     fun onToggle() {
         savedState[SHOWN_KEY] = !isShown.value
@@ -108,24 +132,35 @@ class LibraryHistoryViewModel internal constructor(
     }
 
     private fun shownState(): Flow<LibraryHistoryUiState> = channelFlow {
+        // The tap shows at once, with the list as last drawn, before the hikes are matched again.
+        send(LibraryHistoryUiState(isShown = true, content = drawnContent.value))
         launch {
-            combine(hikeRepository.totalsInvalidation, retryTrigger, timeTrigger) { revision, attempt, tick ->
-                Triple(revision, attempt, tick)
-            }.collectLatest {
-                val result = hikeRepository.computeLibraryHistory(
-                    asOfEpochMillis = clock.nowEpochMillis(),
-                    zoneId = zoneIdProvider()
-                )
-                readState.value = result.fold(
-                    onSuccess = { history -> HistoryRead.Done(history) },
-                    onFailure = { HistoryRead.Failed }
-                )
+            combine(libraryRevision.filterNotNull(), retryTrigger, timeTrigger) { revision, attempt, tick ->
+                ReadKey(revision, attempt, tick)
+            }.collectLatest { key ->
+                if (key != lastReadKey) {
+                    val result = hikeRepository.computeLibraryHistory(
+                        asOfEpochMillis = clock.nowEpochMillis(),
+                        zoneId = zoneIdProvider()
+                    )
+                    readState.value = result.fold(
+                        onSuccess = { history -> HistoryRead.Done(history) },
+                        onFailure = { HistoryRead.Failed }
+                    )
+                    lastReadKey = key
+                }
             }
         }
-        combine(readState, hikeRepository.hikes) { read, hikes ->
-            LibraryHistoryUiState(isShown = true, content = contentOf(read, hikes))
-        }.flowOn(defaultDispatcher).collect { send(it) }
+        combine(readState, hikeRepository.hikes) { read, hikes -> contentOf(read, hikes) }
+            .flowOn(defaultDispatcher)
+            .collect { content ->
+                drawnContent.value = content
+                send(LibraryHistoryUiState(isShown = true, content = content))
+            }
     }
+
+    /** What a read was asked for: the library as it was, Try Again, and the time it was read for. */
+    private data class ReadKey(val revision: Long, val attempt: Int, val tick: Int)
 
     private sealed interface HistoryRead {
         data object Reading : HistoryRead

@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -467,8 +468,16 @@ private fun rememberLibraryListState(
     val listState = rememberLazyListState()
     var previousFirstId by remember { mutableStateOf(firstHikeId) }
     var previousCount by remember { mutableIntStateOf(itemCount) }
+    // Saved with the list, so coming back from a hike opened from it is no new order and no new
+    // search: the list stays where the hiker left it rather than starting again at the top.
+    var listedSort by rememberSaveable { mutableStateOf(sort.rawValue) }
+    var listedWhileSearching by rememberSaveable { mutableStateOf(isSearching) }
     LaunchedEffect(sort, isSearching) {
-        listState.scrollToItem(0)
+        if (sort.rawValue != listedSort || isSearching != listedWhileSearching) {
+            listedSort = sort.rawValue
+            listedWhileSearching = isSearching
+            listState.scrollToItem(0)
+        }
     }
     LaunchedEffect(firstHikeId, itemCount, isReordering) {
         val newTopItem = firstHikeId != null && firstHikeId != previousFirstId

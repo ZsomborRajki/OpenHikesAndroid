@@ -3,8 +3,10 @@ package app.openhikes.feature.hikes
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.Event
 import app.cash.turbine.test
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
@@ -20,6 +22,12 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -216,6 +224,98 @@ class LibraryHistoryViewModelTest {
             viewModel.onTimeChanged()
             advanceUntilIdle()
             assertThat(repo.historyReadCount).isEqualTo(reads + 3)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun comingBackTurningItBackOnARenameOrAutoFollowReadNothingAndANewWalkReadsAgain() = runTest {
+        val repo = FakeHikeRepository(listOf(timedHike(), ridge()))
+        repo.seedWalkForTest(walk("walk-may", startedAt = "2026-05-20T09:00:00Z"))
+        val viewModel = viewModel(repo)
+        viewModel.onToggle()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(rowKeys(expectMostRecentItem())).containsExactly("hike:timed", "walk:walk-may").inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+        val reads = repo.historyReadCount
+        assertThat(reads).isEqualTo(1)
+
+        // Away for longer than the list stays collected, then back: the same library, no read.
+        advanceTimeBy(Duration.ofMinutes(1).toMillis())
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(rowKeys(expectMostRecentItem())).containsExactly("hike:timed", "walk:walk-may").inOrder()
+
+            viewModel.onToggle()
+            advanceUntilIdle()
+            viewModel.onToggle()
+            advanceUntilIdle()
+            assertThat(repo.historyReadCount).isEqualTo(reads)
+
+            repo.renameHike(RIDGE, "Ridge Loop")
+            repo.setAutoFollowEnabled(RIDGE, enabled = false)
+            advanceUntilIdle()
+            assertThat(repo.historyReadCount).isEqualTo(reads)
+            val renamed = (expectMostRecentItem().content as LibraryHistoryContent.Read).months
+            assertThat(renamed.flatMap { it.rows }.single { it.hike.id == RIDGE }.hike.displayTitle)
+                .isEqualTo("Ridge Loop")
+
+            repo.seedWalkForTest(walk("walk-june", startedAt = "2026-06-02T09:00:00Z"))
+            advanceUntilIdle()
+            assertThat(repo.historyReadCount).isEqualTo(reads + 1)
+            assertThat(rowKeys(expectMostRecentItem()))
+                .containsExactly("hike:timed", "walk:walk-june", "walk:walk-may")
+                .inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun theSwitchShowsTheTapAtOnceWithTheListLastDrawnBeforeTheHikesAnswer() = runTest {
+        val fake = FakeHikeRepository(listOf(timedHike()))
+        val hikesAnswer = MutableStateFlow(true)
+        // The store's hikes are a fresh query on each collection, answered when Room gets to it.
+        val repo = object : HikeRepository by fake {
+            override val hikes: Flow<List<HikeSummary>> = flow {
+                hikesAnswer.first { it }
+                emitAll(fake.hikes)
+            }
+        }
+        val viewModel = LibraryHistoryViewModel(
+            hikeRepository = repo,
+            clock = clock,
+            zoneIdProvider = { zone },
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            savedState = SavedStateHandle()
+        )
+
+        viewModel.uiState.test {
+            hikesAnswer.value = false
+            viewModel.onToggle()
+            advanceUntilIdle()
+            // On at once, with nothing drawn yet to show.
+            expectMostRecentItem().let { first ->
+                assertThat(first.isShown).isTrue()
+                assertThat(first.content).isEqualTo(LibraryHistoryContent.Loading)
+            }
+
+            hikesAnswer.value = true
+            advanceUntilIdle()
+            assertThat(rowKeys(expectMostRecentItem())).containsExactly("hike:timed")
+
+            viewModel.onToggle()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().isShown).isFalse()
+
+            hikesAnswer.value = false
+            viewModel.onToggle()
+            advanceUntilIdle()
+            val again = expectMostRecentItem()
+            assertThat(again.isShown).isTrue()
+            assertThat(rowKeys(again)).containsExactly("hike:timed")
             cancelAndIgnoreRemainingEvents()
         }
     }

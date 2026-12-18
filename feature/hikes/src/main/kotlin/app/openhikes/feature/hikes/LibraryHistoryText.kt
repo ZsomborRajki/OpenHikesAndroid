@@ -32,29 +32,34 @@ private const val NOON_HOUR = 12
 private const val PERCENT_SCALE = 100.0
 
 /**
- * The words of the library's *History*: a month's header, and what a row says under its trail's
- * name, drawn and spoken. Apart from the list, which only draws them, so they can be asserted
- * without a screen.
+ * The words of the library's *History* in one language: a month's header, and what a row says
+ * under its trail's name, drawn and spoken. Apart from the list, which only draws them, so they can
+ * be asserted without a screen.
  *
  * Dates are in the hiker's language through ICU's skeletons, which put the day, the month and the
  * weekday in each language's own order and forms, rather than a pattern of the app's. They are
  * formatted at noon on a UTC calendar: [LibraryHistoryRowFigures] has already put each day in the
  * hiker's zone, and a calendar date has no zone of its own to move it out of.
+ *
+ * Each skeleton's format is built once for the language, when this is made, not once a row: the
+ * list makes one per language and keeps it, so scrolling builds no formats. ICU's formats are not
+ * safe to share between threads, so one of these is used on one thread only.
  */
-internal object LibraryHistoryText {
-    /** "December 2026", "Dezember 2026", "Grudzień 2026": the month alone, opening a section. */
-    fun monthTitle(yearMonth: YearMonth, locale: Locale): String {
-        val format = DateFormat.getInstanceForSkeleton(MONTH_SKELETON, ULocale.forLocale(locale))
-        format.timeZone = TimeZone.GMT_ZONE
+internal class LibraryHistoryText(val locale: Locale) {
+    private val monthFormat = dateFormat(MONTH_SKELETON).apply {
         // A month standing alone starts a line, so a language that writes months small opens it big.
-        format.setContext(DisplayContext.CAPITALIZATION_FOR_BEGINNING_OF_SENTENCE)
-        return format.format(noonOf(yearMonth.atDay(MID_MONTH_DAY)))
+        setContext(DisplayContext.CAPITALIZATION_FOR_BEGINNING_OF_SENTENCE)
     }
+    private val dayFormat = dateFormat(DAY_SKELETON)
+    private val spokenDayFormat = dateFormat(SPOKEN_DAY_SKELETON)
+
+    /** "December 2026", "Dezember 2026", "Grudzień 2026": the month alone, opening a section. */
+    fun monthTitle(yearMonth: YearMonth): String = monthFormat.format(noonOf(yearMonth.atDay(MID_MONTH_DAY)))
 
     /** "Sat, Dec 12 · 8.2 km · 2h 10m". An activity with no time says none. */
-    fun subtitle(figures: LibraryHistoryRowFigures, unit: DistanceUnit, locale: Locale): String {
+    fun subtitle(figures: LibraryHistoryRowFigures, unit: DistanceUnit): String {
         val parts = buildList {
-            add(formatDay(figures.day, DAY_SKELETON, locale))
+            add(dayFormat.format(noonOf(figures.day)))
             add(HikeMetricsFormatter.formatDistance(figures.distanceMeters, unit, locale))
             figures.seconds?.let { add(HikeMetricsFormatter.formatDuration(it, locale)) }
         }
@@ -66,33 +71,23 @@ internal object LibraryHistoryText {
      * covered, which the row draws as a ring TalkBack does not read. [hiked] puts the percent into
      * the language's own words for it: "46% hiked".
      */
-    fun spokenSubtitle(
-        figures: LibraryHistoryRowFigures,
-        unit: DistanceUnit,
-        locale: Locale,
-        hiked: (percent: String) -> String
-    ): String {
+    fun spokenSubtitle(figures: LibraryHistoryRowFigures, unit: DistanceUnit, hiked: (percent: String) -> String): String {
         val parts = buildList {
-            add(formatDay(figures.day, SPOKEN_DAY_SKELETON, locale))
+            add(spokenDayFormat.format(noonOf(figures.day)))
             add(HikeMetricsFormatter.formatSpokenDistance(figures.distanceMeters, unit, locale))
             figures.seconds?.let { add(HikeMetricsFormatter.formatSpokenDuration(it, locale)) }
-            figures.coveredPercent?.let { add(hiked(percentText(it, locale))) }
+            figures.coveredPercent?.let { add(hiked(HikeMetricsFormatter.formatPercent(it / PERCENT_SCALE, locale))) }
         }
         return parts.joinToString(SPOKEN_SEPARATOR)
     }
 
     /** The whole percent alone, in the language's digits, as the ring holds it: "46". */
-    fun ringLabel(coveredPercent: Int, locale: Locale): String =
-        HikeMetricsFormatter.formatCount(coveredPercent, locale)
+    fun ringLabel(coveredPercent: Int): String = HikeMetricsFormatter.formatCount(coveredPercent, locale)
 
-    private fun percentText(coveredPercent: Int, locale: Locale): String =
-        HikeMetricsFormatter.formatPercent(coveredPercent / PERCENT_SCALE, locale)
-
-    private fun formatDay(day: LocalDate, skeleton: String, locale: Locale): String {
-        val format = DateFormat.getInstanceForSkeleton(skeleton, ULocale.forLocale(locale))
-        format.timeZone = TimeZone.GMT_ZONE
-        return format.format(noonOf(day))
-    }
+    private fun dateFormat(skeleton: String): DateFormat =
+        DateFormat.getInstanceForSkeleton(skeleton, ULocale.forLocale(locale)).apply {
+            timeZone = TimeZone.GMT_ZONE
+        }
 
     private fun noonOf(day: LocalDate): Date = Date.from(day.atTime(NOON_HOUR, 0).toInstant(ZoneOffset.UTC))
 }

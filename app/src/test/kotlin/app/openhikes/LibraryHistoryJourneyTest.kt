@@ -11,7 +11,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.OpenHikesClock
@@ -25,6 +24,8 @@ import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.testing.isAtEnd
+import app.openhikes.testing.scrollToEnd
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -90,11 +91,14 @@ class LibraryHistoryJourneyTest {
             // The trail's line is the hike's list; the History is each time it was walked.
             composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(trail.id.value)).assertDoesNotExist()
 
+            // The oldest walk, with the list scrolled to its very end: the sheet grows as the
+            // summary opens, and the list must come back where it was, not pulled back to fill it.
             val list = composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_LIST)
-            list.performScrollToKey(walkKey(EARLY_WALK))
-            val row = composeRule.onNodeWithTag(OpenHikesTestTags.libraryHistoryRow(walkKey(EARLY_WALK)))
+            list.scrollToEnd()
+            assertThat(list.isAtEnd()).isTrue()
+            val row = composeRule.onNodeWithTag(OpenHikesTestTags.libraryHistoryRow(walkKey(OLDEST_WALK)))
             row.assertIsDisplayed()
-            val offsetBefore = rowOffsetInList(walkKey(EARLY_WALK))
+            val offsetBefore = rowOffsetInList(walkKey(OLDEST_WALK))
             row.performClick()
 
             composeRule.waitUntilExactlyOneExists(
@@ -104,12 +108,14 @@ class LibraryHistoryJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SUMMARY_BACK).performClick()
 
             composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.libraryHistoryRow(walkKey(EARLY_WALK))),
+                hasTestTag(OpenHikesTestTags.libraryHistoryRow(walkKey(OLDEST_WALK))),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
+            composeRule.waitForIdle()
             composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).assertIsOn()
-            composeRule.onNodeWithTag(OpenHikesTestTags.libraryHistoryRow(walkKey(EARLY_WALK))).assertIsDisplayed()
-            assertThat(rowOffsetInList(walkKey(EARLY_WALK))).isWithin(1f).of(offsetBefore)
+            composeRule.onNodeWithTag(OpenHikesTestTags.libraryHistoryRow(walkKey(OLDEST_WALK))).assertIsDisplayed()
+            assertThat(rowOffsetInList(walkKey(OLDEST_WALK))).isWithin(1f).of(offsetBefore)
+            assertThat(composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_LIST).isAtEnd()).isTrue()
 
             // A landscape phone docks the same screen beside the map: the History stays on.
             RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
@@ -183,7 +189,7 @@ class LibraryHistoryJourneyTest {
         const val WALK_COUNT = 14L
         const val DAYS_BETWEEN_WALKS = 9L
 
-        /** Far enough down the list to need a scroll in a phone's sheet, with rows below it still. */
-        const val EARLY_WALK = 7
+        /** The first walk, the last of them in a list that runs newest first. */
+        const val OLDEST_WALK = 0
     }
 }

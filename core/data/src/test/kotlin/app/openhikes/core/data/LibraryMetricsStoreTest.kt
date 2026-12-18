@@ -409,6 +409,30 @@ class LibraryMetricsStoreTest {
         assertThat(updated.tintHex).isEqualTo("#D85A17")
     }
 
+    @Test
+    fun whatAnOutingIsReadFromIgnoresALookAndKeepsANameApartForTotals() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig.Production, dispatcher)
+        val route = climbingRoute()
+        val drawn = repo.saveDrawnTrail("Ridge", RouteGeometry.routeLengthMeters(route), route, 1_760_000_000_000L)
+            .getOrThrow()
+        val keys = portableDb.hikeDao()
+        val before = keys.observeLibraryHikeKeys().first()
+
+        // A new look and auto-follow change no outing: the History's and Totals' signals see nothing.
+        repo.updateRouteStyle(drawn.id, RouteStyleUpdate("#D85A17", RouteBorder.NONE_HEX, 3.0, RouteLinePattern.SOLID))
+            .getOrThrow()
+        repo.setAutoFollowEnabled(drawn.id, enabled = false).getOrThrow()
+        assertThat(keys.observeLibraryHikeKeys().first()).isEqualTo(before)
+
+        // A rename is Totals' alone, whose records name their hikes; the outings are as they were.
+        repo.renameHike(drawn.id, "Ridge Loop").getOrThrow()
+        val renamed = keys.observeLibraryHikeKeys().first()
+        assertThat(renamed).isNotEqualTo(before)
+        assertThat(renamed.map { it.copy(title = "", customName = null) })
+            .isEqualTo(before.map { it.copy(title = "", customName = null) })
+    }
+
     private fun climbingRoute(): List<RouteCoordinate> = (0..40).map { step ->
         RouteCoordinate(
             latitude = 47.0 + step * 0.0009,

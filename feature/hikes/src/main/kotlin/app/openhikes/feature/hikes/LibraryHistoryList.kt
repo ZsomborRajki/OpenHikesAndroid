@@ -107,6 +107,8 @@ internal fun LibraryHistoryList(
     val listState = rememberLazyListState()
     val configuration = LocalConfiguration.current
     val locale = remember(configuration) { configuration.locales.get(0) ?: Locale.getDefault() }
+    // Built once for the language, so rows scrolling in build no date formats.
+    val text = remember(locale) { LibraryHistoryText(locale) }
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -142,7 +144,7 @@ internal fun LibraryHistoryList(
                 historyMonths(
                     months = content.months,
                     distanceUnit = distanceUnit,
-                    locale = locale,
+                    text = text,
                     onOpenHike = onOpenHike,
                     onOpenWalk = onOpenWalk,
                     lines = lines
@@ -156,20 +158,20 @@ internal fun LibraryHistoryList(
 private fun LazyListScope.historyMonths(
     months: List<LibraryHistoryMonthSection>,
     distanceUnit: DistanceUnit,
-    locale: Locale,
+    text: LibraryHistoryText,
     onOpenHike: (HikeId) -> Unit,
     onOpenWalk: (HikeId, String) -> Unit,
     lines: HikeLineLookup<HikeId>
 ) {
     months.forEach { month ->
         item(key = month.key, contentType = "month") {
-            HistoryMonthHeader(month = month, locale = locale)
+            HistoryMonthHeader(month = month, text = text)
         }
         items(items = month.rows, key = { it.key }, contentType = { "row" }) { row ->
             HistoryRow(
                 row = row,
                 distanceUnit = distanceUnit,
-                locale = locale,
+                text = text,
                 onOpenHike = onOpenHike,
                 onOpenWalk = onOpenWalk,
                 lines = lines
@@ -179,8 +181,8 @@ private fun LazyListScope.historyMonths(
 }
 
 @Composable
-private fun HistoryMonthHeader(month: LibraryHistoryMonthSection, locale: Locale) {
-    val title = remember(month.yearMonth, locale) { LibraryHistoryText.monthTitle(month.yearMonth, locale) }
+private fun HistoryMonthHeader(month: LibraryHistoryMonthSection, text: LibraryHistoryText) {
+    val title = remember(month.yearMonth, text) { text.monthTitle(month.yearMonth) }
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,
@@ -197,21 +199,21 @@ private fun HistoryMonthHeader(month: LibraryHistoryMonthSection, locale: Locale
 private fun HistoryRow(
     row: LibraryHistoryRowState,
     distanceUnit: DistanceUnit,
-    locale: Locale,
+    text: LibraryHistoryText,
     onOpenHike: (HikeId) -> Unit,
     onOpenWalk: (HikeId, String) -> Unit,
     lines: HikeLineLookup<HikeId>
 ) {
     val hikedTemplate = stringResource(R.string.hikes_history_row_hiked)
-    val outing = remember(row.key, row.figures, distanceUnit, locale, hikedTemplate) {
+    val outing = remember(row.key, row.figures, distanceUnit, text, hikedTemplate) {
         HikeRowOuting(
             key = row.key,
-            subtitle = LibraryHistoryText.subtitle(row.figures, distanceUnit, locale),
-            spokenSubtitle = LibraryHistoryText.spokenSubtitle(row.figures, distanceUnit, locale) { percent ->
-                String.format(locale, hikedTemplate, percent)
+            subtitle = text.subtitle(row.figures, distanceUnit),
+            spokenSubtitle = text.spokenSubtitle(row.figures, distanceUnit) { percent ->
+                String.format(text.locale, hikedTemplate, percent)
             },
             coveredFraction = row.figures.coveredPercent?.let { it / PERCENT_SCALE },
-            coveredLabel = row.figures.coveredPercent?.let { LibraryHistoryText.ringLabel(it, locale) }
+            coveredLabel = row.figures.coveredPercent?.let { text.ringLabel(it) }
         )
     }
     HikeRow(

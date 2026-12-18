@@ -613,7 +613,12 @@ private fun rememberNavigationContent(
                     rememberViewModelStoreNavEntryDecorator()
                 ),
                 entryProvider = entryProvider<NavKey> {
-                    entry<MapHomeRoute> { currentHomeContent(currentHomeScope) }
+                    entry<MapHomeRoute> {
+                        // The home screen keeps its size under a route opened over it; see HoldSizeWhileCovered.
+                        HoldSizeWhileCovered(isCovered = { backStack.size > 1 }) {
+                            currentHomeContent(currentHomeScope)
+                        }
+                    }
                     entry<SearchedPlaceRoute> { route ->
                         SearchedPlaceRoute(
                             route = route,

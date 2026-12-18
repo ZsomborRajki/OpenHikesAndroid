@@ -81,6 +81,7 @@ import kotlin.math.min
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -233,6 +234,18 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     override val totalsInvalidation: Flow<Long> = combine(hikesState, walksState) { _, _ ->
         totalsRevisionCounter.incrementAndGet()
     }
+
+    /** As the store's: a hike's name, color or flags change no outing, so they emit nothing. */
+    override val libraryOutingsInvalidation: Flow<Long> = combine(
+        hikesState.map { hikes -> hikes.filterNot { it.isRecording }.map(::outingKey) }.distinctUntilChanged(),
+        walksState
+    ) { _, _ ->
+        totalsRevisionCounter.incrementAndGet()
+    }
+
+    /** What a finished hike's outing is read from, as the store reads it. */
+    private fun outingKey(hike: Hike): List<Any?> =
+        listOf(hike.id, hike.dateEpochMillis, hike.distanceMeters, hike.importedFromListingId, hike.route)
 
     fun registerUriPayload(uriString: String, bytes: ByteArray, fileName: String? = null) {
         uriPayloads[uriString] = fileName to bytes

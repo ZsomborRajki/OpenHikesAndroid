@@ -361,6 +361,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override val libraryLines: Flow<List<app.openhikes.core.model.LibraryLine>> = MutableStateFlow(emptyList())
     override val totalsInvalidation: Flow<Long> = MutableStateFlow(0L)
 
+    override val libraryOutingsInvalidation: Flow<Long> = MutableStateFlow(0L)
+
     fun setLocalStateForTest(localState: HikeLocalState) {
         localStateMap.update { it + (localState.hikeId to localState) }
     }
