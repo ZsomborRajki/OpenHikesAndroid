@@ -52,8 +52,9 @@ hike library private on your device.
 - **Sixteen translations:** Besides English, the app speaks German, French,
   Spanish, Italian, Russian, Polish, Ukrainian, Romanian, Dutch, Croatian,
   Turkish, Greek, Hungarian, Czech, and Brazilian and European Portuguese,
-  with distances, times, and weather formatted for the language. Choose one
-  for OpenHikes alone in Android’s app language settings.
+  with distances, times, and weather formatted for the language, and the
+  privacy policy, terms, and support page open in it. Choose one for OpenHikes
+  alone in Android’s app language settings.
 
 ## Prerequisites
 
@@ -144,7 +145,7 @@ the link works.
 | `feature/` | Independent vertical feature slices (maps, hikes, recording, walks, trail maker, route editing, offline maps, places, photos, community, weather, settings). |
 | `build-logic/` | Composite-build Gradle convention plugins. |
 | `gradle/libs.versions.toml` | Single dependency and plugin version catalog. |
-| `docs/` | Architecture, testing/roadmap, privacy policy, and terms documentation. |
+| `docs/` | Architecture, testing/roadmap, and the Android record of the privacy policy and terms. |
 
 See [`docs/architecture.md`](docs/architecture.md#module-layout) for the full
 module layout and subsystem details.
@@ -159,8 +160,12 @@ module layout and subsystem details.
 - [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) — multi-tier
   testing pyramid, static analysis standards, and the completed Phase 0–24
   bootstrap roadmap.
-- [docs/privacy-policy.md](docs/privacy-policy.md) ·
-  [docs/terms.md](docs/terms.md) — privacy policy and terms.
+- [Privacy policy](https://openhikes.app/privacy/) ·
+  [terms](https://openhikes.app/terms/) ·
+  [support](https://openhikes.app/support/) — on openhikes.app in each of the
+  app’s languages, shared with the iOS app; the Android record of the first two
+  is [docs/privacy-policy.md](docs/privacy-policy.md) and
+  [docs/terms.md](docs/terms.md).
 
 ## Feedback & license
 

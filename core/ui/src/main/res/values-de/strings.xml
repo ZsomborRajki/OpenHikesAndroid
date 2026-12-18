@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Not copy: this folder's language tag, so links open pages in the language on screen. -->
+    <string name="app_language_tag">de</string>
     <string name="hike_row_delete_description">%1$s löschen</string>
     <string name="sheet_header_close">Schließen</string>
     <string name="sheet_header_back">Zurück</string>

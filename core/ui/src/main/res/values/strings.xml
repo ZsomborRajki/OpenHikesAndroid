@@ -1,4 +1,8 @@
 <resources>
+    <!-- Not copy: every translation sets it to its own tag in locales_config.xml, so Android picks
+         it by the rules that pick every string on screen, and links open pages in that language
+         (legalPages() in AppLanguage.kt). -->
+    <string name="app_language_tag">en-US</string>
     <string name="hike_row_delete_description">Delete %1$s</string>
     <string name="sheet_header_close">Close</string>
     <string name="sheet_header_back">Back</string>

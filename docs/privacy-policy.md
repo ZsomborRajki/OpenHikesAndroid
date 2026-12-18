@@ -1,5 +1,7 @@
 # Privacy Policy — OpenHikes for Android
 
+> The privacy policy the app links to is published at <https://openhikes.app/privacy/>, in English and each of the app’s languages, from the [OpenHikesWeb](https://github.com/ZsomborRajki/OpenHikesWeb) repository, as one page for the Android and the iOS app. This file is the Android app’s record of it: a change to what the app sends, stores, or asks permission for updates this file in the same pull request, and the published page is brought in line with it before a release.
+
 *Last updated: December 2026*
 
 OpenHikes for Android is designed to keep your hiking data private and on your device:
