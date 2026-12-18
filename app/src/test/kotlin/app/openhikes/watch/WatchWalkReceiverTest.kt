@@ -1,0 +1,370 @@
+package app.openhikes.watch
+
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WatchWalkCodec
+import app.openhikes.core.common.watch.WatchWalkTransferCodec
+import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingPointFlags
+import app.openhikes.core.model.WatchWalk
+import app.openhikes.core.model.WatchWalkAnswer
+import app.openhikes.core.model.WatchWalkChunk
+import app.openhikes.core.model.WatchWalkOffer
+import app.openhikes.core.model.WatchWalkTransfer
+import app.openhikes.core.testing.EnglishHikeTitleWords
+import app.openhikes.core.testing.FakeWearableMessageLink
+import app.openhikes.core.testing.android.FakeHikeRepository
+import com.google.common.truth.Truth.assertThat
+import java.io.IOException
+import java.util.Random
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WatchWalkReceiverTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val link = FakeWearableMessageLink().apply {
+        setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, listOf(WATCH))
+    }
+    private val hikes = FakeHikeRepository()
+    private val startMillis = 1_767_225_600_000L
+
+    /** Twenty fixes, a pause the hiker walked a kilometer through, and twenty more. */
+    private val walk = WatchWalk(
+        id = "2b1f0c4e-9a7d-4c3b-8e21-5f6a7b8c9d0e",
+        startedAtEpochMillis = startMillis,
+        endedAtEpochMillis = startMillis + 1_000_000L,
+        trailName = null,
+        points = (0 until 20).map { point(it * 5L, it * 10.0) } +
+            (0 until 20).map {
+                point(
+                    600L + it * 5L,
+                    1_200.0 + it * 10.0,
+                    if (it ==
+                        0
+                    ) {
+                        RecordingPointFlags.RESUMED
+                    } else {
+                        0
+                    }
+                )
+            }
+    )
+
+    private fun point(seconds: Long, metersNorth: Double, flags: Int = RecordingPointFlags.NONE) = RecordingPoint(
+        latitude = 47.0 + metersNorth / METERS_PER_DEGREE,
+        longitude = 19.0,
+        timestampEpochMillis = startMillis + seconds * 1000L,
+        horizontalAccuracyMeters = 5.0,
+        elevationMeters = 500.0,
+        flags = flags
+    )
+
+    private fun TestScope.receiver(libraryStorage: LibraryStorage = LibraryStorage.Durable) = WatchWalkReceiver(
+        link = link,
+        hikeRepository = hikes,
+        libraryStorage = libraryStorage,
+        inbox = WatchWalkInbox(folder.root) { startMillis },
+        titleWords = EnglishHikeTitleWords,
+        ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        applicationScope = backgroundScope
+    )
+
+    private class Transfer(val offer: WatchWalkOffer, val bytes: ByteArray) {
+        fun chunk(index: Int, damaged: Boolean = false): WatchWalkChunk {
+            val start = index * WatchWalkTransfer.CHUNK_BYTES
+            val part = bytes.copyOfRange(start, start + WatchWalkTransfer.chunkSize(bytes.size, index))
+            if (damaged) part[0] = (part[0] + 1).toByte()
+            return WatchWalkChunk(offer.walkId, offer.digest, offer.byteCount, index, part)
+        }
+    }
+
+    private fun transferOf(walk: WatchWalk): Transfer {
+        val bytes = WatchWalkCodec.encode(walk)
+        val offer =
+            WatchWalkOffer(walk.id, WatchWalkCodec.digest(bytes), bytes.size, WatchWalkTransfer.chunkCount(bytes.size))
+        return Transfer(offer, bytes)
+    }
+
+    private suspend fun WatchWalkReceiver.offer(transfer: Transfer, from: String = WATCH): WatchWalkAnswer? =
+        handled(WearableMessage(from, WatchLinkPaths.WALK_OFFER, WatchWalkTransferCodec.encodeOffer(transfer.offer)))
+
+    private suspend fun WatchWalkReceiver.send(chunk: WatchWalkChunk): WatchWalkAnswer? =
+        handled(WearableMessage(WATCH, WatchLinkPaths.WALK_CHUNK, WatchWalkTransferCodec.encodeChunk(chunk)))
+
+    /** Handles [message] and answers what the phone said back, if it said anything. */
+    private suspend fun WatchWalkReceiver.handled(message: WearableMessage): WatchWalkAnswer? {
+        val before = link.sentTo(WatchLinkPaths.WALK_ANSWER).size
+        handle(message)
+        val answers = link.sentTo(WatchLinkPaths.WALK_ANSWER)
+        return answers.drop(before).lastOrNull()?.let { WatchWalkTransferCodec.decodeAnswer(it.payload) }
+    }
+
+    /** Sends the whole walk the way the watch does: an offer, then each chunk the phone asks for. */
+    private suspend fun WatchWalkReceiver.sendWhole(transfer: Transfer): WatchWalkAnswer? {
+        var answer = offer(transfer)
+        while (answer is WatchWalkAnswer.Next) answer = send(transfer.chunk(answer.index))
+        return answer
+    }
+
+    private suspend fun storedHikeCount(): Int = hikes.observeHike(HikeId(walk.id)).first()?.let { 1 } ?: 0
+
+    @Test
+    fun aWalkFromTheWatchArrivesAsAnOrdinaryHikeWithItsPauseBreak() = runTest {
+        val transfer = transferOf(walk)
+
+        val answer = receiver().sendWhole(transfer)
+
+        assertThat(answer).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        val hike = hikes.observeHike(HikeId(walk.id)).first()!!
+        assertThat(hike.title).startsWith("Watch Hike, ")
+        assertThat(hike.dateEpochMillis).isEqualTo(startMillis)
+        assertThat(hike.route.count { it.isPauseBoundary }).isEqualTo(1)
+        assertThat(hike.distanceMeters).isWithin(5.0).of(380.0)
+    }
+
+    @Test
+    fun aWalkAlongATrailIsNamedAfterIt() = runTest {
+        receiver().sendWhole(transferOf(walk.copy(trailName = "Ridge Loop")))
+
+        assertThat(hikes.observeHike(HikeId(walk.id)).first()!!.title).isEqualTo("Ridge Loop")
+    }
+
+    @Test
+    fun aLongWalkCrossesInChunksAskedForOneAtATime() = runTest {
+        val long = longWalk()
+        val transfer = transferOf(long)
+        assertThat(transfer.offer.chunkCount).isAtLeast(2)
+        val receiver = receiver()
+
+        assertThat(receiver.offer(transfer)).isEqualTo(WatchWalkAnswer.Next(long.id, transfer.offer.digest, 0))
+        assertThat(receiver.send(transfer.chunk(0))).isEqualTo(WatchWalkAnswer.Next(long.id, transfer.offer.digest, 1))
+        assertThat(hikes.observeHike(HikeId(long.id)).first()).isNull()
+
+        assertThat(receiver.sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(long.id, transfer.offer.digest))
+        assertThat(hikes.observeHike(HikeId(long.id)).first()).isNotNull()
+    }
+
+    @Test
+    fun anInterruptedTransferResumesWhereItStoppedAfterTheAppRestarts() = runTest {
+        val long = longWalk()
+        val transfer = transferOf(long)
+        receiver().apply {
+            offer(transfer)
+            send(transfer.chunk(0))
+        }
+
+        val restarted = receiver()
+
+        assertThat(restarted.offer(transfer)).isEqualTo(WatchWalkAnswer.Next(long.id, transfer.offer.digest, 1))
+    }
+
+    @Test
+    fun aChunkSentTwiceOrAheadOfItsTurnAsksForTheOneMissing() = runTest {
+        val long = longWalk()
+        val transfer = transferOf(long)
+        assertThat(transfer.offer.chunkCount).isAtLeast(3)
+        val receiver = receiver()
+        receiver.offer(transfer)
+        receiver.send(transfer.chunk(0))
+
+        assertThat(receiver.send(transfer.chunk(0))).isEqualTo(WatchWalkAnswer.Next(long.id, transfer.offer.digest, 1))
+        assertThat(receiver.send(transfer.chunk(2))).isEqualTo(WatchWalkAnswer.Next(long.id, transfer.offer.digest, 1))
+    }
+
+    @Test
+    fun aWalkSentAgainAfterItsAnswerWasLostIsStillOneHike() = runTest {
+        val transfer = transferOf(walk)
+        val receiver = receiver()
+        receiver.sendWhole(transfer)
+
+        val again = receiver.sendWhole(transfer)
+        val lastChunkAgain = receiver.send(transfer.chunk(transfer.offer.chunkCount - 1))
+
+        assertThat(again).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(lastChunkAgain).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+        assertThat(storedHikeCount()).isEqualTo(1)
+    }
+
+    @Test
+    fun twoSendsOfOneWalkRacingEachOtherEndAsOneHike() = runTest {
+        val transfer = transferOf(walk)
+        val receiver = receiver()
+
+        val answers = (0 until 4).map { async { receiver.sendWhole(transfer) } }.awaitAll()
+
+        assertThat(answers.toSet()).containsExactly(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aDeliveryTheLinkRepeatsWhileTheWalkIsAlreadyHereIsStoredOnce() = runTest {
+        val transfer = transferOf(walk)
+        val receiver = receiver()
+        receiver.offer(transfer)
+        val chunk =
+            WearableMessage(WATCH, WatchLinkPaths.WALK_CHUNK, WatchWalkTransferCodec.encodeChunk(transfer.chunk(0)))
+
+        receiver.receive(chunk)
+        receiver.receive(chunk)
+        runCurrent()
+
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+        assertThat(
+            link.sentTo(WatchLinkPaths.WALK_ANSWER).mapNotNull {
+                WatchWalkTransferCodec.decodeAnswer(it.payload)
+            }.takeLast(2)
+        ).containsExactly(
+            WatchWalkAnswer.Stored(walk.id, transfer.offer.digest),
+            WatchWalkAnswer.Stored(walk.id, transfer.offer.digest)
+        )
+    }
+
+    @Test
+    fun aHikeTheHikerDeletedIsNotBroughtBackByAResend() = runTest {
+        val transfer = transferOf(walk)
+        val receiver = receiver()
+        receiver.sendWhole(transfer)
+        hikes.deleteHike(HikeId(walk.id))
+
+        val again = receiver().sendWhole(transfer)
+
+        assertThat(again).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(0)
+    }
+
+    @Test
+    fun aWalkAlreadyInTheLibraryIsAnsweredStoredWithoutASecondHike() = runTest {
+        val transfer = transferOf(walk)
+        receiver().sendWhole(transfer)
+        // The phone stored it, then lost its note of having done so.
+        folder.root.resolve("stored").deleteRecursively()
+
+        val again = receiver().sendWhole(transfer)
+
+        assertThat(again).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aWalkDamagedOnTheWayStartsOverAndIsNeverAHike() = runTest {
+        val transfer = transferOf(walk)
+        val receiver = receiver()
+        receiver.offer(transfer)
+
+        val answer = receiver.send(transfer.chunk(0, damaged = true))
+
+        assertThat(answer).isEqualTo(WatchWalkAnswer.Next(walk.id, transfer.offer.digest, 0))
+        assertThat(storedHikeCount()).isEqualTo(0)
+        assertThat(receiver.sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+    }
+
+    @Test
+    fun aWalkTooShortToBeAHikeIsRejectedAndNothingIsStored() = runTest {
+        val short = walk.copy(points = walk.points.take(1))
+        val transfer = transferOf(short)
+
+        val answer = receiver().sendWhole(transfer)
+
+        assertThat(answer).isEqualTo(WatchWalkAnswer.Rejected(short.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(0)
+    }
+
+    @Test
+    fun aLibraryThatCouldNotBeOpenedTakesNothingAndAcknowledgesNothing() = runTest {
+        val transfer = transferOf(walk)
+        val receiver = receiver(libraryStorage = { LibraryStorageState.TEMPORARY })
+
+        val offerAnswer = receiver.offer(transfer)
+        val chunkAnswer = receiver.send(transfer.chunk(0))
+
+        assertThat(offerAnswer).isEqualTo(WatchWalkAnswer.Unavailable(walk.id, transfer.offer.digest))
+        assertThat(chunkAnswer).isEqualTo(WatchWalkAnswer.Unavailable(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(0)
+        assertThat(folder.root.resolve("staging").listFiles().orEmpty()).isEmpty()
+        assertThat(folder.root.resolve("stored").exists()).isFalse()
+    }
+
+    @Test
+    fun aSaveThatFailsIsNotAcknowledgedAndTheNextSendStoresIt() = runTest {
+        val transfer = transferOf(walk)
+        val receiver = receiver()
+        hikes.nextWatchWalkSaveFailure = IOException("disk full")
+
+        assertThat(receiver.sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Unavailable(walk.id, transfer.offer.digest))
+        assertThat(receiver.sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aWatchThatIsNotNearbyIsNotAnswered() = runTest {
+        val transfer = transferOf(walk)
+
+        val answer = receiver().offer(transfer, from = "elsewhere")
+
+        assertThat(answer).isNull()
+        assertThat(link.sentTo(WatchLinkPaths.WALK_ANSWER)).isEmpty()
+    }
+
+    @Test
+    fun startingAsksNearbyWatchesForTheirWalks() = runTest {
+        receiver().start()
+        runCurrent()
+
+        val requests = link.sentTo(WatchLinkPaths.WALK_REQUEST)
+        assertThat(requests.map { it.nodeId }).containsExactly(WATCH)
+        assertThat(WatchWalkTransferCodec.isWalkRequest(requests.single().payload)).isTrue()
+    }
+
+    @Test
+    fun aLaunchThatCannotStoreWalksDoesNotAskForThem() = runTest {
+        receiver(libraryStorage = { LibraryStorageState.TEMPORARY }).start()
+        runCurrent()
+
+        assertThat(link.sentTo(WatchLinkPaths.WALK_REQUEST)).isEmpty()
+    }
+
+    /** A walk of thousands of points whose figures do not repeat, so it is several chunks even gzipped. */
+    private fun longWalk(): WatchWalk {
+        val random = Random(SEED)
+        val points = (0 until LONG_WALK_POINTS).map { index ->
+            RecordingPoint(
+                latitude = 47.0 + index * 9.0 / METERS_PER_DEGREE + random.nextDouble() * 1e-6,
+                longitude = 19.0 + random.nextDouble() * 1e-6,
+                timestampEpochMillis = startMillis + index * 5_000L,
+                horizontalAccuracyMeters = 3.0 + random.nextDouble(),
+                elevationMeters = 500.0 + random.nextDouble() * 10.0,
+                speedMps = 1.0 + random.nextDouble()
+            )
+        }
+        return WatchWalk(
+            id = "long-walk",
+            startedAtEpochMillis = startMillis,
+            endedAtEpochMillis = startMillis + LONG_WALK_POINTS * 5_000L,
+            trailName = null,
+            points = points
+        )
+    }
+
+    private companion object {
+        const val WATCH = "watch-node"
+        const val METERS_PER_DEGREE = 111_195.0
+        const val LONG_WALK_POINTS = 6_000
+        const val SEED = 93L
+    }
+}

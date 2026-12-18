@@ -427,9 +427,10 @@ decision diverges them:
 The watch is a second application module (`openhikes.android.wear.application`)
 with the phone's SDK floor (`minSdk 35`, Wear OS 5.1+), the same package name
 (the Data Layer only connects apps that share one and a signing key), and no
-Gradle Managed Devices. It is built in slices: the first mirrors and drives the
-phone's recording, the second follows a trail sent from the phone with junction
-haptics. Recording on the watch alone with its own journal is a later slice.
+Gradle Managed Devices. It was built in three slices: the first mirrors and
+drives the phone's recording, the second follows a trail sent from the phone
+with junction haptics, and the third records a hike on the watch alone with its
+own crash-safe journal and hands it to the phone's library.
 
 - **Transport:** `WearableMessageLink` (`:core:common`) over `MessageClient`
   (`:core:wearable`), to `Node.isNearby` peers found by capability
@@ -443,7 +444,10 @@ haptics. Recording on the watch alone with its own journal is a later slice.
   retried), `trail` (phone sends one hike's `WatchTrail`, ≤ 96 KiB),
   `trail/received` (the watch's receipt, before the phone says "Sent"),
   `trail/check` (the watch names its kept trails and revisions) answered by a
-  refreshed `trail` or `trail/gone`.
+  refreshed `trail` or `trail/gone`, and the walk transfer (encoded by
+  `WatchWalkTransferCodec`): `walk/offer` and `walk/chunk` from the watch,
+  `walk/answer` from the phone, and `walk/request` (the phone asks the watch to
+  offer what it keeps).
 - **Phone half (`:app` `WatchRecordingMirror`):** a live listener while the
   process runs (always, while a recording does), no exported component. Pause
   and resume go to `RecordingController` against the session; Stop goes through
@@ -477,12 +481,44 @@ haptics. Recording on the watch alone with its own journal is a later slice.
   `JunctionAnnouncer`) to fixes from the platform fused provider every 5 s,
   inside a `location` foreground service (`TrailFollowService`, not exported)
   that runs only while following and stops at the trail's end. Following
-  records nothing. Its ongoing activity steps aside while the phone records.
+  records nothing. Its ongoing activity steps aside while the phone or the
+  watch records.
+- **Recording on the watch (`WatchRecorder`):** the watch owns the walk from
+  Start to Stop. Start asks the phone first and refuses while it records or has
+  not answered (`WatchStartRefusal`), so there are never two owners of one
+  walk. Fixes come from the follow's source and cadence, pass the phone's
+  `RecordingFixPolicy` (`WatchRecordingSession`, `:core:model`), and are
+  appended to `FileWatchJournalStore` (`noBackupFilesDir/recording`, one JSON
+  line each, a torn last line cut off) before the walk counts them; a pause is
+  a journal entry, never distance. A journal found at launch is an interrupted
+  walk to continue (the gap becomes a pause), save, or discard; one that cannot
+  be read is never taken for none. `WatchRecordingService` (`location`, not
+  exported) carries an ongoing activity whose stopwatch runs from the walk's
+  clock, and stops itself when the walk is no longer active. Stop always asks,
+  writes the walk whole to `FileWatchWalkOutbox` (`noBackupFilesDir/walks`),
+  and only then lets the journal go.
+- **Hand-over (`WatchWalkSender` → `WatchWalkReceiver`):** gzipped JSON
+  (`WatchWalkCodec`) named by its SHA-256, offered then sent in 48 KiB chunks,
+  each answered by the phone with the next index it wants, so a lost message or
+  a restart on either side resumes where it stopped. The phone (`:app`, woken
+  by a manifest listener for `walk/offer` and `walk/chunk` only) stages chunks
+  in `noBackupFilesDir/watch-walks`, checks the digest, and saves the walk with
+  `HikeRepository.saveWatchWalk`, keyed by the watch's walk id, in one
+  transaction that does nothing if the hike exists; a ledger of stored ids
+  answers a resend `stored` even after the hike was deleted. Only `stored`
+  lets the watch delete its copy; `unavailable` (the library is not durable or
+  the save failed) keeps it for the next round (60 s, doubling to 30 min, and
+  whenever the phone comes back in reach or asks); `rejected` (a walk the
+  phone cannot read or that is too short) keeps it on the watch, shown, and
+  not offered again until the app restarts. Storing a walk changes no
+  recording, writes nothing to Health Connect, and asks for no Play rating.
 - **Surfaces:** the recording's ongoing activity is a plain local-only ongoing notification
   (no foreground service: mirroring holds no sensor) whose stopwatch runs from
   the reading's `elapsedRealtime` anchor. The tile shows minute-precision time,
   distance, and trail, and offers Pause or Resume through one-use clickable ids
-  (`TileClickTokens`); Stop asks for confirmation in the app.
+  (`TileClickTokens`); Stop asks for confirmation in the app. Its title says
+  which device records, and the watch's own walk, when there is one, is the one
+  it shows.
 
 ---
 

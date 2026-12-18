@@ -638,6 +638,20 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }
 
+    override suspend fun saveWatchWalk(
+        hikeId: HikeId,
+        title: String,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording
+    ): Result<Hike?> = recordingDraftStore.saveWatchWalk(
+        hikeId = hikeId,
+        title = title,
+        startedAtEpochMillis = startedAtEpochMillis,
+        endedAtEpochMillis = endedAtEpochMillis,
+        prepared = prepared
+    )
+
     override suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?> =
         withContext(ioDispatcher) {
             if (shouldFailFirstSave()) {

@@ -9,9 +9,12 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WatchRecordingFixtures
+import app.openhikes.wear.record.WatchRecordingState
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -45,7 +48,10 @@ class WatchSurfacesSyncTest {
         val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
         val ongoing = RecordingOngoingSurface()
         var tileRefreshes = 0
-        WatchSurfacesSync(repository, ongoing, { tileRefreshes += 1 }, backgroundScope).start()
+        WatchSurfacesSync(repository, MutableStateFlow(WatchRecordingState.Idle()), ongoing, {
+            tileRefreshes += 1
+        }, backgroundScope)
+            .start()
         runCurrent()
 
         assertThat(ongoing.hideCount).isEqualTo(1)
@@ -63,5 +69,37 @@ class WatchSurfacesSyncTest {
         runCurrent()
         assertThat(ongoing.hideCount).isEqualTo(2)
         assertThat(tileRefreshes).isEqualTo(3)
+    }
+
+    @Test
+    fun theWatchsOwnHikeOutranksThePhonesOnTheWatchFace() = runTest {
+        val clock = object : OpenHikesClock {
+            override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }
+        val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Idle())
+        val ongoing = RecordingOngoingSurface()
+        var tileRefreshes = 0
+        WatchSurfacesSync(repository, watch, ongoing, { tileRefreshes += 1 }, backgroundScope).start()
+        runCurrent()
+        repository.receive(push(WatchPhoneRecordingState.RECORDING, at = 1L))
+        runCurrent()
+        assertThat(ongoing.shown).hasSize(1)
+        val refreshesWithThePhone = tileRefreshes
+
+        watch.value = WatchRecordingFixtures.active(walkId = "walk-1")
+        runCurrent()
+        assertThat(ongoing.hideCount).isEqualTo(2)
+        assertThat(tileRefreshes).isEqualTo(refreshesWithThePhone + 1)
+
+        // A new fix changes only the distance: the tile, which shows minutes, is not redrawn for it.
+        watch.value = WatchRecordingFixtures.active(walkId = "walk-1", distanceMeters = 120.0)
+        runCurrent()
+        assertThat(tileRefreshes).isEqualTo(refreshesWithThePhone + 1)
+
+        watch.value = WatchRecordingState.Idle()
+        runCurrent()
+        assertThat(ongoing.shown).hasSize(2)
+        assertThat(tileRefreshes).isEqualTo(refreshesWithThePhone + 2)
     }
 }

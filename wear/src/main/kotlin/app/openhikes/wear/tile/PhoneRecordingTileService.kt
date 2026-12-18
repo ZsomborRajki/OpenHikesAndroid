@@ -11,16 +11,21 @@ import androidx.wear.tiles.RequestBuilders.TileRequest
 import androidx.wear.tiles.TileBuilders.Tile
 import androidx.wear.tiles.tile
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WatchRecorder
+import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.ui.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * The tile beside the watch face: the hike the phone is recording, with Pause or Resume.
+ * The tile beside the watch face: the hike this watch records, or else the one the phone records,
+ * with Pause or Resume ([PhoneRecordingTileContent] says which).
  *
- * A tap on the button arrives as the next tile request; [TileClickTokens] turns it into one press.
+ * A tap on the button arrives as the next tile request; [TileClickTokens] turns it into one press,
+ * on the walk it was drawn for: a press drawn for the watch's walk acts on that walk only.
  * Every request also asks the phone for its reading when the last ask is a minute old, which opens
  * the phone's watching lease for a glance at the tile. While the clock runs, the tile asks to be
  * redrawn each minute, which is all its minute-precision clock needs. It takes the watch's dynamic
@@ -43,37 +48,77 @@ class PhoneRecordingTileService :
     lateinit var clickTokens: TileClickTokens
 
     @Inject
+    lateinit var recorder: WatchRecorder
+
+    @Inject
     lateinit var clock: OpenHikesClock
 
     override suspend fun MaterialScope.tileResponse(requestParams: TileRequest): Tile {
         val clicked = requestParams.currentState.lastClickableId
         val press = clickTokens.consume(clicked)
         when {
+            press != null && press.recordingToken?.startsWith(WATCH_TOKEN_PREFIX) == true ->
+                pressWatch(press.action, press.recordingToken.removePrefix(WATCH_TOKEN_PREFIX))
             press != null -> repository.press(press.action, press.recordingToken)
             // Drawn by an earlier process: what the button meant is gone, so the tile says so and
             // redraws with buttons for what the phone is doing now.
             clickTokens.isUnmatchedPress(clicked) -> repository.staleTap()
         }
         repository.requestReadingIfQuiet()
-        val content = PhoneRecordingTileContent.from(resources, repository.state.value, clock.monotonicMillis())
+        val content = PhoneRecordingTileContent.from(
+            resources = resources,
+            watch = recorder.state.value,
+            state = repository.state.value,
+            nowMonotonicMillis = clock.monotonicMillis(),
+            nowEpochMillis = clock.nowEpochMillis()
+        )
         val primary = content.primaryAction?.let { action ->
-            clickable(action = loadAction(), id = clickTokens.issue(action, repository.currentRecordingToken()))
+            val token = content.watchWalkId?.let { WATCH_TOKEN_PREFIX + it } ?: repository.currentRecordingToken()
+            clickable(action = loadAction(), id = clickTokens.issue(action, token))
         }
-        val layout = phoneRecordingTileLayout(content = content, openApp = openApp(), primary = primary)
+        val layout = phoneRecordingTileLayout(
+            content = content,
+            openApp = openApp(
+                if (content.watchWalkId !=
+                    null
+                ) {
+                    MainActivity.EXTRA_OPEN_RECORD
+                } else {
+                    MainActivity.EXTRA_OPEN_PHONE
+                }
+            ),
+            primary = primary
+        )
         return tile(
             timeline = Timeline.fromLayoutElement(layout),
             freshness = if (content.isClockRunning) 1.minutes else null
         )
     }
 
-    private fun openApp(): Clickable = clickable(
+    /**
+     * A press drawn for the watch's walk [walkId]: nothing once that walk is no longer recording.
+     * Waits for the journal to take it, so the tile drawn next shows the walk as it now is.
+     */
+    private suspend fun pressWatch(action: WatchRecordingAction, walkId: String) {
+        val active = recorder.state.value as? WatchRecordingState.Active
+        if (active?.walkId != walkId) return
+        when (action) {
+            WatchRecordingAction.PAUSE -> recorder.pause().join()
+            WatchRecordingAction.RESUME -> recorder.resume().join()
+            // Stop asks first, in the app; the tile never offers it.
+            WatchRecordingAction.STOP -> Unit
+        }
+    }
+
+    /** Opens the app on the screen [extra] asks for: the watch's walk or the phone's hike. */
+    private fun openApp(extra: String): Clickable = clickable(
         action = ActionBuilders.LaunchAction.Builder()
             .setAndroidActivity(
                 ActionBuilders.AndroidActivity.Builder()
                     .setPackageName(packageName)
                     .setClassName(MainActivity::class.java.name)
                     .addKeyToExtraMapping(
-                        MainActivity.EXTRA_OPEN_PHONE,
+                        extra,
                         ActionBuilders.AndroidBooleanExtra.Builder().setValue(true).build()
                     )
                     .build()
@@ -84,5 +129,6 @@ class PhoneRecordingTileService :
 
     private companion object {
         const val OPEN_APP_ID = "open"
+        const val WATCH_TOKEN_PREFIX = "watch:"
     }
 }

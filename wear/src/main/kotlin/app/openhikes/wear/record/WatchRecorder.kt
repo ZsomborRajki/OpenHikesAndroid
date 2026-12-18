@@ -1,0 +1,358 @@
+package app.openhikes.wear.record
+
+import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.watch.WatchJournalRead
+import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.WatchJournalEntry
+import app.openhikes.core.model.WatchPhoneRecordingDisplay
+import app.openhikes.core.model.WatchRecordingSession
+import app.openhikes.core.model.WatchWalk
+import app.openhikes.wear.follow.TrailFollowController
+import app.openhikes.wear.follow.WatchLocationSource
+import app.openhikes.wear.link.PhoneRecordingRepository
+import java.io.IOException
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Starts and keeps the system's foreground service while the watch records, so fixes keep coming
+ * with the screen off.
+ */
+interface RecordingServiceStarter {
+    /**
+     * Called only from the app on screen: Android starts a `location` service only from there. A
+     * start Android refuses leaves the walk recording only while the app's process lives; its
+     * journal keeps what it got either way.
+     */
+    fun start()
+}
+
+/**
+ * Records a hike on the watch alone: the watch owns it, from Start to Stop, with or without its
+ * phone, and hands the stopped walk to the phone later ([WatchWalkSender]).
+ *
+ * ## One recording, one owner
+ *
+ * A phone recording outranks the watch's: Start (and Continue) does nothing while the phone is
+ * recording, or while the watch is still asking whether it is ([WatchStartRefusal]). The phone is
+ * not told of the watch's recording and may start its own meanwhile: that is a second recording
+ * with its own owner, and neither touches the other.
+ *
+ * ## Nothing lost
+ *
+ * Every step is written to the journal ([WatchJournalStore]) before the walk takes it in, so the
+ * walk on screen is never ahead of the one on disk, and a process that dies loses at most the
+ * entry being written. A journal found at the next start is a walk interrupted: the hiker carries it
+ * on (the gap is a pause, so it is never distance), saves it as it stood, or discards it, and Start
+ * waits until they choose. A journal that cannot be read is not taken for none.
+ *
+ * Stop writes the walk to [WatchWalkOutbox] whole, then lets the journal go; a walk that cannot be
+ * written keeps its journal and says so ([WatchRecordingState.Unsaved]). A walk with no leg to
+ * draw is too short to keep, by the phone's own rule ([WatchWalk.isWorthKeeping]).
+ *
+ * ## Location
+ *
+ * Fixes come from the same source and cadence as following a trail ([WatchLocationSource]), are
+ * asked for only while recording, not while paused or stopped, and are kept by the phone's own
+ * recording rules ([WatchRecordingSession]). A walk begun while following a trail is named after it.
+ */
+@Singleton
+@Suppress("LongParameterList", "TooManyFunctions") // Each seam a test replaces; one call per action.
+class WatchRecorder @Inject constructor(
+    private val journal: WatchJournalStore,
+    private val outbox: WatchWalkOutbox,
+    private val location: WatchLocationSource,
+    private val service: RecordingServiceStarter,
+    private val phone: PhoneRecordingRepository,
+    private val follow: TrailFollowController,
+    private val sender: WatchWalkSender,
+    private val units: WatchDistanceUnitSource,
+    private val clock: OpenHikesClock,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @ApplicationScope private val scope: CoroutineScope
+) {
+    private val mutex = Mutex()
+    private val mutableState = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Loading)
+
+    /** The walk recording or paused; read and replaced only under [mutex]. */
+    private var session: WatchRecordingSession? = null
+
+    /** A walk read back from its journal, waiting for the hiker's choice; under [mutex]. */
+    private var interrupted: WatchRecordingSession? = null
+
+    /** The stopped walk that could not be written, and its distance; under [mutex]. */
+    private var unsaved: Pair<WatchWalk, Double>? = null
+    private var fixes: Job? = null
+
+    val state: StateFlow<WatchRecordingState> = mutableState.asStateFlow()
+
+    /** Reads the journal once a run, at the app's start. */
+    fun load(): Job = act { if (mutableState.value == WatchRecordingState.Loading) readJournal() }
+
+    fun start(): Job = act {
+        if (mutableState.value !is WatchRecordingState.Idle) return@act
+        mutableState.value = WatchRecordingState.Idle(isStarting = true)
+        val refusal = startRefusal()
+        if (refusal != null) {
+            mutableState.value = WatchRecordingState.Idle(refusal)
+            return@act
+        }
+        val began = WatchJournalEntry.Began(
+            walkId = UUID.randomUUID().toString(),
+            startedAtEpochMillis = clock.nowEpochMillis(),
+            trailName = follow.state.value?.title
+        )
+        if (!write { journal.begin(began) }) {
+            mutableState.value = WatchRecordingState.Idle(WatchStartRefusal.STORAGE)
+            return@act
+        }
+        session = WatchRecordingSession.begin(began)
+        // Published before the service starts, so the service finds the walk it is to keep going.
+        publish()
+        service.start()
+        startFixes()
+    }
+
+    fun pause(): Job = act {
+        val walk = session ?: return@act
+        val entry = walk.pauseEntry(clock.nowEpochMillis()) ?: return@act
+        if (write { journal.append(entry) }) {
+            walk.apply(entry)
+            stopFixes()
+            publish()
+        }
+    }
+
+    fun resume(): Job = act {
+        val walk = session ?: return@act
+        val entry = walk.resumeEntry(clock.nowEpochMillis()) ?: return@act
+        if (write { journal.append(entry) }) {
+            walk.apply(entry)
+            startFixes()
+            publish()
+        }
+    }
+
+    /** Stops and keeps the walk. The screen asks the hiker first. */
+    fun stop(): Job = act {
+        val walk = session ?: return@act
+        stopFixes()
+        session = null
+        keep(walk.finish(clock.nowEpochMillis()), walk.distanceMeters)
+    }
+
+    /** Carries an interrupted walk on from now; the time it was not recording is a pause. */
+    fun continueInterrupted(): Job = act {
+        val walk = interrupted ?: return@act
+        val current = mutableState.value as? WatchRecordingState.Interrupted ?: return@act
+        val refusal = startRefusal()
+        if (refusal != null) {
+            mutableState.value = current.copy(refusal = refusal)
+            return@act
+        }
+        val entries = walk.continueEntries(clock.nowEpochMillis())
+        if (!write { entries.forEach(journal::append) }) {
+            mutableState.value = current.copy(refusal = WatchStartRefusal.STORAGE)
+            return@act
+        }
+        entries.forEach(walk::apply)
+        interrupted = null
+        session = walk
+        publish()
+        service.start()
+        if (!walk.isPaused) startFixes()
+    }
+
+    /** Saves an interrupted walk as it stood when it was last recording. */
+    fun saveInterrupted(): Job = act {
+        val walk = interrupted ?: return@act
+        interrupted = null
+        keep(walk.finish(walk.lastRecordedAtEpochMillis), walk.distanceMeters)
+    }
+
+    /** Writes a walk that could not be written at Stop again. */
+    fun retrySave(): Job = act { unsaved?.let { (walk, distance) -> keep(walk, distance) } }
+
+    /** Reads an unreadable journal again. */
+    fun retryRead(): Job = act { if (mutableState.value is WatchRecordingState.Unreadable) readJournal() }
+
+    /**
+     * Deletes the journal of an interrupted, unreadable, or unsaved walk; the screen asks first.
+     * A journal that cannot be deleted stays, and the screen says so.
+     */
+    fun discard(): Job = act {
+        val current = mutableState.value
+        val discardable = current is WatchRecordingState.Interrupted ||
+            current is WatchRecordingState.Unreadable ||
+            current is WatchRecordingState.Unsaved
+        if (!discardable) return@act
+        if (write { journal.remove() }) {
+            interrupted = null
+            unsaved = null
+            mutableState.value = WatchRecordingState.Idle()
+        } else {
+            mutableState.value = when (current) {
+                is WatchRecordingState.Interrupted -> current.copy(discardFailed = true)
+                is WatchRecordingState.Unsaved -> current.copy(discardFailed = true)
+                else -> WatchRecordingState.Unreadable(discardFailed = true)
+            }
+        }
+    }
+
+    /** The hiker read how the Stop ended, or the note under the buttons that says why one did nothing. */
+    fun acknowledge(): Job = act {
+        mutableState.value = when (val current = mutableState.value) {
+            is WatchRecordingState.Stopped -> WatchRecordingState.Idle()
+            is WatchRecordingState.Idle -> current.copy(refusal = null)
+            is WatchRecordingState.Interrupted -> current.copy(refusal = null, discardFailed = false)
+            is WatchRecordingState.Unreadable -> current.copy(discardFailed = false)
+            is WatchRecordingState.Unsaved -> current.copy(discardFailed = false)
+            WatchRecordingState.Loading, is WatchRecordingState.Active -> current
+        }
+    }
+
+    private fun act(block: suspend () -> Unit): Job = scope.launch { mutex.withLock { block() } }
+
+    /**
+     * Why the watch may not start recording now. Waits for the phone's answer while the watch is
+     * still asking whether it records, as long as the phone has to answer before its silence counts
+     * as nothing recording.
+     */
+    private suspend fun startRefusal(): WatchStartRefusal? {
+        if (!location.hasPreciseLocation()) return WatchStartRefusal.NEEDS_LOCATION
+        if (phone.state.value.display == WatchPhoneRecordingDisplay.Checking) {
+            phone.requestReadingIfQuiet()
+            withTimeoutOrNull(PHONE_CHECK_TIMEOUT_MILLIS) {
+                phone.state.first { it.display != WatchPhoneRecordingDisplay.Checking }
+            }
+        }
+        return when (phone.state.value.display) {
+            is WatchPhoneRecordingDisplay.Active -> WatchStartRefusal.PHONE_RECORDING
+            WatchPhoneRecordingDisplay.Checking -> WatchStartRefusal.CHECKING_PHONE
+            else -> null
+        }
+    }
+
+    private suspend fun readJournal() {
+        val read = try {
+            withContext(ioDispatcher) { journal.read() }
+        } catch (_: IOException) {
+            WatchJournalRead.Unreadable
+        }
+        val recovered = (read as? WatchJournalRead.Entries)?.let { WatchRecordingSession.replay(it.entries) }
+        mutableState.value = when {
+            read == null -> WatchRecordingState.Idle()
+            read is WatchJournalRead.Entries && read.entries.isEmpty() -> {
+                // An empty file holds no walk: nothing was ever written to it.
+                write { journal.remove() }
+                WatchRecordingState.Idle()
+            }
+            recovered == null -> WatchRecordingState.Unreadable()
+            withContext(ioDispatcher) { outbox.waiting() }.any { it.walkId == recovered.walkId } -> {
+                // Stopped and kept, then the process died before the journal went: it is done.
+                write { journal.remove() }
+                WatchRecordingState.Idle()
+            }
+            else -> {
+                interrupted = recovered
+                WatchRecordingState.Interrupted(
+                    distanceMeters = recovered.distanceMeters,
+                    distanceUnit = units.current(),
+                    stoppedAtEpochMillis = recovered.lastRecordedAtEpochMillis
+                )
+            }
+        }
+    }
+
+    /** Writes a stopped walk to the outbox, then lets its journal go. */
+    private suspend fun keep(walk: WatchWalk, distance: Double) {
+        if (!walk.isWorthKeeping) {
+            write { journal.remove() }
+            unsaved = null
+            mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.TooShort)
+            return
+        }
+        if (write { outbox.put(walk) }) {
+            // A journal that will not go is found beside its kept walk at the next start, and let go.
+            write { journal.remove() }
+            unsaved = null
+            mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(walk.id, distance, units.current()))
+            sender.reload()
+            sender.send()
+        } else {
+            unsaved = walk to distance
+            mutableState.value = WatchRecordingState.Unsaved(distance, units.current())
+        }
+    }
+
+    private fun startFixes() {
+        fixes?.cancel()
+        fixes = scope.launch { location.fixes().collect { fix -> onFix(fix) } }
+    }
+
+    private fun stopFixes() {
+        fixes?.cancel()
+        fixes = null
+    }
+
+    private suspend fun onFix(fix: LocationFix) {
+        mutex.withLock {
+            val walk = session ?: return
+            val point = walk.admit(fix, clock.nowEpochMillis()) ?: return
+            val entry = WatchJournalEntry.Point(point)
+            // A fix that cannot be written is not kept: the walk on screen never runs ahead of the
+            // one on disk. The next fix is gated against the last one that was.
+            if (write { journal.append(entry) }) {
+                walk.apply(entry)
+                publish()
+            }
+        }
+    }
+
+    private fun publish() {
+        val walk = session ?: return
+        val now = clock.nowEpochMillis()
+        mutableState.value = WatchRecordingState.Active(
+            walkId = walk.walkId,
+            clock = WatchWalkClock(
+                activeMillisAtAnchor = walk.activeMillisAt(now),
+                anchorEpochMillis = now,
+                isRunning = !walk.isPaused
+            ),
+            distanceMeters = walk.distanceMeters,
+            distanceUnit = units.current(),
+            trailName = walk.trailName,
+            hasFix = walk.hasFixSinceResume
+        )
+    }
+
+    /** Runs [block] on the disk's dispatcher; `false` when it failed. */
+    private suspend fun write(block: () -> Unit): Boolean = withContext(ioDispatcher) {
+        try {
+            block()
+            true
+        } catch (_: IOException) {
+            false
+        }
+    }
+
+    private companion object {
+        /** The phone's silence that reads as nothing recording, and a second to spare. */
+        const val PHONE_CHECK_TIMEOUT_MILLIS = 6_000L
+    }
+}

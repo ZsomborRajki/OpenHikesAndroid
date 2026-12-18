@@ -1,0 +1,282 @@
+package app.openhikes.wear.ui
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.toSize
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.wear.compose.material3.AppScaffold
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.wear.record.WaitingWalks
+import app.openhikes.wear.record.WatchRecordingFixtures
+import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.record.WatchStartRefusal
+import app.openhikes.wear.record.WatchStopOutcome
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import java.time.ZoneOffset
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "w227dp-h227dp-round-watch")
+class WatchRecordingScreenTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+    private var screenState by mutableStateOf<WatchRecordingState>(WatchRecordingState.Idle())
+    private var waiting by mutableStateOf(WaitingWalks(isLoaded = true))
+    private var needsPermission by mutableStateOf(false)
+    private val actions = WatchRecordingActions(
+        onStart = { calls += "start" },
+        onPause = { calls += "pause" },
+        onResume = { calls += "resume" },
+        onStop = { calls += "stop" },
+        onContinue = { calls += "continue" },
+        onSaveInterrupted = { calls += "save" },
+        onRetrySave = { calls += "retrySave" },
+        onRetryRead = { calls += "retryRead" },
+        onDiscard = { calls += "discard" },
+        onAcknowledge = { calls += "acknowledge" }
+    )
+
+    private fun show(initial: WatchRecordingState) {
+        screenState = initial
+        composeRule.setContent {
+            OpenHikesWatchTheme(useDynamicColor = false) {
+                AppScaffold {
+                    WatchRecordingScreen(
+                        state = screenState,
+                        waiting = waiting,
+                        needsPermission = needsPermission,
+                        actions = actions,
+                        nowEpochMillis = { WatchRecordingFixtures.START_MILLIS },
+                        zone = ZoneOffset.UTC
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aRecordingSaysItIsOnThisWatchAndStopAsksFirst() {
+        show(WatchRecordingFixtures.active(distanceMeters = 2_414.0))
+
+        composeRule.onNodeWithText("On this watch").assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_CLOCK)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Time hiking 12:34")))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISTANCE).assert(hasTextEqualTo("2.4 km"))
+
+        composeRule.onNodeWithContentDescription("Stop recording on this watch").performClick()
+        composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
+        assertThat(calls).isEmpty()
+
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP_CONFIRM).performClick()
+        assertThat(calls).containsExactly("stop")
+    }
+
+    @Test
+    fun pauseAndResumeActAtOnce() {
+        show(WatchRecordingFixtures.active())
+        composeRule.onNodeWithContentDescription("Pause recording on this watch").performClick()
+
+        screenState = WatchRecordingFixtures.active(isPaused = true)
+        composeRule.onNodeWithText("Paused on this watch").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Resume recording on this watch").performClick()
+
+        assertThat(calls).containsExactly("pause", "resume").inOrder()
+    }
+
+    @Test
+    fun beforeTheFirstFixTheScreenSaysItIsLooking() {
+        show(WatchRecordingFixtures.active(hasFix = false))
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_PRIMARY))
+        composeRule.onNodeWithText("Finding your location…").assertExists()
+    }
+
+    @Test
+    fun startStartsAndSaysWhatTheWatchIsWaitingFor() {
+        show(WatchRecordingState.Idle())
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_START).performClick()
+        assertThat(calls).containsExactly("start")
+
+        screenState = WatchRecordingState.Idle(isStarting = true)
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_START).assertIsNotEnabled()
+        composeRule.onNodeWithText("Starting…").assertExists()
+    }
+
+    @Test
+    fun aPhoneRecordingSaysWhyNothingStartedUntilDismissed() {
+        show(WatchRecordingState.Idle(WatchStartRefusal.PHONE_RECORDING))
+
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_REFUSAL)
+            .assert(hasTextEqualTo("Your phone is recording a hike. Stop it there to record on this watch."))
+        composeRule.onNodeWithText("Dismiss").performClick()
+
+        assertThat(calls).containsExactly("acknowledge")
+    }
+
+    @Test
+    fun withoutLocationStartAsksForItAndSaysWhy() {
+        needsPermission = true
+        show(WatchRecordingState.Idle())
+
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_PERMISSION_NOTE).assertExists()
+        composeRule.onNodeWithText("Allow").performClick()
+
+        assertThat(calls).containsExactly("start")
+    }
+
+    @Test
+    fun walksWaitingForThePhoneAreCounted() {
+        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("a", "b"), rejectedIds = setOf("b"))
+        show(WatchRecordingState.Idle())
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_WAITING))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_WAITING).assert(hasTextEqualTo("2 hikes waiting for your phone"))
+        val rejected = "Your phone couldn’t take a hike from this watch, so it stays here. " +
+            "Update OpenHikes on your phone, then try again."
+        scrollTo(hasText(rejected))
+        composeRule.onNodeWithText(rejected).assertExists()
+    }
+
+    @Test
+    fun aKeptWalkSaysWhenItHasReachedThePhone() {
+        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("walk-1"))
+        show(WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 2_414.0, DistanceUnit.METRIC)))
+        composeRule.onNodeWithText("Hike kept").assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS)
+            .assert(hasTextEqualTo("Waiting for your phone. It’ll go across on its own."))
+
+        waiting = WaitingWalks(isLoaded = true)
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STATUS).assert(hasTextEqualTo("Sent to your phone."))
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DONE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DONE).performClick()
+        assertThat(calls).containsExactly("acknowledge")
+    }
+
+    @Test
+    fun anInterruptedWalkOffersContinueSaveAndDiscardWhichAsksFirst() {
+        show(
+            WatchRecordingState.Interrupted(
+                distanceMeters = 2_414.0,
+                distanceUnit = DistanceUnit.METRIC,
+                stoppedAtEpochMillis = WatchRecordingFixtures.START_MILLIS + 3_600_000L
+            )
+        )
+
+        composeRule.onNodeWithText("Hike interrupted").assertIsDisplayed()
+        // The time of day alone, since it was today; the space before AM is the locale's own.
+        scrollTo(hasText("Recording stopped at 1:00", substring = true))
+        composeRule.onNodeWithText("Everything before then is kept.", substring = true).assertExists()
+        composeRule.onNodeWithText("/", substring = true).assertDoesNotExist()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_CONTINUE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_CONTINUE).performClick()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_SAVE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_SAVE).performClick()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD).performClick()
+        composeRule.onNodeWithText("Discard this hike?").assertIsDisplayed()
+        assertThat(calls).containsExactly("continue", "save").inOrder()
+
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_CONFIRM).performClick()
+        assertThat(calls).containsExactly("continue", "save", "discard").inOrder()
+    }
+
+    @Test
+    fun aJournalThatCannotBeReadOffersTryAgainAndDiscard() {
+        show(WatchRecordingState.Unreadable())
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_RETRY))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_RETRY).performClick()
+
+        assertThat(calls).containsExactly("retryRead")
+    }
+
+    @Test
+    fun aWalkThatCouldNotBeSavedOffersTryAgain() {
+        show(WatchRecordingState.Unsaved(2_414.0, DistanceUnit.METRIC, discardFailed = true))
+
+        composeRule.onNodeWithText("Hike not saved").assertIsDisplayed()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_REFUSAL))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_REFUSAL)
+            .assert(hasTextEqualTo("This watch couldn’t discard the hike. Try again later."))
+        scrollTo(hasTestTag(WatchTestTags.RECORD_RETRY))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_RETRY).performClick()
+
+        assertThat(calls).containsExactly("retrySave")
+    }
+
+    /**
+     * A glance at the wrist, with no scroll, on the smallest round watch at the largest font: the
+     * clock and the distance, and Pause and Stop whole inside the round screen.
+     */
+    @Test
+    @Config(qualifiers = "w192dp-h192dp-round-watch")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aGlanceOnASmallWatchShowsTheClockTheDistanceAndBothButtons() {
+        RuntimeEnvironment.setFontScale(LARGEST_FONT_SCALE)
+        show(WatchRecordingFixtures.active(distanceMeters = 12_414.0, isPaused = true))
+
+        val screen = composeRule.onRoot().fetchSemanticsNode().size
+        val radius = screen.width / 2f
+        val center = Offset(radius, screen.height / 2f)
+        for (tag in listOf(WatchTestTags.RECORD_CLOCK, WatchTestTags.RECORD_DISTANCE)) {
+            val bounds = unclippedBounds(tag)
+            assertWithMessage("$tag at $bounds on a $screen screen")
+                .that(bounds.top >= 0f && bounds.bottom <= screen.height)
+                .isTrue()
+        }
+        for (tag in listOf(WatchTestTags.RECORD_PRIMARY, WatchTestTags.RECORD_STOP)) {
+            val bounds = unclippedBounds(tag)
+            val reach = (bounds.center - center).getDistance() + bounds.minDimension / 2f
+            assertWithMessage("$tag at $bounds on a $screen screen").that(reach).isAtMost(radius)
+            assertThat(bounds.minDimension).isAtLeast(MIN_TOUCH_TARGET_DP * composeRule.density.density)
+        }
+    }
+
+    /** Where the node is laid out, including any part the list or the screen cuts off. */
+    private fun unclippedBounds(tag: String): Rect {
+        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+        return Rect(node.positionInRoot, node.size.toSize())
+    }
+
+    private fun scrollTo(matcher: SemanticsMatcher) {
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
+    }
+
+    private fun hasTextEqualTo(text: String) =
+        SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(text)))
+
+    private companion object {
+        /** The largest of Wear OS's font sizes. */
+        const val LARGEST_FONT_SCALE = 1.24f
+        const val MIN_TOUCH_TARGET_DP = 48f
+    }
+}

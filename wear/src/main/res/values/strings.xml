@@ -2,11 +2,13 @@
 <resources>
     <string name="app_name">OpenHikes</string>
 
-    <string name="tile_label">Hike on your phone</string>
-    <string name="tile_description">Shows the hike your phone is recording, and pauses or resumes it.</string>
+    <string name="tile_label">Hike recording</string>
+    <string name="tile_description">Shows the hike this watch or your phone is recording, and pauses or resumes it.</string>
     <string name="tile_open">Open</string>
-    <string name="tile_recording_title">Recording</string>
-    <string name="tile_paused_title">Paused</string>
+    <string name="tile_recording_title">On phone</string>
+    <string name="tile_paused_title">Phone paused</string>
+    <string name="tile_watch_recording_title">On watch</string>
+    <string name="tile_watch_paused_title">Watch paused</string>
 
     <string name="phone_recording_title">On your phone</string>
     <string name="phone_paused_title">Paused on your phone</string>
@@ -15,6 +17,7 @@
     <string name="phone_out_of_reach_body">Bring your phone closer to see its hike here.</string>
     <string name="phone_not_recording_title">No hike on your phone</string>
     <string name="phone_not_recording_body">Start recording in OpenHikes on your phone, and it’ll show up here.</string>
+    <string name="phone_hike_label">Hike on your phone</string>
 
     <string name="time_hiking">Time hiking</string>
     <string name="trail_last_on">Last on %1$s</string>
@@ -88,4 +91,44 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Turn sharp right at the junction in %1$s</string>
     <string name="junction_cue_go_straight_at_junction">Go straight on at the junction</string>
     <string name="junction_cue_go_straight_at_junction_in">Go straight on at the junction in %1$s</string>
+
+    <!-- A hike recorded on the watch alone. -->
+    <string name="watch_recording_title">Recording on this watch</string>
+    <string name="watch_paused_title">Paused on this watch</string>
+    <string name="watch_action_pause_description">Pause recording on this watch</string>
+    <string name="watch_action_resume_description">Resume recording on this watch</string>
+    <string name="watch_action_stop_description">Stop recording on this watch</string>
+    <string name="watch_stop_confirm_body">It goes to your phone when it’s back in reach.</string>
+    <string name="watch_channel_name">Hike on this watch</string>
+    <string name="watch_channel_description">Shows the hike this watch is recording while you’re away from the app.</string>
+    <string name="record_home_label">Record a hike</string>
+    <string name="record_on_this_watch">On this watch</string>
+    <string name="record_start">Start hike</string>
+    <string name="record_starting">Starting…</string>
+    <string name="record_note">Records on this watch, with or without your phone. The hike goes to your phone when it’s back in reach.</string>
+    <string name="record_refusal_phone_recording">Your phone is recording a hike. Stop it there to record on this watch.</string>
+    <string name="record_refusal_checking_phone">Still checking whether your phone is recording. Try again in a moment.</string>
+    <string name="record_refusal_needs_location">OpenHikes needs your location before it can record a hike.</string>
+    <string name="record_refusal_storage">This watch is out of storage. Free up some space, then try again.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d hike waiting for your phone</item>
+        <item quantity="other">%1$d hikes waiting for your phone</item>
+    </plurals>
+    <string name="record_rejected">Your phone couldn’t take a hike from this watch, so it stays here. Update OpenHikes on your phone, then try again.</string>
+    <string name="record_kept_title">Hike kept</string>
+    <string name="record_kept_waiting">Waiting for your phone. It’ll go across on its own.</string>
+    <string name="record_kept_sent">Sent to your phone.</string>
+    <string name="record_done">Done</string>
+    <string name="record_too_short">That hike was too short to keep.</string>
+    <string name="record_unsaved_title">Hike not saved</string>
+    <string name="record_try_again">Try again</string>
+    <string name="record_discard">Discard hike</string>
+    <string name="record_discard_confirm_title">Discard this hike?</string>
+    <string name="record_discard_confirm_body">It hasn’t been saved anywhere, so it can’t be recovered.</string>
+    <string name="record_discard_failed">This watch couldn’t discard the hike. Try again later.</string>
+    <string name="record_interrupted_title">Hike interrupted</string>
+    <string name="record_interrupted_body">Recording stopped at %1$s. Everything before then is kept.</string>
+    <string name="record_continue">Continue</string>
+    <string name="record_save">Save hike</string>
+    <string name="record_unreadable_body">This watch can’t read the interrupted hike right now. Try again, or discard it to record a new one.</string>
 </resources>

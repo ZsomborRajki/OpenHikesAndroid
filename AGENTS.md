@@ -334,7 +334,10 @@ contracts across every slice:
   exported phone component; a phone recording outranks the watch's. Community,
   photos, weather, and offline maps stay off the watch; a trail sent to it
   carries only its simplified line, pause breaks, and junction turns, and
-  following it there records nothing.
+  following it there records nothing. A hike the watch records alone stays on
+  the watch until the phone answers that it stored it, and reaches the
+  library only through `WatchWalkReceiver`, keyed by the watch's walk id so a
+  resend is never a second hike, changing no recording on the phone.
 - **Exported links only show or ask:** `openhikes://` links on the exported
   `MainActivity` (widgets, recent-hike shortcuts, Assistant capabilities) never
   start, stop, or discard a recording by themselves. Commands that act arrive

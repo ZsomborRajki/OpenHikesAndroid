@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Wanderung auf deinem Telefon</string>
-    <string name="tile_description">Zeigt die Wanderung, die dein Telefon aufzeichnet, und pausiert oder setzt sie fort.</string>
+    <string name="tile_label">Wanderaufzeichnung</string>
+    <string name="tile_description">Zeigt die Wanderung, die diese Uhr oder dein Telefon aufzeichnet, und pausiert sie oder setzt sie fort.</string>
     <string name="tile_open">Öffnen</string>
-    <string name="tile_recording_title">Aufzeichnung</string>
-    <string name="tile_paused_title">Pausiert</string>
+    <string name="tile_recording_title">Am Telefon</string>
+    <string name="tile_paused_title">Telefon: Pause</string>
+    <string name="tile_watch_recording_title">Auf der Uhr</string>
+    <string name="tile_watch_paused_title">Uhr: Pause</string>
     <string name="phone_recording_title">Auf deinem Telefon</string>
     <string name="phone_paused_title">Auf dem Telefon pausiert</string>
     <string name="phone_checking">Telefon wird geprüft…</string>
@@ -13,6 +15,7 @@
     <string name="phone_out_of_reach_body">Bring dein Telefon näher, um seine Wanderung hier zu sehen.</string>
     <string name="phone_not_recording_title">Keine Wanderung auf deinem Telefon</string>
     <string name="phone_not_recording_body">Starte die Aufzeichnung in OpenHikes auf deinem Telefon, dann erscheint sie hier.</string>
+    <string name="phone_hike_label">Wanderung auf deinem Telefon</string>
     <string name="time_hiking">Wanderzeit</string>
     <string name="trail_last_on">Zuletzt auf %1$s</string>
     <string name="paused_by_hand_note">Pausiert. Die Strecke, die du jetzt zurücklegst, gehört nicht zur Wanderung.</string>
@@ -80,4 +83,43 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s bis zur Abzweigung: Biege scharf rechts ab</string>
     <string name="junction_cue_go_straight_at_junction">Geh an der Abzweigung geradeaus weiter</string>
     <string name="junction_cue_go_straight_at_junction_in">%1$s bis zur Abzweigung: Geh geradeaus weiter</string>
+
+    <string name="watch_recording_title">Aufzeichnung auf dieser Uhr</string>
+    <string name="watch_paused_title">Auf dieser Uhr pausiert</string>
+    <string name="watch_action_pause_description">Aufzeichnung auf der Uhr pausieren</string>
+    <string name="watch_action_resume_description">Aufzeichnung auf der Uhr fortsetzen</string>
+    <string name="watch_action_stop_description">Aufzeichnung auf der Uhr beenden</string>
+    <string name="watch_stop_confirm_body">Sie geht an dein Telefon, sobald es wieder in Reichweite ist.</string>
+    <string name="watch_channel_name">Wanderung auf dieser Uhr</string>
+    <string name="watch_channel_description">Zeigt die Wanderung, die diese Uhr aufzeichnet, während du nicht in der App bist.</string>
+    <string name="record_home_label">Wanderung aufzeichnen</string>
+    <string name="record_on_this_watch">Auf dieser Uhr</string>
+    <string name="record_start">Wanderung starten</string>
+    <string name="record_starting">Wird gestartet …</string>
+    <string name="record_note">Zeichnet auf dieser Uhr auf, mit oder ohne dein Telefon. Die Wanderung geht an dein Telefon, sobald es wieder in Reichweite ist.</string>
+    <string name="record_refusal_phone_recording">Dein Telefon zeichnet eine Wanderung auf. Beende sie dort, um auf dieser Uhr aufzuzeichnen.</string>
+    <string name="record_refusal_checking_phone">Es wird noch geprüft, ob dein Telefon aufzeichnet. Versuche es gleich noch einmal.</string>
+    <string name="record_refusal_needs_location">OpenHikes braucht deinen Standort, bevor es eine Wanderung aufzeichnen kann.</string>
+    <string name="record_refusal_storage">Der Speicher dieser Uhr ist voll. Gib etwas Speicherplatz frei und versuche es dann erneut.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d Wanderung wartet auf dein Telefon</item>
+        <item quantity="other">%1$d Wanderungen warten auf dein Telefon</item>
+    </plurals>
+    <string name="record_rejected">Dein Telefon konnte eine Wanderung von dieser Uhr nicht übernehmen, deshalb bleibt sie hier. Aktualisiere OpenHikes auf deinem Telefon und versuche es dann erneut.</string>
+    <string name="record_kept_title">Wanderung behalten</string>
+    <string name="record_kept_waiting">Warten auf dein Telefon. Die Übertragung erfolgt von selbst.</string>
+    <string name="record_kept_sent">An dein Telefon gesendet.</string>
+    <string name="record_done">Fertig</string>
+    <string name="record_too_short">Diese Wanderung war zu kurz, um sie zu behalten.</string>
+    <string name="record_unsaved_title">Wanderung nicht gespeichert</string>
+    <string name="record_try_again">Erneut versuchen</string>
+    <string name="record_discard">Wanderung verwerfen</string>
+    <string name="record_discard_confirm_title">Diese Wanderung verwerfen?</string>
+    <string name="record_discard_confirm_body">Sie wurde nirgends gespeichert und kann daher nicht wiederhergestellt werden.</string>
+    <string name="record_discard_failed">Diese Uhr konnte die Wanderung nicht verwerfen. Versuche es später erneut.</string>
+    <string name="record_interrupted_title">Wanderung unterbrochen</string>
+    <string name="record_interrupted_body">Aufzeichnung um %1$s beendet. Alles davor bleibt erhalten.</string>
+    <string name="record_continue">Weiter</string>
+    <string name="record_save">Wanderung speichern</string>
+    <string name="record_unreadable_body">Diese Uhr kann die unterbrochene Wanderung gerade nicht lesen. Versuche es erneut oder verwirf sie, um eine neue aufzuzeichnen.</string>
 </resources>

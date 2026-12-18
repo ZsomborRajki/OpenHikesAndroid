@@ -1,0 +1,263 @@
+package app.openhikes.wear.record
+
+import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WatchWalkCodec
+import app.openhikes.core.common.watch.WatchWalkTransferCodec
+import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.WatchWalk
+import app.openhikes.core.model.WatchWalkAnswer
+import app.openhikes.core.model.WatchWalkTransfer
+import com.google.common.truth.Truth.assertThat
+import java.util.Random
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WatchWalkSenderTest {
+    private val outbox = InMemoryWatchWalkOutbox()
+    private val phone = PhoneDouble()
+    private lateinit var sender: WatchWalkSender
+
+    /**
+     * The phone's side of the transfer, kept as small as the protocol allows: chunks in order, the
+     * digest checked, and an answer for each message unless told to stay silent.
+     */
+    private inner class PhoneDouble : WearableMessageLink {
+        var nearby = true
+        var answers = true
+        var verdict: ((WatchWalk) -> WatchWalkAnswer?)? = null
+        val stored = mutableMapOf<String, WatchWalk>()
+        val received = mutableMapOf<String, ByteArray>()
+        val paths = mutableListOf<String>()
+
+        override val messages: Flow<WearableMessage> = emptyFlow()
+
+        override suspend fun nearbyPeers(capability: String): List<String> =
+            if (nearby && capability == WatchLinkPaths.PHONE_CAPABILITY) listOf(PHONE) else emptyList()
+
+        override suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean {
+            if (!nearby) return false
+            paths += path
+            val answer = when (path) {
+                WatchLinkPaths.WALK_OFFER -> WatchWalkTransferCodec.decodeOffer(payload)?.let { offer ->
+                    if (offer.walkId in stored) {
+                        WatchWalkAnswer.Stored(offer.walkId, offer.digest)
+                    } else {
+                        val have = received[offer.walkId]?.size ?: 0
+                        WatchWalkAnswer.Next(offer.walkId, offer.digest, have / WatchWalkTransfer.CHUNK_BYTES)
+                    }
+                }
+                WatchLinkPaths.WALK_CHUNK -> WatchWalkTransferCodec.decodeChunk(payload)?.let { chunk ->
+                    val so = (received[chunk.walkId] ?: ByteArray(0)) + chunk.bytes
+                    received[chunk.walkId] = so
+                    if (so.size < chunk.byteCount) {
+                        WatchWalkAnswer.Next(chunk.walkId, chunk.digest, chunk.index + 1)
+                    } else {
+                        check(WatchWalkCodec.digest(so) == chunk.digest)
+                        val walk = checkNotNull(WatchWalkCodec.decode(so))
+                        verdict?.invoke(walk) ?: WatchWalkAnswer.Stored(walk.id, chunk.digest).also {
+                            stored[walk.id] = walk
+                            received.remove(walk.id)
+                        }
+                    }
+                }
+                else -> null
+            }
+            if (answers && answer != null) {
+                sender.receive(
+                    WearableMessage(PHONE, WatchLinkPaths.WALK_ANSWER, WatchWalkTransferCodec.encodeAnswer(answer))
+                )
+            }
+            return true
+        }
+    }
+
+    private fun TestScope.started(): WatchWalkSender = WatchWalkSender(
+        link = phone,
+        outbox = outbox,
+        ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        scope = backgroundScope
+    ).also { sender = it }
+
+    @Test
+    fun aKeptWalkCrossesAndIsLetGoOnlyOnceThePhoneStoredIt() = runTest {
+        val walk = longWalk()
+        outbox.put(walk)
+        val sender = started()
+
+        sender.send()
+        runCurrent()
+
+        assertThat(phone.paths.count { it == WatchLinkPaths.WALK_CHUNK }).isAtLeast(2)
+        assertThat(phone.stored[walk.id]).isEqualTo(walk)
+        assertThat(outbox.walkIds).isEmpty()
+        assertThat(sender.waiting.value.waitingIds).isEmpty()
+    }
+
+    @Test
+    fun walksGoOldestFirst() = runTest {
+        outbox.put(WatchRecordingFixtures.walk(id = "later", startedAt = WatchRecordingFixtures.START_MILLIS + 60_000L))
+        outbox.put(WatchRecordingFixtures.walk(id = "earlier"))
+        val order = mutableListOf<String>()
+        phone.verdict = { walk ->
+            order += walk.id
+            null
+        }
+
+        started().send()
+        runCurrent()
+
+        assertThat(order).containsExactly("earlier", "later").inOrder()
+    }
+
+    @Test
+    fun withNoPhoneInReachTheWalkWaitsAndIsTriedAgainAfterAMinute() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        phone.nearby = false
+        val sender = started()
+
+        sender.send()
+        runCurrent()
+        assertThat(sender.waiting.value.waitingIds).containsExactly("walk-1")
+
+        phone.nearby = true
+        advanceTimeBy(59_000L)
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+        advanceTimeBy(2_000L)
+
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun anAnswerLostOnTheWayKeepsTheWalkForTheNextRound() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        phone.answers = false
+        val sender = started()
+
+        sender.send()
+        advanceTimeBy(30_000L)
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+
+        phone.answers = true
+        advanceTimeBy(60_000L)
+
+        assertThat(outbox.walkIds).isEmpty()
+        assertThat(phone.stored).containsKey("walk-1")
+    }
+
+    @Test
+    fun aPhoneThatCannotStoreNowKeepsTheWalkOnTheWatch() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        phone.verdict = { WatchWalkAnswer.Unavailable(it.id, WatchWalkCodec.digest(WatchWalkCodec.encode(it))) }
+        val sender = started()
+
+        sender.send()
+        runCurrent()
+
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+        assertThat(sender.waiting.value.rejectedIds).isEmpty()
+    }
+
+    @Test
+    fun aRejectedWalkIsKeptShownAndNotOfferedAgainThisRun() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        phone.verdict = { WatchWalkAnswer.Rejected(it.id, WatchWalkCodec.digest(WatchWalkCodec.encode(it))) }
+        val sender = started()
+        sender.send()
+        runCurrent()
+        val offers = phone.paths.count { it == WatchLinkPaths.WALK_OFFER }
+
+        sender.send()
+        advanceTimeBy(3_600_000L)
+
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
+        assertThat(phone.paths.count { it == WatchLinkPaths.WALK_OFFER }).isEqualTo(offers)
+    }
+
+    @Test
+    fun aWalkThePhoneAlreadyHasIsLetGoWithoutSendingItAgain() = runTest {
+        val walk = WatchRecordingFixtures.walk()
+        phone.stored[walk.id] = walk
+        outbox.put(walk)
+
+        started().send()
+        runCurrent()
+
+        assertThat(phone.paths).containsExactly(WatchLinkPaths.WALK_OFFER)
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun thePhoneAskingForWalksStartsARound() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val sender = started()
+
+        sender.receive(WearableMessage(PHONE, WatchLinkPaths.WALK_REQUEST, WatchWalkTransferCodec.encodeWalkRequest()))
+        runCurrent()
+
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun thePhoneComingBackInReachStartsARound() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val sender = started()
+
+        sender.peerReachabilityChanged(WatchLinkPaths.PHONE_CAPABILITY, isNearbyReachable = true)
+        runCurrent()
+
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun anAnswerForAnotherWalkIsNotTakenForThisOne() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        phone.answers = false
+        val sender = started()
+        sender.send()
+        runCurrent()
+
+        sender.receive(
+            WearableMessage(
+                PHONE,
+                WatchLinkPaths.WALK_ANSWER,
+                WatchWalkTransferCodec.encodeAnswer(WatchWalkAnswer.Stored("walk-2", "a".repeat(64)))
+            )
+        )
+        advanceTimeBy(25_000L)
+
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+    }
+
+    /** Thousands of fixes whose figures do not repeat, so the walk is several chunks even gzipped. */
+    private fun longWalk(): WatchWalk {
+        val random = Random(SEED)
+        val start = WatchRecordingFixtures.START_MILLIS
+        val points = (0 until LONG_WALK_POINTS).map { index ->
+            RecordingPoint(
+                latitude = 47.0 + index * 9.0 / WatchRecordingFixtures.METERS_PER_DEGREE + random.nextDouble() * 1e-6,
+                longitude = 19.0 + random.nextDouble() * 1e-6,
+                timestampEpochMillis = start + (index + 1) * 5_000L,
+                horizontalAccuracyMeters = 3.0 + random.nextDouble(),
+                elevationMeters = 500.0 + random.nextDouble() * 10.0
+            )
+        }
+        return WatchWalk("long-walk", start, start + (LONG_WALK_POINTS + 1) * 5_000L, null, points)
+    }
+
+    private companion object {
+        const val PHONE = "phone-node"
+        const val LONG_WALK_POINTS = 6_000
+        const val SEED = 93L
+    }
+}

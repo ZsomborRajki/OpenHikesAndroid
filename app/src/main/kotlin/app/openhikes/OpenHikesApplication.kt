@@ -9,6 +9,7 @@ import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
 import app.openhikes.watch.WatchRecordingMirror
 import app.openhikes.watch.WatchTrailLink
+import app.openhikes.watch.WatchWalkReceiver
 import app.openhikes.widget.TrailStatsWidgetPreviews
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import dagger.hilt.android.HiltAndroidApp
@@ -16,7 +17,7 @@ import javax.inject.Inject
 
 /**
  * Application entry point bootstrapping Hilt dependency injection, MapLibre request hooks,
- * Hilt-backed WorkManager, and the paired watch's recording mirror.
+ * Hilt-backed WorkManager, the paired watch's recording mirror, and the hikes recorded on the watch.
  */
 @HiltAndroidApp
 class OpenHikesApplication :
@@ -38,6 +39,9 @@ class OpenHikesApplication :
     lateinit var watchTrailLink: WatchTrailLink
 
     @Inject
+    lateinit var watchWalkReceiver: WatchWalkReceiver
+
+    @Inject
     lateinit var notificationChannelLocalizer: NotificationChannelLocalizer
 
     @Inject
@@ -53,6 +57,7 @@ class OpenHikesApplication :
         trailWidgetSnapshotCoordinator.onFontScale(resources.configuration.fontScale)
         watchRecordingMirror.start()
         watchTrailLink.start()
+        watchWalkReceiver.start()
         trailStatsWidgetPreviews.start()
     }
 

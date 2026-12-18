@@ -18,10 +18,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
 /**
- * The watch's own location, for following a trail with the phone left behind.
+ * The watch's own location, for following a trail or recording a hike with the phone left behind.
  */
 interface WatchLocationSource {
-    /** Whether the hiker allowed precise location, which following needs. */
+    /** Whether the hiker allowed precise location, which following and recording need. */
     fun hasPreciseLocation(): Boolean
 
     /** Fixes while collected; nothing without permission. */
@@ -39,6 +39,12 @@ interface WatchLocationSource {
  * between fixes, inside the junction warning's 30 m and 150 m stages, so each fork is warned of on
  * time. A slower rate would save battery and miss the stage at the junction itself. Updates stop
  * as soon as the hiker stops following or reaches the end ([TrailFollowController]).
+ *
+ * A hike recorded on the watch takes the same rate ([app.openhikes.wear.record.WatchRecorder]): at
+ * walking pace 7 m between kept points draws a switchback true, a faster rate would mostly add
+ * points the phone's recording rules drop as jitter, and a slower one cuts corners off the line.
+ * Recording asks only while it records, not while paused, interrupted, or stopped. Following and
+ * recording at once ask twice, at the same rate, which the platform serves as one request.
  */
 @Singleton
 class PlatformWatchLocationSource @Inject constructor(@ApplicationContext private val context: Context) :

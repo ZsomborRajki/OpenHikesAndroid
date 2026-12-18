@@ -1,0 +1,92 @@
+package app.openhikes.wear.record
+
+import app.openhikes.core.model.DistanceUnit
+
+/**
+ * The walk's clock as a screen draws it: [activeMillisAtAnchor] of time hiking at
+ * [anchorEpochMillis], counting on from there while [isRunning].
+ */
+data class WatchWalkClock(val activeMillisAtAnchor: Long, val anchorEpochMillis: Long, val isRunning: Boolean) {
+    fun activeMillisAt(nowEpochMillis: Long): Long = if (isRunning) {
+        activeMillisAtAnchor + (nowEpochMillis - anchorEpochMillis).coerceAtLeast(0L)
+    } else {
+        activeMillisAtAnchor
+    }
+}
+
+/** Why Start or Continue did nothing. */
+enum class WatchStartRefusal {
+    /** The phone is recording a hike: a phone recording outranks one on the watch. */
+    PHONE_RECORDING,
+
+    /** The watch is still asking the phone whether it records. */
+    CHECKING_PHONE,
+
+    /** Precise location is not allowed. */
+    NEEDS_LOCATION,
+
+    /** The journal could not be started or carried on: the watch's storage is full. */
+    STORAGE
+}
+
+/** How a Stop ended. */
+sealed interface WatchStopOutcome {
+    /** On the watch's disk, waiting for the phone or already sent. */
+    data class Kept(val walkId: String, val distanceMeters: Double, val distanceUnit: DistanceUnit) :
+        WatchStopOutcome
+
+    /** Too short to keep: nothing was saved, and the journal is gone. */
+    data object TooShort : WatchStopOutcome
+}
+
+/**
+ * The hike this watch records on its own, as every surface on the watch draws it.
+ */
+sealed interface WatchRecordingState {
+    /** The journal has not been read yet this run. */
+    data object Loading : WatchRecordingState
+
+    /**
+     * Nothing recording. [refusal] says why the last Start did nothing, until the next;
+     * [isStarting] while a Start waits to hear whether the phone records.
+     */
+    data class Idle(val refusal: WatchStartRefusal? = null, val isStarting: Boolean = false) : WatchRecordingState
+
+    /** Recording, or paused. */
+    data class Active(
+        val walkId: String,
+        val clock: WatchWalkClock,
+        val distanceMeters: Double,
+        val distanceUnit: DistanceUnit,
+        val trailName: String?,
+        val hasFix: Boolean
+    ) : WatchRecordingState {
+        val isPaused: Boolean
+            get() = !clock.isRunning
+    }
+
+    /**
+     * A walk whose process died while it recorded, read back from its journal: carry it on, save
+     * it as it stood at [stoppedAtEpochMillis], or discard it.
+     */
+    data class Interrupted(
+        val distanceMeters: Double,
+        val distanceUnit: DistanceUnit,
+        val stoppedAtEpochMillis: Long,
+        val refusal: WatchStartRefusal? = null,
+        val discardFailed: Boolean = false
+    ) : WatchRecordingState
+
+    /** A journal is on disk but cannot be read: Start waits until it is read or discarded. */
+    data class Unreadable(val discardFailed: Boolean = false) : WatchRecordingState
+
+    /** Stopped: kept, or too short. */
+    data class Stopped(val outcome: WatchStopOutcome) : WatchRecordingState
+
+    /**
+     * Stopped, but the walk could not be written (the watch's storage is full). Its journal is
+     * kept, so nothing is lost until the hiker discards it.
+     */
+    data class Unsaved(val distanceMeters: Double, val distanceUnit: DistanceUnit, val discardFailed: Boolean = false) :
+        WatchRecordingState
+}

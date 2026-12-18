@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Túra a telefonodon</string>
-    <string name="tile_description">Megmutatja a telefon által rögzített túrát, és szünetelteti vagy folytatja.</string>
+    <string name="tile_label">Túrarögzítés</string>
+    <string name="tile_description">Megmutatja az ezen az órán vagy a telefonon rögzített túrát, és szünetelteti vagy folytatja.</string>
     <string name="tile_open">Megnyitás</string>
-    <string name="tile_recording_title">Rögzítés</string>
-    <string name="tile_paused_title">Szüneteltetve</string>
+    <string name="tile_recording_title">Telefonon</string>
+    <string name="tile_paused_title">Telefon: szünet</string>
+    <string name="tile_watch_recording_title">Az órán</string>
+    <string name="tile_watch_paused_title">Óra: szünet</string>
     <string name="phone_recording_title">A telefonodon</string>
     <string name="phone_paused_title">Szüneteltetve a telefonon</string>
     <string name="phone_checking">A telefon ellenőrzése…</string>
@@ -13,6 +15,7 @@
     <string name="phone_out_of_reach_body">Hozd közelebb a telefont, hogy itt lásd a túráját.</string>
     <string name="phone_not_recording_title">Nincs túra a telefonodon</string>
     <string name="phone_not_recording_body">Indítsd el a rögzítést az OpenHikesban a telefonodon, és itt megjelenik.</string>
+    <string name="phone_hike_label">Túra a telefonodon</string>
     <string name="time_hiking">Túraidő</string>
     <string name="trail_last_on">Legutóbb: %1$s</string>
     <string name="paused_by_hand_note">Szüneteltetve. A most megtett út nem része a túrának.</string>
@@ -80,4 +83,43 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s múlva az elágazásnál forduljon élesen jobbra</string>
     <string name="junction_cue_go_straight_at_junction">Az elágazásnál menjen egyenesen tovább</string>
     <string name="junction_cue_go_straight_at_junction_in">%1$s múlva az elágazásnál menjen egyenesen tovább</string>
+
+    <string name="watch_recording_title">Rögzítés ezen az órán</string>
+    <string name="watch_paused_title">Szüneteltetve ezen az órán</string>
+    <string name="watch_action_pause_description">Rögzítés szüneteltetése az órán</string>
+    <string name="watch_action_resume_description">Rögzítés folytatása az órán</string>
+    <string name="watch_action_stop_description">Rögzítés leállítása az órán</string>
+    <string name="watch_stop_confirm_body">Átkerül a telefonra, amikor az ismét hatótávolságon belül van.</string>
+    <string name="watch_channel_name">Túra ezen az órán</string>
+    <string name="watch_channel_description">Megmutatja az óra által rögzített túrát, amíg nincs az alkalmazásban.</string>
+    <string name="record_home_label">Túra rögzítése</string>
+    <string name="record_on_this_watch">Ezen az órán</string>
+    <string name="record_start">Túra indítása</string>
+    <string name="record_starting">Indítás…</string>
+    <string name="record_note">Ezen az órán rögzít, telefonnal vagy anélkül. A túra átkerül a telefonra, amikor az ismét hatótávolságon belül van.</string>
+    <string name="record_refusal_phone_recording">A telefonja túrát rögzít. Állítsa le ott, hogy ezen az órán rögzíthessen.</string>
+    <string name="record_refusal_checking_phone">Még folyik annak ellenőrzése, hogy a telefon rögzít-e. Próbálja újra egy pillanat múlva.</string>
+    <string name="record_refusal_needs_location">Az OpenHikesnak szüksége van a helyzetére, mielőtt túrát rögzíthetne.</string>
+    <string name="record_refusal_storage">Az óra tárhelye megtelt. Szabadítson fel helyet, majd próbálja újra.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d túra vár a telefonra</item>
+        <item quantity="other">%1$d túra vár a telefonra</item>
+    </plurals>
+    <string name="record_rejected">A telefon nem tudta átvenni a túrát erről az óráról, ezért itt marad. Frissítse az OpenHikest a telefonon, majd próbálja újra.</string>
+    <string name="record_kept_title">Túra megtartva</string>
+    <string name="record_kept_waiting">Várakozás a telefonra. Magától átkerül.</string>
+    <string name="record_kept_sent">Elküldve a telefonra.</string>
+    <string name="record_done">Kész</string>
+    <string name="record_too_short">Ez a túra túl rövid volt ahhoz, hogy megmaradjon.</string>
+    <string name="record_unsaved_title">A túra nincs mentve</string>
+    <string name="record_try_again">Újrapróbálkozás</string>
+    <string name="record_discard">Túra elvetése</string>
+    <string name="record_discard_confirm_title">Elveti ezt a túrát?</string>
+    <string name="record_discard_confirm_body">Sehol sincs mentve, így nem állítható vissza.</string>
+    <string name="record_discard_failed">Ez az óra nem tudta elvetni a túrát. Próbálja újra később.</string>
+    <string name="record_interrupted_title">Túra megszakadt</string>
+    <string name="record_interrupted_body">A rögzítés itt állt le: %1$s. Minden, ami előtte történt, megmarad.</string>
+    <string name="record_continue">Folytatás</string>
+    <string name="record_save">Túra mentése</string>
+    <string name="record_unreadable_body">Ez az óra most nem tudja beolvasni a megszakadt túrát. Próbálja újra, vagy vesse el, és rögzítsen újat.</string>
 </resources>

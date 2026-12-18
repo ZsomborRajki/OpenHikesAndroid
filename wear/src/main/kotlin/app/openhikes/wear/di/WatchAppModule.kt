@@ -15,6 +15,15 @@ import app.openhikes.wear.follow.VibratorWristTapper
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.follow.WristTapper
 import app.openhikes.wear.link.PhoneLinkReceiver
+import app.openhikes.wear.record.FileWatchJournalStore
+import app.openhikes.wear.record.FileWatchWalkOutbox
+import app.openhikes.wear.record.PhoneDistanceUnitSource
+import app.openhikes.wear.record.RecordingServiceStarter
+import app.openhikes.wear.record.SystemRecordingServiceStarter
+import app.openhikes.wear.record.WatchDistanceUnitSource
+import app.openhikes.wear.record.WatchJournalStore
+import app.openhikes.wear.record.WatchWalkOutbox
+import app.openhikes.wear.record.WatchWalkSender
 import app.openhikes.wear.surfaces.NotificationOngoingRecordingSurface
 import app.openhikes.wear.surfaces.OngoingRecordingSurface
 import app.openhikes.wear.surfaces.TileRefresher
@@ -93,6 +102,10 @@ interface WatchSurfacesModule {
     @Binds
     @IntoSet
     fun bindTrailLinkReceiver(impl: TrailLinkReceiver): WearableLinkReceiver
+
+    @Binds
+    @IntoSet
+    fun bindWalkSender(impl: WatchWalkSender): WearableLinkReceiver
 }
 
 /**
@@ -113,4 +126,24 @@ interface WatchFollowModule {
 
     @Binds
     fun bindFollowServiceStarter(impl: SystemFollowServiceStarter): FollowServiceStarter
+}
+
+/**
+ * Recording a hike on the watch alone: its journal, the walks kept for the phone, the unit its
+ * figures are shown in, and the foreground service.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+interface WatchRecordModule {
+    @Binds
+    fun bindJournalStore(impl: FileWatchJournalStore): WatchJournalStore
+
+    @Binds
+    fun bindWalkOutbox(impl: FileWatchWalkOutbox): WatchWalkOutbox
+
+    @Binds
+    fun bindDistanceUnitSource(impl: PhoneDistanceUnitSource): WatchDistanceUnitSource
+
+    @Binds
+    fun bindRecordingServiceStarter(impl: SystemRecordingServiceStarter): RecordingServiceStarter
 }

@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Túra v telefonu</string>
-    <string name="tile_description">Zobrazuje túru, kterou telefon zaznamenává, a pozastaví nebo obnoví ji.</string>
+    <string name="tile_label">Záznam túry</string>
+    <string name="tile_description">Zobrazuje túru, kterou zaznamenávají tyto hodinky nebo telefon, a pozastaví nebo obnoví ji.</string>
     <string name="tile_open">Otevřít</string>
-    <string name="tile_recording_title">Záznam</string>
-    <string name="tile_paused_title">Pozastaveno</string>
+    <string name="tile_recording_title">V telefonu</string>
+    <string name="tile_paused_title">Telefon: pauza</string>
+    <string name="tile_watch_recording_title">V hodinkách</string>
+    <string name="tile_watch_paused_title">Hodinky: pauza</string>
     <string name="phone_recording_title">V telefonu</string>
     <string name="phone_paused_title">Pozastaveno v telefonu</string>
     <string name="phone_checking">Kontrola telefonu…</string>
@@ -13,6 +15,7 @@
     <string name="phone_out_of_reach_body">Přibližte telefon, abyste tu viděli jeho túru.</string>
     <string name="phone_not_recording_title">V telefonu neprobíhá túra</string>
     <string name="phone_not_recording_body">Spusťte záznam v OpenHikes v telefonu a objeví se tady.</string>
+    <string name="phone_hike_label">Túra v telefonu</string>
     <string name="time_hiking">Čas na túře</string>
     <string name="trail_last_on">Naposledy na: %1$s</string>
     <string name="paused_by_hand_note">Pozastaveno. Úsek, který teď ujdete, není součástí túry.</string>
@@ -80,4 +83,45 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Za %1$s na rozcestí odbočte ostře vpravo</string>
     <string name="junction_cue_go_straight_at_junction">Na rozcestí pokračujte rovně</string>
     <string name="junction_cue_go_straight_at_junction_in">Za %1$s na rozcestí pokračujte rovně</string>
+
+    <string name="watch_recording_title">Záznam v těchto hodinkách</string>
+    <string name="watch_paused_title">Pozastaveno v těchto hodinkách</string>
+    <string name="watch_action_pause_description">Pozastavit záznam v hodinkách</string>
+    <string name="watch_action_resume_description">Obnovit záznam v hodinkách</string>
+    <string name="watch_action_stop_description">Ukončit záznam v hodinkách</string>
+    <string name="watch_stop_confirm_body">Do telefonu se přenese, až bude zase v dosahu.</string>
+    <string name="watch_channel_name">Túra v hodinkách</string>
+    <string name="watch_channel_description">Zobrazuje túru, kterou hodinky zaznamenávají, i když nejste v aplikaci.</string>
+    <string name="record_home_label">Zaznamenat túru</string>
+    <string name="record_on_this_watch">V těchto hodinkách</string>
+    <string name="record_start">Zahájit túru</string>
+    <string name="record_starting">Spouštění…</string>
+    <string name="record_note">Zaznamenává na těchto hodinkách, s telefonem i bez něj. Túra se do telefonu přenese, až bude zase v dosahu.</string>
+    <string name="record_refusal_phone_recording">Telefon zaznamenává túru. Ukončete ji tam, abyste mohli zaznamenávat v hodinkách.</string>
+    <string name="record_refusal_checking_phone">Stále se zjišťuje, zda telefon zaznamenává. Zkuste to za chvíli znovu.</string>
+    <string name="record_refusal_needs_location">OpenHikes potřebuje vaši polohu, aby mohla zaznamenat túru.</string>
+    <string name="record_refusal_storage">V těchto hodinkách došlo úložiště. Uvolněte trochu místa a zkuste to znovu.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d túra čeká na telefon</item>
+        <item quantity="few">%1$d túry čekají na telefon</item>
+        <item quantity="many">%1$d túry čeká na telefon</item>
+        <item quantity="other">%1$d túr čeká na telefon</item>
+    </plurals>
+    <string name="record_rejected">Telefon túru z těchto hodinek nepřevzal, a tak zůstává tady. Aktualizujte OpenHikes v telefonu a zkuste to znovu.</string>
+    <string name="record_kept_title">Túra zachována</string>
+    <string name="record_kept_waiting">Čeká se na telefon. Přenese se to samo.</string>
+    <string name="record_kept_sent">Posláno do telefonu.</string>
+    <string name="record_done">Hotovo</string>
+    <string name="record_too_short">Tato túra byla příliš krátká na to, aby se uložila.</string>
+    <string name="record_unsaved_title">Túra neuložena</string>
+    <string name="record_try_again">Zkusit znovu</string>
+    <string name="record_discard">Zahodit túru</string>
+    <string name="record_discard_confirm_title">Zahodit tuto túru?</string>
+    <string name="record_discard_confirm_body">Nikde se neuložila, takže ji nelze obnovit.</string>
+    <string name="record_discard_failed">Tyto hodinky nemohly túru zahodit. Zkuste to znovu později.</string>
+    <string name="record_interrupted_title">Túra přerušena</string>
+    <string name="record_interrupted_body">Záznam se zastavil v %1$s. Vše do té doby zůstalo zachováno.</string>
+    <string name="record_continue">Pokračovat</string>
+    <string name="record_save">Uložit túru</string>
+    <string name="record_unreadable_body">Tyto hodinky teď nemohou přerušenou túru načíst. Zkuste to znovu, nebo ji zahoďte a zaznamenejte novou.</string>
 </resources>

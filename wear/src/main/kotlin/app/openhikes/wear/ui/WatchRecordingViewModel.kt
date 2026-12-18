@@ -1,0 +1,77 @@
+package app.openhikes.wear.ui
+
+import androidx.lifecycle.ViewModel
+import app.openhikes.wear.follow.WatchLocationSource
+import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WaitingWalks
+import app.openhikes.wear.record.WatchRecorder
+import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.record.WatchWalkSender
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * The hike this watch records on its own, and the walks it keeps for the phone.
+ */
+@HiltViewModel
+class WatchRecordingViewModel @Inject constructor(
+    private val recorder: WatchRecorder,
+    private val sender: WatchWalkSender,
+    private val location: WatchLocationSource,
+    private val phone: PhoneRecordingRepository
+) : ViewModel() {
+    val state: StateFlow<WatchRecordingState> = recorder.state
+    val waiting: StateFlow<WaitingWalks> = sender.waiting
+
+    /**
+     * The screen came to the front: ask whether the phone records now, so a Start soon after knows
+     * without waiting, and offer the kept walks if the phone is in reach.
+     */
+    fun onShown() {
+        phone.requestReadingIfQuiet()
+        sender.send()
+    }
+
+    fun hasPreciseLocation(): Boolean = location.hasPreciseLocation()
+
+    fun start() {
+        recorder.start()
+    }
+
+    fun pause() {
+        recorder.pause()
+    }
+
+    fun resume() {
+        recorder.resume()
+    }
+
+    fun stop() {
+        recorder.stop()
+    }
+
+    fun continueInterrupted() {
+        recorder.continueInterrupted()
+    }
+
+    fun saveInterrupted() {
+        recorder.saveInterrupted()
+    }
+
+    fun retrySave() {
+        recorder.retrySave()
+    }
+
+    fun retryRead() {
+        recorder.retryRead()
+    }
+
+    fun discard() {
+        recorder.discard()
+    }
+
+    fun acknowledge() {
+        recorder.acknowledge()
+    }
+}

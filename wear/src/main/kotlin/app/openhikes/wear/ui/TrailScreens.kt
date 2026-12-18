@@ -1,5 +1,6 @@
 package app.openhikes.wear.ui
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -42,20 +44,25 @@ import app.openhikes.wear.follow.ShownJunctionCue
 import app.openhikes.wear.follow.TrailFollowState
 import app.openhikes.wear.format.WatchFigureFormatter
 import app.openhikes.wear.format.figureLocale
+import app.openhikes.wear.record.WatchRecordingState
 import kotlinx.coroutines.delay
 
 /**
- * The watch app's first screen: the phone's hike, the trail being followed, and the trails sent
- * from the phone.
+ * The watch app's first screen: the hike this watch records, the phone's hike, the trail being
+ * followed, and the trails sent from the phone.
  *
- * A hike the phone is recording outranks a trail followed on the watch, so it comes first while
- * it runs; otherwise the follow does.
+ * A recording outranks a trail followed on the watch, so it comes first while it runs; the
+ * watch's own comes before the phone's, since only the watch can stop it. Otherwise the follow
+ * comes first, then recording a hike here, then the phone's.
  */
 @Composable
 fun WatchHomeScreen(
+    watch: WatchRecordingState,
+    waitingCount: Int,
     phone: WatchPhoneRecordingDisplay,
     trails: List<WatchTrail>?,
     following: TrailFollowState?,
+    onOpenRecord: () -> Unit,
     onOpenPhone: () -> Unit,
     onOpenFollow: () -> Unit,
     onOpenTrail: (String) -> Unit,
@@ -65,6 +72,7 @@ fun WatchHomeScreen(
     // clear of the time and the curve, rather than at its top.
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val phoneRecords = phone is WatchPhoneRecordingDisplay.Active
+    val watchBusy = watch.needsTheHiker
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(
             state = listState,
@@ -72,8 +80,10 @@ fun WatchHomeScreen(
             autoCentering = AutoCenteringParams(itemIndex = 0),
             modifier = Modifier.fillMaxWidth()
         ) {
+            if (watchBusy) item { RecordHikeButton(watch, waitingCount, onOpenRecord) }
             if (phoneRecords) item { PhoneHikeButton(phone, onOpenPhone) }
             if (following != null) item { FollowingButton(following, onOpenFollow) }
+            if (!watchBusy) item { RecordHikeButton(watch, waitingCount, onOpenRecord) }
             if (!phoneRecords) item { PhoneHikeButton(phone, onOpenPhone) }
             trailItems(trails = trails, followingHikeId = following?.hikeId, onOpenTrail = onOpenTrail)
         }
@@ -139,7 +149,7 @@ private fun PhoneHikeButton(phone: WatchPhoneRecordingDisplay, onClick: () -> Un
         Button(
             onClick = onClick,
             icon = { Icon(painterResource(R.drawable.ic_hiking_24), contentDescription = null) },
-            label = { Text(stringResource(R.string.tile_label)) },
+            label = { Text(stringResource(R.string.phone_hike_label)) },
             secondaryLabel = { Text(status) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -149,11 +159,62 @@ private fun PhoneHikeButton(phone: WatchPhoneRecordingDisplay, onClick: () -> Un
         OutlinedButton(
             onClick = onClick,
             icon = { Icon(painterResource(R.drawable.ic_hiking_24), contentDescription = null) },
-            label = { Text(stringResource(R.string.tile_label)) },
+            label = { Text(stringResource(R.string.phone_hike_label)) },
             secondaryLabel = { Text(status, maxLines = 2) },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(WatchTestTags.PHONE_HIKE)
+        )
+    }
+}
+
+/** The hike this watch records, or one waiting for the hiker's choice; otherwise a way to start one. */
+private val WatchRecordingState.needsTheHiker: Boolean
+    get() = this is WatchRecordingState.Active ||
+        this is WatchRecordingState.Interrupted ||
+        this is WatchRecordingState.Unreadable ||
+        this is WatchRecordingState.Unsaved
+
+@Composable
+private fun RecordHikeButton(watch: WatchRecordingState, waitingCount: Int, onClick: () -> Unit) {
+    val resources = LocalResources.current
+    val label = stringResource(
+        when (watch) {
+            is WatchRecordingState.Active ->
+                if (watch.isPaused) R.string.watch_paused_title else R.string.watch_recording_title
+            is WatchRecordingState.Interrupted, is WatchRecordingState.Unreadable -> R.string.record_interrupted_title
+            is WatchRecordingState.Unsaved -> R.string.record_unsaved_title
+            else -> R.string.record_home_label
+        }
+    )
+    val secondary = when {
+        watch is WatchRecordingState.Active ->
+            WatchFigureFormatter.distance(resources, watch.distanceMeters, watch.distanceUnit)
+        watch.needsTheHiker -> stringResource(R.string.record_on_this_watch)
+        waitingCount > 0 -> pluralStringResource(R.plurals.record_waiting, waitingCount, waitingCount)
+        else -> stringResource(R.string.record_on_this_watch)
+    }
+    val icon: @Composable BoxScope.() -> Unit = {
+        Icon(painterResource(R.drawable.ic_hiking_24), contentDescription = null)
+    }
+    val modifier = Modifier
+        .fillMaxWidth()
+        .testTag(WatchTestTags.RECORD_HIKE)
+    if (watch.needsTheHiker) {
+        Button(
+            onClick = onClick,
+            icon = icon,
+            label = { Text(label) },
+            secondaryLabel = { Text(secondary, maxLines = 2) },
+            modifier = modifier
+        )
+    } else {
+        FilledTonalButton(
+            onClick = onClick,
+            icon = icon,
+            label = { Text(label) },
+            secondaryLabel = { Text(secondary, maxLines = 2) },
+            modifier = modifier
         )
     }
 }

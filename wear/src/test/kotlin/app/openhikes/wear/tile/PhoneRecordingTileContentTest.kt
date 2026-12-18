@@ -11,6 +11,8 @@ import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingAction
+import app.openhikes.wear.record.WatchRecordingFixtures
+import app.openhikes.wear.record.WatchRecordingState
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,13 +41,14 @@ class PhoneRecordingTileContentTest {
     fun aRecordingHikeShowsItsClockDistanceTrailAndPause() {
         val content = PhoneRecordingTileContent.from(resources, held(WatchPhoneRecordingState.RECORDING), 60_000L)
 
-        assertThat(content.title).isEqualTo("Recording")
+        assertThat(content.title).isEqualTo("On phone")
         assertThat(content.headline).isEqualTo("1\u00A0h 06\u00A0min")
         assertThat(content.detail).isEqualTo("5.4\u00A0km · Rinnkendlsteig")
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.PAUSE)
         assertThat(content.primaryLabel).isEqualTo("Pause")
         assertThat(content.primaryDescription).isEqualTo("Pause recording on your phone")
         assertThat(content.isClockRunning).isTrue()
+        assertThat(content.watchWalkId).isNull()
     }
 
     @Test
@@ -56,7 +59,7 @@ class PhoneRecordingTileContentTest {
             nowMonotonicMillis = 600_000L
         )
 
-        assertThat(content.title).isEqualTo("Paused")
+        assertThat(content.title).isEqualTo("Phone paused")
         assertThat(content.headline).isEqualTo("1\u00A0h 05\u00A0min")
         assertThat(content.detail).isEqualTo("5.4\u00A0km · Last on Rinnkendlsteig")
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.RESUME)
@@ -97,5 +100,57 @@ class PhoneRecordingTileContentTest {
         assertThat(away.title).isEqualTo("OpenHikes")
         assertThat(away.headline).isEqualTo("Bring your phone closer to see its hike here.")
         assertThat(away.detail).isNull()
+    }
+
+    @Test
+    fun theWatchsOwnHikeSaysItIsOnTheWatchAndOutranksThePhones() {
+        val walk = WatchRecordingFixtures.active(
+            walkId = "walk-1",
+            distanceMeters = 5_430.0,
+            trailName = "Rinnkendlsteig"
+        )
+
+        val content = PhoneRecordingTileContent.from(
+            resources = resources,
+            watch = walk,
+            state = held(WatchPhoneRecordingState.RECORDING),
+            nowMonotonicMillis = 0L,
+            nowEpochMillis = WatchRecordingFixtures.START_MILLIS + 3_146_000L
+        )
+
+        assertThat(content.title).isEqualTo("On watch")
+        assertThat(content.headline).isEqualTo("1\u00A0h 05\u00A0min")
+        assertThat(content.detail).isEqualTo("5.4\u00A0km · Rinnkendlsteig")
+        assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.PAUSE)
+        assertThat(content.primaryDescription).isEqualTo("Pause recording on this watch")
+        assertThat(content.watchWalkId).isEqualTo("walk-1")
+        assertThat(content.isClockRunning).isTrue()
+    }
+
+    @Test
+    fun aPausedWatchHikeOffersResumeWithItsClockStill() {
+        val walk = WatchRecordingFixtures.active(isPaused = true)
+
+        val content = PhoneRecordingTileContent.fromWatch(resources, walk, nowEpochMillis = Long.MAX_VALUE / 2)
+
+        assertThat(content.title).isEqualTo("Watch paused")
+        assertThat(content.headline).isEqualTo("12\u00A0min")
+        assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.RESUME)
+        assertThat(content.primaryDescription).isEqualTo("Resume recording on this watch")
+        assertThat(content.isClockRunning).isFalse()
+    }
+
+    @Test
+    fun withTheWatchNotRecordingTheTileShowsThePhonesHike() {
+        val content = PhoneRecordingTileContent.from(
+            resources = resources,
+            watch = WatchRecordingState.Idle(),
+            state = held(WatchPhoneRecordingState.RECORDING),
+            nowMonotonicMillis = 60_000L,
+            nowEpochMillis = 0L
+        )
+
+        assertThat(content.title).isEqualTo("On phone")
+        assertThat(content.watchWalkId).isNull()
     }
 }

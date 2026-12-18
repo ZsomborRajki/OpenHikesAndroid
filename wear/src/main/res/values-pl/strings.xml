@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Wędrówka na telefonie</string>
-    <string name="tile_description">Pokazuje wędrówkę nagrywaną przez telefon oraz wstrzymuje lub wznawia ją.</string>
+    <string name="tile_label">Nagrywanie wędrówki</string>
+    <string name="tile_description">Pokazuje wędrówkę nagrywaną przez ten zegarek lub telefon oraz ją wstrzymuje lub wznawia.</string>
     <string name="tile_open">Otwórz</string>
-    <string name="tile_recording_title">Nagrywanie</string>
-    <string name="tile_paused_title">Wstrzymano</string>
+    <string name="tile_recording_title">Na telefonie</string>
+    <string name="tile_paused_title">Telefon: pauza</string>
+    <string name="tile_watch_recording_title">Na zegarku</string>
+    <string name="tile_watch_paused_title">Zegarek: pauza</string>
     <string name="phone_recording_title">Na telefonie</string>
     <string name="phone_paused_title">Wstrzymano na telefonie</string>
     <string name="phone_checking">Sprawdzanie telefonu…</string>
@@ -13,6 +15,7 @@
     <string name="phone_out_of_reach_body">Zbliż telefon, aby zobaczyć tu jego wędrówkę.</string>
     <string name="phone_not_recording_title">Brak wędrówki na telefonie</string>
     <string name="phone_not_recording_body">Zacznij nagrywanie w OpenHikes na telefonie, a pojawi się tutaj.</string>
+    <string name="phone_hike_label">Wędrówka na telefonie</string>
     <string name="time_hiking">Czas marszu</string>
     <string name="trail_last_on">Ostatnio na: %1$s</string>
     <string name="paused_by_hand_note">Wstrzymano. Odcinek, który teraz pokonasz, nie jest częścią wędrówki.</string>
@@ -80,4 +83,45 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Do skrzyżowania %1$s: skręć ostro w prawo</string>
     <string name="junction_cue_go_straight_at_junction">Na skrzyżowaniu idź prosto</string>
     <string name="junction_cue_go_straight_at_junction_in">Do skrzyżowania %1$s: idź prosto</string>
+
+    <string name="watch_recording_title">Nagrywanie na tym zegarku</string>
+    <string name="watch_paused_title">Wstrzymano na tym zegarku</string>
+    <string name="watch_action_pause_description">Wstrzymaj nagrywanie na zegarku</string>
+    <string name="watch_action_resume_description">Wznów nagrywanie na zegarku</string>
+    <string name="watch_action_stop_description">Zatrzymaj nagrywanie na zegarku</string>
+    <string name="watch_stop_confirm_body">Trafi na telefon, gdy znów będzie w zasięgu.</string>
+    <string name="watch_channel_name">Wędrówka na tym zegarku</string>
+    <string name="watch_channel_description">Pokazuje wędrówkę nagrywaną przez ten zegarek, gdy nie korzystasz z aplikacji.</string>
+    <string name="record_home_label">Nagraj wędrówkę</string>
+    <string name="record_on_this_watch">Na tym zegarku</string>
+    <string name="record_start">Rozpocznij wędrówkę</string>
+    <string name="record_starting">Uruchamianie…</string>
+    <string name="record_note">Nagrywa na tym zegarku, z telefonem lub bez niego. Wędrówka trafi na telefon, gdy znów będzie w zasięgu.</string>
+    <string name="record_refusal_phone_recording">Twój telefon nagrywa wędrówkę. Zatrzymaj ją tam, aby nagrywać na tym zegarku.</string>
+    <string name="record_refusal_checking_phone">Wciąż sprawdzamy, czy telefon nagrywa. Spróbuj ponownie za chwilę.</string>
+    <string name="record_refusal_needs_location">OpenHikes potrzebuje Twojego położenia, zanim będzie można nagrać wędrówkę.</string>
+    <string name="record_refusal_storage">Na tym zegarku zabrakło miejsca. Zwolnij trochę miejsca i spróbuj ponownie.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d wędrówka czeka na telefon</item>
+        <item quantity="few">%1$d wędrówki czekają na telefon</item>
+        <item quantity="many">%1$d wędrówek czeka na telefon</item>
+        <item quantity="other">%1$d wędrówki czeka na telefon</item>
+    </plurals>
+    <string name="record_rejected">Telefon nie mógł przejąć wędrówki z tego zegarka, więc zostaje tutaj. Zaktualizuj OpenHikes na telefonie i spróbuj ponownie.</string>
+    <string name="record_kept_title">Wędrówka zachowana</string>
+    <string name="record_kept_waiting">Oczekiwanie na telefon. Przesyłanie rozpocznie się samo.</string>
+    <string name="record_kept_sent">Wysłano na telefon.</string>
+    <string name="record_done">Gotowe</string>
+    <string name="record_too_short">Ta wędrówka była zbyt krótka, aby ją zachować.</string>
+    <string name="record_unsaved_title">Wędrówka niezapisana</string>
+    <string name="record_try_again">Spróbuj ponownie</string>
+    <string name="record_discard">Odrzuć wędrówkę</string>
+    <string name="record_discard_confirm_title">Odrzucić tę wędrówkę?</string>
+    <string name="record_discard_confirm_body">Nie została nigdzie zapisana, więc nie da się jej odzyskać.</string>
+    <string name="record_discard_failed">Ten zegarek nie mógł odrzucić wędrówki. Spróbuj ponownie później.</string>
+    <string name="record_interrupted_title">Wędrówka przerwana</string>
+    <string name="record_interrupted_body">Nagrywanie zatrzymało się o %1$s. Wszystko sprzed tej chwili zostało zachowane.</string>
+    <string name="record_continue">Kontynuuj</string>
+    <string name="record_save">Zapisz wędrówkę</string>
+    <string name="record_unreadable_body">Ten zegarek nie może teraz odczytać przerwanej wędrówki. Spróbuj ponownie lub odrzuć ją, aby nagrać nową.</string>
 </resources>

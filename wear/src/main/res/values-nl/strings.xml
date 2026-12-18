@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Wandeling op je telefoon</string>
-    <string name="tile_description">Toont de wandeling die je telefoon opneemt, en pauzeert of hervat die.</string>
+    <string name="tile_label">Wandelopname</string>
+    <string name="tile_description">Toont de wandeling die dit horloge of je telefoon opneemt, en pauzeert of hervat haar.</string>
     <string name="tile_open">Openen</string>
-    <string name="tile_recording_title">Opname</string>
-    <string name="tile_paused_title">Gepauzeerd</string>
+    <string name="tile_recording_title">Op telefoon</string>
+    <string name="tile_paused_title">Telefoon: pauze</string>
+    <string name="tile_watch_recording_title">Op horloge</string>
+    <string name="tile_watch_paused_title">Horloge: pauze</string>
     <string name="phone_recording_title">Op je telefoon</string>
     <string name="phone_paused_title">Gepauzeerd op je telefoon</string>
     <string name="phone_checking">Telefoon controleren…</string>
@@ -13,6 +15,7 @@
     <string name="phone_out_of_reach_body">Breng je telefoon dichterbij om de wandeling hier te zien.</string>
     <string name="phone_not_recording_title">Geen wandeling op je telefoon</string>
     <string name="phone_not_recording_body">Start een opname in OpenHikes op je telefoon, dan verschijnt die hier.</string>
+    <string name="phone_hike_label">Wandeling op je telefoon</string>
     <string name="time_hiking">Wandeltijd</string>
     <string name="trail_last_on">Laatst op %1$s</string>
     <string name="paused_by_hand_note">Gepauzeerd. Wat je nu aflegt, hoort niet bij de wandeling.</string>
@@ -80,4 +83,43 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Sla over %1$s bij de kruising scherp rechtsaf</string>
     <string name="junction_cue_go_straight_at_junction">Ga bij de kruising rechtdoor</string>
     <string name="junction_cue_go_straight_at_junction_in">Ga over %1$s bij de kruising rechtdoor</string>
+
+    <string name="watch_recording_title">Opname op dit horloge</string>
+    <string name="watch_paused_title">Gepauzeerd op dit horloge</string>
+    <string name="watch_action_pause_description">Opname op het horloge pauzeren</string>
+    <string name="watch_action_resume_description">Opname op het horloge hervatten</string>
+    <string name="watch_action_stop_description">Opname op het horloge stoppen</string>
+    <string name="watch_stop_confirm_body">Ze gaat naar je telefoon zodra die weer binnen bereik is.</string>
+    <string name="watch_channel_name">Wandeling op dit horloge</string>
+    <string name="watch_channel_description">Toont de wandeling die dit horloge opneemt terwijl je niet in de app bent.</string>
+    <string name="record_home_label">Neem een wandeling op</string>
+    <string name="record_on_this_watch">Op dit horloge</string>
+    <string name="record_start">Start wandeling</string>
+    <string name="record_starting">Starten…</string>
+    <string name="record_note">Neemt op met dit horloge, met of zonder je telefoon. De wandeling gaat naar je telefoon zodra die weer binnen bereik is.</string>
+    <string name="record_refusal_phone_recording">Je telefoon neemt een wandeling op. Stop die daar om op dit horloge op te nemen.</string>
+    <string name="record_refusal_checking_phone">Er wordt nog gekeken of je telefoon opneemt. Probeer het zo opnieuw.</string>
+    <string name="record_refusal_needs_location">OpenHikes heeft je locatie nodig voordat het een wandeling kan opnemen.</string>
+    <string name="record_refusal_storage">De opslag van dit horloge is vol. Maak wat ruimte vrij en probeer het opnieuw.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d wandeling wacht op je telefoon</item>
+        <item quantity="other">%1$d wandelingen wachten op je telefoon</item>
+    </plurals>
+    <string name="record_rejected">Je telefoon kon een wandeling van dit horloge niet overnemen, dus ze blijft hier. Werk OpenHikes op je telefoon bij en probeer het opnieuw.</string>
+    <string name="record_kept_title">Wandeling behouden</string>
+    <string name="record_kept_waiting">Wachten op je telefoon. Ze gaat vanzelf over.</string>
+    <string name="record_kept_sent">Naar je telefoon gestuurd.</string>
+    <string name="record_done">Klaar</string>
+    <string name="record_too_short">Die wandeling was te kort om te bewaren.</string>
+    <string name="record_unsaved_title">Wandeling niet bewaard</string>
+    <string name="record_try_again">Probeer opnieuw</string>
+    <string name="record_discard">Verwijder wandeling</string>
+    <string name="record_discard_confirm_title">Deze wandeling verwijderen?</string>
+    <string name="record_discard_confirm_body">Ze is nergens bewaard, dus ze kan niet worden hersteld.</string>
+    <string name="record_discard_failed">Dit horloge kon de wandeling niet verwijderen. Probeer het later opnieuw.</string>
+    <string name="record_interrupted_title">Wandeling onderbroken</string>
+    <string name="record_interrupted_body">Opname gestopt om %1$s. Alles daarvoor blijft bewaard.</string>
+    <string name="record_continue">Ga door</string>
+    <string name="record_save">Bewaar wandeling</string>
+    <string name="record_unreadable_body">Dit horloge kan de onderbroken wandeling nu niet lezen. Probeer het opnieuw, of verwijder haar om een nieuwe op te nemen.</string>
 </resources>

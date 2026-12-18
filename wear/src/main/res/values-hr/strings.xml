@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Tura na telefonu</string>
-    <string name="tile_description">Prikazuje turu koju telefon snima te je pauzira ili nastavlja.</string>
+    <string name="tile_label">Snimanje ture</string>
+    <string name="tile_description">Prikazuje turu koju snima ovaj sat ili vaš telefon te je pauzira ili nastavlja.</string>
     <string name="tile_open">Otvori</string>
-    <string name="tile_recording_title">Snimanje</string>
-    <string name="tile_paused_title">Pauzirano</string>
+    <string name="tile_recording_title">Na telefonu</string>
+    <string name="tile_paused_title">Telefon: pauza</string>
+    <string name="tile_watch_recording_title">Na satu</string>
+    <string name="tile_watch_paused_title">Sat: pauza</string>
     <string name="phone_recording_title">Na telefonu</string>
     <string name="phone_paused_title">Pauzirano na telefonu</string>
     <string name="phone_checking">Provjera telefona…</string>
@@ -13,6 +15,7 @@
     <string name="phone_out_of_reach_body">Približite telefon da biste ovdje vidjeli njegovu turu.</string>
     <string name="phone_not_recording_title">Nema ture na telefonu</string>
     <string name="phone_not_recording_body">Pokrenite snimanje u aplikaciji OpenHikes na telefonu i pojavit će se ovdje.</string>
+    <string name="phone_hike_label">Tura na telefonu</string>
     <string name="time_hiking">Vrijeme hodanja</string>
     <string name="trail_last_on">Zadnje na: %1$s</string>
     <string name="paused_by_hand_note">Pauzirano. Put koji sada prijeđete nije dio ture.</string>
@@ -80,4 +83,44 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Za %1$s na raskrižju skrenite oštro desno</string>
     <string name="junction_cue_go_straight_at_junction">Na raskrižju nastavite ravno</string>
     <string name="junction_cue_go_straight_at_junction_in">Za %1$s na raskrižju nastavite ravno</string>
+
+    <string name="watch_recording_title">Snimanje na ovom satu</string>
+    <string name="watch_paused_title">Pauzirano na ovom satu</string>
+    <string name="watch_action_pause_description">Pauziraj snimanje na satu</string>
+    <string name="watch_action_resume_description">Nastavi snimanje na satu</string>
+    <string name="watch_action_stop_description">Zaustavi snimanje na satu</string>
+    <string name="watch_stop_confirm_body">Šalje se na telefon kad ponovno bude u dometu.</string>
+    <string name="watch_channel_name">Tura na ovom satu</string>
+    <string name="watch_channel_description">Prikazuje turu koju ovaj sat snima dok niste u aplikaciji.</string>
+    <string name="record_home_label">Snimi turu</string>
+    <string name="record_on_this_watch">Na ovom satu</string>
+    <string name="record_start">Započni turu</string>
+    <string name="record_starting">Pokretanje…</string>
+    <string name="record_note">Snima na ovom satu, s telefonom ili bez njega. Tura se šalje na telefon kad ponovno bude u dometu.</string>
+    <string name="record_refusal_phone_recording">Vaš telefon snima turu. Zaustavite je ondje da biste snimali na ovom satu.</string>
+    <string name="record_refusal_checking_phone">Još se provjerava snima li vaš telefon. Pokušajte ponovno za trenutak.</string>
+    <string name="record_refusal_needs_location">OpenHikes treba vašu lokaciju prije nego što može snimiti turu.</string>
+    <string name="record_refusal_storage">Ovaj sat nema više memorije. Oslobodite malo prostora, a zatim pokušajte ponovno.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d tura čeka vaš telefon</item>
+        <item quantity="few">%1$d ture čekaju vaš telefon</item>
+        <item quantity="other">%1$d tura čeka vaš telefon</item>
+    </plurals>
+    <string name="record_rejected">Vaš telefon nije mogao preuzeti turu s ovog sata pa ostaje ovdje. Ažurirajte OpenHikes na telefonu, a zatim pokušajte ponovno.</string>
+    <string name="record_kept_title">Tura zadržana</string>
+    <string name="record_kept_waiting">Čeka se telefon. Tura će se prenijeti sama.</string>
+    <string name="record_kept_sent">Poslano na telefon.</string>
+    <string name="record_done">Gotovo</string>
+    <string name="record_too_short">Ta je tura bila prekratka da bi se zadržala.</string>
+    <string name="record_unsaved_title">Tura nije spremljena</string>
+    <string name="record_try_again">Pokušaj ponovno</string>
+    <string name="record_discard">Odbaci turu</string>
+    <string name="record_discard_confirm_title">Odbaciti ovu turu?</string>
+    <string name="record_discard_confirm_body">Nije nigdje spremljena, pa se ne može vratiti.</string>
+    <string name="record_discard_failed">Ovaj sat nije mogao odbaciti turu. Pokušajte ponovno kasnije.</string>
+    <string name="record_interrupted_title">Tura prekinuta</string>
+    <string name="record_interrupted_body">Snimanje je zaustavljeno u %1$s. Sve prije toga je sačuvano.</string>
+    <string name="record_continue">Nastavi</string>
+    <string name="record_save">Spremi turu</string>
+    <string name="record_unreadable_body">Ovaj sat trenutačno ne može pročitati prekinutu turu. Pokušajte ponovno ili je odbacite kako biste snimili novu.</string>
 </resources>

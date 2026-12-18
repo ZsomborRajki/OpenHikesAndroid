@@ -1,0 +1,204 @@
+package app.openhikes.wear.record
+
+import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WatchWalkCodec
+import app.openhikes.core.common.watch.WatchWalkTransferCodec
+import app.openhikes.core.common.watch.WearableLinkReceiver
+import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.model.WatchWalkAnswer
+import app.openhikes.core.model.WatchWalkChunk
+import app.openhikes.core.model.WatchWalkOffer
+import app.openhikes.core.model.WatchWalkRetryPolicy
+import app.openhikes.core.model.WatchWalkTransfer
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * The walks this watch keeps for its phone, as its screens show them: [waitingIds] are on the
+ * watch still, [rejectedIds] those of them the phone would not store this run.
+ */
+data class WaitingWalks(
+    val isLoaded: Boolean = false,
+    val waitingIds: List<String> = emptyList(),
+    val rejectedIds: Set<String> = emptySet()
+)
+
+/**
+ * Hands the stopped walks in [WatchWalkOutbox] to the phone, oldest first, in chunks over the
+ * nearby link ([WatchWalkTransfer]), and deletes each only once the phone answers that it stored
+ * it ([WatchWalkAnswer.Stored]).
+ *
+ * A round of sending starts when the app starts, when a walk is saved, when the phone comes back
+ * in reach, and when the phone asks ([WatchLinkPaths.WALK_REQUEST], which it does as its app
+ * starts); one round runs at a time, and an ask during one runs another after it. A round that
+ * leaves a walk unsent (no phone in reach, no answer, or a phone that cannot store now) tries again
+ * after [WatchWalkRetryPolicy]'s wait, for as long as the app's process lives; after that, the next
+ * start, reach, or ask does. A walk the phone rejects is kept, shown, and not offered again until
+ * the app next starts.
+ */
+@Singleton
+class WatchWalkSender @Inject constructor(
+    private val link: WearableMessageLink,
+    private val outbox: WatchWalkOutbox,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @ApplicationScope private val scope: CoroutineScope
+) : WearableLinkReceiver {
+    private val lock = Any()
+    private val mutableWaiting = MutableStateFlow(WaitingWalks())
+    private val latestAnswer = MutableStateFlow<WatchWalkAnswer?>(null)
+    private var round: Job? = null
+    private var roundAgain = false
+    private var retry: Job? = null
+    private var failedRounds = 0
+
+    val waiting: StateFlow<WaitingWalks> = mutableWaiting.asStateFlow()
+
+    /** Starts a round of sending, or another after the one under way. */
+    fun send() {
+        synchronized(lock) {
+            if (round?.isActive == true) {
+                roundAgain = true
+                return
+            }
+            retry?.cancel()
+            round = scope.launch { runRounds() }
+        }
+    }
+
+    override fun receive(message: WearableMessage) {
+        when (message.path) {
+            WatchLinkPaths.WALK_ANSWER ->
+                WatchWalkTransferCodec.decodeAnswer(message.payload)?.let { latestAnswer.value = it }
+            WatchLinkPaths.WALK_REQUEST -> if (WatchWalkTransferCodec.isWalkRequest(message.payload)) send()
+        }
+    }
+
+    override fun peerReachabilityChanged(capability: String, isNearbyReachable: Boolean) {
+        if (capability == WatchLinkPaths.PHONE_CAPABILITY && isNearbyReachable) send()
+    }
+
+    private suspend fun runRounds() {
+        do {
+            synchronized(lock) { roundAgain = false }
+            val allSent = sendWaiting()
+            val again = synchronized(lock) {
+                if (allSent) failedRounds = 0 else failedRounds += 1
+                roundAgain
+            }
+        } while (again)
+        synchronized(lock) {
+            if (failedRounds > 0 && mutableWaiting.value.waitingIds.any { it !in mutableWaiting.value.rejectedIds }) {
+                val wait = WatchWalkRetryPolicy.delayMillis(failedRounds)
+                retry = scope.launch {
+                    delay(wait)
+                    send()
+                }
+            }
+        }
+    }
+
+    /** One round: `true` when nothing is left that the phone has not stored or rejected. */
+    private suspend fun sendWaiting(): Boolean {
+        val pending = reload().filter { it.walkId !in mutableWaiting.value.rejectedIds }
+        if (pending.isEmpty()) return true
+        val phone = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).firstOrNull()
+        // Oldest first. A walk the phone cannot take now ends the round; the next round tries again.
+        val delivered = phone != null && pending.all { deliver(phone, it.walkId) }
+        return delivered && reload().none { it.walkId !in mutableWaiting.value.rejectedIds }
+    }
+
+    /** Sends one walk: `false` when the round should stop and try later. */
+    private suspend fun deliver(phone: String, walkId: String): Boolean {
+        val bytes = withContext(ioDispatcher) { readOrNull(walkId) } ?: return true
+        return when (transfer(phone, walkId, bytes)) {
+            is WatchWalkAnswer.Stored -> {
+                withContext(ioDispatcher) { outbox.remove(walkId) }
+                reload()
+                true
+            }
+            is WatchWalkAnswer.Rejected -> {
+                mutableWaiting.update { it.copy(rejectedIds = it.rejectedIds + walkId) }
+                true
+            }
+            else -> false
+        }
+    }
+
+    /**
+     * Offers one walk and sends the chunks the phone asks for until it says it stored or rejected
+     * the walk; `null` or [WatchWalkAnswer.Unavailable] when the round should stop and try later.
+     */
+    private suspend fun transfer(phone: String, walkId: String, bytes: ByteArray): WatchWalkAnswer? {
+        val digest = WatchWalkCodec.digest(bytes)
+        val offer = WatchWalkOffer(walkId, digest, bytes.size, WatchWalkTransfer.chunkCount(bytes.size))
+        if (!offer.isConsistent) return null
+        var answer = ask(phone, offer, WatchLinkPaths.WALK_OFFER, WatchWalkTransferCodec.encodeOffer(offer))
+        // Every chunk, and as many again for chunks lost or repeated on the way: a phone that keeps
+        // asking past that is not getting anywhere this round.
+        var budget = offer.chunkCount * 2 + 2
+        while (answer is WatchWalkAnswer.Next && budget > 0 && answer.index < offer.chunkCount) {
+            budget -= 1
+            val start = answer.index * WatchWalkTransfer.CHUNK_BYTES
+            val chunk = WatchWalkChunk(
+                walkId = walkId,
+                digest = digest,
+                byteCount = bytes.size,
+                index = answer.index,
+                bytes = bytes.copyOfRange(start, start + WatchWalkTransfer.chunkSize(bytes.size, answer.index))
+            )
+            answer = ask(phone, offer, WatchLinkPaths.WALK_CHUNK, WatchWalkTransferCodec.encodeChunk(chunk))
+        }
+        return answer
+    }
+
+    /** Sends one message to [phone], if it is still nearby, and waits for the phone's answer. */
+    private suspend fun ask(phone: String, offer: WatchWalkOffer, path: String, payload: ByteArray): WatchWalkAnswer? {
+        latestAnswer.value = null
+        val sent = phone in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY) && link.send(phone, path, payload)
+        return if (sent) {
+            withTimeoutOrNull(ANSWER_TIMEOUT_MILLIS) {
+                latestAnswer.filterNotNull().first { it.walkId == offer.walkId && it.digest == offer.digest }
+            }
+        } else {
+            null
+        }
+    }
+
+    /** Reads the outbox again and publishes what waits. */
+    suspend fun reload(): List<WaitingWalk> {
+        val walks = withContext(ioDispatcher) { outbox.waiting() }
+        mutableWaiting.update { current ->
+            val ids = walks.map { it.walkId }
+            current.copy(isLoaded = true, waitingIds = ids, rejectedIds = current.rejectedIds intersect ids.toSet())
+        }
+        return walks
+    }
+
+    private fun readOrNull(walkId: String): ByteArray? = try {
+        outbox.read(walkId)
+    } catch (_: IOException) {
+        null
+    }
+
+    private companion object {
+        /** How long a message waits for the phone's answer: its app may have to be woken first. */
+        const val ANSWER_TIMEOUT_MILLIS = 20_000L
+    }
+}
