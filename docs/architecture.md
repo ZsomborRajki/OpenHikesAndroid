@@ -110,6 +110,38 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   where the hiker has been, and the trail Background Trail Tracking is armed
   for, `datastore/armed_trail.pb`) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
+- **Schema changes never drop the library:** both Room schemas are exported
+  to `core/database/schemas/` and frozen (see *Settled decisions* in
+  `AGENTS.md`). Release builds carry migrations only (`OpenHikesMigrations`);
+  debug builds add the destructive fallback. `OpenHikesDatabases` builds the
+  portable and device-local databases together, and the first use of either
+  opens both files. If either cannot be opened (no migration path, a newer
+  version, a schema identity mismatch, a disk error, a file SQLite reports
+  corrupt), both files are closed untouched and the launch runs on in-memory
+  stand-ins. Neither of the framework helper's two ways of deleting a file is
+  open to it: `allowDataLossOnRecovery = false` stops the retry-then-delete,
+  and `KeepingCallback` answers SQLite's corruption report by closing the file
+  rather than deleting it, so a report while opening turns the launch temporary
+  as well.
+  `LibraryStorage` (`:core:common`) answers `TEMPORARY` for such a launch, and
+  the map shell shows *Saved Hikes Unavailable*. The empty stand-in is no
+  evidence any hike is gone, so every consumer that reconciles against the
+  library asks `LibraryStorage.isDurable()` first and leaves alone what it
+  would otherwise delete: the orphaned-photo sweep is skipped, photos go to a
+  folder of their own in the cache, the recording engine neither recovers nor
+  starts a recording (the hiker sees why, and a journal under way waits on
+  disk for a launch that can save it), Health Connect is neither filed with
+  nor written to, the Trail widget's selected and pinned snapshots and the
+  launcher's recent-hike shortcuts are left as they are, a paired watch is
+  offered no trail and its trail check goes unanswered, and *Back Up Library*
+  and *Restore Library* say the saved hikes can't be opened, and the first-run
+  tips do not take the hiker for a new one. Nor is a hike added to the
+  stand-in, where it would look saved and be gone at the next launch: GPX and
+  hike-archive imports, shared links, community trails and Trail Maker saves
+  are refused, each saying so. SQLite's corruption report later in a launch
+  that opened the files on disk closes the file and fails that launch's
+  database work like any other error; nothing deletes it. The full list lives
+  in `LibraryStorage`'s KDoc.
 - **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
   library leaves the phone whole is *Settings → Back Up Library*, which writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*
@@ -508,8 +540,16 @@ haptics. Recording on the watch alone with its own journal is a later slice.
     then stops beneath the chips). `HomeChipTips` (`:core:model`) picks the tip
     and its host. *Make a trail* and *Offline maps* always open at the half
     detent, because both are used by tapping the map.
-  - `SheetHeader` (`:core:ui`) on every sheet screen: one-line title, optional
-    subtitle, the screen’s own actions, and its `SheetContextActionRow`. Photo
+  - `SheetHeader` (`:core:ui`) on every sheet screen: a title that wraps,
+    optional subtitle, the screen’s own actions, and its
+    `SheetContextActionRow`. A title that does not fit beside the actions takes
+    a second line; at large text, or when two lines are not enough, the actions
+    move to a row under the title instead. The whole header stays within 45% of
+    the window’s height, so in a short window (a landscape phone’s side panel)
+    a long name at large text ends in an ellipsis after the lines that fit and
+    the screen’s own list keeps the rest; tapping the title shows it whole in a
+    dialog.
+    Photo
     viewers, the walk share editor, and the weather sheet keep their own bars,
     because they draw over a photo or a sky gradient instead of the sheet.
   - `AssistChip` / `FilterChip` action row (`SheetContextActionRow`) under a

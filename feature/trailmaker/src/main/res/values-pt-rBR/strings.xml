@@ -26,13 +26,11 @@
     <string name="trail_draft_try_again">Tentar Novamente</string>
     <string name="trail_snap_title">Seguir Caminhos</string>
     <string name="trail_snap_footer_hiking">Os trechos seguem caminhos mapeados no OpenStreetMap. Desative para desenhar linhas retas.</string>
-    <string name="trail_snap_footer_other">Desative para desenhar linhas retas entre as paradas.</string>
     <string name="trail_maker_on_map_title">No Mapa</string>
     <string name="trail_notice_routing">Procurando um caminho…</string>
     <string name="trail_notice_no_path">Nenhum caminho mapeado aqui</string>
     <string name="trail_notice_offline_paths">Agora segue caminhos dos mapas off-line</string>
     <string name="trail_notice_too_far">Longe demais para seguir um caminho</string>
-    <string name="trail_notice_mode_unsupported">Não há rotas para este meio de transporte, então as paradas são ligadas por linhas retas</string>
     <string name="trail_notice_off_network">Verifique o acesso entre as paradas e a rota</string>
     <string name="trail_notice_offline">Off-line — não foi possível acessar o OpenStreetMap</string>
     <string name="trail_notice_rate_limited">O OpenStreetMap está sobrecarregado agora</string>

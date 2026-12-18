@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.EditedLine
@@ -107,6 +109,24 @@ class HikeHealthExportTest {
 
         export.onAppForegrounded().join()
         assertThat(gateway.writeCount).isEqualTo(1)
+    }
+
+    /**
+     * A launch whose library could not be opened keeps its hikes in a stand-in that is gone with
+     * the process, so a session written from it could never be replaced or removed again.
+     */
+    @Test
+    fun aLaunchOnTemporaryStorageFilesNothingAndWritesNothing() = runTest {
+        val (repository, export) = createRepository(libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY })
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+
+        recordHike(repository, HIKE)
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        assertThat(gateway.writeCount).isEqualTo(0)
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
     }
 
     @Test
@@ -552,7 +572,8 @@ class HikeHealthExportTest {
     )
 
     private fun TestScope.createRepository(
-        applicationJob: CompletableJob = this@HikeHealthExportTest.applicationJob
+        applicationJob: CompletableJob = this@HikeHealthExportTest.applicationJob,
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
     ): Wiring {
         val dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -591,7 +612,8 @@ class HikeHealthExportTest {
             userSettingsRepository = settings,
             clock = clock,
             applicationScope = CoroutineScope(applicationJob + dispatcher),
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            libraryStorage = libraryStorage
         )
         return Wiring(HealthConnectAwareHikeRepository(library, export), export, library)
     }

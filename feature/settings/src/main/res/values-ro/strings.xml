@@ -134,6 +134,7 @@
     <string name="settings_restore_error_too_large">Acest backup este prea mare pentru restaurare. Eliberează spațiu, apoi încearcă din nou.</string>
     <string name="settings_restore_error_unreadable">Backupul nu a putut fi citit. Poate fi deteriorat sau incomplet.</string>
     <string name="settings_restore_error_save">Nu s-au putut salva toate drumețiile restaurate. Verifică spațiul disponibil și restaurează din nou ca să adaugi restul.</string>
+    <string name="settings_library_unavailable_error">OpenHikes nu a putut deschide drumețiile salvate, deci backupul și restaurarea sunt oprite deocamdată. Drumețiile salvate au rămas neatinse.</string>
     <string name="settings_backup_outcome_dismiss">Închide</string>
     <string name="settings_save_error_single_message">„%1$s” nu a putut fi salvat. Verifică spațiul disponibil și încearcă din nou.</string>
     <plurals name="settings_save_error_multiple_message">

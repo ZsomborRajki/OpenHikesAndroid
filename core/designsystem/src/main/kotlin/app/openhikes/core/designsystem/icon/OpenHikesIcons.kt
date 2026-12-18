@@ -47,7 +47,19 @@ object OpenHikesIcons {
 
     @DrawableRes val Check: Int = R.drawable.ic_check_24
 
+    /**
+     * Still the walking figure, the same drawing as [DirectionsWalk], wherever the app means a hike.
+     * It becomes [HikerWithPole] app-wide in one later change, with every screen's goldens at once.
+     */
     @DrawableRes val Hiking: Int = R.drawable.ic_hiking_24
+
+    /**
+     * The true Material Icons "hiking" figure, walking stick and pack (filled, from
+     * google/material-design-icons `src/social/hiking/materialicons/24px.svg`, Apache 2.0). Only
+     * Trail Maker's Hiking mode draws it for now, so it never looks like Walking beside it; the shared
+     * [Hiking] is still the walking figure and switches to this in one later change.
+     */
+    @DrawableRes val HikerWithPole: Int = R.drawable.ic_hiker_with_pole_24
 
     @DrawableRes val Record: Int = R.drawable.ic_radio_button_checked_24
 

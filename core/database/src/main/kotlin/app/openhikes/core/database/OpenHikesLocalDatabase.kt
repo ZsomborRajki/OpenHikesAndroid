@@ -14,6 +14,9 @@ import app.openhikes.core.database.entity.TrailStopRecentEntity
 /**
  * Device-bound state database stored in `noBackupFilesDir` and excluded from both
  * cloud backup and device-to-device transfers.
+ *
+ * The schema is exported and frozen: raising `version` takes a migration and its test, see
+ * [OpenHikesMigrations].
  */
 @Database(
     entities = [
@@ -23,7 +26,7 @@ import app.openhikes.core.database.entity.TrailStopRecentEntity
         HealthConnectExportEntity::class
     ],
     version = 4,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class OpenHikesLocalDatabase : RoomDatabase() {
     abstract fun hikeLocalStateDao(): HikeLocalStateDao

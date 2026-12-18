@@ -39,6 +39,9 @@
     <string name="photo_alert_library_failed_title">Impossibile aggiungere le foto</string>
     <string name="photo_alert_library_failed_message">Non è stato possibile aggiungere a questa escursione una o più foto selezionate.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Escursioni salvate non disponibili</string>
+    <string name="library_storage_temporary_body">OpenHikes non ha potuto aprire le escursioni salvate. Questo avvio usa uno spazio temporaneo, quindi le modifiche non sopravvivranno a un nuovo avvio. I dati esistenti non sono stati toccati.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Cerca in questa zona</string>
     <string name="map_search_area_searching">Ricerca…</string>
     <string name="walk_started_pill_label">Escursione iniziata su %1$s</string>

@@ -145,6 +145,7 @@
     <string name="settings_restore_error_too_large">Tato záloha je pro obnovení příliš velká. Uvolněte místo a zkuste to znovu.</string>
     <string name="settings_restore_error_unreadable">Tuto zálohu se nepodařilo přečíst. Může být poškozená nebo neúplná.</string>
     <string name="settings_restore_error_save">Nepodařilo se uložit všechny obnovené túry. Zkontrolujte volné místo a obnovte znovu, abyste přidali zbytek.</string>
+    <string name="settings_library_unavailable_error">Uložené túry se nepodařilo otevřít, takže zálohování a obnovení jsou zatím vypnuté. Uložené túry zůstaly nedotčené.</string>
     <string name="settings_backup_outcome_dismiss">Zavřít</string>
     <string name="settings_save_error_single_message">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>
     <plurals name="settings_save_error_multiple_message">

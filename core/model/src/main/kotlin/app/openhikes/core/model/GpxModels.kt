@@ -32,7 +32,13 @@ enum class GpxImportFailure {
     NO_USABLE_POINTS,
     TOO_LARGE,
     TOO_SHORT,
-    UNREADABLE
+    UNREADABLE,
+
+    /**
+     * The hike library could not be opened this launch, which runs on temporary storage (see
+     * `LibraryStorage`): an imported hike would be gone at the next launch, so nothing is imported.
+     */
+    LIBRARY_UNAVAILABLE
 }
 
 /**

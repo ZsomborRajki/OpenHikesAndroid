@@ -109,6 +109,25 @@ class TrailDraftAndRoutingRepositoryTest {
     }
 
     @Test
+    fun aDraftKeptInCyclingOrDrivingBeforeTheyWereHiddenIsNotLost() = runTest {
+        for (hidden in listOf(TrailTravelMode.CYCLING, TrailTravelMode.DRIVING)) {
+            localDb.trailDraftDao().upsert(
+                TrailDraftEntity(
+                    id = TrailDraftEntity.SINGLETON_ID,
+                    draftJson = """{"waypoints":[{"id":"a","latitude":47.718,"longitude":12.831},""" +
+                        """{"id":"b","latitude":47.719,"longitude":12.832}],"travelMode":"${hidden.name}"}""",
+                    updatedAtEpochMillis = 0L
+                )
+            )
+
+            // Read as it was kept; Trail Maker opens it in Walking (see TrailTravelMode.offeredMode).
+            val restored = repository.loadDraft()
+            assertThat(restored.waypoints.map { it.id }).containsExactly("a", "b").inOrder()
+            assertThat(restored.travelMode).isEqualTo(hidden)
+        }
+    }
+
+    @Test
     fun draftWritesAndClearsReportStorageFailures() = runTest {
         val stored = TrailDraftEntity(
             id = TrailDraftEntity.SINGLETON_ID,
@@ -203,10 +222,6 @@ class TrailDraftAndRoutingRepositoryTest {
         val cached = router.route(ends, TrailTravelMode.HIKING)
         assertThat(cached).isEqualTo(snapped)
         assertThat(calls).isEqualTo(2)
-
-        // A mode the trail graph cannot carry says so rather than drawing a route.
-        val driving = router.route(ends, TrailTravelMode.DRIVING)
-        assertThat(driving?.snap).isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
     }
 
     @Test

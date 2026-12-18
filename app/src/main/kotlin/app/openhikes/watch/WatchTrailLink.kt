@@ -3,6 +3,8 @@ package app.openhikes.watch
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
@@ -48,6 +50,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * is answered with [WatchLinkPaths.TRAIL_GONE] for hikes deleted here, and with a refreshed trail
  * for one whose route, name, or junctions changed. A check or a receipt from a node that is not
  * nearby is not answered.
+ *
+ * Nor is anything on a launch whose library could not be opened ([LibraryStorage]): its empty
+ * stand-in would answer every trail the watch keeps as gone, and the watch would delete them all. It
+ * offers no sending either, as no watch reads as nearby: a trail sent from the stand-in is gone with
+ * the launch, and on its way onto the watch it could push off a real one.
  */
 @Singleton
 class WatchTrailLink @Inject constructor(
@@ -57,12 +64,17 @@ class WatchTrailLink @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     private val clock: OpenHikesClock,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-    @ApplicationScope private val applicationScope: CoroutineScope
+    @ApplicationScope private val applicationScope: CoroutineScope,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : WatchTrailSender {
     private val started = AtomicBoolean(false)
     private val receipts = MutableStateFlow<Set<WatchTrailReceipt>>(emptySet())
 
     override val isWatchNearby: Flow<Boolean> = flow {
+        if (!libraryStorage.isDurable()) {
+            emit(false)
+            return@flow
+        }
         while (true) {
             emit(link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY).isNotEmpty())
             delay(NEARBY_RECHECK_MILLIS)
@@ -77,6 +89,7 @@ class WatchTrailLink @Inject constructor(
     }
 
     override suspend fun send(hikeId: HikeId): WatchTrailSendOutcome {
+        if (!libraryStorage.isDurable()) return WatchTrailSendOutcome.UNREACHABLE
         val packing = pack(hikeId, requireJunctions = false)
         val trail = (packing as? WatchTrailPacking.Packed)?.trail
         val payload = trail?.let { WatchLinkCodec.encodeTrail(it) }
@@ -104,7 +117,9 @@ class WatchTrailLink @Inject constructor(
                 if (isNearby(message.sourceNodeId)) receipts.update { it + receipt }
             }
             WatchLinkPaths.TRAIL_CHECK -> WatchLinkCodec.decodeTrailCheck(message.payload)?.let { held ->
-                if (isNearby(message.sourceNodeId)) answerCheck(message.sourceNodeId, held)
+                if (isNearby(message.sourceNodeId) && libraryStorage.isDurable()) {
+                    answerCheck(message.sourceNodeId, held)
+                }
             }
         }
     }

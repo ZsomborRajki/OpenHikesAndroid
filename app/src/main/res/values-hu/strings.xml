@@ -39,6 +39,9 @@
     <string name="photo_alert_library_failed_title">Nem sikerült hozzáadni a fotókat</string>
     <string name="photo_alert_library_failed_message">Egy vagy több kiválasztott fotót nem sikerült hozzáadni ehhez a túrához.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">A mentett túrák nem érhetők el</string>
+    <string name="library_storage_temporary_body">Az OpenHikes nem tudta megnyitni a mentett túráit. Ez az indítás ideiglenes tárhelyet használ, ezért a módosítások nem maradnak meg az újraindítás után. A meglévő adatok érintetlenek maradtak.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Keresés ezen a területen</string>
     <string name="map_search_area_searching">Keresés…</string>
     <string name="walk_started_pill_label">Túra elindítva ezen az útvonalon: %1$s</string>

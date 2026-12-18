@@ -39,6 +39,9 @@
     <string name="photo_alert_library_failed_title">Fotoğraflar Eklenemedi</string>
     <string name="photo_alert_library_failed_message">Seçilen fotoğraflardan biri veya birkaçı bu yürüyüşe eklenemedi.</string>
     <string name="photo_alert_dismiss">Tamam</string>
+    <string name="library_storage_temporary_title">Kayıtlı Yürüyüşler Kullanılamıyor</string>
+    <string name="library_storage_temporary_body">OpenHikes kayıtlı yürüyüşlerini açamadı. Bu açılış geçici saklama alanı kullanıyor, bu yüzden değişiklikler yeniden açılışta korunmaz. Mevcut verilere dokunulmadı.</string>
+    <string name="library_storage_temporary_dismiss">Tamam</string>
     <string name="map_search_area_label">Bu Bölgede Ara</string>
     <string name="map_search_area_searching">Aranıyor…</string>
     <string name="walk_started_pill_label">Yürüyüş başladı: %1$s</string>
