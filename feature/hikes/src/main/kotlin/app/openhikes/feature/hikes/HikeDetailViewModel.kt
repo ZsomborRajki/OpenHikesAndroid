@@ -187,6 +187,12 @@ class HikeDetailViewModel @AssistedInject constructor(
     @Volatile
     private var latestTintHex: String = ""
 
+    /**
+     * Whether the tracker has been stood on the trail, by a touch on the graph or the follow
+     * marker, so the map's pin belongs under it whenever this screen owns the map.
+     */
+    private var showsPin = false
+
     val scrubDistanceMeters: StateFlow<Double> = scrubDistanceState.asStateFlow()
     val walkProgress: StateFlow<TrailWalkProgressState> = trailWalkController.progressState
 
@@ -480,6 +486,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             )
         )
         observePhotoPins()
+        observeMapOwnership()
         observeStoredControlValues()
         observeTrailBreakdowns()
         observeElevationFill()
@@ -1101,17 +1108,39 @@ class HikeDetailViewModel @AssistedInject constructor(
         ControlSaveOutcome.FAILED
     }
 
+    /**
+     * Moves the graph's tracker to [distanceMeters], and the map's pin under it while this screen
+     * owns the map. A screen pushed over this one has the map and may have its own pin on it.
+     */
     fun onScrubDistance(distanceMeters: Double) {
         val profile = latestProfile ?: return
-        val clamped = distanceMeters.coerceIn(0.0, profile.totalDistanceMeters)
-        scrubDistanceState.value = clamped
-        val coordinate = profile.coordinateAt(clamped) ?: return
-        val tint = latestTintHex.ifBlank { RouteTint.DEFAULT_HEX }
+        scrubDistanceState.value = distanceMeters.coerceIn(0.0, profile.totalDistanceMeters)
+        showsPin = true
+        if (mapClaimCoordinator.activeClaim.value?.routeKey == routeKey) placePin()
+    }
+
+    /**
+     * Puts the pin back under the tracker each time this screen owns the map again: a screen that
+     * was pushed over it (a walk's summary, a photo) may have placed its own pin or taken it off.
+     */
+    private fun observeMapOwnership() {
+        viewModelScope.launch {
+            mapClaimCoordinator.activeClaim
+                .map { it?.routeKey == routeKey }
+                .distinctUntilChanged()
+                .collect { ownsMap -> if (ownsMap) placePin() }
+        }
+    }
+
+    private fun placePin() {
+        val profile = latestProfile?.takeIf { showsPin } ?: return
+        val distance = scrubDistanceState.value.coerceIn(0.0, profile.totalDistanceMeters)
+        val coordinate = profile.coordinateAt(distance) ?: return
         routeHighlightState.move(
             MapRouteHighlight(
                 hikeId = hikeId,
                 coordinate = coordinate,
-                tintHex = tint
+                tintHex = latestTintHex.ifBlank { RouteTint.DEFAULT_HEX }
             )
         )
     }

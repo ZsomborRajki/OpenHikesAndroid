@@ -21,7 +21,9 @@ data class MapWalkCoverageOverlay(val hikeId: HikeId, val segments: List<List<Ge
  * never recomposes root shell chrome.
  *
  * [show] names each showing with a revision, so a summary takes its own stretches off the map
- * ([clear] with `shownAt`) and leaves any another summary has shown since.
+ * ([clear] with `shownAt`) and leaves any that another summary has shown since. There is no way to
+ * take off whatever is drawn: a summary closing under one that has just drawn its own would take
+ * those.
  */
 @Singleton
 class WalkOverlayState @Inject constructor() {
@@ -40,13 +42,6 @@ class WalkOverlayState @Inject constructor() {
         revision += 1
         coverageOverlayFlow.value = overlay
         revision
-    }
-
-    fun clear() {
-        synchronized(lock) {
-            revision += 1
-            coverageOverlayFlow.value = null
-        }
     }
 
     /**

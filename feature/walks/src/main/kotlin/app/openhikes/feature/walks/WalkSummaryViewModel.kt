@@ -71,7 +71,7 @@ class WalkSummaryViewModel @AssistedInject constructor(
     userSettingsRepository: UserSettingsRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val walkOverlayState: WalkOverlayState,
-    private val routeHighlightState: RouteHighlightState,
+    routeHighlightState: RouteHighlightState,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     @AssistedFactory
@@ -96,8 +96,8 @@ class WalkSummaryViewModel @AssistedInject constructor(
     /** The revision the stretches this summary has on the map were shown at — see [WalkOverlayState]. */
     private var shownStretchesAt: Long? = null
 
-    /** The revision the pin this summary placed was placed at — see [RouteHighlightState]. */
-    private var placedPinAt: Long? = null
+    /** The summary's own pin, taken off without touching one another screen has placed since. */
+    private val pin = routeHighlightState.pin()
 
     /** The trail and walk the tracker was last stood for, so it is stood once per trail. */
     private var trackerStoodFor: Pair<String, String>? = null
@@ -283,7 +283,7 @@ class WalkSummaryViewModel @AssistedInject constructor(
 
     private fun placePin(coordinate: GeoCoordinate?) {
         if (coordinate == null) return
-        placedPinAt = routeHighlightState.move(
+        pin.move(
             MapRouteHighlight(
                 hikeId = hikeId,
                 coordinate = coordinate,
@@ -293,8 +293,7 @@ class WalkSummaryViewModel @AssistedInject constructor(
     }
 
     private fun releasePin() {
-        routeHighlightState.clear(placedAt = placedPinAt)
-        placedPinAt = null
+        pin.clear()
     }
 
     private data class PinInputs(val ownsMap: Boolean, val trail: WalkSummaryTrail?, val walk: HikeWalk?)
