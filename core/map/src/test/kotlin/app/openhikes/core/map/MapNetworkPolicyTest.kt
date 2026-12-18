@@ -2,6 +2,7 @@ package app.openhikes.core.map
 
 import android.net.ConnectivityManager
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.model.ProEntitlement
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.maplibre.compose.style.BaseStyle
@@ -75,7 +76,8 @@ class MapNetworkPolicyTest {
         val openHikesOffline = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES, showsHikingRoutes = true),
             allowRemoteRequests = false,
-            loadedRemoteStyleIds = emptySet()
+            loadedRemoteStyleIds = emptySet(),
+            entitlement = ProEntitlement.NOT_ENTITLED
         )
         assertThat(openHikesOffline.usesOpenHikesVector).isTrue()
         assertThat(openHikesOffline.baseStyle).isEqualTo(OpenHikesGlyphs.baseStyle)
@@ -84,7 +86,8 @@ class MapNetworkPolicyTest {
         val openHikesOnline = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES, showsHikingRoutes = true),
             allowRemoteRequests = true,
-            loadedRemoteStyleIds = emptySet()
+            loadedRemoteStyleIds = emptySet(),
+            entitlement = ProEntitlement.NOT_ENTITLED
         )
         assertThat(openHikesOnline.usesOpenHikesVector).isTrue()
         assertThat(openHikesOnline.showsHikingRoutes).isTrue()
@@ -92,7 +95,8 @@ class MapNetworkPolicyTest {
         val openFreeMapOffline = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENFREEMAP, showsHikingRoutes = true),
             allowRemoteRequests = false,
-            loadedRemoteStyleIds = emptySet()
+            loadedRemoteStyleIds = emptySet(),
+            entitlement = ProEntitlement.NOT_ENTITLED
         )
         assertThat(openFreeMapOffline.usesOpenHikesVector).isFalse()
         assertThat(openFreeMapOffline.baseStyle).isEqualTo(BaseStyle.Empty)
@@ -101,7 +105,8 @@ class MapNetworkPolicyTest {
         val openFreeMapOnline = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENFREEMAP, showsHikingRoutes = false),
             allowRemoteRequests = true,
-            loadedRemoteStyleIds = setOf(MapStyleId.OPENFREEMAP)
+            loadedRemoteStyleIds = setOf(MapStyleId.OPENFREEMAP),
+            entitlement = ProEntitlement.NOT_ENTITLED
         )
         assertThat(openFreeMapOnline.usesOpenHikesVector).isFalse()
         assertThat(openFreeMapOnline.baseStyle).isEqualTo(BaseStyle.Uri(OPENFREEMAP_LIBERTY_STYLE_URL))

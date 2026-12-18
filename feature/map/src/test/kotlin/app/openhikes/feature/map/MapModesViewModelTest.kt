@@ -53,7 +53,8 @@ class MapModesViewModelTest {
             mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = previewProvider,
             basemapCoordinator = idleBasemapCoordinator(),
-            proEntitlementRepository = FakeProEntitlementRepository(),
+            // This hiker subscribes, so every style this build can draw can be chosen.
+            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed()),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -156,7 +157,8 @@ class MapModesViewModelTest {
             mapProviderKeys = keys,
             previewProvider = previewProvider,
             basemapCoordinator = idleBasemapCoordinator(),
-            proEntitlementRepository = FakeProEntitlementRepository(),
+            // This hiker subscribes, so every style this build can draw can be chosen.
+            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed()),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 

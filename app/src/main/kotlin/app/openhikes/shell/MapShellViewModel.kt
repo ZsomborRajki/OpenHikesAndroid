@@ -849,9 +849,9 @@ class MapShellViewModel internal constructor(
         )
     }.flowOn(defaultDispatcher)
 
-    // A test graph without the Pro repository draws as a subscriber would before Play answers.
+    // A test graph without the Pro repository draws as most hikers do: without OpenHikes Pro.
     private val proEntitlement: Flow<ProEntitlement> =
-        proEntitlementRepository?.entitlement ?: flowOf(ProEntitlement.UNKNOWN)
+        proEntitlementRepository?.entitlement ?: flowOf(ProEntitlement.NOT_ENTITLED)
 
     val chromeUiState: StateFlow<MapChromeUiState> = combine(
         combine(

@@ -41,6 +41,7 @@
     <string name="map_modes_pro_locked">Vyžaduje OpenHikes Pro. Otevře obrazovku předplatného.</string>
     <string name="map_modes_pro_checking">Kontroluje se vaše předplatné.</string>
     <string name="map_modes_pro_note">Mapy se zámkem vyžadují OpenHikes Pro.</string>
+    <string name="map_modes_pro_choice_note">Mapa %1$s vyžaduje OpenHikes Pro, proto se do té doby, než si ho předplatíte, zobrazuje mapa OpenHikes zdarma.</string>
     <string name="pro_paywall_header">Poznejte terén, po kterém jdete</string>
     <string name="pro_paywall_subheader">Jedno předplatné odemkne všechny mapy níže. Vše ostatní v OpenHikes zůstává zdarma.</string>
     <string name="pro_paywall_keeps_osm_free_title">OpenStreetMap zůstane zdarma</string>

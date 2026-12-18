@@ -41,6 +41,7 @@
     <string name="map_modes_pro_locked">Requer o OpenHikes Pro. Abre a tela de assinatura.</string>
     <string name="map_modes_pro_checking">Verificando sua assinatura.</string>
     <string name="map_modes_pro_note">Mapas com cadeado precisam do OpenHikes Pro.</string>
+    <string name="map_modes_pro_choice_note">%1$s precisa do OpenHikes Pro, então o mapa mostra o mapa gratuito do OpenHikes até você assinar.</string>
     <string name="pro_paywall_header">Conheça o terreno que você percorre</string>
     <string name="pro_paywall_subheader">Uma única assinatura desbloqueia todos os mapas abaixo. Todo o resto do OpenHikes continua gratuito.</string>
     <string name="pro_paywall_keeps_osm_free_title">Mantém o OpenStreetMap Gratuito</string>

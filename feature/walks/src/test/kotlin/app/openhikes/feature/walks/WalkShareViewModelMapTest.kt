@@ -54,7 +54,9 @@ class WalkShareViewModelMapTest {
             repo,
             settings,
             exporter,
-            mapRenderer = maps
+            mapRenderer = maps,
+            // OpenHikes Dark is a Pro map: this hiker subscribes.
+            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
         )
 
         viewModel.uiState.test {

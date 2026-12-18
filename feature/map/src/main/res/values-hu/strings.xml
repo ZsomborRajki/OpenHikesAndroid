@@ -41,6 +41,7 @@
     <string name="map_modes_pro_locked">OpenHikes Pro szükséges. Megnyitja az előfizetési képernyőt.</string>
     <string name="map_modes_pro_checking">Az előfizetés ellenőrzése.</string>
     <string name="map_modes_pro_note">A lakattal jelölt térképekhez OpenHikes Pro szükséges.</string>
+    <string name="map_modes_pro_choice_note">%1$s használatához OpenHikes Pro szükséges, ezért amíg elő nem fizet, az ingyenes OpenHikes térkép látható.</string>
     <string name="pro_paywall_header">Ismerje meg a talajt, amelyen túrázik</string>
     <string name="pro_paywall_subheader">Egyetlen előfizetés feloldja az összes alábbi térképet. Az OpenHikes minden más része ingyenes marad.</string>
     <string name="pro_paywall_keeps_osm_free_title">Ingyenesen tartja az OpenStreetMapet</string>

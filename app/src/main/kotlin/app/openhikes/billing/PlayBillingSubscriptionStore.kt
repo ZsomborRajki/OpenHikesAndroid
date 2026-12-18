@@ -1,6 +1,8 @@
 package app.openhikes.billing
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.common.billing.StoreAnswer
@@ -53,7 +55,14 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Pending purchases are enabled as Play requires. Subscriptions Play holds back (account hold, a
  * pause) are asked for too, so the paywall can say why Pro is locked rather than offer to sell it
  * again. A launch for UI testing never connects at all: it answers as a phone without Google Play,
- * so no test run can reach the store even if a test graph forgot to swap this class out.
+ * so no test run can reach the store even if a test graph forgot to swap this class out. Neither
+ * does a phone without the Play Store (an emulator image without it, a de-Googled phone): the
+ * client is not even built there, and every call answers that Play cannot bill.
+ *
+ * It connects on every foreground (`MainActivity.onStart` refreshes the entitlement), not only for
+ * hikers who have opened OpenHikes Pro: a subscription can be bought, resubscribed or redeemed
+ * with a promo code in the Play Store, outside the app, and Play refunds one the app has not
+ * acknowledged within three days. Only a connection on foreground acknowledges those in time.
  */
 @Singleton
 class PlayBillingSubscriptionStore @Inject constructor(
@@ -79,6 +88,12 @@ class PlayBillingSubscriptionStore @Inject constructor(
     }
 
     override val purchaseUpdates: Flow<StorePurchaseUpdate> = updates.asSharedFlow()
+
+    /** Whether the Play Store's billing service is on this phone at all, read once (the first refresh asks). */
+    private val hasPlayStore: Boolean by lazy {
+        val billingService = Intent(PLAY_BILLING_BIND_ACTION).setPackage(PLAY_STORE_PACKAGE)
+        context.packageManager.queryIntentServices(billingService, PackageManager.ResolveInfoFlags.of(0)).isNotEmpty()
+    }
 
     override suspend fun ownedSubscriptions(): StoreAnswer<List<StorePurchase>> = whenConnected {
         val params = QueryPurchasesParams.newBuilder()
@@ -143,7 +158,9 @@ class PlayBillingSubscriptionStore @Inject constructor(
 
     /** Connects once, then reports the connection's state; Play reconnects a dropped one itself. */
     private suspend fun connect(): Int {
-        if (launchConfigHolder.current.value.isUiTesting) return BillingResponseCode.BILLING_UNAVAILABLE
+        if (launchConfigHolder.current.value.isUiTesting || !hasPlayStore) {
+            return BillingResponseCode.BILLING_UNAVAILABLE
+        }
         return connectLock.withLock {
             if (client.isReady) {
                 BillingResponseCode.OK
@@ -184,6 +201,9 @@ class PlayBillingSubscriptionStore @Inject constructor(
             .build()
 
     private companion object {
+        // The billing library declares this query in its manifest, so the Play Store is visible.
+        const val PLAY_BILLING_BIND_ACTION = "com.android.vending.billing.InAppBillingService.BIND"
+        const val PLAY_STORE_PACKAGE = "com.android.vending"
         const val CONNECT_TIMEOUT_MILLIS = 30_000L
         const val UPDATE_BUFFER = 16
     }
@@ -193,8 +213,9 @@ private inline fun <T> BillingResult.answer(value: () -> T): StoreAnswer<T> =
     if (responseCode == BillingResponseCode.OK) StoreAnswer.Answered(value()) else responseCode.toFailedAnswer()
 
 /**
- * Play cannot bill on this device (no Play Store, a blocked or outdated one, no Google Account, an
- * unsupported country) against every other code, which says nothing about what the account owns.
+ * Play cannot bill on this device now (no Play Store, a blocked or outdated one, no Google Account,
+ * an unsupported country) against every other code. Neither says what the account owns, so neither
+ * is remembered as a "no" (see `DefaultProEntitlementRepository`).
  */
 private fun Int.toFailedAnswer(): StoreAnswer<Nothing> = when (this) {
     BillingResponseCode.BILLING_UNAVAILABLE, BillingResponseCode.FEATURE_NOT_SUPPORTED -> StoreAnswer.Unavailable

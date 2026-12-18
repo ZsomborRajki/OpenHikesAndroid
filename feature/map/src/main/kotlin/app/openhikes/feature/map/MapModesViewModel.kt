@@ -186,8 +186,15 @@ private fun buildMapModesUiState(
     showOfflineMapsTip: Boolean,
     basemap: MapBasemapDecision? = null
 ): MapModesUiState {
-    val selectedStyle = MapStyleCatalog.renderable(settings.mapStyleId, keys, entitlement)
-    val standsIn = basemap?.takeIf { it.chosenStyleId == selectedStyle.id }?.showsDownloadedMapInstead == true
+    val drawnStyle = MapStyleCatalog.renderable(settings.mapStyleId, keys, entitlement)
+    // A Pro style chosen while Pro was held stays the hiker's choice when it lapses: its card stays
+    // selected, locked, and says the free map is drawn instead. A style this build has no key for
+    // is not theirs to buy back, so the map drawn is the one selected, as before.
+    val lockedChoice = MapStyleCatalog.style(settings.mapStyleId).takeIf { chosen ->
+        chosen.id != drawnStyle.id && chosen.requiresPro && chosen.isUsable(keys) && !entitlement.allows(chosen)
+    }
+    val selectedStyle = lockedChoice ?: drawnStyle
+    val standsIn = basemap?.takeIf { it.chosenStyleId == drawnStyle.id }?.showsDownloadedMapInstead == true
     val usableStyles = MapStyleCatalog.usableStyles(keys)
     val locale = Locale.getDefault()
     val installedNames = offlineState.installed.values
@@ -202,8 +209,9 @@ private fun buildMapModesUiState(
         installedByteCount = offlineState.installedByteCount,
         hasMissingApiKeyStyles = keys.hasMissingKeys(),
         hasLockedStyles = styles.any { it.tapAction == MapStyleTapAction.UNLOCK },
+        lockedChoice = lockedChoice,
         attribution = MapAttribution.forMapModes(
-            selected = selectedStyle,
+            selected = drawnStyle,
             showsHikingRoutes = settings.showsHikingRoutes,
             picturedStyles = usableStyles
         ),

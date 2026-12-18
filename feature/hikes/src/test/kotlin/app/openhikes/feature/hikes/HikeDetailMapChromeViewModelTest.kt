@@ -83,7 +83,8 @@ class HikeDetailMapChromeViewModelTest {
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
             hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
             mapProviderKeys = MapProviderKeys.Empty,
-            proEntitlementRepository = FakeProEntitlementRepository(),
+            // OpenHikes Terrain Dark is a Pro map: this hiker subscribes.
+            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed()),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             applicationScope = TestScope(mainDispatcherRule.testDispatcher),

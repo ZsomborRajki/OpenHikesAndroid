@@ -82,7 +82,7 @@ class SettingsProRowTest {
     @Test
     fun aSubscriberSeesSubscribedAndTheRowOpensGooglePlaysSubscriptionPage() {
         var paywallOpens = 0
-        val repository = FakeProEntitlementRepository()
+        val repository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
         setRoute(repository) { paywallOpens += 1 }
 
         proRow()

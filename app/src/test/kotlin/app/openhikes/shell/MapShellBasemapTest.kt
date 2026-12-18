@@ -18,7 +18,9 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapBasemapNotice
+import app.openhikes.core.model.MapChrome
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineCountriesState
@@ -153,7 +155,7 @@ class MapShellBasemapTest {
     @Test
     fun aProStyleDrawsTheFreeMapWhileProIsLapsedAndComesBackWithPro() = runTest {
         val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.OPENHIKES_DARK))
-        val pro = FakeProEntitlementRepository()
+        val pro = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
         val camera = MapCameraTracker()
         val shell = shellViewModel(
             settings,
@@ -182,6 +184,134 @@ class MapShellBasemapTest {
         settle()
         assertThat(shell.chromeUiState.value.overlayState.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_DARK)
     }
+
+    @Test
+    fun keysWithoutProNeverHandTheMapAKeyedStyle() = runTest {
+        for (styleId in KEYED_PRO_STYLES) {
+            val drawn = drawnStyleIds(styleId, BOTH_KEYS, FakeProEntitlementRepository())
+            assertThat(drawn).containsExactly(MapStyleId.OPENHIKES)
+            assertThat(drawn.flatMap { keyedUrls(it, BOTH_KEYS) }).isEmpty()
+        }
+    }
+
+    @Test
+    fun proWithoutKeysAndNeitherNeverHandTheMapAKeyedStyle() = runTest {
+        for (styleId in KEYED_PRO_STYLES) {
+            for (status in listOf(
+                FakeProEntitlementRepository.subscribed(),
+                FakeProEntitlementRepository.notSubscribed()
+            )) {
+                val drawn = drawnStyleIds(styleId, MapProviderKeys.Empty, FakeProEntitlementRepository(status))
+                assertThat(drawn).containsExactly(MapStyleId.OPENHIKES)
+            }
+        }
+    }
+
+    @Test
+    fun aKeyedStyleStopsDrawingAsSoonAsPlaySaysNo() = runTest {
+        // Until Play answers on a launch with no "no" remembered, a subscriber's choice draws; the
+        // answer "no" takes the keyed map away, and nothing keyed is handed over after it.
+        val pro =
+            FakeProEntitlementRepository(
+                FakeProEntitlementRepository.notSubscribed().copy(entitlement = ProEntitlement.UNKNOWN)
+            )
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS))
+        val camera = MapCameraTracker()
+        val shell = shellViewModel(
+            settings,
+            camera = camera,
+            coordinator = basemapCoordinator(
+                settings,
+                FakeOfflineCountryRepository(),
+                FakeMapNetworkPolicy(),
+                camera,
+                pro,
+                BOTH_KEYS
+            ),
+            pro = pro,
+            keys = BOTH_KEYS
+        )
+        collectChrome(shell, FRANKFURT)
+        assertThat(shell.chromeUiState.value.overlayState.mapStyleId).isEqualTo(MapStyleId.STADIA_OUTDOORS)
+
+        val drawn = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            shell.chromeUiState.collect { drawn += it.overlayState.mapStyleId }
+        }
+        pro.setEntitlement(ProEntitlement.NOT_ENTITLED)
+        settle()
+
+        val afterNo = drawn.drop(drawn.indexOf(MapStyleId.OPENHIKES))
+        assertThat(drawn.first()).isEqualTo(MapStyleId.STADIA_OUTDOORS)
+        assertThat(afterNo.toSet()).containsExactly(MapStyleId.OPENHIKES)
+        assertThat(settings.currentSettings.mapStyleId).isEqualTo(MapStyleId.STADIA_OUTDOORS)
+    }
+
+    @Test
+    fun aSubscriberWithKeysDrawsTheKeyedStyle() = runTest {
+        val drawn = drawnStyleIds(
+            MapStyleId.THUNDERFOREST_OUTDOORS,
+            BOTH_KEYS,
+            FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
+        )
+        assertThat(drawn).contains(MapStyleId.THUNDERFOREST_OUTDOORS)
+    }
+
+    @Test
+    fun aLockedDarkMapDrawsTheLightMapWithLightChrome() = runTest {
+        // A phone in dark theme still gets the light map's chrome and outlines over the light map.
+        for (styleId in listOf(MapStyleId.OPENHIKES_DARK, MapStyleId.OPENHIKES_TERRAIN_DARK)) {
+            val drawn = drawnStyleIds(styleId, MapProviderKeys.Empty, FakeProEntitlementRepository())
+            assertThat(drawn).containsExactly(MapStyleId.OPENHIKES)
+            assertThat(MapStyleCatalog.style(drawn.single()).chrome).isEqualTo(MapChrome.LIGHT)
+            assertThat(
+                resolveStatusBarUsesLightIcons(
+                    mapStyleId = drawn.single(),
+                    shellLayout = ShellLayout.BOTTOM_SHEET,
+                    sheetDetent = SheetDetent.PEEK,
+                    fillsEntireWindow = false,
+                    isPhotoViewerCoveringMap = false,
+                    isSystemDark = true
+                )
+            ).isFalse()
+        }
+    }
+
+    /** Every style the shell hands the map, from launch until it settles, for a stored [styleId]. */
+    private fun TestScope.drawnStyleIds(
+        styleId: String,
+        keys: MapProviderKeys,
+        pro: FakeProEntitlementRepository
+    ): Set<String> {
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = styleId))
+        val camera = MapCameraTracker()
+        val shell = shellViewModel(
+            settings,
+            camera = camera,
+            coordinator = basemapCoordinator(
+                settings,
+                FakeOfflineCountryRepository(),
+                FakeMapNetworkPolicy(),
+                camera,
+                pro,
+                keys
+            ),
+            pro = pro,
+            keys = keys
+        )
+        val drawn = mutableSetOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            shell.chromeUiState.collect { drawn += it.overlayState.mapStyleId }
+        }
+        collectChrome(shell, FRANKFURT)
+        return drawn
+    }
+
+    /** The URLs the map would ask for to draw [styleId] that carry one of [keys]. */
+    private fun keyedUrls(styleId: String, keys: MapProviderKeys): List<String> =
+        listOfNotNull(MapStyleCatalog.style(styleId).resolvedUrl(keys)).filter { url ->
+            listOfNotNull(keys.stadiaApiKey, keys.thunderforestApiKey).any { it in url }
+        }
 
     @Test
     fun anUnreadableDownloadListIsExplainedOfflineAndGoesAwayOnceRead() = runTest {
@@ -224,13 +354,14 @@ class MapShellBasemapTest {
         offline: FakeOfflineCountryRepository,
         network: FakeMapNetworkPolicy,
         camera: MapCameraTracker,
-        pro: FakeProEntitlementRepository = FakeProEntitlementRepository()
+        pro: FakeProEntitlementRepository = FakeProEntitlementRepository(),
+        keys: MapProviderKeys = MapProviderKeys.Empty
     ): MapBasemapCoordinator = MapBasemapCoordinator(
         userSettingsRepository = settings,
         offlineCountryRepository = offline,
         mapNetworkPolicy = network,
         mapCameraTracker = camera,
-        mapProviderKeys = MapProviderKeys.Empty,
+        mapProviderKeys = keys,
         proEntitlementRepository = pro,
         scope = backgroundScope,
         defaultDispatcher = mainDispatcherRule.testDispatcher
@@ -242,7 +373,8 @@ class MapShellBasemapTest {
         network: FakeMapNetworkPolicy = FakeMapNetworkPolicy(),
         camera: MapCameraTracker = MapCameraTracker(),
         coordinator: MapBasemapCoordinator = basemapCoordinator(settings, offline, network, camera),
-        pro: FakeProEntitlementRepository = FakeProEntitlementRepository()
+        pro: FakeProEntitlementRepository = FakeProEntitlementRepository(),
+        keys: MapProviderKeys = MapProviderKeys.Empty
     ): MapShellViewModel = MapShellViewModel(
         userSettingsRepository = settings,
         hikeRepository = FakeHikeRepository(),
@@ -262,7 +394,7 @@ class MapShellBasemapTest {
         photoCaptureController = PhotoCaptureController(),
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-        mapProviderKeys = MapProviderKeys.Empty,
+        mapProviderKeys = keys,
         weatherRepository = FakeWeatherRepository(),
         locationFeed = FakeLocationFeed(),
         hikerPositionFeed = FakeHikerPositionFeed(),
@@ -277,5 +409,11 @@ class MapShellBasemapTest {
     private companion object {
         val FRANKFURT = GeoCoordinate(latitude = 50.11, longitude = 8.68)
         val MADRID = GeoCoordinate(latitude = 40.42, longitude = -3.70)
+        val BOTH_KEYS = MapProviderKeys(stadiaApiKey = "stadia-secret", thunderforestApiKey = "thunder-secret")
+        val KEYED_PRO_STYLES = listOf(
+            MapStyleId.STADIA_OUTDOORS,
+            MapStyleId.STAMEN_TERRAIN,
+            MapStyleId.THUNDERFOREST_OUTDOORS
+        )
     }
 }

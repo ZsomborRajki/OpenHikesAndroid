@@ -41,6 +41,7 @@
     <string name="map_modes_pro_locked">Vereist OpenHikes Pro. Opent het abonnementsscherm.</string>
     <string name="map_modes_pro_checking">Je abonnement wordt gecontroleerd.</string>
     <string name="map_modes_pro_note">Kaarten met een slotje vereisen OpenHikes Pro.</string>
+    <string name="map_modes_pro_choice_note">%1$s vereist OpenHikes Pro, dus de kaart toont de gratis OpenHikes-kaart tot je een abonnement neemt.</string>
     <string name="pro_paywall_header">Lees de ondergrond waarop je wandelt</string>
     <string name="pro_paywall_subheader">Eén abonnement ontgrendelt elke kaart hieronder. Al het andere in OpenHikes blijft gratis.</string>
     <string name="pro_paywall_keeps_osm_free_title">Houdt OpenStreetMap gratis</string>

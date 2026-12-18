@@ -17,6 +17,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteTint
@@ -90,6 +91,7 @@ class WalkShareViewModel @AssistedInject constructor(
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
     proEntitlementRepository: ProEntitlementRepository,
+    mapProviderKeys: MapProviderKeys,
     private val cardExporter: WalkShareCardExporter,
     private val photoReader: WalkSharePhotoReader,
     private val mapPictureRenderer: TrailMapPictureRenderer,
@@ -124,19 +126,15 @@ class WalkShareViewModel @AssistedInject constructor(
             size > WalkShareFormat.entries.size
     }
 
-    // The card's map follows the map the hiker sees: a Pro style they no longer hold (OpenHikes
-    // Dark, say) is drawn as the free map until Pro returns.
+    // The card's map follows the map the hiker sees, through the one gate: a Pro style they no
+    // longer hold (OpenHikes Dark, say) is drawn as the free map until Pro returns.
     private val settingsFlow = combine(
         userSettingsRepository.userSettings.catch { exception ->
             if (exception is IOException) emit(UserSettings()) else throw exception
         },
         proEntitlementRepository.entitlement
     ) { settings, entitlement ->
-        if (entitlement.allows(MapStyleCatalog.style(settings.mapStyleId))) {
-            settings
-        } else {
-            settings.copy(mapStyleId = MapStyleCatalog.default.id)
-        }
+        settings.copy(mapStyleId = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).id)
     }
 
     private val routePreparedFlow = hikeRepository.observeHike(hikeId)

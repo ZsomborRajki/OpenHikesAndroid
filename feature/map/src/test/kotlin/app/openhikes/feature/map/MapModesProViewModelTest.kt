@@ -3,6 +3,7 @@ package app.openhikes.feature.map
 import app.cash.turbine.test
 import app.openhikes.core.map.MapBasemapCoordinator
 import app.openhikes.core.map.MapCameraTracker
+import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
@@ -83,7 +84,7 @@ class MapModesProViewModelTest {
     @Test
     fun aSubscriberChoosesAnyStyleAndSeesNoLock() = runTest {
         val settings = FakeUserSettingsRepository()
-        val viewModel = viewModel(settings, FakeProEntitlementRepository())
+        val viewModel = viewModel(settings, FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed()))
 
         viewModel.uiState.test {
             advanceUntilIdle()
@@ -99,23 +100,76 @@ class MapModesProViewModelTest {
     }
 
     @Test
-    fun aLapseShowsTheFreeMapKeepsTheChoiceAndProBringsItBack() = runTest {
+    fun aLapsedChoiceStaysTheHikersLockedAndSaysTheFreeMapIsDrawnUntilProReturns() = runTest {
         val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.OPENHIKES_TERRAIN_DARK))
-        val pro = FakeProEntitlementRepository()
+        val pro = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
         val viewModel = viewModel(settings, pro)
 
         viewModel.uiState.test {
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().selectedStyle).isEqualTo(MapStyleCatalog.openHikesTerrainDark)
+            val subscribed = expectMostRecentItem()
+            assertThat(subscribed.selectedStyle).isEqualTo(MapStyleCatalog.openHikesTerrainDark)
+            assertThat(subscribed.lockedChoice).isNull()
 
             pro.setEntitlement(ProEntitlement.NOT_ENTITLED)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().selectedStyle).isEqualTo(MapStyleCatalog.openHikes)
+            val lapsed = expectMostRecentItem()
+            // The choice stays theirs, selected and locked; the free map's card makes no claim.
+            assertThat(lapsed.selectedStyle).isEqualTo(MapStyleCatalog.openHikesTerrainDark)
+            assertThat(lapsed.lockedChoice).isEqualTo(MapStyleCatalog.openHikesTerrainDark)
+            val choiceCard = lapsed.styles.single { it.style.id == MapStyleId.OPENHIKES_TERRAIN_DARK }
+            assertThat(choiceCard.isSelected).isTrue()
+            assertThat(choiceCard.tapAction).isEqualTo(MapStyleTapAction.UNLOCK)
+            assertThat(lapsed.styles.filter { it.isSelected }.map { it.style.id })
+                .containsExactly(MapStyleId.OPENHIKES_TERRAIN_DARK)
+            // The credits are those of the map drawn.
+            assertThat(lapsed.attribution).isEqualTo(
+                MapAttribution.forMapModes(
+                    selected = MapStyleCatalog.openHikes,
+                    showsHikingRoutes = lapsed.showsHikingRoutes,
+                    picturedStyles = MapStyleCatalog.usableStyles(keys)
+                )
+            )
             assertThat(settings.currentSettings.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_TERRAIN_DARK)
 
             pro.setEntitlement(ProEntitlement.ENTITLED)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().selectedStyle).isEqualTo(MapStyleCatalog.openHikesTerrainDark)
+            val back = expectMostRecentItem()
+            assertThat(back.selectedStyle).isEqualTo(MapStyleCatalog.openHikesTerrainDark)
+            assertThat(back.lockedChoice).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun choosingAFreeMapReplacesALockedChoice() = runTest {
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS))
+        val viewModel = viewModel(settings, FakeProEntitlementRepository())
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().lockedChoice).isEqualTo(MapStyleCatalog.stadiaOutdoors)
+
+            viewModel.onSelectStyle(MapStyleId.OPENHIKES)
+            advanceUntilIdle()
+            val chosen = expectMostRecentItem()
+            assertThat(settings.currentSettings.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
+            assertThat(chosen.selectedStyle).isEqualTo(MapStyleCatalog.openHikes)
+            assertThat(chosen.lockedChoice).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aKeyedChoiceThisBuildCannotDrawIsNoLockedChoice() = runTest {
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS))
+        val viewModel = viewModel(settings, FakeProEntitlementRepository(), keys = MapProviderKeys.Empty)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val state = expectMostRecentItem()
+            assertThat(state.lockedChoice).isNull()
+            assertThat(state.selectedStyle).isEqualTo(MapStyleCatalog.openHikes)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -145,7 +199,8 @@ class MapModesProViewModelTest {
     private fun TestScope.viewModel(
         settings: FakeUserSettingsRepository,
         pro: FakeProEntitlementRepository,
-        previews: FakeMapStylePreviewProvider = FakeMapStylePreviewProvider()
+        previews: FakeMapStylePreviewProvider = FakeMapStylePreviewProvider(),
+        keys: MapProviderKeys = this@MapModesProViewModelTest.keys
     ) = MapModesViewModel(
         userSettingsRepository = settings,
         offlineCountryRepository = FakeOfflineCountryRepository(),

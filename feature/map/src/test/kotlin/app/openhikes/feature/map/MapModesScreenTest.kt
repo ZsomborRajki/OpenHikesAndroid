@@ -101,7 +101,10 @@ class MapModesScreenTest {
     fun displaysDarkAndTerrainStyleCardsWithThreeLineLabelsAndCopernicusCredit() {
         val selected = mutableListOf<String>()
         val state = MapModesUiState(
-            styles = defaultStyleCards(selectedStyle = app.openhikes.core.model.MapStyleCatalog.openHikesTerrain),
+            styles = defaultStyleCards(
+                selectedStyle = app.openhikes.core.model.MapStyleCatalog.openHikesTerrain,
+                entitlement = ProEntitlement.ENTITLED
+            ),
             selectedStyle = app.openhikes.core.model.MapStyleCatalog.openHikesTerrain
         )
 
@@ -169,6 +172,65 @@ class MapModesScreenTest {
             .assertIsDisplayed()
             .assertTextEquals("Maps with a lock need OpenHikes Pro.")
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_API_KEY_NOTE).assertDoesNotExist()
+    }
+
+    @Test
+    fun aLockedChoiceStaysSelectedSaysTheFreeMapIsDrawnAndOpensThePaywall() {
+        val choice = app.openhikes.core.model.MapStyleCatalog.openHikesDark
+        var paywallOpens = 0
+        val state = MapModesUiState(
+            styles = defaultStyleCards(selectedStyle = choice, entitlement = ProEntitlement.NOT_ENTITLED),
+            selectedStyle = choice,
+            hasLockedStyles = true,
+            lockedChoice = choice
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapModesScreen(
+                    uiState = state,
+                    onClose = {},
+                    onSelectStyle = {},
+                    onSetShowsHikingRoutes = {},
+                    onOpenOfflineMaps = {},
+                    onOpenUrl = {},
+                    onOpenPaywall = { paywallOpens += 1 }
+                )
+            }
+        }
+
+        // The free map drawn in its place does not claim to be the choice.
+        composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES)).assertIsNotSelected()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OPENHIKES_DARK)
+        composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK))
+            .assertIsSelected()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LOCKED_DESCRIPTION))
+            .performClick()
+        assertThat(paywallOpens).isEqualTo(1)
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_PRO_CHOICE_NOTE)
+            .assertIsDisplayed()
+            .assertTextEquals(
+                "OpenHikes Dark needs OpenHikes Pro, so the map shows the free OpenHikes map until you subscribe."
+            )
+    }
+
+    @Test
+    fun noLockedChoiceNoNote() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapModesScreen(
+                    uiState = MapModesUiState(),
+                    onClose = {},
+                    onSelectStyle = {},
+                    onSetShowsHikingRoutes = {},
+                    onOpenOfflineMaps = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_PRO_CHOICE_NOTE).assertDoesNotExist()
     }
 
     @Test

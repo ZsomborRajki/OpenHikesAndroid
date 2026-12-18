@@ -25,10 +25,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * OpenHikes Pro: whether this Google Account holds it, what Google Play would sell, and buying and
@@ -73,9 +75,14 @@ interface ProEntitlementRepository {
  *   failed is retried on the next foreground, well inside Play's three days.
  * - A `PENDING` purchase grants nothing; Pro unlocks when Play reports it purchased.
  * - Answers are ordered: one asked for earlier never replaces one asked for later, and an
- *   unreachable Play changes nothing. No Google Play at all is a "no".
- * - Only the "no" is remembered across launches ([ProEntitlementMemoryStore]); a "yes" is asked
- *   for again each launch, and until it comes [ProEntitlement.UNKNOWN] lets a chosen style draw.
+ *   unreachable Play changes nothing.
+ * - Only Play's own answer that this account holds no Pro is remembered across launches
+ *   ([ProEntitlementMemoryStore]); a "yes" is asked for again each launch, and until it comes
+ *   [ProEntitlement.UNKNOWN] lets a chosen style draw. A Play that cannot bill now (no Play Store,
+ *   no account, an outdated or blocked one) locks Pro for this run only if nothing better is known,
+ *   and is never remembered, so a passing outage never outlives the process.
+ * - A purchase sheet always ends: Play's answer that names no Pro purchase, a restore, or
+ *   [PURCHASE_OUTCOME_TIMEOUT_MILLIS] without any answer returns the paywall to Subscribe.
  *
  * There is no server: purchases are taken as Play's client reports them, as iOS takes StoreKit's.
  * What is at stake is a per-view map bill, and a server holding a hiker's account is not something
@@ -137,7 +144,7 @@ internal class DefaultProEntitlementRepository(
         if (current.purchase == ProPurchaseState.IN_PROGRESS) return
         state.update { it.copy(purchase = ProPurchaseState.IN_PROGRESS) }
         when (store.launchPurchase(ProSubscription.PRODUCT_ID, offer.offerToken)) {
-            StoreLaunch.LAUNCHED -> Unit
+            StoreLaunch.LAUNCHED -> scope.launch { endPurchaseLeftOpen() }
             StoreLaunch.ALREADY_OWNED -> {
                 state.update { it.copy(purchase = ProPurchaseState.IDLE) }
                 readOwned()
@@ -151,6 +158,8 @@ internal class DefaultProEntitlementRepository(
 
     override suspend fun restore(): ProRestoreOutcome = when (readOwned()) {
         is StoreAnswer.Answered -> {
+            // The hiker is back on the paywall asking: whatever sheet was open has closed.
+            endPurchaseInProgress()
             val now = state.value
             when {
                 now.entitlement == ProEntitlement.ENTITLED -> ProRestoreOutcome.RESTORED
@@ -172,7 +181,7 @@ internal class DefaultProEntitlementRepository(
         val answer = store.ownedSubscriptions()
         when (answer) {
             is StoreAnswer.Answered -> applyOwned(ticket, answer.value)
-            StoreAnswer.Unavailable -> applyNoGooglePlay(ticket)
+            StoreAnswer.Unavailable -> applyCannotBill(ticket)
             // Play could not be reached: nothing is known, so nothing changes.
             StoreAnswer.Failed -> Unit
         }
@@ -201,20 +210,56 @@ internal class DefaultProEntitlementRepository(
         if (applied) acknowledgeUnacknowledged(granted)
     }
 
-    private suspend fun applyNoGooglePlay(ticket: Long) {
+    /**
+     * Google Play cannot bill on this device now. That is not Play saying this account holds no Pro,
+     * so it is never remembered: it locks Pro for this run only where nothing better is known (a
+     * style chosen earlier stops drawing billed tiles nobody may be paying for), and an answer Play
+     * already gave this run stands. The next answer Play gives replaces it.
+     */
+    private suspend fun applyCannotBill(ticket: Long) {
         answerLock.withLock {
             if (ticket < appliedTicket) return@withLock
-            appliedTicket = ticket
             state.update { current ->
                 current.copy(
-                    entitlement = ProEntitlement.NOT_ENTITLED,
+                    entitlement = if (current.entitlement == ProEntitlement.UNKNOWN) {
+                        ProEntitlement.NOT_ENTITLED
+                    } else {
+                        current.entitlement
+                    },
                     store = ProStoreAvailability.UNAVAILABLE,
-                    isPending = false,
-                    isOnHold = false,
                     purchase = ProPurchaseState.IDLE
                 )
             }
-            rememberQuietly(isEntitled = false)
+        }
+    }
+
+    /** Play answered without granting or holding back Pro: a sheet still marked open has ended. */
+    private fun endPurchaseInProgress() {
+        state.update { current ->
+            if (current.purchase ==
+                ProPurchaseState.IN_PROGRESS
+            ) {
+                current.copy(purchase = ProPurchaseState.IDLE)
+            } else {
+                current
+            }
+        }
+    }
+
+    /**
+     * Play reports every purchase sheet's end through its listener, but a sheet whose answer never
+     * comes (the app was in the background when it did, or Play dropped it) must not leave Subscribe
+     * disabled for the life of the process: after [PURCHASE_OUTCOME_TIMEOUT_MILLIS] the paywall
+     * returns to Subscribe and what the account owns is read again, so a purchase that did go
+     * through still unlocks Pro.
+     */
+    private suspend fun endPurchaseLeftOpen() {
+        val ended = withTimeoutOrNull(PURCHASE_OUTCOME_TIMEOUT_MILLIS) {
+            state.first { it.purchase != ProPurchaseState.IN_PROGRESS }
+        }
+        if (ended == null) {
+            endPurchaseInProgress()
+            readOwned()
         }
     }
 
@@ -247,6 +292,10 @@ internal class DefaultProEntitlementRepository(
                     applyOwned(issuedTickets.incrementAndGet(), update.purchases)
                 } else if (pro.any { it.state == StorePurchaseState.PENDING }) {
                     state.update { it.copy(isPending = true, purchase = ProPurchaseState.IDLE) }
+                } else {
+                    // Play closed the sheet with an answer that names no Pro purchase (an empty or
+                    // missing list): nothing was bought, so the sheet is over.
+                    endPurchaseInProgress()
                 }
                 // The update names only what changed; the whole answer comes from Play's query.
                 readOwned()
@@ -275,5 +324,10 @@ internal class DefaultProEntitlementRepository(
         } catch (_: IOException) {
             // Forgetting costs one launch of "unknown" at most; the next answer is remembered.
         }
+    }
+
+    internal companion object {
+        /** How long a purchase sheet may stay open with no answer from Play before the paywall resets. */
+        const val PURCHASE_OUTCOME_TIMEOUT_MILLIS = 10 * 60 * 1_000L
     }
 }

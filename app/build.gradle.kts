@@ -1,3 +1,4 @@
+import com.android.build.api.variant.BuildConfigField
 import com.android.build.api.variant.ResValue
 import java.util.Properties
 
@@ -21,15 +22,36 @@ fun readLocalSecret(key: String): String {
     return ""
 }
 
-/**
- * A map provider key for the release build: `secrets.properties`, then `local.properties`, then a
- * Gradle property, then an environment variable of the same name, which a release job exports from
- * its secrets. A build that finds no key still compiles, runs, and draws the free maps, and its Pro
- * paywall lists only the styles it can draw.
+/*
+ * The Stadia and Thunderforest keys (OpenHikes Pro's billed maps), by the owner's decision on
+ * issue #95: they reach the Google Play build from CI secrets and ship in it, as on iOS.
+ *
+ * - Only the build that makes the Play bundle carries them: a Gradle run whose only tasks are
+ *   `bundleRelease` (and `clean`). Any other run, including assembleRelease, every test task and
+ *   the release-like benchmark build, gets empty keys whatever the environment holds. Asking for
+ *   the bundle together with anything else fails, so tests can never run against a keyed build.
+ * - On CI (`CI` set), the bundle reads the `STADIA_API_KEY` / `THUNDERFOREST_API_KEY` Gradle
+ *   property or environment variable only; files in the checkout never override the secret.
+ * - On a developer's machine, the bundle reads the same names from `secrets.properties` /
+ *   `local.properties` first, for testing a local Play build with their own keys.
+ * - Debug builds read only those local files, never the environment or Gradle properties, so a
+ *   CI that exported the secrets still runs every test keyless.
+ *
+ * Nothing here prints a key; a build without keys compiles, runs, and draws the free maps.
  */
-fun readReleaseMapProviderKey(key: String): String = readLocalSecret(key)
-    .ifEmpty { providers.gradleProperty(key).orNull?.trim().orEmpty() }
-    .ifEmpty { providers.environmentVariable(key).orNull?.trim().orEmpty() }
+val requestedTasks = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+val buildsPlayBundle = "bundleRelease" in requestedTasks
+check(!buildsPlayBundle || requestedTasks.all { it == "bundleRelease" || it == "clean" }) {
+    "The Play bundle carries the map provider keys, so build it on its own: ./gradlew :app:bundleRelease"
+}
+val runsOnCi = providers.environmentVariable("CI").isPresent
+
+fun readPlayBundleMapProviderKey(key: String): String {
+    if (!buildsPlayBundle) return ""
+    val fromCi = providers.gradleProperty(key).orNull?.trim().orEmpty()
+        .ifEmpty { providers.environmentVariable(key).orNull?.trim().orEmpty() }
+    return if (runsOnCi) fromCi else readLocalSecret(key).ifEmpty { fromCi }
+}
 
 fun String.asBuildConfigString(): String {
     val escaped = replace("\\", "\\\\").replace("\"", "\\\"")
@@ -63,18 +85,10 @@ android {
             )
         }
         release {
-            // The Stadia and Thunderforest keys ship in the Google Play build, as on iOS: OpenHikes
-            // Pro pays for the tiles they draw.
-            buildConfigField(
-                "String",
-                "STADIA_API_KEY",
-                readReleaseMapProviderKey("STADIA_API_KEY").asBuildConfigString()
-            )
-            buildConfigField(
-                "String",
-                "THUNDERFOREST_API_KEY",
-                readReleaseMapProviderKey("THUNDERFOREST_API_KEY").asBuildConfigString()
-            )
+            // Empty here, so a build type copied from release starts keyless; the release variant
+            // alone gets the Play bundle's keys below.
+            buildConfigField("String", "STADIA_API_KEY", "\"\"")
+            buildConfigField("String", "THUNDERFOREST_API_KEY", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -92,8 +106,17 @@ android {
     }
 }
 
-// Static launcher shortcuts name their target package, which differs between debug and release.
 androidComponents {
+    // The Play bundle's keys go to the release variant alone (see readPlayBundleMapProviderKey).
+    onVariants(selector().withBuildType("release")) { variant ->
+        for (key in listOf("STADIA_API_KEY", "THUNDERFOREST_API_KEY")) {
+            variant.buildConfigFields?.put(
+                key,
+                BuildConfigField("String", readPlayBundleMapProviderKey(key).asBuildConfigString(), null)
+            )
+        }
+    }
+    // Static launcher shortcuts name their target package, which differs between debug and release.
     onVariants { variant ->
         variant.resValues.put(
             variant.makeResValueKey("string", "shortcut_target_package"),

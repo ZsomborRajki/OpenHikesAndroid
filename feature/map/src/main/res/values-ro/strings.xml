@@ -41,6 +41,7 @@
     <string name="map_modes_pro_locked">Necesită OpenHikes Pro. Deschide ecranul abonamentului.</string>
     <string name="map_modes_pro_checking">Se verifică abonamentul.</string>
     <string name="map_modes_pro_note">Hărțile cu lacăt necesită OpenHikes Pro.</string>
+    <string name="map_modes_pro_choice_note">%1$s necesită OpenHikes Pro, așa că harta afișează harta OpenHikes gratuită până când vă abonați.</string>
     <string name="pro_paywall_header">Cunoașteți terenul pe care pășiți</string>
     <string name="pro_paywall_subheader">Un singur abonament deblochează toate hărțile de mai jos. Restul OpenHikes rămâne gratuit.</string>
     <string name="pro_paywall_keeps_osm_free_title">OpenStreetMap rămâne gratuit</string>

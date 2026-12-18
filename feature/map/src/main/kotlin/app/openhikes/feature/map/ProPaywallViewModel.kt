@@ -53,7 +53,16 @@ data class ProPaywallUiState(
             status.offer != null &&
             status.purchase != ProPurchaseState.IN_PROGRESS &&
             !status.isPending &&
+            !status.isOnHold &&
             !isSubscribed
+
+    /**
+     * A subscription on hold is still this account's: Play would answer Subscribe with "already
+     * owned" and nothing would happen. The hiker fixes the payment in Google Play instead, so the
+     * paywall offers that and no Subscribe at all.
+     */
+    val showsSubscribe: Boolean
+        get() = !status.isOnHold
 
     val canRestore: Boolean
         get() = status.store != ProStoreAvailability.UNAVAILABLE && !isRestoring

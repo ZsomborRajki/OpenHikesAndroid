@@ -203,7 +203,13 @@ class RouteStyleViewModelTest {
     fun givesAPickedBorderBackToTheMapAndFollowsTheMapDrawn() = runTest {
         val repo = FakeHikeRepository(listOf(sampleHike().copy(routeBorderHex = RouteBorder.BLACK_HEX)))
         val settingsRepo = FakeUserSettingsRepository()
-        val viewModel = routeStyleViewModel(repo, settingsRepo)
+        // OpenHikes Terrain Dark is a Pro map: this hiker subscribes.
+        val viewModel =
+            routeStyleViewModel(
+                repo,
+                settingsRepo,
+                FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
+            )
 
         viewModel.uiState.test {
             advanceUntilIdle()

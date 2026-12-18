@@ -24,10 +24,8 @@ object MapModesNavigationModule {
             MapModesRoute(
                 onClose = { navigator.pop() },
                 onOpenOfflineMaps = { navigator.replaceTop(OfflineMapsRoute(overMap = true)) },
-                onOpenPaywall = {
-                    navigator.expandFullHeight()
-                    navigator.navigate(ProPaywallRoute)
-                }
+                // The shell raises the sheet to full height for the paywall.
+                onOpenPaywall = { navigator.navigate(ProPaywallRoute) }
             )
         }
         entry<ProPaywallRoute> {

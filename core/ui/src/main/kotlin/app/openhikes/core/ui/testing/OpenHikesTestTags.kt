@@ -41,6 +41,7 @@ object OpenHikesTestTags {
     const val MAP_MODES_SAVE_ERROR = "map-modes-save-error"
     const val MAP_MODES_DOWNLOADED_MAP_NOTE = "map-modes-downloaded-map-note"
     const val MAP_MODES_PRO_NOTE = "map-modes-pro-note"
+    const val MAP_MODES_PRO_CHOICE_NOTE = "map-modes-pro-choice-note"
     const val PRO_PAYWALL_SCREEN = "map-paywall"
     const val PRO_PAYWALL_CLOSE = "map-paywall-close"
     const val PRO_PAYWALL_PRICE = "paywall-price"

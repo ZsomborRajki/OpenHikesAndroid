@@ -67,11 +67,16 @@ Supporting reference docs:
 - **No glassmorphism chrome.** Use Material 3 Expressive tonal surface
   containers, dynamic color, and spring motion (`MotionScheme.expressive()`).
 - **Secrets & distributed APK hygiene.** The Stadia and Thunderforest map keys
-  reach `BuildConfig` from gitignored `local.properties` / `secrets.properties`,
-  and a release build also reads the `STADIA_API_KEY` / `THUNDERFOREST_API_KEY`
-  Gradle properties or environment variables (CI secrets); a debug build reads
-  only the local files, so tests run keyless. The Google Play release build
-  ships the keys, as the iOS release does, for the OpenHikes Pro styles. Never
+  ship only in the Google Play bundle, as the iOS release does, for the
+  OpenHikes Pro styles: `app/build.gradle.kts` puts them in `BuildConfig` only
+  when the build runs `bundleRelease` alone (with `clean` at most). On CI that
+  build reads only the `STADIA_API_KEY` / `THUNDERFOREST_API_KEY` Gradle
+  properties or environment variables (CI secrets), never a local file; a local
+  bundle reads gitignored `secrets.properties` / `local.properties` first. Every
+  other release, benchmark, or test task builds keyless and reads neither, and a
+  debug build reads only the local files, so tests run keyless. The build never
+  prints a key, and a workflow exports the two secrets only to the step that
+  runs `bundleRelease`, never to verify, instrumented, or benchmark jobs. Never
   commit secrets, and never embed any other private or unrestricted provider
   credential into a distributed APK — distributed builds may include only
   credentials the provider supports for public mobile clients with appropriate
@@ -349,12 +354,22 @@ contracts across every slice:
   says what Pro unlocks, and `MapStyleCatalog.renderable(id, keys,
   entitlement)` is the only way a stored style becomes the drawn one, wherever
   a style is chosen or drawn (the shell, Map Modes, Offline Maps, hike details,
-  the route style editor, share cards). The paywall lists `MapStyleCatalog.proStyles(keys)`: everything
-  it sells, and only what this build can draw. A locked or lapsed style draws
-  the free map without overwriting the stored choice, so it returns with Pro.
-  Only Google Play's "no" is remembered, in no-backup storage; Play Billing
-  lives only in `:app` behind `SubscriptionStore`, and no test or UI-test
-  launch reaches Play.
+  the route style editor, share cards, and the MapLibre renderer, which gates
+  again on its own so no keyed tile is asked for without Pro). The paywall
+  lists `MapStyleCatalog.proStyles(keys)`: everything it sells, and only what
+  this build can draw. A locked or lapsed style draws the free map without
+  overwriting the stored choice, so it returns with Pro; Map Modes keeps that
+  choice selected and locked with one line saying the free map is shown, and
+  the map's outline and chrome follow the drawn style. Offline tiles of a Pro
+  style are served only while it passes `renderable`, never answer a free
+  style's requests, and stay on the device and in Storage through a lapse, to
+  come back with Pro. Only Google Play's "no" is remembered, in no-backup
+  storage; a failure or a phone without Play is never remembered. Play
+  Billing lives only in `:app` behind `SubscriptionStore`, connecting at every
+  foreground (purchases made outside the app must be acknowledged within
+  three days). Tests and UI-test launches never reach Play and start without
+  Pro, granting it where they need it; debug builds alone can grant it at
+  launch (`LaunchConfig.grantsPro`), and no release source names that grant.
 - **Map isolation & attribution:** Keep all `org.maplibre.*` usage inside
   `:core:map` behind `TrailMapHost`; never do synchronous disk/network I/O on
   render threads; always render required OSM/WorldCover/Waymarked/provider

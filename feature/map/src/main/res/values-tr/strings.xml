@@ -41,6 +41,7 @@
     <string name="map_modes_pro_locked">OpenHikes Pro gerekir. Abonelik ekranını açar.</string>
     <string name="map_modes_pro_checking">Aboneliğiniz denetleniyor.</string>
     <string name="map_modes_pro_note">Kilitli haritalar için OpenHikes Pro gerekir.</string>
+    <string name="map_modes_pro_choice_note">%1$s için OpenHikes Pro gerekir, bu yüzden abone olana kadar ücretsiz OpenHikes haritası gösteriliyor.</string>
     <string name="pro_paywall_header">Yürüdüğünüz zemini tanıyın</string>
     <string name="pro_paywall_subheader">Tek bir abonelik aşağıdaki tüm haritaların kilidini açar. OpenHikes’taki diğer her şey ücretsiz kalır.</string>
     <string name="pro_paywall_keeps_osm_free_title">OpenStreetMap’i Ücretsiz Tutar</string>

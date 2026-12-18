@@ -41,6 +41,7 @@
     <string name="map_modes_pro_locked">Wymaga OpenHikes Pro. Otwiera ekran subskrypcji.</string>
     <string name="map_modes_pro_checking">Sprawdzanie subskrypcji.</string>
     <string name="map_modes_pro_note">Mapy z kłódką wymagają OpenHikes Pro.</string>
+    <string name="map_modes_pro_choice_note">Mapa %1$s wymaga OpenHikes Pro, więc do czasu wykupienia subskrypcji widać bezpłatną mapę OpenHikes.</string>
     <string name="pro_paywall_header">Poznaj teren, po którym wędrujesz</string>
     <string name="pro_paywall_subheader">Jedna subskrypcja odblokowuje wszystkie mapy poniżej. Cała reszta OpenHikes pozostaje za darmo.</string>
     <string name="pro_paywall_keeps_osm_free_title">OpenStreetMap pozostaje za darmo</string>

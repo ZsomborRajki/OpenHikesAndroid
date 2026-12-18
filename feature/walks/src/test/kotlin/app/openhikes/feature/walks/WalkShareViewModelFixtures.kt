@@ -9,6 +9,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailWalkEndReason
@@ -65,13 +66,15 @@ internal fun MainDispatcherRule.createWalkShareViewModel(
     exporter: WalkShareCardExporter,
     photoReader: WalkSharePhotoReader = WalkSharePhotoReader { null },
     mapRenderer: FakeTrailMapPictureRenderer = FakeTrailMapPictureRenderer(),
-    proEntitlementRepository: FakeProEntitlementRepository = FakeProEntitlementRepository()
+    proEntitlementRepository: FakeProEntitlementRepository = FakeProEntitlementRepository(),
+    mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty
 ): WalkShareViewModel = WalkShareViewModel(
     rawHikeId = hikeId.value,
     walkId = walkId,
     hikeRepository = repo,
     userSettingsRepository = settingsRepo,
     proEntitlementRepository = proEntitlementRepository,
+    mapProviderKeys = mapProviderKeys,
     cardExporter = exporter,
     photoReader = photoReader,
     mapPictureRenderer = mapRenderer,

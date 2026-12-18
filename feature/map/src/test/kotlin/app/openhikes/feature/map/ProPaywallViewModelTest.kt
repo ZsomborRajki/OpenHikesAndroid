@@ -124,7 +124,11 @@ class ProPaywallViewModelTest {
         val viewModel = ProPaywallViewModel(repository, allKeys)
 
         viewModel.uiState.test {
-            assertThat(awaitItem().message).isEqualTo(ProPaywallMessage.ON_HOLD)
+            val state = awaitItem()
+            assertThat(state.message).isEqualTo(ProPaywallMessage.ON_HOLD)
+            // Play would answer "already owned": the payment is fixed in Google Play, not here.
+            assertThat(state.canSubscribe).isFalse()
+            assertThat(state.showsSubscribe).isFalse()
             cancelAndIgnoreRemainingEvents()
         }
         assertThat(viewModel.manageSubscriptionUrl).contains("play.google.com/store/account/subscriptions")

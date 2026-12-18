@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -137,8 +138,84 @@ class ProEntitlementRepositoryTest {
         assertThat(status.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
         assertThat(status.store).isEqualTo(ProStoreAvailability.UNAVAILABLE)
         assertThat(status.offer).isNull()
-        assertThat(memory.remembersNo).isTrue()
+        // Not Play's answer about this account, so never remembered: it is asked again next launch.
+        assertThat(memory.remembersNo).isFalse()
         assertThat(repository.restore()).isEqualTo(ProRestoreOutcome.FAILED)
+    }
+
+    @Test
+    fun aPlayThatCannotBillAndThenAnswersTakesTheAnswer() = runTest {
+        // Cannot bill first: locked for this run only, nothing remembered.
+        store.removeGooglePlay()
+        val repository = repository()
+        repository.refresh()
+        settle()
+        assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
+        assertThat(memory.remembersNo).isFalse()
+        assertThat(repository().entitlement.first()).isEqualTo(ProEntitlement.UNKNOWN)
+
+        // Then Play answers "yes": the subscriber's map unlocks.
+        store.ownsPro()
+        store.offers = StoreAnswer.Answered(listOf(FakeSubscriptionStore.MONTHLY_BASE_PLAN))
+        repository.refresh()
+        settle()
+        assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.ENTITLED)
+        assertThat(repository.status.value.store).isEqualTo(ProStoreAvailability.AVAILABLE)
+        assertThat(memory.remembersNo).isFalse()
+
+        // And when Play's own answer is "no", that is remembered.
+        store.ownsNothing()
+        repository.refresh()
+        settle()
+        assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
+        assertThat(memory.remembersNo).isTrue()
+    }
+
+    @Test
+    fun aPlayThatCannotBillAfterAnAnswerKeepsTheAnswer() = runTest {
+        store.ownsPro()
+        val subscriber = repository()
+        subscriber.refresh()
+        settle()
+
+        store.removeGooglePlay()
+        subscriber.refresh()
+        settle()
+        store.owned = StoreAnswer.Failed
+        subscriber.refresh()
+        settle()
+
+        assertThat(subscriber.status.value.entitlement).isEqualTo(ProEntitlement.ENTITLED)
+        assertThat(memory.remembersNo).isFalse()
+
+        // A real "no", then a Play that cannot bill: still "no", and still remembered as Play said.
+        store.ownsNothing()
+        store.offers = StoreAnswer.Answered(listOf(FakeSubscriptionStore.MONTHLY_BASE_PLAN))
+        subscriber.refresh()
+        settle()
+        store.removeGooglePlay()
+        subscriber.refresh()
+        settle()
+
+        assertThat(subscriber.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
+        assertThat(memory.remembersNo).isTrue()
+    }
+
+    @Test
+    fun aTransientFailureIsNeverRememberedAsNo() = runTest {
+        store.owned = StoreAnswer.Failed
+        val repository = repository()
+        repository.refresh()
+        settle()
+
+        assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.UNKNOWN)
+        assertThat(memory.remembersNo).isFalse()
+
+        store.ownsNothing()
+        repository.refresh()
+        settle()
+        assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
+        assertThat(memory.remembersNo).isTrue()
     }
 
     @Test
@@ -247,6 +324,57 @@ class ProEntitlementRepositoryTest {
 
         assertThat(repository.status.value.purchase).isEqualTo(ProPurchaseState.IDLE)
         assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
+    }
+
+    @Test
+    fun aSheetPlayClosesWithoutAProPurchaseEnds() = runTest {
+        val repository = repository()
+        repository.refresh()
+        settle()
+        repository.purchase()
+        assertThat(repository.status.value.purchase).isEqualTo(ProPurchaseState.IN_PROGRESS)
+
+        // Play answers OK with no purchase in its list (or none for Pro).
+        store.deliver(StorePurchaseUpdate.Purchases(emptyList()))
+        settle()
+
+        assertThat(repository.status.value.purchase).isEqualTo(ProPurchaseState.IDLE)
+        assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.NOT_ENTITLED)
+        repository.purchase()
+        assertThat(store.launches).hasSize(2)
+    }
+
+    @Test
+    fun aSheetPlayNeverAnswersEndsInTime() = runTest {
+        val repository = repository()
+        repository.refresh()
+        settle()
+        repository.purchase()
+        advanceTimeBy(DefaultProEntitlementRepository.PURCHASE_OUTCOME_TIMEOUT_MILLIS - 1)
+        runCurrent()
+        assertThat(repository.status.value.purchase).isEqualTo(ProPurchaseState.IN_PROGRESS)
+
+        // The purchase did go through, though its answer never arrived: reading what the account
+        // owns after the wait unlocks Pro.
+        store.ownsPro(acknowledged = false)
+        advanceTimeBy(2)
+        settle()
+
+        assertThat(repository.status.value.purchase).isEqualTo(ProPurchaseState.IDLE)
+        assertThat(repository.status.value.entitlement).isEqualTo(ProEntitlement.ENTITLED)
+        assertThat(store.acknowledged).containsExactly(FakeSubscriptionStore.PRO_PURCHASE_TOKEN)
+    }
+
+    @Test
+    fun restoreEndsASheetLeftOpen() = runTest {
+        val repository = repository()
+        repository.refresh()
+        settle()
+        repository.purchase()
+
+        assertThat(repository.restore()).isEqualTo(ProRestoreOutcome.NOTHING_TO_RESTORE)
+
+        assertThat(repository.status.value.purchase).isEqualTo(ProPurchaseState.IDLE)
     }
 
     @Test

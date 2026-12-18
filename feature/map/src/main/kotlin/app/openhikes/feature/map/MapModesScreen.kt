@@ -100,6 +100,11 @@ fun MapModesScreen(
                     onUnlockStyle = onOpenPaywall
                 )
             }
+            uiState.lockedChoice?.let { choice ->
+                item(key = "pro-choice-locked") {
+                    MapModesProChoiceNote(styleName = mapStyleDisplayName(choice.id))
+                }
+            }
             if (uiState.showsDownloadedMapInstead) {
                 item(key = "downloaded-map-instead") {
                     MapModesDownloadedMapNote(styleName = mapStyleDisplayName(uiState.selectedStyle.id))

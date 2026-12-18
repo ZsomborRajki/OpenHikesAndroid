@@ -10,8 +10,9 @@ import javax.inject.Singleton
 
 /**
  * Replaces Google Play Billing with [FakeSubscriptionStore] in instrumented tests, so no test on a
- * device reaches Play. The account starts subscribed, so journeys that pick a Pro map
- * style pick it; a test about Pro itself injects the fake and changes what it owns.
+ * device reaches Play. The account owns nothing, as most hikers' do, so a journey
+ * runs locked out of OpenHikes Pro; a test that needs Pro injects the fake and calls `ownsPro()`
+ * before launching.
  */
 @Module
 @TestInstallIn(
@@ -21,7 +22,7 @@ import javax.inject.Singleton
 object AndroidTestBillingModule {
     @Provides
     @Singleton
-    fun provideFakeSubscriptionStore(): FakeSubscriptionStore = FakeSubscriptionStore().apply { ownsPro() }
+    fun provideFakeSubscriptionStore(): FakeSubscriptionStore = FakeSubscriptionStore()
 
     @Provides
     fun provideSubscriptionStore(fake: FakeSubscriptionStore): SubscriptionStore = fake

@@ -258,7 +258,8 @@ class HikeDetailViewModelTest {
             userSettingsRepository = FakeUserSettingsRepository(
                 initialSettings = UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)
             ),
-            mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key")
+            mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key"),
+            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
         )
         keyedViewModel.uiState.test {
             advanceUntilIdle()
@@ -275,7 +276,8 @@ class HikeDetailViewModelTest {
                 hike = hike,
                 userSettingsRepository = FakeUserSettingsRepository(
                     initialSettings = UserSettings(mapStyleId = styleId)
-                )
+                ),
+                proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
             )
             variantViewModel.uiState.test {
                 advanceUntilIdle()
@@ -694,7 +696,8 @@ class HikeDetailViewModelTest {
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         routeElevationSource: RouteElevationSource = FakeRouteElevationSource(isAvailable = false),
         launchConfigHolder: LaunchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
-        commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false)
+        commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false),
+        proEntitlementRepository: FakeProEntitlementRepository = FakeProEntitlementRepository()
     ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
@@ -715,7 +718,7 @@ class HikeDetailViewModelTest {
         routeElevationSource = routeElevationSource,
         hikeCommonsPhotoSearch = commonsPhotoSearch,
         mapProviderKeys = mapProviderKeys,
-        proEntitlementRepository = FakeProEntitlementRepository(),
+        proEntitlementRepository = proEntitlementRepository,
         launchConfigHolder = launchConfigHolder,
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher),

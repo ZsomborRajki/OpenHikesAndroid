@@ -35,7 +35,10 @@ interface SubscriptionStore {
 sealed interface StoreAnswer<out T> {
     data class Answered<out T>(val value: T) : StoreAnswer<T>
 
-    /** No Google Play on this device, or Play cannot bill here. */
+    /**
+     * No Google Play on this device, or Play cannot bill here now (no account, an outdated or
+     * blocked Play Store, an unsupported country). It says nothing about what the account owns.
+     */
     data object Unavailable : StoreAnswer<Nothing>
 
     /** Google Play could not be reached this time; nothing is known. */

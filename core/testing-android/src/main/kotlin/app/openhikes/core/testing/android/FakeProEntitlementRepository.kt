@@ -19,10 +19,10 @@ import kotlinx.coroutines.flow.update
 
 /**
  * In-memory [ProEntitlementRepository] for ViewModel and screen tests: a test sets the status, and
- * reads what the code under test asked for. Defaults to a subscriber with the monthly offer, so a
- * test not about Pro sees every style unlocked.
+ * reads what the code under test asked for. Defaults to a hiker Google Play has said "no" to, with
+ * the monthly offer on sale, as most hikers are: a test that needs Pro passes [subscribed].
  */
-class FakeProEntitlementRepository(initial: ProStatus = subscribed()) : ProEntitlementRepository {
+class FakeProEntitlementRepository(initial: ProStatus = notSubscribed()) : ProEntitlementRepository {
     private val state = MutableStateFlow(initial)
 
     override val status: StateFlow<ProStatus> = state.asStateFlow()

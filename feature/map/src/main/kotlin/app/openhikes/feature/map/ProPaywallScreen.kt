@@ -338,16 +338,18 @@ private fun PaywallOffer(uiState: ProPaywallUiState, onSubscribe: () -> Unit) {
                     textAlign = TextAlign.Center
                 )
             }
-            Button(
-                onClick = onSubscribe,
-                enabled = uiState.canSubscribe,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = TextSpacing)
-                    .defaultMinSize(minHeight = TouchTarget)
-                    .testTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
-            ) {
-                Text(text = stringResource(subscribeRes), textAlign = TextAlign.Center)
+            if (uiState.showsSubscribe) {
+                Button(
+                    onClick = onSubscribe,
+                    enabled = uiState.canSubscribe,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = TextSpacing)
+                        .defaultMinSize(minHeight = TouchTarget)
+                        .testTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
+                ) {
+                    Text(text = stringResource(subscribeRes), textAlign = TextAlign.Center)
+                }
             }
         }
     }

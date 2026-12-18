@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -145,7 +146,8 @@ internal fun MapStylePickerSection(
 /**
  * One style in the row. A style this build has no key for is disabled and says so; a Pro style is
  * locked (a lock on its thumbnail, and a tap opens the paywall) for anyone Google Play said "no"
- * to, and disabled while Play has not answered.
+ * to, and disabled while Play has not answered. A locked style the hiker chose keeps its ring and
+ * stays selected, so the card of the free map drawn in its place never claims to be their choice.
  */
 @Composable
 private fun MapStyleCard(
@@ -181,6 +183,8 @@ private fun MapStyleCard(
             .alpha(if (isEnabled) 1f else DISABLED_CARD_ALPHA)
             .then(tapModifier)
             .semantics(mergeDescendants = true) {
+                // A locked card is a button to the paywall, but the hiker's own choice still says so.
+                if (isLocked && card.isSelected) selected = true
                 when {
                     !card.isUsable -> stateDescription = needsKeyLabel
                     isLocked -> stateDescription = lockedLabel

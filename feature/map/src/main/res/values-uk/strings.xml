@@ -41,6 +41,7 @@
     <string name="map_modes_pro_locked">Потрібна підписка OpenHikes Pro. Відкриває екран підписки.</string>
     <string name="map_modes_pro_checking">Перевірка підписки.</string>
     <string name="map_modes_pro_note">Карти із замком доступні з OpenHikes Pro.</string>
+    <string name="map_modes_pro_choice_note">Карта %1$s потребує OpenHikes Pro, тож доки ви не оформите підписку, показано безплатну карту OpenHikes.</string>
     <string name="pro_paywall_header">Вивчайте місцевість, якою йдете</string>
     <string name="pro_paywall_subheader">Одна підписка відкриває всі карти нижче. Усе інше в OpenHikes залишається безплатним.</string>
     <string name="pro_paywall_keeps_osm_free_title">OpenStreetMap залишається безплатним</string>

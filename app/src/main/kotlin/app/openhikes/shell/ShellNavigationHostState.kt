@@ -44,6 +44,7 @@ import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
 import app.openhikes.core.ui.navigation.PlaceWeatherRoute
+import app.openhikes.core.ui.navigation.ProPaywallRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
@@ -498,12 +499,19 @@ internal fun ShellNavControllers.openActiveActivityRoute(
     }
 }
 
+/** The OpenHikes Pro paywall opens at full height, so its offer and terms are read in one piece. */
+/**
+ * Routes that set the sheet's height when they come on top: placing a stop keeps the map in view at half,
+ * and the OpenHikes Pro paywall opens expanded so its price and Subscribe are on screen.
+ */
 @Composable
-private fun KeepPlacementSheetHalfDetent(controllers: ShellNavControllers) {
+private fun SetSheetDetentForTopRoute(controllers: ShellNavControllers) {
     val topRoute = controllers.backStack.lastOrNull()
     LaunchedEffect(topRoute) {
-        if (topRoute is AddHikePlaceRoute && controllers.sheetDetent != SheetDetent.HALF) {
-            controllers.sheetDetent = SheetDetent.HALF
+        when {
+            topRoute is AddHikePlaceRoute && controllers.sheetDetent != SheetDetent.HALF ->
+                controllers.sheetDetent = SheetDetent.HALF
+            topRoute == ProPaywallRoute -> controllers.sheetDetent = SheetDetent.EXPANDED
         }
     }
 }
@@ -528,7 +536,7 @@ private fun CoordinateShellNavigation(
     onExitSearch: () -> Unit,
     onClearSearch: () -> Unit
 ) {
-    KeepPlacementSheetHalfDetent(controllers)
+    SetSheetDetentForTopRoute(controllers)
     ClearSearchWhenPlaceCloses(controllers = controllers, onClearSearch = onClearSearch)
     HandleExternalNavigationRequests(
         controllers = controllers,

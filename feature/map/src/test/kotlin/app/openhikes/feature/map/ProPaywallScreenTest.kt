@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -135,6 +136,24 @@ class ProPaywallScreenTest {
             .assertTextEquals("Your payment is pending. Pro unlocks as soon as Google Play confirms it.")
         scrollTo(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun anAccountOnHoldIsSentToGooglePlayToFixThePaymentAndOffersNoSubscribe() {
+        val opened = mutableListOf<String>()
+        setPaywall(
+            ProPaywallUiState(
+                proStyles = MapStyleCatalog.proStyles(keys),
+                status = FakeProEntitlementRepository.notSubscribed().copy(isOnHold = true)
+            ),
+            onOpenUrl = { opened += it }
+        )
+
+        scrollTo(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
+        composeRule.onNodeWithText("Your subscription is on hold", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertDoesNotExist()
+        composeRule.onAllNodesWithText("Manage in Google Play")[0].performClick()
+        assertThat(opened).containsExactly(manageUrl)
     }
 
     @Test

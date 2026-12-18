@@ -41,6 +41,7 @@
     <string name="map_modes_pro_locked">Nécessite OpenHikes Pro. Ouvre l’écran d’abonnement.</string>
     <string name="map_modes_pro_checking">Vérification de votre abonnement.</string>
     <string name="map_modes_pro_note">Les cartes avec un cadenas nécessitent OpenHikes Pro.</string>
+    <string name="map_modes_pro_choice_note">%1$s nécessite OpenHikes Pro. En attendant votre abonnement, la carte affiche la carte OpenHikes gratuite.</string>
     <string name="pro_paywall_header">Lisez le terrain que vous parcourez</string>
     <string name="pro_paywall_subheader">Un seul abonnement débloque toutes les cartes ci-dessous. Tout le reste d’OpenHikes reste gratuit.</string>
     <string name="pro_paywall_keeps_osm_free_title">OpenStreetMap reste gratuit</string>

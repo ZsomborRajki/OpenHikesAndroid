@@ -30,6 +30,10 @@ data class MapStyleCardUiModel(
 
 /**
  * Immutable UI state rendered by [MapModesScreen].
+ *
+ * [selectedStyle] is the hiker's choice. It is the map drawn, except when [lockedChoice] is set:
+ * the choice is a Pro style OpenHikes Pro does not unlock now, so its card stays selected and
+ * locked, the free OpenHikes map is drawn, and the screen says so.
  */
 @Immutable
 data class MapModesUiState(
@@ -41,6 +45,8 @@ data class MapModesUiState(
     val hasMissingApiKeyStyles: Boolean = MapProviderKeys.Empty.hasMissingKeys(),
     /** Some card is locked behind OpenHikes Pro, so the footer says what the lock means. */
     val hasLockedStyles: Boolean = false,
+    /** The hiker's chosen Pro style while Pro is not held: drawn as the free map until it is. */
+    val lockedChoice: MapStyle? = null,
     val attribution: MapAttribution = MapAttribution.forMapModes(
         selected = MapStyleCatalog.default,
         showsHikingRoutes = UserSettings.DEFAULT_SHOWS_HIKING_ROUTES,
@@ -58,7 +64,7 @@ data class MapModesUiState(
 internal fun defaultStyleCards(
     selectedStyle: MapStyle = MapStyleCatalog.default,
     keys: MapProviderKeys = MapProviderKeys.Empty,
-    entitlement: ProEntitlement = ProEntitlement.ENTITLED
+    entitlement: ProEntitlement = ProEntitlement.NOT_ENTITLED
 ): List<MapStyleCardUiModel> = MapStyleCatalog.all.map { style ->
     val isUsable = style.isUsable(keys)
     MapStyleCardUiModel(

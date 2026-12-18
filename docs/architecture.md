@@ -205,12 +205,23 @@ Play to pixels:
   trial offer on that plan ending in the same price. Nothing else is sold.
 - **Play (`:app` only):** `PlayBillingSubscriptionStore` is the only code that
   imports `com.android.billingclient` (Play Billing Library 9, pending
-  purchases on, automatic service reconnection), bound alone in
-  `BillingModule`. It launches the purchase flow over the screen in front
-  (`ScreenInFront`, shared with the rating prompt), queries subscriptions with
-  suspended ones included, and answers "unavailable" when Play billing is
-  missing or a UI-test launch is running. `TestBillingModule` / `AndroidTestBillingModule` replace it
-  with `FakeSubscriptionStore` (owning Pro, so journeys can pick any style).
+  purchases on, automatic service reconnection), bound alone in the release
+  source set's `BillingModule`. It launches the purchase flow over the screen
+  in front (`ScreenInFront`, shared with the rating prompt), queries
+  subscriptions with suspended ones included, and answers "unavailable" when
+  the phone has no Play Store (checked before connecting, so no connection is
+  attempted), Play billing is missing, or a UI-test launch is running. It
+  connects at every foreground and not only once the hiker touches Pro:
+  purchases also arrive outside the app (a promo code redeemed in the Play
+  Store, a resubscription from Play's subscription center, a new phone), and
+  Play refunds and revokes any purchase not acknowledged within three days.
+  The debug source set's `BillingModule` binds `LaunchGrantedSubscriptionStore`
+  instead: Play, unless the debug-only `ui_test_grants_pro` launch extra
+  (`LaunchConfig.grantsPro`) grants Pro for a manual check. Release has no
+  reader for it, and `ReleaseProGrantContractTest` fails if `src/main` or
+  `src/release` ever names it. `TestBillingModule` / `AndroidTestBillingModule`
+  bind `FakeSubscriptionStore`, which owns nothing: a test that picks a Pro
+  style grants it (`ownsPro()`, `FakeProEntitlementRepository.subscribed()`).
 - **Entitlement (`:core:data`):** `ProEntitlementRepository` turns Play's
   answers into `ProEntitlement` (`ENTITLED`, `NOT_ENTITLED`, `UNKNOWN`) and the
   paywall's `ProStatus`. A purchase grants Pro only once `PURCHASED` and not
@@ -220,7 +231,14 @@ Play to pixels:
   order they were asked, so a slow old answer never overwrites a newer one.
   Refreshes run from `MainActivity.onStart`, when the paywall opens, and after
   every purchase update, which covers restore on a new install, renewals,
-  revocations, and refunds.
+  revocations, and refunds. A purchase sheet that never reports back ends
+  after `PURCHASE_OUTCOME_TIMEOUT_MILLIS` (ten minutes) by reading what the
+  account owns, and Restore ends it at once, so Subscribe and Try Again never
+  stay disabled until the process dies. A failure (Play unreachable, a
+  transient error, no Play Store) is never an answer: it locks only while
+  nothing is known, is never remembered, and gives way to Play's next real
+  answer. An account on hold gets no Subscribe button, only the line that its
+  payment needs fixing and Google Play's subscription page.
 - **Memory (`:core:datastore`):** only `NOT_ENTITLED` is remembered
   (`ProEntitlementMemoryStore`, `noBackupFilesDir/datastore/pro_entitlement.pb`),
   so a relaunch after a "no" starts locked and asks no billed provider for a
@@ -233,13 +251,24 @@ Play to pixels:
   `MapStyleCatalog.renderable(id, keys, entitlement)`: `MapBasemapCoordinator`,
   `MapShellViewModel`, `MapModesViewModel`, `OfflineMapsViewModel`,
   `HikeDetailViewModel`, `RouteStyleViewModel` (the ground under the line's
-  swatches), and `WalkShareViewModel` (the share card's dark look).
+  swatches), `WalkShareViewModel` (the share card's dark look), and
+  `MapLibreTrailMapRenderer`'s `resolveMapStylePlan`, which gates again on the
+  entitlement it collects itself, so a keyed tile URL cannot reach MapLibre
+  without Pro whatever id a caller hands it. The map's backdrop, country
+  outlines, status bar and floating chrome follow the drawn style, never the
+  stored one, so a locked dark choice draws the light map in light chrome.
   The stored choice is never overwritten, so a lapsed style comes back with
   Pro. The widgets and the watch draw no basemap, and a library backup carries
   no settings, so none of them can restore a Pro style.
 - **Screens (`:feature:map`, `:feature:settings`):** Map Modes locks a Pro card
-  (`MapStyleTapAction.UNLOCK`) and opens `ProPaywallRoute`; billed Pro previews
-  load only for a subscriber. The paywall lists `MapStyleCatalog.proStyles(keys)`
+  (`MapStyleTapAction.UNLOCK`) and opens `ProPaywallRoute`, which the shell
+  raises to the expanded detent; billed Pro previews load only for a
+  subscriber. A stored Pro choice the hiker cannot draw stays their selected
+  card, locked, and `MapModesUiState.lockedChoice` adds one line under the
+  cards saying the free map is shown until they subscribe; the card of the map
+  actually drawn is not marked selected. Choosing a free map replaces the
+  stored choice. Nothing else tells them: no dialog, no banner over the map,
+  nothing at launch. The paywall lists `MapStyleCatalog.proStyles(keys)`
   with each style's Map Modes name and summary, so it sells exactly what the
   gate locks and nothing a build without keys cannot draw. Settings' OpenHikes
   Pro row always shows: it opens the paywall, or Google Play's subscription page
