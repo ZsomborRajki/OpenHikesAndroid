@@ -34,6 +34,7 @@ import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.testing.FakeAppReviewPrompt
+import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
@@ -189,7 +190,8 @@ class OpenHikesLiveResizeTest {
             libraryBackupRepository = FakeLibraryBackupRepository(),
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway()
+            healthConnectGateway = FakeHealthConnectGateway(),
+            motionSensorAccess = FakeMotionSensorAccess()
         )
         return { navigator ->
             entry<SettingsRoute> {

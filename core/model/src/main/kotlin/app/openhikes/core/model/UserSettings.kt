@@ -34,7 +34,13 @@ data class UserSettings(
      * Trail Maker's *Photos* chip: whether *Search This Area* asks Wikimedia Commons for photos
      * too. On until the hiker turns it off, as on iOS, and kept app-wide like the place kinds.
      */
-    val trailPhotosShown: Boolean = DEFAULT_TRAIL_PHOTOS_SHOWN
+    val trailPhotosShown: Boolean = DEFAULT_TRAIL_PHOTOS_SHOWN,
+    /**
+     * Whether OpenHikes has asked for the physical activity permission Auto-Pause's motion
+     * sensors need. The recording screen asks once, when a recording runs with Auto-Pause on;
+     * after that only the Motion Sensors row in Settings asks again.
+     */
+    val motionAccessAsked: Boolean = false
 ) {
     val shownSearchPlaceSymbols: Set<TrailPlaceSymbol>
         get() = TrailPointQuery.searchableSymbols.toSet() - hiddenPlaceSymbols

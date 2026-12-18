@@ -38,7 +38,8 @@ OpenHikesAndroid/
 │   │                            #   import/export, file stores, orphan sweeps
 │   ├── location/                # Location feed abstraction, FGS recording engine,
 │   │                            #   crash-safe TrackJournal, AutoPauseWatch,
-│   │                            #   RecordingFixPolicy, Live Updates controller
+│   │                            #   motion sensors, RecordingFixPolicy,
+│   │                            #   Live Updates controller
 │   ├── map/                     # Map surface contract + MapLibre Compose adapter,
 │   │                            #   PMTiles/offline country source, route renderers
 │   ├── wearable/                # The only Play services module: Wearable Data
@@ -312,6 +313,16 @@ decision diverges them:
     reports that promotion is unavailable.
   - Rate-limit notification updates and expose Pause/Resume actions only — never
     a one-tap destructive Stop from the lock screen.
+- **Auto-Pause motion evidence:** `SensorMotionFeed` reads the platform step
+  counter (`ACTIVITY_RECOGNITION`, asked in context) and significant-motion
+  trigger while a recording captures fixes, through the `StepCountSensor`,
+  `SignificantMotionSensor`, and `MotionSensorAccess` seams in `:core:common`.
+  `MotionEvidence` (`:core:model`) turns them into stationary, on foot, or
+  unknown; it never reports a vehicle, which stays a GPS-speed decision in
+  `AutoPauseWatch`. The running `location` foreground service is what lets the
+  sensors deliver in the background, so no other service type is declared.
+  Play services activity recognition is not used, keeping
+  `com.google.android.gms.*` inside `:core:wearable`.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.

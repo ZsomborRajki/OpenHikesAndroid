@@ -10,7 +10,7 @@ OpenHikes for Android is designed to keep your hiking data private and on your d
 - OpenHikes does not include advertising SDKs, behavioral analytics, or crash telemetry servers controlled by the developer.
 - Saved hikes, recordings, places, photos, cached forecasts, and preferences (such as units, overlay toggles, and map settings) stay stored locally in app-private storage.
 - Automatic Android cloud backup (`android:allowBackup="false"`) and automatic device-to-device data extraction (`data_extraction_rules.xml`) are disabled for app data, so Android never copies your library to Google’s backup or to a new phone by itself. The only way your whole library leaves the phone is a backup file you make yourself (section 11).
-- Location permission is requested only when you tap **My Location** or start recording or following a hike, never at launch.
+- Location permission is requested only when you tap **My Location** or start recording or following a hike, never at launch. The physical activity permission is requested only once a recording with Auto-Pause on is under way, or when you tap **Motion Sensors** in Settings (section 15).
 
 ## 2. Online Map Tiles, Styles & Pre-Built Map Data
 
@@ -178,6 +178,15 @@ OpenHikes may ask Google Play to show its rating card at two moments: after you 
 - **What Google Play decides:** whether the card appears at all. Google Play limits how often any app may show it, and OpenHikes keeps no count of its own. A rating or review you give there goes to Google Play, linked to your Google Account, and Google Play publishes it the way it publishes any review you write in the Play Store. OpenHikes is not told whether you rated it, or what you wrote, and nothing in the app changes either way.
 - **Without Google Play:** on a phone without the Google Play Store, OpenHikes asks nothing and nothing is sent. A copy of OpenHikes that did not come from Google Play, such as one you installed yourself, still asks the Play Store app the same way when the phone has it, and Google Play decides whether to show anything.
 
-## 15. Contact
+## 15. Motion Sensors and Auto-Pause (Optional)
+
+Auto-Pause pauses a recording when you stop for five minutes and resumes it when you walk on. Without motion sensors it judges this from GPS positions alone. If your phone has a step counter and you allow OpenHikes to read it, Auto-Pause can also tell a rest from a walk where GPS can’t: indoors, in a gorge, or under thick forest.
+
+- **Permission:** reading the step counter needs Android’s **Physical activity** permission. OpenHikes asks for it once, after a recording you start with Auto-Pause on is under way, or when you tap **Motion Sensors** in Settings, and never at launch. If you decline, later withdraw it in Android’s settings, or your phone has no step counter, recording works exactly as it does without it, on GPS alone.
+- **What is read:** while a recording is under way, including while it is auto-paused, OpenHikes reads the phone’s step counter (a running total of steps Android keeps) and Android’s significant-motion signal, which says only that the phone has started to move and needs no permission. It reads nothing else for this: no step history, no health or fitness data, and not Google Play services’ activity recognition.
+- **What is kept:** OpenHikes holds the step counts of about the last half minute in memory, only to decide whether you are walking, standing still, or it can’t tell. Step counts are never saved, added to a hike, written to Health Connect (section 9), or sent anywhere. The only trace is a mark on GPS points taken while you stood still, kept in the recording’s crash-recovery file on this device until the recording ends, so GPS drift during a rest isn’t counted as distance. A saved hike, its GPX file, and a library backup carry nothing read from these sensors.
+- **When it stops:** reading stops when you pause the recording yourself, stop or discard it, or withdraw the permission. A recording OpenHikes recovers after the app was closed starts reading afresh, and nothing read during one recording is used in the next.
+
+## 16. Contact
 
 Questions or privacy reports can be submitted via the [OpenHikesAndroid GitHub repository](https://github.com/ZsomborRajki/OpenHikesAndroid/issues).

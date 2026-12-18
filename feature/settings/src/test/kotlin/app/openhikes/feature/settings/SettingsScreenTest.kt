@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -34,6 +35,7 @@ import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
@@ -313,7 +315,8 @@ class SettingsScreenTest {
             libraryBackupRepository = FakeLibraryBackupRepository(),
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway()
+            healthConnectGateway = FakeHealthConnectGateway(),
+            motionSensorAccess = FakeMotionSensorAccess()
         )
 
         composeRule.setContent {
@@ -610,6 +613,56 @@ class SettingsScreenTest {
                     "Fotos davon – ein erneutes Wiederherstellen überspringt Wanderungen, die schon auf " +
                     "diesem Telefon sind, sofern du sie nicht vorher löschst."
             )
+    }
+
+    @Test
+    fun motionSensorsRowAsksUntilAllowedThenOpensSystemSettingsAndHidesWithoutACounter() {
+        var uiState by mutableStateOf(
+            SettingsUiState(
+                isLoaded = true,
+                motionSensors = MotionSensorsSetting(isSupported = true, isGranted = false)
+            )
+        )
+        var clicks = 0
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SettingsScreen(
+                    uiState = uiState,
+                    onClose = {},
+                    onDistanceUnitChange = {},
+                    onAutoPauseChange = {},
+                    onHikeRemindersChange = {},
+                    onLiveUpdatesChange = {},
+                    onKeepScreenAwakeChange = {},
+                    onSavePhotosToLibraryChange = {},
+                    onOpenUrl = {},
+                    onMotionSensorsClick = { clicks += 1 }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW)
+            .performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(hasText("Allow OpenHikes to read your step counter", substring = true))
+            .assert(hasText("Allow"))
+            .performClick()
+        assertThat(clicks).isEqualTo(1)
+
+        uiState = uiState.copy(motionSensors = MotionSensorsSetting(isSupported = true, isGranted = true))
+        composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW)
+            .assert(hasText("OpenHikes reads your step counter", substring = true))
+            .assert(
+                SemanticsMatcher("opens system settings") { node ->
+                    SemanticsActions.OnClick in node.config &&
+                        node.config[SemanticsActions.OnClick].label == "Opens system settings"
+                }
+            )
+            .performClick()
+        assertThat(clicks).isEqualTo(2)
+
+        uiState = uiState.copy(motionSensors = MotionSensorsSetting(isSupported = false))
+        composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW).assertDoesNotExist()
     }
 
     private fun setBackupContent(

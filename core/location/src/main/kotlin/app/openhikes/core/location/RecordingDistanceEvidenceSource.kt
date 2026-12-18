@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.motion.StepCountSensor
 import app.openhikes.core.model.GapDistanceEvidence
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.StepCountLog
@@ -37,7 +38,28 @@ interface RecordingDistanceEvidenceSource {
 }
 
 /**
- * [RecordingDistanceEvidenceSource] reading the hardware step counter through [StepCountSensor].
+ * [RecordingDistanceEvidenceSource] that never has evidence: the one the app binds for now.
+ *
+ * The trail matcher still treats distance evidence as exact, while a step count is only good to
+ * about ±10–30 % (stride changes with slope, counters are off by about 5 %), so a count a little
+ * high could draw the wrong branch with no review offered. Until the evidence carries its own
+ * uncertainty, the step counter the hiker allows for Auto-Pause is not read for distance, and
+ * every leg is matched on GPS alone, as before.
+ */
+@Singleton
+internal class NoDistanceEvidenceSource @Inject constructor() : RecordingDistanceEvidenceSource {
+    override fun track(sessionId: String?, collecting: Boolean) = Unit
+
+    override suspend fun gapDistances(
+        sessionId: String,
+        points: List<RecordingPoint>,
+        legs: List<Int>
+    ): Map<Int, GapDistanceEvidence> = emptyMap()
+}
+
+/**
+ * [RecordingDistanceEvidenceSource] reading the hardware step counter through [StepCountSensor],
+ * from the same registration Auto-Pause's motion evidence reads.
  *
  * Readings stay in memory for the current recording only and are dropped when it ends, is
  * discarded, or the process dies; a recovered recording starts a fresh run, so legs before the
@@ -53,7 +75,7 @@ internal class StepCounterDistanceEvidenceSource @Inject constructor(
     private val lock = Any()
     private val log = StepCountLog()
     private var sessionId: String? = null
-    private var isListening = false
+    private var listening: StepCountSensor.Listener? = null
 
     override fun track(sessionId: String?, collecting: Boolean) {
         synchronized(lock) {
@@ -64,20 +86,18 @@ internal class StepCounterDistanceEvidenceSource @Inject constructor(
                 this.sessionId = sessionId
             }
             when {
-                sessionId != null && collecting && !isListening -> {
+                sessionId != null && collecting && listening == null -> {
                     val listenerId = log.begin(now)
-                    isListening = sensor.start(
-                        object : StepCountSensor.Listener {
-                            override fun onReading(sample: StepCountSample) {
-                                synchronized(lock) { log.add(listenerId, sample) }
-                            }
-
-                            override fun onDelivered(throughEpochMillis: Long) {
-                                synchronized(lock) { log.confirmDelivered(listenerId, throughEpochMillis) }
-                            }
+                    val next = object : StepCountSensor.Listener {
+                        override fun onReading(sample: StepCountSample) {
+                            synchronized(lock) { log.add(listenerId, sample) }
                         }
-                    )
-                    if (!isListening) log.end(now)
+
+                        override fun onDelivered(throughEpochMillis: Long) {
+                            synchronized(lock) { log.confirmDelivered(listenerId, throughEpochMillis) }
+                        }
+                    }
+                    if (sensor.start(next)) listening = next else log.end(now)
                 }
                 !collecting -> stopListening(now)
             }
@@ -101,9 +121,9 @@ internal class StepCounterDistanceEvidenceSource @Inject constructor(
     }
 
     private fun stopListening(nowEpochMillis: Long) {
-        if (!isListening) return
-        isListening = false
+        val stopped = listening ?: return
+        listening = null
         log.end(nowEpochMillis)
-        sensor.stop()
+        sensor.stop(stopped)
     }
 }

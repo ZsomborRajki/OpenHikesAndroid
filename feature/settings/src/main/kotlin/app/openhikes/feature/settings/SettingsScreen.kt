@@ -131,7 +131,8 @@ fun SettingsRoute(
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
         onClearMapCache = viewModel::onClearMapCache,
         modifier = modifier,
-        onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange
+        onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange,
+        onMotionSensorsClick = rememberMotionSensorsClick(uiState, viewModel)
     )
 }
 
@@ -168,7 +169,8 @@ fun SettingsScreen(
     onDismissLibraryBackupOutcome: () -> Unit = {},
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
     onClearMapCache: () -> Unit = {},
-    onCommonsPhotosChange: (Boolean) -> Unit = {}
+    onCommonsPhotosChange: (Boolean) -> Unit = {},
+    onMotionSensorsClick: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         SettingsTopBar(onClose = onClose)
@@ -197,6 +199,7 @@ fun SettingsScreen(
             onRestoreLibrary = onRestoreLibrary,
             onDismissLibraryBackupOutcome = onDismissLibraryBackupOutcome,
             onClearMapCache = onClearMapCache,
+            onMotionSensorsClick = onMotionSensorsClick,
             modifier = Modifier.weight(1f)
         )
     }
@@ -221,6 +224,7 @@ private fun SettingsPreferenceList(
     onRestoreLibrary: () -> Unit,
     onDismissLibraryBackupOutcome: () -> Unit,
     onClearMapCache: () -> Unit,
+    onMotionSensorsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -243,7 +247,9 @@ private fun SettingsPreferenceList(
         item(key = "recording") {
             SettingsRecordingSection(
                 settings = uiState.settings,
+                motionSensors = uiState.motionSensors,
                 onAutoPauseChange = onAutoPauseChange,
+                onMotionSensorsClick = onMotionSensorsClick,
                 onHikeRemindersChange = onHikeRemindersChange,
                 onLiveUpdatesChange = onLiveUpdatesChange,
                 onKeepScreenAwakeChange = onKeepScreenAwakeChange
@@ -383,7 +389,9 @@ private fun UnitToggleButton(
 @Composable
 private fun SettingsRecordingSection(
     settings: UserSettings,
+    motionSensors: MotionSensorsSetting,
     onAutoPauseChange: (Boolean) -> Unit,
+    onMotionSensorsClick: () -> Unit,
     onHikeRemindersChange: (Boolean) -> Unit,
     onLiveUpdatesChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit
@@ -396,6 +404,10 @@ private fun SettingsRecordingSection(
             onCheckedChange = onAutoPauseChange,
             testTag = OpenHikesTestTags.AUTO_PAUSE_TOGGLE
         )
+        if (motionSensors.isSupported) {
+            SectionDivider()
+            SettingsMotionSensorsRow(isGranted = motionSensors.isGranted, onClick = onMotionSensorsClick)
+        }
         SectionDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_hike_reminders_title),

@@ -113,6 +113,23 @@ internal class RecordingAutoPauseSupport(
         }
     }
 
+    /**
+     * Asks again whenever the motion sensors change their answer, as iOS does: a stop GPS cannot
+     * see (indoors, under a cliff) is called once the phone says it is still, rather than only
+     * when the one timer set for the decision rings. A walk heard here keeps a silent stretch from
+     * being called a stop. Caller holds [engineMutex].
+     */
+    suspend fun motionChanged() {
+        if (runtime.stateFlow.value.phase != RecordingPhase.RECORDING) return
+        val enabled = runCatching { userSettingsRepository.userSettings.first().autoPauseEnabled }.getOrDefault(true)
+        if (!enabled) return
+        val event = watch.tick(
+            nowEpochMillis = clock.now().toEpochMilli(),
+            motion = AutoPauseWatch.Motion.from(runtime.latestMotionState)
+        )
+        if (event is AutoPauseWatch.Event.Stopped) beginAutoPause(event.sinceEpochMillis) else scheduleCheck()
+    }
+
     fun takeOverAsManualPause() {
         if (!isAutoPaused) return
         reset()

@@ -20,6 +20,7 @@ import app.openhikes.core.model.TrailGraphEdgeId
 import app.openhikes.core.model.TrailGraphNode
 import app.openhikes.core.testing.EnglishRecordingTitleWords
 import app.openhikes.core.testing.FakeRecordingStartTownSource
+import app.openhikes.core.testing.FakeStepCountSensor
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -356,7 +357,7 @@ class RecordingStepEvidenceTrailMatchTest {
         val locationFeed = LocalFakeLocationFeed()
         val hikeRepository = LocalFakeHikeRepository()
         val userSettingsRepository = LocalFakeUserSettingsRepository()
-        val sensor = LocalFakeStepCountSensor(clock)
+        val sensor = FakeStepCountSensor(clock)
         val controller = DefaultRecordingController(
             clock = clock,
             locationFeed = locationFeed,
@@ -395,7 +396,7 @@ class RecordingStepEvidenceTrailMatchTest {
         val scope: CoroutineScope,
         val locationFeed: LocalFakeLocationFeed,
         val hikeRepository: LocalFakeHikeRepository,
-        val sensor: LocalFakeStepCountSensor,
+        val sensor: FakeStepCountSensor,
         val controller: DefaultRecordingController
     ) {
         var steps: Long = 12_000L

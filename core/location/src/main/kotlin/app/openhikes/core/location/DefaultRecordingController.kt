@@ -162,6 +162,7 @@ internal class DefaultRecordingController @Inject constructor(
             motionFeed.motionState.collect { motion ->
                 engineMutex.withLock {
                     runtime.latestMotionState = motion
+                    autoPauseSupport.motionChanged()
                 }
             }
         }

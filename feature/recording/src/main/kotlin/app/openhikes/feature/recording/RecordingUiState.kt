@@ -30,6 +30,12 @@ data class RecordingUiState(
     val discardCompleted: Boolean = false,
     val discardedHikeId: HikeId? = null,
     val requestLocationPermission: Boolean = false,
+    /**
+     * Ask once for the physical activity permission Auto-Pause's motion sensors need: true while
+     * a recording runs with Auto-Pause on, on a phone with a step counter OpenHikes may not read
+     * yet, and the hiker has not been asked before.
+     */
+    val askForMotionAccess: Boolean = false,
     val places: List<TrailPoint> = emptyList(),
     val pendingOpenPlaceId: String? = null,
     val photos: List<HikePhoto> = emptyList(),
@@ -66,6 +72,12 @@ sealed interface RecordingAction {
 
     /** Start placing a new place at the hiker's latest position, from the sheet's action row. */
     data object AddPlace : RecordingAction
+
+    /** The system prompt for motion sensor access is going up; it is not put up again. */
+    data object MotionAccessAsked : RecordingAction
+
+    /** The hiker answered the motion sensor prompt. */
+    data object MotionAccessAnswered : RecordingAction
 }
 
 /**

@@ -1,9 +1,10 @@
 package app.openhikes.core.ui.testing
 
 /**
- * Shared kebab-case semantic `testTag` identifiers aligned with OpenHikes UI tests.
+ * Shared kebab-case semantic `testTag` identifiers aligned with OpenHikes UI tests. One flat
+ * registry on purpose, so a tag is found in one place however many screens there are.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 object OpenHikesTestTags {
     const val APP_ROOT = "app-root"
     const val TRAIL_MAP = "trail-map"
@@ -58,6 +59,7 @@ object OpenHikesTestTags {
     const val DISTANCE_UNIT_METRIC = "distance-unit-metric"
     const val DISTANCE_UNIT_IMPERIAL = "distance-unit-imperial"
     const val AUTO_PAUSE_TOGGLE = "auto-pause-toggle"
+    const val MOTION_SENSORS_ROW = "motion-sensors-row"
     const val HIKE_REMINDERS_TOGGLE = "hike-reminders-toggle"
     const val LIVE_UPDATES_TOGGLE = "live-updates-toggle"
     const val KEEP_SCREEN_AWAKE_TOGGLE = "keep-screen-awake-toggle"

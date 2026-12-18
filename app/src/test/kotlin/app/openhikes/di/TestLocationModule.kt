@@ -1,5 +1,6 @@
 package app.openhikes.di
 
+import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DevicePowerMonitor
 import app.openhikes.core.location.HikeReminderNotifier
@@ -12,6 +13,7 @@ import app.openhikes.core.location.RecordingDistanceEvidenceSource
 import app.openhikes.core.location.RecordingServiceBridge
 import app.openhikes.core.location.di.LocationHardwareModule
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.android.FakeBarometerFeed
 import app.openhikes.core.testing.android.FakeDevicePowerMonitor
 import app.openhikes.core.testing.android.FakeHikeReminderNotifier
@@ -82,6 +84,11 @@ interface TestLocationModule {
     fun bindHikeReminderNotifier(impl: FakeHikeReminderNotifier): HikeReminderNotifier
 
     companion object {
+        /** Allowed already, so no journey meets the system prompt; the feeds are fakes either way. */
+        @Provides
+        @Singleton
+        fun provideMotionSensorAccess(): MotionSensorAccess = FakeMotionSensorAccess(granted = true)
+
         @Provides
         @Singleton
         @RecordingJournalDir

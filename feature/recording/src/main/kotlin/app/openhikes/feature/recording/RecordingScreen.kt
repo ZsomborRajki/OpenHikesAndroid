@@ -78,6 +78,11 @@ fun RecordingRoute(
         onConsumeOpenPhoto = viewModel::consumePendingOpenPhoto,
         onOpenPhoto = onOpenPhoto
     )
+    RecordingMotionAccessEffect(
+        askForMotionAccess = uiState.askForMotionAccess,
+        onAsked = { viewModel.onAction(RecordingAction.MotionAccessAsked) },
+        onAnswered = { viewModel.onAction(RecordingAction.MotionAccessAnswered) }
+    )
     RecordingScreen(
         uiState = uiState,
         statsFlow = viewModel.stats,
@@ -180,6 +185,26 @@ private fun RecordingLocationPermissionEffect(
             }
             permissionLauncher.launch(permissions.toTypedArray())
         }
+    }
+}
+
+/**
+ * Asks once, in context, for the physical activity permission Auto-Pause's motion sensors need:
+ * after the recording is under way, never alongside the location prompt. Declined, recording goes
+ * on exactly as before, on GPS alone; Settings can ask again.
+ */
+@Composable
+private fun RecordingMotionAccessEffect(askForMotionAccess: Boolean, onAsked: () -> Unit, onAnswered: () -> Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { onAnswered() }
+
+    LaunchedEffect(askForMotionAccess) {
+        if (!askForMotionAccess) return@LaunchedEffect
+        lifecycleOwner.withStateAtLeast(Lifecycle.State.RESUMED) {}
+        onAsked()
+        permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
     }
 }
 
