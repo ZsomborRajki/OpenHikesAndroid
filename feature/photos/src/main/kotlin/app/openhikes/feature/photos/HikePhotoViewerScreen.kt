@@ -1,66 +1,53 @@
 package app.openhikes.feature.photos
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
-import app.openhikes.core.model.PhotoCreditPlacement
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.ui.components.PhotoBitmapDecoder
+import app.openhikes.core.ui.components.PhotoPresentationFormatter
+import app.openhikes.core.ui.photo.FullScreenPhotoViewer
+import app.openhikes.core.ui.photo.PhotoCaption
+import app.openhikes.core.ui.photo.PhotoPageNotice
+import app.openhikes.core.ui.photo.PhotoPageScope
+import app.openhikes.core.ui.photo.PhotoViewerActionButton
+import app.openhikes.core.ui.photo.ZoomablePhoto
+import app.openhikes.core.ui.photo.rememberPhotoCaptionWords
+import app.openhikes.core.ui.photo.rememberPhotoPagerState
 import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
 private val ViewerTouchTarget = 48.dp
@@ -68,15 +55,15 @@ private val ToolbarDestructiveGap = 16.dp
 private const val DISPLAY_MAX_EDGE_PX = 2688
 
 /**
- * Stateful route binding [HikePhotoViewerViewModel] to [HikePhotoViewerScreen].
+ * Stateful route binding [HikePhotoViewerViewModel] to [HikePhotoViewerScreen]. [onShowOnMap]
+ * closes the viewer onto the screen beneath once Show on Map has framed the photo there.
  */
 @Composable
 fun HikePhotoViewerRoute(
     hikeId: HikeId,
     startPhotoId: String,
     onBack: () -> Unit,
-    onRevealMap: () -> Unit,
-    onExpandFullHeight: () -> Unit,
+    onShowOnMap: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HikePhotoViewerViewModel = hiltViewModel<HikePhotoViewerViewModel, HikePhotoViewerViewModel.Factory>(
         key = "photo-viewer-${hikeId.value}-$startPhotoId"
@@ -89,16 +76,10 @@ fun HikePhotoViewerRoute(
     LaunchedEffect(uiState.shouldClose) {
         if (uiState.shouldClose) onBack()
     }
-    LaunchedEffect(uiState.pendingRevealMapToken) {
-        if (uiState.pendingRevealMapToken > 0L) {
-            onRevealMap()
-            viewModel.onAction(HikePhotoViewerAction.ConsumeRevealMap)
-        }
-    }
-    LaunchedEffect(uiState.pendingExpandFullHeightToken) {
-        if (uiState.pendingExpandFullHeightToken > 0L) {
-            onExpandFullHeight()
-            viewModel.onAction(HikePhotoViewerAction.ConsumeExpandFullHeight)
+    LaunchedEffect(uiState.closesOntoMap) {
+        if (uiState.closesOntoMap) {
+            viewModel.onAction(HikePhotoViewerAction.ConsumeCloseOntoMap)
+            onShowOnMap()
         }
     }
     val shareChooserTitle = stringResource(R.string.photos_share_chooser_title)
@@ -129,7 +110,11 @@ fun HikePhotoViewerRoute(
 }
 
 /**
- * Stateless dark full-screen swipeable photograph viewer used by the app and screenshot tests.
+ * Stateless full-screen viewer of a hike's photos, used by the app and screenshot tests. The
+ * credit bar names a Commons copy's author with links to its page and license, someone else's
+ * photo by its author, and the hiker's own by when it was taken in [zoneId].
+ *
+ * [decodedPhotos] stands in for pictures already decoded, so previews can show a loaded photo.
  */
 @Composable
 fun HikePhotoViewerScreen(
@@ -138,117 +123,67 @@ fun HikePhotoViewerScreen(
     onAction: (HikePhotoViewerAction) -> Unit,
     onBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    decodedPhotos: Map<String, ImageBitmap> = emptyMap()
 ) {
-    var showLicenseDialogFor by remember { mutableStateOf<HikePhoto?>(null) }
-
-    Surface(
-        color = Color.Black,
-        contentColor = Color.White,
-        modifier = modifier
-            .fillMaxSize()
-            .testTag(OpenHikesTestTags.PHOTO_VIEWER)
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val creditPlacement = PhotoCreditPlacement.resolve(
-                viewportWidth = maxWidth.value,
-                viewportHeight = maxHeight.value
-            )
-
-            PhotoViewerPagerBody(
-                uiState = uiState,
-                loadPageContent = loadPageContent,
-                onSelectPhoto = { onAction(HikePhotoViewerAction.SelectPhoto(it)) },
-                onTapSurface = { onAction(HikePhotoViewerAction.TapPhotoSurface) },
-                onRequestDelete = { photoId -> onAction(HikePhotoViewerAction.RequestDeletePhoto(photoId)) },
-                onRetryDownload = { onAction(HikePhotoViewerAction.RetryDownload(it)) }
-            )
-
-            PhotoViewerTopBar(
-                uiState = uiState,
-                onBack = onBack,
-                onAction = onAction,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-            )
-
-            PhotoViewerOverlayChrome(
-                uiState = uiState,
-                creditPlacement = creditPlacement,
-                onStepPrevious = { onAction(HikePhotoViewerAction.StepPrevious) },
-                onStepNext = { onAction(HikePhotoViewerAction.StepNext) },
-                onOpenLicense = { photo -> showLicenseDialogFor = photo },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-            )
+    val photos = uiState.photos
+    val photoIds = remember(photos) { photos.map { it.id } }
+    val pagerState = rememberPhotoPagerState(pageKeys = photoIds, currentPage = uiState.currentIndex) { page ->
+        photos.getOrNull(page)?.let { onAction(HikePhotoViewerAction.SelectPhoto(it.id)) }
+    }
+    val captionWords = rememberPhotoCaptionWords()
+    val current = uiState.currentPhoto
+    val caption = remember(current, uiState.hikeTitle, captionWords, zoneId) {
+        current?.let { photo ->
+            PhotoCaption.hikePhoto(photo, uiState.hikeTitle, captionWords) { epochMillis ->
+                PhotoPresentationFormatter.formatTimestamp(epochMillis, zoneId)
+            }
         }
     }
-
-    PhotoViewerDialogs(
-        uiState = uiState,
-        licenseDialogPhoto = showLicenseDialogFor,
-        onDismissLicense = { showLicenseDialogFor = null },
-        onOpenUrl = onOpenUrl,
-        onAction = onAction
-    )
-}
-
-@Composable
-private fun PhotoViewerTopBar(
-    uiState: HikePhotoViewerUiState,
-    onBack: () -> Unit,
-    onAction: (HikePhotoViewerAction) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val current = uiState.currentPhoto
-    val titleText = if (uiState.photos.isNotEmpty() && uiState.currentIndex >= 0) {
-        stringResource(R.string.photos_viewer_position_title, uiState.currentIndex + 1, uiState.photos.size)
+    val title = if (photos.isNotEmpty() && uiState.currentIndex >= 0) {
+        stringResource(R.string.photos_viewer_position_title, uiState.currentIndex + 1, photos.size)
     } else {
         stringResource(R.string.photos_viewer_fallback_title)
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.55f))
-            .padding(horizontal = 4.dp, vertical = 4.dp)
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
-                .testTag(OpenHikesTestTags.PHOTO_VIEWER_BACK)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.ArrowBack),
-                contentDescription = stringResource(R.string.photos_nav_back),
-                tint = Color.White
-            )
+
+    FullScreenPhotoViewer(
+        pagerState = pagerState,
+        title = title,
+        onBack = onBack,
+        caption = caption,
+        onOpenUrl = onOpenUrl,
+        pageKey = { index -> photoIds[index] },
+        modifier = modifier.testTag(OpenHikesTestTags.PHOTO_VIEWER),
+        actions = {
+            if (current != null) {
+                PhotoViewerActions(
+                    currentPhotoId = current.id,
+                    isAnchored = current.isAnchored,
+                    canShare = uiState.canShareCurrent,
+                    isDeleting = uiState.isDeleting,
+                    onAction = onAction
+                )
+            }
         }
-        Text(
-            text = titleText,
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+    ) { page ->
+        val photo = photos[page]
+        PhotoViewerPage(
+            photo = photo,
+            loadPageContent = loadPageContent,
+            reloadKey = uiState.pageReloadKeys[photo.id] ?: 0,
+            isDownloading = photo.id in uiState.downloadingPhotoIds,
+            decoded = decodedPhotos[photo.id],
+            onRequestDelete = { onAction(HikePhotoViewerAction.RequestDeletePhoto(photo.id)) },
+            onRetryDownload = { onAction(HikePhotoViewerAction.RetryDownload(photo.id)) }
         )
-        if (current != null) {
-            PhotoViewerTopBarActions(
-                currentPhotoId = current.id,
-                isAnchored = current.isAnchored,
-                canShare = uiState.canShareCurrent,
-                isDeleting = uiState.isDeleting,
-                onAction = onAction
-            )
-        }
     }
+
+    PhotoViewerDialogs(uiState = uiState, onAction = onAction)
 }
 
 @Composable
-private fun PhotoViewerTopBarActions(
+private fun PhotoViewerActions(
     currentPhotoId: String,
     isAnchored: Boolean,
     canShare: Boolean,
@@ -257,169 +192,74 @@ private fun PhotoViewerTopBarActions(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (isAnchored) {
-            IconButton(
+            PhotoViewerActionButton(
+                iconRes = OpenHikesIcons.Place,
+                contentDescription = stringResource(R.string.photos_action_show_on_map),
                 onClick = { onAction(HikePhotoViewerAction.ShowOnMap) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
-                    .testTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Place),
-                    contentDescription = stringResource(R.string.photos_action_show_on_map),
-                    tint = Color.White
-                )
-            }
-        }
-        if (canShare) {
-            IconButton(
-                onClick = { onAction(HikePhotoViewerAction.ShareCurrent) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
-                    .testTag(OpenHikesTestTags.PHOTO_SHARE_BUTTON)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Share),
-                    contentDescription = stringResource(R.string.photos_action_share),
-                    tint = Color.White
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(ToolbarDestructiveGap))
-        IconButton(
-            onClick = { onAction(HikePhotoViewerAction.RequestDeletePhoto(currentPhotoId)) },
-            enabled = !isDeleting,
-            modifier = Modifier
-                .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
-                .testTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Delete),
-                contentDescription = stringResource(R.string.photos_action_delete),
-                tint = MaterialTheme.colorScheme.errorContainer
+                modifier = Modifier.testTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON)
             )
         }
-    }
-}
-
-@Composable
-private fun PhotoViewerPagerBody(
-    uiState: HikePhotoViewerUiState,
-    loadPageContent: suspend (HikePhoto) -> PhotoPageContent,
-    onSelectPhoto: (String) -> Unit,
-    onTapSurface: () -> Unit,
-    onRequestDelete: (String) -> Unit,
-    onRetryDownload: (String) -> Unit
-) {
-    if (uiState.photos.isEmpty()) return
-    val targetPage = uiState.currentIndex.coerceIn(0, uiState.photos.lastIndex)
-    val photoIds = remember(uiState.photos) { uiState.photos.map { it.id } }
-    val pagerState = rememberPagerState(
-        initialPage = targetPage,
-        pageCount = { uiState.photos.size }
-    )
-    val latestPhotos by rememberUpdatedState(uiState.photos)
-    val latestOnSelectPhoto by rememberUpdatedState(onSelectPhoto)
-    var lastTargetPage by remember { mutableIntStateOf(targetPage) }
-    var lastPhotoIds by remember { mutableStateOf(photoIds) }
-    var awaitingProgrammaticPage by remember { mutableStateOf<Int?>(null) }
-
-    if ((targetPage != lastTargetPage || photoIds != lastPhotoIds) && pagerState.currentPage != targetPage) {
-        awaitingProgrammaticPage = targetPage
-    }
-    lastTargetPage = targetPage
-    lastPhotoIds = photoIds
-
-    LaunchedEffect(targetPage, photoIds) {
-        if (pagerState.currentPage != targetPage && targetPage in uiState.photos.indices) {
-            awaitingProgrammaticPage = targetPage
-            pagerState.scrollToPage(targetPage)
+        if (canShare) {
+            PhotoViewerActionButton(
+                iconRes = OpenHikesIcons.Share,
+                contentDescription = stringResource(R.string.photos_action_share),
+                onClick = { onAction(HikePhotoViewerAction.ShareCurrent) },
+                modifier = Modifier.testTag(OpenHikesTestTags.PHOTO_SHARE_BUTTON)
+            )
         }
-        awaitingProgrammaticPage = null
-    }
-
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                val expected = awaitingProgrammaticPage
-                if (expected != null && page != expected) return@collect
-                awaitingProgrammaticPage = null
-                latestPhotos.getOrNull(page)?.let { photo ->
-                    latestOnSelectPhoto(photo.id)
-                }
-            }
-    }
-
-    HorizontalPager(
-        state = pagerState,
-        key = { index -> uiState.photos[index].id },
-        modifier = Modifier
-            .fillMaxSize()
-            .pointerInput(onTapSurface) {
-                detectTapGestures(onTap = { onTapSurface() })
-            }
-    ) { page ->
-        val photo = uiState.photos[page]
-        PhotoViewerPage(
-            photo = photo,
-            loadPageContent = loadPageContent,
-            reloadKey = uiState.pageReloadKeys[photo.id] ?: 0,
-            isDownloading = photo.id in uiState.downloadingPhotoIds,
-            onRequestDelete = { onRequestDelete(photo.id) },
-            onRetryDownload = { onRetryDownload(photo.id) }
+        Spacer(modifier = Modifier.width(ToolbarDestructiveGap))
+        PhotoViewerActionButton(
+            iconRes = OpenHikesIcons.Delete,
+            contentDescription = stringResource(R.string.photos_action_delete),
+            onClick = { onAction(HikePhotoViewerAction.RequestDeletePhoto(currentPhotoId)) },
+            enabled = !isDeleting,
+            tint = MaterialTheme.colorScheme.errorContainer,
+            modifier = Modifier.testTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON)
         )
     }
 }
 
-@Suppress("InjectDispatcher")
+@Suppress("InjectDispatcher", "LongParameterList")
 @Composable
-private fun PhotoViewerPage(
+private fun PhotoPageScope.PhotoViewerPage(
     photo: HikePhoto,
     loadPageContent: suspend (HikePhoto) -> PhotoPageContent,
     reloadKey: Int,
     isDownloading: Boolean,
+    decoded: ImageBitmap?,
     onRequestDelete: () -> Unit,
     onRetryDownload: () -> Unit
 ) {
     var retryCount by remember(photo.id) { mutableIntStateOf(0) }
     val photographDescription = stringResource(R.string.photos_viewer_photograph_description)
-    val pageState by produceState<PhotoPageState>(
-        initialValue = PhotoPageState.Loading,
+    val pageState by produceState(
+        initialValue = decoded?.let(PhotoPageState::BitmapReady) ?: PhotoPageState.Loading,
         photo.id,
         retryCount,
         reloadKey
     ) {
+        if (decoded != null) return@produceState
         value = when (val loaded = loadPageContent(photo)) {
             PhotoPageContent.Loading -> PhotoPageState.Loading
             is PhotoPageContent.Unavailable -> PhotoPageState.Unavailable(loaded.reason)
             is PhotoPageContent.Ready -> {
-                val decoded = withContext(Dispatchers.Default) {
-                    decodeDisplayBitmap(loaded.bytes)
-                }
-                if (decoded != null) {
-                    PhotoPageState.BitmapReady(decoded)
-                } else {
-                    PhotoPageState.Unavailable(app.openhikes.core.model.PhotoUnavailableReason.UNREADABLE)
-                }
+                val bitmap = withContext(Dispatchers.Default) { decodeDisplayBitmap(loaded.bytes) }
+                bitmap?.let(PhotoPageState::BitmapReady)
+                    ?: PhotoPageState.Unavailable(PhotoUnavailableReason.UNREADABLE)
             }
         }
     }
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        when (val current = pageState) {
-            PhotoPageState.Loading -> CircularProgressIndicator(color = Color.White)
-            is PhotoPageState.BitmapReady -> Image(
-                bitmap = current.bitmap,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .semantics { contentDescription = photographDescription }
-            )
-            is PhotoPageState.Unavailable -> PhotoUnavailableView(
+    when (val current = pageState) {
+        PhotoPageState.Loading -> Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.photoPageActions())
+        }
+        is PhotoPageState.BitmapReady -> ZoomablePhoto(
+            bitmap = current.bitmap,
+            contentDescription = photographDescription
+        )
+        is PhotoPageState.Unavailable -> PhotoPageNotice {
+            PhotoUnavailableView(
                 reason = current.reason,
                 // A missing Commons copy is downloaded again; anything else is read from disk again.
                 onRetry = if (current.reason == PhotoUnavailableReason.NOT_DOWNLOADED) {
@@ -428,7 +268,10 @@ private fun PhotoViewerPage(
                     { retryCount += 1 }
                 },
                 onRemove = onRequestDelete,
-                isRetrying = isDownloading
+                isRetrying = isDownloading,
+                modifier = Modifier
+                    .semantics(mergeDescendants = true) {}
+                    .photoPageActions()
             )
         }
     }
@@ -439,17 +282,11 @@ private sealed interface PhotoPageState {
 
     data class BitmapReady(val bitmap: ImageBitmap) : PhotoPageState
 
-    data class Unavailable(val reason: app.openhikes.core.model.PhotoUnavailableReason) : PhotoPageState
+    data class Unavailable(val reason: PhotoUnavailableReason) : PhotoPageState
 }
 
 @Composable
-private fun PhotoViewerDialogs(
-    uiState: HikePhotoViewerUiState,
-    licenseDialogPhoto: HikePhoto?,
-    onDismissLicense: () -> Unit,
-    onOpenUrl: (String) -> Unit,
-    onAction: (HikePhotoViewerAction) -> Unit
-) {
+private fun PhotoViewerDialogs(uiState: HikePhotoViewerUiState, onAction: (HikePhotoViewerAction) -> Unit) {
     uiState.pendingDelete?.let { pending ->
         AlertDialog(
             onDismissRequest = { onAction(HikePhotoViewerAction.DismissDelete) },
@@ -477,14 +314,6 @@ private fun PhotoViewerDialogs(
                     Text(text = stringResource(R.string.photos_action_cancel))
                 }
             }
-        )
-    }
-
-    licenseDialogPhoto?.license?.let { license ->
-        PhotoLicenseDialog(
-            license = license,
-            onOpenUrl = onOpenUrl,
-            onDismiss = onDismissLicense
         )
     }
 

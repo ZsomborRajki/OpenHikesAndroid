@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photos_nav_back">Voltar</string>
     <string name="photos_viewer_fallback_title">Fotografia</string>
     <string name="photos_viewer_position_title">%1$d de %2$d</string>
     <string name="photos_action_show_on_map">Mostrar onde esta fotografia foi tirada</string>
     <string name="photos_action_share">Partilhar fotografia</string>
     <string name="photos_action_delete">Apagar fotografia</string>
-    <string name="photos_action_previous">Fotografia anterior</string>
-    <string name="photos_action_next">Fotografia seguinte</string>
     <string name="photos_action_try_again">Voltar a tentar</string>
     <string name="photos_action_remove">Remover fotografia</string>
     <string name="photos_action_close">Fechar</string>
@@ -15,12 +12,6 @@
     <string name="photos_delete_dialog_title">Apagar esta fotografia?</string>
     <string name="photos_delete_dialog_message">A fotografia é removida desta caminhada. Qualquer cópia guardada no OpenHikes neste dispositivo é apagada definitivamente.</string>
     <string name="photos_delete_dialog_confirm">Apagar fotografia</string>
-    <string name="photos_credit_by">Fotografia: %1$s</string>
-    <string name="photos_credit_by_license">Fotografia: %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Fotografia · %1$s</string>
-    <string name="photos_license_dialog_title">Atribuição da fotografia</string>
-    <string name="photos_license_view_commons">Ver no Wikimedia Commons</string>
-    <string name="photos_license_about">Acerca da licença %1$s</string>
     <string name="photos_unavailable_place_only_title">Sem fotografia no ficheiro</string>
     <string name="photos_unavailable_place_only_body">Isto veio de um ficheiro GPX, que regista onde uma fotografia foi tirada, mas não a fotografia em si. O local está no mapa.</string>
     <string name="photos_unavailable_not_on_device_title">Não está neste dispositivo</string>

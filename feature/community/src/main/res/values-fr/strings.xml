@@ -88,10 +88,7 @@
         <item quantity="many">%1$d photos</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
-    <string name="community_photo_viewer_title_with_author">%1$d sur %2$d · par %3$s</string>
     <string name="community_photo_viewer_title_plain">%1$d sur %2$d</string>
-    <string name="community_photo_previous">Photo précédente</string>
-    <string name="community_photo_next">Photo suivante</string>
     <string name="community_photo_show_on_map">Afficher sur la carte</string>
     <string name="community_photo_share">Partager</string>
     <string name="community_photo_unavailable">Impossible d’afficher cette photo.</string>

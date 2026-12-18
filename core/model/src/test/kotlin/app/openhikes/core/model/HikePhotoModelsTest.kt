@@ -47,7 +47,7 @@ class HikePhotoModelsTest {
     }
 
     @Test
-    fun photoFlagsEvidenceAndCreditPlacementMatchContracts() {
+    fun photoFlagsAndEvidenceMatchContracts() {
         val own = HikePhoto(id = "own", hikeId = hikeId, capturedAtEpochMillis = 1_000L)
         val commons = HikePhoto(
             id = "commons",
@@ -69,12 +69,5 @@ class HikePhotoModelsTest {
         assertThat(placeOnly.recordsPlaceOnly).isTrue()
         assertThat(PhotoMatchEvidence.fromStoredId("timeAndPlace")).isEqualTo(PhotoMatchEvidence.TIME_AND_PLACE)
         assertThat(PhotoMatchEvidence.fromStoredId("unknown")).isNull()
-
-        assertThat(PhotoCreditPlacement.resolve(viewportWidth = 800f, viewportHeight = 400f))
-            .isEqualTo(PhotoCreditPlacement.BESIDE)
-        assertThat(PhotoCreditPlacement.resolve(viewportWidth = 320f, viewportHeight = 400f))
-            .isEqualTo(PhotoCreditPlacement.UNDERNEATH)
-        assertThat(PhotoCreditPlacement.resolve(viewportWidth = 600f, viewportHeight = 400f))
-            .isEqualTo(PhotoCreditPlacement.UNDERNEATH)
     }
 }

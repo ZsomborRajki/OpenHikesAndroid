@@ -72,6 +72,7 @@ import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.rememberFocusReturn
 import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -633,6 +634,7 @@ private fun CommonsPhotoGroupGrid(group: CommonsAreaPhotoGroup, onOpenPhoto: (Co
 
 @Composable
 private fun CommonsGroupPhotoTile(photo: CommonsTrailPhoto, index: Int, onClick: () -> Unit) {
+    val focusReturn = rememberFocusReturn()
     val bitmap = rememberDecodedFileBitmap(photo.localFilePath, GRID_DECODE_MAX_PX)
     val context = LocalContext.current
     val credit = CommunityFormatters.formatCreditLine(context, photo.credit)
@@ -651,7 +653,11 @@ private fun CommonsGroupPhotoTile(photo: CommonsTrailPhoto, index: Int, onClick:
             .aspectRatio(1f)
             .clip(RoundedCornerShape(GridTileCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(onClick = onClick)
+            .then(focusReturn.modifier)
+            .clickable {
+                focusReturn.opening()
+                onClick()
+            }
             .semantics {
                 role = Role.Button
                 contentDescription = spoken
