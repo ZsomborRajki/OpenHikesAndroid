@@ -2,6 +2,7 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.activity.BackEventCompat
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -22,6 +23,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import app.openhikes.core.common.billing.StorePurchaseUpdate
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.testing.FakeSubscriptionStore
@@ -29,10 +31,13 @@ import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.testing.isAtEnd
+import app.openhikes.testing.scrollToEnd
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -61,6 +66,9 @@ class ProSubscriptionJourneyTest {
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var hikeRepository: HikeRepository
 
     @Before
     fun setUp() {
@@ -145,6 +153,51 @@ class ProSubscriptionJourneyTest {
     }
 
     @Test
+    fun aPredictiveBackFromThePaywallLeavesMyHikesWhereItWasLeft() {
+        val intent = baseIntent().putExtra(LaunchConfigReader.EXTRA_SEED_HIKES, SEEDED_HIKES.toString())
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST), JOURNEY_WAIT_MILLIS)
+            val last = runBlocking { hikeRepository.hikes.first { it.size >= SEEDED_HIKES }.last() }
+            val list = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST)
+            list.scrollToEnd()
+            composeRule.waitForIdle()
+            val rowTag = OpenHikesTestTags.hikeRow(last.id.value)
+            composeRule.onNodeWithTag(rowTag).assertIsDisplayed()
+            val sheetTop = sheetTopFraction()
+            val rowOffset = rowOffsetInList(rowTag)
+
+            // The list's end, wherever scrolling it left the sheet; Settings opens the paywall from there.
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("pro")
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_PRO_ROW).performScrollTo().performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN))
+            composeRule.waitForIdle()
+            assertThat(sheetTopFraction()).isLessThan(EXPANDED_SHEET_MAX_TOP)
+
+            // A predictive Back from the paywall lands on Settings, and Back from there on My Hikes.
+            scenario.onActivity { activity ->
+                activity.onBackPressedDispatcher.dispatchOnBackStarted(backEvent(progress = 0f))
+                activity.onBackPressedDispatcher.dispatchOnBackProgressed(backEvent(progress = 0.5f))
+            }
+            composeRule.waitForIdle()
+            scenario.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN), JOURNEY_WAIT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
+            Espresso.pressBack()
+
+            // My Hikes is back at the height and place it was left.
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN), JOURNEY_WAIT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST), JOURNEY_WAIT_MILLIS)
+            composeRule.waitForIdle()
+            assertThat(sheetTopFraction()).isWithin(SHEET_TOP_TOLERANCE).of(sheetTop)
+            composeRule.onNodeWithTag(rowTag).assertIsDisplayed()
+            assertThat(rowOffsetInList(rowTag)).isWithin(1f).of(rowOffset)
+            assertThat(composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).isAtEnd()).isTrue()
+        }
+    }
+
+    @Test
     fun withoutGooglePlaySettingsStillReachesAPaywallThatSaysSo() {
         store.removeGooglePlay()
         ActivityScenario.launch<MainActivity>(baseIntent()).use { _ ->
@@ -179,6 +232,19 @@ class ProSubscriptionJourneyTest {
         return sheet.top.value / root.height.value
     }
 
+    private fun rowOffsetInList(rowTag: String): Float {
+        val listTop = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).fetchSemanticsNode().positionInRoot.y
+        val rowTop = composeRule.onNodeWithTag(rowTag).fetchSemanticsNode().positionInRoot.y
+        return rowTop - listTop
+    }
+
+    private fun backEvent(progress: Float) = BackEventCompat(
+        touchX = 0f,
+        touchY = 0f,
+        progress = progress,
+        swipeEdge = BackEventCompat.EDGE_LEFT
+    )
+
     private fun scrollPaywallTo(tag: String) {
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN).performScrollToNode(hasTestTag(tag))
     }
@@ -202,5 +268,10 @@ class ProSubscriptionJourneyTest {
 
         /** The paywall opens expanded: the sheet starts in the top tenth of the window. */
         const val EXPANDED_SHEET_MAX_TOP = 0.1f
+
+        const val SHEET_TOP_TOLERANCE = 0.005f
+
+        /** More than the half sheet shows, so the last one needs a scroll to the end. */
+        const val SEEDED_HIKES = 12
     }
 }
