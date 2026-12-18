@@ -74,7 +74,12 @@ Supporting reference docs:
   properties or environment variables (CI secrets), never a local file; a local
   bundle reads gitignored `secrets.properties` / `local.properties` first. Every
   other release, benchmark, or test task builds keyless and reads neither, and a
-  debug build reads only the local files, so tests run keyless. The build never
+  debug build reads only the local files, so tests run keyless. A release
+  bundle without both keys is never built: asking for one without them fails,
+  and `VerifyPlayBundleKeysTask` fails a bundle reached any other way (`bR`, a
+  publishing task that depends on it), so a release workflow runs
+  `./gradlew :app:bundleRelease --no-build-cache` on its own (CI refuses it with
+  the build cache on) and uploads the file in a separate step. The build never
   prints a key, and a workflow exports the two secrets only to the step that
   runs `bundleRelease`, never to verify, instrumented, or benchmark jobs. Never
   commit secrets, and never embed any other private or unrestricted provider

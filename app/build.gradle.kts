@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.BuildConfigField
 import com.android.build.api.variant.ResValue
 import java.util.Properties
@@ -27,11 +28,16 @@ fun readLocalSecret(key: String): String {
  * issue #95: they reach the Google Play build from CI secrets and ship in it, as on iOS.
  *
  * - Only the build that makes the Play bundle carries them: a Gradle run whose only tasks are
- *   `bundleRelease` (and `clean`). Any other run, including assembleRelease, every test task and
- *   the release-like benchmark build, gets empty keys whatever the environment holds. Asking for
- *   the bundle together with anything else fails, so tests can never run against a keyed build.
+ *   `bundleRelease` (and `clean`), named in full. Any other run, including assembleRelease, every
+ *   test task and the release-like benchmark build, gets empty keys whatever the environment holds.
+ *   Asking for the bundle together with anything else fails, so tests never run against a keyed build.
+ * - A release bundle without both keys can never be made: asking for it without them fails, and
+ *   `VerifyPlayBundleKeysTask` stands between the bundle and everything that takes it, failing a
+ *   bundle built any other way (an abbreviation such as `bR`, or a task that depends on the bundle,
+ *   such as a Play publishing plugin's upload). Subscribers never pay for maps a build cannot draw.
  * - On CI (`CI` set), the bundle reads the `STADIA_API_KEY` / `THUNDERFOREST_API_KEY` Gradle
- *   property or environment variable only; files in the checkout never override the secret.
+ *   property or environment variable only; files in the checkout never override the secret. It must
+ *   run with `--no-build-cache`, so no output carrying the keys lands in a cache another job restores.
  * - On a developer's machine, the bundle reads the same names from `secrets.properties` /
  *   `local.properties` first, for testing a local Play build with their own keys.
  * - Debug builds read only those local files, never the environment or Gradle properties, so a
@@ -51,6 +57,51 @@ fun readPlayBundleMapProviderKey(key: String): String {
     val fromCi = providers.gradleProperty(key).orNull?.trim().orEmpty()
         .ifEmpty { providers.environmentVariable(key).orNull?.trim().orEmpty() }
     return if (runsOnCi) fromCi else readLocalSecret(key).ifEmpty { fromCi }
+}
+
+val playBundleKeyNames = listOf("STADIA_API_KEY", "THUNDERFOREST_API_KEY")
+val playBundleKeys = playBundleKeyNames.associateWith(::readPlayBundleMapProviderKey)
+if (buildsPlayBundle) {
+    val missing = playBundleKeys.filterValues { it.isEmpty() }.keys
+    check(missing.isEmpty()) {
+        "The Play bundle sells OpenHikes Pro's billed maps, but this build has no ${missing.joinToString()}. " +
+            "Set them as CI secrets (or in secrets.properties locally); a bundle without them is never built."
+    }
+    check(!runsOnCi || !gradle.startParameter.isBuildCacheEnabled) {
+        "On CI the Play bundle carries the map provider keys: build it with --no-build-cache, " +
+            "so nothing carrying them is stored in a cache another job can restore."
+    }
+}
+
+/**
+ * Takes the release bundle on its way to everything that uses it (`bundleRelease`, a Play
+ * publishing task), and fails unless this run injected the map provider keys: a release bundle is
+ * only ever made by `bundleRelease` asked for on its own, with both keys. Any other way of building
+ * it (an abbreviated task name, a task that depends on the bundle) would ship it keyless.
+ */
+@DisableCachingByDefault(because = "It checks how this run was asked for, and only copies the bundle")
+abstract class VerifyPlayBundleKeysTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val bundle: RegularFileProperty
+
+    @get:OutputFile
+    abstract val verifiedBundle: RegularFileProperty
+
+    @get:Input
+    abstract val carriesMapProviderKeys: Property<Boolean>
+
+    @TaskAction
+    fun verify() {
+        if (!carriesMapProviderKeys.get()) {
+            throw GradleException(
+                "This release bundle carries no map provider keys: it was not built by " +
+                    "./gradlew :app:bundleRelease on its own. Build it that way (with the keys), " +
+                    "then upload the file it writes in a separate step."
+            )
+        }
+        bundle.get().asFile.copyTo(verifiedBundle.get().asFile, overwrite = true)
+    }
 }
 
 fun String.asBuildConfigString(): String {
@@ -109,12 +160,15 @@ android {
 androidComponents {
     // The Play bundle's keys go to the release variant alone (see readPlayBundleMapProviderKey).
     onVariants(selector().withBuildType("release")) { variant ->
-        for (key in listOf("STADIA_API_KEY", "THUNDERFOREST_API_KEY")) {
-            variant.buildConfigFields?.put(
-                key,
-                BuildConfigField("String", readPlayBundleMapProviderKey(key).asBuildConfigString(), null)
-            )
+        for ((key, value) in playBundleKeys) {
+            variant.buildConfigFields?.put(key, BuildConfigField("String", value.asBuildConfigString(), null))
         }
+        val verify = tasks.register<VerifyPlayBundleKeysTask>("verifyReleasePlayBundleKeys") {
+            carriesMapProviderKeys.set(buildsPlayBundle)
+        }
+        variant.artifacts.use(verify)
+            .wiredWithFiles(VerifyPlayBundleKeysTask::bundle, VerifyPlayBundleKeysTask::verifiedBundle)
+            .toTransform(SingleArtifact.BUNDLE)
     }
     // Static launcher shortcuts name their target package, which differs between debug and release.
     onVariants { variant ->

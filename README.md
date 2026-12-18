@@ -95,7 +95,9 @@ The OpenHikes Pro map styles from Stadia Maps and Thunderforest need
 gitignored `secrets.properties` or `local.properties`. Only the Google Play
 bundle, built on its own with `./gradlew :app:bundleRelease`, carries them in
 a release build: from those files on your machine, and from Gradle properties
-or environment variables of the same names on CI. Every other release build is
+or environment variables of the same names on CI (with `--no-build-cache`).
+Asking for the bundle without both keys fails, as does building it any other
+way, so a keyless bundle never reaches Google Play. Every other release build is
 keyless. A build without them still compiles, runs, and shows the free maps,
 and neither shows nor sells the styles it cannot draw.
 
