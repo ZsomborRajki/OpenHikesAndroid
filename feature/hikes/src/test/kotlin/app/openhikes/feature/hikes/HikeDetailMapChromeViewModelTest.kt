@@ -15,6 +15,7 @@ import app.openhikes.core.model.MapChrome
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailPointSource
@@ -84,7 +85,8 @@ class HikeDetailMapChromeViewModelTest {
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             applicationScope = TestScope(mainDispatcherRule.testDispatcher),
-            watchTrailSender = FakeWatchTrailSender()
+            watchTrailSender = FakeWatchTrailSender(),
+            appReviewPrompt = FakeAppReviewPrompt()
         )
 
     private fun sampleDetailHike(): Hike = Hike(

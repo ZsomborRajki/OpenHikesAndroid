@@ -18,8 +18,6 @@
         <item quantity="other">%1$d la sută parcurs, mai sunt %2$s</item>
     </plurals>
     <string name="walk_summary_uncovered">Neparcurs: %1$s din traseu</string>
-    <string name="walk_summary_section_stats">Detaliile drumeției</string>
-    <string name="walk_summary_stat_active_time">Timp activ</string>
     <string name="walk_summary_stat_furthest_point">Cel mai îndepărtat punct</string>
     <string name="walk_summary_stat_trail_distance">Distanța traseului</string>
     <string name="walk_summary_stat_trail_ascent">Urcarea traseului</string>
@@ -28,6 +26,10 @@
     <string name="walk_summary_show_on_map">Afișați pe hartă</string>
     <string name="walk_summary_share_description">Partajați imaginea drumeției</string>
     <string name="walk_summary_trail_changed">Acest traseu s-a modificat după drumeție, așa că porțiunile parcurse nu mai pot fi desenate pe el.</string>
+    <string name="walk_summary_section_details">Detalii</string>
+    <string name="walk_summary_section_photos">Poze</string>
+    <string name="walk_summary_find_photos">Găsiți pozele acestei drumeții</string>
+    <string name="walk_summary_commons_attribution">Fotografii din Wikimedia Commons, fiecare sub propria licență. Deschide una ca să vezi cine a făcut-o.</string>
     <string name="walk_share_close_description">Închideți</string>
     <string name="walk_share_choose_from_library">Alegeți din bibliotecă</string>
     <string name="walk_share_photo_tile_description">Poza %1$d</string>

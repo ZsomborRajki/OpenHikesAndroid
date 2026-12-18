@@ -25,6 +25,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.ElevationChartCoverage
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -149,6 +150,59 @@ class ElevationProfileChartTest {
             .of(profile.totalDistanceMeters * 0.8)
         assertThat(listState.firstVisibleItemIndex).isEqualTo(0)
         assertThat(listState.firstVisibleItemScrollOffset).isEqualTo(0)
+    }
+
+    @Test
+    fun walkCoverageEndsTheSpokenPositionWithWhetherThePointWasHiked() {
+        val profile = sampleProfile()
+        val half = profile.totalDistanceMeters / 2.0
+        var scrubDistance by mutableDoubleStateOf(profile.totalDistanceMeters * 0.25)
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    ElevationProfileChart(
+                        profile = profile,
+                        distanceUnit = DistanceUnit.METRIC,
+                        tintHex = "#1B7F3B",
+                        scrubDistanceProvider = { scrubDistance },
+                        onScrubDistance = { scrubDistance = it },
+                        coverage = ElevationChartCoverage(listOf(0.0..half))
+                    )
+                }
+            }
+        }
+
+        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+        assertThat(chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]).endsWith(", Hiked")
+
+        chart.performTouchInput { click(Offset(width * 0.8f, centerY)) }
+        composeRule.waitForIdle()
+        assertThat(scrubDistance).isGreaterThan(half)
+        assertThat(chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]).endsWith(", Not hiked")
+    }
+
+    @Test
+    fun graphWithoutCoverageSaysNothingAboutHiking() {
+        val profile = sampleProfile()
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    ElevationProfileChart(
+                        profile = profile,
+                        distanceUnit = DistanceUnit.METRIC,
+                        tintHex = "#1B7F3B",
+                        scrubDistanceProvider = { 0.0 },
+                        onScrubDistance = {}
+                    )
+                }
+            }
+        }
+
+        val spoken = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+            .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertThat(spoken).endsWith("along the trail")
     }
 
     private fun sampleProfile(): RouteProfile = RouteProfile.from(
