@@ -34,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
@@ -55,14 +56,15 @@ internal class StepEvidenceRecording(
     val access: MotionSensorAccess = FakeMotionSensorAccess(),
     val clock: TestClock = TestClock(),
     counter: StepCountSensor? = null,
-    source: ((TestClock, CoroutineDispatcher) -> RecordingDistanceEvidenceSource)? = null
+    source: ((TestClock, CoroutineDispatcher) -> RecordingDistanceEvidenceSource)? = null,
+    val dispatcher: TestDispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
 ) {
-    val dispatcher = UnconfinedTestDispatcher(testScope.testScheduler)
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val locationFeed = LocalFakeLocationFeed()
     val hikeRepository = LocalFakeHikeRepository()
     val userSettings = LocalFakeUserSettingsRepository(settings)
     val sensor = FakeStepCountSensor(clock)
+    val serviceBridge = LocalFakeServiceBridge()
     val journal = TrackJournal(journalDirectory, clock, dispatcher, flushScope = scope)
     val evidenceSource: RecordingDistanceEvidenceSource = source?.invoke(clock, dispatcher)
         ?: StepCounterDistanceEvidenceSource(counter ?: sensor, access, userSettings, clock, dispatcher, scope)
@@ -82,7 +84,7 @@ internal class StepEvidenceRecording(
             poster = LocalFakeNotificationPoster(),
             clock = clock
         ),
-        serviceBridge = LocalFakeServiceBridge(),
+        serviceBridge = serviceBridge,
         hikeReminderController = DefaultHikeReminderController(
             notifier = LocalFakeHikeReminderNotifier(),
             userSettingsRepository = userSettings,

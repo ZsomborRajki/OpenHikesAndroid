@@ -31,8 +31,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -77,10 +77,11 @@ internal class DefaultRecordingController @Inject constructor(
     private val engineMutex = Mutex()
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val journalQueue = SerialTaskQueue(applicationScope)
+    private val startedMotionFeed = StartedMotionFeed(motionFeed)
     private val runtime = RecordingSessionRuntime(
         clock = clock,
         locationFeed = locationFeed,
-        motionFeed = motionFeed,
+        motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         notificationController = notificationController,
         serviceBridge = serviceBridge
@@ -104,7 +105,7 @@ internal class DefaultRecordingController @Inject constructor(
         userSettingsRepository = userSettingsRepository,
         launchConfigHolder = launchConfigHolder,
         hikeReminderController = hikeReminderController,
-        motionFeed = motionFeed,
+        motionFeed = startedMotionFeed,
         scope = applicationScope,
         onReplayFix = { fix, receivedAt -> lifecycleSupport.acceptFix(fix, receivedAt) },
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
@@ -119,7 +120,7 @@ internal class DefaultRecordingController @Inject constructor(
         clock = clock,
         hikeRepository = hikeRepository,
         locationFeed = locationFeed,
-        motionFeed = motionFeed,
+        motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         journal = journal,
         journalQueue = journalQueue,
@@ -136,7 +137,7 @@ internal class DefaultRecordingController @Inject constructor(
         clock = clock,
         hikeRepository = hikeRepository,
         locationFeed = locationFeed,
-        motionFeed = motionFeed,
+        motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         journal = journal,
         serviceBridge = serviceBridge,
@@ -173,7 +174,7 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }
         applicationScope.launch {
-            motionFeed.motionState.collect { motion ->
+            startedMotionFeed.motionState.collect { motion ->
                 engineMutex.withLock {
                     runtime.latestMotionState = motion
                     autoPauseSupport.motionChanged()
@@ -181,14 +182,14 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }
         applicationScope.launch {
-            // Steps count only while recording: a pause or Auto-Pause ends the counter's run, and a
-            // new or ended session forgets the last one's readings.
-            runtime.stateFlow
-                .map { state ->
-                    val capturing = state.phase == RecordingPhase.WAITING_FOR_FIX ||
-                        state.phase == RecordingPhase.RECORDING
-                    state.sessionId to (capturing && !state.isAutoPaused)
-                }
+            // Steps count only while recording with the recording's sensors started, which waits for
+            // its foreground service: a pause or Auto-Pause ends the counter's run, and a new or
+            // ended session forgets the last one's readings.
+            combine(runtime.stateFlow, startedMotionFeed.isStarted) { state, sensorsStarted ->
+                val capturing = state.phase == RecordingPhase.WAITING_FOR_FIX ||
+                    state.phase == RecordingPhase.RECORDING
+                state.sessionId to (capturing && !state.isAutoPaused && sensorsStarted)
+            }
                 .distinctUntilChanged()
                 .collect { (sessionId, collecting) -> distanceEvidenceSource.track(sessionId, collecting) }
         }

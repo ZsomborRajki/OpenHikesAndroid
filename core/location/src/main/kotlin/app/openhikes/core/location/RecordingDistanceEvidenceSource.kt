@@ -52,7 +52,8 @@ interface RecordingDistanceEvidenceSource {
  *
  * ## When it reads
  *
- * Only while a recording captures fixes ([track]) and the hiker has allowed it all three ways:
+ * Only while a recording captures fixes with its sensors started, which waits for its foreground
+ * service ([track], [StartedMotionFeed]), and the hiker has allowed it all three ways:
  * Android's physical activity permission ([MotionSensorAccess]), Auto-Pause on, and Continue on
  * the Motion Sensors explanation that names this use ([MotionSensorsDisclosure.allowsGapPaths]).
  * That is exactly when Auto-Pause's motion evidence reads the counter, except that a hiker who
