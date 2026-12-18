@@ -19,10 +19,25 @@ package app.openhikes.core.model
  * w is inside it whenever d is within r of w either way. A count that is only bounded between
  * readings widens the range further.
  *
- * At the 30% floor, a count settles a fork only when the paths differ by more than about a factor
- * of 1.3 / 0.7, or by less with a count that happens to be close: for the walk that GPS alone
- * would get wrong, the clearly longer branch, or a long out-and-back to a viewpoint. That is the
- * price of never drawing the wrong branch, or a spur nobody walked, from a count off by up to 30%.
+ * ## Past the stated error
+ *
+ * The stated error is an estimate, not a measured bound: a gap steeper than the stretches its
+ * stride came from, or a rest inside it, can push a count past it, and both are ordinary. So the
+ * design fails toward review, not toward a confident answer. A count is given a second, wide range
+ * at [OVERTURN_ERROR_FACTOR] times its error, and a leg the count settles on a path other than the
+ * one GPS alone would draw must rule GPS's path out across that range too; inside it, the leg is
+ * left for review with both offered. A count that agrees with GPS alone is held only to its stated
+ * range, and can only turn GPS's save into a review. So for a count wrong by up to twice its
+ * stated error, the saved leg is the path GPS alone would save, the one walked, or a review, and
+ * never a confident path nobody walked where GPS alone would have been right or asked (tested in
+ * `TrailMatcherNeverWorseThanGpsTest`). That is why no stated error may reach
+ * half: [StrideCalibrator.MAXIMUM_RELATIVE_ERROR] is 40%, whose wide range already runs from d / 1.8
+ * to 5 d.
+ *
+ * The price is how little a count settles. At the 30% floor an exact count overturns GPS only
+ * where the walked path is more than 1.6 times GPS's, and agreeing with GPS it settles only where
+ * no other path is within a factor of 1.3 / 0.7: the clearly longer way round a lake, or a long
+ * out-and-back to a viewpoint. Closer paths stay for the hiker's review.
  */
 object StepDistanceEvidence {
     /** Credible distances keyed by the index of each leg's end point, for [TrailMatcher.match]. */
@@ -51,16 +66,26 @@ object StepDistanceEvidence {
     }
 
     /**
+     * How many times its stated error a count's wide range allows: what evidence that overturns
+     * GPS alone must rule GPS's path out across (see the class header).
+     */
+    const val OVERTURN_ERROR_FACTOR = 2.0
+
+    /**
      * The range of walked distances [span] steps allow at [calibration]'s stride: the count read at
      * its midpoint, and from its least steps a relative error too high to its most a relative
-     * error too low.
+     * error too low; and its wide range, the same at [OVERTURN_ERROR_FACTOR] times the error.
      */
     fun evidence(span: StepCountSpan, calibration: StrideCalibration): GapDistanceEvidence {
         val error = calibration.relativeError
+        val wideError = error * OVERTURN_ERROR_FACTOR
+        require(wideError < 1.0) { "a relative error of $error leaves no wide range" }
         return GapDistanceEvidence(
             distanceMeters = span.midpoint * calibration.meters,
             minimumMeters = span.minimum * calibration.meters / (1.0 + error),
-            maximumMeters = span.maximum * calibration.meters / (1.0 - error)
+            maximumMeters = span.maximum * calibration.meters / (1.0 - error),
+            wideMinimumMeters = span.minimum * calibration.meters / (1.0 + wideError),
+            wideMaximumMeters = span.maximum * calibration.meters / (1.0 - wideError)
         )
     }
 }

@@ -113,10 +113,25 @@ class TrailMatcherGapEvidenceTest {
         }
     }
 
+    /**
+     * An accurate count over branches half again as long settles the shorter one, as GPS alone
+     * does, but leaves the longer for review: a count that overturns GPS must rule GPS's branch
+     * out even were it off by twice its stated error, and 1.5 is inside 1.6. Branches 75% apart
+     * are far enough.
+     */
     @Test
-    fun branchesHalfAgainAsLongAreSettledByAnAccurateCount() {
+    fun anAccurateCountOverturnsGpsOnlyWhereTwiceItsErrorWouldStillRuleGpsOut() {
+        val halfAgain = { walked: Branch ->
+            GapEvidenceFixtures.fork(SHORTER_BRANCH_METERS, 1.5 * SHORTER_BRANCH_METERS, walked)
+        }
+        assertThat(halfAgain(Branch.WEST).let { it.drew(it.match(countError = 0.0)) }).isEqualTo(Branch.WEST)
+        val longWalked = halfAgain(Branch.EAST)
+        val reviewed = longWalked.match(countError = 0.0)
+        assertThat(longWalked.drew(reviewed)).isNull()
+        assertThat(reviewed.ambiguities.single().alternatives).hasSize(2)
+
         for (walked in Branch.entries) {
-            val fork = GapEvidenceFixtures.fork(SHORTER_BRANCH_METERS, 1.5 * SHORTER_BRANCH_METERS, walked)
+            val fork = GapEvidenceFixtures.fork(SHORTER_BRANCH_METERS, 1.75 * SHORTER_BRANCH_METERS, walked)
 
             assertWithMessage("walked $walked").that(fork.drew(fork.match(countError = 0.0))).isEqualTo(walked)
         }

@@ -382,12 +382,16 @@ decision diverges them:
   `motion_disclosure_accepted_version`). Readings stay in memory for the
   recording under way and are never written to the journal, the hike, GPX,
   backup, or Health Connect. At Stop, `StepDistanceEvidence` turns the count
-  across each sparse leg into a distance range: the stride comes from this
-  recording's own dense, well-fixed blocks within 30 minutes of the leg and
-  within 25% of its cadence, and the range's relative error (30–50%) from how
-  much those blocks vary and how few they are. The matcher only settles a branch
-  every reading of the range fits; anything else stays for the hiker's review.
-  The whole answer is bounded by `DISTANCE_EVIDENCE_BUDGET_MILLIS`.
+  across each sparse leg into a distance range: `StepCountCredibility` decides
+  whether the count is a walk between the fixes at all, `StrideCalibrator` takes
+  the stride from this recording's own dense, well-fixed blocks within 30
+  minutes of the leg and within 25% of its cadence, and the range's relative
+  error (30–40%) from how much those blocks vary and how few they are. The
+  matcher only settles a branch no other path fits; a branch other than the one
+  GPS alone would draw must also rule GPS's out at twice the stated error, so a
+  count wrong past its estimate ends in review, never in a confident branch
+  nobody walked where GPS alone was right or would have asked. The whole answer
+  is bounded by `DISTANCE_EVIDENCE_BUDGET_MILLIS`.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.

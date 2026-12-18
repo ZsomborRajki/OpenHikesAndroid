@@ -17,8 +17,11 @@ import org.junit.Test
  * metres and longer. Options the count cannot tell apart stay for the hiker to review.
  *
  * A count must still settle what it honestly can, or reading it does nothing: at the floor, with
- * the count within 10% (good counters on even ground), branches 60% apart or more are nearly
- * always settled to the one walked, 40% apart about a third of the time, and closer pairs never.
+ * the count within 10% (good counters on even ground), branches 86% apart or more are always
+ * settled to the one walked, 60% apart more than half the time, 40% apart about a tenth of it,
+ * and closer pairs never. A count that overturns what GPS alone would draw must rule GPS's branch
+ * out even at twice its stated error ([TrailMatcherNeverWorseThanGpsTest]), which is what keeps
+ * the middle rows low.
  */
 class TrailMatcherEvidenceBoundTest {
     /** The range a count [countError] off the steps that cover [walkedMeters] gives at [relativeError]. */
@@ -148,8 +151,9 @@ class TrailMatcherEvidenceBoundTest {
         for (fraction in listOf(0.02, 0.05, 0.15, 0.25)) {
             assertWithMessage("branches $fraction apart").that(settledShare(fraction)).isEqualTo(0.0)
         }
-        assertThat(settledShare(0.4)).isAtLeast(0.25)
-        assertThat(settledShare(0.6)).isAtLeast(0.9)
+        assertThat(settledShare(0.4)).isAtLeast(0.05)
+        assertThat(settledShare(0.6)).isAtLeast(0.5)
+        assertThat(settledShare(0.86)).isEqualTo(1.0)
         assertThat(settledShare(1.0)).isEqualTo(1.0)
     }
 
@@ -163,7 +167,7 @@ class TrailMatcherEvidenceBoundTest {
         const val DRAWN_TOLERANCE_METERS = 5.0
         val RELATIVE_ERRORS = listOf(
             StrideCalibrator.MINIMUM_RELATIVE_ERROR,
-            0.4,
+            0.35,
             StrideCalibrator.MAXIMUM_RELATIVE_ERROR
         )
         val BRANCH_DIFFERENCES = listOf(0.02, 0.05, 0.15, 0.4, 1.0)

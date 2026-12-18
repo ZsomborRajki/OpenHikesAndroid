@@ -36,16 +36,19 @@ internal object TrailMatcherLegs {
         val isCarried: Boolean
     )
 
+    @Suppress("LongParameterList")
     fun assemble(
         points: List<RecordingPoint>,
         selection: TrailMatcher.ViterbiSelection,
+        gpsAlone: Lazy<TrailMatcher.ViterbiSelection>,
         gapDistances: Map<Int, GapDistanceEvidence>,
         index: TrailGraphIndex,
         candidates: List<List<TrailMatcherCandidate>>
     ): TrailMatchResult {
         val stats = LegStats()
+        val context = LegContext(points, index, candidates, gpsAlone)
         val legs = List(points.size - 1) { legIndex ->
-            matchLeg(points, legIndex + 1, selection, gapDistances[legIndex + 1], index, candidates, stats)
+            matchLeg(context, legIndex + 1, selection, gapDistances[legIndex + 1], stats)
         }
         val anchors = buildAnchoredPoints(points, legs, selection.selected)
         val segments = buildOutputSegments(points, legs, anchors)
@@ -100,16 +103,22 @@ internal object TrailMatcherLegs {
         return List(coordinates.size) { idx -> TrailMatcherInterpolation.pointAt(idx, context) }
     }
 
-    @Suppress("LongParameterList")
+    /** What every leg of one match is matched against. */
+    private class LegContext(
+        val points: List<RecordingPoint>,
+        val index: TrailGraphIndex,
+        val candidates: List<List<TrailMatcherCandidate>>,
+        val gpsAlone: Lazy<TrailMatcher.ViterbiSelection>
+    )
+
     private fun matchLeg(
-        points: List<RecordingPoint>,
+        context: LegContext,
         pointIndex: Int,
         selection: TrailMatcher.ViterbiSelection,
         evidence: GapDistanceEvidence?,
-        index: TrailGraphIndex,
-        candidates: List<List<TrailMatcherCandidate>>,
         stats: LegStats
     ): MatchLeg {
+        val points = context.points
         val previousIndex = pointIndex - 1
         val gap = TrailMatcher.isGap(points[previousIndex], points[pointIndex])
         val pair = connectablePair(points, previousIndex, pointIndex, selection)
@@ -117,27 +126,15 @@ internal object TrailMatcherLegs {
             TrailMatcher.transitionParameters(points[previousIndex], points[pointIndex], evidence)
         }
         val transition = if (pair != null && parameters != null) {
-            TrailMatcherRouting.transition(index, pair.first, pair.second, parameters)
+            TrailMatcherRouting.transition(context.index, pair.first, pair.second, parameters)
         } else {
             null
         }
         return if (pair != null && parameters != null && transition != null) {
             val settled = isConfidentLeg(selection, previousIndex, pointIndex, parameters, transition) &&
                 parameters.fitsUncertainEvidence(transition.distanceMeters)
-            val rival = if (settled && parameters.hasUncertainEvidence) {
-                TrailMatcherRivals.rivalWithinEvidence(
-                    index = index,
-                    leg = TrailMatcherRivals.Leg(
-                        from = points[previousIndex],
-                        to = points[pointIndex],
-                        starts = candidates[previousIndex],
-                        ends = candidates[pointIndex],
-                        chosenStart = pair.first,
-                        chosenEnd = pair.second
-                    ),
-                    parameters = parameters,
-                    chosen = transition
-                )
+            val rival = if (settled && parameters.hasUncertainEvidence && evidence != null) {
+                rivalOf(context, pointIndex, pair, parameters, evidence, transition)
             } else {
                 null
             }
@@ -147,6 +144,46 @@ internal object TrailMatcherLegs {
             MatchLeg(transition = reviewed, isConfident = confident, isGap = gap)
         } else {
             MatchLeg(transition = null, isConfident = false, isGap = gap)
+        }
+    }
+
+    /**
+     * Another way across a leg settled from ranged [evidence] that leaves it for review, or `null`.
+     *
+     * First, any path that fits the evidence as well ([TrailMatcherRivals]). Then, since a count
+     * can be wrong by more than it states (a gap steeper than its calibration, a rest inside it),
+     * evidence is asked for more when it overturns GPS than when it agrees with it. A leg settled
+     * where GPS alone would settle it too stands. One settled elsewhere must rule GPS's way out
+     * across the evidence's wide range, or both stay for review: so a count off by up to twice its
+     * stated error can turn a save GPS alone gets right into a review, but never into a confident
+     * branch nobody walked. Where GPS alone would have asked, or drawn nothing, every rival is
+     * checked across the wide range. GPS alone is only matched for a leg that reaches this point.
+     */
+    @Suppress("LongParameterList")
+    private fun rivalOf(
+        context: LegContext,
+        pointIndex: Int,
+        pair: Pair<TrailMatcherCandidate, TrailMatcherCandidate>,
+        parameters: TrailMatcherTransitionParameters,
+        evidence: GapDistanceEvidence,
+        chosen: TrailMatcherTransition
+    ): TrailMatcherTransitionAlternative? {
+        val leg = TrailMatcherRivals.Leg(
+            from = context.points[pointIndex - 1],
+            to = context.points[pointIndex],
+            starts = context.candidates[pointIndex - 1],
+            ends = context.candidates[pointIndex],
+            chosenStart = pair.first,
+            chosenEnd = pair.second
+        )
+        TrailMatcherRivals.rivalWithinEvidence(context.index, leg, parameters, chosen)?.let { return it }
+        val gpsAlone = matchLeg(context, pointIndex, context.gpsAlone.value, null, LegStats())
+        val gpsWay = gpsAlone.transition?.takeIf { gpsAlone.isConfident }
+        val wide = TrailMatcher.transitionParameters(leg.from, leg.to, evidence.widened())
+        return when {
+            gpsWay == null -> TrailMatcherRivals.rivalWithinEvidence(context.index, leg, wide, chosen)
+            !TrailMatcherRivals.differ(gpsWay.coordinates, chosen.coordinates) -> null
+            else -> TrailMatcherRivals.asRival(gpsWay).takeIf { TrailMatcherRivals.fits(gpsWay.distanceMeters, wide) }
         }
     }
 

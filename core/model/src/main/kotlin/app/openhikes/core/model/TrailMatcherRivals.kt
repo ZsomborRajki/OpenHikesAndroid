@@ -66,6 +66,16 @@ internal object TrailMatcherRivals {
         return pathRival(index, leg, parameters, chosen) ?: deadEndRival(index, leg, parameters, chosen)
     }
 
+    /** Whether two walks differ: either reaches more than [MINIMUM_SEPARATION_METERS] from the other. */
+    fun differ(one: List<GeoCoordinate>, other: List<GeoCoordinate>): Boolean = differ(rival = one, chosen = other)
+
+    /** Whether a walk of [meters] fits [parameters]' evidence, give or take the fixes' accuracy. */
+    fun fits(meters: Double, parameters: TrailMatcherTransitionParameters): Boolean =
+        parameters.distanceError(meters) <= parameters.startEndpointTolerance + parameters.endEndpointTolerance
+
+    /** [transition] as a rival to offer for review. */
+    fun asRival(transition: TrailMatcherTransition): TrailMatcherTransitionAlternative = transition.asAlternative()
+
     /** [transition] offered for review beside [rival], each as one alternative. */
     fun reviewedBeside(transition: TrailMatcherTransition, rival: TrailMatcherTransitionAlternative) =
         transition.copy(alternatives = listOf(transition.asAlternative(), rival))
@@ -192,7 +202,7 @@ private fun differ(rival: List<GeoCoordinate>, chosen: List<GeoCoordinate>): Boo
  * for review, so it gets the benefit of the doubt.
  */
 private fun fits(meters: Double, parameters: TrailMatcherTransitionParameters): Boolean =
-    parameters.distanceError(meters) <= parameters.startEndpointTolerance + parameters.endEndpointTolerance
+    TrailMatcherRivals.fits(meters, parameters)
 
 /** The longest walk a rival may be, by [fits]. */
 private fun reachOf(parameters: TrailMatcherTransitionParameters): Double =

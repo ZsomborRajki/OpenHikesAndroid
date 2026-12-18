@@ -35,7 +35,7 @@ data class StrideCalibration(val meters: Double, val relativeError: Double = Str
  * square root of more. It is never below [MINIMUM_RELATIVE_ERROR]: 30% is the top of the 10–30%
  * error step distance is known to have, and a recording calibrated on one kind of ground cannot
  * show that the gap had the same. Above [MAXIMUM_RELATIVE_ERROR] a count says too little to tell
- * any two paths apart, so the leg has no stride.
+ * any two paths apart once it may be off by twice its error, so the leg has no stride.
  *
  * ## Length in chords
  *
@@ -168,8 +168,12 @@ class StrideCalibrator(points: List<RecordingPoint>, private val trace: StepCoun
         /** Least relative error a count's distance is ever given; see the class header. */
         const val MINIMUM_RELATIVE_ERROR = 0.3
 
-        /** Largest relative error that still says anything; a calibration above it gives no stride. */
-        const val MAXIMUM_RELATIVE_ERROR = 0.5
+        /**
+         * Largest relative error that still says anything; a calibration above it gives no stride.
+         * At twice it, the wide range evidence that overturns GPS must clear
+         * ([StepDistanceEvidence.OVERTURN_ERROR_FACTOR]) already runs from d / 1.8 to 5 d.
+         */
+        const val MAXIMUM_RELATIVE_ERROR = 0.4
 
         /** How far before a leg's start, or after its end, a block may lie and still calibrate it. */
         const val CALIBRATION_WINDOW_MILLIS = 30 * 60_000L

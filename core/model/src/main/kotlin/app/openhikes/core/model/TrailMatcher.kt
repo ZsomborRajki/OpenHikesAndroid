@@ -63,9 +63,19 @@ object TrailMatcher {
         val index = TrailGraphIndex(graph, TrailGraphIndex.Network.TRAILS)
         val candidates = points.map { point -> TrailMatcherRouting.candidates(index, point) }
         val selection = TrailMatcherViterbi.viterbiAndBacktrack(points, candidates, gapDistances, index)
+        // What GPS alone would select, for evidence that settles a leg on another path; asked for
+        // only then, so a recording without such a leg pays nothing for it.
+        val gpsAlone = lazy(LazyThreadSafetyMode.NONE) {
+            if (gapDistances.isEmpty()) {
+                selection
+            } else {
+                TrailMatcherViterbi.viterbiAndBacktrack(points, candidates, emptyMap(), index)
+            }
+        }
         return TrailMatcherLegs.assemble(
             points = points,
             selection = selection,
+            gpsAlone = gpsAlone,
             gapDistances = gapDistances,
             index = index,
             candidates = candidates
