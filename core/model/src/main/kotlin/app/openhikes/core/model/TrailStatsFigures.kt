@@ -31,7 +31,11 @@ object TrailStatsFigures {
      * With nobody on the trail the heading is its length, climb and descent, so the grid is the two
      * heights those run between.
      */
-    fun trailGrid(snapshot: SharedTrailSnapshot, limit: Int = GRID_LIMIT): List<TrailWidgetMetricCandidate> {
+    fun trailGrid(
+        snapshot: SharedTrailSnapshot,
+        limit: Int = GRID_LIMIT,
+        isWalkLive: Boolean = true
+    ): List<TrailWidgetMetricCandidate> {
         val candidates = if (snapshot.isUnderWay) {
             listOf(
                 ascentLeftCandidate(snapshot.walk?.ascentLeftMeters),
@@ -40,7 +44,8 @@ object TrailStatsFigures {
                     snapshot.liveFix?.elevationMeters
                 ),
                 TrailWidgetPolicy.finiteCandidate(TrailWidgetMetricKind.HIGH_POINT, snapshot.elevationHighMeters),
-                elapsedCandidate(snapshot.walk?.activeSeconds),
+                // Time spent runs on with the clock: a walk no longer live has none to state.
+                elapsedCandidate(snapshot.walk?.activeSeconds?.takeIf { isWalkLive }),
                 TrailWidgetPolicy.positiveCandidate(TrailWidgetMetricKind.DISTANCE, snapshot.coveredMeters),
                 TrailWidgetPolicy.positiveCandidate(TrailWidgetMetricKind.LENGTH, snapshot.totalDistanceMeters),
                 TrailWidgetPolicy.positiveCandidate(TrailWidgetMetricKind.ASCENT, snapshot.elevationGainMeters),
@@ -122,6 +127,25 @@ val SharedTrailSnapshot.arrivalEpochMillis: Long?
         val seconds = walk.secondsLeft?.takeIf { it.isFinite() && it > 0.0 } ?: return null
         return updatedAtEpochMillis + (seconds * MILLIS_PER_SECOND).roundToLong()
     }
+
+/**
+ * Until when this payload's walk may be shown as one going on now: [TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS]
+ * after it was written, for a walk that is moving. `null` where nothing in it runs on by itself: no
+ * walk, or one that is paused or finished, whose figures stay as true as when they were written.
+ *
+ * A moving walk writes again whenever it gets somewhere. One that has gone longer without a write
+ * has stopped moving, or stopped being followed: the system ended the app, or it crashed. Either
+ * way its time left, its arrival and its time spent would read as live and are not, while where it
+ * got to on the route stays true.
+ */
+val SharedTrailSnapshot.walkLiveUntilEpochMillis: Long?
+    get() = walk
+        ?.takeIf { it.state == SharedTrailSnapshot.Walk.State.ACTIVE }
+        ?.let { updatedAtEpochMillis + TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS }
+
+/** Whether this payload's figures that run on with the clock are still the walk's own at [nowEpochMillis]. */
+fun SharedTrailSnapshot.isWalkLiveAt(nowEpochMillis: Long): Boolean =
+    walkLiveUntilEpochMillis?.let { nowEpochMillis < it } ?: true
 
 /**
  * The shape of the route's climb, with the hiker on it while there is a live fix, or `null` for a

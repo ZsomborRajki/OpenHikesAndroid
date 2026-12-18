@@ -289,9 +289,11 @@ class TrailWidgetFormatterTest {
 
     @Test
     fun anArrivalTheHikerHasAlreadyPassedIsLeftOut() {
+        // Five minutes to go when written, and drawn again five minutes on: still live, but arrived.
+        val closeToTheEnd = walkingTrail.copy(walk = walkingTrail.walk?.copy(secondsLeft = 300.0))
         val stats = TrailWidgetFormatter.trailStats(
-            snapshot = walkingTrail,
-            nowEpochMillis = now + 2_400_000L,
+            snapshot = closeToTheEnd,
+            nowEpochMillis = now + 300_000L,
             unit = DistanceUnit.METRIC,
             words = words,
             locale = Locale.US,
@@ -362,7 +364,32 @@ class TrailWidgetFormatterTest {
     }
 
     @Test
-    fun aPausedRecordingKeepsItsClockAndShowsThePauseGlyph() {
+    fun aMovingWalkThatHasGoneQuietKeepsWhereItGotToButNotWhatRunsOnWithTheClock() {
+        // Nothing written for as long as a walk under way never goes quiet: its process is gone.
+        val later = now + TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS
+
+        val stats = TrailWidgetFormatter.trailStats(walkingTrail, later, DistanceUnit.METRIC, words, Locale.US, utc)
+
+        assertThat(stats.heading).isEqualTo("3.2 km left")
+        // No arrival: the detail falls back to the route's length, as for a walk with no estimate.
+        assertThat(stats.detail).isEqualTo("8.4 km long")
+        assertThat(stats.progress?.percent).isEqualTo("62%")
+        assertThat(stats.grid.map { it.spokenLabel }).doesNotContain("Elapsed")
+        assertThat(stats.grid.map { it.spokenLabel }).contains("Hiked")
+        // A minute short of that, it is still under way.
+        val justBefore = TrailWidgetFormatter.trailStats(
+            walkingTrail,
+            later - 60_000L,
+            DistanceUnit.METRIC,
+            words,
+            Locale.US,
+            utc
+        )
+        assertThat(justBefore.heading).isEqualTo("40m left")
+    }
+
+    @Test
+    fun aPausedRecordingSaysSoInPlaceOfAClockThatWouldStandStill() {
         val stats = TrailWidgetFormatter.recordingStats(
             snapshot = recording.copy(isCapturingFixes = false),
             nowEpochMillis = now,
@@ -374,7 +401,10 @@ class TrailWidgetFormatterTest {
 
         assertThat(stats.title).isEqualTo("Recording Paused")
         assertThat(stats.stateGlyph).isEqualTo(TrailStatsPresentation.StateGlyph.PAUSED)
-        assertThat(stats.heading).isEqualTo("34m")
+        // The widget is not redrawn as the minutes of a pause turn, so no clock is shown to stop.
+        assertThat(stats.heading).isEqualTo("Paused")
+        assertThat(stats.detail?.plainSpaces()).isEqualTo("Started 2:32 PM")
+        assertThat(stats.spokenLead.first()).isEqualTo("Paused")
     }
 
     @Test

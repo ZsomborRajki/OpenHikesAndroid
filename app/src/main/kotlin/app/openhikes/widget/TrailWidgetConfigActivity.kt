@@ -103,6 +103,10 @@ class TrailWidgetConfigActivity : ComponentActivity() {
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
+        // The window's title is what TalkBack announces as the screen opens and what Recents
+        // shows, so it names the widget being set up, as the heading does.
+        val titleRes = titleFor(appWidgetId)
+        setTitle(titleRes)
         loadCurrentPinnedSelection()
         enableEdgeToEdge()
         setContent {
@@ -123,7 +127,7 @@ class TrailWidgetConfigActivity : ComponentActivity() {
                         pinnedHikeId = currentPinnedHikeId,
                         isSaving = isSaving,
                         saveFailed = saveFailed,
-                        titleRes = titleFor(appWidgetId)
+                        titleRes = titleRes
                     ),
                     onSelectFollowSelected = { applySelection(null) },
                     onSelectHike = { hikeId -> applySelection(hikeId) },

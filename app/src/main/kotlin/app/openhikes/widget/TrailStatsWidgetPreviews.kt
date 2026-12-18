@@ -3,17 +3,32 @@ package app.openhikes.widget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
-import android.os.LocaleList
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.UserSettings
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Gives the Trail Stats widget its picture in the launcher's widget picker.
@@ -21,65 +36,125 @@ import kotlinx.coroutines.launch
  * The picture is generated: Glance draws [TrailStatsGlanceWidget.providePreview] (a placeholder
  * walk, never a hike from the library) and hands it to the launcher, which keeps it across
  * restarts. So it is in the hiker's language and units, and it needs no image checked in for every
- * language. A static picture would have to be one or the other.
+ * language. A static picture would have to be one or the other. Its colors are the launcher's to
+ * resolve, as the placed widget's are, so it follows the theme with no new picture.
  *
- * Android limits how often an app may publish one, so it is published only when the launcher has
- * none, and again when the language changes. A publish that is refused or fails leaves the
- * picker's last picture, or its plain icon, in place until the next configuration change tries
+ * **Published again when what is drawn into it changes.** It holds the language, the distance
+ * unit, and this build's look, so it is published at start when the launcher has none, or when
+ * one of those differs from the picture last published ([PicturePublisher.publishedKey]): after a
+ * change of language, a switch between kilometers and miles, or an update of the app. Android
+ * limits how often an app may publish one, and nothing else asks. A publish that is refused or
+ * fails leaves the picker's last picture, or its plain icon, in place until the next of those tries
  * again: it is a picture, never worth a retry loop.
  */
 @Singleton
-class TrailStatsWidgetPreviews @Inject constructor(
-    @ApplicationContext private val context: Context,
+class TrailStatsWidgetPreviews @Inject internal constructor(
+    private val publisher: PicturePublisher,
+    private val userSettingsRepository: UserSettingsRepository,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) {
+    private val started = AtomicBoolean(false)
+    private val mutex = Mutex()
+
     @Volatile
-    private var publishedLocales: LocaleList? = null
+    private var unit: DistanceUnit? = null
 
-    /** At start: publishes the picture unless the launcher already holds one. */
-    fun publishIfMissing() {
-        publishedLocales = context.resources.configuration.locales
+    /** At start: publishes the picture unless the launcher holds this one, and again on a change of unit. */
+    fun start() {
+        if (!started.compareAndSet(false, true)) return
         applicationScope.launch(ioDispatcher) {
-            val provider = provider() ?: return@launch
-            if (provider.generatedPreviewCategories and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN == 0) {
-                publish()
-            }
+            userSettingsRepository.userSettings
+                .catch { error -> if (error is IOException) emit(UserSettings()) else throw error }
+                .map { it.distanceUnit }
+                .distinctUntilChanged()
+                .collect { distanceUnit ->
+                    unit = distanceUnit
+                    publishIfChanged()
+                }
         }
     }
 
-    /** After a configuration change: publishes the picture again if the language changed. */
+    /** After a configuration change, or a change of the system language: publishes it again if the language changed. */
     fun onConfigurationChanged() {
-        val locales = context.resources.configuration.locales
-        if (locales == publishedLocales) return
-        publishedLocales = locales
-        republish()
+        applicationScope.launch(ioDispatcher) { publishIfChanged() }
     }
 
-    /** Publishes the picture again, as after a change of the system language. */
-    fun republish() {
-        applicationScope.launch(ioDispatcher) {
-            if (provider() != null) publish()
-        }
+    private suspend fun publishIfChanged() = mutex.withLock {
+        val distanceUnit = unit ?: return@withLock
+        val hasPicture = publisher.launcherHasPicture() ?: return@withLock
+        val key = publisher.pictureKey(distanceUnit)
+        if (hasPicture && key == publisher.publishedKey()) return@withLock
+        if (publisher.publish()) publisher.savePublishedKey(key)
     }
 
-    /** The launcher's record of the widget, or `null` where no launcher knows it. */
-    private fun provider(): AppWidgetProviderInfo? = runCatching {
+    /** What publishing the picture touches: the launcher, and a note of what was last published. */
+    internal interface PicturePublisher {
+        /** Whether the launcher holds a picture, or `null` where no launcher knows the widget. */
+        fun launcherHasPicture(): Boolean?
+
+        /** What is drawn into the picture: this build, the language, and [unit]. */
+        fun pictureKey(unit: DistanceUnit): String
+
+        suspend fun publishedKey(): String?
+
+        suspend fun savePublishedKey(key: String)
+
+        /** Publishes the picture; `false` where the launcher refused it or it failed. */
+        suspend fun publish(): Boolean
+    }
+}
+
+/** [TrailStatsWidgetPreviews.PicturePublisher] for the real launcher, noting what it published in a small file. */
+internal class GlancePicturePublisher @Inject constructor(
+    @ApplicationContext private val context: Context,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+) : TrailStatsWidgetPreviews.PicturePublisher {
+    // Device-bound, like the picture it describes: kept out of backups and transfers.
+    private val keyFile = File(context.noBackupFilesDir, KEY_FILE_NAME)
+
+    override fun launcherHasPicture(): Boolean? = runCatching {
         AppWidgetManager.getInstance(context)
             .getInstalledProvidersForPackage(context.packageName, null)
             .firstOrNull { it.provider.className == TrailStatsWidgetReceiver::class.java.name }
+            ?.let { it.generatedPreviewCategories and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 }
     }.getOrNull()
 
-    private suspend fun publish() {
-        val accepted = try {
-            GlanceAppWidgetManager(context).setWidgetPreviews(TrailStatsWidgetReceiver::class) ==
-                GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            false
-        }
-        // Not drawn this time: forget the language, so the next configuration change tries again.
-        if (!accepted) publishedLocales = null
+    override fun pictureKey(unit: DistanceUnit): String {
+        val version = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+        }.getOrDefault(0L)
+        return listOf(version.toString(), context.resources.configuration.locales.toLanguageTags(), unit.name)
+            .joinToString(separator = "|")
     }
+
+    override suspend fun publishedKey(): String? = withContext(ioDispatcher) {
+        runCatching { keyFile.takeIf(File::exists)?.readText() }.getOrNull()
+    }
+
+    override suspend fun savePublishedKey(key: String) = withContext(ioDispatcher) {
+        runCatching { keyFile.writeText(key) }
+        Unit
+    }
+
+    override suspend fun publish(): Boolean = try {
+        GlanceAppWidgetManager(context).setWidgetPreviews(TrailStatsWidgetReceiver::class) ==
+            GlanceAppWidgetManager.SET_WIDGET_PREVIEWS_RESULT_SUCCESS
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
+    private companion object {
+        const val KEY_FILE_NAME = "trail_stats_widget_picture"
+    }
+}
+
+/** Binds [GlancePicturePublisher]; outside [WidgetModule], so the test widget module leaves it in place. */
+@Module
+@InstallIn(SingletonComponent::class)
+internal interface WidgetPictureModule {
+    @Binds
+    fun bindPicturePublisher(impl: GlancePicturePublisher): TrailStatsWidgetPreviews.PicturePublisher
 }

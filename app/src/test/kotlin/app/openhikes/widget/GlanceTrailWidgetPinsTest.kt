@@ -52,6 +52,28 @@ class GlanceTrailWidgetPinsTest {
         assertThat(pins.loadPinnedHikeId(PLACED_STATS_WIDGET_ID).getOrThrow()).isEqualTo(HikeId("ridge"))
     }
 
+    @Test
+    fun eachWidgetIsRedrawnByItsOwnKindAndKeepsItsOwnPin() = runTest {
+        val manager = shadowOf(AppWidgetManager.getInstance(context))
+        manager.addBoundWidget(
+            PLACED_WIDGET_ID,
+            AppWidgetProviderInfo().apply { provider = ComponentName(context, TrailGlanceWidgetReceiver::class.java) }
+        )
+        manager.addBoundWidget(
+            PLACED_STATS_WIDGET_ID,
+            AppWidgetProviderInfo().apply { provider = ComponentName(context, TrailStatsWidgetReceiver::class.java) }
+        )
+
+        assertThat(pins.savePinnedHikeId(PLACED_WIDGET_ID, HikeId("lake-loop")).isSuccess).isTrue()
+        assertThat(pins.savePinnedHikeId(PLACED_STATS_WIDGET_ID, HikeId("ridge")).isSuccess).isTrue()
+
+        // A stats widget drawn by the Trail widget's class would take the other's layout.
+        assertThat(pins.widgetFor(PLACED_STATS_WIDGET_ID)).isInstanceOf(TrailStatsGlanceWidget::class.java)
+        assertThat(pins.widgetFor(PLACED_WIDGET_ID)).isInstanceOf(TrailGlanceWidget::class.java)
+        assertThat(pins.loadPinnedHikeId(PLACED_WIDGET_ID).getOrThrow()).isEqualTo(HikeId("lake-loop"))
+        assertThat(pins.loadPinnedHikeId(PLACED_STATS_WIDGET_ID).getOrThrow()).isEqualTo(HikeId("ridge"))
+    }
+
     private companion object {
         const val UNKNOWN_WIDGET_ID = 4242
         const val PLACED_WIDGET_ID = 7

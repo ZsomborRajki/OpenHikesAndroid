@@ -19,9 +19,15 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -38,6 +44,7 @@ class RecordingAndWalkWidgetSyncTest {
             snapshotStore = store,
             updateDispatcher = dispatcher,
             clock = clock,
+            minuteTicks = SyncMinuteTicks(),
             defaultDispatcher = StandardTestDispatcher(testScheduler),
             applicationScope = backgroundScope
         )
@@ -76,6 +83,54 @@ class RecordingAndWalkWidgetSyncTest {
     }
 
     @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun aRecordingCapturingFixesRedrawsItsClockAsEachMinuteTurnsAndAPausedOneDoesNot() = runTest {
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val recordingController = LocalFakeRecordingController()
+        val ticks = SyncMinuteTicks()
+        val sync = RecordingWidgetSync(
+            recordingController = recordingController,
+            snapshotStore = store,
+            updateDispatcher = dispatcher,
+            clock = TestClock(startInstant),
+            minuteTicks = ticks,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+        sync.start()
+        runCurrent()
+        // No recording: nothing listens for the minute.
+        assertThat(ticks.listeners).isEqualTo(0)
+
+        recordingController.start()
+        runCurrent()
+        ticks.tick()
+        runCurrent()
+        ticks.tick()
+        runCurrent()
+        assertThat(ticks.listeners).isEqualTo(1)
+        assertThat(dispatcher.clockRedraws).isEqualTo(2)
+
+        recordingController.pause(expectedSessionId = null)
+        runCurrent()
+        ticks.tick()
+        runCurrent()
+        assertThat(ticks.listeners).isEqualTo(0)
+        assertThat(dispatcher.clockRedraws).isEqualTo(2)
+
+        recordingController.resume(expectedSessionId = null)
+        runCurrent()
+        ticks.tick()
+        runCurrent()
+        assertThat(dispatcher.clockRedraws).isEqualTo(3)
+
+        recordingController.discard()
+        runCurrent()
+        assertThat(ticks.listeners).isEqualTo(0)
+    }
+
+    @Test
     fun recordingSnapshotCarriesTheSessionsOwnClock() = runTest {
         val clock = TestClock(startInstant)
         val store = SyncWidgetStore()
@@ -85,6 +140,7 @@ class RecordingAndWalkWidgetSyncTest {
             snapshotStore = store,
             updateDispatcher = SyncWidgetDispatcher(store),
             clock = clock,
+            minuteTicks = SyncMinuteTicks(),
             defaultDispatcher = StandardTestDispatcher(testScheduler),
             applicationScope = backgroundScope
         )
@@ -316,6 +372,7 @@ class RecordingAndWalkWidgetSyncTest {
         var trailUpdates = 0
         var suppressedUpdates = 0
         var tileUpdates = 0
+        var clockRedraws = 0
 
         override fun requestTrailWidgetUpdate() {
             trailUpdates += 1
@@ -328,11 +385,28 @@ class RecordingAndWalkWidgetSyncTest {
             trailUpdates += 1
             return true
         }
+        override fun requestRecordingClockRedraw() {
+            clockRedraws += 1
+        }
         override fun requestQuickSettingsTileUpdate() {
             tileUpdates += 1
         }
         override fun scheduleWeatherExpiryRefresh(expiresAtEpochMillis: Long) = Unit
         override fun cancelWeatherExpiryRefresh() = Unit
+    }
+
+    /** Minutes a test turns by hand, counting who listens. */
+    private class SyncMinuteTicks : MinuteTicks {
+        private val minutes = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+        var listeners = 0
+
+        override val ticks: Flow<Unit> = minutes
+            .onStart { listeners += 1 }
+            .onCompletion { listeners -= 1 }
+
+        fun tick() {
+            minutes.tryEmit(Unit)
+        }
     }
 
     @Suppress("TooManyFunctions")

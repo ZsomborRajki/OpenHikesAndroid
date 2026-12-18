@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,8 +87,8 @@ class TrailStatsGlanceWidget : GlanceAppWidget() {
     override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(MEDIUM_SIZE, LARGE_SIZE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideTrailWidgetSession(context, id) { entry, distanceUnit, isDarkTheme ->
-            TrailStatsWidgetContent(entry = entry, distanceUnit = distanceUnit, isDarkTheme = isDarkTheme)
+        provideTrailWidgetSession(context, id) { entry, distanceUnit, _ ->
+            TrailStatsWidgetContent(entry = entry, distanceUnit = distanceUnit)
         }
     }
 
@@ -107,11 +106,7 @@ class TrailStatsGlanceWidget : GlanceAppWidget() {
             .getOrDefault(DistanceUnit.METRIC)
         provideContent {
             GlanceTheme {
-                TrailStatsWidgetContent(
-                    entry = TrailWidgetPreviewData.followedTrailEntry(),
-                    distanceUnit = unit,
-                    isDarkTheme = LocalContext.current.isNightMode()
-                )
+                TrailStatsWidgetContent(entry = TrailWidgetPreviewData.followedTrailEntry(), distanceUnit = unit)
             }
         }
     }
@@ -131,13 +126,7 @@ class TrailStatsWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
-        // Glance clears the removed widgets' state; let the coordinator drop their pins.
-        EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            TrailGlanceWidget.TrailWidgetEntryPoint::class.java
-        )
-            .snapshotCoordinator()
-            .onInstalledWidgetsChanged()
+        onTrailWidgetsDeleted(context, appWidgetIds)
     }
 }
 
@@ -204,8 +193,8 @@ internal data class TrailStatsMap(
 internal fun TrailStatsWidgetContent(
     entry: TrailWidgetEntry,
     distanceUnit: DistanceUnit,
-    isDarkTheme: Boolean,
-    modifier: GlanceModifier = GlanceModifier
+    modifier: GlanceModifier = GlanceModifier,
+    measure: TrailStatsTextMeasure = PaintTextMeasure
 ) {
     val context = LocalContext.current
     val rootModifier = modifier
@@ -224,7 +213,8 @@ internal fun TrailStatsWidgetContent(
         widthDp = size.width.value,
         heightDp = size.height.value,
         fontScale = context.resources.configuration.fontScale,
-        presentation = subject.presentation
+        presentation = subject.presentation,
+        measure = measure
     )
     val weather = entry.weather
     val spoken = subject.presentation.accessibilityDescription(
@@ -234,8 +224,7 @@ internal fun TrailStatsWidgetContent(
     val panel = StatsPanel(
         subject = subject,
         layout = layout,
-        temperature = weather?.let { TrailWidgetFormatter.temperatureNarrow(it, distanceUnit) },
-        isDarkTheme = isDarkTheme
+        temperature = weather?.let { TrailWidgetFormatter.temperatureNarrow(it, distanceUnit) }
     )
     Box(modifier = rootModifier.semantics { contentDescription = spoken }) {
         if (layout.isLarge) {
@@ -247,12 +236,7 @@ internal fun TrailStatsWidgetContent(
 }
 
 /** The panel's size and what stands on it, drawn by [StatsPanelBox]. */
-private class StatsPanel(
-    val subject: TrailStatsSubject,
-    val layout: TrailStatsLayout,
-    val temperature: String?,
-    val isDarkTheme: Boolean
-)
+private class StatsPanel(val subject: TrailStatsSubject, val layout: TrailStatsLayout, val temperature: String?)
 
 @Composable
 private fun MediumStats(subject: TrailStatsSubject, layout: TrailStatsLayout, panel: StatsPanel) {
@@ -269,13 +253,13 @@ private fun MediumStats(subject: TrailStatsSubject, layout: TrailStatsLayout, pa
                     bottom = TrailStatsLayout.MARGIN_DP.dp
                 )
         ) {
-            StatsHeading(presentation = presentation, showsDetail = layout.showsDetail, isLarge = false)
+            StatsHeading(presentation = presentation, layout = layout)
             Spacer(modifier = GlanceModifier.defaultWeight())
             val progress = presentation.progress
             if (progress != null && layout.showsProgress) {
                 StatsProgress(progress = progress, tintArgb = subject.map.tintArgb, layout = layout)
             }
-            StatsLines(lines = presentation.lines.take(layout.lineCount))
+            StatsLines(lines = presentation.lines.take(layout.lineCount), sizeSp = layout.lineSp)
         }
         StatsPanelBox(panel = panel)
     }
@@ -296,7 +280,7 @@ private fun LargeStats(subject: TrailStatsSubject, layout: TrailStatsLayout, pan
                         end = TrailStatsLayout.PANEL_GAP_DP.dp
                     )
             ) {
-                StatsHeading(presentation = presentation, showsDetail = layout.showsDetail, isLarge = true)
+                StatsHeading(presentation = presentation, layout = layout)
                 Spacer(modifier = GlanceModifier.defaultWeight())
                 val progress = presentation.progress
                 if (progress != null && layout.showsProgress) {
@@ -318,7 +302,7 @@ private fun LargeStats(subject: TrailStatsSubject, layout: TrailStatsLayout, pan
         ) {
             StatsGrid(
                 metrics = presentation.grid.take(layout.gridCount),
-                columns = layout.gridColumns,
+                layout = layout,
                 isProminent = presentation.isGridProminent
             )
             val profile = presentation.profile
@@ -331,7 +315,7 @@ private fun LargeStats(subject: TrailStatsSubject, layout: TrailStatsLayout, pan
 }
 
 @Composable
-private fun StatsHeading(presentation: TrailStatsPresentation, showsDetail: Boolean, isLarge: Boolean) {
+private fun StatsHeading(presentation: TrailStatsPresentation, layout: TrailStatsLayout) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val glyph = when (presentation.stateGlyph) {
@@ -358,44 +342,33 @@ private fun StatsHeading(presentation: TrailStatsPresentation, showsDetail: Bool
             text = presentation.heading,
             style = TextStyle(
                 color = GlanceTheme.colors.onSurface,
-                fontSize = (if (isLarge) TrailStatsLayout.LARGE_HEADING_SP else TrailStatsLayout.HEADING_SP).sp,
+                fontSize = layout.headingSp.sp,
                 fontWeight = FontWeight.Bold
             ),
-            maxLines = 1
+            maxLines = layout.headingLines
         )
-        if (showsDetail) StatsDetail(presentation)
+        if (layout.showsDetail) StatsDetail(presentation, sizeSp = layout.detailSp)
     }
 }
 
 /** The line under the heading: the way ahead or the recording's start, or a trail's climb and descent. */
 @Composable
-private fun StatsDetail(presentation: TrailStatsPresentation) {
+private fun StatsDetail(presentation: TrailStatsPresentation, sizeSp: Float) {
     val detail = presentation.detail
+    val style = TextStyle(
+        color = GlanceTheme.colors.onSurfaceVariant,
+        fontSize = sizeSp.sp,
+        fontWeight = FontWeight.Medium
+    )
     if (detail != null) {
-        Text(
-            text = detail,
-            style = TextStyle(
-                color = GlanceTheme.colors.onSurfaceVariant,
-                fontSize = TrailStatsLayout.DETAIL_SP.sp,
-                fontWeight = FontWeight.Medium
-            ),
-            maxLines = 1
-        )
+        Text(text = detail, style = style, maxLines = 1)
     } else if (presentation.chips.isNotEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             presentation.chips.forEachIndexed { index, chip ->
                 if (index > 0) Spacer(modifier = GlanceModifier.width(TrailStatsLayout.CHIP_SPACING_DP.dp))
                 GlyphImage(icon = iconForMetric(chip.kind))
                 Spacer(modifier = GlanceModifier.width(TrailStatsLayout.GLYPH_SPACING_DP.dp))
-                Text(
-                    text = chip.value,
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = TrailStatsLayout.DETAIL_SP.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    maxLines = 1
-                )
+                Text(text = chip.value, style = style, maxLines = 1)
             }
         }
     }
@@ -421,29 +394,34 @@ private fun GlyphImage(icon: Int) {
     )
 }
 
+/**
+ * The bar: a track the launcher tints with the secondary text color, and the share done in the
+ * hike's color over it. See [TrailStatsBitmapRenderer] for why the track is a mask.
+ */
 @Composable
 private fun StatsProgress(progress: TrailStatsPresentation.Progress, tintArgb: Int, layout: TrailStatsLayout) {
-    val context = LocalContext.current
-    val density = context.resources.displayMetrics.density
-    val ground = GlanceTheme.colors.widgetBackground.getColor(context).toArgb()
-    val bar = TrailWidgetBitmapRenderer.renderProgressBarBitmap(
-        fraction = progress.fraction,
-        tintColorArgb = tintArgb,
-        trackColorArgb = TrailStatsBitmapRenderer.blend(
-            top = GlanceTheme.colors.onSurfaceVariant.getColor(context).toArgb(),
-            bottom = ground,
-            share = TrailStatsLayout.TRACK_SHARE
-        ),
-        widthPx = (layout.figuresWidthDp(LocalSize.current.width.value) * density).roundToInt(),
-        heightPx = (TrailStatsLayout.PROGRESS_BAR_DP * density).roundToInt()
-    )
+    val density = LocalContext.current.resources.displayMetrics.density
+    val widthPx = (layout.figuresWidthDp(LocalSize.current.width.value) * density).roundToInt()
+    val heightPx = (TrailStatsLayout.PROGRESS_BAR_DP * density).roundToInt()
+    val barModifier = GlanceModifier.fillMaxWidth().height(TrailStatsLayout.PROGRESS_BAR_DP.dp)
     Column(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(
-            provider = ImageProvider(bar),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = GlanceModifier.fillMaxWidth().height(TrailStatsLayout.PROGRESS_BAR_DP.dp)
-        )
+        Box(modifier = barModifier) {
+            Image(
+                provider = ImageProvider(TrailStatsBitmapRenderer.renderBarTrack(widthPx, heightPx)),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurfaceVariant),
+                modifier = barModifier
+            )
+            Image(
+                provider = ImageProvider(
+                    TrailStatsBitmapRenderer.renderBarFill(progress.fraction, tintArgb, widthPx, heightPx)
+                ),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = barModifier
+            )
+        }
         Spacer(modifier = GlanceModifier.height(TrailStatsLayout.PROGRESS_FIGURE_GAP_DP.dp))
         Text(
             text = progress.percent,
@@ -459,7 +437,7 @@ private fun StatsProgress(progress: TrailStatsPresentation.Progress, tintArgb: I
 }
 
 @Composable
-private fun StatsLines(lines: List<TrailStatsPresentation.Line>) {
+private fun StatsLines(lines: List<TrailStatsPresentation.Line>, sizeSp: Float) {
     if (lines.isEmpty()) return
     Spacer(modifier = GlanceModifier.height(TrailStatsLayout.LINES_TOP_SPACING_DP.dp))
     lines.forEachIndexed { index, line ->
@@ -471,7 +449,7 @@ private fun StatsLines(lines: List<TrailStatsPresentation.Line>) {
                 text = line.text,
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurface,
-                    fontSize = TrailStatsLayout.LINE_SP.sp,
+                    fontSize = sizeSp.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 maxLines = 1
@@ -481,8 +459,9 @@ private fun StatsLines(lines: List<TrailStatsPresentation.Line>) {
 }
 
 @Composable
-private fun StatsGrid(metrics: List<FormattedTrailWidgetMetric>, columns: Int, isProminent: Boolean) {
-    val rows = metrics.chunked(columns.coerceAtLeast(1))
+private fun StatsGrid(metrics: List<FormattedTrailWidgetMetric>, layout: TrailStatsLayout, isProminent: Boolean) {
+    val columns = layout.gridColumns.coerceAtLeast(1)
+    val rows = metrics.chunked(columns)
     rows.forEachIndexed { rowIndex, row ->
         if (rowIndex > 0) {
             val spacing = if (isProminent) {
@@ -501,13 +480,7 @@ private fun StatsGrid(metrics: List<FormattedTrailWidgetMetric>, columns: Int, i
                             text = metric.value,
                             style = TextStyle(
                                 color = GlanceTheme.colors.onSurface,
-                                fontSize = (
-                                    if (isProminent) {
-                                        TrailStatsLayout.PROMINENT_GRID_VALUE_SP
-                                    } else {
-                                        TrailStatsLayout.GRID_VALUE_SP
-                                    }
-                                    ).sp,
+                                fontSize = layout.gridValueSp.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             maxLines = 1
@@ -516,13 +489,7 @@ private fun StatsGrid(metrics: List<FormattedTrailWidgetMetric>, columns: Int, i
                             text = metric.spokenLabel,
                             style = TextStyle(
                                 color = GlanceTheme.colors.onSurfaceVariant,
-                                fontSize = (
-                                    if (isProminent) {
-                                        TrailStatsLayout.PROMINENT_GRID_LABEL_SP
-                                    } else {
-                                        TrailStatsLayout.GRID_LABEL_SP
-                                    }
-                                    ).sp
+                                fontSize = layout.gridLabelSp.sp
                             ),
                             maxLines = 1
                         )
@@ -535,13 +502,11 @@ private fun StatsGrid(metrics: List<FormattedTrailWidgetMetric>, columns: Int, i
 
 @Composable
 private fun StatsProfileImage(profile: TrailStatsProfile, tintArgb: Int, heightDp: Float) {
-    val context = LocalContext.current
-    val density = context.resources.displayMetrics.density
+    val density = LocalContext.current.resources.displayMetrics.density
     val widthDp = LocalSize.current.width.value - 2 * TrailStatsLayout.MARGIN_DP
     val bitmap = TrailStatsBitmapRenderer.renderProfile(
         profile = profile,
         tintColorArgb = tintArgb,
-        groundArgb = GlanceTheme.colors.widgetBackground.getColor(context).toArgb(),
         widthPx = (widthDp * density).roundToInt(),
         heightPx = (heightDp * density).roundToInt(),
         density = density
@@ -554,29 +519,42 @@ private fun StatsProfileImage(profile: TrailStatsProfile, tintArgb: Int, heightD
     )
 }
 
+/**
+ * The panel: a tonal field the launcher tints with the theme's surface variant, and the trail's
+ * line over it. See [TrailStatsBitmapRenderer] for why the field is a mask.
+ */
 @Composable
 private fun StatsPanelBox(panel: StatsPanel) {
-    val context = LocalContext.current
-    val density = context.resources.displayMetrics.density
+    val density = LocalContext.current.resources.displayMetrics.density
     val layout = panel.layout
     val map = panel.subject.map
-    val bitmap = TrailStatsBitmapRenderer.renderPanel(
+    val widthPx = (layout.panelWidthDp * density).roundToInt()
+    val heightPx = (layout.panelHeightDp * density).roundToInt()
+    val field = TrailStatsBitmapRenderer.renderPanelField(
+        widthPx = widthPx,
+        heightPx = heightPx,
+        innerCornerRadiusPx = if (layout.isLarge) TrailStatsLayout.PANEL_INNER_CORNER_DP * density else 0f
+    )
+    val line = TrailStatsBitmapRenderer.renderPanelLine(
         polyline = map.polyline,
         pauseIndices = map.pauseIndices,
         liveFix = map.liveFix,
         tintColorArgb = map.tintArgb,
-        groundArgb = GlanceTheme.colors.widgetBackground.getColor(context).toArgb(),
-        panelArgb = GlanceTheme.colors.surfaceVariant.getColor(context).toArgb(),
-        widthPx = (layout.panelWidthDp * density).roundToInt(),
-        heightPx = (layout.panelHeightDp * density).roundToInt(),
-        innerCornerRadiusPx = if (layout.isLarge) TrailStatsLayout.PANEL_INNER_CORNER_DP * density else 0f,
+        widthPx = widthPx,
+        heightPx = heightPx,
         lineWidthPx = TrailStatsLayout.PANEL_LINE_WIDTH_DP * density,
-        insetPx = TrailStatsLayout.PANEL_INSET_DP * density,
-        isDarkTheme = panel.isDarkTheme
+        insetPx = TrailStatsLayout.PANEL_INSET_DP * density
     )
     Box(modifier = GlanceModifier.width(layout.panelWidthDp.dp).fillMaxHeight()) {
         Image(
-            provider = ImageProvider(bitmap),
+            provider = ImageProvider(field),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            colorFilter = ColorFilter.tint(GlanceTheme.colors.surfaceVariant),
+            modifier = GlanceModifier.fillMaxSize()
+        )
+        Image(
+            provider = ImageProvider(line),
             contentDescription = null,
             contentScale = ContentScale.FillBounds,
             modifier = GlanceModifier.fillMaxSize()

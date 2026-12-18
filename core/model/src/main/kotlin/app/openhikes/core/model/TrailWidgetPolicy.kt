@@ -146,10 +146,16 @@ data class TrailWidgetEntry(
         weather = null
     )
 
+    /**
+     * When this entry next needs drawing again with nothing new written: see
+     * [TrailWidgetPolicy.nextRefreshAt]. A walk's arrival is dropped once it passes, and a walk that
+     * stops writing stops reading as live, both at a moment the entry already knows.
+     */
     fun nextRefreshAtEpochMillis(): Long = TrailWidgetPolicy.nextRefreshAt(
         afterEpochMillis = dateEpochMillis,
         isCapturingRecording = recording?.isCapturingFixes == true,
-        weatherExpiresAtEpochMillis = weather?.expiresAtEpochMillis
+        weatherExpiresAtEpochMillis = weather?.expiresAtEpochMillis,
+        changesAtEpochMillis = listOfNotNull(trail?.arrivalEpochMillis, trail?.walkLiveUntilEpochMillis)
     )
 }
 
@@ -161,6 +167,15 @@ object TrailWidgetPolicy {
     const val RECORDING_REFRESH_MILLIS = 20L * 60L * 1_000L
     const val RECORDING_SNAPSHOT_THROTTLE_MILLIS = 15L * 60L * 1_000L
     const val WALK_SNAPSHOT_THROTTLE_MILLIS = 45L * 1_000L
+
+    /**
+     * How long a moving walk's payload is shown as live without a newer one: a walk that is getting
+     * somewhere writes far more often than this (see [WALK_SNAPSHOT_THROTTLE_MILLIS]), so one that has
+     * gone longer has stopped moving or stopped being followed. See [walkLiveUntilEpochMillis].
+     * A long stop on the trail reads so too until the next step is written: its arrival no longer
+     * holds either, and the distance left, which does, is what the widget then leads with.
+     */
+    const val WALK_LIVE_FOR_MILLIS = 15L * 60L * 1_000L
 
     /**
      * Resolves what a placed widget renders at [nowEpochMillis].
@@ -234,23 +249,24 @@ object TrailWidgetPolicy {
 
     /**
      * Computes when the widget should next refresh: 20 minutes while actively capturing fixes,
-     * otherwise a 6-hour safety net, pulled earlier if a displayed weather reading expires sooner.
+     * otherwise a 6-hour safety net, pulled earlier to the first of [changesAtEpochMillis] and a
+     * displayed weather reading's expiry still ahead: moments at which what is drawn changes by
+     * itself, such as an arrival time passing.
      */
     fun nextRefreshAt(
         afterEpochMillis: Long,
         isCapturingRecording: Boolean = false,
-        weatherExpiresAtEpochMillis: Long? = null
+        weatherExpiresAtEpochMillis: Long? = null,
+        changesAtEpochMillis: List<Long> = emptyList()
     ): Long {
         val scheduled = afterEpochMillis + if (isCapturingRecording) {
             RECORDING_REFRESH_MILLIS
         } else {
             SAFETY_NET_REFRESH_MILLIS
         }
-        return if (weatherExpiresAtEpochMillis != null && weatherExpiresAtEpochMillis > afterEpochMillis) {
-            min(scheduled, weatherExpiresAtEpochMillis)
-        } else {
-            scheduled
-        }
+        return (changesAtEpochMillis + listOfNotNull(weatherExpiresAtEpochMillis))
+            .filter { it > afterEpochMillis }
+            .fold(scheduled, ::min)
     }
 
     internal fun positiveCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =

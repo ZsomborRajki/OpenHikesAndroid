@@ -56,6 +56,18 @@ class TrailStatsFiguresTest {
     }
 
     @Test
+    fun aWalkNoLongerLiveLeavesOutItsTimeSpentAndPromotesTheNextFigure() {
+        val grid = TrailStatsFigures.trailGrid(walkingTrail, isWalkLive = false)
+
+        assertThat(grid.map { it.kind }).doesNotContain(TrailWidgetMetricKind.ELAPSED)
+        assertThat(grid.map { it.kind }).containsAtLeast(
+            TrailWidgetMetricKind.ASCENT_LEFT,
+            TrailWidgetMetricKind.DISTANCE,
+            TrailWidgetMetricKind.LENGTH
+        ).inOrder()
+    }
+
+    @Test
     fun theRoutesClimbAndDescentFillWhatAWalkCannotSay() {
         val noFigures = walkingTrail.copy(
             liveFix = walkingTrail.liveFix?.copy(elevationMeters = null),

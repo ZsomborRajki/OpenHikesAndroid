@@ -14,13 +14,16 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.glance.Applier
+import androidx.glance.BitmapImageProvider
 import androidx.glance.Emittable
+import androidx.glance.EmittableImage
 import androidx.glance.EmittableWithChildren
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.LocalState
+import androidx.glance.TintColorFilterParams
 import androidx.glance.action.ActionModifier
 import androidx.glance.appwidget.RemoteViewsRoot
 import androidx.glance.appwidget.action.StartActivityIntentAction
@@ -29,12 +32,16 @@ import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasContentDescription
 import androidx.glance.testing.unit.hasText
 import androidx.glance.text.EmittableText
+import androidx.glance.unit.ColorProvider
+import androidx.glance.unit.ResourceColorProvider
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.MainActivity
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.model.TrailWidgetEntry
+import app.openhikes.core.model.TrailWidgetPolicy
+import app.openhikes.core.model.arrivalEpochMillis
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
@@ -155,7 +162,9 @@ class TrailStatsGlanceWidgetTest {
         provideComposable { StatsContent(TrailWidgetPreviewData.pausedRecordingEntry()) }
 
         onNode(hasText("Recording Paused")).assertExists()
-        onNode(hasText("34m")).assertExists()
+        // The heading says so too, in place of a clock that would stand still through the pause.
+        onAllNodes(hasText("Paused")).assertCountEquals(2)
+        onNode(hasText("34m")).assertDoesNotExist()
         onNode(hasText("3.4 km · 4.9 km/h")).assertExists()
     }
 
@@ -207,6 +216,7 @@ class TrailStatsGlanceWidgetTest {
         val composition = Composition(Applier(root), recomposer)
         val recomposeJob = launch(dispatcher + frameClock) { recomposer.runRecomposeAndApplyChanges() }
         var frameNanos = 0L
+        val redrawsAsked = mutableListOf<Long>()
         fun pump(scope: TestScope) = repeat(4) {
             Snapshot.sendApplyNotifications()
             scope.runCurrent()
@@ -229,15 +239,27 @@ class TrailStatsGlanceWidgetTest {
                         settingsRepository = settings,
                         clock = clock,
                         ioDispatcher = dispatcher,
-                        content = { entry, unit, isDarkTheme ->
-                            TrailStatsWidgetContent(entry = entry, distanceUnit = unit, isDarkTheme = isDarkTheme)
+                        scheduleRedraw = { atEpochMillis -> redrawsAsked += atEpochMillis },
+                        content = { entry, unit, _ ->
+                            TrailStatsWidgetContent(entry = entry, distanceUnit = unit)
                         }
                     )
                 }
             }
             pump(this)
             assertThat(texts(root)).containsAtLeast("Pine Ridge Loop", "40m left")
+            // The panel's field and the bar's track are masks the launcher colors from the theme
+            // as it draws them, so a switch to dark mode or a new wallpaper recolors them with no
+            // redraw; nothing drawn takes a theme color in its pixels.
+            val themeTints = tints(root).filterIsInstance<ResourceColorProvider>()
+            assertThat(themeTints).hasSize(2)
+            assertThat(themeTints).containsNoDuplicates()
             assertThat(deepLinks(root)).containsExactly(TrailWidgetDeepLink.hikeUri(selected.hikeId))
+            // The walk's figures change by themselves once it has not written for as long as a walk
+            // under way never goes quiet, which comes before its arrival: a redraw is asked for then.
+            assertThat(redrawsAsked.last())
+                .isEqualTo(selected.updatedAtEpochMillis + TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS)
+            assertThat(redrawsAsked.last()).isLessThan(checkNotNull(selected.arrivalEpochMillis))
 
             prefsState.value = preferencesOf(TrailGlanceWidget.PINNED_HIKE_ID_KEY to pinned.hikeId.value)
             pump(this)
@@ -251,6 +273,8 @@ class TrailStatsGlanceWidgetTest {
             assertThat(deepLinks(root)).containsExactly(
                 TrailWidgetDeepLink.uriFor(TrailWidgetDeepLink.Destination.Recording)
             )
+            assertThat(redrawsAsked.last())
+                .isEqualTo(clock.nowEpochMillis() + TrailWidgetPolicy.RECORDING_REFRESH_MILLIS)
         } finally {
             composition.dispose()
             recomposer.cancel()
@@ -261,13 +285,21 @@ class TrailStatsGlanceWidgetTest {
     @androidx.compose.runtime.Composable
     private fun StatsContent(entry: TrailWidgetEntry) {
         GlanceTheme {
-            TrailStatsWidgetContent(entry = entry, distanceUnit = DistanceUnit.METRIC, isDarkTheme = false)
+            TrailStatsWidgetContent(entry = entry, distanceUnit = DistanceUnit.METRIC)
         }
     }
 
     private fun texts(node: Emittable): List<String> = buildList {
         if (node is EmittableText) add(node.text)
         if (node is EmittableWithChildren) node.children.forEach { addAll(texts(it)) }
+    }
+
+    /** What each bitmap image is tinted with, where it is tinted. */
+    private fun tints(node: Emittable): List<ColorProvider> = buildList {
+        if (node is EmittableImage && node.provider is BitmapImageProvider) {
+            (node.colorFilterParams as? TintColorFilterParams)?.colorProvider?.let(::add)
+        }
+        if (node is EmittableWithChildren) node.children.forEach { addAll(tints(it)) }
     }
 
     /** The deep links the widget's tap targets open, read off their launch intents. */

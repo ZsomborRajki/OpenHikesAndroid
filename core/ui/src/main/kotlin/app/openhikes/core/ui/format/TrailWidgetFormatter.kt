@@ -8,6 +8,7 @@ import app.openhikes.core.model.TrailStatsFigures
 import app.openhikes.core.model.TrailWidgetMetricCandidate
 import app.openhikes.core.model.TrailWidgetMetricKind
 import app.openhikes.core.model.isUnderWay
+import app.openhikes.core.model.isWalkLiveAt
 import java.time.ZoneId
 import java.util.Locale
 
@@ -163,7 +164,10 @@ object TrailWidgetFormatter {
      * The time left stands still between two writes, and the arrival need not move: the widget is
      * redrawn less often than a walk publishes, so the heading can be minutes old, and the clock
      * time beside it is what stays true meanwhile. It is dropped once it is no later than
-     * [nowEpochMillis], when it would be a time the hiker has already missed.
+     * [nowEpochMillis], when it would be a time the hiker has already missed; the widget is redrawn
+     * at that moment for it. A moving walk that has not written for longer than one does
+     * ([isWalkLiveAt]) keeps where it got to and drops what runs on with the clock: its time left,
+     * its arrival and its time spent.
      */
     @Suppress("LongParameterList")
     fun trailStats(
@@ -175,7 +179,8 @@ object TrailWidgetFormatter {
         zoneId: ZoneId = ZoneId.systemDefault()
     ): TrailStatsPresentation {
         val format = TrailStatsFormat(unit, words, locale, zoneId)
-        val grid = formatMetrics(TrailStatsFigures.trailGrid(snapshot), unit, words, locale)
+        val isLive = snapshot.isWalkLiveAt(nowEpochMillis)
+        val grid = formatMetrics(TrailStatsFigures.trailGrid(snapshot, isWalkLive = isLive), unit, words, locale)
         return if (snapshot.isUnderWay) {
             format.underWay(snapshot, nowEpochMillis, grid)
         } else {
@@ -190,6 +195,11 @@ object TrailWidgetFormatter {
     /**
      * What the Trail Stats widget says about a recording at [nowEpochMillis]: its clock, which runs
      * through a pause as the recording screen's does, in whole minutes, and when that clock started.
+     *
+     * A paused recording leads with the word instead. Its clock still runs, and the widget is
+     * redrawn as the minutes turn only while the recording captures fixes, so a clock heading would
+     * stand still through a pause and read as stopped; the word stays true however long the pause
+     * lasts, and the start under it says how long the clock has run.
      */
     @Suppress("LongParameterList")
     fun recordingStats(
@@ -233,7 +243,11 @@ object TrailWidgetFormatter {
             } else {
                 TrailStatsPresentation.StateGlyph.PAUSED
             },
-            heading = HikeMetricsFormatter.formatElapsed(clockSeconds, locale),
+            heading = if (snapshot.isCapturingFixes) {
+                HikeMetricsFormatter.formatElapsed(clockSeconds, locale)
+            } else {
+                words.statsPaused()
+            },
             detail = started,
             chips = emptyList(),
             progress = null,
@@ -242,10 +256,14 @@ object TrailWidgetFormatter {
             profile = null,
             isGridProminent = true,
             spokenLead = listOf(
-                words.metricSpoken(
-                    words.metricLabel(TrailWidgetMetricKind.ELAPSED),
-                    HikeMetricsFormatter.formatSpokenElapsed(clockSeconds, locale)
-                ),
+                if (snapshot.isCapturingFixes) {
+                    words.metricSpoken(
+                        words.metricLabel(TrailWidgetMetricKind.ELAPSED),
+                        HikeMetricsFormatter.formatSpokenElapsed(clockSeconds, locale)
+                    )
+                } else {
+                    words.statsPaused()
+                },
                 started
             )
         )

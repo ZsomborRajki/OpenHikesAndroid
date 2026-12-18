@@ -52,7 +52,7 @@ class OpenHikesApplication :
         trailWidgetSnapshotCoordinator.start()
         watchRecordingMirror.start()
         watchTrailLink.start()
-        trailStatsWidgetPreviews.publishIfMissing()
+        trailStatsWidgetPreviews.start()
     }
 
     /**

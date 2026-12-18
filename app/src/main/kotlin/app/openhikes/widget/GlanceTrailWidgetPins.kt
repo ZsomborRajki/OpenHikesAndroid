@@ -49,7 +49,7 @@ internal class GlanceTrailWidgetPins @Inject constructor(@ApplicationContext pri
      * The widget placed as [appWidgetId]: the setup screen pins both kinds, and each must be
      * redrawn by its own widget, or one would be drawn with the other's layout.
      */
-    private fun widgetFor(appWidgetId: Int): GlanceAppWidget {
+    internal fun widgetFor(appWidgetId: Int): GlanceAppWidget {
         val provider = AppWidgetManager.getInstance(context).getAppWidgetInfo(appWidgetId)?.provider
         return if (provider?.className == TrailStatsWidgetReceiver::class.java.name) {
             TrailStatsGlanceWidget()

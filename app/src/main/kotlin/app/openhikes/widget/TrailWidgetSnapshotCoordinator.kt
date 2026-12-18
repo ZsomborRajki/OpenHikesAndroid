@@ -62,6 +62,7 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         if (!started.compareAndSet(false, true)) return
         recordingWidgetSync.start()
         trailWalkWidgetSync.start()
+        followStoredSelection()
         observeSelectedHike()
         observePinnedHikes()
         observeLibraryChanges()
@@ -78,6 +79,19 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
      */
     fun onInstalledWidgetsChanged() {
         installedWidgetsRevision.update { it + 1L }
+    }
+
+    /**
+     * Until a hike is opened in this process, follows the one the stored selected snapshot shows,
+     * so it is rewritten at start as every pinned snapshot is: a snapshot an older release wrote
+     * gains what this one draws (such as the elevation profile) without waiting for the hiker to
+     * open the hike again. A hike the library cannot find is left as it is, never cleared here.
+     */
+    private fun followStoredSelection() {
+        applicationScope.launch {
+            val stored = snapshotStore.loadSelectedTrail()?.hikeId ?: return@launch
+            selectedHikeIdState.compareAndSet(expect = null, update = stored)
+        }
     }
 
     private fun observeSelectedHike() {

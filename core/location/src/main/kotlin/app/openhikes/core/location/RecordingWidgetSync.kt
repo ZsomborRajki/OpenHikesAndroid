@@ -16,7 +16,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,13 +31,21 @@ import kotlinx.coroutines.withContext
  * Publishes throttled [SharedRecordingSnapshot] updates from [RecordingController] into
  * [WidgetSnapshotStore] and notifies [WidgetUpdateDispatcher] for both home screen widgets and
  * the Quick Settings tile.
+ *
+ * **The clock turns with the minute.** The Trail Stats widget leads a recording with its clock in
+ * whole minutes, which a snapshot written every quarter hour would leave standing. So while the
+ * recording captures fixes, and its foreground service keeps the process alive, each new minute
+ * asks for that widget to be drawn again from the snapshot already written: nothing is written for
+ * it. A paused recording leads with the word Paused instead, and is not redrawn by the minute.
  */
 @Singleton
+@OptIn(ExperimentalCoroutinesApi::class)
 class RecordingWidgetSync @Inject constructor(
     private val recordingController: RecordingController,
     private val snapshotStore: WidgetSnapshotStore,
     private val updateDispatcher: WidgetUpdateDispatcher,
     private val clock: OpenHikesClock,
+    private val minuteTicks: MinuteTicks,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) {
@@ -55,6 +68,13 @@ class RecordingWidgetSync @Inject constructor(
             }.collect { input ->
                 handleUpdate(input)
             }
+        }
+        applicationScope.launch {
+            recordingController.state
+                .map { it.sessionId != null && it.isCapturingFixes }
+                .distinctUntilChanged()
+                .flatMapLatest { capturing -> if (capturing) minuteTicks.ticks else emptyFlow() }
+                .collect { updateDispatcher.requestRecordingClockRedraw() }
         }
     }
 

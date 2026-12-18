@@ -125,9 +125,22 @@ class TrailWidgetConfigActivityTest {
         }
         shadowOf(AppWidgetManager.getInstance(context)).addBoundWidget(WIDGET_ID, statsWidget)
 
-        ActivityScenario.launchActivityForResult<TrailWidgetConfigActivity>(configIntent()).use {
+        ActivityScenario.launchActivityForResult<TrailWidgetConfigActivity>(configIntent()).use { scenario ->
             composeRule.waitUntilExactlyOneExists(hasText("Trail Stats"), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithText("Trail Widget").assertDoesNotExist()
+            // The window's title too: TalkBack announces it as the screen opens, and Recents shows it.
+            var windowTitle: CharSequence? = null
+            scenario.onActivity { activity -> windowTitle = activity.title }
+            assertThat(windowTitle.toString()).isEqualTo("Trail Stats")
+        }
+    }
+
+    @Test
+    fun setupForATrailWidgetKeepsItsOwnWindowTitle() {
+        ActivityScenario.launchActivityForResult<TrailWidgetConfigActivity>(configIntent()).use { scenario ->
+            var windowTitle: CharSequence? = null
+            scenario.onActivity { activity -> windowTitle = activity.title }
+            assertThat(windowTitle.toString()).isEqualTo("Trail Widget")
         }
     }
 

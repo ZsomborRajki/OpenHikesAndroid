@@ -51,7 +51,9 @@ import kotlin.math.roundToInt
 /**
  * Material 3 Compose card mirroring [TrailStatsGlanceWidget] for screenshot tests: the same
  * [TrailStatsSubject], [TrailStatsLayout] and [TrailStatsBitmapRenderer], so the goldens show what
- * the widget says and which parts it drops at a size and text scale.
+ * the widget says and which parts it drops at a size and text scale. The widget's pictures are
+ * layers the launcher tints and lays over its background; here they are flattened onto the card's
+ * ground first, so a golden is the same on every machine.
  *
  * [zoneId] is the zone clock times are written in; a test passes a fixed one, so an arrival or a
  * recording's start reads the same on every machine.
@@ -61,7 +63,6 @@ internal fun TrailStatsPreviewCard(
     entry: TrailWidgetEntry,
     size: DpSize,
     distanceUnit: DistanceUnit,
-    isDarkTheme: Boolean,
     zoneId: ZoneId,
     modifier: Modifier = Modifier
 ) {
@@ -81,7 +82,7 @@ internal fun TrailStatsPreviewCard(
         }
         val fontScale = LocalConfiguration.current.fontScale
         val layout = remember(size, fontScale, subject) {
-            TrailStatsLayout.of(size.width.value, size.height.value, fontScale, subject.presentation)
+            TrailStatsLayout.of(size.width.value, size.height.value, fontScale, subject.presentation, PaintTextMeasure)
         }
         val spoken = subject.presentation.accessibilityDescription(
             showing = if (layout.isLarge) TrailStatsPresentation.Detail.GRID else TrailStatsPresentation.Detail.LINES,
@@ -91,8 +92,7 @@ internal fun TrailStatsPreviewCard(
             subject = subject,
             layout = layout,
             temperature = entry.weather?.let { TrailWidgetFormatter.temperatureNarrow(it, distanceUnit) },
-            ground = ground,
-            isDarkTheme = isDarkTheme
+            ground = ground
         )
         Box(
             modifier = Modifier
@@ -112,8 +112,7 @@ private class PreviewPanel(
     val subject: TrailStatsSubject,
     val layout: TrailStatsLayout,
     val temperature: String?,
-    val ground: Color,
-    val isDarkTheme: Boolean
+    val ground: Color
 )
 
 @Composable
@@ -131,13 +130,13 @@ private fun PreviewMedium(subject: TrailStatsSubject, layout: TrailStatsLayout, 
                     bottom = TrailStatsLayout.MARGIN_DP.dp
                 )
         ) {
-            PreviewHeading(presentation = presentation, showsDetail = layout.showsDetail, isLarge = false)
+            PreviewHeading(presentation = presentation, layout = layout)
             Spacer(modifier = Modifier.weight(1f))
             val progress = presentation.progress
             if (progress != null && layout.showsProgress) {
                 PreviewProgress(progress, subject.map.tintArgb, layout.figuresWidthDp(size.width.value), panel.ground)
             }
-            PreviewLines(lines = presentation.lines.take(layout.lineCount))
+            PreviewLines(lines = presentation.lines.take(layout.lineCount), sizeSp = layout.lineSp)
         }
         PreviewPanelBox(panel = panel)
     }
@@ -158,7 +157,7 @@ private fun PreviewLarge(subject: TrailStatsSubject, layout: TrailStatsLayout, s
                         end = TrailStatsLayout.PANEL_GAP_DP.dp
                     )
             ) {
-                PreviewHeading(presentation = presentation, showsDetail = layout.showsDetail, isLarge = true)
+                PreviewHeading(presentation = presentation, layout = layout)
                 Spacer(modifier = Modifier.weight(1f))
                 val progress = presentation.progress
                 if (progress != null && layout.showsProgress) {
@@ -185,7 +184,7 @@ private fun PreviewLarge(subject: TrailStatsSubject, layout: TrailStatsLayout, s
         ) {
             PreviewGrid(
                 metrics = presentation.grid.take(layout.gridCount),
-                columns = layout.gridColumns,
+                layout = layout,
                 isProminent = presentation.isGridProminent
             )
             val profile = presentation.profile
@@ -204,7 +203,7 @@ private fun PreviewLarge(subject: TrailStatsSubject, layout: TrailStatsLayout, s
 }
 
 @Composable
-private fun PreviewHeading(presentation: TrailStatsPresentation, showsDetail: Boolean, isLarge: Boolean) {
+private fun PreviewHeading(presentation: TrailStatsPresentation, layout: TrailStatsLayout) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -227,28 +226,29 @@ private fun PreviewHeading(presentation: TrailStatsPresentation, showsDetail: Bo
         }
         PreviewText(
             text = presentation.heading,
-            sizeSp = if (isLarge) TrailStatsLayout.LARGE_HEADING_SP else TrailStatsLayout.HEADING_SP,
+            sizeSp = layout.headingSp,
             color = MaterialTheme.colorScheme.onSurface,
-            weight = FontWeight.Bold
+            weight = FontWeight.Bold,
+            maxLines = layout.headingLines
         )
-        if (showsDetail) PreviewDetail(presentation)
+        if (layout.showsDetail) PreviewDetail(presentation, layout.detailSp)
     }
 }
 
 /** The line under the heading, as [TrailStatsWidgetContent] writes it. */
 @Composable
-private fun PreviewDetail(presentation: TrailStatsPresentation) {
+private fun PreviewDetail(presentation: TrailStatsPresentation, sizeSp: Float) {
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val detail = presentation.detail
     if (detail != null) {
-        PreviewText(detail, TrailStatsLayout.DETAIL_SP, secondary, FontWeight.Medium)
+        PreviewText(detail, sizeSp, secondary, FontWeight.Medium)
     } else if (presentation.chips.isNotEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             presentation.chips.forEachIndexed { index, chip ->
                 if (index > 0) Spacer(modifier = Modifier.width(TrailStatsLayout.CHIP_SPACING_DP.dp))
                 PreviewGlyph(iconForMetric(chip.kind))
                 Spacer(modifier = Modifier.width(TrailStatsLayout.GLYPH_SPACING_DP.dp))
-                PreviewText(chip.value, TrailStatsLayout.DETAIL_SP, secondary, FontWeight.Medium)
+                PreviewText(chip.value, sizeSp, secondary, FontWeight.Medium)
             }
         }
     }
@@ -265,12 +265,19 @@ private fun PreviewGlyph(icon: Int) {
 }
 
 @Composable
-private fun PreviewText(text: String, sizeSp: Float, color: Color, weight: FontWeight, modifier: Modifier = Modifier) {
+private fun PreviewText(
+    text: String,
+    sizeSp: Float,
+    color: Color,
+    weight: FontWeight,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1
+) {
     Text(
         text = text,
         style = TextStyle(fontSize = sizeSp.sp, fontWeight = weight),
         color = color,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )
@@ -281,16 +288,19 @@ private fun PreviewProgress(progress: TrailStatsPresentation.Progress, tintArgb:
     val density = LocalDensity.current.density
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val bar = remember(progress, tintArgb, widthDp, ground, secondary, density) {
-        TrailWidgetBitmapRenderer.renderProgressBarBitmap(
-            fraction = progress.fraction,
-            tintColorArgb = tintArgb,
-            trackColorArgb = TrailStatsBitmapRenderer.blend(
-                secondary.toArgb(),
-                ground.toArgb(),
-                TrailStatsLayout.TRACK_SHARE
-            ),
-            widthPx = (widthDp * density).roundToInt(),
-            heightPx = (TrailStatsLayout.PROGRESS_BAR_DP * density).roundToInt()
+        val widthPx = (widthDp * density).roundToInt()
+        val heightPx = (TrailStatsLayout.PROGRESS_BAR_DP * density).roundToInt()
+        TrailStatsBitmapRenderer.flatten(
+            groundArgb = ground.toArgb(),
+            layers = listOf(
+                TrailStatsBitmapRenderer.Layer(
+                    TrailStatsBitmapRenderer.renderBarTrack(widthPx, heightPx),
+                    tintArgb = secondary.toArgb()
+                ),
+                TrailStatsBitmapRenderer.Layer(
+                    TrailStatsBitmapRenderer.renderBarFill(progress.fraction, tintArgb, widthPx, heightPx)
+                )
+            )
         ).asImageBitmap()
     }
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -306,7 +316,7 @@ private fun PreviewProgress(progress: TrailStatsPresentation.Progress, tintArgb:
 }
 
 @Composable
-private fun PreviewLines(lines: List<TrailStatsPresentation.Line>) {
+private fun PreviewLines(lines: List<TrailStatsPresentation.Line>, sizeSp: Float) {
     if (lines.isEmpty()) return
     Spacer(modifier = Modifier.height(TrailStatsLayout.LINES_TOP_SPACING_DP.dp))
     lines.forEachIndexed { index, line ->
@@ -314,15 +324,16 @@ private fun PreviewLines(lines: List<TrailStatsPresentation.Line>) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             PreviewGlyph(iconForLine(line.glyph))
             Spacer(modifier = Modifier.width(TrailStatsLayout.GLYPH_SPACING_DP.dp))
-            PreviewText(line.text, TrailStatsLayout.LINE_SP, MaterialTheme.colorScheme.onSurface, FontWeight.Medium)
+            PreviewText(line.text, sizeSp, MaterialTheme.colorScheme.onSurface, FontWeight.Medium)
         }
     }
 }
 
 @Composable
-private fun PreviewGrid(metrics: List<FormattedTrailWidgetMetric>, columns: Int, isProminent: Boolean) {
-    val valueSp = if (isProminent) TrailStatsLayout.PROMINENT_GRID_VALUE_SP else TrailStatsLayout.GRID_VALUE_SP
-    val labelSp = if (isProminent) TrailStatsLayout.PROMINENT_GRID_LABEL_SP else TrailStatsLayout.GRID_LABEL_SP
+private fun PreviewGrid(metrics: List<FormattedTrailWidgetMetric>, layout: TrailStatsLayout, isProminent: Boolean) {
+    val columns = layout.gridColumns
+    val valueSp = layout.gridValueSp
+    val labelSp = layout.gridLabelSp
     val rowSpacing = if (isProminent) {
         TrailStatsLayout.PROMINENT_GRID_ROW_SPACING_DP
     } else {
@@ -353,14 +364,15 @@ private fun PreviewGrid(metrics: List<FormattedTrailWidgetMetric>, columns: Int,
 private fun PreviewProfile(profile: TrailStatsProfile, tintArgb: Int, widthDp: Float, heightDp: Float, ground: Color) {
     val density = LocalDensity.current.density
     val bitmap = remember(profile, tintArgb, widthDp, heightDp, ground, density) {
-        TrailStatsBitmapRenderer.renderProfile(
+        val line = TrailStatsBitmapRenderer.renderProfile(
             profile = profile,
             tintColorArgb = tintArgb,
-            groundArgb = ground.toArgb(),
             widthPx = (widthDp * density).roundToInt(),
             heightPx = (heightDp * density).roundToInt(),
             density = density
-        ).asImageBitmap()
+        )
+        TrailStatsBitmapRenderer.flatten(ground.toArgb(), listOf(TrailStatsBitmapRenderer.Layer(line)))
+            .asImageBitmap()
     }
     Image(
         bitmap = bitmap,
@@ -376,20 +388,30 @@ private fun PreviewPanelBox(panel: PreviewPanel) {
     val layout = panel.layout
     val map = panel.subject.map
     val panelColor = MaterialTheme.colorScheme.surfaceVariant
-    val bitmap = remember(map, layout, panel.ground, panelColor, panel.isDarkTheme, density) {
-        TrailStatsBitmapRenderer.renderPanel(
+    val bitmap = remember(map, layout, panel.ground, panelColor, density) {
+        val widthPx = (layout.panelWidthDp * density).roundToInt()
+        val heightPx = (layout.panelHeightDp * density).roundToInt()
+        val field = TrailStatsBitmapRenderer.renderPanelField(
+            widthPx = widthPx,
+            heightPx = heightPx,
+            innerCornerRadiusPx = if (layout.isLarge) TrailStatsLayout.PANEL_INNER_CORNER_DP * density else 0f
+        )
+        val line = TrailStatsBitmapRenderer.renderPanelLine(
             polyline = map.polyline,
             pauseIndices = map.pauseIndices,
             liveFix = map.liveFix,
             tintColorArgb = map.tintArgb,
-            groundArgb = panel.ground.toArgb(),
-            panelArgb = panelColor.toArgb(),
-            widthPx = (layout.panelWidthDp * density).roundToInt(),
-            heightPx = (layout.panelHeightDp * density).roundToInt(),
-            innerCornerRadiusPx = if (layout.isLarge) TrailStatsLayout.PANEL_INNER_CORNER_DP * density else 0f,
+            widthPx = widthPx,
+            heightPx = heightPx,
             lineWidthPx = TrailStatsLayout.PANEL_LINE_WIDTH_DP * density,
-            insetPx = TrailStatsLayout.PANEL_INSET_DP * density,
-            isDarkTheme = panel.isDarkTheme
+            insetPx = TrailStatsLayout.PANEL_INSET_DP * density
+        )
+        TrailStatsBitmapRenderer.flatten(
+            groundArgb = panel.ground.toArgb(),
+            layers = listOf(
+                TrailStatsBitmapRenderer.Layer(field, tintArgb = panelColor.toArgb()),
+                TrailStatsBitmapRenderer.Layer(line)
+            )
         ).asImageBitmap()
     }
     Box(modifier = Modifier.width(layout.panelWidthDp.dp).fillMaxHeight()) {

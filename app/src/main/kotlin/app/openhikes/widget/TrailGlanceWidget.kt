@@ -25,6 +25,7 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
@@ -118,6 +119,7 @@ class TrailGlanceWidget : GlanceAppWidget() {
         fun widgetSnapshotStore(): WidgetSnapshotStore
         fun snapshotCoordinator(): TrailWidgetSnapshotCoordinator
         fun widgetRefreshSignal(): WidgetRefreshSignal
+        fun widgetRedrawScheduler(): TrailWidgetRedrawScheduler
         fun userSettingsRepository(): UserSettingsRepository
         fun clock(): OpenHikesClock
 
@@ -173,7 +175,9 @@ internal typealias TrailWidgetDrawing = @Composable (
 /**
  * Runs one placed trail widget's live session: loads its pin and the entry the shared policy
  * resolves, then redraws [content] whenever the pin, a snapshot, the refresh signal or the distance
- * unit changes. The Trail and the Trail Stats widgets both run this, so they show the same subject.
+ * unit changes. The Trail and the Trail Stats widgets both run this, so they show the same subject,
+ * and both ask [TrailWidgetRedrawScheduler] to draw them again when what they show next changes by
+ * itself.
  */
 internal suspend fun GlanceAppWidget.provideTrailWidgetSession(
     context: Context,
@@ -189,6 +193,8 @@ internal suspend fun GlanceAppWidget.provideTrailWidgetSession(
     val settingsRepository = entryPoint.userSettingsRepository()
     val clock = entryPoint.clock()
     val ioDispatcher = entryPoint.ioDispatcher()
+    val redrawScheduler = entryPoint.widgetRedrawScheduler()
+    val appWidgetId = runCatching { GlanceAppWidgetManager(context).getAppWidgetId(id) }.getOrNull()
 
     val initialPrefs: Preferences = runCatching {
         getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
@@ -218,6 +224,9 @@ internal suspend fun GlanceAppWidget.provideTrailWidgetSession(
             settingsRepository = settingsRepository,
             clock = clock,
             ioDispatcher = ioDispatcher,
+            scheduleRedraw = { atEpochMillis ->
+                if (appWidgetId != null) redrawScheduler.scheduleRedraw(appWidgetId, atEpochMillis)
+            },
             content = content
         )
     }
@@ -233,6 +242,7 @@ internal fun TrailGlanceLiveSession(
     settingsRepository: UserSettingsRepository,
     clock: OpenHikesClock,
     ioDispatcher: CoroutineDispatcher,
+    scheduleRedraw: (atEpochMillis: Long) -> Unit = {},
     content: TrailWidgetDrawing = { entry, distanceUnit, isDarkTheme ->
         TrailGlanceWidgetContent(entry = entry, distanceUnit = distanceUnit, isDarkTheme = isDarkTheme)
     }
@@ -269,6 +279,11 @@ internal fun TrailGlanceLiveSession(
         }
     }
 
+    // What is drawn changes by itself at a moment the entry knows: draw it again then.
+    LaunchedEffect(loaded.entry) {
+        scheduleRedraw(loaded.entry.nextRefreshAtEpochMillis())
+    }
+
     val isDarkTheme = LocalContext.current.isNightMode()
 
     GlanceTheme {
@@ -284,13 +299,7 @@ class TrailGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
-        // Glance clears the removed widgets' state; let the coordinator drop their pins.
-        EntryPointAccessors.fromApplication(
-            context.applicationContext,
-            TrailGlanceWidget.TrailWidgetEntryPoint::class.java
-        )
-            .snapshotCoordinator()
-            .onInstalledWidgetsChanged()
+        onTrailWidgetsDeleted(context, appWidgetIds)
     }
 }
 
@@ -661,6 +670,19 @@ internal fun iconForMetric(kind: TrailWidgetMetricKind): Int = when (kind) {
     TrailWidgetMetricKind.HIGH_POINT -> OpenHikesIcons.ArrowUpward
     TrailWidgetMetricKind.LOW_POINT -> OpenHikesIcons.ArrowDownward
     TrailWidgetMetricKind.POINTS -> OpenHikesIcons.Place
+}
+
+/**
+ * Glance clears the removed widgets' state; the coordinator drops the pins no widget uses any
+ * more, and their waiting redraws are cancelled.
+ */
+internal fun onTrailWidgetsDeleted(context: Context, appWidgetIds: IntArray) {
+    val entryPoint = EntryPointAccessors.fromApplication(
+        context.applicationContext,
+        TrailGlanceWidget.TrailWidgetEntryPoint::class.java
+    )
+    entryPoint.widgetRedrawScheduler().cancel(appWidgetIds)
+    entryPoint.snapshotCoordinator().onInstalledWidgetsChanged()
 }
 
 internal fun buildWidgetLaunchIntent(context: Context, destination: TrailWidgetDeepLink.Destination?): Intent =

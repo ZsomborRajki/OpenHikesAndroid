@@ -150,6 +150,9 @@ class FakeWidgetUpdateDispatcher @Inject constructor(private val snapshotStore: 
     var weatherExpiryCancelCount: Int = 0
         private set
 
+    var recordingClockRedrawCount: Int = 0
+        private set
+
     override fun requestTrailWidgetUpdate() {
         trailWidgetUpdateCount += 1
     }
@@ -161,6 +164,10 @@ class FakeWidgetUpdateDispatcher @Inject constructor(private val snapshotStore: 
         }
         trailWidgetUpdateCount += 1
         return true
+    }
+
+    override fun requestRecordingClockRedraw() {
+        recordingClockRedrawCount += 1
     }
 
     override fun requestQuickSettingsTileUpdate() {
@@ -182,5 +189,6 @@ class FakeWidgetUpdateDispatcher @Inject constructor(private val snapshotStore: 
         quickSettingsTileUpdateCount = 0
         scheduledWeatherExpiryMillis = null
         weatherExpiryCancelCount = 0
+        recordingClockRedrawCount = 0
     }
 }

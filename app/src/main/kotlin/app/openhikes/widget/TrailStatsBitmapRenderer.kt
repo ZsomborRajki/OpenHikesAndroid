@@ -5,78 +5,88 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import androidx.annotation.ColorInt
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.withClip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailStatsProfile
 import kotlin.math.max
 
 /**
- * Draws the two pictures of the Trail Stats widget: the narrow map panel and the route's elevation
- * profile. A widget is `RemoteViews`, which has no canvas of its own, so both are bitmaps, drawn off
- * the main thread in the Glance session like [TrailWidgetBitmapRenderer]'s.
+ * Draws the pictures of the Trail Stats widget: the narrow map panel, the route's elevation profile
+ * and the bar. A widget is `RemoteViews`, which has no canvas of its own, so they are bitmaps,
+ * drawn off the main thread in the Glance session like [TrailWidgetBitmapRenderer]'s.
  *
- * **Both are opaque.** Each fills itself with the widget's own background before drawing, and its
- * shaded parts are colors blended here rather than see-through paint, so what the launcher shows is
- * exactly what was drawn, on any wallpaper and in any theme.
+ * **No theme color is drawn into a bitmap.** The launcher colors the widget's background and text
+ * from color resources each time it lays the widget out, so they follow a switch to dark at sunset
+ * or a new wallpaper's palette with no redraw. A bitmap cannot: a color drawn into one stays. So
+ * what takes a theme color is drawn as a mask, a white shape whose alpha is all it says, and the
+ * widget tints it with a theme color the launcher resolves the same way ([renderPanelField],
+ * [renderBarTrack]). The rest are the hike's own color or white on nothing at all, over whatever
+ * the launcher puts under them ([renderPanelLine], [renderProfile], [renderBarFill]).
+ *
+ * See-through pixels are drawn differently on different machines, so the Compose preview card lays
+ * the same layers over its ground with [flatten] before it shows them, and a screenshot holds still.
  */
 internal object TrailStatsBitmapRenderer {
     /**
-     * The map panel: a tonal fill holding the trail's line, its paused stretches and the hiker's
-     * fix, fitted to the panel. [innerCornerRadiusPx] rounds the one corner that faces the figures,
-     * the bottom-start corner of the large size's panel; the widget's own rounding clips the rest.
+     * The panel's tonal field as a mask: [innerCornerRadiusPx] rounds the one corner that faces the
+     * figures, the bottom-start corner of the large size's panel; the widget's own rounding clips
+     * the rest.
      */
-    @Suppress("LongParameterList")
-    fun renderPanel(
-        polyline: List<GeoCoordinate>,
-        pauseIndices: List<Int>,
-        liveFix: GeoCoordinate?,
-        @ColorInt tintColorArgb: Int,
-        @ColorInt groundArgb: Int,
-        @ColorInt panelArgb: Int,
-        widthPx: Int,
-        heightPx: Int,
-        innerCornerRadiusPx: Float,
-        lineWidthPx: Float,
-        insetPx: Float,
-        isDarkTheme: Boolean
-    ): Bitmap {
+    fun renderPanelField(widthPx: Int, heightPx: Int, innerCornerRadiusPx: Float): Bitmap {
         val width = widthPx.coerceAtLeast(MIN_BITMAP_PX)
         val height = heightPx.coerceAtLeast(MIN_BITMAP_PX)
         val bitmap = createBitmap(width, height)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(opaque(groundArgb))
-        val shape = panelShape(width.toFloat(), height.toFloat(), innerCornerRadiusPx)
-        canvas.drawPath(shape, fillPaint(opaque(panelArgb)))
-        canvas.withClip(shape) {
-            TrailWidgetBitmapRenderer.drawTrail(
-                canvas = this,
-                polyline = polyline,
-                pauseIndices = pauseIndices,
-                liveFix = liveFix,
-                tintColorArgb = tintColorArgb,
-                lineWidthPx = lineWidthPx,
-                widthPx = width,
-                heightPx = height,
-                insetPx = insetPx,
-                isDarkTheme = isDarkTheme
-            )
-        }
+        Canvas(
+            bitmap
+        ).drawPath(panelShape(width.toFloat(), height.toFloat(), innerCornerRadiusPx), fillPaint(Color.WHITE))
         return bitmap
     }
 
     /**
-     * The route's elevation profile: each walked piece of the route a line of its own with a fill
-     * under it, and the hiker's mark where the profile has a position. A pause or a lift between two
-     * pieces is a gap, never a slope, as the route's climb counts none there.
+     * The trail's line on the panel, its paused stretches and the hiker's fix, fitted to the panel
+     * on nothing. The field under it is a plain tone, so the line needs no casing to stand out.
      */
     @Suppress("LongParameterList")
+    fun renderPanelLine(
+        polyline: List<GeoCoordinate>,
+        pauseIndices: List<Int>,
+        liveFix: GeoCoordinate?,
+        @ColorInt tintColorArgb: Int,
+        widthPx: Int,
+        heightPx: Int,
+        lineWidthPx: Float,
+        insetPx: Float
+    ): Bitmap {
+        val width = widthPx.coerceAtLeast(MIN_BITMAP_PX)
+        val height = heightPx.coerceAtLeast(MIN_BITMAP_PX)
+        val bitmap = createBitmap(width, height)
+        TrailWidgetBitmapRenderer.drawLine(
+            canvas = Canvas(bitmap),
+            polyline = polyline,
+            pauseIndices = pauseIndices,
+            liveFix = liveFix,
+            tintColorArgb = tintColorArgb,
+            lineWidthPx = lineWidthPx,
+            widthPx = width,
+            heightPx = height,
+            insetPx = insetPx,
+            casingArgb = null
+        )
+        return bitmap
+    }
+
+    /**
+     * The route's elevation profile: each walked piece of the route a line of its own with a
+     * see-through fill under it, and the hiker's mark where the profile has a position. A pause or
+     * a lift between two pieces is a gap, never a slope, as the route's climb counts none there.
+     */
     fun renderProfile(
         profile: TrailStatsProfile,
         @ColorInt tintColorArgb: Int,
-        @ColorInt groundArgb: Int,
         widthPx: Int,
         heightPx: Int,
         density: Float
@@ -85,11 +95,9 @@ internal object TrailStatsBitmapRenderer {
         val height = heightPx.coerceAtLeast(MIN_BITMAP_PX)
         val bitmap = createBitmap(width, height)
         val canvas = Canvas(bitmap)
-        val ground = opaque(groundArgb)
         val tint = opaque(tintColorArgb)
-        canvas.drawColor(ground)
         val geometry = ProfileGeometry(profile, width.toFloat(), height.toFloat(), density)
-        val fill = fillPaint(blend(tint, ground, FILL_SHARE))
+        val fill = fillPaint(withAlpha(tint, FILL_ALPHA))
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = tint
             style = Paint.Style.STROKE
@@ -116,7 +124,49 @@ internal object TrailStatsBitmapRenderer {
             }
             canvas.drawPath(stroke, line)
         }
-        profile.position?.let { position -> drawMark(canvas, geometry, position, tint, ground, density) }
+        profile.position?.let { position -> drawMark(canvas, geometry, position, tint, density) }
+        return bitmap
+    }
+
+    /** The bar's track as a mask, at the share of the color the widget tints it with that it shows. */
+    fun renderBarTrack(widthPx: Int, heightPx: Int): Bitmap = TrailWidgetBitmapRenderer.renderProgressBarBitmap(
+        fraction = 0.0,
+        tintColorArgb = Color.TRANSPARENT,
+        trackColorArgb = withAlpha(Color.WHITE, TRACK_ALPHA),
+        widthPx = widthPx,
+        heightPx = heightPx
+    )
+
+    /** How much of the bar is done, in the hike's color, on nothing: it lies over [renderBarTrack]. */
+    fun renderBarFill(fraction: Double, @ColorInt tintColorArgb: Int, widthPx: Int, heightPx: Int): Bitmap =
+        TrailWidgetBitmapRenderer.renderProgressBarBitmap(
+            fraction = fraction,
+            tintColorArgb = opaque(tintColorArgb),
+            trackColorArgb = Color.TRANSPARENT,
+            widthPx = widthPx,
+            heightPx = heightPx
+        )
+
+    /** One of the pictures a part is built from, with the color a mask is tinted with, or `null` for none. */
+    class Layer(val bitmap: Bitmap, @ColorInt val tintArgb: Int? = null)
+
+    /**
+     * [layers], bottom first, laid over an opaque [groundArgb] as the launcher lays them over the
+     * widget's background, each mask tinted as the launcher tints it. The result is opaque.
+     */
+    fun flatten(@ColorInt groundArgb: Int, layers: List<Layer>): Bitmap {
+        val width = layers.maxOfOrNull { it.bitmap.width } ?: MIN_BITMAP_PX
+        val height = layers.maxOfOrNull { it.bitmap.height } ?: MIN_BITMAP_PX
+        val bitmap = createBitmap(width, height)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(opaque(groundArgb))
+        for (layer in layers) {
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                // As an `ImageView`'s color filter tints: the tint, wherever the mask is, as much as it is.
+                colorFilter = layer.tintArgb?.let { PorterDuffColorFilter(opaque(it), PorterDuff.Mode.SRC_ATOP) }
+            }
+            canvas.drawBitmap(layer.bitmap, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), paint)
+        }
         return bitmap
     }
 
@@ -124,19 +174,17 @@ internal object TrailStatsBitmapRenderer {
      * The hiker: a dot on the line, ringed in white, with a hairline down to the foot of the
      * profile so the eye finds how far along they are.
      */
-    @Suppress("LongParameterList")
     private fun drawMark(
         canvas: Canvas,
         geometry: ProfileGeometry,
         position: Double,
         @ColorInt tint: Int,
-        @ColorInt ground: Int,
         density: Float
     ) {
         val x = geometry.xAt(position)
         val y = geometry.yAt(position)
         val drop = Paint().apply {
-            color = blend(tint, ground, DROP_SHARE)
+            color = withAlpha(tint, DROP_ALPHA)
             style = Paint.Style.FILL
         }
         // An upright hairline on whole pixels, so it is the same picture on every renderer.
@@ -158,20 +206,12 @@ internal object TrailStatsBitmapRenderer {
         style = Paint.Style.FILL
     }
 
-    /** [top] laid over [bottom] at [share], worked out in whole numbers into an opaque color. */
-    @ColorInt
-    internal fun blend(@ColorInt top: Int, @ColorInt bottom: Int, share: Int): Int {
-        fun mix(over: Int, under: Int): Int =
-            (over * share + under * (SHARE_SCALE - share) + SHARE_SCALE / 2) / SHARE_SCALE
-        return Color.rgb(
-            mix(Color.red(top), Color.red(bottom)),
-            mix(Color.green(top), Color.green(bottom)),
-            mix(Color.blue(top), Color.blue(bottom))
-        )
-    }
-
     @ColorInt
     private fun opaque(@ColorInt color: Int): Int = color or OPAQUE_MASK
+
+    @ColorInt
+    private fun withAlpha(@ColorInt color: Int, alpha: Int): Int =
+        Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
 
     /** Where the profile's heights and the hiker's mark are drawn in a [width] by [height] bitmap. */
     private class ProfileGeometry(val profile: TrailStatsProfile, val width: Float, val height: Float, density: Float) {
@@ -191,10 +231,13 @@ internal object TrailStatsBitmapRenderer {
     private const val MIN_BITMAP_PX = 2
     private const val OPAQUE_MASK = -0x1000000
 
-    /** Shares out of [SHARE_SCALE]: the fill under the line, and the hairline under the mark. */
-    private const val SHARE_SCALE = 100
-    private const val FILL_SHARE = 24
-    private const val DROP_SHARE = 50
+    /**
+     * Alphas out of 255: the fill under the line, the hairline under the mark (a quarter and a half
+     * of the hike's color), and the bar's track (the secondary text color at 28 percent).
+     */
+    private const val FILL_ALPHA = 61
+    private const val DROP_ALPHA = 128
+    private const val TRACK_ALPHA = 71
 
     /** Room above the highest point for the hiker's mark. */
     private const val TOP_INSET_DP = 7f

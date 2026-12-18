@@ -29,7 +29,7 @@ class LocaleChangedReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_LOCALE_CHANGED) {
             notificationChannelLocalizer.refreshExistingChannels()
             junctionVoice.onLocaleChanged()
-            trailStatsWidgetPreviews.republish()
+            trailStatsWidgetPreviews.onConfigurationChanged()
         }
     }
 }

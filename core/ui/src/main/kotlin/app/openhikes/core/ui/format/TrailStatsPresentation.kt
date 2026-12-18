@@ -11,7 +11,7 @@ import app.openhikes.core.model.TrailStatsProfile
  *
  * | Slot      | A walk under way          | A trail nobody is on | A recording             |
  * |-----------|---------------------------|----------------------|-------------------------|
- * | Heading   | time left                 | length               | its clock               |
+ * | Heading   | time left                 | length               | its clock, or Paused    |
  * | Under it  | distance left, arrival    | climb and descent    | when the clock started  |
  * | Bar       | how much is hiked         | none                 | none                    |
  * | Lines     | climb ahead, heights      | heights              | distance, speed, climb  |
@@ -24,8 +24,10 @@ import app.openhikes.core.model.TrailStatsProfile
  * **A widget cannot tick a clock by itself.** A home screen widget is drawn from `RemoteViews`, and
  * the views that count on their own there (`Chronometer`, `TextClock`) come only from XML layouts,
  * which this app does not add. So a recording's heading is its clock at the redraw, in whole
- * minutes, and the line under it says when the clock started: a figure that stays true between two
- * redraws, as a walk's arrival does.
+ * minutes, and the recording redraws the widget as each minute turns while it captures fixes. The
+ * line under it says when the clock started: a figure that stays true between two redraws, as a
+ * walk's arrival does. A paused recording is not redrawn by the minute, so it leads with the word
+ * Paused, which stays true for as long as the pause lasts.
  *
  * A value and not a view, so a test can read the words without rendering, and the Glance widget and
  * its Compose preview card draw the same thing.

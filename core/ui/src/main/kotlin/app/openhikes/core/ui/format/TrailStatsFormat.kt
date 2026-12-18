@@ -6,6 +6,7 @@ import app.openhikes.core.model.TrailStatsFigures
 import app.openhikes.core.model.TrailWidgetMetricKind
 import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.arrivalEpochMillis
+import app.openhikes.core.model.isWalkLiveAt
 import app.openhikes.core.model.statsProfile
 import java.time.ZoneId
 import java.util.Locale
@@ -105,7 +106,9 @@ internal class TrailStatsFormat(
         val walk = snapshot.walk
         val remainingMeters = walk?.metersLeft?.takeIf { it.isFinite() }?.coerceAtLeast(0.0)
             ?: snapshot.remainingDistanceMeters
-        val secondsLeft = walk?.secondsLeft?.takeIf { it.isFinite() && it > 0.0 }
+        // A walk no longer live keeps where it got to, but not what runs on with the clock.
+        val isLive = snapshot.isWalkLiveAt(nowEpochMillis)
+        val secondsLeft = walk?.secondsLeft?.takeIf { isLive && it.isFinite() && it > 0.0 }
         val length = distance(snapshot.totalDistanceMeters)
         val spokenLength = spokenDistance(snapshot.totalDistanceMeters)
         val remaining = remainingMeters?.let(::distance)
@@ -115,7 +118,7 @@ internal class TrailStatsFormat(
             HikeMetricsFormatter.formatSpokenDuration(WalkTimeLeft.minutesLeft(it) * SECONDS_PER_MINUTE, locale)
         }
         val arrival = snapshot.arrivalEpochMillis
-            ?.takeIf { it > nowEpochMillis }
+            ?.takeIf { isLive && it > nowEpochMillis }
             ?.let { words.statsArrival(timeOfDay(it)) }
         val isFinished = walk?.state == SharedTrailSnapshot.Walk.State.FINISHED
         val left = (timeLeft ?: remaining)?.let(words::statsLeft)

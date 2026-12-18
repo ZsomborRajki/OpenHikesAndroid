@@ -117,7 +117,6 @@ private fun StatsWidgetPreviewHost(entry: TrailWidgetEntry, size: DpSize, darkTh
                     entry = entry,
                     size = size,
                     distanceUnit = DistanceUnit.METRIC,
-                    isDarkTheme = darkTheme,
                     zoneId = ZoneOffset.UTC
                 )
             }

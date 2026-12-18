@@ -21,6 +21,7 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeMinuteTicks
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -40,6 +41,26 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrailWidgetSnapshotCoordinatorTest {
     private val startInstant = Instant.ofEpochMilli(1_750_000_000_000L)
+
+    @Test
+    fun theSelectedSnapshotAnOlderReleaseWroteGainsItsProfileAtStartWithNoHikeOpened() = runTest {
+        val hike = otherHike()
+        val harness = createHarness(listOf(hike), StandardTestDispatcher(testScheduler), backgroundScope)
+        // As an older release wrote it: the same route, without the elevation profile.
+        val written = SharedTrailSnapshot.fromHike(hike, updatedAtEpochMillis = harness.clock.nowEpochMillis())
+        assertThat(written.elevationProfileMeters).isNotNull()
+        harness.snapshotStore.saveSelectedTrail(
+            written.copy(elevationProfileMeters = null, elevationProfilePauseIndices = null)
+        )
+
+        harness.coordinator.start()
+        runCurrent()
+
+        val rewritten = checkNotNull(harness.snapshotStore.loadSelectedTrail())
+        assertThat(rewritten.hikeId).isEqualTo(hike.id)
+        assertThat(rewritten.elevationProfileMeters).isEqualTo(written.elevationProfileMeters)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isAtLeast(1)
+    }
 
     @Test
     fun pinnedWidgetRefreshesWhenItsRouteChangesWhileAnotherHikeIsSelectedAndLibraryIdsAreUnchanged() = runTest {
@@ -455,6 +476,7 @@ class TrailWidgetSnapshotCoordinatorTest {
             snapshotStore = snapshotStore,
             updateDispatcher = updateDispatcher,
             clock = clock,
+            minuteTicks = FakeMinuteTicks(),
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )
