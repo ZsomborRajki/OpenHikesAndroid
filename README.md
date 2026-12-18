@@ -16,15 +16,31 @@ hike library private on your device.
   following with pace-calibrated ETA and hike reminders, Android 16+ Live
   Updates (standard ongoing notifications on Android 15), a home screen Trail
   widget, and a Quick Settings tile.
+- **Launcher shortcuts & Assistant links:** Long-press the app icon to record
+  a hike, make a trail, or reopen one of your two most recently opened hikes.
+  Asking the Assistant to start, pause, resume, or stop a hike opens the
+  recording screen, which asks before it starts or stops anything.
 - **Personal hike library & GPX:** Local hike library with GPX 1.1 import and
   export, interactive elevation profiles, surface and difficulty analysis,
   route coloring, sorting, and library totals.
+- **Sharing & library backup:** Share a hike’s GPX file, or its archive with
+  photos, through the Android share sheet or Save to Files, and open a hike
+  someone shared as an `openhikes.app` link. Back Up Library and Restore
+  Library in Settings move every hike with its walks, places, and photos as
+  one file you keep, with no account or server.
+- **Health Connect (optional):** Save the hikes you record as hiking sessions
+  with their route, distance, climb, and pauses. It’s off until you turn it
+  on, and OpenHikes only writes to Health Connect, never reads from it.
 - **Trail planning & route editing:** Draw trails along OpenStreetMap paths,
   trim or reshape recorded routes, and review trail-matched sections.
 - **Places, photos, weather & community trails:** Save places and photos along a
   trail (with ZIP archive export and shareable walk photo cards), view
   map-linked Open-Meteo forecasts, and search personal hikes, places, and
-  curated OpenStreetMap trails.
+  curated OpenStreetMap trails. The first time you open a hike that has no
+  photos, OpenHikes adds openly licensed Wikimedia Commons photos taken along
+  its line, with their authors and licenses (on by default; turn it off in
+  Settings). Forecasts in the United States and its territories come with the
+  National Weather Service’s official watches, warnings, and advisories.
 - **Wear OS companion:** See the hike your phone is recording on a paired
   watch, in the watch app, a tile, and an ongoing activity, and pause, resume,
   or stop it from your wrist. Send a hike’s trail to the watch and follow it
@@ -33,6 +49,11 @@ hike library private on your device.
   ([#93](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/93)).
 - **Adaptive layout:** Map-first shell with a persistent bottom sheet on phones
   and a docked side panel on landscape windows, foldables, and tablets.
+- **Sixteen translations:** Besides English, the app speaks German, French,
+  Spanish, Italian, Russian, Polish, Ukrainian, Romanian, Dutch, Croatian,
+  Turkish, Greek, Hungarian, Czech, and Brazilian and European Portuguese,
+  with distances, times, and weather formatted for the language. Choose one
+  for OpenHikes alone in Android’s app language settings.
 
 ## Prerequisites
 
@@ -136,7 +157,8 @@ module layout and subsystem details.
 - [docs/architecture.md](docs/architecture.md) — module layout, storage and
   backup rules, map/recording mechanics, and Material 3 Expressive mapping.
 - [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) — multi-tier
-  testing pyramid, static analysis standards, and vertical-slice roadmap.
+  testing pyramid, static analysis standards, and the completed Phase 0–24
+  bootstrap roadmap.
 - [docs/privacy-policy.md](docs/privacy-policy.md) ·
   [docs/terms.md](docs/terms.md) — privacy policy and terms.
 

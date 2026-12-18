@@ -1,8 +1,8 @@
 # Testing Strategy & Bootstrap Roadmap
 
-Supporting testing workflow, static analysis wiring, and vertical-slice roadmap
-for OpenHikes on Android. Enforceable rules and verification commands live in
-[AGENTS.md](../AGENTS.md).
+Supporting testing workflow, static analysis wiring, and the completed
+bootstrap roadmap for OpenHikes on Android. Enforceable rules and verification
+commands live in [AGENTS.md](../AGENTS.md).
 
 ---
 
@@ -124,8 +124,14 @@ Play services or boots a watch image.
 
 ## Architectural bootstrap roadmap
 
-Build the harness in verifiable vertical slices. *(Track concrete tasks in
-GitHub issues once created.)*
+The app was bootstrapped in the phases below: Phase 0 for the harness, then
+one vertical slice each for Phases 1–24. All of them are complete and the list
+is closed: it is the record of how the foundations were built, not a plan and
+not a description of the app today. Each entry describes its phase as it
+landed, and later work has renamed or replaced some of what an entry names.
+Work since Phase 24 is tracked in
+[GitHub Issues](https://github.com/ZsomborRajki/OpenHikesAndroid/issues) and
+recorded in the git log; never add a phase here.
 
 1. **Phase 0 — Harness & CI skeleton:**
    - Gradle 9.6+ wrapper, AGP 9.5+, JDK 21+ toolchain/CI runtime,

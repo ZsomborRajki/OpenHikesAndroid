@@ -15,45 +15,13 @@ Supporting reference docs:
   Updates details, and Material 3 Expressive component mapping.
 - [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) — 3-tier test
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
-  Phase 0–4 bootstrap roadmap.
+  the closed Phase 0–24 bootstrap roadmap.
 
-> **Repository status:** Phase 24 complete (Home Screen Trail Widget & Quick
-> Settings Tile: pure-JVM `TrailWidgetLineDecimator` keeping longest paused leg
-> ends, `SharedTrailSnapshot` / `SharedRecordingSnapshot` /
-> `SharedWeatherReading` with 3-hour expiry & subject matching,
-> `TrailWidgetPolicy` & `TrailWidgetDeepLink` where recording always outranks
-> trail following and pinned widgets never fall back to selected trails,
-> antimeridian-safe `TrailWidgetProjection`, and `HikeRecordingControlState` /
-> `QuickSettingsToggleOutcome` in `:core:model`; strict schema-v1
-> `WidgetSnapshotCodec` in `:core:common`; atomic SHA-256-keyed
-> `FileWidgetSnapshotStore` in `noBackupFilesDir/widget/`,
-> `WidgetUpdateDispatcher`, and `WidgetWeatherPublisher` wired into
-> `DefaultWeatherRepository` in `:core:data`; `RecordingWidgetSync`,
-> `TrailWalkWidgetSync`, `QuickSettingsRecordingCoordinator`, and
-> `RecordingEntryCoordinator` stop-prompt handoff across `:core:location`,
-> `:feature:recording`, and `:core:testing-android`; shared
-> `TrailWidgetFormatter` (delegating to `HikeMetricsFormatter` /
-> `WeatherReadingFormatter` with TalkBack speech avoiding distance repeats) &
-> `WIDGET_CONFIG_*` tags in `:core:ui`; Jetpack Glance `TrailGlanceWidget` /
-> `TrailGlanceWidgetReceiver` (reactively observing pins, snapshot revisions,
-> and expiry ticks in active sessions), `TrailWidgetBitmapRenderer`,
-> reconfigurable `TrailWidgetConfigActivity`, `TrailWidgetSnapshotCoordinator`,
-> `GlanceWidgetUpdateDispatcher` + WorkManager `TrailWidgetExpiryWorker`,
-> read-only `openhikes://` navigation deep links in `MainActivity` /
-> `OpenHikesApp`, non-exported `QuickSettingsCommandActivity` trampoline +
-> `QuickSettingsCommandRelay` for trusted foreground commands, and
-> `HikeRecordingTileService` Quick Settings tile (with `unlockAndRun` lock-screen
-> gating) in `:app`
-> — verified with Tier 1/2 unit tests (`TrailWidgetDecimationTest`,
-> `WidgetSnapshotsTest`, `TrailWidgetPolicyTest`, `TrailWidgetProjectionTest`,
-> `HikeRecordingControlStateTest`, `WidgetSnapshotCodecTest`,
-> `FileWidgetSnapshotStoreTest`, `WidgetWeatherPublisherTest`,
-> `QuickSettingsRecordingCoordinatorTest`, `RecordingAndWalkWidgetSyncTest`,
-> `TrailWidgetFormatterTest`, `TrailWidgetBitmapRendererTest`,
-> `TrailGlanceWidgetTest`, `HikeRecordingTileServiceTest`), Robolectric E2E
-> journey (`TrailWidgetJourneyTest`), and 5 Compose screenshot goldens across
-> compact/medium, light/dark, active/paused recording, and 200% font scale).
-> Phases 0–24 are complete.
+> **Repository status:** The bootstrap roadmap (Phases 0–24) is complete and
+> closed, and kept as a record in
+> [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md#architectural-bootstrap-roadmap).
+> Work since then lands as tested vertical slices tracked in GitHub issues.
+> What has shipped is in the closed issues and the git log, never listed here.
 
 ---
 
@@ -468,7 +436,7 @@ Each fact lives in exactly one place:
 |---|---|
 | `AGENTS.md` (this file) | Enforceable rules, toolchain floor, module boundaries, contracts, verification commands, and settled decisions. |
 | `docs/architecture.md` | Annotated module layout, storage/backup rules detail, shared iOS archive formats, MapLibre/network/Live Updates mechanics, M3E component guide. |
-| `docs/testing-and-roadmap.md` | 3-tier test pyramid details, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, Phase 0–4 roadmap. |
+| `docs/testing-and-roadmap.md` | 3-tier test pyramid details, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, the closed Phase 0–24 bootstrap roadmap. |
 | `README.md` | What OpenHikes for Android is, setup prerequisites, and high-level layout (no engineering rationale). |
 | `CONTRIBUTING.md` | Short path to a first contribution; points here for rules. |
 | KDoc headers on owning types | Why a subsystem is designed a given way, measurements, and edge-case arguments. |
