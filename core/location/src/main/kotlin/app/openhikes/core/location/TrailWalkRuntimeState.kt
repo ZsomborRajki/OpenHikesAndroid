@@ -42,7 +42,12 @@ internal class TrailWalkRuntimeState(
     private val serviceBridge: RecordingServiceBridge,
     private val hikeReminderController: HikeReminderController,
     private val junctionVoice: JunctionVoice,
-    private val isRecordingActive: () -> Boolean
+    private val isRecordingActive: () -> Boolean,
+    /**
+     * Told of every walk the store kept, whatever closed it, once it is kept: the rating prompt
+     * reads a walk that reached its trail's end there. See [app.openhikes.core.common.walkWasKept].
+     */
+    private val walkWasKept: (HikeWalk) -> Unit
 ) {
     private data class PendingJunctionCueTarget(
         val junctionIndex: Int,
@@ -314,6 +319,7 @@ internal class TrailWalkRuntimeState(
             if (saved != null) TrailWalkEnd.Kept(saved) else TrailWalkEnd.Discarded
         }
         endHaptic(reason, end)?.let(::signal)
+        if (end is TrailWalkEnd.Kept) walkWasKept(end.walk)
         return end
     }
 
