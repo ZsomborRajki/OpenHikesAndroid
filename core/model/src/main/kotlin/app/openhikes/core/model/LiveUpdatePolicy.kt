@@ -19,7 +19,13 @@ enum class LiveUpdateRunState {
     AUTO_PAUSED,
     PAUSED,
     SAVING,
-    FOLLOWING;
+    FOLLOWING,
+
+    /**
+     * At the armed trail, reached while OpenHikes was closed, waiting for the hiker to set off
+     * along it before following starts ([ArrivalConfirmation]). No walk yet, so no figures.
+     */
+    NEAR_TRAIL;
 
     val stopsFixStream: Boolean
         get() = this == PAUSED || this == AUTO_PAUSED || this == SAVING

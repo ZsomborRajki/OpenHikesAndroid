@@ -294,6 +294,9 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
     override suspend fun setAutoSaveTilesEnabled(enabled: Boolean) = Unit
     override suspend fun setSavePhotosToLibrary(enabled: Boolean) = Unit
     override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) = Unit
+    override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) {
+        state.update { it.copy(backgroundTrailTrackingEnabled = enabled) }
+    }
 
     override suspend fun setCommonsPhotosEnabled(enabled: Boolean) = Unit
     override suspend fun setMapStyleId(styleId: String) = Unit

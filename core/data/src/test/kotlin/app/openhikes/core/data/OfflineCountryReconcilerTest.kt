@@ -422,6 +422,9 @@ class OfflineCountryReconcilerTest {
         override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) =
             state.update { it.copy(savesHikesToHealthConnect = enabled) }
 
+        override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) =
+            state.update { it.copy(backgroundTrailTrackingEnabled = enabled) }
+
         override suspend fun setCommonsPhotosEnabled(enabled: Boolean) =
             state.update { it.copy(commonsPhotosEnabled = enabled) }
     }

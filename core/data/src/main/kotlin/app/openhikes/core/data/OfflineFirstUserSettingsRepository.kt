@@ -59,6 +59,10 @@ internal class OfflineFirstUserSettingsRepository @Inject constructor(
         preferencesDataSource.setSavesHikesToHealthConnect(enabled)
     }
 
+    override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) = withContext(ioDispatcher) {
+        preferencesDataSource.setBackgroundTrailTrackingEnabled(enabled)
+    }
+
     override suspend fun setCommonsPhotosEnabled(enabled: Boolean) = withContext(ioDispatcher) {
         preferencesDataSource.setCommonsPhotosEnabled(enabled)
     }

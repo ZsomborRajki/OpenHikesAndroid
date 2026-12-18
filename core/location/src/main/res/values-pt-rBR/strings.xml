@@ -8,6 +8,9 @@
     <string name="recording_notification_state_paused">Pausada</string>
     <string name="recording_notification_state_saving">Salvando trilha…</string>
     <string name="recording_notification_state_following">Seguindo a trilha</string>
+    <string name="following_notification_state_near_trail">Perto da trilha</string>
+    <string name="following_notification_near_trail_text">A trilha começa a ser seguida quando você sair andando.</string>
+    <string name="following_notification_action_not_now">Agora Não</string>
     <string name="recording_notification_chip_paused">Pausada</string>
     <string name="recording_notification_chip_saving">Salvando</string>
     <string name="recording_notification_action_pause">Pausar</string>
@@ -32,6 +35,8 @@
     <string name="reminder_long_auto_pause_body">Sua gravação está em pausa automática há %1$s e ainda está usando a localização. Se sua trilha terminou, pare a gravação.</string>
     <string name="reminder_pause_recording_title">Fazendo uma pausa?</string>
     <string name="reminder_pause_recording_body">Você não se move há %1$s. Pause a gravação para que a parada não conte no seu tempo em movimento.</string>
+    <string name="trail_arrival_title">Você chegou a %1$s</string>
+    <string name="trail_arrival_body">Abra o OpenHikes para começar a seguir a trilha.</string>
     <string name="junction_warnings_enabled_announcement">Avisos de cruzamento ativados</string>
     <string name="junction_cue_keep_left_at_fork">Mantenha-se à esquerda na bifurcação</string>
     <string name="junction_cue_keep_left_at_fork_in">Mantenha-se à esquerda na bifurcação em %1$s</string>
