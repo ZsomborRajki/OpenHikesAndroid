@@ -172,10 +172,19 @@ object TrailWidgetPolicy {
      * How long a moving walk's payload is shown as live without a newer one: a walk that is getting
      * somewhere writes far more often than this (see [WALK_SNAPSHOT_THROTTLE_MILLIS]), so one that has
      * gone longer has stopped moving or stopped being followed. See [walkLiveUntilEpochMillis].
-     * A long stop on the trail reads so too until the next step is written: its arrival no longer
-     * holds either, and the distance left, which does, is what the widget then leads with.
+     *
+     * A walk followed by a running app is written at least every [WALK_HEARTBEAT_MILLIS] even while
+     * the hiker stands still (a rest, a lunch stop, a phone with no fix under trees), so going this
+     * long without a write means the app is no longer following it: the system ended it, or it
+     * crashed. Then the widget keeps where the walk got to and drops what would run on with it.
      */
     const val WALK_LIVE_FOR_MILLIS = 15L * 60L * 1_000L
+
+    /**
+     * How often a walk being followed is written again with nothing new to say, well inside
+     * [WALK_LIVE_FOR_MILLIS], so a rest on the trail never reads as a walk nobody follows.
+     */
+    const val WALK_HEARTBEAT_MILLIS = 5L * 60L * 1_000L
 
     /**
      * Resolves what a placed widget renders at [nowEpochMillis].

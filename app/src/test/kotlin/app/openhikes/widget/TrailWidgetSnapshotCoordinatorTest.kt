@@ -19,6 +19,8 @@ import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.model.arrivalEpochMillis
+import app.openhikes.core.model.isWalkLiveAt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeMinuteTicks
@@ -60,6 +62,38 @@ class TrailWidgetSnapshotCoordinatorTest {
         assertThat(rewritten.hikeId).isEqualTo(hike.id)
         assertThat(rewritten.elevationProfileMeters).isEqualTo(written.elevationProfileMeters)
         assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isAtLeast(1)
+    }
+
+    @Test
+    fun aRewriteAtStartKeepsWhenTheWalkItCarriesWasWrittenSoAQuietWalkDoesNotReadAsLiveAgain() = runTest {
+        val hike = otherHike()
+        val harness = createHarness(listOf(hike), StandardTestDispatcher(testScheduler), backgroundScope)
+        val writtenAt = harness.clock.nowEpochMillis()
+        val walk = SharedTrailSnapshot.Walk(
+            state = SharedTrailSnapshot.Walk.State.ACTIVE,
+            coveredFraction = 0.4,
+            furthestDistanceMeters = 200.0,
+            activeSeconds = 600.0,
+            startedAtEpochMillis = writtenAt,
+            secondsLeft = 1_800.0,
+            metersLeft = 300.0
+        )
+        // An older release's snapshot of a walk whose process died: nothing has written it since.
+        harness.snapshotStore.saveSelectedTrail(
+            SharedTrailSnapshot.fromHike(hike, updatedAtEpochMillis = writtenAt)
+                .copy(elevationProfileMeters = null, elevationProfilePauseIndices = null, walk = walk)
+        )
+        harness.clock.advanceBy(Duration.ofMinutes(40))
+
+        harness.coordinator.start()
+        runCurrent()
+
+        val rewritten = checkNotNull(harness.snapshotStore.loadSelectedTrail())
+        assertThat(rewritten.elevationProfileMeters).isNotNull()
+        assertThat(rewritten.walk).isEqualTo(walk)
+        assertThat(rewritten.updatedAtEpochMillis).isEqualTo(writtenAt)
+        assertThat(rewritten.isWalkLiveAt(harness.clock.nowEpochMillis())).isFalse()
+        assertThat(rewritten.arrivalEpochMillis).isEqualTo(writtenAt + 1_800_000L)
     }
 
     @Test

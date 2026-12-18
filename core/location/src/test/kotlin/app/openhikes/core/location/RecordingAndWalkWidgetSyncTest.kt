@@ -15,6 +15,7 @@ import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWidgetPolicy
+import app.openhikes.core.model.isWalkLiveAt
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -192,6 +194,62 @@ class RecordingAndWalkWidgetSyncTest {
         val saved = checkNotNull(store.loadSelectedTrail())
         assertThat(saved.walk?.ascentLeftMeters).isEqualTo(80.0)
         assertThat(saved.elevationProfileMeters).isNotEmpty()
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun aWalkFollowedWhileTheHikerStandsStillIsWrittenAgainBeforeItWouldReadAsNotLive() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val hike = sampleWalkHike(clock.nowEpochMillis())
+        val walkController = SyncWalkStub()
+        val sync = TrailWalkWidgetSync(
+            trailWalkController = walkController,
+            hikeRepository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike)),
+            snapshotStore = store,
+            updateDispatcher = SyncWidgetDispatcher(store),
+            clock = clock,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+        val following = TrailWalkSessionState(
+            walkedHikeId = hike.id,
+            walkedHikeTitle = hike.title,
+            phase = TrailWalkPhase.FOLLOWING,
+            walkStartedAtEpochMillis = clock.nowEpochMillis()
+        )
+        walkController.progressState.value = TrailWalkProgressState(
+            hikeId = hike.id,
+            coveredFraction = 0.5,
+            metersLeft = 700.0,
+            secondsLeft = 600.0,
+            lastMatchedDistanceMeters = 400.0
+        )
+        walkController.sessionState.value = following
+        sync.start()
+        runCurrent()
+        val firstWrite = checkNotNull(store.loadSelectedTrail()).updatedAtEpochMillis
+
+        // A lunch stop: the walk is still followed, but nothing about its progress changes.
+        val beat = Duration.ofMillis(TrailWidgetPolicy.WALK_HEARTBEAT_MILLIS)
+        repeat(4) {
+            clock.advanceBy(beat)
+            advanceTimeBy(beat.toMillis())
+            runCurrent()
+            val written = checkNotNull(store.loadSelectedTrail())
+            assertThat(written.updatedAtEpochMillis).isEqualTo(clock.nowEpochMillis())
+            assertThat(written.isWalkLiveAt(clock.nowEpochMillis() + beat.toMillis())).isTrue()
+        }
+        assertThat(store.loadSelectedTrail()?.updatedAtEpochMillis).isGreaterThan(firstWrite)
+
+        // A paused walk runs nothing on with the clock, so nothing beats for it.
+        walkController.sessionState.value = following.copy(phase = TrailWalkPhase.PAUSED)
+        runCurrent()
+        val pausedWrite = checkNotNull(store.loadSelectedTrail()).updatedAtEpochMillis
+        clock.advanceBy(beat.multipliedBy(3))
+        advanceTimeBy(beat.multipliedBy(3).toMillis())
+        runCurrent()
+        assertThat(store.loadSelectedTrail()?.updatedAtEpochMillis).isEqualTo(pausedWrite)
     }
 
     @Test
@@ -410,9 +468,11 @@ class RecordingAndWalkWidgetSyncTest {
     }
 
     @Suppress("TooManyFunctions")
-    private class SyncWalkStub : TrailWalkController {
-        override val sessionState: StateFlow<TrailWalkSessionState> = MutableStateFlow(TrailWalkSessionState())
-        override val progressState: StateFlow<TrailWalkProgressState> = MutableStateFlow(TrailWalkProgressState())
+    private class SyncWalkStub(
+        override val sessionState: MutableStateFlow<TrailWalkSessionState> = MutableStateFlow(TrailWalkSessionState()),
+        override val progressState: MutableStateFlow<TrailWalkProgressState> =
+            MutableStateFlow(TrailWalkProgressState())
+    ) : TrailWalkController {
         override fun activeSeconds(): Double = 600.0
         override suspend fun restoreAtLaunch() = Unit
         override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit

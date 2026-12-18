@@ -177,7 +177,7 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         trailWalkWidgetSync.buildSnapshotIfActiveWalk(hike = hike, nowEpochMillis = nowEpochMillis)
             ?: SharedTrailSnapshot.fromHike(
                 hike = hike,
-                updatedAtEpochMillis = nowEpochMillis,
+                updatedAtEpochMillis = preserved?.takeIf { it.hasWalkProgress }?.updatedAtEpochMillis ?: nowEpochMillis,
                 liveFix = preserved?.liveFix,
                 walk = preserved?.walk
             )
@@ -246,10 +246,22 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
      * progress: they are read under the store's lock, so a walk that ended (or moved on) while the
      * route was being rebuilt is never undone. Answers `null` when [current] already shows this
      * route, so nothing is written.
+     *
+     * Kept progress keeps the moment it was written, too: a walk's arrival and how long it reads as
+     * live count from that moment, so a rewrite of the route alone, such as the one at start after
+     * an upgrade, must not make a walk that stopped writing (its process died) read as live again,
+     * nor push its arrival back by the time since.
      */
     private fun SharedTrailSnapshot.withRouteContentOver(current: SharedTrailSnapshot?): SharedTrailSnapshot? = when {
         current == null -> this
         current.hasSameTrailContent(this) -> null
-        else -> copy(liveFix = current.liveFix, walk = current.walk)
+        else -> copy(
+            liveFix = current.liveFix,
+            walk = current.walk,
+            updatedAtEpochMillis = if (current.hasWalkProgress) current.updatedAtEpochMillis else updatedAtEpochMillis
+        )
     }
+
+    private val SharedTrailSnapshot.hasWalkProgress: Boolean
+        get() = walk != null || liveFix != null
 }

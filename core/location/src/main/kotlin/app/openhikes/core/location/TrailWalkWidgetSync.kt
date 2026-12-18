@@ -16,8 +16,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,14 +57,42 @@ class TrailWalkWidgetSync @Inject constructor(
         applicationScope.launch {
             combine(
                 trailWalkController.sessionState,
-                trailWalkController.progressState
-            ) { session, progress ->
+                trailWalkController.progressState,
+                heartbeats()
+            ) { session, progress, _ ->
                 WalkSyncInput(session = session, progress = progress)
             }.collect { input ->
                 handleUpdate(input)
             }
         }
     }
+
+    /**
+     * While a walk is being followed, a beat every [TrailWidgetPolicy.WALK_HEARTBEAT_MILLIS]: a
+     * hiker standing still sends no new progress, yet the walk is still followed, and a payload
+     * left unwritten past [TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS] would read as one nobody
+     * follows. Only a running app beats, so a quiet payload means the app stopped following it.
+     * The walk's foreground service keeps the process, and its location requests the CPU, awake.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun heartbeats(): Flow<Long> = trailWalkController.sessionState
+        .map { it.isWalkActive && it.phase == TrailWalkPhase.FOLLOWING }
+        .distinctUntilChanged()
+        .flatMapLatest { following ->
+            if (following) {
+                flow {
+                    var beat = 0L
+                    emit(beat)
+                    while (true) {
+                        delay(TrailWidgetPolicy.WALK_HEARTBEAT_MILLIS)
+                        beat += 1
+                        emit(beat)
+                    }
+                }
+            } else {
+                flowOf(0L)
+            }
+        }
 
     internal suspend fun handleUpdate(input: WalkSyncInput) = syncMutex.withLock {
         val session = input.session
