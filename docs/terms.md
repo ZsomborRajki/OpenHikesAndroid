@@ -1,5 +1,7 @@
 # Terms & Conditions — OpenHikes for Android
 
+> The terms a hiker is given are the page the app links to, <https://openhikes.app/terms/>, published in each of the app’s languages from the [OpenHikesWeb](https://github.com/ZsomborRajki/OpenHikesWeb) repository for both the Android and the iOS app. This file is the Android app’s record, which each change’s pull request updates and the published page is updated from (see *Documentation ownership* in [AGENTS.md](../AGENTS.md#documentation-ownership)).
+
 *Last updated: December 2026*
 
 ## 1. Outdoor Navigation Safety Notice
