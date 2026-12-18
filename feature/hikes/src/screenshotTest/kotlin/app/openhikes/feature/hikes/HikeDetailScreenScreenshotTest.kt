@@ -40,6 +40,28 @@ fun HikeDetailLargeFontPreview() {
     HikeDetailPreviewSurface(darkTheme = false)
 }
 
+// A long hike name stays whole: the header's actions move under it at 200%, and at normal size too
+// once two lines beside them are not enough.
+@PreviewTest
+@Preview(name = "Hike Detail Long Name", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun HikeDetailLongNamePreview() {
+    HikeDetailPreviewSurface(darkTheme = false, title = LONG_HIKE_NAME)
+}
+
+@PreviewTest
+@Preview(
+    name = "Hike Detail Long Name Large Font 200%",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 891,
+    fontScale = 2.0f
+)
+@Composable
+fun HikeDetailLongNameLargeFontPreview() {
+    HikeDetailPreviewSurface(darkTheme = false, title = LONG_HIKE_NAME)
+}
+
 // A compact phone in the languages whose action labels run longest: they wrap instead of being cut.
 @PreviewTest
 @Preview(name = "Hike Detail Compact French", showBackground = true, widthDp = 393, heightDp = 851, locale = "fr")
@@ -62,13 +84,15 @@ fun HikeDetailCompactRussianPreview() {
     HikeDetailPreviewSurface(darkTheme = false)
 }
 
+private const val LONG_HIKE_NAME = "Thumsee, Listsee and Höllenbachalm Loop from Bad Reichenhall"
+
 @Composable
-private fun HikeDetailPreviewSurface(darkTheme: Boolean) {
+private fun HikeDetailPreviewSurface(darkTheme: Boolean, title: String = "Thumsee Loop") {
     val route = sampleDetailRoute()
     val distance = RouteGeometry.routeLengthMeters(route)
     val hike = Hike(
         id = HikeId("preview-thumsee"),
-        title = "Thumsee Loop",
+        title = title,
         distanceMeters = distance,
         durationSeconds = 3_600.0,
         dateEpochMillis = 1_767_268_800_000L,
