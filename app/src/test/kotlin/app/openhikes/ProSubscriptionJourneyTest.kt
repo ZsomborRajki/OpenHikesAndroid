@@ -8,16 +8,19 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import app.openhikes.core.common.billing.StorePurchaseUpdate
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.MapStyleId
@@ -114,6 +117,34 @@ class ProSubscriptionJourneyTest {
     }
 
     @Test
+    fun thePaywallOpensExpandedAndBackReturnsTheSheetToMapModesHalfHeight() {
+        ActivityScenario.launch<MainActivity>(baseIntent()).use { _ ->
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
+            composeRule.waitForIdle()
+            assertThat(sheetTopFraction()).isGreaterThan(HALF_SHEET_MIN_TOP)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OPENHIKES_DARK)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)) and
+                    SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LOCKED),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN))
+            composeRule.waitForIdle()
+            assertThat(sheetTopFraction()).isLessThan(EXPANDED_SHEET_MAX_TOP)
+
+            // Back from the paywall gives Map Modes back the height it had, with the map in view.
+            Espresso.pressBack()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN), JOURNEY_WAIT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
+            composeRule.waitForIdle()
+            assertThat(sheetTopFraction()).isGreaterThan(HALF_SHEET_MIN_TOP)
+        }
+    }
+
+    @Test
     fun withoutGooglePlaySettingsStillReachesAPaywallThatSaysSo() {
         store.removeGooglePlay()
         ActivityScenario.launch<MainActivity>(baseIntent()).use { _ ->
@@ -142,6 +173,12 @@ class ProSubscriptionJourneyTest {
         }
     }
 
+    private fun sheetTopFraction(): Float {
+        val root = composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT).getUnclippedBoundsInRoot()
+        val sheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
+        return sheet.top.value / root.height.value
+    }
+
     private fun scrollPaywallTo(tag: String) {
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN).performScrollToNode(hasTestTag(tag))
     }
@@ -159,5 +196,11 @@ class ProSubscriptionJourneyTest {
 
     private companion object {
         const val LOCKED = "Requires OpenHikes Pro. Opens the subscription screen."
+
+        /** Map Modes rests at half height: the sheet starts below the top quarter of the window. */
+        const val HALF_SHEET_MIN_TOP = 0.25f
+
+        /** The paywall opens expanded: the sheet starts in the top tenth of the window. */
+        const val EXPANDED_SHEET_MAX_TOP = 0.1f
     }
 }

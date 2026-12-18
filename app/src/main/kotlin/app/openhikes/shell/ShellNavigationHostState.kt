@@ -115,7 +115,8 @@ private data class ShellNavActions(
 internal class SheetDetentMemory(
     val beforeSettingsState: MutableState<SheetDetent?>,
     val beforeMapModesState: MutableState<SheetDetent?>,
-    val beforeWeatherState: MutableState<SheetDetent?>
+    val beforeWeatherState: MutableState<SheetDetent?>,
+    val beforePaywallState: MutableState<SheetDetent?>
 )
 
 @Stable
@@ -151,6 +152,12 @@ internal class ShellNavControllers(
             detentMemory.beforeWeatherState.value = value
         }
 
+    var detentBeforePaywall: SheetDetent?
+        get() = detentMemory.beforePaywallState.value
+        set(value) {
+            detentMemory.beforePaywallState.value = value
+        }
+
     var isSearchActive: Boolean
         get() = isSearchActiveState.value
         set(value) {
@@ -173,6 +180,7 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
     val detentBeforeSettingsState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val detentBeforeMapModesState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val detentBeforeWeatherState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
+    val detentBeforePaywallState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val isSearchActiveState = rememberSaveable { mutableStateOf(false) }
     val isCommunitySelectedState = rememberSaveable { mutableStateOf(false) }
     val backStack = rememberNavBackStack(MapHomeRoute)
@@ -188,12 +196,14 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
     val detentMemory = remember(
         detentBeforeSettingsState,
         detentBeforeMapModesState,
-        detentBeforeWeatherState
+        detentBeforeWeatherState,
+        detentBeforePaywallState
     ) {
         SheetDetentMemory(
             beforeSettingsState = detentBeforeSettingsState,
             beforeMapModesState = detentBeforeMapModesState,
-            beforeWeatherState = detentBeforeWeatherState
+            beforeWeatherState = detentBeforeWeatherState,
+            beforePaywallState = detentBeforePaywallState
         )
     }
     return remember(
@@ -499,10 +509,10 @@ internal fun ShellNavControllers.openActiveActivityRoute(
     }
 }
 
-/** The OpenHikes Pro paywall opens at full height, so its offer and terms are read in one piece. */
 /**
  * Routes that set the sheet's height when they come on top: placing a stop keeps the map in view at half,
- * and the OpenHikes Pro paywall opens expanded so its price and Subscribe are on screen.
+ * and the OpenHikes Pro paywall opens expanded so its price and Subscribe are on screen. Leaving the
+ * paywall gives back the height it found (Map Modes' half, say), as Settings and the weather do.
  */
 @Composable
 private fun SetSheetDetentForTopRoute(controllers: ShellNavControllers) {
@@ -511,7 +521,16 @@ private fun SetSheetDetentForTopRoute(controllers: ShellNavControllers) {
         when {
             topRoute is AddHikePlaceRoute && controllers.sheetDetent != SheetDetent.HALF ->
                 controllers.sheetDetent = SheetDetent.HALF
-            topRoute == ProPaywallRoute -> controllers.sheetDetent = SheetDetent.EXPANDED
+            topRoute == ProPaywallRoute -> {
+                if (controllers.detentBeforePaywall == null) {
+                    controllers.detentBeforePaywall = controllers.sheetDetent
+                }
+                controllers.sheetDetent = SheetDetent.EXPANDED
+            }
+            ProPaywallRoute !in controllers.backStack -> controllers.detentBeforePaywall?.let { previous ->
+                controllers.sheetDetent = previous
+                controllers.detentBeforePaywall = null
+            }
         }
     }
 }
