@@ -24,6 +24,7 @@
     <string name="hike_row_move_up_description">Verplaats %1$s omhoog</string>
     <string name="hike_row_move_down_description">Verplaats %1$s omlaag</string>
     <string name="hike_row_reorder_action">Wijzig volgorde van wandelingen</string>
+    <string name="hike_row_delete_action">Verwijder wandeling</string>
     <string name="map_style_openhikes_name">OpenHikes</string>
     <string name="map_style_openhikes_dark_name">OpenHikes Donker</string>
     <string name="map_style_openhikes_terrain_name">OpenHikes Reliëf</string>
