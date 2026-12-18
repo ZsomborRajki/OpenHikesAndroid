@@ -7,6 +7,9 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.model.MapChrome
+import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
@@ -19,6 +22,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -38,7 +42,8 @@ class RouteStyleViewModelTest {
             rawHikeId = hike.id.value,
             hikeRepository = repo,
             userSettingsRepository = FakeUserSettingsRepository(),
-            mapClaimCoordinator = coordinator
+            mapClaimCoordinator = coordinator,
+            mapProviderKeys = MapProviderKeys.Empty
         )
         val store = ViewModelStore().apply { put("style", viewModel) }
 
@@ -83,7 +88,8 @@ class RouteStyleViewModelTest {
     @Test
     fun retainsNewerQueuedEditWhenInFlightWriteFails() = runTest {
         val repo = ControllableStyleRepository(sampleHike())
-        val viewModel = RouteStyleViewModel("h1", repo, FakeUserSettingsRepository(), MapClaimCoordinator())
+        val viewModel =
+            RouteStyleViewModel("h1", repo, FakeUserSettingsRepository(), MapClaimCoordinator(), MapProviderKeys.Empty)
 
         viewModel.uiState.test {
             advanceUntilIdle()
@@ -123,7 +129,8 @@ class RouteStyleViewModelTest {
     @Test
     fun preservesLastSavedStyleBeforeDbObservationCatchesUpAndRevertsOnlyFailedEdit() = runTest {
         val repo = ControllableStyleRepository(sampleHike())
-        val viewModel = RouteStyleViewModel("h1", repo, FakeUserSettingsRepository(), MapClaimCoordinator())
+        val viewModel =
+            RouteStyleViewModel("h1", repo, FakeUserSettingsRepository(), MapClaimCoordinator(), MapProviderKeys.Empty)
 
         viewModel.uiState.test {
             advanceUntilIdle()
@@ -167,7 +174,7 @@ class RouteStyleViewModelTest {
     fun updatesSharedRouteColoringSettingAndPersistsAcrossReopen() = runTest {
         val repo = FakeHikeRepository(listOf(sampleHike()))
         val settingsRepo = FakeUserSettingsRepository()
-        val first = RouteStyleViewModel("h1", repo, settingsRepo, MapClaimCoordinator())
+        val first = RouteStyleViewModel("h1", repo, settingsRepo, MapClaimCoordinator(), MapProviderKeys.Empty)
 
         first.uiState.test {
             advanceUntilIdle()
@@ -183,10 +190,34 @@ class RouteStyleViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
 
-        val second = RouteStyleViewModel("h1", repo, settingsRepo, MapClaimCoordinator())
+        val second = RouteStyleViewModel("h1", repo, settingsRepo, MapClaimCoordinator(), MapProviderKeys.Empty)
         second.uiState.test {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().routeColoring).isEqualTo(RouteColoring.OFF)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun givesAPickedBorderBackToTheMapAndFollowsTheMapDrawn() = runTest {
+        val repo = FakeHikeRepository(listOf(sampleHike().copy(routeBorderHex = RouteBorder.BLACK_HEX)))
+        val settingsRepo = FakeUserSettingsRepository()
+        val viewModel = RouteStyleViewModel("h1", repo, settingsRepo, MapClaimCoordinator(), MapProviderKeys.Empty)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val picked = expectMostRecentItem()
+            assertThat(picked.borderHex).isEqualTo(RouteBorder.BLACK_HEX)
+            assertThat(picked.mapChrome).isEqualTo(MapChrome.LIGHT)
+
+            settingsRepo.setMapStyleId(MapStyleId.OPENHIKES_TERRAIN_DARK)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().mapChrome).isEqualTo(MapChrome.DARK)
+
+            viewModel.onBorderSelected(RouteBorder.NONE_HEX)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().borderHex).isEqualTo(RouteBorder.NONE_HEX)
+            assertThat(repo.observeHike(HikeId("h1")).first()?.routeBorderHex).isEqualTo(RouteBorder.NONE_HEX)
             cancelAndIgnoreRemainingEvents()
         }
     }

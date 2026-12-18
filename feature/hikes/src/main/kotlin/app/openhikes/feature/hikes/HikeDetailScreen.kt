@@ -610,7 +610,7 @@ private fun LazyListScope.addDetailSecondaryItems(
         }
     }
     item(key = "on_map") {
-        HikeOnMapCard(hike = hike, onOpenRouteStyle = onOpenRouteStyle)
+        HikeOnMapCard(hike = hike, mapChrome = uiState.mapChrome, onOpenRouteStyle = onOpenRouteStyle)
     }
     item(key = "closing_actions") {
         HikeClosingActionsCard(

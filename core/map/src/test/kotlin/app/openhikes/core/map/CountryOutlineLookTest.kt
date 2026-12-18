@@ -16,7 +16,7 @@ import org.junit.Test
 class CountryOutlineLookTest {
     @Test
     fun lightMapOnDarkPhoneTakesTheLightPaletteNotThePhonesPaleGreen() {
-        val backdrop = countryOutlineBackdropFor(MapStyleCatalog.openHikes)
+        val backdrop = mapBackdropFor(MapStyleCatalog.openHikes)
         val forest = OpenHikesCartoLightPalette.forest
 
         // The issue's case: the dark theme's primary over the light map's forest.
@@ -30,7 +30,7 @@ class CountryOutlineLookTest {
     @Test
     fun everyCatalogStyleOutlinesEveryStateLegiblyOverItsGroundWhicheverThemeThePhoneUses() {
         for (style in MapStyleCatalog.all) {
-            val backdrop = countryOutlineBackdropFor(style)
+            val backdrop = mapBackdropFor(style)
             val outlinesByPhone = listOf(false, true).map { phoneIsDark ->
                 val mapIsDark = backdrop.chrome.resolveDarkTheme(systemDarkTheme = phoneIsDark)
                 val pinned = if (mapIsDark) OpenHikesDarkColorScheme else OpenHikesLightColorScheme
@@ -54,20 +54,20 @@ class CountryOutlineLookTest {
     @Test
     fun darkMapsTakeTheDarkPaletteAndLightMapsTheLight() {
         for (style in MapStyleCatalog.all) {
-            val backdrop = countryOutlineBackdropFor(style)
+            val backdrop = mapBackdropFor(style)
             val mapIsDark = backdrop.chrome == MapChrome.DARK
             val pinned = if (mapIsDark) OpenHikesDarkColorScheme else OpenHikesLightColorScheme
             val colors = resolveCountryOutlineColors(pinned, mapIsDark, backdrop.ground)
             assertWithMessage(style.id).that(colors.accent).isEqualTo(pinned.primary)
             assertWithMessage(style.id).that(colors.casing).isEqualTo(pinned.surface)
         }
-        assertThat(countryOutlineBackdropFor(MapStyleCatalog.openHikesDark).chrome).isEqualTo(MapChrome.DARK)
-        assertThat(countryOutlineBackdropFor(MapStyleCatalog.openHikesTerrainDark).chrome).isEqualTo(MapChrome.DARK)
+        assertThat(mapBackdropFor(MapStyleCatalog.openHikesDark).chrome).isEqualTo(MapChrome.DARK)
+        assertThat(mapBackdropFor(MapStyleCatalog.openHikesTerrainDark).chrome).isEqualTo(MapChrome.DARK)
     }
 
     @Test
     fun dynamicColorIsKeptWhereItStaysLegibleAndReplacedWhereItDoesNot() {
-        val ground = countryOutlineBackdropFor(MapStyleCatalog.openHikes).ground
+        val ground = mapBackdropFor(MapStyleCatalog.openHikes).ground
         val legible = lightColorScheme(primary = Color(0xFF2A4F8F), onSurfaceVariant = Color(0xFF44474E))
         val kept = resolveCountryOutlineColors(legible, mapIsDark = false, ground = ground)
         assertThat(kept.accent).isEqualTo(legible.primary)
@@ -79,7 +79,7 @@ class CountryOutlineLookTest {
         assertThat(replaced.accent).isEqualTo(OpenHikesLightColorScheme.primary)
         assertThat(replaced.plain).isEqualTo(OpenHikesLightColorScheme.onSurfaceVariant)
 
-        val darkGround = countryOutlineBackdropFor(MapStyleCatalog.openHikesDark).ground
+        val darkGround = mapBackdropFor(MapStyleCatalog.openHikesDark).ground
         val dimDark = darkColorScheme(primary = Color(0xFF3B5A45))
         assertThat(resolveCountryOutlineColors(dimDark, mapIsDark = true, ground = darkGround).accent)
             .isEqualTo(OpenHikesDarkColorScheme.primary)
@@ -93,15 +93,15 @@ class CountryOutlineLookTest {
             loadedRemoteStyleIds = emptySet(),
             mapProviderKeys = MapProviderKeys.Empty
         )
-        assertThat(plan.countryOutlineBackdrop).isEqualTo(countryOutlineBackdropFor(MapStyleCatalog.default))
+        assertThat(plan.backdrop).isEqualTo(mapBackdropFor(MapStyleCatalog.default))
 
         val darkPlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_TERRAIN_DARK),
             allowRemoteRequests = false,
             loadedRemoteStyleIds = emptySet()
         )
-        assertThat(darkPlan.countryOutlineBackdrop.chrome).isEqualTo(MapChrome.DARK)
-        assertThat(darkPlan.countryOutlineBackdrop.ground).contains(OpenHikesDarkPalette.forest)
+        assertThat(darkPlan.backdrop.chrome).isEqualTo(MapChrome.DARK)
+        assertThat(darkPlan.backdrop.ground).contains(OpenHikesDarkPalette.forest)
     }
 
     @Test
@@ -109,7 +109,7 @@ class CountryOutlineLookTest {
         val colors = resolveCountryOutlineColors(
             OpenHikesLightColorScheme,
             mapIsDark = false,
-            ground = countryOutlineBackdropFor(MapStyleCatalog.openHikes).ground
+            ground = mapBackdropFor(MapStyleCatalog.openHikes).ground
         )
         val looks = CountryOutlineState.entries.associateWith { countryOutlineStyle(it, colors) }
         val shapes = looks.values.map { it.strokeWidthDp to it.fillOpacity }

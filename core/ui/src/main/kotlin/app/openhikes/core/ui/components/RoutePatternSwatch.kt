@@ -1,13 +1,16 @@
 package app.openhikes.core.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -16,6 +19,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteLinePattern
+import app.openhikes.core.ui.theme.OpenHikesMapLand
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 
 private val DefaultSwatchWidth = 44.dp
@@ -36,14 +40,32 @@ private const val DASH_GAP_MULTIPLIER = 2.0f
 private const val DOT_GAP_MULTIPLIER = 1.8f
 
 /**
+ * Stands a route swatch on the map's land, in [shape].
+ *
+ * A swatch draws its line in the border the map draws, which stands off the map rather than off
+ * the sheet, and the sheet follows the phone: a white border for a dark map, drawn on a light
+ * phone's sheet, would be all but invisible. On the map's own land it reads as the line does.
+ */
+fun Modifier.routeSwatchGround(mapIsDark: Boolean, shape: Shape): Modifier =
+    clip(shape).background(OpenHikesMapLand.of(mapIsDark))
+
+/**
  * Draws a live preview swatch of a [RouteLinePattern] using the same tint, border,
- * and chevron contrast rules as the map route overlay.
+ * and chevron contrast rules as the map route overlay, for a map drawn dark when [mapIsDark]:
+ * a border nobody picked is drawn as that map draws it ([RouteBorder.mapDefaultHex]).
  */
 @Composable
-fun RoutePatternSwatch(pattern: RouteLinePattern, tintHex: String, borderHex: String, modifier: Modifier = Modifier) {
+fun RoutePatternSwatch(
+    pattern: RouteLinePattern,
+    tintHex: String,
+    borderHex: String,
+    mapIsDark: Boolean,
+    modifier: Modifier = Modifier
+) {
     val tintColor = parseHexColorOrDefault(tintHex, Color(0xFF1B7F3B))
     val hasBorder = RouteBorder.isVisible(borderHex)
-    val borderColor = parseHexColorOrDefault(RouteBorder.resolvedBorderHex(borderHex), Color.Black)
+    val mapBorder = parseHexColorOrDefault(RouteBorder.mapDefaultHex(mapIsDark), Color.Black)
+    val borderColor = parseHexColorOrDefault(RouteBorder.resolvedBorderHex(borderHex, mapIsDark), mapBorder)
 
     Canvas(modifier = modifier.size(DefaultSwatchWidth, DefaultSwatchHeight)) {
         val inset = SwatchHorizontalInset.toPx()

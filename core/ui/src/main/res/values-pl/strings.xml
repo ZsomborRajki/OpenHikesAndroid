@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Not copy: this folder's language tag, so links open pages in the language on screen. -->
+    <string name="app_language_tag">pl</string>
     <string name="hike_row_delete_description">Usuń %1$s</string>
     <string name="sheet_header_close">Zamknij</string>
     <string name="sheet_header_back">Wstecz</string>
@@ -13,6 +15,8 @@
     <string name="elevation_chart_step_backward">Krok wstecz po szlaku</string>
     <string name="elevation_chart_no_data">Brak danych o wysokości</string>
     <string name="elevation_chart_state_description">%1$s przy %2$s, %3$d%% szlaku</string>
+    <string name="elevation_chart_hiked">Przebyto</string>
+    <string name="elevation_chart_not_hiked">Nie przebyto</string>
     <string name="elevation_placeholder_reading">Odczytywanie wysokości…</string>
     <string name="elevation_placeholder_empty">Brak danych o wysokości dla tej wędrówki</string>
     <string name="hike_segments_section_title">Segmenty</string>

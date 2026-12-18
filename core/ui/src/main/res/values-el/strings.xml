@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Not copy: this folder's language tag, so links open pages in the language on screen. -->
+    <string name="app_language_tag">el</string>
     <string name="hike_row_delete_description">Διαγραφή %1$s</string>
     <string name="sheet_header_close">Κλείσιμο</string>
     <string name="sheet_header_back">Πίσω</string>
@@ -13,6 +15,8 @@
     <string name="elevation_chart_step_backward">Ένα βήμα πίσω στο μονοπάτι</string>
     <string name="elevation_chart_no_data">Χωρίς δεδομένα υψομέτρου</string>
     <string name="elevation_chart_state_description">%1$s στα %2$s, στο %3$d%% του μονοπατιού</string>
+    <string name="elevation_chart_hiked">Διανύθηκε</string>
+    <string name="elevation_chart_not_hiked">Δεν διανύθηκε</string>
     <string name="elevation_placeholder_reading">Ανάγνωση υψομέτρου…</string>
     <string name="elevation_placeholder_empty">Δεν υπάρχουν δεδομένα υψομέτρου για αυτήν την πεζοπορία</string>
     <string name="hike_segments_section_title">Τμήματα</string>
