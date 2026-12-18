@@ -442,7 +442,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             surfaceBreakdown = hike?.surfaceBreakdown,
             difficultyBreakdown = hike?.difficultyBreakdown,
             isReadingElevation = transient.isReadingElevation,
-            isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos
+            isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos,
+            mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).chrome
         )
     }.stateIn(
         scope = viewModelScope,
