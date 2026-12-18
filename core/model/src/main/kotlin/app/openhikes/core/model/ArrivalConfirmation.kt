@@ -25,6 +25,10 @@ package app.openhikes.core.model
  *   leaves nothing behind: no walk, no saved progress, no notification. The hiker who arrived to
  *   look at the view, or who lives beside the trailhead, pays at most that much GPS, once, until a
  *   fix sees them away from the trail again ([TrailArming.arrived]).
+ * - **While they stay.** A fix that is sure to be well away from the line
+ *   ([TrailArrivalDecision.AWAY_METERS], its whole accuracy included) gives up at once: the hiker
+ *   drove past, or a coarse delivery put them at a trail they were never at. A road or a commute
+ *   that crosses the line then costs a minute or two of GPS, not the whole limit.
  */
 data class ArrivalConfirmation(
     val hikeId: HikeId,
@@ -41,19 +45,28 @@ data class ArrivalConfirmation(
 
     /**
      * One fix, taken at [atEpochMillis]: [distanceAlongMeters] along the route where it matched,
-     * or `null` off the trail, with its [speedMps] and [accuracyMeters].
+     * or `null` off the trail, [offRouteMeters] from the line (`null` when unknown), with its
+     * [speedMps] and [accuracyMeters].
      */
+    @Suppress("LongParameterList")
     fun observed(
         distanceAlongMeters: Double?,
         speedMps: Double?,
         accuracyMeters: Double,
         atEpochMillis: Long,
-        nowEpochMillis: Long
+        nowEpochMillis: Long,
+        offRouteMeters: Double? = null
     ): Step {
         val onFoot = speedMps?.takeIf { it.isFinite() && it >= 0.0 }
+        val surelyAway = offRouteMeters != null &&
+            accuracyMeters.isFinite() &&
+            accuracyMeters >= 0.0 &&
+            offRouteMeters - accuracyMeters >= TrailArrivalDecision.AWAY_METERS
         return when {
             hasGivenUp(nowEpochMillis) -> Step.GaveUp
-            atEpochMillis < beganAtEpochMillis || onFoot == null -> Step.Waiting(this)
+            atEpochMillis < beganAtEpochMillis -> Step.Waiting(this)
+            surelyAway -> Step.GaveUp
+            onFoot == null -> Step.Waiting(this)
             distanceAlongMeters == null || onFoot > MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS ->
                 Step.Waiting(copy(pending = null))
             else -> advanced(distanceAlongMeters, accuracyMeters, atEpochMillis)
@@ -88,7 +101,7 @@ data class ArrivalConfirmation(
         /** The hiker set off along the trail: start [record]'s walk. */
         data class Confirmed(val record: TrailWalkRecord) : Step
 
-        /** The time is up: no walk, and nothing kept. */
+        /** The time is up, or the hiker is well away from the trail: no walk, and nothing kept. */
         data object GaveUp : Step
     }
 

@@ -10,6 +10,7 @@
     <string name="recording_notification_state_following">Seguindo a trilha</string>
     <string name="following_notification_state_near_trail">Perto da trilha</string>
     <string name="following_notification_near_trail_text">A trilha começa a ser seguida quando você sair andando.</string>
+    <string name="following_notification_action_not_now">Agora Não</string>
     <string name="recording_notification_chip_paused">Pausada</string>
     <string name="recording_notification_chip_saving">Salvando</string>
     <string name="recording_notification_action_pause">Pausar</string>

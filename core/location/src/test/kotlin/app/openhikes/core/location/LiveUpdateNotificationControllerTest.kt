@@ -187,7 +187,7 @@ class LiveUpdateNotificationControllerTest {
     }
 
     @Test
-    fun nearTheTrailSaysFollowingStartsWhenYouSetOffWithNoControlsAndNoPromotion() {
+    fun nearTheTrailSaysFollowingStartsWhenYouSetOffWithNotNowAndNoPromotion() {
         val near = controller.buildInitialFollowingForegroundNotification(
             LiveUpdatePayload(
                 kind = LiveUpdateKind.FOLLOWING,
@@ -203,7 +203,8 @@ class LiveUpdateNotificationControllerTest {
         assertThat(near.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
             .isEqualTo("Following starts when you set off.")
         assertThat(near.extras.getBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING)).isFalse()
-        assertThat(NotificationCompat.getActionCount(near)).isEqualTo(0)
+        assertThat(NotificationCompat.getActionCount(near)).isEqualTo(1)
+        assertThat(NotificationCompat.getAction(near, 0)?.title.toString()).isEqualTo("Not Now")
     }
 
     @Test

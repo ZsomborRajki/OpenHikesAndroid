@@ -10,6 +10,7 @@
     <string name="recording_notification_state_following">Segue il sentiero</string>
     <string name="following_notification_state_near_trail">Vicino al sentiero</string>
     <string name="following_notification_near_trail_text">Il sentiero verrà seguito appena ti incammini.</string>
+    <string name="following_notification_action_not_now">Non ora</string>
     <string name="recording_notification_chip_paused">In pausa</string>
     <string name="recording_notification_chip_saving">Salvataggio in corso</string>
     <string name="recording_notification_action_pause">Pausa</string>

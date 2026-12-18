@@ -10,6 +10,7 @@
     <string name="recording_notification_state_following">A seguir o trilho</string>
     <string name="following_notification_state_near_trail">Perto do trilho</string>
     <string name="following_notification_near_trail_text">O trilho começa a ser seguido quando começar a andar.</string>
+    <string name="following_notification_action_not_now">Agora não</string>
     <string name="recording_notification_chip_paused">Em pausa</string>
     <string name="recording_notification_chip_saving">A guardar</string>
     <string name="recording_notification_action_pause">Pausar</string>

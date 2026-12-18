@@ -17,6 +17,7 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.LocationFixPolicy
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailArrivalDecision
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
@@ -361,6 +362,10 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
         if (outcome != TrailArrivalStart.CONFIRMING) endArrivalLocked(now)
         return outcome
+    }
+
+    override suspend fun dismissArrival() = withContext(engineContext) {
+        mutex.withLock { endArrivalLocked(clock.now().toEpochMilli()) }
     }
 
     /** Ends [confirmation] when its time is up, unless it already ended or became a walk. */
@@ -757,12 +762,18 @@ internal class DefaultTrailWalkController @Inject constructor(
         )
         val along = projection?.takeIf { it.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS }
             ?.distanceAlongRouteMeters
+        // Matched near the last step, a fix can look far from a line that loops back beside it:
+        // how far it is from the trail is measured against the whole line.
+        val offRoute = projection?.offRouteMeters?.let { near ->
+            if (near > TrailArrivalDecision.AWAY_METERS) profile.nearestPoint(fix.coordinate)?.offRouteMeters else near
+        }
         val step = confirmation.observed(
             distanceAlongMeters = along,
             speedMps = fix.speedMps,
             accuracyMeters = fix.horizontalAccuracyMeters,
             atEpochMillis = matchedAt,
-            nowEpochMillis = now
+            nowEpochMillis = now,
+            offRouteMeters = offRoute
         )
         when (step) {
             is ArrivalConfirmation.Step.Waiting -> runtime.arrivalConfirmation = step.confirmation

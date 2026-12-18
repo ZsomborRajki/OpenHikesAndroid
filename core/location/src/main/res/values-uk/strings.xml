@@ -10,6 +10,7 @@
     <string name="recording_notification_state_following">Рух стежкою</string>
     <string name="following_notification_state_near_trail">Біля стежки</string>
     <string name="following_notification_near_trail_text">Відстеження почнеться, щойно ви вирушите.</string>
+    <string name="following_notification_action_not_now">Не зараз</string>
     <string name="recording_notification_chip_paused">Призупинено</string>
     <string name="recording_notification_chip_saving">Збереження</string>
     <string name="recording_notification_action_pause">Призупинити</string>

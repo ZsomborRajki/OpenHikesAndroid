@@ -10,6 +10,7 @@
     <string name="recording_notification_state_following">Parkur takip ediliyor</string>
     <string name="following_notification_state_near_trail">Parkurun yakınında</string>
     <string name="following_notification_near_trail_text">Yola çıktığınızda takip başlar.</string>
+    <string name="following_notification_action_not_now">Şimdi Değil</string>
     <string name="recording_notification_chip_paused">Duraklatıldı</string>
     <string name="recording_notification_chip_saving">Kaydediliyor</string>
     <string name="recording_notification_action_pause">Duraklat</string>

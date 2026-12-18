@@ -192,6 +192,48 @@ class BackgroundTrailTrackerTest {
     }
 
     @Test
+    fun drivingPastTheTrailEndsTheConfirmationAsSoonAsGpsSeesTheHikerAway() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3], speedMps = null, accuracyMeters = 80.0))
+        assertThat(controller.sessionState.value.arrivingTrail).isNotNull()
+
+        // The next GPS fix is down the road, kilometers from the line.
+        clock.advanceBy(Duration.ofSeconds(30))
+        locationFeed.emitFix(
+            LocationFix(
+                latitude = FAR_FROM_TRAIL.latitude,
+                longitude = FAR_FROM_TRAIL.longitude,
+                timestampEpochMillis = clock.now().toEpochMilli() - 1_000L,
+                horizontalAccuracyMeters = 8.0,
+                speedMps = 22.0
+            )
+        )
+        testScheduler.runCurrent()
+
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
+    }
+
+    @Test
+    fun notNowEndsTheConfirmationAtOnceAndKeepsTheTrailArmed() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+
+        controller.dismissArrival()
+
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(locationFeed.activeProfile.value).isNull()
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
+        assertThat(watch.isWatching).isTrue()
+    }
+
+    @Test
     fun aHikerParkedBesideTheTrailSetsOffOneConfirmationUntilTheyLeave() = runTest {
         val (controller, tracker) = createArmedTracker()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))

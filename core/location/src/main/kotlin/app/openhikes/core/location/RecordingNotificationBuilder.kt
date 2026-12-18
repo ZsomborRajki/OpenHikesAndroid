@@ -95,8 +95,15 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
                     createServiceActionIntent(RecordingForegroundService.ACTION_RESUME, REQUEST_CODE_RESUME)
                 ).build()
             )
-            LiveUpdateRunState.SAVING,
-            LiveUpdateRunState.NEAR_TRAIL -> Unit
+            // Waiting at the trail costs GPS: the hiker can end it there and then.
+            LiveUpdateRunState.NEAR_TRAIL -> builder.addAction(
+                NotificationCompat.Action.Builder(
+                    IconCompat.createWithResource(context, OpenHikesIcons.Close),
+                    context.getString(R.string.following_notification_action_not_now),
+                    createServiceActionIntent(RecordingForegroundService.ACTION_DISMISS_ARRIVAL, REQUEST_CODE_DISMISS_ARRIVAL)
+                ).build()
+            )
+            LiveUpdateRunState.SAVING -> Unit
         }
     }
 
@@ -219,6 +226,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         private const val REQUEST_CODE_OPEN_APP = 3100
         private const val REQUEST_CODE_PAUSE = 3101
         private const val REQUEST_CODE_RESUME = 3102
+        private const val REQUEST_CODE_DISMISS_ARRIVAL = 3103
         private val COLOR_ACTIVE_SEGMENT = Color.rgb(27, 127, 59)
         private val COLOR_PAUSED_SEGMENT = Color.rgb(120, 128, 122)
     }

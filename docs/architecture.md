@@ -380,7 +380,10 @@ decision diverges them:
   evidence the in-app auto-start needs (`PendingWalkStart`: two steps and
   100 m along the line, on foot) turns it into the walk, in the service
   already running; otherwise it gives up and leaves nothing, and the next
-  arrival needs the hiker seen away again. A walk started this way reads
+  arrival needs the hiker seen away again. A GPS fix well away from the line
+  (a drive past) gives up at once, and the notification's *Not Now* ends it.
+  On a launch whose library could not be opened (`LibraryStorage`), the
+  tracker keeps the stored arming and confirms no arrival. A walk started this way reads
   junctions only from the phone until the app is opened. Starting the service
   from a closed app rests on AOSP's location-delivery allowlist
   (`LocationProviderManager`), which is not documented for apps and which a

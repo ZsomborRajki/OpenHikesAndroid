@@ -43,6 +43,56 @@ class ArrivalConfirmationTest {
     }
 
     @Test
+    fun aFixWellAwayFromTheTrailGivesUpAtOnce() {
+        // Driving past: the delivery was at the line, the next GPS fix is down the road.
+        val drivingAway = arrived.step(alongMeters = null, secondsAfter = 30, speedMps = 20.0)
+            .waiting()
+            .observed(
+                distanceAlongMeters = null,
+                speedMps = 22.0,
+                accuracyMeters = 10.0,
+                atEpochMillis = BEGAN + 60_000L,
+                nowEpochMillis = BEGAN + 61_000L,
+                offRouteMeters = TrailArrivalDecision.AWAY_METERS + 11.0
+            )
+
+        assertThat(drivingAway).isEqualTo(ArrivalConfirmation.Step.GaveUp)
+    }
+
+    @Test
+    fun aFixNearTheTrailOrTooCoarseToBeSureKeepsWaiting() {
+        val nearby = arrived.observed(
+            distanceAlongMeters = null,
+            speedMps = null,
+            accuracyMeters = 10.0,
+            atEpochMillis = BEGAN + 60_000L,
+            nowEpochMillis = BEGAN + 61_000L,
+            offRouteMeters = TrailArrivalDecision.AWAY_METERS - 50.0
+        )
+        val coarse = arrived.observed(
+            distanceAlongMeters = null,
+            speedMps = null,
+            accuracyMeters = 200.0,
+            atEpochMillis = BEGAN + 60_000L,
+            nowEpochMillis = BEGAN + 61_000L,
+            offRouteMeters = TrailArrivalDecision.AWAY_METERS + 100.0
+        )
+        // A cached fix from before the arrival says nothing about where the hiker is now.
+        val cached = arrived.observed(
+            distanceAlongMeters = null,
+            speedMps = null,
+            accuracyMeters = 10.0,
+            atEpochMillis = BEGAN - 60_000L,
+            nowEpochMillis = BEGAN + 1_000L,
+            offRouteMeters = 5_000.0
+        )
+
+        assertThat(nearby).isInstanceOf(ArrivalConfirmation.Step.Waiting::class.java)
+        assertThat(coarse).isInstanceOf(ArrivalConfirmation.Step.Waiting::class.java)
+        assertThat(cached).isInstanceOf(ArrivalConfirmation.Step.Waiting::class.java)
+    }
+
+    @Test
     fun oneJumpAlongTheTrailIsNotEnough() {
         val atCarPark = arrived.step(alongMeters = 500.0, secondsAfter = 30).waiting()
 

@@ -10,6 +10,7 @@
     <string name="recording_notification_state_following">Pe traseu</string>
     <string name="following_notification_state_near_trail">Lângă traseu</string>
     <string name="following_notification_near_trail_text">Urmarea traseului începe când porniți.</string>
+    <string name="following_notification_action_not_now">Nu acum</string>
     <string name="recording_notification_chip_paused">În pauză</string>
     <string name="recording_notification_chip_saving">Se salvează</string>
     <string name="recording_notification_action_pause">Suspendați</string>

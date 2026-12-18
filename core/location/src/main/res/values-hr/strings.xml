@@ -10,6 +10,7 @@
     <string name="recording_notification_state_following">Praćenje staze</string>
     <string name="following_notification_state_near_trail">Blizu staze</string>
     <string name="following_notification_near_trail_text">Praćenje počinje kad krenete.</string>
+    <string name="following_notification_action_not_now">Ne sad</string>
     <string name="recording_notification_chip_paused">Pauzirano</string>
     <string name="recording_notification_chip_saving">Spremanje</string>
     <string name="recording_notification_action_pause">Pauziraj</string>

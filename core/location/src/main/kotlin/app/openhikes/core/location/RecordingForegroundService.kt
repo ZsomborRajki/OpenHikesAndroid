@@ -77,6 +77,13 @@ class RecordingForegroundService : Service() {
                     trailWalkController.resume()
                 }
             }
+            ACTION_DISMISS_ARRIVAL -> serviceScope?.launch {
+                trailWalkController.dismissArrival()
+                // Started only for this action (the notification outlived the service): nothing to keep it.
+                if (!recordingController.state.value.isActive && !trailWalkController.sessionState.value.isWalkActive) {
+                    stopForegroundService()
+                }
+            }
             ACTION_STOP_SERVICE -> stopForegroundService()
             else -> handleStart()
         }
@@ -209,6 +216,7 @@ class RecordingForegroundService : Service() {
         const val ACTION_PAUSE = "app.openhikes.location.action.PAUSE_RECORDING"
         const val ACTION_RESUME = "app.openhikes.location.action.RESUME_RECORDING"
         const val ACTION_STOP_SERVICE = "app.openhikes.location.action.STOP_SERVICE"
+        const val ACTION_DISMISS_ARRIVAL = "app.openhikes.location.action.DISMISS_ARRIVAL"
         const val EXTRA_OPEN_RECORDING = "app.openhikes.location.extra.OPEN_RECORDING"
         const val EXTRA_OPEN_WALK_HIKE_ID = "app.openhikes.location.extra.OPEN_WALK_HIKE_ID"
     }

@@ -10,6 +10,7 @@
     <string name="recording_notification_state_following">Pad volgen</string>
     <string name="following_notification_state_near_trail">Bij het pad</string>
     <string name="following_notification_near_trail_text">Volgen begint zodra je vertrekt.</string>
+    <string name="following_notification_action_not_now">Niet nu</string>
     <string name="recording_notification_chip_paused">Gepauzeerd</string>
     <string name="recording_notification_chip_saving">Bewaren</string>
     <string name="recording_notification_action_pause">Pauzeer</string>

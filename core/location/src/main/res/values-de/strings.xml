@@ -10,6 +10,7 @@
     <string name="recording_notification_state_following">Weg wird gefolgt</string>
     <string name="following_notification_state_near_trail">Am Weg</string>
     <string name="following_notification_near_trail_text">Das Folgen beginnt, sobald du losgehst.</string>
+    <string name="following_notification_action_not_now">Nicht jetzt</string>
     <string name="recording_notification_chip_paused">Pausiert</string>
     <string name="recording_notification_chip_saving">Wird gespeichert</string>
     <string name="recording_notification_action_pause">Pausieren</string>

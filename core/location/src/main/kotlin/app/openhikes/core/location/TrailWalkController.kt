@@ -202,6 +202,13 @@ interface TrailWalkController {
      */
     suspend fun confirmArrival(hike: Hike): TrailArrivalStart = TrailArrivalStart.NOT_STARTED
 
+    /**
+     * The hiker said *Not Now* to the arrival waiting for them to set off: it ends at once, as if
+     * it had given up, leaving no walk and stopping the service unless something else needs it.
+     * The trail stays armed for an arrival after the hiker has been away again.
+     */
+    suspend fun dismissArrival() = Unit
+
     fun detachForegroundHike(hikeId: HikeId)
 
     suspend fun startByHand(hikeId: HikeId): Boolean
