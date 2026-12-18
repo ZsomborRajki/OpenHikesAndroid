@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import androidx.annotation.ColorInt
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailStatsProfile
 import kotlin.math.max
@@ -165,7 +166,7 @@ internal object TrailStatsBitmapRenderer {
             val source = if (layer.bitmap.width == width && layer.bitmap.height == height) {
                 layer.bitmap
             } else {
-                Bitmap.createScaledBitmap(layer.bitmap, width, height, false)
+                layer.bitmap.scale(width, height, filter = false)
             }
             source.getPixels(pixels, 0, width, 0, 0, width, height)
             val tint = layer.tintArgb
