@@ -179,7 +179,7 @@ class WatchWalkSender @Inject constructor(
 
     /** Sends one walk: `false` when the round should stop and try later. */
     private suspend fun deliver(phone: String, walkId: String): Boolean {
-        val bytes = withContext(ioDispatcher) { readOrNull(walkId) } ?: return true
+        val bytes = withContext(ioDispatcher) { outbox.readOrNull(walkId) } ?: return true
         return when (val answer = transfer(phone, walkId, bytes)) {
             is WatchWalkAnswer.Stored -> {
                 withContext(ioDispatcher) { outbox.remove(walkId) }
@@ -243,7 +243,7 @@ class WatchWalkSender @Inject constructor(
     suspend fun reload(): List<WaitingWalk> {
         val (walks, rejected) = withContext(ioDispatcher) {
             val walks = outbox.waiting()
-            walks to walks.map { it.walkId }.filter(::rejectionStands).toSet()
+            walks to walks.map { it.walkId }.filter { outbox.rejectionStands(it, appVersion) }.toSet()
         }
         val ids = walks.map { it.walkId }
         val thisRun = synchronized(lock) { rejectedThisRun.toSet() }
@@ -255,26 +255,26 @@ class WatchWalkSender @Inject constructor(
         return walks
     }
 
-    /**
-     * Whether the phone's rejection of [walkId] still stands: for these very bytes, and from this
-     * version of the watch's app. One that no longer does is forgotten, and the walk offered again.
-     */
-    private fun rejectionStands(walkId: String): Boolean {
-        val rejection = runCatching { outbox.rejection(walkId) }.getOrNull() ?: return false
-        val bytes = readOrNull(walkId) ?: return false
-        val stands = rejection.holds(WatchWalkCodec.digest(bytes), appVersion)
-        if (!stands) runCatching { outbox.clearRejection(walkId) }
-        return stands
-    }
-
-    private fun readOrNull(walkId: String): ByteArray? = try {
-        outbox.read(walkId)
-    } catch (_: IOException) {
-        null
-    }
-
     private companion object {
         /** How long a message waits for the phone's answer: its app may have to be woken first. */
         const val ANSWER_TIMEOUT_MILLIS = 20_000L
     }
+}
+
+private fun WatchWalkOutbox.readOrNull(walkId: String): ByteArray? = try {
+    read(walkId)
+} catch (_: IOException) {
+    null
+}
+
+/**
+ * Whether the phone's rejection of [walkId] still stands: for these very bytes, and from the watch
+ * app at [appVersion]. One that no longer does is forgotten, and the walk offered again.
+ */
+private fun WatchWalkOutbox.rejectionStands(walkId: String, appVersion: Long): Boolean {
+    val rejection = runCatching { rejection(walkId) }.getOrNull()
+    val bytes = rejection?.let { readOrNull(walkId) }
+    val stands = rejection != null && bytes != null && rejection.holds(WatchWalkCodec.digest(bytes), appVersion)
+    if (rejection != null && !stands) runCatching { clearRejection(walkId) }
+    return stands
 }

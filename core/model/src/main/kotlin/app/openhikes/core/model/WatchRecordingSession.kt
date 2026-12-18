@@ -193,12 +193,7 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
             window.admits(point.timestampEpochMillis) &&
             (previous == null || point.timestampEpochMillis > previous.timestampEpochMillis)
         if (follows) {
-            val kept = when {
-                point.hasFlag(RecordingPointFlags.RESUMED) -> point
-                resumesAfterPause && previous != null -> WatchWalk.breakAt(point)
-                gapPending && last != null && !WatchWalk.mayBridge(last, point) -> WatchWalk.breakAt(point)
-                else -> point
-            }
+            val kept = keptAs(point, previous, last)
             recorded += kept
             accumulator.append(kept)
             lastKept = kept
@@ -207,6 +202,17 @@ class WatchRecordingSession private constructor(began: WatchJournalEntry.Began) 
             lastRecordedAtEpochMillis = maxOf(lastRecordedAtEpochMillis, kept.timestampEpochMillis)
         }
         return follows
+    }
+
+    /**
+     * [point] as the walk keeps it: a break in the line after a pause, or after a lost record across
+     * a gap the walk may not bridge ([WatchWalk.mayBridge]).
+     */
+    private fun keptAs(point: RecordingPoint, previous: RecordingPoint?, last: RecordingPoint?): RecordingPoint = when {
+        point.hasFlag(RecordingPointFlags.RESUMED) -> point
+        resumesAfterPause && previous != null -> WatchWalk.breakAt(point)
+        gapPending && last != null && !WatchWalk.mayBridge(last, point) -> WatchWalk.breakAt(point)
+        else -> point
     }
 
     /**

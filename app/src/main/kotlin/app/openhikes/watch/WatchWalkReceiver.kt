@@ -16,8 +16,10 @@ import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingPreparationResult
+import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkChunk
 import app.openhikes.core.model.WatchWalkOffer
@@ -227,35 +229,47 @@ class WatchWalkReceiver(
         val prepared = walk?.let {
             RecordingPreparation.prepare(points = it.points, startedAtEpochMillis = it.startedAtEpochMillis)
         } as? RecordingPreparationResult.Success
-        if (walk == null || prepared == null) {
+        return if (walk == null || prepared == null) {
             withContext(ioDispatcher) { inbox.discard(offer) }
-            return WatchWalkAnswer.Rejected(offer.walkId, offer.digest, appVersion)
-        }
-        val hikeId = hikeIdOf(offer)
-        val unavailable = WatchWalkAnswer.Unavailable(offer.walkId, offer.digest)
-        if (!withContext(ioDispatcher) { inbox.beginStoring(offer.walkId, offer.digest, hikeId.value) }) {
-            return unavailable
-        }
-        val saved = hikeRepository.saveWatchWalk(
-            hikeId = hikeId,
-            title = HikeTitle.watchRecording(walk.trailName, walk.startedAtEpochMillis, titleWords),
-            startedAtEpochMillis = walk.startedAtEpochMillis,
-            endedAtEpochMillis = walk.endedAtEpochMillis,
-            prepared = prepared.prepared
-        )
-        // A save that failed may still have written its hike (it failed after the transaction), so
-        // the hike decides, as at the next launch. Without the note, a walk sent again after the
-        // hiker deleted its hike would come back; a note that will not go keeps the intent, and the
-        // next offer or launch writes it.
-        val noted = if (saved.isSuccess) {
-            withContext(ioDispatcher) { inbox.markStored(offer.walkId, offer.digest) }
+            WatchWalkAnswer.Rejected(offer.walkId, offer.digest, appVersion)
         } else {
-            settle(WatchWalkInbox.PendingStore(offer.walkId, offer.digest, hikeId.value)) &&
-                withContext(ioDispatcher) { inbox.hasStored(offer.walkId, offer.digest) }
+            saveHike(offer, walk, prepared.prepared)
         }
-        if (!noted) return unavailable
-        withContext(ioDispatcher) { inbox.discard(offer) }
-        return WatchWalkAnswer.Stored(offer.walkId, offer.digest)
+    }
+
+    /**
+     * Saves [walk] as the hike of this version of it, behind an intent written first, and notes the
+     * version stored: [WatchWalkAnswer.Stored] only once the note is written.
+     */
+    private suspend fun saveHike(offer: WatchWalkOffer, walk: WatchWalk, prepared: PreparedRecording): WatchWalkAnswer {
+        val hikeId = hikeIdOf(offer)
+        val begun = withContext(ioDispatcher) { inbox.beginStoring(offer.walkId, offer.digest, hikeId.value) }
+        val noted = begun &&
+            run {
+                val saved = hikeRepository.saveWatchWalk(
+                    hikeId = hikeId,
+                    title = HikeTitle.watchRecording(walk.trailName, walk.startedAtEpochMillis, titleWords),
+                    startedAtEpochMillis = walk.startedAtEpochMillis,
+                    endedAtEpochMillis = walk.endedAtEpochMillis,
+                    prepared = prepared
+                )
+                // A save that failed may still have written its hike (it failed after the transaction),
+                // so the hike decides, as at the next launch. Without the note, a walk sent again after
+                // the hiker deleted its hike would come back; a note that will not go keeps the intent,
+                // and the next offer or launch writes it.
+                if (saved.isSuccess) {
+                    withContext(ioDispatcher) { inbox.markStored(offer.walkId, offer.digest) }
+                } else {
+                    settle(WatchWalkInbox.PendingStore(offer.walkId, offer.digest, hikeId.value)) &&
+                        withContext(ioDispatcher) { inbox.hasStored(offer.walkId, offer.digest) }
+                }
+            }
+        if (noted) withContext(ioDispatcher) { inbox.discard(offer) }
+        return if (noted) {
+            WatchWalkAnswer.Stored(offer.walkId, offer.digest)
+        } else {
+            WatchWalkAnswer.Unavailable(offer.walkId, offer.digest)
+        }
     }
 
     private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)

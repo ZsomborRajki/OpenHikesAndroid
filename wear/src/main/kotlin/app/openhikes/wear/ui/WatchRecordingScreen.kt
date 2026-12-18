@@ -97,16 +97,28 @@ fun WatchRecordingScreen(
             }
         }
     }
+    RecordConfirmDialogs(confirming, state, waiting, actions, onClose = { confirming = null })
+}
+
+/** The questions the screen asks before an action that ends or loses a walk; [confirming] says which. */
+@Composable
+private fun RecordConfirmDialogs(
+    confirming: String?,
+    state: WatchRecordingState,
+    waiting: WaitingWalks,
+    actions: WatchRecordingActions,
+    onClose: () -> Unit
+) {
     RecordConfirmDialog(
         visible = confirming == CONFIRM_STOP && state is WatchRecordingState.Active,
         title = R.string.stop_confirm_title,
         body = R.string.watch_stop_confirm_body,
         confirmTag = WatchTestTags.RECORD_STOP_CONFIRM,
         onConfirm = {
-            confirming = null
+            onClose()
             actions.onStop()
         },
-        onDismiss = { confirming = null }
+        onDismiss = onClose
     )
     RecordConfirmDialog(
         visible = confirming == CONFIRM_DISCARD && state.isDiscardable,
@@ -114,10 +126,10 @@ fun WatchRecordingScreen(
         body = R.string.record_discard_confirm_body,
         confirmTag = WatchTestTags.RECORD_DISCARD_CONFIRM,
         onConfirm = {
-            confirming = null
+            onClose()
             actions.onDiscard()
         },
-        onDismiss = { confirming = null }
+        onDismiss = onClose
     )
     // The oldest walk the phone rejected; the next one, if any, is offered after it is gone.
     val rejected = waiting.waitingIds.firstOrNull { it in waiting.rejectedIds }
@@ -127,10 +139,10 @@ fun WatchRecordingScreen(
         body = R.string.record_discard_confirm_body,
         confirmTag = WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM,
         onConfirm = {
-            confirming = null
+            onClose()
             rejected?.let(actions.onDiscardRejected)
         },
-        onDismiss = { confirming = null }
+        onDismiss = onClose
     )
 }
 

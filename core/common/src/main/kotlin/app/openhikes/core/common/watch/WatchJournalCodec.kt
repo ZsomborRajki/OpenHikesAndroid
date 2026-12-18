@@ -60,15 +60,15 @@ object WatchJournalCodec {
         val entries = ArrayList<WatchJournalEntry>()
         var skipped = 0
         var lineStart = 0
-        while (true) {
-            val lineEnd = bytes.indexOf(NEWLINE, from = lineStart)
-            if (lineEnd < 0) break
+        var lineEnd = bytes.indexOf(NEWLINE, from = lineStart)
+        var opened = true
+        while (lineEnd >= 0 && opened) {
             // An empty line is the newline a write put after a torn tail: no record at all.
             if (lineEnd > lineStart) {
                 val entry = decodeLine(bytes.decodeToString(lineStart, lineEnd))
                 when {
                     // Began opens the journal, and only it does: a journal without one is no walk.
-                    entries.isEmpty() -> if (entry is WatchJournalEntry.Began) entries += entry else break
+                    entries.isEmpty() -> if (entry is WatchJournalEntry.Began) entries += entry else opened = false
                     entry == null || entry is WatchJournalEntry.Began -> {
                         entries += WatchJournalEntry.Unreadable
                         skipped += 1
@@ -76,7 +76,10 @@ object WatchJournalCodec {
                     else -> entries += entry
                 }
             }
-            lineStart = lineEnd + 1
+            if (opened) {
+                lineStart = lineEnd + 1
+                lineEnd = bytes.indexOf(NEWLINE, from = lineStart)
+            }
         }
         return if (entries.isEmpty() && bytes.any { it != NEWLINE }) {
             WatchJournalRead.Unreadable

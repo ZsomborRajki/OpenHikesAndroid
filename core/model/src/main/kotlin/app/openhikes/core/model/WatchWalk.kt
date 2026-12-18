@@ -62,18 +62,25 @@ data class WatchWalk(
          * when its point passes ([WatchRecordingSession.admit]), and the journal and the walk sent
          * to the phone read a point back by it, so nothing the watch kept can fail to read back.
          */
-        fun isValidPoint(point: RecordingPoint): Boolean = with(point) {
+        fun isValidPoint(point: RecordingPoint): Boolean = hasValidPlace(point) && hasValidReadings(point)
+
+        /** Where and when: a place on Earth, at a time since the epoch. */
+        private fun hasValidPlace(point: RecordingPoint): Boolean = with(point) {
             latitude.isFinite() &&
                 longitude.isFinite() &&
                 latitude in MIN_LATITUDE..MAX_LATITUDE &&
                 longitude in MIN_LONGITUDE..MAX_LONGITUDE &&
                 timestampEpochMillis >= 0L &&
-                horizontalAccuracyMeters.isFinite() &&
+                flags >= 0
+        }
+
+        /** What the fix measured: an accuracy, and an altitude, direction, and speed if it has them. */
+        private fun hasValidReadings(point: RecordingPoint): Boolean = with(point) {
+            horizontalAccuracyMeters.isFinite() &&
                 horizontalAccuracyMeters >= 0.0 &&
                 elevationMeters?.isFinite() != false &&
                 courseDegrees?.let { it.isFinite() && it >= 0.0 && it < FULL_TURN_DEGREES } != false &&
-                speedMps?.let { it.isFinite() && it >= 0.0 } != false &&
-                flags >= 0
+                speedMps?.let { it.isFinite() && it >= 0.0 } != false
         }
 
         /**
