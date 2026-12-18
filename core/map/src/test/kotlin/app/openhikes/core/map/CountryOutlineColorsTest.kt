@@ -23,8 +23,8 @@ class CountryOutlineColorsTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val lightMap = countryOutlineBackdropFor(MapStyleCatalog.openHikes)
-    private val darkMap = countryOutlineBackdropFor(MapStyleCatalog.openHikesDark)
+    private val lightMap = mapBackdropFor(MapStyleCatalog.openHikes)
+    private val darkMap = mapBackdropFor(MapStyleCatalog.openHikesDark)
 
     @Test
     fun outlinesFollowTheMapWhetherItMatchesThePhoneOrNot() {
@@ -73,7 +73,7 @@ class CountryOutlineColorsTest {
         composeRule.waitForIdle()
         assertThat(checkNotNull(drawn).accent).isEqualTo(OpenHikesDarkColorScheme.primary)
 
-        backdrop = countryOutlineBackdropFor(MapStyleCatalog.openHikesTerrain)
+        backdrop = mapBackdropFor(MapStyleCatalog.openHikesTerrain)
         composeRule.waitForIdle()
         assertThat(checkNotNull(drawn).accent).isEqualTo(OpenHikesLightColorScheme.primary)
     }

@@ -21,6 +21,7 @@ import app.openhikes.core.model.TrailGraphEdgeId
 import app.openhikes.core.model.TrailGraphNode
 import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailLegOutage
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -285,6 +286,7 @@ class TrailForkWarningsIntegrationTest {
                 defaultDispatcher = dispatcher
             ),
             junctionVoice = voice,
+            appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope
         )
     }

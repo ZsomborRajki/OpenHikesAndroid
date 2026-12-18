@@ -149,11 +149,12 @@
     <string name="route_style_line_width">Linienbreite</string>
     <string name="route_style_pattern_label">Muster</string>
     <string name="route_style_color_swatch_description">Routenfarbe %1$s auswählen</string>
-    <string name="route_style_border_default">Standardumrandung</string>
+    <string name="route_style_border_default">Standardumrandung der Karte</string>
     <string name="route_style_border_none">Keine Umrandung</string>
     <string name="route_style_border_black">Schwarze Umrandung</string>
     <string name="route_style_border_white">Weiße Umrandung</string>
     <string name="route_style_border_charcoal">Anthrazitfarbene Umrandung</string>
+    <string name="route_style_border_custom">Eigene Umrandung</string>
     <string name="route_pattern_solid">Durchgezogen</string>
     <string name="route_pattern_directional">Pfeile</string>
     <string name="route_pattern_dashed">Gestrichelt</string>

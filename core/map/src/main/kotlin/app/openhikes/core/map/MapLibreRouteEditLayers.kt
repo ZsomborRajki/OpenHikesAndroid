@@ -67,9 +67,13 @@ private const val PULL_PRESS_TIMEOUT_MS = 350L
 private const val PULL_REACH_DP = 70.0
 private const val LINE_TAP_TOLERANCE_DP = 24f
 
+/**
+ * Draws a route being edited: the ends being cut in gray, the line kept in its own style with a
+ * border its owner never picked drawn as [outline] says, and the stretch being worked on.
+ */
 @Composable
 @MaplibreComposable
-internal fun RouteEditOverlayLayers(routeEditOverlayState: StateFlow<MapRouteEditOverlay?>) {
+internal fun RouteEditOverlayLayers(routeEditOverlayState: StateFlow<MapRouteEditOverlay?>, outline: MapLineOutline) {
     val overlay by routeEditOverlayState.collectAsStateWithLifecycle()
     val current = overlay ?: return
 
@@ -88,32 +92,49 @@ internal fun RouteEditOverlayLayers(routeEditOverlayState: StateFlow<MapRouteEdi
     }
 
     if (current.keptWalkedSegments.isNotEmpty() || current.keptPausedSegments.isNotEmpty()) {
-        val keptRoute = remember(current) {
-            MapRouteOverlay(
-                hikeId = current.hikeId,
-                walkedSegments = current.keptWalkedSegments,
-                pausedSegments = current.keptPausedSegments,
-                tintHex = current.tintHex,
-                borderHex = current.borderHex,
-                widthDp = current.widthDp,
-                linePattern = current.linePattern,
-                isSelected = true
-            )
-        }
-        RouteOverlayLayers(routes = listOf(keptRoute), idPrefix = "edit-kept-")
+        val keptRoute = remember(current) { current.keptRouteOverlay() }
+        RouteOverlayLayers(routes = listOf(keptRoute), outline = outline, idPrefix = "edit-kept-")
     }
 
     if (current.pullCoverSegments.isNotEmpty()) {
+        val coverWidthDp = remember(current, outline) { routeEditPullCoverWidthDp(current, outline) }
         RouteEditLineLayer(
             id = "route-edit-pull-cover",
             segments = current.pullCoverSegments,
             color = CutOverlayColor,
-            widthDp = current.widthDp + CUT_WIDTH_BONUS_DP * 2f,
+            widthDp = coverWidthDp,
             opacity = 1f,
             cap = LineCap.Butt
         )
     }
     RouteEditHighlightLayers(current)
+}
+
+/** The line kept, drawn as the selected hike's line is. */
+private fun MapRouteEditOverlay.keptRouteOverlay(): MapRouteOverlay = MapRouteOverlay(
+    hikeId = hikeId,
+    walkedSegments = keptWalkedSegments,
+    pausedSegments = keptPausedSegments,
+    tintHex = tintHex,
+    borderHex = borderHex,
+    widthDp = widthDp,
+    linePattern = linePattern,
+    isSelected = true
+)
+
+/**
+ * How wide the gray cover over the stretch being pulled is: past the kept line as it is drawn there,
+ * its outline and arrowheads included, as the iOS cover is sized to hide the line and its border.
+ * It was the line's width and a margin, so the outline showed along the old alignment on both sides,
+ * and in white once a line nobody picked a border for was outlined white over a dark map.
+ */
+internal fun routeEditPullCoverWidthDp(overlay: MapRouteEditOverlay, outline: MapLineOutline): Float {
+    val plan = buildWalkedRouteRenderPlan(overlay.keptRouteOverlay(), outline)
+    val lineExtentDp = if (plan.drawsLine) plan.borderWidthDp ?: plan.lineWidthDp else 0f
+    val chevronExtentDp = plan.chevronSpec?.let { chevron ->
+        chevron.halfWidthDp * 2f + (chevron.borderStrokeWidthDp ?: chevron.strokeWidthDp)
+    } ?: 0f
+    return maxOf(lineExtentDp, chevronExtentDp, plan.lineWidthDp) + CUT_WIDTH_BONUS_DP
 }
 
 @Composable
