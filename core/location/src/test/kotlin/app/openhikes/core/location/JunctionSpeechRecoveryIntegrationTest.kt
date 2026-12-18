@@ -15,6 +15,7 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -270,6 +271,7 @@ class JunctionSpeechRecoveryIntegrationTest {
                 ): TrailJunctionRead = TrailJunctionRead(stubJunctions)
             },
             junctionVoice = voice,
+            appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope
         )
         return controller to voice
