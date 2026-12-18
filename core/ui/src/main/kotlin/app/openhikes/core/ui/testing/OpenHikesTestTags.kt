@@ -40,6 +40,20 @@ object OpenHikesTestTags {
     const val MAP_MODES_API_KEY_NOTE = "map-modes-api-key-note"
     const val MAP_MODES_SAVE_ERROR = "map-modes-save-error"
     const val MAP_MODES_DOWNLOADED_MAP_NOTE = "map-modes-downloaded-map-note"
+    const val MAP_MODES_PRO_NOTE = "map-modes-pro-note"
+    const val MAP_MODES_PRO_CHOICE_NOTE = "map-modes-pro-choice-note"
+    const val PRO_PAYWALL_SCREEN = "map-paywall"
+    const val PRO_PAYWALL_CLOSE = "map-paywall-close"
+    const val PRO_PAYWALL_PRICE = "paywall-price"
+    const val PRO_PAYWALL_SUBSCRIBE = "paywall-subscribe-button"
+    const val PRO_PAYWALL_RESTORE = "paywall-restore-button"
+    const val PRO_PAYWALL_MANAGE = "paywall-manage-button"
+    const val PRO_PAYWALL_MESSAGE = "paywall-message"
+    const val PRO_PAYWALL_TERMS = "paywall-terms-link"
+    const val PRO_PAYWALL_PRIVACY = "paywall-privacy-link"
+    const val PRO_PAYWALL_NOTHING_TO_RESTORE = "paywall-nothing-to-restore"
+    const val PRO_PAYWALL_KEEPS_OSM_FREE = "paywall-feature-keeps-osm-free"
+    const val SETTINGS_PRO_ROW = "settings-pro-row"
     const val MAP_ZOOM_IN_BUTTON = "map-zoom-in-button"
     const val MAP_ZOOM_OUT_BUTTON = "map-zoom-out-button"
     const val MAP_RESET_NORTH_BUTTON = "map-reset-north-button"
@@ -611,6 +625,8 @@ object OpenHikesTestTags {
     fun walkShareLayoutBox(widgetRawValue: String): String = "walk-share-layout-$widgetRawValue"
 
     fun mapStyleCard(styleId: String): String = "provider-row-$styleId"
+
+    fun proPaywallFeature(styleId: String): String = "paywall-feature-$styleId"
 
     fun mapPlaceSuggestion(index: Int): String = "map-place-suggestion-$index"
 

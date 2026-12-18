@@ -9,6 +9,7 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.OfflineCountryRepository
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.map.MapCameraCommand
@@ -18,6 +19,7 @@ import app.openhikes.core.map.toMapCountryOutline
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineCountriesState
@@ -81,6 +83,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
     firstRunTipsRepository: FirstRunTipsRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
     mapProviderKeys: MapProviderKeys,
+    proEntitlementRepository: ProEntitlementRepository,
     locationFeed: LocationFeed,
     launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
@@ -162,16 +165,23 @@ class OfflineMapsViewModel @AssistedInject constructor(
         if (exception is IOException) emit(UserSettings()) else throw exception
     }
 
+    /** The style the map draws: the hiker's choice, unless it needs a key or Pro it does not have. */
+    private val activeStyleState = combine(
+        settingsState,
+        proEntitlementRepository.entitlement
+    ) { settings, entitlement ->
+        MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement)
+    }.distinctUntilChanged()
+
     val uiState: StateFlow<OfflineMapsUiState> = combine(
         offlineCountryRepository.state,
-        settingsState,
+        activeStyleState,
         controlsState,
         changesState
-    ) { repoState, settings, controls, changes ->
+    ) { repoState, activeStyle, controls, changes ->
         val stored = buildOfflineMapsUiState(
             repoState = repoState,
-            settings = settings,
-            mapProviderKeys = mapProviderKeys,
+            activeStyle = activeStyle,
             controls = controls,
             initialUserLocation = initialUserLocation,
             availableSorts = availableSorts
@@ -206,7 +216,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
         if (overMap) {
             startMapCoordination()
         }
-        observeStoredOptions(mapProviderKeys)
+        observeStoredOptions()
         viewModelScope.launch {
             offlineCountryRepository.state.collect(removals::onHoldingsChanged)
         }
@@ -369,7 +379,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
      * Tells [optionSaves] what is stored, and drops a failed *Use the OpenHikes Map* once the map
      * style changes some other way (Map Modes): trying again would undo the hiker's newer choice.
      */
-    private fun observeStoredOptions(mapProviderKeys: MapProviderKeys) {
+    private fun observeStoredOptions() {
         viewModelScope.launch {
             offlineCountryRepository.state
                 .map { it.includesDetail to it.includesElevation }
@@ -380,8 +390,8 @@ class OfflineMapsViewModel @AssistedInject constructor(
                 }
         }
         viewModelScope.launch {
-            settingsState
-                .map { MapStyleCatalog.renderable(it.mapStyleId, mapProviderKeys).id }
+            activeStyleState
+                .map { it.id }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { optionSaves.dismissFailure(OfflineMapsOption.OPENHIKES_MAP) }
@@ -474,8 +484,7 @@ private data class OfflineControlsSnapshot(
 
 private fun buildOfflineMapsUiState(
     repoState: OfflineCountriesState,
-    settings: UserSettings,
-    mapProviderKeys: MapProviderKeys,
+    activeStyle: MapStyle,
     controls: OfflineControlsSnapshot,
     initialUserLocation: GeoCoordinate?,
     availableSorts: List<OfflineCountrySort>
@@ -490,7 +499,6 @@ private fun buildOfflineMapsUiState(
     } else {
         emptyList()
     }
-    val activeStyle = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys)
     val activeStyleId = activeStyle.id
     val additions = buildMap {
         for (countryId in repoState.installed.keys) {
