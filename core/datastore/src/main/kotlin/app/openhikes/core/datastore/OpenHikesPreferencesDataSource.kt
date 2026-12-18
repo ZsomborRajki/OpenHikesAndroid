@@ -90,6 +90,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
+    suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) {
+        userPreferences.updateData { prefs ->
+            prefs.copy { backgroundTrailTrackingEnabled = enabled }
+        }
+    }
+
     suspend fun setCommonsPhotosEnabled(enabled: Boolean) {
         userPreferences.updateData { prefs ->
             prefs.copy { commonsPhotosEnabled = enabled }
@@ -175,64 +181,63 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
     }
 }
 
-private fun UserPreferences.toUserSettings(): UserSettings {
-    val resolvedUnit = when (distanceUnit) {
-        DistanceUnitProto.DISTANCE_UNIT_IMPERIAL -> DistanceUnit.IMPERIAL
-        DistanceUnitProto.DISTANCE_UNIT_METRIC,
-        DistanceUnitProto.DISTANCE_UNIT_UNSPECIFIED,
-        DistanceUnitProto.UNRECOGNIZED -> DistanceUnit.METRIC
-    }
-
-    return UserSettings(
-        distanceUnit = resolvedUnit,
-        showsHikingRoutes = if (hasShowsHikingRoutes()) {
-            showsHikingRoutes
-        } else {
-            UserSettings.DEFAULT_SHOWS_HIKING_ROUTES
-        },
-        autoPauseEnabled = if (hasAutoPauseEnabled()) {
-            autoPauseEnabled
-        } else {
-            UserSettings.DEFAULT_AUTO_PAUSE_ENABLED
-        },
-        hikeRemindersEnabled = if (hasHikeRemindersEnabled()) {
-            hikeRemindersEnabled
-        } else {
-            UserSettings.DEFAULT_HIKE_REMINDERS_ENABLED
-        },
-        liveUpdatesEnabled = if (hasLiveUpdatesEnabled()) {
-            liveUpdatesEnabled
-        } else {
-            UserSettings.DEFAULT_LIVE_UPDATES_ENABLED
-        },
-        keepScreenAwake = keepScreenAwake,
-        autoSaveTilesEnabled = autoSaveTilesEnabled,
-        savePhotosToLibrary = savePhotosToLibrary,
-        savesHikesToHealthConnect = savesHikesToHealthConnect,
-        mapStyleId = mapStyleId.ifBlank { MapStyleId.OPENHIKES },
-        offlineCountriesExtraDetail = if (hasOfflineCountriesExtraDetail()) {
-            offlineCountriesExtraDetail
-        } else {
-            UserSettings.DEFAULT_OFFLINE_COUNTRIES_EXTRA_DETAIL
-        },
-        offlineCountriesElevationData = if (hasOfflineCountriesElevationData()) {
-            offlineCountriesElevationData
-        } else {
-            UserSettings.DEFAULT_OFFLINE_COUNTRIES_ELEVATION_DATA
-        },
-        junctionWarningsEnabled = junctionWarningsEnabled,
-        showsPlacePins = if (hasShowsPlacePins()) {
-            showsPlacePins
-        } else {
-            UserSettings.DEFAULT_SHOWS_PLACE_PINS
-        },
-        hiddenPlaceSymbols = hiddenPlaceSymbolsList.mapNotNull(TrailPlaceSymbol::fromStoredId).toSet(),
-        hikeListSort = HikeListSort.fromStoredId(hikeListSort),
-        routeColoring = RouteColoring.fromStoredId(routeColoring),
-        walkShareLayout = WalkShareLayout.decodeJsonOrStandard(walkShareLayoutJson),
-        commonsPhotosEnabled = commonsPhotosEnabled.takeIf { hasCommonsPhotosEnabled() }
-            ?: UserSettings.DEFAULT_COMMONS_PHOTOS_ENABLED,
-        trailPhotosShown = !trailPhotosHidden,
-        motionAccessAsked = motionAccessAsked
-    )
+private fun DistanceUnitProto.toDistanceUnit(): DistanceUnit = when (this) {
+    DistanceUnitProto.DISTANCE_UNIT_IMPERIAL -> DistanceUnit.IMPERIAL
+    DistanceUnitProto.DISTANCE_UNIT_METRIC,
+    DistanceUnitProto.DISTANCE_UNIT_UNSPECIFIED,
+    DistanceUnitProto.UNRECOGNIZED -> DistanceUnit.METRIC
 }
+
+private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
+    distanceUnit = distanceUnit.toDistanceUnit(),
+    showsHikingRoutes = if (hasShowsHikingRoutes()) {
+        showsHikingRoutes
+    } else {
+        UserSettings.DEFAULT_SHOWS_HIKING_ROUTES
+    },
+    autoPauseEnabled = if (hasAutoPauseEnabled()) {
+        autoPauseEnabled
+    } else {
+        UserSettings.DEFAULT_AUTO_PAUSE_ENABLED
+    },
+    hikeRemindersEnabled = if (hasHikeRemindersEnabled()) {
+        hikeRemindersEnabled
+    } else {
+        UserSettings.DEFAULT_HIKE_REMINDERS_ENABLED
+    },
+    liveUpdatesEnabled = if (hasLiveUpdatesEnabled()) {
+        liveUpdatesEnabled
+    } else {
+        UserSettings.DEFAULT_LIVE_UPDATES_ENABLED
+    },
+    keepScreenAwake = keepScreenAwake,
+    autoSaveTilesEnabled = autoSaveTilesEnabled,
+    savePhotosToLibrary = savePhotosToLibrary,
+    savesHikesToHealthConnect = savesHikesToHealthConnect,
+    backgroundTrailTrackingEnabled = backgroundTrailTrackingEnabled,
+    mapStyleId = mapStyleId.ifBlank { MapStyleId.OPENHIKES },
+    offlineCountriesExtraDetail = if (hasOfflineCountriesExtraDetail()) {
+        offlineCountriesExtraDetail
+    } else {
+        UserSettings.DEFAULT_OFFLINE_COUNTRIES_EXTRA_DETAIL
+    },
+    offlineCountriesElevationData = if (hasOfflineCountriesElevationData()) {
+        offlineCountriesElevationData
+    } else {
+        UserSettings.DEFAULT_OFFLINE_COUNTRIES_ELEVATION_DATA
+    },
+    junctionWarningsEnabled = junctionWarningsEnabled,
+    showsPlacePins = if (hasShowsPlacePins()) {
+        showsPlacePins
+    } else {
+        UserSettings.DEFAULT_SHOWS_PLACE_PINS
+    },
+    hiddenPlaceSymbols = hiddenPlaceSymbolsList.mapNotNull(TrailPlaceSymbol::fromStoredId).toSet(),
+    hikeListSort = HikeListSort.fromStoredId(hikeListSort),
+    routeColoring = RouteColoring.fromStoredId(routeColoring),
+    walkShareLayout = WalkShareLayout.decodeJsonOrStandard(walkShareLayoutJson),
+    commonsPhotosEnabled = commonsPhotosEnabled.takeIf { hasCommonsPhotosEnabled() }
+        ?: UserSettings.DEFAULT_COMMONS_PHOTOS_ENABLED,
+    trailPhotosShown = !trailPhotosHidden,
+    motionAccessAsked = motionAccessAsked
+)

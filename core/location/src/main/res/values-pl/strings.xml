@@ -8,6 +8,9 @@
     <string name="recording_notification_state_paused">Wstrzymano</string>
     <string name="recording_notification_state_saving">Zapisywanie wędrówki…</string>
     <string name="recording_notification_state_following">Na szlaku</string>
+    <string name="following_notification_state_near_trail">Przy szlaku</string>
+    <string name="following_notification_near_trail_text">Śledzenie zacznie się, gdy ruszysz.</string>
+    <string name="following_notification_action_not_now">Nie teraz</string>
     <string name="recording_notification_chip_paused">Wstrzymano</string>
     <string name="recording_notification_chip_saving">Zapisywanie</string>
     <string name="recording_notification_action_pause">Wstrzymaj</string>
@@ -32,6 +35,8 @@
     <string name="reminder_long_auto_pause_body">Nagrywanie jest automatycznie wstrzymane od %1$s i nadal używa położenia. Jeśli to koniec wędrówki, zatrzymaj nagrywanie.</string>
     <string name="reminder_pause_recording_title">Robisz przerwę?</string>
     <string name="reminder_pause_recording_body">Stoisz w miejscu od %1$s. Wstrzymaj nagrywanie, aby postój nie wliczał się do czasu w ruchu.</string>
+    <string name="trail_arrival_title">Jesteś przy szlaku %1$s</string>
+    <string name="trail_arrival_body">Otwórz OpenHikes, aby zacząć iść tym szlakiem.</string>
     <string name="junction_warnings_enabled_announcement">Wskazówki na skrzyżowaniach włączone</string>
     <string name="junction_cue_keep_left_at_fork">Na rozwidleniu trzymaj się lewej</string>
     <string name="junction_cue_keep_left_at_fork_in">Do rozwidlenia %1$s: trzymaj się lewej</string>

@@ -147,6 +147,21 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // The release build exactly as R8 and resource shrinking leave it, signed with the debug
+        // key so a managed device can install it; :releasetest drives it. Release itself stays
+        // unsigned until it has a key of its own. The name is the one the AndroidX Baseline
+        // Profile plugin gives this build type, so that plugin adopts it rather than adding a
+        // second one.
+        create("benchmarkRelease") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
+
+    // The release-only stubs (no launch test hooks) belong in the release-like build too.
+    sourceSets.named("benchmarkRelease") {
+        kotlin.directories += "src/release/kotlin"
     }
 
     bundle {

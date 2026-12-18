@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.res.Configuration as ResourcesConfiguration
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import app.openhikes.core.location.BackgroundTrailTracker
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
@@ -17,7 +18,11 @@ import javax.inject.Inject
 
 /**
  * Application entry point bootstrapping Hilt dependency injection, MapLibre request hooks,
- * Hilt-backed WorkManager, the paired watch's recording mirror, and the hikes recorded on the watch.
+ * Hilt-backed WorkManager, the paired watch's recording mirror, the hikes recorded on the watch,
+ * and *Background Trail Tracking*, which a process started by a background location delivery or a
+ * reboot needs running first. The watch's hikes wait in their own coroutine for the library to
+ * say whether it opened ([app.openhikes.core.common.storage.LibraryStorage]), so the order of these
+ * starts does not matter.
  */
 @HiltAndroidApp
 class OpenHikesApplication :
@@ -48,6 +53,9 @@ class OpenHikesApplication :
     lateinit var junctionVoice: JunctionVoice
 
     @Inject
+    lateinit var backgroundTrailTracker: BackgroundTrailTracker
+
+    @Inject
     lateinit var trailStatsWidgetPreviews: TrailStatsWidgetPreviews
 
     override fun onCreate() {
@@ -58,6 +66,7 @@ class OpenHikesApplication :
         watchRecordingMirror.start()
         watchTrailLink.start()
         watchWalkReceiver.start()
+        backgroundTrailTracker.start()
         trailStatsWidgetPreviews.start()
     }
 

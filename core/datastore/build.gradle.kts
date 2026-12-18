@@ -7,6 +7,7 @@ plugins {
 
 android {
     namespace = "app.openhikes.core.datastore"
+    defaultConfig.consumerProguardFiles("consumer-rules.pro")
 }
 
 protobuf {

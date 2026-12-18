@@ -21,6 +21,12 @@ android {
             }
         }
     }
+
+    // The release journey's copies of the app's tags and map look, which
+    // ReleaseJourneyContractTest checks against the app's own.
+    sourceSets.named("test") {
+        kotlin.directories += "../../releasetest/src/appContract/kotlin"
+    }
 }
 
 dependencies {
