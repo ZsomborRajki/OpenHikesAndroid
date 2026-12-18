@@ -52,6 +52,9 @@ OpenHikesAndroid/
 │                                #   phone-recording mirror, tile, ongoing activity
 │                                #   (depends on :core:model, :core:common,
 │                                #   :core:wearable only)
+├── releasetest/                 # Test-only module: UiAutomator journeys that
+│                                #   drive the installed, minified :app build
+│                                #   (benchmarkRelease) from their own process
 └── feature/
     ├── community/               # Community trail browse/search, trail preview &
     │                            #   import, Wikimedia Commons area photos & viewer
