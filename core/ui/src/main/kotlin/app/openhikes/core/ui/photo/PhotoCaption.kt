@@ -31,6 +31,14 @@ data class PhotoCaption(
     val detail: String? = null,
     val licenseLink: PhotoCaptionLink? = null
 ) {
+    /**
+     * The line that says whose the photo is or when it was taken, which a screen reader says along
+     * with its place in the gallery: a Commons photo's author and license rather than where it
+     * comes from, which every one of them shares.
+     */
+    val spokenCredit: String
+        get() = if (sourceLink != null) detail ?: headline else headline
+
     companion object {
         /** A photo from Wikimedia Commons, whichever gallery it is in. */
         fun commons(author: String?, license: HikePhotoLicense, words: PhotoCaptionWords): PhotoCaption {

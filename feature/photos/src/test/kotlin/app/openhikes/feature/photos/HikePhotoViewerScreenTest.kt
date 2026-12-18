@@ -6,12 +6,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -39,6 +41,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -157,6 +160,51 @@ class HikePhotoViewerScreenTest {
             "https://commons.wikimedia.org/wiki/File:Thumsee.jpg",
             "https://creativecommons.org/licenses/by-sa/4.0/"
         ).inOrder()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land", fontScale = 2f)
+    fun anUnreadablePhotosNoticeStandsClearOfBothBarsInLandscapeAtLargeText() {
+        val hikeId = HikeId("h1")
+        val commons = HikePhoto(
+            id = "commons",
+            hikeId = hikeId,
+            capturedAtEpochMillis = 2_000L,
+            importedAuthorName = "Clara Berg",
+            license = HikePhotoLicense(
+                name = "CC BY-SA 4.0",
+                url = "https://creativecommons.org/licenses/by-sa/4.0/",
+                sourceUrl = "https://commons.wikimedia.org/wiki/File:Thumsee.jpg"
+            )
+        )
+        composeRule.setContent {
+            OpenHikesTheme(darkTheme = true, dynamicColor = false) {
+                HikePhotoViewerScreen(
+                    uiState = HikePhotoViewerUiState(
+                        hikeTitle = "Thumsee Loop",
+                        photos = listOf(commons),
+                        currentPhotoId = "commons"
+                    ),
+                    loadPageContent = { PhotoPageContent.Unavailable(PhotoUnavailableReason.UNREADABLE) },
+                    onAction = {},
+                    onBack = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_REMOVE_BUTTON))
+        val topBarBottom = composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).getBoundsInRoot().bottom
+        val creditTop = minOf(
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_CREDIT).getBoundsInRoot().top,
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_LICENSE_CREDIT).getBoundsInRoot().top
+        )
+
+        // Too tall for the room between the bars, the notice scrolls there, from its title to its
+        // last button.
+        val title = composeRule.onNodeWithText("Photo Unavailable").performScrollTo()
+        assertThat(title.getBoundsInRoot().top).isAtLeast(topBarBottom)
+        val remove = composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_REMOVE_BUTTON).performScrollTo()
+        assertThat(remove.getBoundsInRoot().bottom).isAtMost(creditTop)
     }
 
     private fun setViewerContent(viewModel: HikePhotoViewerViewModel) {

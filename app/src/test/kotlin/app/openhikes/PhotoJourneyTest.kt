@@ -2,6 +2,7 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
@@ -20,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -33,6 +35,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -170,6 +173,44 @@ class PhotoJourneyTest {
             val panelEdge = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL)
                 .getUnclippedBoundsInRoot().right.value
             assertThat(panelEdge).isLessThan(rootWidth.value * 0.55f)
+        }
+    }
+
+    @Test
+    fun showOnMapAfterProcessDeathWithThePhotoOnTopFramesThePhotoRatherThanTheHike() {
+        val intent = seededPhotosIntent(photoCount = 2)
+        val renderer = trailMapRenderer as FakeTrailMapRenderer
+        val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+        openSeededHike()
+        composeRule.waitUntilMainLooperShows {
+            renderer.lastTrailPhotosOverlay.value?.pins?.size == 2
+        }
+        val pin = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.get(1)).pin
+        openPhotoInViewer(pin.photo.id)
+
+        // The process dies with the photo on top: the hike beneath it has no ViewModel until the
+        // photo closes.
+        val saved = Bundle()
+        first.pause().stop().saveInstanceState(saved).destroy()
+        Robolectric.buildActivity(MainActivity::class.java, intent).setup(saved).use { _ ->
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            val handledBefore = renderer.handledCommands.value.size
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER), JOURNEY_WAIT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            // The hike opens on its photos' pins, which come after its first framing would have.
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastTrailPhotosOverlay.value?.pins?.size == 2
+            }
+
+            val framings = renderer.handledCommands.value.drop(handledBefore)
+                .filterIsInstance<MapCameraCommand.FitBounds>()
+            assertThat(framings.map { it.bounds })
+                .containsExactly(TrailPhotosOverlayState.photoSpotBounds(pin.coordinate))
         }
     }
 

@@ -82,4 +82,42 @@ class MapClaimCoordinatorTest {
         coordinator.syncBackStack(listOf("home", "photo"))
         assertThat(coordinator.claimBeneath("photo")?.routeKey).isEqualTo("home")
     }
+
+    @Test
+    fun theScreenAPhotoClosesOntoKeepsItsFramingOverTheOneItOpensWith() {
+        val coordinator = MapClaimCoordinator()
+        // Restored after process death with the photo on top: the hike beneath has no claim yet.
+        coordinator.syncBackStack(listOf("home", "hike", "photo"))
+        coordinator.registerClaim(MapClaim(routeKey = "photo", depth = 2))
+        val photoSpot = MapCameraCommand.MoveTo(id = coordinator.nextCommandId(), center = GeoCoordinate(47.5, 10.7))
+        coordinator.requestCameraCommand("photo", photoSpot)
+        coordinator.handCameraBeneath("photo")
+
+        // The photo closes, and the hike is created only now.
+        coordinator.syncBackStack(listOf("home", "hike"))
+        coordinator.registerClaim(MapClaim(routeKey = "hike", depth = 1))
+        val wholeHike = MapCameraCommand.MoveTo(id = coordinator.nextCommandId(), center = GeoCoordinate(47.0, 11.0))
+        coordinator.requestOpeningCameraCommand("hike", wholeHike)
+        assertThat(coordinator.pendingCameraCommand.value).isEqualTo(photoSpot)
+
+        // Only that once: anything the hike asks for afterwards moves the map.
+        coordinator.requestOpeningCameraCommand("hike", wholeHike)
+        assertThat(coordinator.pendingCameraCommand.value).isEqualTo(wholeHike)
+    }
+
+    @Test
+    fun aFramingHandedToAScreenThatLeftTheBackStackHoldsNothingBack() {
+        val coordinator = MapClaimCoordinator()
+        coordinator.syncBackStack(listOf("home", "hike", "photo"))
+        coordinator.registerClaim(MapClaim(routeKey = "photo", depth = 2))
+        coordinator.handCameraBeneath("photo")
+
+        coordinator.syncBackStack(listOf("home"))
+        coordinator.syncBackStack(listOf("home", "hike"))
+        coordinator.registerClaim(MapClaim(routeKey = "hike", depth = 1))
+        val wholeHike = MapCameraCommand.MoveTo(id = coordinator.nextCommandId(), center = GeoCoordinate(47.0, 11.0))
+        coordinator.requestOpeningCameraCommand("hike", wholeHike)
+
+        assertThat(coordinator.pendingCameraCommand.value).isEqualTo(wholeHike)
+    }
 }

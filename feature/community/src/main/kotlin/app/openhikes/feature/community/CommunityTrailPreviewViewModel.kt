@@ -405,7 +405,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             sessionStore.setPreviewActive(listingId, resolved.route)
             val bounds = prepared.second.boundingBox ?: resolved.bounds?.toGeoBoundingBox()
             if (bounds != null && hasAutoFitted.compareAndSet(false, true)) {
-                mapClaimCoordinator.requestCameraCommand(
+                mapClaimCoordinator.requestOpeningCameraCommand(
                     routeKey = routeKey,
                     command = MapCameraCommand.FitBounds(
                         id = mapClaimCoordinator.nextCommandId(),

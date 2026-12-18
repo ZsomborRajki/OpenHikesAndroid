@@ -2,21 +2,34 @@ package app.openhikes.core.ui.photo
 
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.graphics.createBitmap
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -132,22 +145,120 @@ class FullScreenPhotoViewerTest {
         assertThat(backs).isEqualTo(1)
     }
 
-    private fun showViewer() {
+    @Test
+    fun theArrowKeysTurnThePhotoThePageKeysTooAndEscapeCloses() {
+        showViewer(pageCount = 3)
+
+        // Focus starts on the photo, so the first key press already turns it.
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertThat(pagerState.currentPage).isEqualTo(1)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertThat(pagerState.currentPage).isEqualTo(0)
+
+        // On the bar, the arrows move between its buttons and the page keys still turn the photo.
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).requestFocus()
+        composeRule.onRoot().performKeyInput { pressKey(Key.PageDown) }
+        composeRule.waitForIdle()
+        assertThat(pagerState.currentPage).isEqualTo(1)
+        composeRule.onRoot().performKeyInput { pressKey(Key.PageDown) }
+        composeRule.waitForIdle()
+        assertThat(pagerState.currentPage).isEqualTo(2)
+        composeRule.onRoot().performKeyInput { pressKey(Key.PageUp) }
+        composeRule.waitForIdle()
+        assertThat(pagerState.currentPage).isEqualTo(1)
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).assertIsFocused()
+
+        composeRule.onRoot().performKeyInput { pressKey(Key.Escape) }
+        assertThat(backs).isEqualTo(1)
+    }
+
+    @Test
+    fun inARightToLeftLanguageTheLeftArrowTurnsToTheNextPhoto() {
+        showViewer(pageCount = 3, layoutDirection = LayoutDirection.Rtl)
+
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertThat(pagerState.currentPage).isEqualTo(1)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertThat(pagerState.currentPage).isEqualTo(0)
+    }
+
+    @Test
+    fun aTurnOfThePageSaysWhichPhotoIsShowing() {
+        showViewer()
+        val title = composeRule.onNodeWithText("1 of 2")
+        title.assert(hasLiveRegion()).assert(hasContentDescription("Photo 1 of 2, Photo by Clara Berg"))
+
+        composeRule.onNodeWithContentDescription("Photo 1").performCustomAccessibilityActionWithLabel(NEXT)
+        composeRule.waitForIdle()
+
+        title.assert(hasContentDescription("Photo 2 of 2, Photo by Clara Berg"))
+    }
+
+    @Test
+    fun aTapLeavesTheBarsUpWhileAScreenReaderOrSwitchAccessIsOn() {
+        showViewer(assistiveServiceOn = true)
+
+        composeRule.onNodeWithContentDescription("Photo 1").performTouchInput { click(center) }
+        composeRule.mainClock.advanceTimeBy(DOUBLE_TAP_WAIT_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).assertExists()
+
+        // Put away on purpose, a tap still brings them back.
+        composeRule.onNodeWithContentDescription("Photo 1").performCustomAccessibilityActionWithLabel(HIDE_CONTROLS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Photo 1").performTouchInput { click(center) }
+        composeRule.mainClock.advanceTimeBy(DOUBLE_TAP_WAIT_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).assertExists()
+    }
+
+    @Test
+    fun aDragDownTheSystemCallsOffSpringsBackInsteadOfClosing() {
+        showViewer()
+        val photo = composeRule.onNodeWithContentDescription("Photo 1")
+        val restingTop = photo.getBoundsInRoot().top
+
+        photo.performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(0f, 60f)) }
+            cancel()
+        }
+        composeRule.waitForIdle()
+
+        assertThat(backs).isEqualTo(0)
+        assertThat(photo.getBoundsInRoot().top).isEqualTo(restingTop)
+    }
+
+    private fun showViewer(
+        pageCount: Int = 2,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        assistiveServiceOn: Boolean = false
+    ) {
         composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                pagerState = rememberPagerState(pageCount = { 2 })
-                FullScreenPhotoViewer(
-                    pagerState = pagerState,
-                    title = "1 of 2",
-                    onBack = { backs += 1 },
-                    caption = caption,
-                    onOpenUrl = { url -> openedUrls += url }
-                ) { page ->
-                    ZoomablePhoto(bitmap = photo, contentDescription = "Photo ${page + 1}")
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                OpenHikesTheme(dynamicColor = false) {
+                    pagerState = rememberPagerState(pageCount = { pageCount })
+                    FullScreenPhotoViewer(
+                        pagerState = pagerState,
+                        title = "1 of $pageCount",
+                        onBack = { backs += 1 },
+                        caption = caption,
+                        onOpenUrl = { url -> openedUrls += url },
+                        assistiveServiceOn = assistiveServiceOn
+                    ) { page ->
+                        ZoomablePhoto(bitmap = photo, contentDescription = "Photo ${page + 1}")
+                    }
                 }
             }
         }
     }
+
+    private fun hasLiveRegion() = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+
+    private fun hasContentDescription(text: String) =
+        SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(text))
 
     private fun hasAction(label: String) = SemanticsMatcher("has the $label action") { node ->
         node.config.getOrElse(SemanticsActions.CustomActions) { emptyList() }.any { it.label == label }

@@ -229,4 +229,6 @@
     <string name="photo_caption_by">Fotó: %1$s</string>
     <string name="photo_caption_by_license">Fotó: %1$s · %2$s</string>
     <string name="photo_caption_license_only">Fotó · %1$s</string>
+    <string name="photo_viewer_position">%1$d. fotó / %2$d</string>
+    <string name="photo_viewer_position_credit">%1$d. fotó / %2$d, %3$s</string>
 </resources>

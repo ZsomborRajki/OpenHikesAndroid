@@ -38,6 +38,7 @@ import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.photo.FullScreenPhotoViewer
 import app.openhikes.core.ui.photo.PhotoCaption
+import app.openhikes.core.ui.photo.PhotoPageNotice
 import app.openhikes.core.ui.photo.PhotoPageScope
 import app.openhikes.core.ui.photo.PhotoViewerActionButton
 import app.openhikes.core.ui.photo.ZoomablePhoto
@@ -257,20 +258,22 @@ private fun PhotoPageScope.PhotoViewerPage(
             bitmap = current.bitmap,
             contentDescription = photographDescription
         )
-        is PhotoPageState.Unavailable -> PhotoUnavailableView(
-            reason = current.reason,
-            // A missing Commons copy is downloaded again; anything else is read from disk again.
-            onRetry = if (current.reason == PhotoUnavailableReason.NOT_DOWNLOADED) {
-                onRetryDownload
-            } else {
-                { retryCount += 1 }
-            },
-            onRemove = onRequestDelete,
-            isRetrying = isDownloading,
-            modifier = Modifier
-                .semantics(mergeDescendants = true) {}
-                .photoPageActions()
-        )
+        is PhotoPageState.Unavailable -> PhotoPageNotice {
+            PhotoUnavailableView(
+                reason = current.reason,
+                // A missing Commons copy is downloaded again; anything else is read from disk again.
+                onRetry = if (current.reason == PhotoUnavailableReason.NOT_DOWNLOADED) {
+                    onRetryDownload
+                } else {
+                    { retryCount += 1 }
+                },
+                onRemove = onRequestDelete,
+                isRetrying = isDownloading,
+                modifier = Modifier
+                    .semantics(mergeDescendants = true) {}
+                    .photoPageActions()
+            )
+        }
     }
 }
 

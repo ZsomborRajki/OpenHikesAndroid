@@ -233,4 +233,6 @@
     <string name="photo_caption_by">Fotografia: %1$s</string>
     <string name="photo_caption_by_license">Fotografia: %1$s · %2$s</string>
     <string name="photo_caption_license_only">Fotografia · %1$s</string>
+    <string name="photo_viewer_position">Fotografia %1$d de %2$d</string>
+    <string name="photo_viewer_position_credit">Fotografia %1$d de %2$d, %3$s</string>
 </resources>

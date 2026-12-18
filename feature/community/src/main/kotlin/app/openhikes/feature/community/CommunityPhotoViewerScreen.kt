@@ -3,7 +3,6 @@ package app.openhikes.feature.community
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,7 @@ import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.photo.FullScreenPhotoViewer
 import app.openhikes.core.ui.photo.PhotoCaption
+import app.openhikes.core.ui.photo.PhotoPageNotice
 import app.openhikes.core.ui.photo.PhotoPageScope
 import app.openhikes.core.ui.photo.PhotoViewerActionButton
 import app.openhikes.core.ui.photo.ZoomablePhoto
@@ -161,6 +161,7 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
                 bounds = TrailPhotosOverlayState.photoSpotBounds(photo.coordinate)
             )
         )
+        mapClaimCoordinator.handCameraBeneath(routeKey)
         previewRouteKey?.let { preview -> trailPhotosOverlayState.openPhotoPin(preview, photo.id, pin = null) }
         closesOntoMapState.value = true
     }
@@ -326,7 +327,7 @@ private fun PhotoPageScope.CommunityPhotoPage(photo: CommonsTrailPhoto, decoded:
             contentDescription = CommunityFormatters.formatCreditLine(LocalContext.current, photo.credit)
         )
     } else {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+        PhotoPageNotice {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),

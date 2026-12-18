@@ -233,4 +233,6 @@
     <string name="photo_caption_by">Poză de %1$s</string>
     <string name="photo_caption_by_license">Poză de %1$s · %2$s</string>
     <string name="photo_caption_license_only">Poză · %1$s</string>
+    <string name="photo_viewer_position">Poza %1$d din %2$d</string>
+    <string name="photo_viewer_position_credit">Poza %1$d din %2$d, %3$s</string>
 </resources>

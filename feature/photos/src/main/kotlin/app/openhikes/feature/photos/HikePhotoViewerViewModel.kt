@@ -220,6 +220,7 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
                 bounds = TrailPhotosOverlayState.photoSpotBounds(coordinate)
             )
         )
+        mapClaimCoordinator.handCameraBeneath(routeKey)
         mapClaimCoordinator.claimBeneath(routeKey)?.let { beneath ->
             trailPhotosOverlayState.openPhotoPin(beneath.routeKey, current.id, pinHolding(current.id))
         }

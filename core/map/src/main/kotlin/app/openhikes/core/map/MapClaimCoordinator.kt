@@ -46,6 +46,7 @@ class MapClaimCoordinator @Inject constructor() {
     private val activeClaimState = MutableStateFlow<MapClaim?>(null)
     private val pendingCameraCommandState = MutableStateFlow<MapCameraCommand?>(null)
     private val pendingMapTapState = MutableStateFlow<MapTapEvent?>(null)
+    private var cameraHeldFor: Any? = null
 
     val activeClaim: StateFlow<MapClaim?> = activeClaimState.asStateFlow()
     val pendingCameraCommand: StateFlow<MapCameraCommand?> = pendingCameraCommandState.asStateFlow()
@@ -101,16 +102,46 @@ class MapClaimCoordinator @Inject constructor() {
     }
 
     /**
+     * [routeKey], a screen over the whole window such as a full-screen photo, has framed the map for
+     * the screen beneath it on the back stack, which it closes onto. That screen keeps the framing
+     * even when it is only created as the other one closes, as it is after process death with the
+     * photo on top: the framing it opens with ([requestOpeningCameraCommand]) is dropped once.
+     */
+    fun handCameraBeneath(routeKey: Any) {
+        synchronized(lock) {
+            val depth = lastKnownDepthByKey[routeKey] ?: return
+            cameraHeldFor = lastKnownDepthByKey.entries.firstOrNull { it.value == depth - 1 }?.key
+        }
+    }
+
+    /**
+     * The framing a screen opens with, such as fitting the whole hike, which [requestCameraCommand]
+     * enqueues unless a screen closing onto this one has just framed the map for it
+     * ([handCameraBeneath]).
+     */
+    fun requestOpeningCameraCommand(routeKey: Any, command: MapCameraCommand) {
+        synchronized(lock) {
+            if (cameraHeldFor == routeKey) {
+                cameraHeldFor = null
+                return
+            }
+            requestCameraCommandLocked(routeKey, command)
+        }
+    }
+
+    /**
      * Enqueues a one-shot [command] only when [routeKey] is the current deepest map owner
      * (or equals [ROOT_CAMERA_KEY]).
      */
     fun requestCameraCommand(routeKey: Any, command: MapCameraCommand) {
-        synchronized(lock) {
-            val active = activeClaimState.value
-            val isOwner = routeKey == ROOT_CAMERA_KEY || active?.routeKey == routeKey
-            if (isOwner) {
-                pendingCameraCommandState.value = command
-            }
+        synchronized(lock) { requestCameraCommandLocked(routeKey, command) }
+    }
+
+    private fun requestCameraCommandLocked(routeKey: Any, command: MapCameraCommand) {
+        val active = activeClaimState.value
+        val isOwner = routeKey == ROOT_CAMERA_KEY || active?.routeKey == routeKey
+        if (isOwner) {
+            pendingCameraCommandState.value = command
         }
     }
 
@@ -132,6 +163,7 @@ class MapClaimCoordinator @Inject constructor() {
             activeKeysInOrder.forEachIndexed { index, key ->
                 lastKnownDepthByKey[key] = index
             }
+            if (cameraHeldFor !in lastKnownDepthByKey) cameraHeldFor = null
             val iterator = claimsByRoute.entries.iterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()

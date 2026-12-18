@@ -8,7 +8,6 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -45,7 +44,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,40 +55,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.unit.offset
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.ui.R
+import app.openhikes.core.ui.components.rememberAssistiveServiceOn
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
@@ -100,56 +104,6 @@ private val ViewerTouchTarget = 48.dp
 private val FlingVelocity = 1_200.dp
 private const val BAR_SCRIM_ALPHA = 0.55f
 private const val DETAIL_ALPHA = 0.8f
-
-/**
- * One page of a [FullScreenPhotoViewer]. [ZoomablePhoto] draws its photo the way the page's
- * gestures and accessibility actions zoom it, and [photoPageActions] puts those actions on a page
- * that shows something else, such as a photo that is not on this device.
- */
-@Stable
-class PhotoPageScope internal constructor(
-    internal val zoomState: PhotoZoomState,
-    private val accessibilityActions: List<CustomAccessibilityAction>
-) {
-    /**
-     * The page's accessibility actions (zoom, turning the page, showing or hiding the bars), for
-     * the node TalkBack focuses on a page without a [ZoomablePhoto].
-     */
-    fun Modifier.photoPageActions(): Modifier = semantics { customActions = accessibilityActions }
-}
-
-/**
- * Draws [bitmap] fitted to the page, zoomed and panned as the page's pinches, drags, double taps
- * and accessibility actions ask. TalkBack reads [contentDescription] and offers the page's actions
- * on it.
- */
-@Composable
-fun PhotoPageScope.ZoomablePhoto(bitmap: ImageBitmap, contentDescription: String?, modifier: Modifier = Modifier) {
-    val zoomState = zoomState
-    var pageSize by remember { mutableStateOf(IntSize.Zero) }
-    val photoSize = Size(bitmap.width.toFloat(), bitmap.height.toFloat())
-    LaunchedEffect(zoomState, pageSize, photoSize) {
-        if (pageSize != IntSize.Zero) zoomState.setLayout(pageSize.toSize(), photoSize)
-    }
-    DisposableEffect(zoomState) {
-        onDispose { zoomState.clearLayout() }
-    }
-    Image(
-        bitmap = bitmap,
-        contentDescription = contentDescription,
-        contentScale = ContentScale.Fit,
-        modifier = modifier
-            .fillMaxSize()
-            .onSizeChanged { pageSize = it }
-            .photoPageActions()
-            .graphicsLayer {
-                scaleX = zoomState.scale
-                scaleY = zoomState.scale
-                translationX = zoomState.offset.x
-                translationY = zoomState.offset.y
-            }
-    )
-}
 
 /**
  * A photo over the whole window, as Google Photos and the iOS app show one: black behind it, a
@@ -165,7 +119,15 @@ fun PhotoPageScope.ZoomablePhoto(bitmap: ImageBitmap, contentDescription: String
  *
  * The photo draws behind the system bars; the top bar and the caption keep clear of them. [onBack]
  * closes the viewer, from its Back button, a drag down or the back gesture.
+ *
+ * Without a finger: keyboard focus starts on the photo, where the left and right arrow keys (the
+ * other way round in a right-to-left language) turn the page, as they do in the iOS app. Page Up
+ * and Page Down turn it from anywhere in the viewer, and Escape closes it. Each turn says which
+ * photo is showing to a screen reader. While a screen reader or Switch Access is on
+ * ([assistiveServiceOn]), a tap on the photo never clears the bars: whoever taps through one may
+ * not see what the tap took away.
  */
+@Suppress("LongMethod")
 @Composable
 fun FullScreenPhotoViewer(
     pagerState: PagerState,
@@ -176,20 +138,30 @@ fun FullScreenPhotoViewer(
     onOpenUrl: (String) -> Unit = {},
     pageKey: ((index: Int) -> Any)? = null,
     backButtonTag: String = OpenHikesTestTags.PHOTO_VIEWER_BACK,
+    assistiveServiceOn: Boolean = rememberAssistiveServiceOn(),
     actions: @Composable RowScope.() -> Unit = {},
     pageContent: @Composable PhotoPageScope.(index: Int) -> Unit
 ) {
     val dismissState = remember { PhotoDismissState() }
+    val barSpace = remember { PhotoViewerBarSpace() }
     var barsVisible by rememberSaveable { mutableStateOf(true) }
     val currentOnBack by rememberUpdatedState(onBack)
     val pageGestures = rememberPhotoPageGestures(
         dismissState = dismissState,
-        onTap = { barsVisible = !barsVisible },
+        onTap = { if (!assistiveServiceOn || !barsVisible) barsVisible = !barsVisible },
         onClose = { currentOnBack() }
     )
+    val scope = rememberCoroutineScope()
+    val photoFocus = remember { FocusRequester() }
+    val turnBy: (Int) -> Unit = { offset ->
+        val target = (pagerState.targetPage + offset).coerceIn(0, (pagerState.pageCount - 1).coerceAtLeast(0))
+        if (target != pagerState.targetPage) scope.launch { pagerState.animateScrollToPage(target) }
+    }
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     HideSystemBarsWhile(hidden = !barsVisible)
     PhotoViewerBackHandler(dismissState = dismissState, onBack = { currentOnBack() })
+    LaunchedEffect(photoFocus) { photoFocus.requestFocus() }
 
     val flingVelocity = with(LocalDensity.current) { FlingVelocity.toPx() }
     // A plain Box, not BoxWithConstraints: the pager has to compose with the screen that hands it
@@ -199,11 +171,16 @@ fun FullScreenPhotoViewer(
             .fillMaxSize()
             .onSizeChanged { size -> dismissState.setLayout(size.height.toFloat(), flingVelocity) }
             .drawBehind { drawRect(Color.Black, alpha = dismissState.backdropAlpha) }
+            .onKeyEvent { event -> handleViewerKey(event, turnBy = turnBy, onClose = { currentOnBack() }) }
     ) {
         HorizontalPager(
             state = pagerState,
             key = pageKey,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .onKeyEvent { event -> handlePhotoKey(event, rightToLeft = rightToLeft, turnBy = turnBy) }
+                .focusRequester(photoFocus)
+                .focusTarget()
         ) { page ->
             PhotoViewerPage(
                 page = page,
@@ -211,6 +188,7 @@ fun FullScreenPhotoViewer(
                 dismissState = dismissState,
                 gestures = pageGestures,
                 barsVisible = barsVisible,
+                barSpace = barSpace,
                 onToggleBars = { barsVisible = !barsVisible },
                 content = pageContent
             )
@@ -219,18 +197,44 @@ fun FullScreenPhotoViewer(
             FadingBar(
                 visible = barsVisible,
                 dismissState = dismissState,
-                modifier = Modifier.align(Alignment.TopCenter)
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .onSizeChanged { size -> if (size.height > 0) barSpace.top = size.height }
             ) {
-                PhotoViewerTopBar(title = title, onBack = onBack, backButtonTag = backButtonTag, actions = actions)
+                PhotoViewerTopBar(
+                    title = title,
+                    spokenTitle = pageAnnouncement(pagerState, caption),
+                    onBack = onBack,
+                    backButtonTag = backButtonTag,
+                    actions = actions
+                )
             }
             FadingBar(
                 visible = barsVisible && caption != null,
                 dismissState = dismissState,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { size -> if (size.height > 0) barSpace.bottom = size.height }
             ) {
                 caption?.let { PhotoCaptionBar(caption = it, onOpenUrl = onOpenUrl) }
             }
         }
+    }
+}
+
+/**
+ * What a screen reader says of the page showing once the pager settles on it, as the iOS app
+ * words it: which photo of how many, and whose it is or when it was taken.
+ */
+@Composable
+private fun pageAnnouncement(pagerState: PagerState, caption: PhotoCaption?): String {
+    val number = pagerState.settledPage + 1
+    val count = pagerState.pageCount
+    val credit = caption?.spokenCredit
+    return if (credit != null) {
+        stringResource(R.string.photo_viewer_position_credit, number, count, credit)
+    } else {
+        stringResource(R.string.photo_viewer_position, number, count)
     }
 }
 
@@ -295,11 +299,16 @@ fun PhotoViewerActionButton(
 private const val DISABLED_ALPHA = 0.38f
 
 /** Lambdas the page gestures call, made once so a recomposition never restarts a gesture. */
-private class PhotoPageGestures(val onTap: () -> Unit, val onDismissReleased: (velocity: Float) -> Unit)
+private class PhotoPageGestures(
+    val onTap: () -> Unit,
+    val onDismissReleased: (velocity: Float) -> Unit,
+    val onDismissCancelled: () -> Unit
+)
 
 /**
  * A tap shows or clears the bars. A drag down let go far enough, or flicked, carries the photo
- * off with Material motion and closes the viewer; otherwise the photo springs back.
+ * off with Material motion and closes the viewer; otherwise the photo springs back, as it does
+ * when the system calls the drag off.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -325,7 +334,8 @@ private fun rememberPhotoPageGestures(
                         animateDrag(dismissState, to = 0f, spec = returnSpec)
                     }
                 }
-            }
+            },
+            onDismissCancelled = { scope.launch { animateDrag(dismissState, to = 0f, spec = returnSpec) } }
         )
     }
 }
@@ -338,6 +348,7 @@ private fun PhotoViewerPage(
     dismissState: PhotoDismissState,
     gestures: PhotoPageGestures,
     barsVisible: Boolean,
+    barSpace: PhotoViewerBarSpace,
     onToggleBars: () -> Unit,
     content: @Composable PhotoPageScope.(index: Int) -> Unit
 ) {
@@ -356,7 +367,7 @@ private fun PhotoViewerPage(
         onTurnTo = { target -> coroutineScope.launch { pagerState.animateScrollToPage(target) } },
         onToggleBars = onToggleBars
     )
-    val pageScope = remember(zoomState, actions) { PhotoPageScope(zoomState, actions) }
+    val pageScope = remember(zoomState, actions, barSpace) { PhotoPageScope(zoomState, actions, barSpace) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -370,7 +381,7 @@ private fun PhotoViewerPage(
                 )
             }
             .pointerInput(zoomState, dismissState) {
-                awaitEachGesture { trackPageDrag(zoomState, dismissState, gestures.onDismissReleased) }
+                awaitEachGesture { trackPageDrag(zoomState, dismissState, gestures) }
             }
     ) {
         Box(
@@ -439,14 +450,19 @@ private enum class PageDrag { UNDECIDED, ZOOM, PAN, DISMISS, NOT_OURS }
 private suspend fun AwaitPointerEventScope.trackPageDrag(
     zoomState: PhotoZoomState,
     dismissState: PhotoDismissState,
-    onDismissReleased: (velocity: Float) -> Unit
+    gestures: PhotoPageGestures
 ) {
     val tracker = PageDragTracker(zoomState, dismissState, viewConfiguration.touchSlop)
     tracker.start(awaitFirstDown(requireUnconsumed = false))
     while (tracker.follow(awaitPointerEvent())) {
         // Each event is handled in follow; the gesture ends once every finger has lifted.
     }
-    if (tracker.drag == PageDrag.DISMISS) onDismissReleased(tracker.releaseVelocity())
+    if (tracker.drag != PageDrag.DISMISS) return
+    if (tracker.wasCancelled) {
+        gestures.onDismissCancelled()
+    } else {
+        gestures.onDismissReleased(tracker.releaseVelocity())
+    }
 }
 
 /** What one gesture on a page has turned out to be so far, and how fast it was moving. */
@@ -456,6 +472,13 @@ private class PageDragTracker(
     private val touchSlop: Float
 ) {
     var drag = PageDrag.UNDECIDED
+        private set
+
+    /**
+     * Whether the system called the gesture off rather than the fingers lifting, as when a dialog
+     * takes the touch stream: Compose then ends it with every pointer up and already consumed.
+     */
+    var wasCancelled = false
         private set
     private var travel = Offset.Zero
     private val velocityTracker = VelocityTracker()
@@ -474,6 +497,7 @@ private class PageDragTracker(
                 drag(pressed.first())
             }
         }
+        if (pressed.isEmpty()) wasCancelled = event.changes.none { it.changedToUp() }
         return pressed.isNotEmpty()
     }
 
@@ -532,6 +556,7 @@ private suspend fun animateZoom(zoomState: PhotoZoomState, target: PhotoZoom, sp
 @Composable
 private fun PhotoViewerTopBar(
     title: String,
+    spokenTitle: String,
     onBack: () -> Unit,
     backButtonTag: String,
     actions: @Composable RowScope.() -> Unit
@@ -559,6 +584,11 @@ private fun PhotoViewerTopBar(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 4.dp)
+                // Polite, so a screen reader says which photo a turn of the page landed on.
+                .semantics {
+                    contentDescription = spokenTitle
+                    liveRegion = LiveRegionMode.Polite
+                }
         )
         actions()
     }
