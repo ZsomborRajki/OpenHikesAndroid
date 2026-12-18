@@ -2,8 +2,10 @@ package app.openhikes.core.ui.testing
 
 /**
  * Shared kebab-case semantic `testTag` identifiers aligned with OpenHikes UI tests.
+ *
+ * A flat list of constants, one per tagged leaf: it grows with every screen, not with any logic.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 object OpenHikesTestTags {
     const val APP_ROOT = "app-root"
     const val TRAIL_MAP = "trail-map"
@@ -66,6 +68,7 @@ object OpenHikesTestTags {
     const val COMMONS_PHOTOS_TOGGLE = "commons-photos-toggle"
     const val PRIVACY_POLICY_LINK = "privacy-policy-link"
     const val TERMS_LINK = "terms-link"
+    const val SUPPORT_LINK = "support-link"
     const val ELEVATION_CREDIT_LINK = "elevation-credit-link"
     const val WEATHER_CREDIT_LINK = "weather-credit-link"
     const val PROJECT_GITHUB_LINK = "project-github-link"

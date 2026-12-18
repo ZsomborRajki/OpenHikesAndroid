@@ -21,6 +21,7 @@
     <string name="settings_section_about">Informații</string>
     <string name="settings_privacy_policy">Politica de confidențialitate</string>
     <string name="settings_terms">Termeni și condiții</string>
+    <string name="settings_support">Asistență</string>
     <string name="settings_elevation_data">Date de altitudine</string>
     <string name="settings_weather_data">Date meteo</string>
     <string name="settings_github">Proiectul pe GitHub</string>
