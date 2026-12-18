@@ -8,8 +8,8 @@
     <string name="settings_auto_pause_title">Autom. przerwy</string>
     <string name="settings_auto_pause_summary">Wstrzymuje nagrywanie, gdy zatrzymasz się na pięć minut, i wznawia je, gdy ruszysz dalej.</string>
     <string name="settings_motion_sensors_title">Czujniki ruchu</string>
-    <string name="settings_motion_sensors_summary_allowed">OpenHikes podczas nagrywania z włączonymi automatycznymi przerwami odczytuje krokomierz, aby odróżnić odpoczynek od marszu, nawet gdy GPS tego nie potrafi.</string>
-    <string name="settings_motion_sensors_summary_not_allowed">Zezwól OpenHikes na odczyt krokomierza podczas nagrywania z włączonymi automatycznymi przerwami, aby odróżnić odpoczynek od marszu, nawet gdy GPS tego nie potrafi.</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes podczas nagrywania z włączonymi automatycznymi przerwami odczytuje krokomierz, aby odróżnić odpoczynek od marszu i ustalić przebytą ścieżkę, nawet gdy GPS tego nie potrafi.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Zezwól OpenHikes na odczyt krokomierza podczas nagrywania z włączonymi automatycznymi przerwami, aby odróżnić odpoczynek od marszu i ustalić przebytą ścieżkę, nawet gdy GPS tego nie potrafi.</string>
     <string name="settings_motion_sensors_allow">Zezwól</string>
     <string name="settings_motion_sensors_open_system_settings">Otwiera się w ustawieniach systemu</string>
     <string name="settings_hike_reminders_title">Przypomnienia podczas wędrówki</string>

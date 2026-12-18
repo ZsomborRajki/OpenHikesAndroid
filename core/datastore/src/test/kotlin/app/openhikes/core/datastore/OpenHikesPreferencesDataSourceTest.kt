@@ -59,6 +59,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(settings.walkShareLayout).isEqualTo(WalkShareLayout.Standard)
         assertThat(settings.commonsPhotosEnabled).isTrue()
         assertThat(settings.motionAccessAsked).isFalse()
+        assertThat(settings.motionDisclosureAcceptedVersion).isEqualTo(0)
     }
 
     @Test
@@ -83,6 +84,7 @@ class OpenHikesPreferencesDataSourceTest {
         firstSource.setOfflineCountriesElevationData(false)
         firstSource.setCommonsPhotosEnabled(false)
         firstSource.setMotionAccessAsked(true)
+        firstSource.setMotionDisclosureAccepted(2)
         val customLayout = WalkShareLayout.Standard
             .copy(
                 format = WalkShareFormat.SQUARE,
@@ -111,6 +113,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(reloaded.autoSaveTilesEnabled).isTrue()
         assertThat(reloaded.savePhotosToLibrary).isTrue()
         assertThat(reloaded.motionAccessAsked).isTrue()
+        assertThat(reloaded.motionDisclosureAcceptedVersion).isEqualTo(2)
         assertThat(reloaded.commonsPhotosEnabled).isFalse()
         assertThat(reloaded.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
         assertThat(reloaded.mapStyleId).isEqualTo("custom-topo")

@@ -161,18 +161,107 @@ class StepDistanceEvidenceTest {
 
     @Test
     fun aCredibleCountBecomesTheLegDistance() {
+        // 260 steps over 130 s: two a second, near the dense walk's 1.8.
         val points = walk()
-        val trace = trace(points, sparseSteps = 340)
+        val trace = trace(points, sparseSteps = 260)
         val stride = StepDistanceEvidence.strideMeters(points, trace)!!
 
         val distances = StepDistanceEvidence.gapDistances(points, trace, listOf(sparseLeg))
 
         assertThat(distances.keys).containsExactly(sparseLeg)
         val evidence = distances.getValue(sparseLeg)
-        assertThat(evidence.distanceMeters).isWithin(0.5).of(340 * stride)
+        assertThat(evidence.distanceMeters).isWithin(0.5).of(260 * stride)
         // A steady calibration walk is given the floor: the count may read 30% high or low.
-        assertThat(evidence.minimumMeters).isWithin(0.5).of(340 * stride / 1.3)
-        assertThat(evidence.maximumMeters).isWithin(0.5).of(340 * stride / 0.7)
+        assertThat(evidence.minimumMeters).isWithin(0.5).of(260 * stride / 1.3)
+        assertThat(evidence.maximumMeters).isWithin(0.5).of(260 * stride / 0.7)
+    }
+
+    /**
+     * A climb stepped at 1.2 a second with 0.55 m strides, then the flat at 1.8 with 0.74 m ones,
+     * then a gap: the leg takes the stride walked at its own pace, never the two mixed.
+     */
+    @Test
+    fun aLegTakesTheStrideWalkedAtItsOwnPace() {
+        val climb = (0..40).map { point(lat = 47.700 + it * 6.6 / METERS_PER_DEGREE, millis = t0 + it * 10_000L) }
+        val walked = climb + (1..40).map {
+            point(lat = climb.last().latitude + it * 13.3 / METERS_PER_DEGREE, millis = t0 + (40 + it) * 10_000L)
+        }
+        val readings = walked.mapIndexed { index, point ->
+            point.timestampEpochMillis to 5_000L + 12L * minOf(index, 40) + 18L * maxOf(0, index - 40)
+        }
+        val end = walked.last()
+
+        fun strideForGap(seconds: Long, steps: Long): Double? {
+            val to = point(lat = end.latitude + 0.0015, millis = end.timestampEpochMillis + seconds * 1_000)
+            val trace = stepTrace(readings + (to.timestampEpochMillis to readings.last().second + steps))
+            val blocks = StepDistanceEvidence.calibrationBlocks(walked + to, trace)
+            return StepDistanceEvidence.calibrationFor(blocks, end, to, trace)?.meters
+        }
+
+        assertThat(strideForGap(seconds = 130, steps = 234)).isWithin(0.02).of(13.3 / 18)
+        assertThat(strideForGap(seconds = 200, steps = 240)).isWithin(0.02).of(6.6 / 12)
+        assertThat(StepDistanceEvidence.strideMeters(walked, stepTrace(readings)))
+            .isWithin(0.03)
+            .of((40 * 13.3 + 40 * 6.6) / (40 * 18 + 40 * 12))
+    }
+
+    @Test
+    fun aLegAtAPaceNoCalibrationWalkedHasNoStride() {
+        // The dense walk was stepped at 1.8 a second; 390 steps in 130 s is 3 a second.
+        val points = walk()
+
+        assertThat(assess(points, trace(points, sparseSteps = 390)).verdict).isEqualTo(Verdict.NO_STRIDE)
+    }
+
+    @Test
+    fun calibrationHoursAwayFromTheLegIsNotUsed() {
+        // The dense walk, two hours without a fix, then a 130 s leg stepped at the walk's pace.
+        val dense = walk().take(denseLegs + 1)
+        val gapStart = point(lat = dense.last().latitude + 0.002, millis = dense.last().timestampEpochMillis + HOURS_2)
+        val gapEnd = point(lat = gapStart.latitude + 0.0016, millis = gapStart.timestampEpochMillis + 130_000)
+        val points = dense + gapStart + gapEnd
+        val readings = dense.mapIndexed { index, point ->
+            point.timestampEpochMillis to 5_000L + index * stepsPerDenseLeg
+        }
+        val last = readings.last().second
+        val trace = stepTrace(
+            readings + (gapStart.timestampEpochMillis to last + 10) + (gapEnd.timestampEpochMillis to last + 250)
+        )
+        val blocks = StepDistanceEvidence.calibrationBlocks(points, trace)
+
+        assertThat(blocks).isNotEmpty()
+        assertThat(StepDistanceEvidence.calibrationFor(blocks, gapStart, gapEnd, trace)).isNull()
+        assertThat(StepDistanceEvidence.gapDistances(points, trace, listOf(points.lastIndex))).isEmpty()
+    }
+
+    @Test
+    fun littleCalibrationWidensTheErrorMoreThanMuch() {
+        // Blocks of 100 steps alternating 0.55 m and 0.95 m strides: 0.75 m on average.
+        fun blocks(count: Int) = (0 until count).map { index ->
+            StepDistanceEvidence.CalibrationBlock(
+                startEpochMillis = t0 + index * 60_000L,
+                endEpochMillis = t0 + (index + 1) * 60_000L,
+                meters = if (index % 2 == 0) 55.0 else 95.0,
+                steps = 100.0
+            )
+        }
+
+        val scarce = StepDistanceEvidence.calibrationOf(blocks(4))!!
+        val ample = StepDistanceEvidence.calibrationOf(blocks(16))!!
+
+        assertThat(scarce.meters).isWithin(1e-9).of(0.75)
+        assertThat(ample.meters).isWithin(1e-9).of(0.75)
+        assertThat(ample.relativeError).isGreaterThan(StepDistanceEvidence.MINIMUM_RELATIVE_ERROR)
+        assertThat(scarce.relativeError).isGreaterThan(ample.relativeError)
+        assertThat(StepDistanceEvidence.calibrationOf(blocks(2))).isNull()
+    }
+
+    /** One run of the counter through [readings], each a time and the cumulative count then. */
+    private fun stepTrace(readings: List<Pair<Long, Long>>): StepCountTrace {
+        val log = StepCountLog()
+        val run = log.begin(readings.first().first)
+        readings.forEach { (millis, count) -> log.add(run, StepCountSample(millis, count)) }
+        return log.snapshot(readings.last().first)
     }
 
     @Test
@@ -296,11 +385,16 @@ class StepDistanceEvidenceTest {
             .isEmpty()
     }
 
-    private fun assess(points: List<RecordingPoint>, trace: StepCountTrace): StepDistanceEvidence.Assessment =
-        StepDistanceEvidence.assess(
-            from = points[denseLegs],
-            to = points[sparseLeg],
-            trace = trace,
-            calibration = StepDistanceEvidence.calibration(points, trace)
-        )
+    private fun assess(points: List<RecordingPoint>, trace: StepCountTrace): StepDistanceEvidence.Assessment {
+        val from = points[denseLegs]
+        val to = points[sparseLeg]
+        val blocks = StepDistanceEvidence.calibrationBlocks(points, trace)
+        val calibration = StepDistanceEvidence.calibrationFor(blocks, from, to, trace)
+        return StepDistanceEvidence.assess(from, to, trace, calibration)
+    }
+
+    private companion object {
+        const val METERS_PER_DEGREE = 111_195.0
+        const val HOURS_2 = 7_200_000L
+    }
 }

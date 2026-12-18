@@ -108,6 +108,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
+    suspend fun setMotionDisclosureAccepted(version: Int) {
+        userPreferences.updateData { prefs ->
+            prefs.copy { motionDisclosureAcceptedVersion = version }
+        }
+    }
+
     suspend fun setMapStyleId(styleId: String) {
         userPreferences.updateData { prefs ->
             prefs.copy { mapStyleId = styleId }
@@ -175,13 +181,15 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
     }
 }
 
+private fun DistanceUnitProto.toDistanceUnit(): DistanceUnit = when (this) {
+    DistanceUnitProto.DISTANCE_UNIT_IMPERIAL -> DistanceUnit.IMPERIAL
+    DistanceUnitProto.DISTANCE_UNIT_METRIC,
+    DistanceUnitProto.DISTANCE_UNIT_UNSPECIFIED,
+    DistanceUnitProto.UNRECOGNIZED -> DistanceUnit.METRIC
+}
+
 private fun UserPreferences.toUserSettings(): UserSettings {
-    val resolvedUnit = when (distanceUnit) {
-        DistanceUnitProto.DISTANCE_UNIT_IMPERIAL -> DistanceUnit.IMPERIAL
-        DistanceUnitProto.DISTANCE_UNIT_METRIC,
-        DistanceUnitProto.DISTANCE_UNIT_UNSPECIFIED,
-        DistanceUnitProto.UNRECOGNIZED -> DistanceUnit.METRIC
-    }
+    val resolvedUnit = distanceUnit.toDistanceUnit()
 
     return UserSettings(
         distanceUnit = resolvedUnit,
@@ -233,6 +241,7 @@ private fun UserPreferences.toUserSettings(): UserSettings {
         commonsPhotosEnabled = commonsPhotosEnabled.takeIf { hasCommonsPhotosEnabled() }
             ?: UserSettings.DEFAULT_COMMONS_PHOTOS_ENABLED,
         trailPhotosShown = !trailPhotosHidden,
-        motionAccessAsked = motionAccessAsked
+        motionAccessAsked = motionAccessAsked,
+        motionDisclosureAcceptedVersion = motionDisclosureAcceptedVersion
     )
 }

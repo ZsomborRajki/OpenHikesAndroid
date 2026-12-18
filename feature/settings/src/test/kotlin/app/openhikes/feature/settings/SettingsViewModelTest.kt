@@ -13,6 +13,7 @@ import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.MainDispatcherRule
@@ -499,6 +500,8 @@ class SettingsViewModelTest {
             viewModel.onMotionAccessAsked()
             advanceUntilIdle()
             assertThat(settings.currentSettings.motionAccessAsked).isTrue()
+            assertThat(settings.currentSettings.motionDisclosureAcceptedVersion)
+                .isEqualTo(MotionSensorsDisclosure.CURRENT_VERSION)
 
             access.grant()
             viewModel.onMotionAccessAnswered()

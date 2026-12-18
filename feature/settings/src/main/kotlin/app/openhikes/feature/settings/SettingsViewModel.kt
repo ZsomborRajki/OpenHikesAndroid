@@ -15,6 +15,7 @@ import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
+import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -240,11 +241,15 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * The Motion Sensors row is about to ask with the system prompt, so the recording screen
-     * never asks again on its own.
+     * The hiker chose Continue on the Motion Sensors explanation: they agreed to the uses it names,
+     * and the row is about to ask with the system prompt where access is missing, so the recording
+     * screen never asks again on its own.
      */
     fun onMotionAccessAsked() {
-        viewModelScope.launch { runCatching { userSettingsRepository.setMotionAccessAsked(true) } }
+        viewModelScope.launch {
+            runCatching { userSettingsRepository.setMotionDisclosureAccepted(MotionSensorsDisclosure.CURRENT_VERSION) }
+            runCatching { userSettingsRepository.setMotionAccessAsked(true) }
+        }
     }
 
     fun onMotionAccessAnswered() {

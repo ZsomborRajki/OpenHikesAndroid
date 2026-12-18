@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.ui.components.MotionSensorsDisclosureDialog
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -47,7 +48,9 @@ private val IconSize = 20.dp
  * What a tap on the Motion Sensors row does: until OpenHikes may read the step counter, explain in
  * the app what is read and why ([MotionSensorsDisclosureDialog]) and put Android's prompt up only if
  * the hiker continues; once it may, open OpenHikes's page in system settings, where access is
- * withdrawn. See [MotionSensorsAsk] for when the prompt falls back to that page.
+ * withdrawn. A hiker who allowed access after an earlier explanation is shown this one, and their
+ * Continue is their agreement to it, with no prompt. See [MotionSensorsAsk] for when the prompt
+ * falls back to that page.
  */
 @Composable
 internal fun rememberMotionSensorsClick(uiState: SettingsUiState, viewModel: SettingsViewModel): () -> Unit {
@@ -69,14 +72,15 @@ internal fun rememberMotionSensorsClick(uiState: SettingsUiState, viewModel: Set
                 disclosing = false
                 promptMayNotShow = MotionSensorsAsk.promptMayNotShow(uiState.settings.motionAccessAsked, rationale())
                 viewModel.onMotionAccessAsked()
-                permission.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                if (!uiState.motionSensors.isGranted) permission.launch(Manifest.permission.ACTIVITY_RECOGNITION)
             },
             onNotNow = { disclosing = false },
             onDismiss = { disclosing = false }
         )
     }
     return {
-        when (MotionSensorsAsk.onTap(uiState.motionSensors.isGranted)) {
+        val accepted = uiState.settings.motionDisclosureAcceptedVersion
+        when (MotionSensorsAsk.onTap(uiState.motionSensors.isGranted, accepted)) {
             MotionSensorsAsk.Tap.DISCLOSE -> disclosing = true
             MotionSensorsAsk.Tap.OPEN_SYSTEM_SETTINGS -> openAppSystemSettings(context)
         }
@@ -100,7 +104,14 @@ internal object MotionSensorsAsk {
         OPEN_SYSTEM_SETTINGS
     }
 
-    fun onTap(isGranted: Boolean): Tap = if (isGranted) Tap.OPEN_SYSTEM_SETTINGS else Tap.DISCLOSE
+    /**
+     * Explains while access is missing, or while the hiker has yet to agree to the explanation as
+     * it is now ([acceptedVersion], see [MotionSensorsDisclosure]); otherwise opens system settings.
+     */
+    fun onTap(isGranted: Boolean, acceptedVersion: Int = MotionSensorsDisclosure.CURRENT_VERSION): Tap = when {
+        isGranted && !MotionSensorsDisclosure.isOutdated(acceptedVersion) -> Tap.OPEN_SYSTEM_SETTINGS
+        else -> Tap.DISCLOSE
+    }
 
     /**
      * Before the ask: Android may refuse without showing its prompt, because OpenHikes asked before
@@ -129,11 +140,17 @@ private fun openAppSystemSettings(context: Context) {
 }
 
 /**
- * Auto-Pause's motion sensors: asks for access while OpenHikes may not read the step counter,
- * and opens OpenHikes's page in system settings, where access is withdrawn, once it may.
+ * The motion sensors: asks for access while OpenHikes may not read the step counter, and opens
+ * OpenHikes's page in system settings, where access is withdrawn, once it may. The summary says
+ * whether Android allows reading; the trailing action says what a tap does ([opensSystemSettings]),
+ * which for a hiker yet to agree to the explanation as it is now is to show it.
  */
 @Composable
-internal fun SettingsMotionSensorsRow(isGranted: Boolean, onClick: () -> Unit) {
+internal fun SettingsMotionSensorsRow(
+    isGranted: Boolean,
+    onClick: () -> Unit,
+    opensSystemSettings: Boolean = isGranted
+) {
     val summary = stringResource(
         if (isGranted) {
             R.string.settings_motion_sensors_summary_allowed
@@ -142,7 +159,11 @@ internal fun SettingsMotionSensorsRow(isGranted: Boolean, onClick: () -> Unit) {
         }
     )
     val actionLabel = stringResource(
-        if (isGranted) R.string.settings_motion_sensors_open_system_settings else R.string.settings_motion_sensors_allow
+        if (opensSystemSettings) {
+            R.string.settings_motion_sensors_open_system_settings
+        } else {
+            R.string.settings_motion_sensors_allow
+        }
     )
     Row(
         modifier = Modifier
@@ -167,7 +188,7 @@ internal fun SettingsMotionSensorsRow(isGranted: Boolean, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (isGranted) {
+        if (opensSystemSettings) {
             Icon(
                 painter = painterResource(OpenHikesIcons.OpenInNew),
                 contentDescription = null,

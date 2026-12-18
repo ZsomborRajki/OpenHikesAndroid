@@ -31,6 +31,7 @@ import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.OrderedHikePhotos
 import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.RecordingFailure
@@ -616,10 +617,19 @@ class RecordingViewModel @Inject constructor(
         val motionAccessGranted: Boolean
     )
 
-    /** Either answer in the explanation is the one ask: the chip is not offered again. */
+    /**
+     * Either answer in the explanation is the one ask: the chip is not offered again. Continue is
+     * also the hiker's agreement to the uses the explanation names ([MotionSensorsDisclosure]).
+     */
     private fun answerMotionAccess(requestPrompt: Boolean) {
         dialogState.update { it.copy(showMotionAccessDisclosure = false, requestMotionAccess = requestPrompt) }
         viewModelScope.launch {
+            if (requestPrompt) {
+                // Unsaved, the counts serve Auto-Pause alone until the hiker agrees again in Settings.
+                runCatching {
+                    userSettingsRepository.setMotionDisclosureAccepted(MotionSensorsDisclosure.CURRENT_VERSION)
+                }
+            }
             // Unsaved, the worst case is the chip offered once more at the next recording.
             runCatching { userSettingsRepository.setMotionAccessAsked(true) }
         }

@@ -129,6 +129,11 @@ class FakeUserSettingsRepository(
         settingsState.update { it.copy(motionAccessAsked = asked) }
     }
 
+    override suspend fun setMotionDisclosureAccepted(version: Int) {
+        consumeWriteFailureIfPresent()
+        settingsState.update { it.copy(motionDisclosureAcceptedVersion = version) }
+    }
+
     override suspend fun setPlaceSymbolVisible(symbol: TrailPlaceSymbol, visible: Boolean) {
         consumeWriteFailureIfPresent()
         settingsState.update { current ->

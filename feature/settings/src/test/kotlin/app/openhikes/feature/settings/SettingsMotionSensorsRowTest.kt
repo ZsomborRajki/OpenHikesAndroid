@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -61,7 +62,15 @@ class SettingsMotionSensorsRowTest {
             .performClick()
         assertThat(clicks).isEqualTo(1)
 
+        // Allowed after the explanation that named Auto-Pause alone: a tap shows it as it is now.
         uiState = uiState.copy(motionSensors = MotionSensorsSetting(isSupported = true, isGranted = true))
+        composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW)
+            .assert(hasText("OpenHikes reads your step counter", substring = true))
+            .assert(hasText("Allow"))
+
+        uiState = uiState.copy(
+            settings = uiState.settings.copy(motionDisclosureAcceptedVersion = MotionSensorsDisclosure.CURRENT_VERSION)
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW)
             .assert(hasText("OpenHikes reads your step counter", substring = true))
             .assert(

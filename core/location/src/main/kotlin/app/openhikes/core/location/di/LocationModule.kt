@@ -33,12 +33,12 @@ import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.MinuteTicks
 import app.openhikes.core.location.MotionFeed
-import app.openhikes.core.location.NoDistanceEvidenceSource
 import app.openhikes.core.location.NotificationPoster
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingDistanceEvidenceSource
 import app.openhikes.core.location.RecordingServiceBridge
 import app.openhikes.core.location.SensorMotionFeed
+import app.openhikes.core.location.StepCounterDistanceEvidenceSource
 import app.openhikes.core.location.SystemMinuteTicks
 import app.openhikes.core.location.TrackJournal
 import app.openhikes.core.location.TrailJunctionProvider
@@ -126,7 +126,7 @@ abstract class LocationHardwareModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindDistanceEvidenceSource(impl: NoDistanceEvidenceSource): RecordingDistanceEvidenceSource
+    internal abstract fun bindDistanceEvidence(impl: StepCounterDistanceEvidenceSource): RecordingDistanceEvidenceSource
 
     @Binds
     @Singleton

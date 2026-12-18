@@ -370,11 +370,24 @@ decision diverges them:
   outranks its stillness. Stillness waits for a completed flush of the
   non-wake-up counter and expires without one, and `AutoPauseWatch` ends a still
   run on any other answer, so stale or thin evidence falls back to positions
-  alone. The evidence serves Auto-Pause only: it marks no recording point, so it
-  never changes distance. The running `location` foreground service is what
+  alone. The evidence marks no recording point, so it never changes distance.
+  The running `location` foreground service is what
   lets the sensors deliver in the background, so no other service type is
   declared. Play services activity recognition is not used, keeping
   `com.google.android.gms.*` inside `:core:wearable`.
+- **Step-count distance across GPS gaps:** `StepCounterDistanceEvidenceSource`
+  reads the same shared counter registration under the same conditions, plus
+  the hiker's Continue on the version of the Motion Sensors explanation that
+  names this use (`MotionSensorsDisclosure`, recorded in
+  `motion_disclosure_accepted_version`). Readings stay in memory for the
+  recording under way and are never written to the journal, the hike, GPX,
+  backup, or Health Connect. At Stop, `StepDistanceEvidence` turns the count
+  across each sparse leg into a distance range: the stride comes from this
+  recording's own dense, well-fixed blocks within 30 minutes of the leg and
+  within 25% of its cadence, and the range's relative error (30–50%) from how
+  much those blocks vary and how few they are. The matcher only settles a branch
+  every reading of the range fits; anything else stays for the hiker's review.
+  The whole answer is bounded by `DISTANCE_EVIDENCE_BUDGET_MILLIS`.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.

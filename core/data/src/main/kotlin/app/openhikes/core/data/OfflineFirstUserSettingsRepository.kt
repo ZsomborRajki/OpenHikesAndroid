@@ -95,6 +95,10 @@ internal class OfflineFirstUserSettingsRepository @Inject constructor(
         preferencesDataSource.setMotionAccessAsked(asked)
     }
 
+    override suspend fun setMotionDisclosureAccepted(version: Int) = withContext(ioDispatcher) {
+        preferencesDataSource.setMotionDisclosureAccepted(version)
+    }
+
     override suspend fun setHikeListSort(sort: HikeListSort) = withContext(ioDispatcher) {
         preferencesDataSource.setHikeListSort(sort)
     }

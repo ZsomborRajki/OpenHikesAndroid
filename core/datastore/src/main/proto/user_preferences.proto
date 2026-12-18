@@ -31,4 +31,5 @@ message UserPreferences {
     optional bool commons_photos_enabled = 19;
     bool trail_photos_hidden = 20;
     bool motion_access_asked = 21;
+    int32 motion_disclosure_accepted_version = 22;
 }
