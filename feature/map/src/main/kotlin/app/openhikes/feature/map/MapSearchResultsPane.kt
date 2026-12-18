@@ -124,9 +124,7 @@ private fun LazyListScope.hikeMatchesSection(
             isSelected = hike.id == uiState.selectedHikeId,
             walkPhase = if (hike.id == uiState.walkedHikeId) uiState.walkedPhase else null,
             isRecording = hike.id == uiState.recordingHikeId,
-            showDeleteButton = false,
             onClick = { onSelectHike(hike.id) },
-            onDeleteClick = {},
             lines = lines
         )
     }
