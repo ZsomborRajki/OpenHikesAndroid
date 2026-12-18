@@ -81,6 +81,8 @@
     <string name="activity_capsule_walk_paused">Excursión en pausa</string>
     <string name="trail_widget_name">Sendero</string>
     <string name="trail_widget_description">Muestra el sendero seleccionado o una excursión que se esté grabando.</string>
+    <string name="trail_stats_widget_name">Estadísticas del sendero</string>
+    <string name="trail_stats_widget_description">Muestra las cifras del sendero seleccionado, o de una excursión que se esté grabando, junto a su mapa.</string>
     <string name="trail_widget_empty_prompt">Elige un sendero en OpenHikes</string>
     <string name="trail_widget_pinned_missing">Sendero no disponible: toca para abrir OpenHikes</string>
     <string name="trail_widget_config_title">Widget de sendero</string>

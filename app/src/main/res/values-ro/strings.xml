@@ -81,6 +81,8 @@
     <string name="activity_capsule_walk_paused">Drumeție suspendată</string>
     <string name="trail_widget_name">Traseu</string>
     <string name="trail_widget_description">Afișează traseul selectat sau o drumeție în curs de înregistrare.</string>
+    <string name="trail_stats_widget_name">Statistici traseu</string>
+    <string name="trail_stats_widget_description">Afișează datele traseului selectat sau ale unei drumeții în curs de înregistrare, lângă hartă.</string>
     <string name="trail_widget_empty_prompt">Selectați un traseu în OpenHikes</string>
     <string name="trail_widget_pinned_missing">Traseu indisponibil – apăsați pentru a deschide OpenHikes</string>
     <string name="trail_widget_config_title">Widgetul Traseu</string>

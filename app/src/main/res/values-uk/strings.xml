@@ -81,6 +81,8 @@
     <string name="activity_capsule_walk_paused">Похід призупинено</string>
     <string name="trail_widget_name">Стежка</string>
     <string name="trail_widget_description">Показує вибрану стежку або похід, який зараз записується.</string>
+    <string name="trail_stats_widget_name">Статистика стежки</string>
+    <string name="trail_stats_widget_description">Показує дані вибраної стежки або походу, який зараз записується, поруч із картою.</string>
     <string name="trail_widget_empty_prompt">Виберіть стежку в OpenHikes</string>
     <string name="trail_widget_pinned_missing">Стежка недоступна — торкніть, щоб відкрити OpenHikes</string>
     <string name="trail_widget_config_title">Віджет стежки</string>

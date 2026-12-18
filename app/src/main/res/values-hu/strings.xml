@@ -81,6 +81,8 @@
     <string name="activity_capsule_walk_paused">Túra szüneteltetve</string>
     <string name="trail_widget_name">Útvonal</string>
     <string name="trail_widget_description">A kiválasztott útvonalát vagy egy éppen rögzítés alatt álló túrát mutat.</string>
+    <string name="trail_stats_widget_name">Útvonal-statisztika</string>
+    <string name="trail_stats_widget_description">A kiválasztott útvonalának vagy egy éppen rögzítés alatt álló túrának az adatait mutatja a térkép mellett.</string>
     <string name="trail_widget_empty_prompt">Válasszon útvonalat az OpenHikesban</string>
     <string name="trail_widget_pinned_missing">Az útvonal nem érhető el – koppintson az OpenHikes megnyitásához</string>
     <string name="trail_widget_config_title">Útvonal-widget</string>

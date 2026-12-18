@@ -194,6 +194,24 @@
         <item quantity="one">%1$s pt</item>
         <item quantity="other">%1$s pt</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Hátralévő emelkedés</string>
+    <string name="trail_widget_metric_descent">Ereszkedés</string>
+    <string name="trail_widget_metric_elapsed">Eltelt</string>
+    <string name="trail_widget_metric_high_point">Legmagasabb pont</string>
+    <string name="trail_widget_metric_low_point">Legalacsonyabb pont</string>
+    <string name="trail_widget_metric_points">Nyomvonalpontok</string>
+    <string name="trail_stats_left">Még %1$s</string>
+    <string name="trail_stats_arrival">érkezés kb. %1$s</string>
+    <string name="trail_stats_ascent_left">Még %1$s emelkedés</string>
+    <string name="trail_stats_climbed">Emelkedés: %1$s</string>
+    <string name="trail_stats_heights">Min. %1$s · max. %2$s</string>
+    <string name="trail_stats_heights_now">Most %1$s · max. %2$s</string>
+    <string name="trail_stats_length">%1$s hosszú</string>
+    <string name="trail_stats_finished">Befejezve</string>
+    <string name="trail_stats_paused">Szüneteltetve</string>
+    <string name="trail_stats_percent_hiked">%1$s százalék bejárva</string>
+    <string name="trail_stats_percent_complete">%1$s százalék kész</string>
+    <string name="trail_stats_started">Elindítva: %1$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>

@@ -115,6 +115,7 @@ class RecordingWidgetSync @Inject constructor(
             pauseIndices = decimated.pauseIndices,
             elevationGainMeters = input.stats.elevationGainMeters,
             averageSpeedMps = input.stats.averageSpeedMps,
+            elapsedSeconds = recordingController.elapsedSeconds(),
             isCapturingFixes = state.isCapturingFixes,
             updatedAtEpochMillis = nowEpochMillis
         )

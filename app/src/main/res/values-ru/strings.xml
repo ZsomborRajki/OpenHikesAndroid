@@ -81,6 +81,8 @@
     <string name="activity_capsule_walk_paused">Поход на паузе</string>
     <string name="trail_widget_name">Тропа</string>
     <string name="trail_widget_description">Показывает выбранную тропу или поход, который сейчас записывается.</string>
+    <string name="trail_stats_widget_name">Статистика тропы</string>
+    <string name="trail_stats_widget_description">Показывает данные выбранной тропы или похода, который сейчас записывается, рядом с картой.</string>
     <string name="trail_widget_empty_prompt">Выберите тропу в OpenHikes</string>
     <string name="trail_widget_pinned_missing">Тропа недоступна — коснитесь, чтобы открыть OpenHikes</string>
     <string name="trail_widget_config_title">Виджет тропы</string>

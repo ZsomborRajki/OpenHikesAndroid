@@ -36,7 +36,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * In-process monotonic refresh signal observed inside active [TrailGlanceWidget] sessions so
+ * In-process monotonic refresh signal observed inside active [TrailGlanceWidget] and
+ * [TrailStatsGlanceWidget] sessions so
  * time-based refreshes (such as 3-hour weather expiry) and explicit update triggers re-evaluate
  * widget policy even while Jetpack Glance reuses an existing session without rerunning `provideGlance`.
  */
@@ -67,9 +68,7 @@ internal class GlanceWidgetUpdateDispatcher @Inject constructor(
     override fun requestTrailWidgetUpdate() {
         refreshSignal.bump()
         applicationScope.launch(ioDispatcher) {
-            runCatching {
-                TrailGlanceWidget().updateAll(context)
-            }
+            updateEveryTrailWidget(context)
         }
     }
 
@@ -126,9 +125,18 @@ class TrailWidgetExpiryWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
         refreshSignal.bump()
-        runCatching { TrailGlanceWidget().updateAll(applicationContext) }
+        updateEveryTrailWidget(applicationContext)
         return Result.success()
     }
+}
+
+/**
+ * Redraws every placed Trail and Trail Stats widget. They show one subject between them, so a
+ * change to it redraws both, and one that fails to redraw does not keep the other from it.
+ */
+internal suspend fun updateEveryTrailWidget(context: Context) {
+    runCatching { TrailGlanceWidget().updateAll(context) }
+    runCatching { TrailStatsGlanceWidget().updateAll(context) }
 }
 
 /**

@@ -81,6 +81,8 @@
     <string name="activity_capsule_walk_paused">Wędrówka wstrzymana</string>
     <string name="trail_widget_name">Szlak</string>
     <string name="trail_widget_description">Pokazuje wybrany szlak albo wędrówkę, która jest właśnie nagrywana.</string>
+    <string name="trail_stats_widget_name">Statystyki szlaku</string>
+    <string name="trail_stats_widget_description">Pokazuje dane wybranego szlaku albo wędrówki, która jest właśnie nagrywana, obok mapy.</string>
     <string name="trail_widget_empty_prompt">Wybierz szlak w OpenHikes</string>
     <string name="trail_widget_pinned_missing">Szlak niedostępny – stuknij, aby otworzyć OpenHikes</string>
     <string name="trail_widget_config_title">Widżet szlaku</string>

@@ -172,7 +172,8 @@ class TrailWalkWidgetSync @Inject constructor(
             activeSeconds = activeSeconds,
             startedAtEpochMillis = session.walkStartedAtEpochMillis ?: nowEpochMillis,
             secondsLeft = progress.secondsLeft,
-            metersLeft = progress.metersLeft
+            metersLeft = progress.metersLeft,
+            ascentLeftMeters = progress.ascentLeftMeters
         )
         return SharedTrailSnapshot.fromHike(
             hike = hike,

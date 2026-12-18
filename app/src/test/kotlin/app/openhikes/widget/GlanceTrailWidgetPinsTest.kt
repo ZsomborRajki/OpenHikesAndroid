@@ -41,8 +41,20 @@ class GlanceTrailWidgetPinsTest {
         assertThat(pins.loadPinnedHikeId(PLACED_WIDGET_ID).getOrThrow()).isNull()
     }
 
+    @Test
+    fun aTrailStatsWidgetKeepsItsPinTheSameWay() = runTest {
+        val providerInfo = AppWidgetProviderInfo().apply {
+            provider = ComponentName(context, TrailStatsWidgetReceiver::class.java)
+        }
+        shadowOf(AppWidgetManager.getInstance(context)).addBoundWidget(PLACED_STATS_WIDGET_ID, providerInfo)
+
+        assertThat(pins.savePinnedHikeId(PLACED_STATS_WIDGET_ID, HikeId("ridge")).isSuccess).isTrue()
+        assertThat(pins.loadPinnedHikeId(PLACED_STATS_WIDGET_ID).getOrThrow()).isEqualTo(HikeId("ridge"))
+    }
+
     private companion object {
         const val UNKNOWN_WIDGET_ID = 4242
         const val PLACED_WIDGET_ID = 7
+        const val PLACED_STATS_WIDGET_ID = 8
     }
 }

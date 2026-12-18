@@ -76,6 +76,69 @@ class RecordingAndWalkWidgetSyncTest {
     }
 
     @Test
+    fun recordingSnapshotCarriesTheSessionsOwnClock() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val recordingController = LocalFakeRecordingController().apply { elapsed = 1_740.0 }
+        val sync = RecordingWidgetSync(
+            recordingController = recordingController,
+            snapshotStore = store,
+            updateDispatcher = SyncWidgetDispatcher(store),
+            clock = clock,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+
+        // A recording paused for a while: its clock has run less than the time since it started.
+        val state = RecordingSessionState(
+            phase = RecordingPhase.PAUSED,
+            sessionId = "rec-1",
+            sessionStartedAtEpochMillis = clock.nowEpochMillis() - 3_600_000L
+        )
+        sync.handleUpdate(recordingInput(state, distance = 2_000.0, points = 40))
+
+        val saved = checkNotNull(store.loadRecording())
+        assertThat(saved.elapsedSeconds).isEqualTo(1_740.0)
+        assertThat(saved.recordedSeconds).isEqualTo(1_740.0)
+    }
+
+    @Test
+    fun walkSnapshotCarriesTheClimbStillAhead() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val hike = sampleWalkHike(clock.nowEpochMillis())
+        val sync = TrailWalkWidgetSync(
+            trailWalkController = SyncWalkStub(),
+            hikeRepository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike)),
+            snapshotStore = store,
+            updateDispatcher = SyncWidgetDispatcher(store),
+            clock = clock,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+        val walkSession = TrailWalkSessionState(
+            walkedHikeId = hike.id,
+            walkedHikeTitle = hike.title,
+            phase = TrailWalkPhase.FOLLOWING,
+            walkStartedAtEpochMillis = clock.nowEpochMillis()
+        )
+        val walkProgress = TrailWalkProgressState(
+            hikeId = hike.id,
+            coveredFraction = 0.5,
+            metersLeft = 700.0,
+            secondsLeft = 600.0,
+            ascentLeftMeters = 80.0,
+            lastMatchedDistanceMeters = 400.0
+        )
+
+        sync.handleUpdate(TrailWalkWidgetSync.WalkSyncInput(walkSession, walkProgress))
+
+        val saved = checkNotNull(store.loadSelectedTrail())
+        assertThat(saved.walk?.ascentLeftMeters).isEqualTo(80.0)
+        assertThat(saved.elevationProfileMeters).isNotEmpty()
+    }
+
+    @Test
     fun trailWalkSyncUpdatesSnapshotAndSuppressesWidgetRedrawWhileRecordingOwnsWidget() = runTest {
         val clock = TestClock(startInstant)
         val store = SyncWidgetStore()

@@ -24,14 +24,21 @@ enum class TrailWidgetSizeClass(val metricLimit: Int, val routeLineWidthDp: Floa
 }
 
 /**
- * Stat chip slots rendered in the widget's top-end corner.
+ * The figures the trail widgets draw: the Trail widget's chips in its top-end corner, and the Trail
+ * Stats widget's grid ([TrailStatsFigures]).
  */
 enum class TrailWidgetMetricKind {
     ASCENT,
+    ASCENT_LEFT,
     AVERAGE_SPEED,
     CURRENT_ELEVATION,
+    DESCENT,
     DISTANCE,
-    LENGTH
+    ELAPSED,
+    HIGH_POINT,
+    LENGTH,
+    LOW_POINT,
+    POINTS
 }
 
 /**
@@ -246,21 +253,21 @@ object TrailWidgetPolicy {
         }
     }
 
-    private fun positiveCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =
+    internal fun positiveCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =
         if (value != null && value.isFinite() && value > 0.0) {
             TrailWidgetMetricCandidate(kind = kind, rawValue = value)
         } else {
             null
         }
 
-    private fun finiteCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =
+    internal fun finiteCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =
         if (value != null && value.isFinite()) {
             TrailWidgetMetricCandidate(kind = kind, rawValue = value)
         } else {
             null
         }
 
-    private fun selectBand(
+    internal fun selectBand(
         candidates: List<TrailWidgetMetricCandidate?>,
         limit: Int
     ): List<TrailWidgetMetricCandidate> {

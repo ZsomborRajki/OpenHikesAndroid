@@ -195,6 +195,24 @@
         <item quantity="few">%1$s pct.</item>
         <item quantity="other">%1$s pct.</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Urcare rămasă</string>
+    <string name="trail_widget_metric_descent">Coborâre</string>
+    <string name="trail_widget_metric_elapsed">Timp scurs</string>
+    <string name="trail_widget_metric_high_point">Cel mai înalt punct</string>
+    <string name="trail_widget_metric_low_point">Cel mai jos punct</string>
+    <string name="trail_widget_metric_points">Puncte GPS</string>
+    <string name="trail_stats_left">Încă %1$s</string>
+    <string name="trail_stats_arrival">sosire aprox. %1$s</string>
+    <string name="trail_stats_ascent_left">Încă %1$s de urcat</string>
+    <string name="trail_stats_climbed">Urcat: %1$s</string>
+    <string name="trail_stats_heights">Min. %1$s · max. %2$s</string>
+    <string name="trail_stats_heights_now">Acum %1$s · max. %2$s</string>
+    <string name="trail_stats_length">Lungime: %1$s</string>
+    <string name="trail_stats_finished">Încheiată</string>
+    <string name="trail_stats_paused">În pauză</string>
+    <string name="trail_stats_percent_hiked">%1$s la sută parcurs</string>
+    <string name="trail_stats_percent_complete">%1$s la sută finalizat</string>
+    <string name="trail_stats_started">Început la %1$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>

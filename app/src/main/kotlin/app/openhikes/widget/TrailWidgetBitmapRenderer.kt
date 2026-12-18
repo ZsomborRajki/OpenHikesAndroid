@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
 
 /**
  * Off-main Android [Canvas] renderer producing crisp anti-aliased route bitmaps and bottom progress
- * hairlines for [TrailGlanceWidget] and Compose widget previews.
+ * hairlines for [TrailGlanceWidget], [TrailStatsGlanceWidget] and their Compose widget previews.
  */
 object TrailWidgetBitmapRenderer {
     const val RECORDING_TINT_ARGB: Int = 0xFFDC2626.toInt()
@@ -89,18 +89,48 @@ object TrailWidgetBitmapRenderer {
         val safeWidth = widthPx.coerceAtLeast(MIN_BITMAP_PX)
         val safeHeight = heightPx.coerceAtLeast(MIN_BITMAP_PX)
         val bitmap = createBitmap(safeWidth, safeHeight)
-        val canvas = Canvas(bitmap)
+        drawTrail(
+            canvas = Canvas(bitmap),
+            polyline = polyline,
+            pauseIndices = pauseIndices,
+            liveFix = liveFix,
+            tintColorArgb = tintColorArgb,
+            lineWidthPx = lineWidthPx,
+            widthPx = safeWidth,
+            heightPx = safeHeight,
+            insetPx = insetPx,
+            isDarkTheme = isDarkTheme
+        )
+        return bitmap
+    }
 
-        drawSubtleGrid(canvas, safeWidth, safeHeight, isDarkTheme)
+    /**
+     * Draws [renderTrailBitmap]'s grid, line and live position onto [canvas], fitted to a
+     * [widthPx] by [heightPx] area at its origin, so another renderer can put them on its own ground.
+     */
+    @Suppress("LongParameterList")
+    internal fun drawTrail(
+        canvas: Canvas,
+        polyline: List<GeoCoordinate>,
+        pauseIndices: List<Int>,
+        liveFix: GeoCoordinate?,
+        @ColorInt tintColorArgb: Int,
+        lineWidthPx: Float,
+        widthPx: Int,
+        heightPx: Int,
+        insetPx: Float,
+        isDarkTheme: Boolean
+    ) {
+        drawSubtleGrid(canvas, widthPx, heightPx, isDarkTheme)
 
         val projected = TrailWidgetProjection.project(
             polyline = polyline,
             pauseIndices = pauseIndices,
             liveFix = liveFix,
-            widthPx = safeWidth.toDouble(),
-            heightPx = safeHeight.toDouble(),
+            widthPx = widthPx.toDouble(),
+            heightPx = heightPx.toDouble(),
             insetPx = insetPx.toDouble()
-        ) ?: return bitmap
+        ) ?: return
 
         val strokeWidth = max(lineWidthPx, 1.5f)
         drawPausedStretches(canvas, projected.pausedStretches, tintColorArgb, strokeWidth)
@@ -108,7 +138,6 @@ object TrailWidgetBitmapRenderer {
         projected.liveFixPoint?.let { point ->
             drawLiveFixDot(canvas, point, tintColorArgb, strokeWidth)
         }
-        return bitmap
     }
 
     /**

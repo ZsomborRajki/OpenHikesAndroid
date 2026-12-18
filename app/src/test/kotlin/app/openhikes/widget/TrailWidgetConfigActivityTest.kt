@@ -2,14 +2,19 @@ package app.openhikes.widget
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -33,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalTestApi::class)
@@ -108,6 +114,20 @@ class TrailWidgetConfigActivityTest {
             composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { isFinishing(scenario) }
             assertThat(scenario.result.resultCode).isEqualTo(Activity.RESULT_CANCELED)
             assertThat(runBlocking { pins.pinnedHikeId(WIDGET_ID) }).isNull()
+        }
+    }
+
+    @Test
+    fun setupForATrailStatsWidgetIsTitledForIt() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val statsWidget = AppWidgetProviderInfo().apply {
+            provider = ComponentName(context, TrailStatsWidgetReceiver::class.java)
+        }
+        shadowOf(AppWidgetManager.getInstance(context)).addBoundWidget(WIDGET_ID, statsWidget)
+
+        ActivityScenario.launchActivityForResult<TrailWidgetConfigActivity>(configIntent()).use {
+            composeRule.waitUntilExactlyOneExists(hasText("Trail Stats"), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithText("Trail Widget").assertDoesNotExist()
         }
     }
 

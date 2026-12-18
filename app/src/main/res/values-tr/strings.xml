@@ -81,6 +81,8 @@
     <string name="activity_capsule_walk_paused">Yürüyüş Duraklatıldı</string>
     <string name="trail_widget_name">Parkur</string>
     <string name="trail_widget_description">Seçili parkurunuzu ya da şu anda kaydedilen bir yürüyüşü gösterir.</string>
+    <string name="trail_stats_widget_name">Parkur istatistikleri</string>
+    <string name="trail_stats_widget_description">Seçili parkurunuzun ya da şu anda kaydedilen bir yürüyüşün verilerini haritasının yanında gösterir.</string>
     <string name="trail_widget_empty_prompt">OpenHikes’ta bir parkur seçin</string>
     <string name="trail_widget_pinned_missing">Parkur kullanılamıyor – OpenHikes’ı açmak için dokunun</string>
     <string name="trail_widget_config_title">Parkur Widget’ı</string>

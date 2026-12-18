@@ -126,6 +126,39 @@ object HikeMetricsFormatter {
     }
 
     /**
+     * Time already spent on the compact clock, in whole minutes rounded down: `0m`, `12m`, `1h 5m`.
+     * For a figure that stands still between two widget redraws, where seconds would read as a
+     * clock that had stopped; a walk is not credited with a minute it has not finished.
+     */
+    fun formatElapsed(seconds: Double, locale: Locale = Locale.getDefault()): String {
+        val units = LocaleUnits.of(locale)
+        return elapsedParts(seconds, units.compactDuration) { hours, minutes -> "$hours $minutes" }
+    }
+
+    /** [formatElapsed] spelled out for TalkBack: `1 hour 5 minutes`. */
+    fun formatSpokenElapsed(seconds: Double, locale: Locale = Locale.getDefault()): String {
+        val units = LocaleUnits.of(locale)
+        return elapsedParts(seconds, units.wideDuration) { hours, minutes ->
+            units.narrowUnitList.format(hours, minutes)
+        }
+    }
+
+    private inline fun elapsedParts(
+        seconds: Double,
+        width: LocaleUnits.DurationUnits,
+        join: (hours: String, minutes: String) -> String
+    ): String {
+        val totalMinutes = if (seconds.isFinite()) seconds.coerceAtLeast(0.0).toLong() / SECONDS_PER_MINUTE else 0L
+        val hours = totalMinutes / MINUTES_PER_HOUR
+        val minutes = totalMinutes % MINUTES_PER_HOUR
+        return when {
+            hours > 0 && minutes > 0 -> join(width.hours(hours), width.minutes(minutes))
+            hours > 0 -> width.hours(hours)
+            else -> width.minutes(minutes)
+        }
+    }
+
+    /**
      * Seconds under a minute, whole minutes under an hour, and hours and minutes past it; [join]
      * sets an hour beside its minutes. The compact clock joins them with a space in every language
      * the app ships, `1 h 30 min`, as the iOS app does in nearly all of them: ICU's narrow list puts
