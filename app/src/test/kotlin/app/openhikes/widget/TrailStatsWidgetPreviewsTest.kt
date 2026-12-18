@@ -76,6 +76,29 @@ class TrailStatsWidgetPreviewsTest {
         assertThat(publisher.attempts).isEqualTo(2)
     }
 
+    @Test
+    fun theJobHoldingThePictureIsKeptWaitingFromStartAndPutsALostPictureBack() = runTest {
+        val previews = previews()
+        previews.start()
+        runCurrent()
+        assertThat(publisher.holds).isEqualTo(1)
+        assertThat(publisher.published).containsExactly("1|en-US|METRIC")
+
+        // The daily check with the picture in place publishes nothing.
+        previews.refresh()
+        assertThat(publisher.attempts).isEqualTo(1)
+
+        // Android dropped the picture (an update of the app); the check puts it back.
+        publisher.losePicture()
+        previews.refresh()
+        assertThat(publisher.attempts).isEqualTo(2)
+
+        // A check in a process started for the job alone, before the start's collector read the unit.
+        publisher.losePicture()
+        previews().refresh()
+        assertThat(publisher.attempts).isEqualTo(3)
+    }
+
     private fun TestScope.previews() = TrailStatsWidgetPreviews(
         publisher = publisher,
         userSettingsRepository = settings,
@@ -105,10 +128,20 @@ class TrailStatsWidgetPreviewsTest {
             published += key
         }
 
+        var holds = 0
+
         override suspend fun publish(): Boolean {
             attempts += 1
             if (!refuses) hasPicture = true
             return !refuses
+        }
+
+        override fun holdPicture() {
+            holds += 1
+        }
+
+        fun losePicture() {
+            hasPicture = false
         }
     }
 }
