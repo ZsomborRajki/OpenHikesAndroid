@@ -9,7 +9,7 @@ import org.junit.Test
 /**
  * Step counts wrong by as much as the error their own calibration states, through the matcher.
  *
- * A recording's calibration gives its counts a relative error r, from the 30% floor up to the 50%
+ * A recording's calibration gives its counts a relative error r, from the 30% floor up to the 40%
  * past which a count is no evidence at all ([StrideCalibrator]). Whatever r, a
  * count off by all of it either way, or by half, never settles the branch the hiker did not walk,
  * nor draws a walk to a dead end and back nobody made: across forks whose branches are 2, 5, 15

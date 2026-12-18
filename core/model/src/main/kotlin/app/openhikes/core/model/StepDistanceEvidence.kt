@@ -28,9 +28,11 @@ package app.openhikes.core.model
  * one GPS alone would draw must rule GPS's path out across that range too; inside it, the leg is
  * left for review with both offered. A count that agrees with GPS alone is held only to its stated
  * range, and can only turn GPS's save into a review. So for a count wrong by up to twice its
- * stated error, the saved leg is the path GPS alone would save, the one walked, or a review, and
- * never a confident path nobody walked where GPS alone would have been right or asked (tested in
- * `TrailMatcherNeverWorseThanGpsTest`). That is why no stated error may reach
+ * stated error, a leg is never saved on a confident path nobody walked where GPS alone would have
+ * been right or asked (tested in `TrailMatcherNeverWorseThanGpsTest` and
+ * `TrailMatcherNeverWorseThanGpsNetworkTest`). At a two-way fork that leaves GPS alone's path, the
+ * one walked, or a review; with more ways, a count can trade GPS alone's wrong path for another
+ * wrong one. Past twice its error a count can overturn a path GPS alone got right. That is why no stated error may reach
  * half: [StrideCalibrator.MAXIMUM_RELATIVE_ERROR] is 40%, whose wide range already runs from d / 1.8
  * to 5 d.
  *

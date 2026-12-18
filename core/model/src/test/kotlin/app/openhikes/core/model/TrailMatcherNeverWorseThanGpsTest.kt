@@ -14,7 +14,8 @@ import org.junit.Test
  * count wrong by up to twice its stated error, either way, the saved leg is the branch GPS alone
  * would have saved, or the branch walked, or left for review; never a confident branch nobody
  * walked where GPS alone would have drawn the right one or asked. Across forks 2% to 150% apart and
- * past dead-end spurs, at every stated error a calibration can give.
+ * past dead-end spurs, at every stated error a calibration can give. Three ways across one gap,
+ * forks in a row and a gap beside a pause are in [TrailMatcherNeverWorseThanGpsNetworkTest].
  */
 class TrailMatcherNeverWorseThanGpsTest {
     private fun evidence(walkedMeters: Double, relativeError: Double, countError: Double): GapDistanceEvidence {
