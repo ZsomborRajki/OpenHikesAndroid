@@ -4,7 +4,6 @@
     <string name="sheet_header_close">Bezárás</string>
     <string name="sheet_header_back">Vissza</string>
     <string name="sheet_header_title_show_whole">Teljes cím mutatása</string>
-    <string name="sheet_header_title_show_less">Kevesebb mutatása</string>
     <string name="sheet_action_take_photo">Fotó készítése</string>
     <string name="sheet_action_add_photos">Fotók hozzáadása</string>
     <string name="sheet_action_add_place">Hely hozzáadása</string>

@@ -4,7 +4,6 @@
     <string name="sheet_header_close">Kapat</string>
     <string name="sheet_header_back">Geri</string>
     <string name="sheet_header_title_show_whole">Tüm Başlığı Göster</string>
-    <string name="sheet_header_title_show_less">Daha Az Göster</string>
     <string name="sheet_action_take_photo">Fotoğraf Çek</string>
     <string name="sheet_action_add_photos">Fotoğraf Ekle</string>
     <string name="sheet_action_add_place">Yer Ekle</string>

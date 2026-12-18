@@ -10,11 +10,15 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +88,9 @@ private const val ACTIONS_TRAVERSAL_INDEX = 1f
 private const val CLOSE_TRAVERSAL_INDEX = 2f
 private const val CONTEXT_ACTIONS_TRAVERSAL_INDEX = 3f
 
+/** The whole title in the dialog a tap on a shortened title opens. */
+internal const val SHEET_HEADER_WHOLE_TITLE_TAG = "sheet-header-whole-title"
+
 private const val NAVIGATION_SLOT = 0
 private const val TITLE_SLOT = 1
 private const val SUBTITLE_SLOT = 2
@@ -135,7 +142,9 @@ enum class SheetHeaderNavigation {
  * never takes more than [HEADER_MAX_WINDOW_HEIGHT_FRACTION] of the window's height: a title that
  * would push it past that ends in an ellipsis after the lines that fit, and always keeps one. Only a
  * long name at large text in a short window (a landscape phone) is shortened. TalkBack still reads
- * the whole title, and tapping it shows the whole title until it is tapped again. The cap is taken
+ * the whole title, and tapping it shows the whole title in a dialog. Shown in place, a hike's
+ * longest name at 200% was taller than a landscape side panel, so its end was cut all the same and
+ * the screen's content was 0dp again. The cap is taken
  * from the window, not from the height the header is given, so a title does not grow and shrink as
  * the sheet is dragged.
  *
@@ -158,10 +167,10 @@ fun SheetHeader(
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val isBack = navigation == SheetHeaderNavigation.BACK
-    var isTitleExpanded by rememberSaveable(title) { mutableStateOf(false) }
+    var isWholeTitleShown by rememberSaveable(title) { mutableStateOf(false) }
     val windowHeight = LocalWindowInfo.current.containerSize.height
     // An unknown window size (0) leaves the title uncapped rather than cutting it to one line.
-    val maxHeaderHeight = if (isTitleExpanded || windowHeight <= 0) {
+    val maxHeaderHeight = if (windowHeight <= 0) {
         Constraints.Infinity
     } else {
         (windowHeight * HEADER_MAX_WINDOW_HEIGHT_FRACTION).toInt()
@@ -192,8 +201,7 @@ fun SheetHeader(
                 SheetHeaderTitle(
                     title = title,
                     titleTestTag = titleTestTag,
-                    isExpanded = isTitleExpanded,
-                    onExpandedChange = { isTitleExpanded = it }
+                    onShowWholeTitle = { isWholeTitleShown = true }
                 )
             },
             { Column { subtitle?.invoke() } },
@@ -205,6 +213,9 @@ fun SheetHeader(
             .fillMaxWidth()
             .semantics { isTraversalGroup = true }
     )
+    if (isWholeTitleShown) {
+        SheetHeaderWholeTitleDialog(title = title, onDismiss = { isWholeTitleShown = false })
+    }
 }
 
 /** The screen's own actions, read after the title and subtitle wherever they are laid out. */
@@ -516,23 +527,16 @@ private fun IntrinsicMeasurable.fitsBeside(width: Int, allowSecondLine: Boolean)
 
 /**
  * The title, ending in an ellipsis when the header's height cap shortens it. Only then can it be
- * tapped, to show the whole title until it is tapped again; TalkBack reads it whole either way.
+ * tapped, to show the whole title in a dialog; TalkBack reads it whole either way.
  */
 @Composable
-private fun SheetHeaderTitle(
-    title: String,
-    titleTestTag: String?,
-    isExpanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit
-) {
+private fun SheetHeaderTitle(title: String, titleTestTag: String?, onShowWholeTitle: () -> Unit) {
     var isShortened by remember(title) { mutableStateOf(false) }
-    val toggle = if (isShortened || isExpanded) {
-        val label = stringResource(
-            if (isExpanded) R.string.sheet_header_title_show_less else R.string.sheet_header_title_show_whole
-        )
+    val toggle = if (isShortened) {
+        val label = stringResource(R.string.sheet_header_title_show_whole)
         // No minimum height: it would change the title's intrinsic line height, which decides the
         // layout. Compose already widens a touch on a line shorter than 48dp to that size.
-        Modifier.clickable(onClickLabel = label) { onExpandedChange(!isExpanded) }
+        Modifier.clickable(onClickLabel = label, onClick = onShowWholeTitle)
     } else {
         Modifier
     }
@@ -545,6 +549,26 @@ private fun SheetHeaderTitle(
         modifier = toggle
             .semantics { heading() }
             .then(if (titleTestTag != null) Modifier.testTag(titleTestTag) else Modifier)
+    )
+}
+
+/** The whole of a title the header shortened, scrolling when it is taller than the window allows. */
+@Composable
+private fun SheetHeaderWholeTitleDialog(title: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(text = stringResource(R.string.sheet_header_close)) }
+        },
+        text = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .testTag(SHEET_HEADER_WHOLE_TITLE_TAG)
+            )
+        }
     )
 }
 

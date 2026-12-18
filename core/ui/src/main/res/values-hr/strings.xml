@@ -4,7 +4,6 @@
     <string name="sheet_header_close">Zatvori</string>
     <string name="sheet_header_back">Natrag</string>
     <string name="sheet_header_title_show_whole">Prikaži cijeli naziv</string>
-    <string name="sheet_header_title_show_less">Prikaži manje</string>
     <string name="sheet_action_take_photo">Snimi fotografiju</string>
     <string name="sheet_action_add_photos">Dodaj fotografije</string>
     <string name="sheet_action_add_place">Dodaj mjesto</string>

@@ -4,7 +4,6 @@
     <string name="sheet_header_close">Κλείσιμο</string>
     <string name="sheet_header_back">Πίσω</string>
     <string name="sheet_header_title_show_whole">Εμφάνιση ολόκληρου του τίτλου</string>
-    <string name="sheet_header_title_show_less">Εμφάνιση λιγότερων</string>
     <string name="sheet_action_take_photo">Λήψη φωτογραφίας</string>
     <string name="sheet_action_add_photos">Προσθήκη φωτογραφιών</string>
     <string name="sheet_action_add_place">Προσθήκη μέρους</string>

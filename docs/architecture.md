@@ -450,7 +450,8 @@ haptics. Recording on the watch alone with its own journal is a later slice.
     move to a row under the title instead. The whole header stays within 45% of
     the window’s height, so in a short window (a landscape phone’s side panel)
     a long name at large text ends in an ellipsis after the lines that fit and
-    the screen’s own list keeps the rest; tapping the title shows it whole.
+    the screen’s own list keeps the rest; tapping the title shows it whole in a
+    dialog.
     Photo
     viewers, the walk share editor, and the weather sheet keep their own bars,
     because they draw over a photo or a sky gradient instead of the sheet.

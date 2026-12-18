@@ -4,7 +4,6 @@
     <string name="sheet_header_close">Zamknij</string>
     <string name="sheet_header_back">Wstecz</string>
     <string name="sheet_header_title_show_whole">Pokaż całą nazwę</string>
-    <string name="sheet_header_title_show_less">Pokaż mniej</string>
     <string name="sheet_action_take_photo">Zrób zdjęcie</string>
     <string name="sheet_action_add_photos">Dodaj zdjęcia</string>
     <string name="sheet_action_add_place">Dodaj miejsce</string>

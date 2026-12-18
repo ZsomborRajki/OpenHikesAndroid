@@ -34,8 +34,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -300,7 +302,7 @@ class SheetHeaderTest {
 
     @Test
     @Config(qualifiers = "w800dp-h400dp-land")
-    fun tappingAShortenedTitleShowsItWholeUntilItIsTappedAgain() {
+    fun tappingAShortenedTitleShowsItWholeInADialogUntilItIsClosed() {
         setSidePanel(title = LONG_HIKE_NAME, fontScale = LARGE_FONT_SCALE)
         val shortenedLines = textLayout(TITLE_TAG).lineCount
 
@@ -308,11 +310,56 @@ class SheetHeaderTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Heading, Unit))
             .assert(hasClickLabel("Show Whole Title"))
             .performClick()
-        assertThat(wholeTitleLines()).isGreaterThan(shortenedLines)
-
-        composeRule.onNodeWithTag(TITLE_TAG).assert(hasClickLabel("Show Less")).performClick()
+        composeRule.onNodeWithTag(SHEET_HEADER_WHOLE_TITLE_TAG).assertTextEquals(LONG_HIKE_NAME)
+        assertThat(wholeTitleLines(SHEET_HEADER_WHOLE_TITLE_TAG)).isGreaterThan(shortenedLines)
         assertThat(textLayout(TITLE_TAG).lineCount).isEqualTo(shortenedLines)
+
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.onNodeWithTag(SHEET_HEADER_WHOLE_TITLE_TAG).assertDoesNotExist()
         assertThat(bounds(CONTENT_TAG).height).isAtLeast(SIDE_PANEL_HEIGHT / 3)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun wholeTitleDialogStaysOpenWhenTheActivityIsRecreated() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, LARGE_FONT_SCALE)) {
+                OpenHikesTheme(dynamicColor = false) {
+                    Box(modifier = Modifier.width(HEADER_WIDTH)) {
+                        SheetHeader(
+                            title = LONG_HIKE_NAME,
+                            navigation = SheetHeaderNavigation.CLOSE,
+                            onNavigate = {},
+                            navigationTestTag = NAVIGATION_TAG,
+                            titleTestTag = TITLE_TAG,
+                            contextActions = SheetContextActions(showAddPlace = true)
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag(TITLE_TAG).performClick()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        composeRule.onNodeWithTag(SHEET_HEADER_WHOLE_TITLE_TAG).assertTextEquals(LONG_HIKE_NAME)
+    }
+
+    /**
+     * The longest title a hike may have, shortened at 200% in a landscape side panel: shown whole in
+     * place it was taller than the panel, so its end was still cut and the list was 0dp again.
+     */
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun tappingTheLongestShortenedTitleLeavesTheSidePanelsContentAUsableHeight() {
+        setSidePanel(title = LONGEST_TITLE, fontScale = LARGE_FONT_SCALE)
+
+        composeRule.onNodeWithTag(TITLE_TAG).performClick()
+
+        assertThat(bounds(CONTENT_TAG).height).isAtLeast(SIDE_PANEL_HEIGHT / 3)
+        composeRule.onNodeWithTag(SHEET_HEADER_WHOLE_TITLE_TAG).assertTextEquals(LONGEST_TITLE)
     }
 
     @Test
@@ -479,8 +526,8 @@ class SheetHeaderTest {
     }
 
     /** The title's line count, after checking that its last line ends the title, uncut. */
-    private fun wholeTitleLines(): Int {
-        val layout = textLayout(TITLE_TAG)
+    private fun wholeTitleLines(tag: String = TITLE_TAG): Int {
+        val layout = textLayout(tag)
         val lastLine = layout.lineCount - 1
         assertThat(layout.getLineEnd(lastLine)).isEqualTo(layout.layoutInput.text.length)
         assertThat(layout.isLineEllipsized(lastLine)).isFalse()
@@ -544,6 +591,7 @@ class SheetHeaderTest {
         const val CONTENT_TAG = "sheet-content"
         const val TWO_LINE_TITLE = "Thumsee Loop from Bad Reichenhall"
         const val LONG_HIKE_NAME = "Thumsee, Listsee and Höllenbachalm Loop from Bad Reichenhall"
+        val LONGEST_TITLE = "Thumsee, Listsee, Höllenbachalm and Nesselgraben ".repeat(3).take(128)
         const val LONG_TITLE = "A very long hike title that cannot possibly fit beside two buttons on a phone"
         const val LARGE_FONT_SCALE = 2f
         const val HEADER_WINDOW_SHARE = 0.45f
