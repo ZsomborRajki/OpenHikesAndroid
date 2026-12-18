@@ -103,8 +103,16 @@ class StrideCalibrator(points: List<RecordingPoint>, private val trace: StepCoun
             return blocks
         }
 
+        /**
+         * Adds the leg ending at [index] to the block under way. A block only starts on a leg one
+         * run of the counter covers, and starts over when its run ends: a first reading a moment
+         * after the stretch's first fix, a counter reset or a recovery mid-stretch costs a leg of
+         * calibration, not the rest of the stretch.
+         */
         private fun extend(index: Int) {
+            if (anchor >= 0 && !isCounted(blockStart, index)) close()
             if (anchor < 0) {
+                if (!isCounted(index - 1, index)) return
                 anchor = index - 1
                 blockStart = index - 1
             }
@@ -132,6 +140,10 @@ class StrideCalibrator(points: List<RecordingPoint>, private val trace: StepCoun
                 blockMeters = 0.0
             }
         }
+
+        /** Whether one run of the counter covers the points at [from] and [to]. */
+        private fun isCounted(from: Int, to: Int): Boolean =
+            trace.stepsBetween(points[from].timestampEpochMillis, points[to].timestampEpochMillis) != null
 
         private fun calibrationSteps(from: RecordingPoint, to: RecordingPoint): Double? {
             val span = trace.stepsBetween(from.timestampEpochMillis, to.timestampEpochMillis) ?: return null

@@ -3,6 +3,7 @@ package app.openhikes.core.model
 import app.openhikes.core.model.StepWalkFixtures.DENSE_LEGS
 import app.openhikes.core.model.StepWalkFixtures.FIRST_COUNT
 import app.openhikes.core.model.StepWalkFixtures.LEG_METERS
+import app.openhikes.core.model.StepWalkFixtures.LEG_SECONDS
 import app.openhikes.core.model.StepWalkFixtures.STEPS_PER_LEG
 import app.openhikes.core.model.StepWalkFixtures.T0
 import app.openhikes.core.model.StepWalkFixtures.point
@@ -167,6 +168,50 @@ class StrideCalibratorTest {
         val walk = walk(sparseSteps = 156, stepsPerLeg = { 12L })
 
         assertThat(walk.stride()).isNull()
+    }
+
+    /**
+     * A counter whose first reading comes a moment after the first fix (a sensor that reports only
+     * at the next step after it is registered) costs the stretch's first leg, not the stretch.
+     */
+    @Test
+    fun aFirstReadingAfterTheFirstFixCostsOneLegOfCalibration() {
+        val onTime = walk(sparseSteps = 260)
+        val onTimeBlocks = StrideCalibrator(onTime.points, onTime.trace).blocks
+
+        for (delayMillis in listOf(1_000L, 5_000L, 9_000L)) {
+            val late = walk(sparseSteps = 260, firstReadingMillis = T0 + delayMillis)
+            val calibrator = StrideCalibrator(late.points, late.trace)
+
+            assertThat(calibrator.blocks.size).isAtLeast(onTimeBlocks.size - 1)
+            assertThat(calibrator.blocks.first().startEpochMillis).isEqualTo(T0 + LEG_SECONDS * 1_000)
+            assertThat(calibrator.forLeg(late.sparseFrom, late.sparseTo)!!.meters)
+                .isWithin(0.01)
+                .of(LEG_METERS / STEPS_PER_LEG)
+        }
+    }
+
+    /** A counter that starts over mid-stretch (a reset or a reboot) calibrates again from its next reading on. */
+    @Test
+    fun aCounterResetMidStretchCalibratesAgainAfterIt() {
+        val walk = walk(sparseSteps = 260)
+        val resetAt = 13
+        val readings = walk.points.mapIndexed { index, point ->
+            val count = if (index <
+                resetAt
+            ) {
+                FIRST_COUNT + index * STEPS_PER_LEG
+            } else {
+                3L + (index - resetAt) * STEPS_PER_LEG
+            }
+            point.timestampEpochMillis to count
+        }.dropLast(1) + (walk.sparseTo.timestampEpochMillis to 3L + (DENSE_LEGS - resetAt) * STEPS_PER_LEG + 260)
+        val resetMillis = walk.points[resetAt].timestampEpochMillis
+
+        val calibrator = StrideCalibrator(walk.points, trace(readings))
+
+        assertThat(calibrator.blocks.filter { it.startEpochMillis >= resetMillis }).hasSize(2)
+        assertThat(calibrator.forLeg(walk.sparseFrom, walk.sparseTo)).isNotNull()
     }
 
     private companion object {
