@@ -5,7 +5,6 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailLegEnds
-import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.testing.TestFixtures
@@ -18,7 +17,7 @@ import org.junit.Test
 
 /**
  * Hiking and Walking route over the trail graph, each its own way and with its own answers;
- * Cycling and Driving, which the graph cannot carry, come back straight and say why.
+ * Cycling and Driving, which the graph cannot carry and Trail Maker does not offer, get no answer.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class OsmTrailLegRouterTravelModeTest {
@@ -78,19 +77,16 @@ class OsmTrailLegRouterTravelModeTest {
     }
 
     @Test
-    fun cyclingAndDrivingAreUnsupportedAndNeverReadTheGraph() = runTest {
+    fun cyclingAndDrivingHaveNoAnswerAndNeverReadTheGraph() = runTest {
         val provider = CountingProvider(graph)
         val router = OsmTrailLegRouter(provider, UnconfinedTestDispatcher(testScheduler))
 
         for (mode in listOf(TrailTravelMode.CYCLING, TrailTravelMode.DRIVING)) {
             assertThat(router.supportsMode(mode)).isFalse()
-            val answer = requireNotNull(router.route(ends, mode))
-            assertThat(answer.snap).isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
-            assertThat(answer.coordinates).containsExactly(start, end).inOrder()
+            assertThat(router.route(ends, mode)).isNull()
         }
         assertThat(provider.calls).isEqualTo(0)
-        assertThat(router.supportsMode(TrailTravelMode.HIKING)).isTrue()
-        assertThat(router.supportsMode(TrailTravelMode.WALKING)).isTrue()
+        for (mode in TrailTravelMode.offered) assertThat(router.supportsMode(mode)).isTrue()
     }
 
     @Test

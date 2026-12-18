@@ -21,6 +21,7 @@
     <string name="settings_section_about">Névjegy</string>
     <string name="settings_privacy_policy">Adatvédelmi szabályzat</string>
     <string name="settings_terms">Használati feltételek</string>
+    <string name="settings_support">Támogatás</string>
     <string name="settings_elevation_data">Magassági adatok</string>
     <string name="settings_weather_data">Időjárási adatok</string>
     <string name="settings_github">A projekt a GitHubon</string>

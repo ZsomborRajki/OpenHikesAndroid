@@ -18,8 +18,6 @@
         <item quantity="other">Završeno %1$d posto, preostalo %2$s</item>
     </plurals>
     <string name="walk_summary_uncovered">%1$s staze nije prijeđeno</string>
-    <string name="walk_summary_section_stats">Pojedinosti ture</string>
-    <string name="walk_summary_stat_active_time">Aktivno vrijeme</string>
     <string name="walk_summary_stat_furthest_point">Najudaljenija točka</string>
     <string name="walk_summary_stat_trail_distance">Udaljenost staze</string>
     <string name="walk_summary_stat_trail_ascent">Uspon staze</string>
@@ -28,6 +26,10 @@
     <string name="walk_summary_show_on_map">Prikaži na karti</string>
     <string name="walk_summary_share_description">Dijeli karticu ture</string>
     <string name="walk_summary_trail_changed">Ova se staza promijenila od ture, pa se dionice koje je tura prošla više ne mogu iscrtati duž nje.</string>
+    <string name="walk_summary_section_details">Detalji</string>
+    <string name="walk_summary_section_photos">Fotografije</string>
+    <string name="walk_summary_find_photos">Pronađi fotografije ove ture</string>
+    <string name="walk_summary_commons_attribution">Fotografije s Wikimedia Commonsa, svaka pod vlastitom licencom. Otvorite jednu da vidite tko ju je snimio.</string>
     <string name="walk_share_close_description">Zatvori</string>
     <string name="walk_share_choose_from_library">Odaberi iz medijateke</string>
     <string name="walk_share_photo_tile_description">Fotografija %1$d</string>

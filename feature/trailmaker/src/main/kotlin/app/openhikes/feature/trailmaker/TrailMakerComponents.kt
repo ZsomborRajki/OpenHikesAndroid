@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -69,7 +70,15 @@ private val DashOffDp = 4.dp
 private val RowVerticalPadding = 8.dp
 private val FooterTopPadding = 8.dp
 private val NoticeSpacing = 6.dp
+private val ModeLabelSpacing = 8.dp
 
+/**
+ * The travel modes Trail Maker offers ([TrailTravelMode.offered]), one segment each, drawn by its
+ * symbol with its word beside it and spoken by that word. Two small walking figures, one with a
+ * pole, do not say at a glance which keeps to the trail and which to streets, so the word shows
+ * too (iOS shows the symbol alone, in a row of four). A selectable group, so TalkBack places each
+ * segment in the row ("1 of 2") as it reads it.
+ */
 @Composable
 internal fun TrailTravelModeBar(
     selectedMode: TrailTravelMode,
@@ -77,10 +86,13 @@ internal fun TrailTravelModeBar(
     onSelectMode: (TrailTravelMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val modes = TrailTravelMode.ordered
+    val modes = TrailTravelMode.offered
+    // A word that wraps at a large text size makes its segment taller; the row takes the tallest
+    // segment's height and every segment fills it, so the row keeps one outline.
     SingleChoiceSegmentedButtonRow(
         modifier = modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .testTag(OpenHikesTestTags.TRAIL_DRAFT_MODE)
     ) {
         modes.forEachIndexed { index, mode ->
@@ -93,14 +105,27 @@ internal fun TrailTravelModeBar(
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
                 icon = {},
                 modifier = Modifier
+                    .fillMaxHeight()
                     .defaultMinSize(minHeight = TouchTarget)
                     .semantics { contentDescription = label }
                     .testTag(OpenHikesTestTags.trailDraftMode(mode.id))
             ) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ModeLabelSpacing)
+                ) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null
+                    )
+                    // The segment already says its word to TalkBack, so the visible copy stays silent.
+                    Text(
+                        text = label,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
+                }
             }
         }
     }
@@ -275,7 +300,7 @@ private fun TrailStopRowBody(
     } else {
         stopLine.spokenDetail(row.name, row.heightMeters, row.role, row.distanceMeters)
     }
-    val spokenState = (spokenDetail + listOfNotNull(row.arrivingSnap?.let { legRowNoticeText(it) }))
+    val spokenState = (spokenDetail + listOfNotNull(row.arrivingSnap?.let { legNoticeText(it) }))
         .joinToString(", ")
     val a11yActions = if (enabled) {
         stopRowReorderActions(
@@ -601,7 +626,6 @@ private fun OfflinePathsNotice() {
 @Composable
 internal fun FollowPathsCard(
     snapsToPaths: Boolean,
-    travelMode: TrailTravelMode,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -634,13 +658,7 @@ internal fun FollowPathsCard(
                 )
             }
             Text(
-                text = stringResource(
-                    if (travelMode.trailGraphNetwork != null) {
-                        R.string.trail_snap_footer_hiking
-                    } else {
-                        R.string.trail_snap_footer_other
-                    }
-                ),
+                text = stringResource(R.string.trail_snap_footer_hiking),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

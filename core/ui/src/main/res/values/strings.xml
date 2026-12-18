@@ -1,4 +1,8 @@
 <resources>
+    <!-- Not copy: every translation sets it to its own tag in locales_config.xml, so Android picks
+         it by the rules that pick every string on screen, and links open pages in that language
+         (legalPages() in AppLanguage.kt). -->
+    <string name="app_language_tag">en-US</string>
     <string name="hike_row_delete_description">Delete %1$s</string>
     <string name="sheet_header_close">Close</string>
     <string name="sheet_header_back">Back</string>
@@ -11,6 +15,9 @@
     <string name="elevation_chart_step_backward">Step backward along trail</string>
     <string name="elevation_chart_no_data">No elevation data</string>
     <string name="elevation_chart_state_description">%1$s at %2$s, %3$d%% along the trail</string>
+    <string name="elevation_chart_hiked">Hiked</string>
+    <string name="elevation_chart_not_hiked">Not hiked</string>
+    <string name="elevation_chart_state_with_coverage" translatable="false">%1$s, %2$s</string>
     <string name="elevation_placeholder_reading">Reading elevation…</string>
     <string name="elevation_placeholder_empty">No elevation data for this hike</string>
     <string name="hike_segments_section_title">Segments</string>

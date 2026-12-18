@@ -26,13 +26,11 @@
     <string name="trail_draft_try_again">Ще раз</string>
     <string name="trail_snap_title">Іти доріжками</string>
     <string name="trail_snap_footer_hiking">Відрізки між зупинками йдуть доріжками, нанесеними на карту в OpenStreetMap. Вимкніть, щоб малювати прямі лінії.</string>
-    <string name="trail_snap_footer_other">Вимкніть, щоб малювати прямі лінії між зупинками.</string>
     <string name="trail_maker_on_map_title">На карті</string>
     <string name="trail_notice_routing">Пошук доріжки…</string>
     <string name="trail_notice_no_path">Тут немає нанесеної на карту доріжки</string>
     <string name="trail_notice_offline_paths">Тепер проходить доріжками з офлайн-карт</string>
     <string name="trail_notice_too_far">Надто далеко, щоб прокласти маршрут доріжками</string>
-    <string name="trail_notice_mode_unsupported">Для цього способу пересування маршрути недоступні, тому зупинки з’єднано прямими лініями</string>
     <string name="trail_notice_off_network">Перевірте, чи можна пройти між зупинками й маршрутом</string>
     <string name="trail_notice_offline">Немає мережі — не вдалося зв’язатися з OpenStreetMap</string>
     <string name="trail_notice_rate_limited">OpenStreetMap зараз перевантажений</string>
