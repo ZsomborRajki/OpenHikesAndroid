@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
@@ -98,7 +99,7 @@ internal fun OpenHikesShellStage(
     navHostState: ShellNavigationHostState,
     chromeUiState: MapChromeUiState,
     initialCameraState: MapCameraState?,
-    pendingCameraCommand: MapCameraCommand?,
+    pendingCameraCommandState: StateFlow<MapCameraCommand?>,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
     isRecordingActive: Boolean,
@@ -135,7 +136,7 @@ internal fun OpenHikesShellStage(
             navHostState = navHostState,
             chromeUiState = chromeUiState,
             initialCameraState = initialCameraState,
-            pendingCameraCommand = pendingCameraCommand,
+            pendingCameraCommandState = pendingCameraCommandState,
             routeHighlightState = routeHighlightState,
             mapOverlays = mapOverlays,
             isRecordingActive = isRecordingActive,
@@ -247,7 +248,7 @@ private fun ShellMapLayer(
     navHostState: ShellNavigationHostState,
     chromeUiState: MapChromeUiState,
     initialCameraState: MapCameraState?,
-    pendingCameraCommand: MapCameraCommand?,
+    pendingCameraCommandState: StateFlow<MapCameraCommand?>,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
     isRecordingActive: Boolean,
@@ -271,7 +272,7 @@ private fun ShellMapLayer(
         ShellTrailMap(
             trailMapRenderer = trailMapRenderer,
             initialCameraState = initialCameraState,
-            pendingCameraCommand = pendingCameraCommand,
+            pendingCameraCommandState = pendingCameraCommandState,
             overlayState = chromeUiState.overlayState,
             viewportPadding = metrics.viewportPadding,
             cameraFocusPadding = metrics.cameraFocusPadding,
@@ -378,7 +379,7 @@ private fun ShellFloatingControlsOverlay(
 private fun ShellTrailMap(
     trailMapRenderer: TrailMapRenderer,
     initialCameraState: MapCameraState,
-    pendingCameraCommand: MapCameraCommand?,
+    pendingCameraCommandState: StateFlow<MapCameraCommand?>,
     overlayState: MapOverlayState,
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
@@ -392,6 +393,9 @@ private fun ShellTrailMap(
     onMapLongPress: (GeoCoordinate) -> Unit,
     onDropPinAtMapCenter: (() -> Unit)?
 ) {
+    // Collected here and no higher: a recording sends one command a fix to keep the camera on the
+    // hiker, and one read at the root ran the whole shell again for each (twice: sent, then handled).
+    val pendingCameraCommand by pendingCameraCommandState.collectAsStateWithLifecycle()
     TrailMapHost(
         renderer = trailMapRenderer,
         modifier = Modifier.mapCameraAccessibilityActions(

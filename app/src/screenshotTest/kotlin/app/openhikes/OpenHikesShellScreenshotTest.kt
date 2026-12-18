@@ -163,7 +163,7 @@ private fun ShellPreviewHost(
                 chromeUiState = MapChromeUiState(overlayState = MapOverlayState(mapStyleId = mapStyleId)),
                 searchQueryState = searchQueryState,
                 initialCameraState = MapCameraState(),
-                pendingCameraCommand = null,
+                pendingCameraCommandState = MutableStateFlow(null),
                 routeHighlightState = MutableStateFlow(null),
                 onSyncBackStack = {},
                 onSearchQueryChange = {},
