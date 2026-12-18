@@ -54,6 +54,41 @@ class ControlSavesTest {
     }
 
     @Test
+    fun aSwitchSettledWhenItsWriteReturnedShowsAValueStoredLaterFromElsewhere() = runTest {
+        val saves = controlSaves()
+        val shown = recordShown(saves)
+        saves.onStored(Control.FOLLOW, false)
+        saves.save(Control.FOLLOW, true)
+        advanceUntilIdle()
+        saves.onStored(Control.FOLLOW, true)
+        write.complete(ControlSaveOutcome.SAVED)
+        advanceUntilIdle()
+
+        // Changed elsewhere once the save is done: the asked-for value no longer shows.
+        saves.onStored(Control.FOLLOW, false)
+
+        assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true, false).inOrder()
+        assertThat(saves.shownValue(Control.FOLLOW, unreported = true)).isFalse()
+    }
+
+    @Test
+    fun aSwitchSettledWhenTheStoreCaughtUpShowsAValueStoredLaterFromElsewhere() = runTest {
+        val saves = controlSaves()
+        val shown = recordShown(saves)
+        saves.onStored(Control.FOLLOW, false)
+        saves.save(Control.FOLLOW, true)
+        write.complete(ControlSaveOutcome.SAVED)
+        advanceUntilIdle()
+        saves.onStored(Control.FOLLOW, true)
+
+        // Changed elsewhere once the save is done: the asked-for value no longer shows.
+        saves.onStored(Control.FOLLOW, false)
+
+        assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true, false).inOrder()
+        assertThat(saves.shownValue(Control.FOLLOW, unreported = true)).isFalse()
+    }
+
+    @Test
     fun aReportOfTheOldValueWhileTheWriteRunsLeavesTheSwitchOnTheAskedForValue() = runTest {
         val saves = controlSaves()
         val shown = recordShown(saves)

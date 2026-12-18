@@ -70,7 +70,7 @@ class HikeDetailControlSaveViewModelTest {
     )
     private val repo = FakeHikeRepository(listOf(hike))
     private val settings = FakeUserSettingsRepository()
-    private val walkController = FakeTrailWalkController()
+    private val walkController = FakeTrailWalkController(autoFollowStore = repo)
 
     @Test
     fun followThatFailsToSaveLeavesTheSwitchAndTheRunningWalkAloneAndCanBeRetried() = runTest {
@@ -168,6 +168,29 @@ class HikeDetailControlSaveViewModelTest {
             assertThat(settled.followSwitchShows()).isTrue()
             assertThat(settled.shownControlValues).containsEntry(HikeControl.FOLLOW_TRAIL, true)
             assertThat(walkController.autoFollowChanges).containsExactly(hike.id to false, hike.id to true).inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun savedSwitchesShowAChangeStoredElsewhereWhileTheSheetIsOpen() = runTest {
+        val viewModel = createViewModel()
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
+            viewModel.onSetShowPlacePins(false)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().followSwitchShows()).isFalse()
+            assertThat(viewModel.uiState.value.showsPlacePins).isFalse()
+
+            // Follow turned back on from the hike's other sheet, and Pins from Map Modes.
+            assertThat(repo.setAutoFollowEnabled(hike.id, true).isSuccess).isTrue()
+            settings.setShowsPlacePins(true)
+            advanceUntilIdle()
+
+            val changed = expectMostRecentItem()
+            assertThat(changed.followSwitchShows()).isTrue()
+            assertThat(changed.showsPlacePins).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -374,7 +397,8 @@ class HikeDetailControlSaveViewModelTest {
         val viewModel = createViewModel(
             hikeRepository = object : HikeRepository by library {
                 override fun observeHike(hikeId: HikeId): Flow<Hike?> = reads.of { library.observeHike(hikeId).first() }
-            }
+            },
+            trailWalkController = FakeTrailWalkController(autoFollowStore = library)
         )
         viewModel.uiState.test {
             advanceUntilIdle()
@@ -436,7 +460,8 @@ class HikeDetailControlSaveViewModelTest {
 
     private fun createViewModel(
         hikeRepository: HikeRepository = repo,
-        userSettingsRepository: UserSettingsRepository = settings
+        userSettingsRepository: UserSettingsRepository = settings,
+        trailWalkController: FakeTrailWalkController = walkController
     ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
@@ -444,7 +469,7 @@ class HikeDetailControlSaveViewModelTest {
         hikeRepository = hikeRepository,
         userSettingsRepository = userSettingsRepository,
         offlineCountryRepository = FakeOfflineCountryRepository(),
-        trailWalkController = walkController,
+        trailWalkController = trailWalkController,
         recordingController = FakeRecordingController(),
         mapClaimCoordinator = MapClaimCoordinator(),
         routeHighlightState = RouteHighlightState(),

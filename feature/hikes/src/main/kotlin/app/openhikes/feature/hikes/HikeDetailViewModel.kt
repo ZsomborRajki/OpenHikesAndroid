@@ -1050,23 +1050,14 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
-    /** The walk engine hears about Follow only once the hike has stored it. */
-    private suspend fun saveAutoFollow(enabled: Boolean): ControlSaveOutcome {
-        val saved = try {
-            hikeRepository.setAutoFollowEnabled(hikeId, enabled).isSuccess
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            false
-        }
-        return when {
-            saved -> {
-                trailWalkController.onAutoFollowChanged(hikeId, enabled)
-                ControlSaveOutcome.SAVED
-            }
-            isHikeGone() -> ControlSaveOutcome.ABANDONED
-            else -> ControlSaveOutcome.FAILED
-        }
+    /**
+     * The walk engine stores Follow and applies it once stored, one change at a time for every
+     * screen, so a screen closed while saving can never leave the walk on another value than the store.
+     */
+    private suspend fun saveAutoFollow(enabled: Boolean): ControlSaveOutcome = when {
+        trailWalkController.setAutoFollowEnabled(hikeId, enabled) -> ControlSaveOutcome.SAVED
+        isHikeGone() -> ControlSaveOutcome.ABANDONED
+        else -> ControlSaveOutcome.FAILED
     }
 
     /**

@@ -19,7 +19,6 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -63,22 +62,25 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val junctionWarningsWriteMutex = Mutex()
 
     /**
-     * The newest Follow This Trail value asked for each hike and not yet applied. Each change is
-     * applied by a coroutine launched on the multi-threaded application scope, and two launched
-     * a few milliseconds apart can reach the lock in either order; whichever runs first applies
-     * the newest value and the other finds nothing left, so an older change never wins.
+     * Held across each *Follow This Trail* write and its applying to the walk, for every hike and
+     * from every screen ([setAutoFollowEnabled]), and across forgetting a deleted hike's choice. Each
+     * hike screen saves on the multi-threaded application scope, and a screen closed with Back can
+     * still be saving while the hike's next screen saves: without one lock around both steps, the
+     * second write could reach the walk first and leave the walk on the value the store no longer
+     * holds. Lock order: this, then [mutex]; nothing holding [mutex] waits for this. Only a short
+     * row update runs under this alone, never a fix.
      */
-    private val requestedAutoFollow = ConcurrentHashMap<HikeId, Boolean>()
+    private val autoFollowWriteMutex = Mutex()
 
     /** What the hiker last chose for Follow This Trail and junction warnings; see [HikerChoices]. */
     private val choices = HikerChoices()
 
     /**
-     * Hike screens opened and closed, not yet applied. Like [requestedAutoFollow], each is applied
-     * by a coroutine on the multi-threaded application scope, and a hike's screen closed right
-     * after it opened (or opened again right after it closed) launches two that can reach the lock
-     * in either order. Whichever runs first applies every change waiting, in the order the screens
-     * asked, so a later change is never undone by an earlier one.
+     * Hike screens opened and closed, not yet applied. Each is applied by a coroutine on the
+     * multi-threaded application scope, and a hike's screen closed right after it opened (or opened
+     * again right after it closed) launches two that can reach the lock in either order. Whichever
+     * runs first applies every change waiting, in the order the screens asked, so a later change is
+     * never undone by an earlier one.
      */
     private val pendingForegroundChanges = ConcurrentLinkedQueue<ForegroundChange>()
 
@@ -387,33 +389,35 @@ internal class DefaultTrailWalkController @Inject constructor(
         HikeId(hikeId) == expectedWalk.hikeId &&
         startedAtEpochMillis == expectedWalk.startedAtEpochMillis
 
-    override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) {
-        choices.followChanged(hikeId, enabled)
-        requestedAutoFollow[hikeId] = enabled
-        applicationScope.launch {
+    override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = withContext(engineContext) {
+        // The write and its applying are one step, so the walk remembers the value stored last.
+        autoFollowWriteMutex.withLock {
+            if (!hikeRepository.trySetAutoFollowEnabled(hikeId, enabled)) return@withLock false
             mutex.withLock {
-                val latest = requestedAutoFollow.remove(hikeId) ?: return@withLock
-                if (latest) {
+                choices.followChanged(hikeId, enabled)
+                if (enabled) {
                     runtime.endedHikeIds.remove(hikeId)
                 }
                 if (runtime.foregroundHike?.id == hikeId) {
-                    runtime.foregroundHike = runtime.foregroundHike?.copy(autoFollowEnabled = latest)
+                    runtime.foregroundHike = runtime.foregroundHike?.copy(autoFollowEnabled = enabled)
                 }
                 if (runtime.walkedHike?.id == hikeId) {
-                    runtime.walkedHike = runtime.walkedHike?.copy(autoFollowEnabled = latest)
+                    runtime.walkedHike = runtime.walkedHike?.copy(autoFollowEnabled = enabled)
                 }
-                if (!latest && runtime.pendingStart?.hikeId == hikeId.value) {
+                if (!enabled && runtime.pendingStart?.hikeId == hikeId.value) {
                     runtime.pendingStart = null
                 }
                 runtime.syncLocationFeed()
                 publishFlowsLocked(clock.now().toEpochMilli())
             }
+            true
         }
     }
 
     override fun onHikeDeleted(hikeId: HikeId) {
-        choices.forgetFollow(hikeId)
         applicationScope.launch {
+            // After any Follow change stored before the delete has been remembered, never before.
+            autoFollowWriteMutex.withLock { choices.forgetFollow(hikeId) }
             mutex.withLock {
                 runtime.endedHikeIds.remove(hikeId)
                 if (runtime.pendingStart?.hikeId == hikeId.value) runtime.pendingStart = null
@@ -719,6 +723,15 @@ internal class DefaultTrailWalkController @Inject constructor(
         sessionStateFlow.value = runtime.currentSessionState()
         progressStateFlow.value = runtime.currentProgressState(nowEpochMillis)
     }
+}
+
+/** Stores a hike's Follow This Trail: false when storage fails, while cancellation still propagates. */
+private suspend fun HikeRepository.trySetAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = try {
+    setAutoFollowEnabled(hikeId, enabled).isSuccess
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    false
 }
 
 /** Stores whether junction warnings are on: false when storage fails, while cancellation still propagates. */

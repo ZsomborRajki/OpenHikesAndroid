@@ -178,11 +178,14 @@ interface TrailWalkController {
         TrailWalkHandOff(end = endWalk(expectedWalk), seed = null)
 
     /**
-     * Tells the walk that a hike's *Follow This Trail* is now stored as [enabled]. Call it after
-     * every such change, once stored: from then on the walk keeps this choice over the one in any
-     * copy of the hike it is given, which may have been read before the change.
+     * Stores a hike's *Follow This Trail* as [enabled] and, only once it is stored, applies it to
+     * the walk: a failed write leaves the walk as it was. Returns whether it was stored;
+     * cancellation still propagates. This is the only way to change a stored hike's Follow value.
+     * Changes from every screen are stored and applied one at a time, in the same order, so the walk
+     * always ends on the value the store ends on. From then on the walk keeps the stored choice over
+     * the one in any copy of the hike it is given, which may have been read before the change.
      */
-    fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean)
+    suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean
 
     fun onHikeDeleted(hikeId: HikeId)
 

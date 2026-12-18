@@ -23,13 +23,17 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -72,12 +76,12 @@ class HikerChoicesTest {
         val controller = createController()
         val followOff = hike.copy(autoFollowEnabled = false)
         controller.attachForegroundHike(hike, profile)
-        controller.onAutoFollowChanged(hike.id, false)
+        assertThat(controller.setAutoFollowEnabled(hike.id, false)).isTrue()
         controller.attachForegroundHike(followOff, profile)
         assertThat(locationFeed.activeProfile.value).isNull()
 
         // Back on; the hike screen's read taken while Follow was still off reaches the walk after it.
-        controller.onAutoFollowChanged(hike.id, true)
+        assertThat(controller.setAutoFollowEnabled(hike.id, true)).isTrue()
         controller.attachForegroundHike(followOff, profile)
 
         assertThat(locationFeed.activeProfile.value).isNotNull()
@@ -90,7 +94,7 @@ class HikerChoicesTest {
         val controller = createController()
         controller.attachForegroundHike(hike, profile)
 
-        controller.onAutoFollowChanged(hike.id, false)
+        assertThat(controller.setAutoFollowEnabled(hike.id, false)).isTrue()
         controller.attachForegroundHike(hike, profile)
 
         assertThat(locationFeed.activeProfile.value).isNull()
@@ -109,8 +113,11 @@ class HikerChoicesTest {
 
         // The screen sends its copy again, then Follow is stored on: the change can reach the lock first.
         controller.attachForegroundHike(followOff, profile)
-        controller.onAutoFollowChanged(hike.id, true)
+        val saving = launch { assertThat(controller.setAutoFollowEnabled(hike.id, true)).isTrue() }
+        runCurrent()
         dispatcher.runNewestFirst()
+        runCurrent()
+        assertThat(saving.isCompleted).isTrue()
 
         assertThat(locationFeed.activeProfile.value).isNotNull()
         walkOntoTheTrail(afterEachFix = dispatcher::runInOrder)
@@ -121,7 +128,7 @@ class HikerChoicesTest {
     fun theRestOfANewCopyIsTakenWhileFollowStaysAsTheHikerLeftIt() = runTest {
         val controller = createController()
         controller.attachForegroundHike(hike, profile)
-        controller.onAutoFollowChanged(hike.id, false)
+        assertThat(controller.setAutoFollowEnabled(hike.id, false)).isTrue()
 
         // Renamed on its screen meanwhile: the new name is taken, Follow stays off.
         controller.attachForegroundHike(hike.copy(customName = "Morning Loop"), profile)
@@ -136,10 +143,71 @@ class HikerChoicesTest {
     fun aDeletedHikeTakesTheHikersFollowChoiceWithIt() = runTest {
         val controller = createController()
         controller.attachForegroundHike(hike, profile)
-        controller.onAutoFollowChanged(hike.id, false)
+        assertThat(controller.setAutoFollowEnabled(hike.id, false)).isTrue()
         controller.onHikeDeleted(hike.id)
 
         // A hike under the same id again, as a restored library brings it back, follows what it says.
+        controller.attachForegroundHike(hike, profile)
+
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+        walkOntoTheTrail()
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+    }
+
+    @Test
+    fun twoScreensSavingFollowAtOnceLeaveTheWalkOnTheValueStoredLast() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        val closedScreensReply = CompletableDeferred<Unit>()
+        val nextScreensReply = CompletableDeferred<Unit>()
+        hikeRepository.autoFollowReplies.addAll(listOf(closedScreensReply, nextScreensReply))
+        val screens = UnconfinedTestDispatcher(testScheduler)
+
+        // A screen closed with Back is still saving Follow off on a busy database when the hike's
+        // next screen saves it back on. The second reply comes back first.
+        val closedScreen = launch(screens) { controller.setAutoFollowEnabled(hike.id, false) }
+        val nextScreen = launch(screens) { controller.setAutoFollowEnabled(hike.id, true) }
+        nextScreensReply.complete(Unit)
+        closedScreensReply.complete(Unit)
+        runCurrent()
+
+        assertThat(closedScreen.isCompleted && nextScreen.isCompleted).isTrue()
+        val stored = hikeRepository.observeHike(hike.id).first()?.autoFollowEnabled
+        assertThat(stored).isTrue()
+        // The screen's next read of the store agrees with the walk.
+        controller.attachForegroundHike(hike.copy(autoFollowEnabled = stored == true), profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+        walkOntoTheTrail()
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+    }
+
+    @Test
+    fun aFollowChangeStoredJustBeforeItsHikeIsDeletedIsForgottenWithIt() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        val reply = CompletableDeferred<Unit>()
+        hikeRepository.autoFollowReplies.add(reply)
+
+        // Follow is stored off, and the hike is deleted before the write's reply comes back.
+        val saving = launch(UnconfinedTestDispatcher(testScheduler)) { controller.setAutoFollowEnabled(hike.id, false) }
+        controller.onHikeDeleted(hike.id)
+        reply.complete(Unit)
+        runCurrent()
+        assertThat(saving.isCompleted).isTrue()
+
+        // Restored under the same id, the hike follows what it says.
+        controller.attachForegroundHike(hike, profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+    }
+
+    @Test
+    fun aFollowChangeTheStoreRefusesIsNotKept() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+
+        // Refused, as a hike the library does not hold is: the walk keeps what the store holds.
+        hikeRepository.nextAutoFollowFailure = NoSuchElementException(hike.id.value)
+        assertThat(controller.setAutoFollowEnabled(hike.id, false)).isFalse()
         controller.attachForegroundHike(hike, profile)
 
         assertThat(locationFeed.activeProfile.value).isNotNull()
