@@ -18,8 +18,6 @@
         <item quantity="other">%1$d pour cent effectués, %2$s restants</item>
     </plurals>
     <string name="walk_summary_uncovered">%1$s du sentier non parcourus</string>
-    <string name="walk_summary_section_stats">Détails de la randonnée</string>
-    <string name="walk_summary_stat_active_time">Temps actif</string>
     <string name="walk_summary_stat_furthest_point">Point le plus éloigné</string>
     <string name="walk_summary_stat_trail_distance">Distance du sentier</string>
     <string name="walk_summary_stat_trail_ascent">Dénivelé positif du sentier</string>
@@ -28,6 +26,10 @@
     <string name="walk_summary_show_on_map">Afficher sur la carte</string>
     <string name="walk_summary_share_description">Partager l’image de la randonnée</string>
     <string name="walk_summary_trail_changed">Ce sentier a changé depuis la randonnée : les tronçons parcourus ne peuvent plus y être tracés.</string>
+    <string name="walk_summary_section_details">Détails</string>
+    <string name="walk_summary_section_photos">Photos</string>
+    <string name="walk_summary_find_photos">Trouver les photos de cette randonnée</string>
+    <string name="walk_summary_commons_attribution">Photos de Wikimedia Commons, chacune sous sa propre licence. Ouvrez-en une pour voir qui l’a prise.</string>
     <string name="walk_share_close_description">Fermer</string>
     <string name="walk_share_choose_from_library">Choisir dans la photothèque</string>
     <string name="walk_share_photo_tile_description">Photo %1$d</string>
