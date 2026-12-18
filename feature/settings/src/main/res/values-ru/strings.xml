@@ -10,6 +10,7 @@
     <string name="settings_motion_sensors_title">Датчики движения</string>
     <string name="settings_motion_sensors_summary_allowed">OpenHikes считывает шагомер во время записи с включённой автопаузой, чтобы отличать отдых от ходьбы и определять, по какой тропе вы шли, даже когда GPS не может.</string>
     <string name="settings_motion_sensors_summary_not_allowed">Разрешите OpenHikes считывать шагомер во время записи с включённой автопаузой, чтобы отличать отдых от ходьбы и определять, по какой тропе вы шли, даже когда GPS не может.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">OpenHikes считывает шагомер во время записи с включённой автопаузой, чтобы отличать отдых от ходьбы. Разрешите ему также определять, по какой тропе вы шли, когда GPS не может.</string>
     <string name="settings_motion_sensors_allow">Разрешить</string>
     <string name="settings_motion_sensors_open_system_settings">Откроется в настройках системы</string>
     <string name="settings_hike_reminders_title">Напоминания в походе</string>

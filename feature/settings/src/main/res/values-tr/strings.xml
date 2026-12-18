@@ -10,6 +10,7 @@
     <string name="settings_motion_sensors_title">Hareket Sensörleri</string>
     <string name="settings_motion_sensors_summary_allowed">OpenHikes, Otomatik Duraklatma açıkken kayıt sırasında adım sayacınızı okur; böylece GPS’in yetmediği yerlerde bile molayı yürüyüşten ayırt edebilir ve hangi yolu izlediğinizi anlayabilir.</string>
     <string name="settings_motion_sensors_summary_not_allowed">OpenHikes’ın Otomatik Duraklatma açıkken kayıt sırasında adım sayacınızı okumasına izin verin; böylece GPS’in yetmediği yerlerde bile molayı yürüyüşten ayırt edebilir ve hangi yolu izlediğinizi anlayabilir.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">OpenHikes, Otomatik Duraklatma açıkken kayıt sırasında adım sayacınızı okur; böylece molayı yürüyüşten ayırt edebilir. GPS’in yetmediği yerlerde hangi yolu izlediğinizi de anlamasına izin verin.</string>
     <string name="settings_motion_sensors_allow">İzin ver</string>
     <string name="settings_motion_sensors_open_system_settings">Sistem ayarlarında açılır</string>
     <string name="settings_hike_reminders_title">Yürüyüş Hatırlatmaları</string>

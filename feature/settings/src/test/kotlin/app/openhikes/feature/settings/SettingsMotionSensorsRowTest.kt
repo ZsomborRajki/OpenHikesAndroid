@@ -62,17 +62,28 @@ class SettingsMotionSensorsRowTest {
             .performClick()
         assertThat(clicks).isEqualTo(1)
 
-        // Allowed after the explanation that named Auto-Pause alone: a tap shows it as it is now.
+        // Allowed after the explanation that named Auto-Pause alone: the summary claims only that
+        // use and says what Allow adds, and a tap shows the explanation as it is now.
         uiState = uiState.copy(motionSensors = MotionSensorsSetting(isSupported = true, isGranted = true))
         composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW)
-            .assert(hasText("OpenHikes reads your step counter", substring = true))
+            .assert(
+                hasText(
+                    "OpenHikes reads your step counter while you record with Auto-Pause on, so it can tell a rest " +
+                        "from a walk. Allow it to also tell which path you took when GPS can’t."
+                )
+            )
             .assert(hasText("Allow"))
+            .assert(
+                SemanticsMatcher("allows") { node ->
+                    SemanticsActions.OnClick in node.config && node.config[SemanticsActions.OnClick].label == "Allow"
+                }
+            )
 
         uiState = uiState.copy(
             settings = uiState.settings.copy(motionDisclosureAcceptedVersion = MotionSensorsDisclosure.CURRENT_VERSION)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW)
-            .assert(hasText("OpenHikes reads your step counter", substring = true))
+            .assert(hasText("and which path you took, even when GPS can’t", substring = true))
             .assert(
                 SemanticsMatcher("opens system settings") { node ->
                     SemanticsActions.OnClick in node.config &&

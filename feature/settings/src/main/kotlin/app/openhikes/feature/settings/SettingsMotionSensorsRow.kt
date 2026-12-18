@@ -141,9 +141,11 @@ private fun openAppSystemSettings(context: Context) {
 
 /**
  * The motion sensors: asks for access while OpenHikes may not read the step counter, and opens
- * OpenHikes's page in system settings, where access is withdrawn, once it may. The summary says
- * whether Android allows reading; the trailing action says what a tap does ([opensSystemSettings]),
- * which for a hiker yet to agree to the explanation as it is now is to show it.
+ * OpenHikes's page in system settings, where access is withdrawn, once it may. The trailing action
+ * says what a tap does ([opensSystemSettings]), which for a hiker yet to agree to the explanation
+ * as it is now is to show it. The summary says what is read now: nothing, both uses, or, for a
+ * hiker who allowed access when the explanation named Auto-Pause alone, Auto-Pause's use alone and
+ * what agreeing would add.
  */
 @Composable
 internal fun SettingsMotionSensorsRow(
@@ -152,10 +154,10 @@ internal fun SettingsMotionSensorsRow(
     opensSystemSettings: Boolean = isGranted
 ) {
     val summary = stringResource(
-        if (isGranted) {
-            R.string.settings_motion_sensors_summary_allowed
-        } else {
-            R.string.settings_motion_sensors_summary_not_allowed
+        when {
+            !isGranted -> R.string.settings_motion_sensors_summary_not_allowed
+            opensSystemSettings -> R.string.settings_motion_sensors_summary_allowed
+            else -> R.string.settings_motion_sensors_summary_auto_pause_only
         }
     )
     val actionLabel = stringResource(

@@ -10,6 +10,7 @@
     <string name="settings_motion_sensors_title">Bewegungssensoren</string>
     <string name="settings_motion_sensors_summary_allowed">OpenHikes liest beim Aufzeichnen mit eingeschaltetem automatischem Anhalten deinen Schrittzähler, damit es eine Rast vom Gehen unterscheiden und den genommenen Weg erkennen kann, auch wenn GPS das nicht kann.</string>
     <string name="settings_motion_sensors_summary_not_allowed">Erlaube OpenHikes, beim Aufzeichnen mit eingeschaltetem automatischem Anhalten deinen Schrittzähler zu lesen, damit es eine Rast vom Gehen unterscheiden und den genommenen Weg erkennen kann, auch wenn GPS das nicht kann.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">OpenHikes liest beim Aufzeichnen mit eingeschaltetem automatischem Anhalten deinen Schrittzähler, damit es eine Rast vom Gehen unterscheiden kann. Erlaube ihm, damit auch den genommenen Weg zu erkennen, wenn GPS das nicht kann.</string>
     <string name="settings_motion_sensors_allow">Zulassen</string>
     <string name="settings_motion_sensors_open_system_settings">Wird in den Systemeinstellungen geöffnet</string>
     <string name="settings_hike_reminders_title">Erinnerungen beim Wandern</string>

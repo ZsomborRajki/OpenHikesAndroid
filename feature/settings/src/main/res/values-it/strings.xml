@@ -10,6 +10,7 @@
     <string name="settings_motion_sensors_title">Sensori di movimento</string>
     <string name="settings_motion_sensors_summary_allowed">OpenHikes legge il contapassi mentre registri con la pausa automatica attiva, così può distinguere una sosta da una camminata, e quale sentiero hai preso, anche quando il GPS non ci riesce.</string>
     <string name="settings_motion_sensors_summary_not_allowed">Consenti a OpenHikes di leggere il contapassi mentre registri con la pausa automatica attiva, così può distinguere una sosta da una camminata, e quale sentiero hai preso, anche quando il GPS non ci riesce.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">OpenHikes legge il contapassi mentre registri con la pausa automatica attiva, così può distinguere una sosta da una camminata. Consenti che riconosca anche quale sentiero hai preso quando il GPS non ci riesce.</string>
     <string name="settings_motion_sensors_allow">Consenti</string>
     <string name="settings_motion_sensors_open_system_settings">Si apre nelle impostazioni di sistema</string>
     <string name="settings_hike_reminders_title">Promemoria per le escursioni</string>

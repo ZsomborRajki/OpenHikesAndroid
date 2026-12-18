@@ -10,6 +10,7 @@
     <string name="settings_motion_sensors_title">Датчики руху</string>
     <string name="settings_motion_sensors_summary_allowed">OpenHikes зчитує крокомір під час запису з увімкненою автопаузою, щоб відрізняти відпочинок від ходьби та визначати, якою стежкою ви йшли, навіть коли GPS не може.</string>
     <string name="settings_motion_sensors_summary_not_allowed">Дозвольте OpenHikes зчитувати крокомір під час запису з увімкненою автопаузою, щоб відрізняти відпочинок від ходьби та визначати, якою стежкою ви йшли, навіть коли GPS не може.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">OpenHikes зчитує крокомір під час запису з увімкненою автопаузою, щоб відрізняти відпочинок від ходьби. Дозвольте йому також визначати, якою стежкою ви йшли, коли GPS не може.</string>
     <string name="settings_motion_sensors_allow">Дозволити</string>
     <string name="settings_motion_sensors_open_system_settings">Відкриється в налаштуваннях системи</string>
     <string name="settings_hike_reminders_title">Нагадування в поході</string>

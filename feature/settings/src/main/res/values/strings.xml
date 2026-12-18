@@ -13,6 +13,7 @@
     <string name="settings_motion_sensors_title">Motion Sensors</string>
     <string name="settings_motion_sensors_summary_allowed">OpenHikes reads your step counter while you record with Auto-Pause on, so it can tell a rest from a walk, and which path you took, even when GPS can’t.</string>
     <string name="settings_motion_sensors_summary_not_allowed">Allow OpenHikes to read your step counter while you record with Auto-Pause on, so it can tell a rest from a walk, and which path you took, even when GPS can’t.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">OpenHikes reads your step counter while you record with Auto-Pause on, so it can tell a rest from a walk. Allow it to also tell which path you took when GPS can’t.</string>
     <string name="settings_motion_sensors_allow">Allow</string>
     <string name="settings_motion_sensors_open_system_settings">Opens system settings</string>
     <string name="settings_hike_reminders_title">Hike Reminders</string>
