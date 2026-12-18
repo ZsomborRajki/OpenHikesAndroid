@@ -201,6 +201,29 @@ class HikerChoicesTest {
     }
 
     @Test
+    fun aFollowSaveCancelledAfterTheStoreTookItLeavesTheWalkToWhatTheStoreHolds() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.setAutoFollowEnabled(hike.id, false)).isTrue()
+        val reply = CompletableDeferred<Unit>()
+        hikeRepository.autoFollowReplies.add(reply)
+
+        // Back on: the store takes it, and the caller is cancelled before the reply comes back.
+        val saving = launch(UnconfinedTestDispatcher(testScheduler)) { controller.setAutoFollowEnabled(hike.id, true) }
+        saving.cancel()
+        runCurrent()
+        assertThat(saving.isCancelled).isTrue()
+        val stored = hikeRepository.observeHike(hike.id).first()
+        assertThat(stored?.autoFollowEnabled).isTrue()
+
+        // The screen's next read of the store is what the walk follows, not the choice before it.
+        controller.attachForegroundHike(stored!!, profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+        walkOntoTheTrail()
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+    }
+
+    @Test
     fun aFollowChangeTheStoreRefusesIsNotKept() = runTest {
         val controller = createController()
         controller.attachForegroundHike(hike, profile)

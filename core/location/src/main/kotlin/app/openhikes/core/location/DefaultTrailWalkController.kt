@@ -25,6 +25,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -392,26 +393,37 @@ internal class DefaultTrailWalkController @Inject constructor(
     override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = withContext(engineContext) {
         // The write and its applying are one step, so the walk remembers the value stored last.
         autoFollowWriteMutex.withLock {
-            if (!hikeRepository.trySetAutoFollowEnabled(hikeId, enabled)) return@withLock false
-            mutex.withLock {
-                choices.followChanged(hikeId, enabled)
-                if (enabled) {
-                    runtime.endedHikeIds.remove(hikeId)
-                }
-                if (runtime.foregroundHike?.id == hikeId) {
-                    runtime.foregroundHike = runtime.foregroundHike?.copy(autoFollowEnabled = enabled)
-                }
-                if (runtime.walkedHike?.id == hikeId) {
-                    runtime.walkedHike = runtime.walkedHike?.copy(autoFollowEnabled = enabled)
-                }
-                if (!enabled && runtime.pendingStart?.hikeId == hikeId.value) {
-                    runtime.pendingStart = null
-                }
-                runtime.syncLocationFeed()
-                publishFlowsLocked(clock.now().toEpochMilli())
+            val stored = try {
+                hikeRepository.trySetAutoFollowEnabled(hikeId, enabled)
+            } catch (cancelled: CancellationException) {
+                // Cancelled with the row written or not: remember no choice, so the next read decides.
+                choices.forgetFollow(hikeId)
+                throw cancelled
             }
+            if (!stored) return@withLock false
+            // Once stored, remembering it cannot be cancelled: a choice older than the store would win.
+            withContext(NonCancellable) { applyStoredAutoFollow(hikeId, enabled) }
             true
         }
+    }
+
+    /** Remembers and applies a Follow value just stored; called holding [autoFollowWriteMutex]. */
+    private suspend fun applyStoredAutoFollow(hikeId: HikeId, enabled: Boolean) = mutex.withLock {
+        choices.followChanged(hikeId, enabled)
+        if (enabled) {
+            runtime.endedHikeIds.remove(hikeId)
+        }
+        if (runtime.foregroundHike?.id == hikeId) {
+            runtime.foregroundHike = runtime.foregroundHike?.copy(autoFollowEnabled = enabled)
+        }
+        if (runtime.walkedHike?.id == hikeId) {
+            runtime.walkedHike = runtime.walkedHike?.copy(autoFollowEnabled = enabled)
+        }
+        if (!enabled && runtime.pendingStart?.hikeId == hikeId.value) {
+            runtime.pendingStart = null
+        }
+        runtime.syncLocationFeed()
+        publishFlowsLocked(clock.now().toEpochMilli())
     }
 
     override fun onHikeDeleted(hikeId: HikeId) {
