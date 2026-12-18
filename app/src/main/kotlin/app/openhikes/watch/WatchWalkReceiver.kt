@@ -49,10 +49,11 @@ import kotlinx.coroutines.withContext
  *
  * The answer that lets the watch delete its copy ([WatchWalkAnswer.Stored]) is sent only for the
  * version the phone has: the walk's id *and* its digest, once that hike is in the library, or was
- * and the hiker deleted it ([WatchWalkInbox.hasStored]). A walk that arrives again under its id
- * with other bytes (a walk the watch carried on after an earlier version of it already crossed)
- * is not that version: it is kept as a hike of its own, so whatever was recorded after the first
- * version is never answered *stored* and lost. Either order ends with both, and nothing lost.
+ * and the hiker deleted it ([WatchWalkInbox.hasStored]). The watch never sends a walk its recorder
+ * may still carry on ([app.openhikes.core.model.WatchQueueHold]), so one id has one version; should
+ * a walk arrive again under its id with other bytes anyway, it is not that version: it is kept as a
+ * hike of its own, so whatever it holds beyond the first is never answered *stored* and lost.
+ * Either order ends with both, and nothing lost.
  *
  * ## Every crash point
  *
