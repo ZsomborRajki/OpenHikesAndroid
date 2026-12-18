@@ -23,7 +23,8 @@ private val MoveButtonMinSize = 48.dp
 
 /**
  * The menu a long press on a list row opens to offer reordering, shared by every list a hiker can
- * arrange by hand so they all make the same offer in the same place.
+ * arrange by hand so they all make the same offer in the same place. A row whose menu offers more
+ * builds its own around [RowReorderMenuItem].
  */
 @Composable
 fun RowReorderMenu(
@@ -38,17 +39,27 @@ fun RowReorderMenu(
         onDismissRequest = onDismiss,
         modifier = modifier
     ) {
-        DropdownMenuItem(
-            text = { Text(text = label) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.SwapVert),
-                    contentDescription = null
-                )
-            },
-            onClick = onReorder
-        )
+        RowReorderMenuItem(label = label, onClick = onReorder)
     }
+}
+
+/**
+ * The reorder offer itself, for a row whose long-press menu holds more than reordering, so the
+ * offer reads and looks the same in every list.
+ */
+@Composable
+fun RowReorderMenuItem(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    DropdownMenuItem(
+        text = { Text(text = label) },
+        leadingIcon = {
+            Icon(
+                painter = painterResource(OpenHikesIcons.SwapVert),
+                contentDescription = null
+            )
+        },
+        onClick = onClick,
+        modifier = modifier
+    )
 }
 
 /**
