@@ -16,9 +16,11 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.AppReviewMoment
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.TrailWidgetDeepLink
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
@@ -74,6 +76,9 @@ class AssistantRecordingLinksJourneyTest {
 
     @Inject
     lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var reviewPrompt: FakeAppReviewPrompt
 
     @Inject
     @RecordingJournalDir
@@ -174,6 +179,32 @@ class AssistantRecordingLinksJourneyTest {
             assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_KEEP_BUTTON).performClick()
             assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        }
+    }
+
+    /**
+     * As on iOS, where the Live Activity's Stop opens the same name alert: the link only puts the
+     * question up and asks for no rating by itself, while the hiker's Save in that question is a
+     * save from the name question like any other and asks Google Play once.
+     */
+    @Test
+    fun theHikersSaveInTheStopLinksQuestionAsksForARatingButTheLinkAloneNever() {
+        ActivityScenario.launch<MainActivity>(homeIntent()).use { scenario ->
+            composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
+            recordTwoWalkedFixes()
+
+            scenario.deliverNewIntentKeepingLaunchIntent(linkIntent(TrailWidgetDeepLink.askToStopRecordingUri()))
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
+            assertThat(reviewPrompt.asked).isEmpty()
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON).performClick()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
+            assertThat(recordingController.state.value.isActive).isFalse()
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { reviewPrompt.asked.isNotEmpty() }
+            assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
         }
     }
 

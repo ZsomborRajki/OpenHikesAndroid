@@ -16,6 +16,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailPointSource
@@ -207,6 +208,7 @@ class HikeDetailShareViewModelTest {
     private fun createViewModel(hike: Hike, repo: FakeHikeRepository): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
+        appReviewPrompt = FakeAppReviewPrompt(),
         hikeRepository = repo,
         userSettingsRepository = FakeUserSettingsRepository(),
         offlineCountryRepository = FakeOfflineCountryRepository(),

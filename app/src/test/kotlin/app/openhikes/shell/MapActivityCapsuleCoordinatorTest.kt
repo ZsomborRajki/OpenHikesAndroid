@@ -15,6 +15,7 @@ import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
@@ -35,7 +36,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun stopEndsEmptyRecordingImmediatelyWithoutDialogAndEmitsDiscardedEnding() = runTest {
         val recorder = FakeRecordingController()
-        val coordinator = MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            recorder,
+            FakeTrailWalkController(),
+            this,
+            FakeAppReviewPrompt()
+        )
         recorder.start()
         val draftId = HikeId(checkNotNull(recorder.state.value.sessionId))
 
@@ -50,7 +56,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun stopAsksNameForDrawableRecordingAndSavesTypedTitle() = runTest {
         val recorder = FakeRecordingController()
-        val coordinator = MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            recorder,
+            FakeTrailWalkController(),
+            this,
+            FakeAppReviewPrompt()
+        )
         val draftId = startDrawableRecording(recorder)
 
         coordinator.onStopRequested(recordingControls(recorder))
@@ -75,7 +86,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun discardFromNameDialogAsksOnceMoreAndDiscardsOnlyWhenConfirmed() = runTest {
         val recorder = FakeRecordingController()
-        val coordinator = MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            recorder,
+            FakeTrailWalkController(),
+            this,
+            FakeAppReviewPrompt()
+        )
         val draftId = startDrawableRecording(recorder)
 
         coordinator.onStopRequested(recordingControls(recorder))
@@ -96,7 +112,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun stopWithKeepsakesOnShortRecordingAsksBeforeDiscarding() = runTest {
         val recorder = FakeRecordingController().apply { holdsKeepsakesForStop = true }
-        val coordinator = MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            recorder,
+            FakeTrailWalkController(),
+            this,
+            FakeAppReviewPrompt()
+        )
         recorder.start()
         val draftId = HikeId(checkNotNull(recorder.state.value.sessionId))
 
@@ -116,7 +137,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun staleRecordingStopAnswerLeavesReplacementSessionUntouched() = runTest {
         val recorder = FakeRecordingController()
-        val coordinator = MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            recorder,
+            FakeTrailWalkController(),
+            this,
+            FakeAppReviewPrompt()
+        )
         startDrawableRecording(recorder)
 
         coordinator.onStopRequested(recordingControls(recorder))
@@ -150,7 +176,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun replacementRecordingDuringSettlingOrBeforeDiscardOrStopLockIsNeverAffected() = runTest {
         val recorder = FakeRecordingController()
-        val coordinator = MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            recorder,
+            FakeTrailWalkController(),
+            this,
+            FakeAppReviewPrompt()
+        )
 
         // 1. Session B replaces empty session A while settledStopDecision is suspended.
         recorder.start()
@@ -210,7 +241,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun togglePauseMovesRecordingAndIgnoresStaleSessionTap() = runTest {
         val recorder = FakeRecordingController()
-        val coordinator = MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            recorder,
+            FakeTrailWalkController(),
+            this,
+            FakeAppReviewPrompt()
+        )
         startDrawableRecording(recorder)
         val firstControls = recordingControls(recorder)
 
@@ -235,7 +271,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun walkEndNeedsActiveWalkAndEmitsWalkKeptEnding() = runTest {
         val walkController = FakeTrailWalkController()
-        val coordinator = MapActivityCapsuleCoordinator(FakeRecordingController(), walkController, this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            FakeRecordingController(),
+            walkController,
+            this,
+            FakeAppReviewPrompt()
+        )
         val trailId = HikeId("ridge-loop")
 
         coordinator.onStopRequested(
@@ -266,7 +307,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun shortWalkEndsWithoutSummaryOrRefusalAndRefusedEndShowsAlert() = runTest {
         val walkController = FakeTrailWalkController()
-        val coordinator = MapActivityCapsuleCoordinator(FakeRecordingController(), walkController, this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            FakeRecordingController(),
+            walkController,
+            this,
+            FakeAppReviewPrompt()
+        )
         val trailId = HikeId("short-loop")
 
         walkController.startByHand(trailId)
@@ -294,7 +340,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun staleWalkTapAndDelayedConfirmationLeaveReplacementWalkUntouched() = runTest {
         val walkController = FakeTrailWalkController()
-        val coordinator = MapActivityCapsuleCoordinator(FakeRecordingController(), walkController, this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            FakeRecordingController(),
+            walkController,
+            this,
+            FakeAppReviewPrompt()
+        )
         val firstTrail = HikeId("ridge-loop")
         val secondTrail = HikeId("valley-loop")
 
@@ -338,7 +389,12 @@ class MapActivityCapsuleCoordinatorTest {
     @Test
     fun walkTogglePauseMovesWalkAndReportsRefusalsOrPermissionIssues() = runTest {
         val walkController = FakeTrailWalkController()
-        val coordinator = MapActivityCapsuleCoordinator(FakeRecordingController(), walkController, this)
+        val coordinator = MapActivityCapsuleCoordinator(
+            FakeRecordingController(),
+            walkController,
+            this,
+            FakeAppReviewPrompt()
+        )
         val trailId = HikeId("valley-trail")
         walkController.startByHand(trailId)
 

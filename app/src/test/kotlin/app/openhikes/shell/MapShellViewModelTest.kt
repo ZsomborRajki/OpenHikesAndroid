@@ -42,6 +42,7 @@ import app.openhikes.core.model.TrailGraphNode
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.WalkTimeLeftMark
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
@@ -108,7 +109,8 @@ class MapShellViewModelTest {
             hikerPositionFeed = FakeHikerPositionFeed(),
             clock = TestClock(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            defaultDispatcher = mainDispatcherRule.testDispatcher
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            appReviewPrompt = FakeAppReviewPrompt()
         )
 
         advanceUntilIdle()
@@ -535,7 +537,8 @@ class MapShellViewModelTest {
         hikerPositionFeed = FakeHikerPositionFeed(),
         clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-        defaultDispatcher = mainDispatcherRule.testDispatcher
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        appReviewPrompt = FakeAppReviewPrompt()
     )
 
     @Test
