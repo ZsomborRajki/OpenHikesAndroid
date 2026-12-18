@@ -232,4 +232,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Земний покрив ©</string>
     <string name="map_credit_hiking_routes_prefix">Піші маршрути ©</string>
+    <string name="photo_viewer_zoom_in">Наблизити</string>
+    <string name="photo_viewer_zoom_out">Віддалити</string>
+    <string name="photo_viewer_next">Наступне фото</string>
+    <string name="photo_viewer_previous">Попереднє фото</string>
+    <string name="photo_viewer_hide_controls">Сховати елементи керування</string>
+    <string name="photo_viewer_show_controls">Показати елементи керування</string>
+    <string name="photo_caption_from_commons">З Wikimedia Commons</string>
+    <string name="photo_caption_by">Автор фото: %1$s</string>
+    <string name="photo_caption_by_license">Автор фото: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Фото · %1$s</string>
+    <string name="photo_viewer_position">Фото %1$d з %2$d</string>
+    <string name="photo_viewer_position_credit">Фото %1$d з %2$d, %3$s</string>
 </resources>

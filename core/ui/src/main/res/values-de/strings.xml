@@ -224,4 +224,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Landbedeckung ©</string>
     <string name="map_credit_hiking_routes_prefix">Wanderrouten ©</string>
+    <string name="photo_viewer_zoom_in">Vergrößern</string>
+    <string name="photo_viewer_zoom_out">Verkleinern</string>
+    <string name="photo_viewer_next">Nächstes Foto</string>
+    <string name="photo_viewer_previous">Vorheriges Foto</string>
+    <string name="photo_viewer_hide_controls">Steuerung ausblenden</string>
+    <string name="photo_viewer_show_controls">Steuerung einblenden</string>
+    <string name="photo_caption_from_commons">Aus Wikimedia Commons</string>
+    <string name="photo_caption_by">Foto von %1$s</string>
+    <string name="photo_caption_by_license">Foto von %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Foto · %1$s</string>
+    <string name="photo_viewer_position">Foto %1$d von %2$d</string>
+    <string name="photo_viewer_position_credit">Foto %1$d von %2$d, %3$s</string>
 </resources>

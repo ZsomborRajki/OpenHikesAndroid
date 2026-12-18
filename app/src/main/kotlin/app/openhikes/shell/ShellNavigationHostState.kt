@@ -36,6 +36,7 @@ import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
+import app.openhikes.core.ui.navigation.FullWindowRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.HikePhotoViewerRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
@@ -45,7 +46,6 @@ import app.openhikes.core.ui.navigation.OpenHikesRoute
 import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
-import app.openhikes.core.ui.navigation.WalkShareRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import app.openhikes.feature.map.SearchedPlaceRoute
@@ -116,15 +116,13 @@ private data class ShellNavActions(
 internal class SheetDetentMemory(
     val beforeSettingsState: MutableState<SheetDetent?>,
     val beforeMapModesState: MutableState<SheetDetent?>,
-    val beforeWeatherState: MutableState<SheetDetent?>,
-    val beforePhotoViewerState: MutableState<SheetDetent?>
+    val beforeWeatherState: MutableState<SheetDetent?>
 )
 
 @Stable
 internal class ShellNavControllers(
     val sheetDetentState: MutableState<SheetDetent>,
     val detentMemory: SheetDetentMemory,
-    val isPhotoViewerExpandedState: MutableState<Boolean>,
     val isSearchActiveState: MutableState<Boolean>,
     val isCommunitySelectedState: MutableState<Boolean>,
     val backStack: NavBackStack<NavKey>,
@@ -154,18 +152,6 @@ internal class ShellNavControllers(
             detentMemory.beforeWeatherState.value = value
         }
 
-    var detentBeforePhotoViewer: SheetDetent?
-        get() = detentMemory.beforePhotoViewerState.value
-        set(value) {
-            detentMemory.beforePhotoViewerState.value = value
-        }
-
-    var isPhotoViewerExpanded: Boolean
-        get() = isPhotoViewerExpandedState.value
-        set(value) {
-            isPhotoViewerExpandedState.value = value
-        }
-
     var isSearchActive: Boolean
         get() = isSearchActiveState.value
         set(value) {
@@ -188,8 +174,6 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
     val detentBeforeSettingsState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val detentBeforeMapModesState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val detentBeforeWeatherState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
-    val detentBeforePhotoViewerState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
-    val isPhotoViewerExpandedState = rememberSaveable { mutableStateOf(true) }
     val isSearchActiveState = rememberSaveable { mutableStateOf(false) }
     val isCommunitySelectedState = rememberSaveable { mutableStateOf(false) }
     val backStack = rememberNavBackStack(MapHomeRoute)
@@ -198,32 +182,24 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
             backStack = backStack,
             onCollapseSheet = { sheetDetentState.value = SheetDetent.PEEK },
             onRevealMap = {
-                isPhotoViewerExpandedState.value = false
-                sheetDetentState.value = SheetDetent.HALF
-            },
-            onExpandFullHeight = {
-                isPhotoViewerExpandedState.value = true
-                sheetDetentState.value = SheetDetent.EXPANDED
+                if (sheetDetentState.value == SheetDetent.EXPANDED) sheetDetentState.value = SheetDetent.HALF
             }
         )
     }
     val detentMemory = remember(
         detentBeforeSettingsState,
         detentBeforeMapModesState,
-        detentBeforeWeatherState,
-        detentBeforePhotoViewerState
+        detentBeforeWeatherState
     ) {
         SheetDetentMemory(
             beforeSettingsState = detentBeforeSettingsState,
             beforeMapModesState = detentBeforeMapModesState,
-            beforeWeatherState = detentBeforeWeatherState,
-            beforePhotoViewerState = detentBeforePhotoViewerState
+            beforeWeatherState = detentBeforeWeatherState
         )
     }
     return remember(
         sheetDetentState,
         detentMemory,
-        isPhotoViewerExpandedState,
         isSearchActiveState,
         isCommunitySelectedState,
         backStack,
@@ -232,7 +208,6 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
         ShellNavControllers(
             sheetDetentState = sheetDetentState,
             detentMemory = detentMemory,
-            isPhotoViewerExpandedState = isPhotoViewerExpandedState,
             isSearchActiveState = isSearchActiveState,
             isCommunitySelectedState = isCommunitySelectedState,
             backStack = backStack,
@@ -386,10 +361,8 @@ private fun buildShellNavigationHostState(
         isRecordingOnTop = topRoute == RecordingRoute,
         topHikeId = (topRoute as? HikeDetailRoute)?.hikeId,
         isCenterPlacementActive = topRoute is AddHikePlaceRoute,
-        isPhotoViewerCoveringMap =
-        (topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute) &&
-            controllers.isPhotoViewerExpanded,
-        fillsEntireWindow = topRoute is WalkShareRoute,
+        isPhotoViewerCoveringMap = topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute,
+        fillsEntireWindow = topRoute is FullWindowRoute,
         isHomeOnTop = controllers.backStack.size <= 1,
         isPlaceOnTop = topRoute is SearchedPlaceRoute,
         showAddPlaceButton = showAddPlaceButton,
@@ -612,6 +585,9 @@ private fun rememberNavigationContent(
                     rememberSaveableStateHolderNavEntryDecorator(),
                     rememberViewModelStoreNavEntryDecorator()
                 ),
+                transitionSpec = FullWindowTransitions.push,
+                popTransitionSpec = FullWindowTransitions.pop,
+                predictivePopTransitionSpec = FullWindowTransitions.predictivePop,
                 entryProvider = entryProvider<NavKey> {
                     entry<MapHomeRoute> {
                         // The home screen keeps its size under a route opened over it; see HoldSizeWhileCovered.
@@ -631,7 +607,7 @@ private fun rememberNavigationContent(
                         )
                     }
                     entryProviderInstallers.forEach { install -> install(navigator) }
-                }
+                }.markingFullWindowEntries()
             )
         }
     }

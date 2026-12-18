@@ -678,7 +678,6 @@ private fun AdaptiveChromeHost(
     when {
         navHostState.fillsEntireWindow -> Box(modifier = Modifier.fillMaxSize()) { sheetContent() }
         shellLayout == ShellLayout.SIDE_PANEL -> MapSidePanel(
-            fillsWindow = navHostState.isPhotoViewerCoveringMap,
             onPanelEdgeChanged = onPanelEdgeChanged,
             content = sheetContent
         )

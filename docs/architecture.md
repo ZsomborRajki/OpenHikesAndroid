@@ -29,7 +29,7 @@ OpenHikesAndroid/
 │   │                            #   typography, motion tokens, reusable M3E chrome
 │   ├── ui/                      # Shared hiking UI components (HikeRow, elevation
 │   │                            #   profile plot, stats rows, map overlays/controls,
-│   │                            #   shared OpenHikesTestTags)
+│   │                            #   full-screen photo viewer, shared OpenHikesTestTags)
 │   ├── database/                # Room database(s), DAOs, local-vs-portable entities
 │   ├── datastore/               # Proto DataStore for user settings
 │   ├── network/                 # OkHttp clients, PMTiles range reader, manifests,
@@ -519,6 +519,22 @@ haptics. Recording on the watch alone with its own journal is a later slice.
     Photo
     viewers, the walk share editor, and the weather sheet keep their own bars,
     because they draw over a photo or a sky gradient instead of the sheet.
+  - Both photo viewers (a hike’s photos, Community and Commons photos) are one
+    `FullScreenPhotoViewer` (`:core:ui`) over the whole window: black behind
+    the photo, which draws behind the system bars, a top bar of actions and a
+    credit bar along the foot that keep clear of them, and a tap that clears
+    both bars and the system bars. Pinch and double-tap zoom and the drag down
+    that closes it are plain state holders (`PhotoZoomState`,
+    `PhotoDismissState`); a fitted photo leaves sideways drags to the pager, a
+    zoomed one pans first. TalkBack and Switch Access get zoom, page, and bar
+    actions on the photo. A Commons photo’s source and license are each a link
+    (`PhotoCaption`). The viewer routes are `FullWindowRoute`s on the same
+    Nav3 back stack, so the shell moves the one `NavDisplay` out of the sheet
+    or side panel while one is on top (`FullWindowTransitions` cut across that
+    edge). The viewer holds the deepest map claim but draws no pins: *Show on
+    Map* frames the photo’s spot and closes onto the screen beneath with its
+    pin open (`MapClaimCoordinator.claimBeneath`,
+    `TrailPhotosOverlayState.openPhotoPin`).
   - `AssistChip` / `FilterChip` action row (`SheetContextActionRow`) under a
     sheet screen’s title for contextual map actions. Each screen builds its
     `SheetContextActions` from its own state and ViewModel; *Add Place* reaches

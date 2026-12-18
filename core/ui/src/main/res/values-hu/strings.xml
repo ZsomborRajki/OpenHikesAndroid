@@ -224,4 +224,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Felszínborítás ©</string>
     <string name="map_credit_hiking_routes_prefix">Turistautak ©</string>
+    <string name="photo_viewer_zoom_in">Nagyítás</string>
+    <string name="photo_viewer_zoom_out">Kicsinyítés</string>
+    <string name="photo_viewer_next">Következő fotó</string>
+    <string name="photo_viewer_previous">Előző fotó</string>
+    <string name="photo_viewer_hide_controls">Vezérlők elrejtése</string>
+    <string name="photo_viewer_show_controls">Vezérlők megjelenítése</string>
+    <string name="photo_caption_from_commons">A Wikimedia Commonsból</string>
+    <string name="photo_caption_by">Fotó: %1$s</string>
+    <string name="photo_caption_by_license">Fotó: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Fotó · %1$s</string>
+    <string name="photo_viewer_position">%1$d. fotó / %2$d</string>
+    <string name="photo_viewer_position_credit">%1$d. fotó / %2$d, %3$s</string>
 </resources>
