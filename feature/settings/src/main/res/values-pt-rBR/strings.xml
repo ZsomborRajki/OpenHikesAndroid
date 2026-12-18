@@ -21,6 +21,7 @@
     <string name="settings_section_about">Sobre</string>
     <string name="settings_privacy_policy">Política de Privacidade</string>
     <string name="settings_terms">Termos e Condições</string>
+    <string name="settings_support">Suporte</string>
     <string name="settings_elevation_data">Dados de Elevação</string>
     <string name="settings_weather_data">Dados do Clima</string>
     <string name="settings_github">Projeto no GitHub</string>
