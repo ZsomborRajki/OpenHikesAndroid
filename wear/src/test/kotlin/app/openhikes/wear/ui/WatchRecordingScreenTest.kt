@@ -164,6 +164,15 @@ class WatchRecordingScreenTest {
     }
 
     @Test
+    fun aFullDiskMidWalkIsSaidOnTheRecordingScreen() {
+        show(WatchRecordingFixtures.active().copy(storageFull = true))
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_STORAGE_NOTE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STORAGE_NOTE)
+            .assert(hasTextEqualTo("This watch is out of storage, so new positions aren’t being saved."))
+    }
+
+    @Test
     fun withoutLocationStartAsksForItAndSaysWhy() {
         needsPermission = true
         show(WatchRecordingState.Idle())

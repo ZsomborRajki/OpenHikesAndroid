@@ -103,6 +103,7 @@
     <string name="record_refusal_storage">На часах закончилось место. Освободите его и повторите попытку.</string>
     <string name="record_refusal_service">Часам не удалось начать запись. Повторите попытку.</string>
     <string name="record_paused_service">Пауза: часы не смогли продолжить запись с выключенным экраном. Возобновите запись, чтобы продолжить.</string>
+    <string name="record_storage_full">На часах закончилось место, поэтому новые координаты не сохраняются.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d поход ждет телефон</item>
         <item quantity="few">%1$d похода ждут телефон</item>

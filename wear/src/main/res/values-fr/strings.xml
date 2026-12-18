@@ -103,6 +103,7 @@
     <string name="record_refusal_storage">Le stockage de cette montre est saturé. Libérez de l’espace, puis réessayez.</string>
     <string name="record_refusal_service">Cette montre n’a pas pu lancer l’enregistrement. Réessayez.</string>
     <string name="record_paused_service">En pause, car cette montre n’a pas pu continuer à enregistrer écran éteint. Reprenez l’enregistrement pour continuer.</string>
+    <string name="record_storage_full">Le stockage de cette montre est saturé, les nouvelles positions ne sont donc pas enregistrées.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d randonnée en attente de votre téléphone</item>
         <item quantity="many">%1$d randonnées en attente de votre téléphone</item>

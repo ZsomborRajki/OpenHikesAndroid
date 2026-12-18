@@ -123,6 +123,9 @@ class WatchRecorder @Inject constructor(
     /** The walk was paused because its service was lost; under [mutex]. */
     private var pausedForService = false
 
+    /** The last fix kept could not be written to the journal, so it was not counted; under [mutex]. */
+    private var storageFull = false
+
     val state: StateFlow<WatchRecordingState> = mutableState.asStateFlow()
 
     /** Reads the journal once a run, at the app's start. */
@@ -147,6 +150,7 @@ class WatchRecorder @Inject constructor(
         }
         session = WatchRecordingSession.begin(began)
         pausedForService = false
+        storageFull = false
         publish()
         startFixes()
     }
@@ -396,9 +400,12 @@ class WatchRecorder @Inject constructor(
             val point = walk.admit(fix, clock.nowEpochMillis()) ?: return
             val entry = WatchJournalEntry.Point(point)
             // A fix that cannot be written is not kept: the walk on screen never runs ahead of the
-            // one on disk. The next fix is gated against the last one that was.
-            if (write { journal.append(entry) }) {
-                walk.apply(entry)
+            // one on disk, and the screen says so until a fix is written again. The next fix is
+            // gated against the last one that was; the journal's tail is left as it was.
+            val written = write { journal.append(entry) }
+            if (written) walk.apply(entry)
+            if (written || !storageFull) {
+                storageFull = !written
                 publish()
             }
         }
@@ -418,7 +425,8 @@ class WatchRecorder @Inject constructor(
             distanceUnit = units.current(),
             trailName = walk.trailName,
             hasFix = walk.hasFixSinceResume,
-            serviceRefused = pausedForService
+            serviceRefused = pausedForService,
+            storageFull = storageFull
         )
     }
 

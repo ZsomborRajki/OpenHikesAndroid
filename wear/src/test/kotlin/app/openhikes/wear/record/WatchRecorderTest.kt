@@ -147,6 +147,28 @@ class WatchRecorderTest {
     }
 
     @Test
+    fun aFullDiskMidWalkSaysSoKeepsWhatIsOnDiskAndRecoversWhenSpaceIsBack() = runTest {
+        val recorder = started()
+        walk(5, 0.0)
+        walk(5, 10.0)
+        val written = journal.bytes!!.copyOf()
+        journal.failWrites = true
+
+        walk(5, 20.0)
+        walk(5, 30.0)
+
+        assertThat(recorder.active().storageFull).isTrue()
+        assertThat(recorder.active().distanceMeters).isWithin(0.5).of(10.0)
+        assertThat(journal.bytes).isEqualTo(written)
+
+        journal.failWrites = false
+        walk(5, 40.0)
+
+        assertThat(recorder.active().storageFull).isFalse()
+        assertThat(recorder.active().distanceMeters).isWithin(0.5).of(40.0)
+    }
+
+    @Test
     fun pausingStopsAskingForLocationAndTheGroundCoveredIsNeverDistance() = runTest {
         val recorder = started()
         walk(5, 0.0)
