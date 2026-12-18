@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteChevronShade
 import app.openhikes.core.model.RouteLinePattern
@@ -58,8 +59,8 @@ private const val ICON_PADDING_DP = 4f
 private const val HALF_DIVISOR = 2f
 private const val HIGHLIGHT_RADIUS_DP = 7.0f
 private const val HIGHLIGHT_STROKE_DP = 2.5f
-private const val WALK_COVERAGE_CASING_WIDTH_DP = 9.0f
-private const val WALK_COVERAGE_LINE_WIDTH_DP = 6.0f
+private const val WALK_COVERAGE_LINE_WIDTH_FACTOR = 1.6f
+private const val WALK_COVERAGE_CASING_WIDTH_FACTOR = 2.6f
 private const val COLOR_RADIX = 16
 private const val HEX_RGB_LENGTH = 6
 private const val HEX_RGBA_LENGTH = 8
@@ -472,23 +473,59 @@ internal fun LiveRecordingRouteLayers(liveOverlayState: StateFlow<MapRouteOverla
     RouteOverlayLayers(routes = listOf(current), outline = outline)
 }
 
+/**
+ * How the stretches a walk covered are drawn over its hike's line: in the hike's tint at full
+ * strength, on a white casing, both sized from the line as drawn, as the iOS app sizes them. Fixed
+ * widths were wider than a thin line but not than a thick one: once the line's outline turned white
+ * over a dark map, a selected 4.5 dp line's 10 dp outline swallowed the 9 dp casing and the walked
+ * stretches could not be told from the rest. At 2.6 times the line the casing stands clear of any
+ * outline the line wears (at most 1 + 2/3 of it), black or white, and the stretch reads as a wider
+ * line laid on the route.
+ */
+internal data class WalkCoverageRenderPlan(val lineColor: Color, val lineWidthDp: Float, val casingWidthDp: Float) {
+    companion object {
+        /**
+         * The plan for [coverage] over its hike's line, one of [routes]. A hike not on the map is
+         * sized as a selected default-width line.
+         */
+        fun over(coverage: MapWalkCoverageOverlay, routes: List<MapRouteOverlay>): WalkCoverageRenderPlan {
+            val route = routes.firstOrNull { it.hikeId == coverage.hikeId }
+            val drawnWidthDp = when {
+                route == null -> HikeSummary.DEFAULT_ROUTE_WIDTH_DP.toFloat() + SELECTED_WIDTH_BONUS_DP
+                route.isSelected -> route.widthDp + SELECTED_WIDTH_BONUS_DP
+                else -> route.widthDp
+            }
+            val lineColor = parseHexColorOrDefault(
+                coverage.tintHex,
+                parseHexColorOrDefault(RouteTint.DEFAULT_HEX, Color.Green)
+            )
+            return WalkCoverageRenderPlan(
+                lineColor = lineColor.copy(alpha = 1f),
+                lineWidthDp = drawnWidthDp * WALK_COVERAGE_LINE_WIDTH_FACTOR,
+                casingWidthDp = drawnWidthDp * WALK_COVERAGE_CASING_WIDTH_FACTOR
+            )
+        }
+    }
+}
+
+/** Draws the stretches a walk covered over its hike's line, one of [routes] (see [WalkCoverageRenderPlan]). */
 @Composable
 @MaplibreComposable
-internal fun WalkCoverageOverlayLayers(walkCoverageState: StateFlow<MapWalkCoverageOverlay?>) {
+internal fun WalkCoverageOverlayLayers(
+    walkCoverageState: StateFlow<MapWalkCoverageOverlay?>,
+    routes: List<MapRouteOverlay>
+) {
     val coverage by walkCoverageState.collectAsStateWithLifecycle()
     val current = coverage ?: return
     if (current.segments.isEmpty()) return
-    val lineColor = parseHexColorOrDefault(
-        current.tintHex,
-        parseHexColorOrDefault(RouteTint.DEFAULT_HEX, Color.Green)
-    )
+    val plan = remember(current, routes) { WalkCoverageRenderPlan.over(current, routes) }
     val data = remember(current.segments) { buildMultiLineFeatureCollection(current.segments) }
     val source = rememberGeoJsonSource(data = data)
     LineLayer(
         id = "walk-coverage-casing",
         source = source,
         color = const(Color.White),
-        width = const(WALK_COVERAGE_CASING_WIDTH_DP.dp),
+        width = const(plan.casingWidthDp.dp),
         opacity = const(SELECTED_OPACITY),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round)
@@ -496,8 +533,8 @@ internal fun WalkCoverageOverlayLayers(walkCoverageState: StateFlow<MapWalkCover
     LineLayer(
         id = "walk-coverage-line",
         source = source,
-        color = const(lineColor),
-        width = const(WALK_COVERAGE_LINE_WIDTH_DP.dp),
+        color = const(plan.lineColor),
+        width = const(plan.lineWidthDp.dp),
         opacity = const(SELECTED_OPACITY),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round)

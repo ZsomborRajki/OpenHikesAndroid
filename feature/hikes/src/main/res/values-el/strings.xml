@@ -154,6 +154,7 @@
     <string name="route_style_border_black">Μαύρο περίγραμμα</string>
     <string name="route_style_border_white">Λευκό περίγραμμα</string>
     <string name="route_style_border_charcoal">Ανθρακί περίγραμμα</string>
+    <string name="route_style_border_custom">Προσαρμοσμένο περίγραμμα</string>
     <string name="route_pattern_solid">Συνεχής</string>
     <string name="route_pattern_directional">Βέλη</string>
     <string name="route_pattern_dashed">Διακεκομμένη</string>

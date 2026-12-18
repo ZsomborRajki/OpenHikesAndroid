@@ -137,6 +137,8 @@ object RouteBorder {
     private const val WIDTH_DIVISOR = 3.0
     private const val MINIMUM_WIDTH = 1.0
     private const val ALPHA_ZERO_SUFFIX = "00"
+    private const val OPAQUE_ALPHA_SUFFIX = "FF"
+    private const val RGB_HEX_LENGTH = 7
 
     val borderSwatches: List<String> = listOf(
         NONE_HEX,
@@ -160,6 +162,21 @@ object RouteBorder {
      * stretches route coloring paints on it.
      */
     fun mapDefaultHex(mapIsDark: Boolean): String = if (mapIsDark) WHITE_HEX else BLACK_HEX
+
+    /**
+     * The swatch of [borderHex] as the map draws it, or `null` for a color no swatch draws. A
+     * border stored another way (`#FFFFFF`, lower case, or faded out from any color) is the swatch
+     * it looks like on the map, so Route Style marks and names it without changing what is saved.
+     */
+    fun matchingSwatch(borderHex: String): String? {
+        val trimmed = borderHex.trim()
+        val opaque = if (trimmed.length == RGB_HEX_LENGTH) trimmed + OPAQUE_ALPHA_SUFFIX else trimmed
+        return when {
+            trimmed.isEmpty() -> NONE_HEX
+            !isVisible(trimmed) -> TRANSPARENT_HEX
+            else -> borderSwatches.firstOrNull { it.equals(opaque, ignoreCase = true) }
+        }
+    }
 
     /** The outline [borderHex] is drawn in on a map drawn dark or light: the hiker's, or the map's. */
     fun resolvedBorderHex(borderHex: String, mapIsDark: Boolean): String =

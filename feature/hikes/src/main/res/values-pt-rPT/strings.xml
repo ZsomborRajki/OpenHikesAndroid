@@ -158,6 +158,7 @@
     <string name="route_style_border_black">Contorno preto</string>
     <string name="route_style_border_white">Contorno branco</string>
     <string name="route_style_border_charcoal">Contorno antracite</string>
+    <string name="route_style_border_custom">Contorno personalizado</string>
     <string name="route_pattern_solid">Contínua</string>
     <string name="route_pattern_directional">Setas</string>
     <string name="route_pattern_dashed">Tracejada</string>

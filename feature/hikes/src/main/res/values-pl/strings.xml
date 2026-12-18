@@ -162,6 +162,7 @@
     <string name="route_style_border_black">Czarna obwódka</string>
     <string name="route_style_border_white">Biała obwódka</string>
     <string name="route_style_border_charcoal">Grafitowa obwódka</string>
+    <string name="route_style_border_custom">Własna obwódka</string>
     <string name="route_pattern_solid">Ciągła</string>
     <string name="route_pattern_directional">Strzałki</string>
     <string name="route_pattern_dashed">Przerywana</string>

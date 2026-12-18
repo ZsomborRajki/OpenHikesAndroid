@@ -57,6 +57,13 @@ private const val SHORT_DASH_ON = 0.9
 private const val SHORT_DASH_OFF = 2.0
 private const val LONG_DASH_ON = 2.5
 private const val LONG_DASH_OFF = 1.6
+
+/** A leg still being routed: short ticks, in multiples of the leg's stroke width. */
+internal val TRAIL_DRAFT_ROUTING_DASHES: List<Double> = listOf(SHORT_DASH_ON, SHORT_DASH_OFF)
+
+/** A leg that was routed and came back straight: long dashes, in multiples of the stroke width. */
+internal val TRAIL_DRAFT_DEGRADED_DASHES: List<Double> = listOf(LONG_DASH_ON, LONG_DASH_OFF)
+
 private val BubbleMinHeight = 36.dp
 private val BubblePaddingHorizontal = 10.dp
 private val BubblePaddingVertical = 6.dp
@@ -111,14 +118,15 @@ private fun TrailDraftPrimaryLineLayers(
     buckets: TrailDraftLineBuckets,
     outline: MapLineOutline
 ) {
-    val allMain = remember(buckets) { buckets.solid + buckets.routing + buckets.degraded }
-    if (allMain.isNotEmpty()) {
+    val casings = remember(buckets, outline) { buildTrailDraftCasingPlans(buckets, outline) }
+    for (casing in casings) {
         DraftLineLayer(
-            id = "trail-draft-casing",
-            segments = allMain,
-            color = outline.color,
-            widthDp = TRAIL_DRAFT_LEG_BORDER_WIDTH_DP,
-            opacity = TRAIL_DRAFT_LEG_BORDER_OPACITY
+            id = casing.id,
+            segments = casing.segments,
+            color = casing.color,
+            widthDp = casing.widthDp,
+            opacity = casing.opacity,
+            dashPattern = casing.dashPattern
         )
     }
     val showShading = current.draggedPinIndex == null &&
@@ -145,7 +153,7 @@ private fun TrailDraftPrimaryLineLayers(
             segments = buckets.routing,
             color = TrailDraftAccentColor,
             widthDp = TRAIL_DRAFT_LEG_STROKE_WIDTH_DP,
-            dashPattern = listOf(SHORT_DASH_ON, SHORT_DASH_OFF)
+            dashPattern = TRAIL_DRAFT_ROUTING_DASHES
         )
     }
     if (buckets.degraded.isNotEmpty()) {
@@ -154,7 +162,7 @@ private fun TrailDraftPrimaryLineLayers(
             segments = buckets.degraded,
             color = TrailDraftAccentColor,
             widthDp = TRAIL_DRAFT_LEG_STROKE_WIDTH_DP,
-            dashPattern = listOf(LONG_DASH_ON, LONG_DASH_OFF)
+            dashPattern = TRAIL_DRAFT_DEGRADED_DASHES
         )
     }
 }
@@ -183,6 +191,49 @@ private fun TrailDraftShadedLayer(
         cap = const(LineCap.Round),
         join = const(LineJoin.Round)
     )
+}
+
+/** One outline drawn under the trail being drawn's legs: settled, being routed, or come back straight. */
+internal data class TrailDraftCasingPlan(
+    val id: String,
+    val segments: List<List<GeoCoordinate>>,
+    val color: Color,
+    val widthDp: Float,
+    val opacity: Float,
+    val dashPattern: List<Double>?
+)
+
+/**
+ * The outlines under the trail being drawn's legs, in the color [outline] gives them: one solid
+ * under the settled legs, and one under each kind of provisional leg dashed in phase with it, as the
+ * iOS app outlines a dashed line. MapLibre measures a dash in widths of its own line, so the
+ * casing's pattern is the leg's scaled to the wider casing: the same lengths on the ground, and,
+ * with round caps on both, every dash outlined round its ends. A leg being routed keeps open gaps
+ * between its ticks; a leg that came back straight has gaps narrower than its outline, which close
+ * under it as they do on iOS, so its long dashes are split by the outline's color. One solid casing
+ * under every leg drew a continuous line through all of those gaps, which once it turned black over
+ * a light map made a leg still being routed read as settled, with only its green center dashed.
+ */
+internal fun buildTrailDraftCasingPlans(
+    buckets: TrailDraftLineBuckets,
+    outline: MapLineOutline
+): List<TrailDraftCasingPlan> {
+    val toCasingWidths = TRAIL_DRAFT_LEG_STROKE_WIDTH_DP.toDouble() / TRAIL_DRAFT_LEG_BORDER_WIDTH_DP
+    return listOf(
+        Triple("trail-draft-casing", buckets.solid, null),
+        Triple("trail-draft-routing-casing", buckets.routing, TRAIL_DRAFT_ROUTING_DASHES),
+        Triple("trail-draft-degraded-casing", buckets.degraded, TRAIL_DRAFT_DEGRADED_DASHES)
+    ).filter { (_, segments, _) -> segments.isNotEmpty() }
+        .map { (id, segments, legDashes) ->
+            TrailDraftCasingPlan(
+                id = id,
+                segments = segments,
+                color = outline.color,
+                widthDp = TRAIL_DRAFT_LEG_BORDER_WIDTH_DP,
+                opacity = TRAIL_DRAFT_LEG_BORDER_OPACITY,
+                dashPattern = legDashes?.map { it * toCasingWidths }
+            )
+        }
 }
 
 internal fun partitionDraftLines(overlay: MapTrailDraftOverlay): TrailDraftLineBuckets {

@@ -252,6 +252,7 @@
     <string name="route_style_border_black">Black border</string>
     <string name="route_style_border_white">White border</string>
     <string name="route_style_border_charcoal">Charcoal border</string>
+    <string name="route_style_border_custom">Custom border</string>
     <string name="route_pattern_solid">Solid</string>
     <string name="route_pattern_directional">Arrows</string>
     <string name="route_pattern_dashed">Dashed</string>

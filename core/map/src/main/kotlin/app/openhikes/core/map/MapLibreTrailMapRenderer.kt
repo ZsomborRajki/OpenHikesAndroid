@@ -477,7 +477,7 @@ private fun rememberTrailMapState(
     RouteOverlayLayers(routes = overlayState.routes, outline = lineOutline)
     RouteEditOverlayLayers(routeEditOverlayState = routeEditOverlayState, outline = lineOutline)
     TrailDraftOverlayLayers(trailDraftOverlayState = trailDraftOverlayState, outline = lineOutline)
-    WalkCoverageOverlayLayers(walkCoverageState = walkCoverageOverlayState)
+    WalkCoverageOverlayLayers(walkCoverageState = walkCoverageOverlayState, routes = overlayState.routes)
     LiveRecordingRouteLayers(liveOverlayState = liveRecordingOverlayState, outline = lineOutline)
     HighlightMarkerLayers(highlightState = highlightState)
     HikerPositionLayers(hikerPositionState = hikerPositionState)

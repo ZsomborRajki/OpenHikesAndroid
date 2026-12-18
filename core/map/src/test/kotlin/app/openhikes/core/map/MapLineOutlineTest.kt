@@ -91,6 +91,94 @@ class MapLineOutlineTest {
         }
     }
 
+    @Test
+    fun aWalksCoveredStretchesStandClearOfTheLineAndItsOutlineOnEveryMap() {
+        for (outline in listOf(lightMap, darkMap)) {
+            for (widthDp in listOf(1f, 3f, 4.5f, 12f)) {
+                val route = hikeRoute(RouteBorder.NONE_HEX, RouteLinePattern.SOLID).copy(widthDp = widthDp)
+                val line = buildWalkedRouteRenderPlan(route, outline)
+                val coverage = WalkCoverageRenderPlan.over(walkCoverage(), listOf(route))
+                val message = "width $widthDp over a map drawn dark=${outline.mapIsDark}"
+                // Its white casing is wider than the outline, white over a dark map included, and
+                // the stretch itself wider than the line: walked reads apart from not walked.
+                val outlineWidthDp = requireNotNull(line.borderWidthDp)
+                assertWithMessage(message).that(coverage.casingWidthDp).isGreaterThan(outlineWidthDp)
+                assertWithMessage(message).that(coverage.lineWidthDp).isGreaterThan(line.lineWidthDp)
+                assertWithMessage(message).that(coverage.lineColor).isEqualTo(Color(0xFF1B7F3B))
+            }
+        }
+        // A hike not on the map is sized as a selected default-width line.
+        val alone = WalkCoverageRenderPlan.over(walkCoverage(), routes = emptyList())
+        assertThat(alone.lineWidthDp).isWithin(1e-4f).of(4.5f * 1.6f)
+        assertThat(alone.casingWidthDp).isWithin(1e-4f).of(4.5f * 2.6f)
+    }
+
+    @Test
+    fun aLegStillBeingRoutedOrComeBackStraightIsOutlinedInPhaseWithItsDashes() {
+        val leg = listOf(GeoCoordinate(47.7, 12.8), GeoCoordinate(47.71, 12.81))
+        val buckets = TrailDraftLineBuckets(
+            alternatives = emptyList(),
+            solid = listOf(leg),
+            routing = listOf(leg),
+            degraded = listOf(leg)
+        )
+        for ((outline, color) in listOf(lightMap to Color.Black, darkMap to Color.White)) {
+            val casings = buildTrailDraftCasingPlans(buckets, outline).associateBy { it.id }
+            assertThat(casings.keys).containsExactly(
+                "trail-draft-casing",
+                "trail-draft-routing-casing",
+                "trail-draft-degraded-casing"
+            )
+            assertThat(casings.values.map { it.color }.toSet()).containsExactly(color)
+            assertThat(casings.getValue("trail-draft-casing").dashPattern).isNull()
+            for ((id, legDashes) in listOf(
+                "trail-draft-routing-casing" to TRAIL_DRAFT_ROUTING_DASHES,
+                "trail-draft-degraded-casing" to TRAIL_DRAFT_DEGRADED_DASHES
+            )) {
+                val casing = casings.getValue(id)
+                // MapLibre measures dashes in widths of their own line: the same lengths on the ground.
+                val casingDp = requireNotNull(casing.dashPattern).map { it * casing.widthDp }
+                val legDp = legDashes.map { it * TRAIL_DRAFT_LEG_STROKE_WIDTH_DP }
+                assertWithMessage(id).that(casingDp.size).isEqualTo(legDp.size)
+                casingDp.zip(legDp).forEach { (casingLength, legLength) ->
+                    assertWithMessage(id).that(casingLength).isWithin(1e-9).of(legLength)
+                }
+            }
+            // The ticks of a leg being routed keep open gaps through their outline.
+            val routingGapDp = TRAIL_DRAFT_ROUTING_DASHES[1] * TRAIL_DRAFT_LEG_STROKE_WIDTH_DP
+            assertThat(routingGapDp).isGreaterThan(TRAIL_DRAFT_LEG_BORDER_WIDTH_DP.toDouble())
+        }
+        val settledBuckets = buckets.copy(routing = emptyList(), degraded = emptyList())
+        val settledOnly = buildTrailDraftCasingPlans(settledBuckets, darkMap)
+        assertThat(settledOnly.map { it.id }).containsExactly("trail-draft-casing")
+    }
+
+    @Test
+    fun thePullCoverHidesTheKeptLineAndItsOutlineOnEveryMap() {
+        for (outline in listOf(lightMap, darkMap)) {
+            for (pattern in RouteLinePattern.entries) {
+                for (borderHex in listOf(RouteBorder.NONE_HEX, RouteBorder.WHITE_HEX, RouteBorder.TRANSPARENT_HEX)) {
+                    val edit = routeEdit(widthDp = 3f, borderHex = borderHex, pattern = pattern)
+                    val kept = buildWalkedRouteRenderPlan(
+                        hikeRoute(borderHex, pattern).copy(widthDp = 3f),
+                        outline
+                    )
+                    val drawnExtentDp = listOfNotNull(
+                        kept.lineWidthDp,
+                        kept.borderWidthDp,
+                        kept.chevronSpec?.let { it.halfWidthDp * 2f + (it.borderStrokeWidthDp ?: it.strokeWidthDp) }
+                    ).max()
+                    assertWithMessage("$pattern, border '$borderHex', map drawn dark=${outline.mapIsDark}")
+                        .that(routeEditPullCoverWidthDp(edit, outline))
+                        .isGreaterThan(drawnExtentDp)
+                }
+            }
+        }
+        // A line with no outline keeps the cover it had: the line and a margin each side.
+        val bare = routeEdit(widthDp = 3f, borderHex = RouteBorder.TRANSPARENT_HEX, pattern = RouteLinePattern.SOLID)
+        assertThat(routeEditPullCoverWidthDp(bare, darkMap)).isWithin(1e-4f).of(6f)
+    }
+
     private fun outlineOver(style: MapStyle, phoneIsDark: Boolean = false): MapLineOutline =
         MapLineOutline.over(mapBackdropFor(style).chrome.resolveDarkTheme(systemDarkTheme = phoneIsDark))
 
@@ -116,6 +204,24 @@ class MapLineOutlineTest {
         widthDp = 4f,
         linePattern = pattern,
         isSelected = true
+    )
+
+    private fun walkCoverage() = MapWalkCoverageOverlay(
+        hikeId = HikeId("h1"),
+        segments = listOf(listOf(GeoCoordinate(47.7, 12.8), GeoCoordinate(47.705, 12.805))),
+        tintHex = "#1B7F3B"
+    )
+
+    private fun routeEdit(widthDp: Float, borderHex: String, pattern: RouteLinePattern) = MapRouteEditOverlay(
+        hikeId = HikeId("h1"),
+        tintHex = "#1B7F3B",
+        borderHex = borderHex,
+        widthDp = widthDp,
+        linePattern = pattern,
+        keptWalkedSegments = listOf(listOf(GeoCoordinate(47.7, 12.8), GeoCoordinate(47.71, 12.81))),
+        pullCoverSegments = listOf(listOf(GeoCoordinate(47.7, 12.8), GeoCoordinate(47.705, 12.805))),
+        startHandle = GeoCoordinate(47.7, 12.8),
+        endHandle = GeoCoordinate(47.71, 12.81)
     )
 
     private companion object {

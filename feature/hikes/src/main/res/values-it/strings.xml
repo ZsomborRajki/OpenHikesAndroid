@@ -158,6 +158,7 @@
     <string name="route_style_border_black">Bordo nero</string>
     <string name="route_style_border_white">Bordo bianco</string>
     <string name="route_style_border_charcoal">Bordo antracite</string>
+    <string name="route_style_border_custom">Bordo personalizzato</string>
     <string name="route_pattern_solid">Continua</string>
     <string name="route_pattern_directional">Frecce</string>
     <string name="route_pattern_dashed">Tratteggiata</string>

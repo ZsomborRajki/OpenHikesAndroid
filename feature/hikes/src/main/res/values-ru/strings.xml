@@ -162,6 +162,7 @@
     <string name="route_style_border_black">Черная обводка</string>
     <string name="route_style_border_white">Белая обводка</string>
     <string name="route_style_border_charcoal">Темно-серая обводка</string>
+    <string name="route_style_border_custom">Пользовательская обводка</string>
     <string name="route_pattern_solid">Сплошная</string>
     <string name="route_pattern_directional">Стрелки</string>
     <string name="route_pattern_dashed">Пунктир</string>

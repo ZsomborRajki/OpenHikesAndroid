@@ -158,6 +158,7 @@
     <string name="route_style_border_black">Borda preta</string>
     <string name="route_style_border_white">Borda branca</string>
     <string name="route_style_border_charcoal">Borda grafite</string>
+    <string name="route_style_border_custom">Borda personalizada</string>
     <string name="route_pattern_solid">Contínua</string>
     <string name="route_pattern_directional">Setas</string>
     <string name="route_pattern_dashed">Tracejada</string>

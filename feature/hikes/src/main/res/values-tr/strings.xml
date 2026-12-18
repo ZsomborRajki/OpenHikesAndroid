@@ -154,6 +154,7 @@
     <string name="route_style_border_black">Siyah kenarlık</string>
     <string name="route_style_border_white">Beyaz kenarlık</string>
     <string name="route_style_border_charcoal">Antrasit kenarlık</string>
+    <string name="route_style_border_custom">Özel kenarlık</string>
     <string name="route_pattern_solid">Kesintisiz</string>
     <string name="route_pattern_directional">Oklar</string>
     <string name="route_pattern_dashed">Kesik çizgili</string>

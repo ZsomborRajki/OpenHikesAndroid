@@ -46,6 +46,24 @@ class RouteStyleTest {
     }
 
     @Test
+    fun aBorderStoredAnotherWayIsTheSwatchItLooksLikeOnTheMap() {
+        for (swatch in RouteBorder.borderSwatches) {
+            assertThat(RouteBorder.matchingSwatch(swatch)).isEqualTo(swatch)
+        }
+        // A library backup keeps any valid hex, with or without its alpha, in either case.
+        assertThat(RouteBorder.matchingSwatch("#FFFFFF")).isEqualTo(RouteBorder.WHITE_HEX)
+        assertThat(RouteBorder.matchingSwatch("#2b302cff")).isEqualTo(RouteBorder.CHARCOAL_HEX)
+        assertThat(RouteBorder.matchingSwatch(" #2B302C ")).isEqualTo(RouteBorder.CHARCOAL_HEX)
+        assertThat(RouteBorder.matchingSwatch("#000000ff")).isEqualTo(RouteBorder.BLACK_HEX)
+        assertThat(RouteBorder.matchingSwatch("   ")).isEqualTo(RouteBorder.NONE_HEX)
+        // Faded out from any color, it draws no border, as the no border swatch does.
+        assertThat(RouteBorder.matchingSwatch("#FF000000")).isEqualTo(RouteBorder.TRANSPARENT_HEX)
+        // A color no swatch draws, as the iOS color well can pick.
+        assertThat(RouteBorder.matchingSwatch("#3366CCFF")).isNull()
+        assertThat(RouteBorder.matchingSwatch("#FFFFFF80")).isNull()
+    }
+
+    @Test
     fun chevronMetricsAndContrastShadeMatchLinePatternContract() {
         assertThat(RouteLinePattern.SOLID.chevronMetrics(4.0)).isNull()
         assertThat(RouteLinePattern.DASHED.chevronMetrics(4.0)).isNull()

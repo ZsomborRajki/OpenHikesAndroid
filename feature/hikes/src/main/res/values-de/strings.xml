@@ -154,6 +154,7 @@
     <string name="route_style_border_black">Schwarze Umrandung</string>
     <string name="route_style_border_white">Weiße Umrandung</string>
     <string name="route_style_border_charcoal">Anthrazitfarbene Umrandung</string>
+    <string name="route_style_border_custom">Eigene Umrandung</string>
     <string name="route_pattern_solid">Durchgezogen</string>
     <string name="route_pattern_directional">Pfeile</string>
     <string name="route_pattern_dashed">Gestrichelt</string>

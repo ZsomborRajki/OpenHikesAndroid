@@ -154,6 +154,7 @@
     <string name="route_style_border_black">Fekete szegély</string>
     <string name="route_style_border_white">Fehér szegély</string>
     <string name="route_style_border_charcoal">Antracit szegély</string>
+    <string name="route_style_border_custom">Egyéni szegély</string>
     <string name="route_pattern_solid">Folytonos</string>
     <string name="route_pattern_directional">Nyilak</string>
     <string name="route_pattern_dashed">Szaggatott</string>

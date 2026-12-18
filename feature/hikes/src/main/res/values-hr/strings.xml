@@ -158,6 +158,7 @@
     <string name="route_style_border_black">Crni obrub</string>
     <string name="route_style_border_white">Bijeli obrub</string>
     <string name="route_style_border_charcoal">Antracit obrub</string>
+    <string name="route_style_border_custom">Prilagođeni obrub</string>
     <string name="route_pattern_solid">Puna</string>
     <string name="route_pattern_directional">Strelice</string>
     <string name="route_pattern_dashed">Isprekidana</string>

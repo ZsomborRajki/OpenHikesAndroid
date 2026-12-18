@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,7 +46,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -74,6 +74,8 @@ private val TouchTargetMinSize = 48.dp
 private val SwatchSize = 40.dp
 private val SwatchSelectedBorder = 2.5.dp
 private val PatternChipCorner = 14.dp
+private val LabelCaptionGap = 12.dp
+private val LabelCaptionStackGap = 4.dp
 private const val WIDTH_SLIDER_STEPS = 10
 private const val LIGHT_COLOR_LUMINANCE = 0.55f
 
@@ -235,32 +237,25 @@ private fun ColorsSection(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BorderSwatchesBlock(selectedBorderHex: String, onBorderSelected: (String) -> Unit) {
-    val selectedSwatch = RouteBorder.borderSwatches.firstOrNull { selectedBorderHex.equals(it, ignoreCase = true) }
+    val selectedSwatch = RouteBorder.matchingSwatch(selectedBorderHex)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.route_style_border_color),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (selectedSwatch != null) {
-                // Long enough in some languages to wrap, so it takes the room the label leaves.
+        LabelWithCaption(
+            label = {
                 Text(
-                    text = borderLabel(selectedSwatch),
+                    text = stringResource(R.string.route_style_border_color),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            caption = {
+                Text(
+                    text = borderLabel(selectedSwatch ?: selectedBorderHex),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp)
-                        .testTag(RouteStyleTestTags.ROUTE_BORDER_CAPTION)
+                    modifier = Modifier.testTag(RouteStyleTestTags.ROUTE_BORDER_CAPTION)
                 )
             }
-        }
+        )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -278,6 +273,42 @@ private fun BorderSwatchesBlock(selectedBorderHex: String, onBorderSelected: (St
                     onClick = { onBorderSelected(borderHex) },
                     testTag = OpenHikesTestTags.routeBorderSwatch(borderHex)
                 )
+            }
+        }
+    }
+}
+
+/**
+ * A label with its caption at the end of the same line while both fit on it whole, and the caption
+ * under the label, with the full width, once they do not: a long caption, a large font or a narrow
+ * panel. Sharing the line regardless left the caption the room the label leaves, which in German at
+ * 200% in a side panel was under 30 dp, and it wrapped into a column of letters.
+ */
+@Composable
+private fun LabelWithCaption(label: @Composable () -> Unit, caption: @Composable () -> Unit) {
+    Layout(
+        contents = listOf(label, caption),
+        modifier = Modifier.fillMaxWidth()
+    ) { (labelMeasurables, captionMeasurables), constraints ->
+        val gap = LabelCaptionGap.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val labelPlaceable = labelMeasurables.first().measure(loose)
+        val captionMeasurable = captionMeasurables.first()
+        val captionOneLine = captionMeasurable.maxIntrinsicWidth(constraints.maxHeight)
+        val sharesLine = labelPlaceable.width + gap + captionOneLine <= constraints.maxWidth
+        val captionPlaceable = captionMeasurable.measure(loose)
+        val width = constraints.maxWidth
+        if (sharesLine) {
+            val height = maxOf(labelPlaceable.height, captionPlaceable.height)
+            layout(width, height) {
+                labelPlaceable.placeRelative(0, (height - labelPlaceable.height) / 2)
+                captionPlaceable.placeRelative(width - captionPlaceable.width, (height - captionPlaceable.height) / 2)
+            }
+        } else {
+            val stackGap = LabelCaptionStackGap.roundToPx()
+            layout(width, labelPlaceable.height + stackGap + captionPlaceable.height) {
+                labelPlaceable.placeRelative(0, 0)
+                captionPlaceable.placeRelative(0, labelPlaceable.height + stackGap)
             }
         }
     }
@@ -554,7 +585,7 @@ private fun borderLabel(borderHex: String): String = when (borderHex) {
     RouteBorder.BLACK_HEX -> stringResource(R.string.route_style_border_black)
     RouteBorder.WHITE_HEX -> stringResource(R.string.route_style_border_white)
     RouteBorder.CHARCOAL_HEX -> stringResource(R.string.route_style_border_charcoal)
-    else -> borderHex
+    else -> stringResource(R.string.route_style_border_custom)
 }
 
 @Composable

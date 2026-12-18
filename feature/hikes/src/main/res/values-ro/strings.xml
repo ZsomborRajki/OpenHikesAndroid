@@ -158,6 +158,7 @@
     <string name="route_style_border_black">Contur negru</string>
     <string name="route_style_border_white">Contur alb</string>
     <string name="route_style_border_charcoal">Contur antracit</string>
+    <string name="route_style_border_custom">Contur personalizat</string>
     <string name="route_pattern_solid">Continuă</string>
     <string name="route_pattern_directional">Săgeți</string>
     <string name="route_pattern_dashed">Întreruptă</string>

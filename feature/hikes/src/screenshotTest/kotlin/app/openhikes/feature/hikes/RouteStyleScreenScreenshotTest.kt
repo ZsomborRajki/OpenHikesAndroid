@@ -38,6 +38,20 @@ fun RouteStyleLargeFontPreview() {
     RouteStylePreviewSurface(darkTheme = false)
 }
 
+// At 200% in a side panel the border's caption cannot stand beside its label, so it goes under it.
+@PreviewTest
+@Preview(
+    name = "Route Style Side Panel Large Font 200%",
+    showBackground = true,
+    widthDp = 242,
+    heightDp = 720,
+    fontScale = 2.0f
+)
+@Composable
+fun RouteStyleSidePanelLargeFontPreview() {
+    RouteStylePreviewSurface(darkTheme = false, borderHex = RouteBorder.NONE_HEX)
+}
+
 // No border picked, over OpenHikes Dark with the phone light: the swatches stand on the dark map's
 // land, outlined in the white that map draws, and the map default swatch is the one selected.
 @PreviewTest

@@ -158,6 +158,7 @@
     <string name="route_style_border_black">Borde negro</string>
     <string name="route_style_border_white">Borde blanco</string>
     <string name="route_style_border_charcoal">Borde antracita</string>
+    <string name="route_style_border_custom">Borde personalizado</string>
     <string name="route_pattern_solid">Continua</string>
     <string name="route_pattern_directional">Flechas</string>
     <string name="route_pattern_dashed">Discontinua</string>

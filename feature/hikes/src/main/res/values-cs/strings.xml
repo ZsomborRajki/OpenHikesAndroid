@@ -162,6 +162,7 @@
     <string name="route_style_border_black">Černý okraj</string>
     <string name="route_style_border_white">Bílý okraj</string>
     <string name="route_style_border_charcoal">Antracitový okraj</string>
+    <string name="route_style_border_custom">Vlastní okraj</string>
     <string name="route_pattern_solid">Plná</string>
     <string name="route_pattern_directional">Šipky</string>
     <string name="route_pattern_dashed">Čárkovaná</string>

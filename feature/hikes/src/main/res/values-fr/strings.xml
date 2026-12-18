@@ -158,6 +158,7 @@
     <string name="route_style_border_black">Bordure noire</string>
     <string name="route_style_border_white">Bordure blanche</string>
     <string name="route_style_border_charcoal">Bordure anthracite</string>
+    <string name="route_style_border_custom">Bordure personnalisée</string>
     <string name="route_pattern_solid">Continu</string>
     <string name="route_pattern_directional">Flèches</string>
     <string name="route_pattern_dashed">Tirets</string>

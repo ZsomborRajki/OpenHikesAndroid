@@ -154,6 +154,7 @@
     <string name="route_style_border_black">Zwarte rand</string>
     <string name="route_style_border_white">Witte rand</string>
     <string name="route_style_border_charcoal">Antraciet rand</string>
+    <string name="route_style_border_custom">Aangepaste rand</string>
     <string name="route_pattern_solid">Doorgetrokken</string>
     <string name="route_pattern_directional">Pijlen</string>
     <string name="route_pattern_dashed">Gestreept</string>
