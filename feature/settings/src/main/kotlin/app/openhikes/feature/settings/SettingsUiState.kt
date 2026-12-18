@@ -80,6 +80,8 @@ data class SettingsUiState(
     val hasHikes: Boolean = false,
     val healthConnect: HealthConnectSetting = HealthConnectSetting(),
     val healthConnectPrompt: HealthConnectPrompt? = null,
+    /** Google Play says this account holds OpenHikes Pro; until it says so, the row opens the paywall. */
+    val isProSubscribed: Boolean = false,
     val motionSensors: MotionSensorsSetting = MotionSensorsSetting()
 ) {
     /**

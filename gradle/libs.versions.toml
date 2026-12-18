@@ -38,6 +38,7 @@ screenshotValidation = "0.0.1-alpha17"
 playServicesWearable = "20.0.1"
 playServicesBasement = "18.9.0"
 playReview = "2.0.2"
+playBilling = "9.2.1"
 wearCompose = "1.7.2"
 wearTiles = "1.6.2"
 wearProtolayout = "1.4.2"
@@ -129,6 +130,7 @@ turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine
 play-services-basement = { group = "com.google.android.gms", name = "play-services-basement", version.ref = "playServicesBasement" }
 play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
 play-review = { group = "com.google.android.play", name = "review", version.ref = "playReview" }
+play-billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "playBilling" }
 
 androidx-wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wearCompose" }
 androidx-wear-compose-material3 = { group = "androidx.wear.compose", name = "compose-material3", version.ref = "wearCompose" }

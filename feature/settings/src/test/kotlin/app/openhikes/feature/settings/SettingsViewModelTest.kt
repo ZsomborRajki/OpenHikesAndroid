@@ -21,6 +21,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -488,7 +489,8 @@ class SettingsViewModelTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
-            motionSensorAccess = access
+            motionSensorAccess = access,
+            proEntitlementRepository = FakeProEntitlementRepository()
         )
 
         viewModel.uiState.test {
@@ -520,6 +522,7 @@ class SettingsViewModelTest {
         mapCacheRepository = FakeMapCacheRepository(),
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
         healthConnectGateway = FakeHealthConnectGateway(),
+        proEntitlementRepository = FakeProEntitlementRepository(),
         motionSensorAccess = FakeMotionSensorAccess()
     )
 
@@ -536,6 +539,7 @@ class SettingsViewModelTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
+            proEntitlementRepository = FakeProEntitlementRepository(),
             motionSensorAccess = FakeMotionSensorAccess()
         )
 
@@ -578,6 +582,7 @@ class SettingsViewModelTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
+            proEntitlementRepository = FakeProEntitlementRepository(),
             motionSensorAccess = FakeMotionSensorAccess()
         )
 
@@ -612,6 +617,7 @@ class SettingsViewModelTest {
             mapCacheRepository = cache,
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
+            proEntitlementRepository = FakeProEntitlementRepository(),
             motionSensorAccess = FakeMotionSensorAccess()
         )
 
@@ -744,6 +750,7 @@ class SettingsViewModelTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = gateway,
+            proEntitlementRepository = FakeProEntitlementRepository(),
             motionSensorAccess = FakeMotionSensorAccess()
         )
         backgroundScope.launch { viewModel.uiState.collect {} }

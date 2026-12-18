@@ -145,4 +145,8 @@
         <item quantity="many">Nie udało się zapisać %1$d ustawień. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
         <item quantity="other">Nie udało się zapisać %1$d ustawienia. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
     </plurals>
+    <string name="settings_section_subscription">Subskrypcja</string>
+    <string name="settings_pro_subscribed">Subskrypcja aktywna</string>
+    <string name="settings_pro_paywall_hint">Otwiera ekran subskrypcji, na którym można też przywrócić zakupy.</string>
+    <string name="settings_pro_manage_hint">Otwiera ustawienia subskrypcji w Google Play.</string>
 </resources>

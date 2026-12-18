@@ -96,11 +96,6 @@ jobs:
                   "Screenshot tests",
                   "**/build/intermediates/debug/testDebugScreenshotTestDefaultTestSuite/results/TEST-*.xml",
               ),
-              # Counted apart, so the watch's goldens cannot stop running behind the phone's.
-              (
-                  "Watch screenshot tests",
-                  "wear/build/intermediates/debug/testDebugScreenshotTestDefaultTestSuite/results/TEST-*.xml",
-              ),
           ]
 
           failed = False
@@ -109,6 +104,21 @@ jobs:
               print(
                   f"{label}: suites={suites} tests={tests} skipped={skipped} "
                   f"executed={executed} failures={failures} errors={errors}"
+              )
+              if executed <= 0 or failures > 0 or errors > 0:
+                  failed = True
+
+          # The sum above would hide a module whose screenshot tests stopped
+          # running behind the others, so every module with screenshot tests,
+          # the watch's included, must have run some of its own.
+          for source in sorted(glob.glob("**/src/screenshotTest", recursive=True)):
+              module = source[: -len("/src/screenshotTest")]
+              suites, tests, skipped, executed, failures, errors = summarize(
+                  f"{module}/build/intermediates/debug/testDebugScreenshotTestDefaultTestSuite/results/TEST-*.xml"
+              )
+              print(
+                  f"Screenshot tests in {module}: suites={suites} executed={executed} "
+                  f"failures={failures} errors={errors}"
               )
               if executed <= 0 or failures > 0 or errors > 0:
                   failed = True

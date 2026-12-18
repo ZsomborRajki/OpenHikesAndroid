@@ -130,6 +130,9 @@ private const val DETAIL_ALPHA = 0.8f
  * [onBack] runs once however many ways out the hiker takes at the same moment, such as the Back
  * button tapped while a drag down is still carrying the photo off, so the screen beneath is never
  * closed with it.
+ *
+ * [barsInitiallyVisible] `false` opens the viewer with its bars already cleared away, as a tap
+ * leaves it, for previews of the photo alone; the app always opens it with them up.
  */
 @Suppress("LongMethod")
 @Composable
@@ -143,12 +146,13 @@ fun FullScreenPhotoViewer(
     pageKey: ((index: Int) -> Any)? = null,
     backButtonTag: String = OpenHikesTestTags.PHOTO_VIEWER_BACK,
     assistiveServiceOn: Boolean = rememberAssistiveServiceOn(),
+    barsInitiallyVisible: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
     pageContent: @Composable PhotoPageScope.(index: Int) -> Unit
 ) {
     val dismissState = remember { PhotoDismissState() }
     val barSpace = remember { PhotoViewerBarSpace() }
-    var barsVisible by rememberSaveable { mutableStateOf(true) }
+    var barsVisible by rememberSaveable { mutableStateOf(barsInitiallyVisible) }
     val latestOnBack by rememberUpdatedState(onBack)
     var closed by remember { mutableStateOf(false) }
     val currentOnBack: () -> Unit = {

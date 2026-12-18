@@ -71,31 +71,34 @@ class MapStyleCatalogTest {
 
     @Test
     fun renderableFallsBackToOpenHikesWhenUnknownOrMissingApiKey() {
-        assertThat(MapStyleCatalog.renderable(null)).isEqualTo(MapStyleCatalog.openHikes)
-        assertThat(MapStyleCatalog.renderable("")).isEqualTo(MapStyleCatalog.openHikes)
-        assertThat(MapStyleCatalog.renderable("unknown-style")).isEqualTo(MapStyleCatalog.openHikes)
+        val entitled = ProEntitlement.ENTITLED
+        val empty = MapProviderKeys.Empty
+        assertThat(MapStyleCatalog.renderable(null, empty, entitled)).isEqualTo(MapStyleCatalog.openHikes)
+        assertThat(MapStyleCatalog.renderable("", empty, entitled)).isEqualTo(MapStyleCatalog.openHikes)
+        assertThat(MapStyleCatalog.renderable("unknown-style", empty, entitled)).isEqualTo(MapStyleCatalog.openHikes)
 
-        assertThat(MapStyleCatalog.renderable(MapStyleId.OPENFREEMAP, MapProviderKeys.Empty))
+        assertThat(MapStyleCatalog.renderable(MapStyleId.OPENFREEMAP, empty, entitled))
             .isEqualTo(MapStyleCatalog.openFreeMap)
-        assertThat(MapStyleCatalog.renderable(MapStyleId.OSM_RASTER, MapProviderKeys.Empty))
+        assertThat(MapStyleCatalog.renderable(MapStyleId.OSM_RASTER, empty, entitled))
             .isEqualTo(MapStyleCatalog.openStreetMapRaster)
-        assertThat(MapStyleCatalog.renderable(MapStyleId.STADIA_OUTDOORS, MapProviderKeys.Empty))
+        assertThat(MapStyleCatalog.renderable(MapStyleId.STADIA_OUTDOORS, empty, entitled))
             .isEqualTo(MapStyleCatalog.openHikes)
-        assertThat(MapStyleCatalog.renderable(MapStyleId.STAMEN_TERRAIN, MapProviderKeys.Empty))
+        assertThat(MapStyleCatalog.renderable(MapStyleId.STAMEN_TERRAIN, empty, entitled))
             .isEqualTo(MapStyleCatalog.openHikes)
-        assertThat(MapStyleCatalog.renderable(MapStyleId.THUNDERFOREST_OUTDOORS, MapProviderKeys.Empty))
+        assertThat(MapStyleCatalog.renderable(MapStyleId.THUNDERFOREST_OUTDOORS, empty, entitled))
             .isEqualTo(MapStyleCatalog.openHikes)
     }
 
     @Test
     fun providerKeysUnlockMatchingStylesAndResolveUrlTemplates() {
         val keys = MapProviderKeys(stadiaApiKey = " stadia-secret ", thunderforestApiKey = "tf-secret")
+        val entitled = ProEntitlement.ENTITLED
 
-        assertThat(MapStyleCatalog.renderable(MapStyleId.STADIA_OUTDOORS, keys))
+        assertThat(MapStyleCatalog.renderable(MapStyleId.STADIA_OUTDOORS, keys, entitled))
             .isEqualTo(MapStyleCatalog.stadiaOutdoors)
-        assertThat(MapStyleCatalog.renderable(MapStyleId.STAMEN_TERRAIN, keys))
+        assertThat(MapStyleCatalog.renderable(MapStyleId.STAMEN_TERRAIN, keys, entitled))
             .isEqualTo(MapStyleCatalog.stamenTerrain)
-        assertThat(MapStyleCatalog.renderable(MapStyleId.THUNDERFOREST_OUTDOORS, keys))
+        assertThat(MapStyleCatalog.renderable(MapStyleId.THUNDERFOREST_OUTDOORS, keys, entitled))
             .isEqualTo(MapStyleCatalog.thunderforestOutdoors)
 
         assertThat(MapStyleCatalog.stadiaOutdoors.resolvedUrl(keys))
@@ -105,5 +108,51 @@ class MapStyleCatalogTest {
         assertThat(MapStyleCatalog.stadiaOutdoors.resolvedUrl(MapProviderKeys.Empty)).isNull()
         assertThat(keys.hasMissingKeys()).isFalse()
         assertThat(MapProviderKeys.Empty.hasMissingKeys()).isTrue()
+    }
+
+    @Test
+    fun proIsTheDarkMapsAndThePaidProvidersAndEverythingElseIsFree() {
+        assertThat(MapStyleCatalog.all.filter { it.requiresPro }).containsExactly(
+            MapStyleCatalog.openHikesDark,
+            MapStyleCatalog.openHikesTerrainDark,
+            MapStyleCatalog.stadiaOutdoors,
+            MapStyleCatalog.stamenTerrain,
+            MapStyleCatalog.thunderforestOutdoors
+        ).inOrder()
+        assertThat(MapStyleCatalog.default.requiresPro).isFalse()
+    }
+
+    @Test
+    fun aLockedProStyleDrawsTheFreeMapWithoutLosingTheChoice() {
+        val keys = MapProviderKeys(stadiaApiKey = "stadia", thunderforestApiKey = "tf")
+        for (style in MapStyleCatalog.all.filter { it.requiresPro }) {
+            assertThat(MapStyleCatalog.renderable(style.id, keys, ProEntitlement.NOT_ENTITLED))
+                .isEqualTo(MapStyleCatalog.default)
+            assertThat(MapStyleCatalog.renderable(style.id, keys, ProEntitlement.ENTITLED)).isEqualTo(style)
+            // Before Play answers on a device never told "no", a subscriber's chosen map keeps drawing.
+            assertThat(MapStyleCatalog.renderable(style.id, keys, ProEntitlement.UNKNOWN)).isEqualTo(style)
+        }
+        for (style in MapStyleCatalog.all.filterNot { it.requiresPro }) {
+            assertThat(MapStyleCatalog.renderable(style.id, keys, ProEntitlement.NOT_ENTITLED)).isEqualTo(style)
+        }
+    }
+
+    @Test
+    fun theProListIsWhatThisBuildCanDraw() {
+        assertThat(MapStyleCatalog.proStyles(MapProviderKeys.Empty)).containsExactly(
+            MapStyleCatalog.openHikesDark,
+            MapStyleCatalog.openHikesTerrainDark
+        ).inOrder()
+        assertThat(MapStyleCatalog.proStyles(MapProviderKeys(stadiaApiKey = "stadia"))).containsExactly(
+            MapStyleCatalog.openHikesDark,
+            MapStyleCatalog.openHikesTerrainDark,
+            MapStyleCatalog.stadiaOutdoors,
+            MapStyleCatalog.stamenTerrain
+        ).inOrder()
+        val allKeys = MapProviderKeys(stadiaApiKey = "stadia", thunderforestApiKey = "tf")
+        // Everything the gate locks and the build can draw is listed, and nothing else.
+        assertThat(MapStyleCatalog.proStyles(allKeys)).containsExactlyElementsIn(
+            MapStyleCatalog.all.filter { !ProEntitlement.NOT_ENTITLED.allows(it) }
+        )
     }
 }

@@ -24,6 +24,7 @@ import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -159,6 +160,7 @@ class HikeDetailPinViewModelTest {
         routeElevationSource = FakeRouteElevationSource(isAvailable = false),
         hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
         mapProviderKeys = MapProviderKeys.Empty,
+        proEntitlementRepository = FakeProEntitlementRepository(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher),
