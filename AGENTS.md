@@ -439,6 +439,6 @@ Each fact lives in exactly one place:
 | `docs/testing-and-roadmap.md` | 3-tier test pyramid details, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, the closed Phase 0–24 bootstrap roadmap. |
 | `README.md` | What OpenHikes for Android is, setup prerequisites, and high-level layout (no engineering rationale). |
 | `CONTRIBUTING.md` | Short path to a first contribution; points here for rules. |
-| `docs/privacy-policy.md`, `docs/terms.md` | The Android app’s record of its privacy policy and terms (what it sends, stores, and asks permission for), updated in the pull request of each change that alters it. The pages the app links to are published at openhikes.app from the OpenHikesWeb repository, one page per document for both apps in each app language, and brought in line with these files before a release. |
+| `docs/privacy-policy.md`, `docs/terms.md` | The Android app’s record of its privacy policy and terms (what it sends, stores, and asks permission for), updated in the pull request of each change that alters it. A hiker is given the published pages the app links to, not these files: openhikes.app, from the OpenHikesWeb repository, one page per document for both apps in each app language, updated from these files. |
 | KDoc headers on owning types | Why a subsystem is designed a given way, measurements, and edge-case arguments. |
 | GitHub Issues | Open work, bugs, and undecided product questions. |

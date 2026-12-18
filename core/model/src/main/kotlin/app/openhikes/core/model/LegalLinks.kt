@@ -11,7 +11,7 @@ import java.util.Locale
  * `https://openhikes.app/de/privacy/`. The app opens the page in the language its own strings are
  * shown in ([pageLanguage]), so a screen that says *Datenschutzerklärung* opens the German policy.
  * `docs/privacy-policy.md` and `docs/terms.md` in this repository are the Android app's record of
- * the two, which the published pages are brought in line with before a release.
+ * the two, not the text a hiker is given (see *Documentation ownership* in `AGENTS.md`).
  */
 object LegalLinks {
     const val GITHUB_REPOSITORY_URL = "https://github.com/ZsomborRajki/OpenHikesAndroid"

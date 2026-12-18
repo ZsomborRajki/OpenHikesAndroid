@@ -1,6 +1,6 @@
 # Terms & Conditions — OpenHikes for Android
 
-> The terms the app links to are published at <https://openhikes.app/terms/>, in English and each of the app’s languages, from the [OpenHikesWeb](https://github.com/ZsomborRajki/OpenHikesWeb) repository, as one page for the Android and the iOS app. This file is the Android app’s record of them: a change to what they say about the Android app updates this file in the same pull request, and the published page is brought in line with it before a release.
+> The terms a hiker is given are the page the app links to, <https://openhikes.app/terms/>, published in each of the app’s languages from the [OpenHikesWeb](https://github.com/ZsomborRajki/OpenHikesWeb) repository for both the Android and the iOS app. This file is the Android app’s record, which each change’s pull request updates and the published page is updated from (see *Documentation ownership* in [AGENTS.md](../AGENTS.md#documentation-ownership)).
 
 *Last updated: December 2026*
 

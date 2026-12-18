@@ -162,10 +162,11 @@ module layout and subsystem details.
   bootstrap roadmap.
 - [Privacy policy](https://openhikes.app/privacy/) ·
   [terms](https://openhikes.app/terms/) ·
-  [support](https://openhikes.app/support/) — on openhikes.app in each of the
-  app’s languages, shared with the iOS app; the Android record of the first two
-  is [docs/privacy-policy.md](docs/privacy-policy.md) and
-  [docs/terms.md](docs/terms.md).
+  [support](https://openhikes.app/support/) — the pages the app gives hikers,
+  on openhikes.app in each of the app’s languages and shared with the iOS app.
+  [docs/privacy-policy.md](docs/privacy-policy.md) and
+  [docs/terms.md](docs/terms.md) are the Android record the first two are
+  updated from.
 
 ## Feedback & license
 
