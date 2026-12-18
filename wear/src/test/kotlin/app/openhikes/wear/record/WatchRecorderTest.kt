@@ -4,13 +4,16 @@ import app.openhikes.core.common.watch.WatchJournalCodec
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WatchWalkSender
+import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingSession
+import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
 import app.openhikes.core.testing.TestClock
@@ -26,6 +29,8 @@ import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -45,8 +50,11 @@ class WatchRecorderTest {
     private lateinit var trails: WatchTrailRepository
     private lateinit var follow: TrailFollowController
 
-    private fun TestScope.recorder(): WatchRecorder {
+    private lateinit var sender: WatchWalkSender
+
+    private fun TestScope.recorder(load: Boolean = true, walkLink: WearableMessageLink = link): WatchRecorder {
         val io = UnconfinedTestDispatcher(testScheduler)
+        sender = WatchWalkSender(walkLink, outbox, io, backgroundScope)
         phone = PhoneRecordingRepository(link, clock, backgroundScope)
         trails = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, backgroundScope)
         follow = TrailFollowController(
@@ -68,14 +76,16 @@ class WatchRecorderTest {
             service = service,
             phone = phone,
             follow = follow,
-            sender = WatchWalkSender(link, outbox, io, backgroundScope),
+            sender = sender,
             units = { DistanceUnit.METRIC },
             clock = clock,
             ioDispatcher = io,
             scope = backgroundScope
         ).also {
-            it.load()
-            runCurrent()
+            if (load) {
+                it.load()
+                runCurrent()
+            }
         }
     }
 
@@ -467,6 +477,65 @@ class WatchRecorderTest {
         recorder.saveInterrupted()
         runCurrent()
         assertThat(outbox.walk(outbox.walkIds.single())!!.points).hasSize(2)
+    }
+
+    @Test
+    fun aWalkKeptBeforeTheProcessDiedIsNotSentWhileTheJournalIsReadSoItIsNeverTakenForAnInterruptedOne() = runTest {
+        interruptedJournal()
+        val kept = checkNotNull(WatchRecordingSession.replay(journal.entries)).finish(START_MILLIS + 15_000L)
+        outbox.put(kept)
+        val phone = StoringPhone()
+        val recorder = recorder(load = false, walkLink = phone)
+
+        // The app's start: a round of sending, and the journal read, both at once.
+        sender.send()
+        recorder.load()
+        runCurrent()
+
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle())
+        assertThat(journal.bytes).isNull()
+        assertThat(phone.stored).containsExactly(kept.id)
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun theWalkBeingRecordedOrWaitedOnIsNeverOffered() = runTest {
+        interruptedJournal()
+        val phone = StoringPhone()
+        val recorder = recorder(walkLink = phone)
+        outbox.put(WatchRecordingFixtures.walk(id = "walk-1"))
+
+        sender.send()
+        runCurrent()
+        assertThat(phone.offered).isEmpty()
+
+        recorder.continueInterrupted()
+        runCurrent()
+        sender.send()
+        runCurrent()
+        assertThat(phone.offered).isEmpty()
+    }
+
+    /** A phone in reach that stores at once whatever walk it is offered, so a round is over in a step. */
+    private inner class StoringPhone : WearableMessageLink {
+        val offered = mutableListOf<String>()
+        val stored = mutableListOf<String>()
+
+        override val messages: Flow<WearableMessage> = emptyFlow()
+
+        override suspend fun nearbyPeers(capability: String): List<String> =
+            if (capability == WatchLinkPaths.PHONE_CAPABILITY) listOf("phone") else emptyList()
+
+        override suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean {
+            val offer = WatchWalkTransferCodec.decodeOffer(payload) ?: return true
+            offered += offer.walkId
+            stored += offer.walkId
+            val answer = WatchWalkAnswer.Stored(offer.walkId, offer.digest)
+            sender.receive(
+                WearableMessage(nodeId, WatchLinkPaths.WALK_ANSWER, WatchWalkTransferCodec.encodeAnswer(answer))
+            )
+            return true
+        }
     }
 
     /** A journal left by a walk of three fixes whose process died at the third. */

@@ -1,6 +1,7 @@
 package app.openhikes.core.common.watch
 
 import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.WatchQueueHold
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkTransfer
@@ -83,7 +84,11 @@ class WatchWalkSenderTest {
         outbox = outbox,
         ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         scope = backgroundScope
-    ).also { sender = it }
+    ).also {
+        sender = it
+        // The recorder has read its journal and records nothing.
+        it.hold(WatchQueueHold.None)
+    }
 
     @Test
     fun aKeptWalkCrossesAndIsLetGoOnlyOnceThePhoneStoredIt() = runTest {
@@ -234,6 +239,40 @@ class WatchWalkSenderTest {
         advanceTimeBy(25_000L)
 
         assertThat(outbox.walkIds).containsExactly("walk-1")
+    }
+
+    @Test
+    fun nothingGoesUntilTheRecorderHasReadItsJournalAndThenARoundRunsByItself() = runTest {
+        outbox.put(WatchWalkFixtures.walk())
+        val sender = WatchWalkSender(phone, outbox, UnconfinedTestDispatcher(testScheduler), backgroundScope)
+        this@WatchWalkSenderTest.sender = sender
+
+        sender.send()
+        runCurrent()
+        assertThat(phone.paths).isEmpty()
+
+        sender.hold(WatchQueueHold.None)
+        runCurrent()
+
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun theWalkTheRecorderHoldsIsNeverOfferedAndTheOthersAre() = runTest {
+        outbox.put(WatchWalkFixtures.walk(id = "held"))
+        outbox.put(WatchWalkFixtures.walk(id = "other", startedAt = WatchWalkFixtures.START_MILLIS + 60_000L))
+        val sender = started()
+        sender.hold(WatchQueueHold.Walk("held"))
+
+        sender.send()
+        advanceTimeBy(3_600_000L)
+
+        assertThat(outbox.walkIds).containsExactly("held")
+        assertThat(phone.stored.keys).containsExactly("other")
+
+        sender.hold(WatchQueueHold.None)
+        runCurrent()
+        assertThat(outbox.walkIds).isEmpty()
     }
 
     /** Thousands of fixes whose figures do not repeat, so the walk is several chunks even gzipped. */

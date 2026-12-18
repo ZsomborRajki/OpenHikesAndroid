@@ -9,6 +9,7 @@ import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
+import app.openhikes.core.model.WatchQueueHold
 import app.openhikes.core.model.WatchRecordingSession
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.wear.follow.TrailFollowController
@@ -66,6 +67,10 @@ interface RecordingServiceStarter {
  * Stop writes the walk to [WatchWalkOutbox] whole, then lets the journal go; a walk that cannot be
  * written keeps its journal and says so ([WatchRecordingState.Unsaved]). A walk with no leg to
  * draw is too short to keep, by the phone's own rule ([WatchWalk.isWorthKeeping]).
+ *
+ * The sender never offers a walk this recorder may still replace ([WatchQueueHold]): every walk
+ * until the journal is read (or while it cannot be), then the walk being recorded, saved, or waited
+ * on, until it is kept or thrown away. Each action sets the hold as it ends ([act]).
  *
  * ## Location
  *
@@ -228,7 +233,26 @@ class WatchRecorder @Inject constructor(
         }
     }
 
-    private fun act(block: suspend () -> Unit): Job = scope.launch { mutex.withLock { block() } }
+    private fun act(block: suspend () -> Unit): Job = scope.launch {
+        mutex.withLock {
+            try {
+                block()
+            } finally {
+                sender.hold(queueHold())
+            }
+        }
+    }
+
+    /** What the sender must hold back now; under [mutex]. */
+    private fun queueHold(): WatchQueueHold {
+        val walkId = session?.walkId ?: interrupted?.walkId ?: unsaved?.first?.id
+        return when {
+            walkId != null -> WatchQueueHold.Walk(walkId)
+            mutableState.value == WatchRecordingState.Loading -> WatchQueueHold.Everything
+            mutableState.value is WatchRecordingState.Unreadable -> WatchQueueHold.Everything
+            else -> WatchQueueHold.None
+        }
+    }
 
     /**
      * Why the watch may not start recording now. Waits for the phone's answer while the watch is

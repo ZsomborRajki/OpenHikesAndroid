@@ -500,7 +500,9 @@ own crash-safe journal and hands it to the phone's library.
   exported) carries an ongoing activity whose stopwatch runs from the walk's
   clock, and stops itself when the walk is no longer active. Stop always asks,
   writes the walk whole to `FileWatchWalkOutbox` (`noBackupFilesDir/walks`),
-  and only then lets the journal go.
+  and only then lets the journal go. The sender never offers a walk the
+  recorder may still replace (`WatchQueueHold`, ported from iOS #1572): none
+  until the journal is read, and never the walk recorded, saved, or waited on.
 - **Hand-over (`WatchWalkSender` → `WatchWalkReceiver`):** gzipped JSON
   (`WatchWalkCodec`) named by its SHA-256, offered then sent in 48 KiB chunks,
   each answered by the phone with the next index it wants, so a lost message or
