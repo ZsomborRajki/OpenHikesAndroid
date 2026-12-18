@@ -85,6 +85,11 @@ abstract class LocationBindingsModule {
     @Singleton
     abstract fun bindRecordingTitleWords(impl: AndroidRecordingTitleWords): RecordingTitleWords
 
+    /** Software over the step counter, which test graphs replace with a fake counter, never this. */
+    @Binds
+    @Singleton
+    internal abstract fun bindDistanceEvidence(impl: StepCounterDistanceEvidenceSource): RecordingDistanceEvidenceSource
+
     companion object {
         @Provides
         @Singleton
@@ -123,10 +128,6 @@ abstract class LocationHardwareModule {
     @Binds
     @Singleton
     internal abstract fun bindBarometerFeed(impl: AndroidBarometerFeed): BarometerFeed
-
-    @Binds
-    @Singleton
-    internal abstract fun bindDistanceEvidence(impl: StepCounterDistanceEvidenceSource): RecordingDistanceEvidenceSource
 
     @Binds
     @Singleton
