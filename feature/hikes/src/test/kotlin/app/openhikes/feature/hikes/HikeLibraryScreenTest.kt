@@ -7,16 +7,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GpxImportFailure
@@ -205,10 +209,57 @@ class HikeLibraryScreenTest {
         searchQuery = "Thumsee"
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SEARCH_SECTION_HEADER).assertIsDisplayed()
 
+        // Delete is not on the row: a long press offers it, and it asks before anything goes.
+        openedId = null
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowDelete("h1")).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow("h1")).performTouchInput { longClick() }
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeRowDelete("h1")).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_DIALOG).assertIsDisplayed()
+        assertThat(confirmedDelete).isFalse()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_CONFIRM_BUTTON).performClick()
         assertThat(confirmedDelete).isTrue()
+        assertThat(openedId).isNull()
+    }
+
+    @Test
+    fun talkBackAsksToDeleteAHikeFromItsRowAndReorderingPutsThatAway() {
+        val (_, first, second) = sampleReorderHikes()
+        var uiState by mutableStateOf(HikeLibraryUiState(hikes = listOf(first, second)))
+        var confirmedDelete = false
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = uiState,
+                    searchQuery = "",
+                    onSearchQueryChange = {},
+                    onClearSearch = {},
+                    onSearchFocusChanged = {},
+                    onOpenSettings = {},
+                    onImportGpxClick = {},
+                    onOpenHike = {},
+                    onRequestDelete = { uiState = uiState.copy(pendingDeleteHike = it) },
+                    onConfirmDelete = { confirmedDelete = true },
+                    onCancelDelete = { uiState = uiState.copy(pendingDeleteHike = null) },
+                    onEnterReorderMode = { uiState = uiState.copy(isReordering = true) }
+                )
+            }
+        }
+
+        assertThat(rowActionLabels(second)).containsExactly("Delete Second Valley")
+        composeRule.runOnIdle { performRowAction(second, "Delete Second Valley") }
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("Remove “Second Valley”", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_CANCEL_BUTTON).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_DIALOG).assertDoesNotExist()
+        assertThat(confirmedDelete).isFalse()
+
+        // The long press offers reordering beside Delete; once on, a row offers only its moves.
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(first.id.value)).performTouchInput { longClick() }
+        composeRule.onNodeWithText("Reorder Hikes").performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON).assertIsDisplayed()
+        assertThat(rowActionLabels(first)).containsExactly("Move First Ridge down")
+        assertThat(rowActionLabels(second)).containsExactly("Move Second Valley up")
     }
 
     @Test
@@ -308,6 +359,17 @@ class HikeLibraryScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertIsDisplayed()
+    }
+
+    private fun rowActionLabels(hike: HikeSummary): List<String> =
+        composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(hike.id.value))
+            .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
+
+    private fun performRowAction(hike: HikeSummary, label: String) {
+        val action = composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(hike.id.value))
+            .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+            .single { it.label == label }
+        assertThat(action.action()).isTrue()
     }
 
     private fun sampleReorderHikes(): Triple<HikeSummary, HikeSummary, HikeSummary> = Triple(
