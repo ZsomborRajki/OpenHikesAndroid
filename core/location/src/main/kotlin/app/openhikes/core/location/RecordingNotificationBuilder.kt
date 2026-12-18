@@ -100,7 +100,10 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
                 NotificationCompat.Action.Builder(
                     IconCompat.createWithResource(context, OpenHikesIcons.Close),
                     context.getString(R.string.following_notification_action_not_now),
-                    createServiceActionIntent(RecordingForegroundService.ACTION_DISMISS_ARRIVAL, REQUEST_CODE_DISMISS_ARRIVAL)
+                    createServiceActionIntent(
+                        RecordingForegroundService.ACTION_DISMISS_ARRIVAL,
+                        REQUEST_CODE_DISMISS_ARRIVAL
+                    )
                 ).build()
             )
             LiveUpdateRunState.SAVING -> Unit

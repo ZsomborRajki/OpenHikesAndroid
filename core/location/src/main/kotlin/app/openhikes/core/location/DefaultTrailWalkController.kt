@@ -60,7 +60,8 @@ internal class DefaultTrailWalkController @Inject constructor(
     junctionProvider: TrailJunctionProvider,
     private val junctionVoice: JunctionVoice,
     appReviewPrompt: AppReviewPrompt,
-    @ApplicationScope private val applicationScope: CoroutineScope
+    @ApplicationScope private val applicationScope: CoroutineScope,
+    private val giveUpAlarm: ArrivalGiveUpAlarm = ArrivalGiveUpAlarm.None
 ) : TrailWalkController {
     private val mutex = Mutex()
     private val junctionWarningsWriteMutex = Mutex()
@@ -368,8 +369,19 @@ internal class DefaultTrailWalkController @Inject constructor(
         mutex.withLock { endArrivalLocked(clock.now().toEpochMilli()) }
     }
 
-    /** Ends [confirmation] when its time is up, unless it already ended or became a walk. */
+    override suspend fun giveUpArrivalIfDue() = withContext(engineContext) {
+        mutex.withLock {
+            val now = clock.now().toEpochMilli()
+            if (runtime.arrivalConfirmation?.hasGivenUp(now) == true) endArrivalLocked(now)
+        }
+    }
+
+    /**
+     * Ends [confirmation] when its time is up, unless it already ended or became a walk: on a timer
+     * while the phone is awake, and on [giveUpAlarm] when it slept through it.
+     */
     private fun giveUpArrivalLater(confirmation: ArrivalConfirmation) {
+        giveUpAlarm.schedule(confirmation.givesUpAtEpochMillis)
         arrivalGiveUpJob?.cancel()
         arrivalGiveUpJob = applicationScope.launch {
             delay(ArrivalConfirmation.GIVE_UP_AFTER_MILLIS)
@@ -390,6 +402,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         if (runtime.arrivingHike == null) return
         arrivalGiveUpJob?.cancel()
         arrivalGiveUpJob = null
+        giveUpAlarm.cancel()
         runtime.clearArrival()
         if (runtime.activeRecord == null) {
             notificationController.endFollowing()
@@ -846,6 +859,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         serviceRunning: Boolean = false
     ): WalkActivation {
         // A walk, however it starts, replaces an arrival waiting to be confirmed.
+        if (runtime.arrivingHike != null) giveUpAlarm.cancel()
         arrivalGiveUpJob?.cancel()
         arrivalGiveUpJob = null
         runtime.clearArrival()

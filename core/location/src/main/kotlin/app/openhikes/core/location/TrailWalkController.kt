@@ -209,6 +209,9 @@ interface TrailWalkController {
      */
     suspend fun dismissArrival() = Unit
 
+    /** Ends the arrival waiting for the hiker to set off if its time is up; otherwise nothing. */
+    suspend fun giveUpArrivalIfDue() = Unit
+
     fun detachForegroundHike(hikeId: HikeId)
 
     suspend fun startByHand(hikeId: HikeId): Boolean

@@ -33,6 +33,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".ArrivalGiveUpReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".BackgroundTrailTrackingRestartReceiver"
             android:exported="false">
             <intent-filter>

@@ -71,6 +71,7 @@ class BackgroundTrailTrackerTest {
     private lateinit var allowances: FakeBackgroundAllowancesSource
     private lateinit var notifier: RecordingArrivalNotifier
     private lateinit var locationFeed: LocalFakeLocationFeed
+    private lateinit var giveUpAlarm: RecordingGiveUpAlarm
 
     @Before
     fun setUp() {
@@ -95,6 +96,7 @@ class BackgroundTrailTrackerTest {
         allowances = FakeBackgroundAllowancesSource()
         notifier = RecordingArrivalNotifier()
         locationFeed = LocalFakeLocationFeed()
+        giveUpAlarm = RecordingGiveUpAlarm()
     }
 
     @Test
@@ -227,10 +229,32 @@ class BackgroundTrailTrackerTest {
         assertThat(controller.sessionState.value.arrivingTrail).isNull()
         assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
         assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(giveUpAlarm.scheduledAt).isNull()
         walkAlong(300.0, 400.0, 500.0, 600.0)
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
         assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
         assertThat(watch.isWatching).isTrue()
+    }
+
+    @Test
+    fun aPhoneThatSleptThroughTheTimeLimitGivesUpWhenItsAlarmWakesIt() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(giveUpAlarm.scheduledAt)
+            .isEqualTo(clock.now().toEpochMilli() + ArrivalConfirmation.GIVE_UP_AFTER_MILLIS)
+
+        // Indoors with the screen off: no fix, and the timer counts no time while the phone sleeps.
+        clock.advanceBy(Duration.ofMinutes(5))
+        controller.giveUpArrivalIfDue()
+        assertThat(controller.sessionState.value.arrivingTrail).isNotNull()
+
+        clock.advanceBy(Duration.ofMinutes(11))
+        controller.giveUpArrivalIfDue()
+
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(giveUpAlarm.scheduledAt).isNull()
     }
 
     @Test
@@ -643,7 +667,8 @@ class BackgroundTrailTrackerTest {
             junctionProvider = junctionProvider,
             junctionVoice = SilentJunctionVoice(),
             appReviewPrompt = FakeAppReviewPrompt(),
-            applicationScope = scope
+            applicationScope = scope,
+            giveUpAlarm = giveUpAlarm
         )
         val tracker = BackgroundTrailTracker(
             userSettingsRepository = settings,
@@ -684,6 +709,18 @@ class BackgroundTrailTrackerTest {
         override fun readBasemapTile(address: TileAddress): ByteArray? = null
         override fun readExtrasTile(address: TileAddress): ByteArray? = null
         override fun containsTile(address: TileAddress): Boolean = false
+    }
+
+    private class RecordingGiveUpAlarm : ArrivalGiveUpAlarm {
+        var scheduledAt: Long? = null
+
+        override fun schedule(atEpochMillis: Long) {
+            scheduledAt = atEpochMillis
+        }
+
+        override fun cancel() {
+            scheduledAt = null
+        }
     }
 
     private class RecordingArrivalNotifier : TrailArrivalNotifier {
