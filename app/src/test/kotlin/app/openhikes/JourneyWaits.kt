@@ -1,6 +1,9 @@
 package app.openhikes
 
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import app.openhikes.core.model.LocationFix
+import app.openhikes.core.testing.android.FakeLocationFeed
+import kotlinx.coroutines.runBlocking
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -22,4 +25,15 @@ internal fun ComposeTestRule.waitUntilMainLooperShows(
         ShadowLooper.idleMainLooper()
         condition()
     }
+}
+
+/**
+ * Emits [fix] from [feed] and waits until everything listening for fixes has handled it, as a
+ * phone's fixes, seconds apart, are each handled before the next comes. A journey that moves the
+ * shared clock on for its next fix while this one still waits in the queue makes the walk judge it
+ * older than it is when it gets to it, and set it aside as stale.
+ */
+internal fun ComposeTestRule.emitFixAndWaitUntilHandled(feed: FakeLocationFeed, fix: LocationFix) {
+    runBlocking { feed.emitFix(fix) }
+    waitUntilMainLooperShows { feed.hasHandledEveryFix() }
 }

@@ -483,7 +483,7 @@ class RecordingAndWalkWidgetSyncTest {
         override suspend fun resume(): Boolean = false
         override suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = TrailWalkPhaseChange.STALE
         override suspend fun endWalk(expectedWalk: AskedWalkKey?): TrailWalkEnd = TrailWalkEnd.Discarded
-        override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) = Unit
+        override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = true
         override fun onHikeDeleted(hikeId: HikeId) = Unit
         override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<RouteCoordinate>) = Unit
         override fun dismissStartNotice() = Unit
