@@ -4,10 +4,10 @@ import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailLegEnds
-import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegPath
 import app.openhikes.core.model.TrailLegRoute
@@ -28,10 +28,12 @@ import app.openhikes.core.testing.android.FakeTrailGraphCoverage
 import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -43,9 +45,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Changing the travel mode: every leg asked again in the new mode along its own way, the stops and
- * the loop kept, answers for a mode the hiker has left dropped, and Cycling and Driving saying they
- * cannot be routed rather than drawing a route.
+ * Changing the travel mode between the two Trail Maker offers: every leg asked again in the new
+ * mode along its own way, the stops and the loop kept, answers for a mode the hiker has left or a
+ * stop since moved dropped, and a drawing kept in Cycling or Driving, which are no longer offered,
+ * opening in Walking.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 // Formats with ICU, which a plain JVM test does not have.
@@ -63,6 +66,7 @@ class TrailMakerTravelModeViewModelTest {
     private val stops = listOf(south, aside, north)
 
     private val overlayState = TrailDraftOverlayState()
+    private val hikeRepository = FakeHikeRepository()
 
     /** A bend east of the straight line for a hike, west of it for a walk: two ways, one per mode. */
     private fun bend(ends: TrailLegEnds, mode: TrailTravelMode): GeoCoordinate {
@@ -83,15 +87,9 @@ class TrailMakerTravelModeViewModelTest {
         )
     }
 
+    /** The production router's shape: each offered mode its own way, and no answer for any other. */
     private fun modeRouter(): FakeTrailLegRouter = FakeTrailLegRouter(
-        supportedModes = setOf(TrailTravelMode.HIKING, TrailTravelMode.WALKING),
-        handler = { ends, mode ->
-            if (mode.trailGraphNetwork != null) {
-                routeAlong(ends, mode)
-            } else {
-                TrailLegRoute.straight(ends, TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
-            }
-        }
+        handler = { ends, mode -> if (mode.isOffered) routeAlong(ends, mode) else null }
     )
 
     private fun TestScope.openMaker(
@@ -102,7 +100,7 @@ class TrailMakerTravelModeViewModelTest {
     ): TrailMakerViewModel {
         val viewModel = TrailMakerViewModel(
             trailDraftRepository = draft,
-            hikeRepository = FakeHikeRepository(),
+            hikeRepository = hikeRepository,
             userSettingsRepository = FakeUserSettingsRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             trailLegRouter = router,
@@ -127,13 +125,12 @@ class TrailMakerTravelModeViewModelTest {
     private fun legShapes(): List<List<GeoCoordinate>> =
         requireNotNull(overlayState.overlay.value).legs.map { it.coordinates }
 
-    private fun expectedShapes(mode: TrailTravelMode): List<List<GeoCoordinate>> {
-        val points = stops + stops.first()
-        return points.zipWithNext { from, to ->
+    /** Each leg of the loop through [points] along [mode]'s way. */
+    private fun expectedShapes(mode: TrailTravelMode, points: List<TrailWaypoint> = stops): List<List<GeoCoordinate>> =
+        (points + points.first()).zipWithNext { from, to ->
             val ends = TrailLegEnds.between(from, to)
             listOf(ends.start, bend(ends, mode), ends.end)
         }
-    }
 
     @Test
     fun walkingAsksEveryLegAgainAndDrawsItsOwnWayAroundTheSameLoop() = runTest(testDispatcher) {
@@ -169,41 +166,77 @@ class TrailMakerTravelModeViewModelTest {
     }
 
     @Test
-    fun cyclingAndDrivingSayTheyCannotBeRoutedAndDrawStraightLines() = runTest(testDispatcher) {
-        val viewModel = openMaker(modeRouter())
-
-        for (mode in listOf(TrailTravelMode.CYCLING, TrailTravelMode.DRIVING)) {
-            viewModel.onAction(TrailMakerAction.SelectTravelMode(mode))
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertThat(state.travelMode).isEqualTo(mode)
-            assertThat(state.canSnapToPaths).isFalse()
-            assertThat(state.canBeSaved).isTrue()
-            assertThat(state.hasRetryableLegs).isFalse()
-            assertThat(state.worstLegSnap).isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
-            val overlay = requireNotNull(overlayState.overlay.value)
-            assertThat(overlay.returnsToStart).isTrue()
-            assertThat(overlay.legs.map { it.snap }.distinct())
-                .containsExactly(TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
-            assertThat(overlay.legs.all { it.coordinates == it.ends.straightCoordinates }).isTrue()
-            assertThat(state.travelTimeSeconds)
-                .isWithin(1.0)
-                .of(state.distanceMeters / mode.paceMetersPerSecond)
-        }
-
-        viewModel.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.HIKING))
-        advanceUntilIdle()
-        assertThat(legShapes()).isEqualTo(expectedShapes(TrailTravelMode.HIKING))
+    fun aDrawingKeptInCyclingOpensInWalkingAlongWalkingsOwnWay() = runTest(testDispatcher) {
+        reopensInWalking(kept = TrailTravelMode.CYCLING)
     }
 
     @Test
-    fun anAnswerForAModeTheHikerLeftNeverLandsOnTheNewModesLegs() = runTest(testDispatcher) {
+    fun aDrawingKeptInDrivingOpensInWalkingAlongWalkingsOwnWay() = runTest(testDispatcher) {
+        reopensInWalking(kept = TrailTravelMode.DRIVING)
+    }
+
+    /** Opens a loop kept in [kept], a mode Trail Maker no longer offers, and checks it is walked. */
+    private fun TestScope.reopensInWalking(kept: TrailTravelMode) {
+        val router = modeRouter()
+        val draft = FakeTrailDraftRepository(
+            initialDraft = StoredTrailDraft(waypoints = stops, returnsToStart = true, travelMode = kept)
+        )
+        val viewModel = openMaker(router, draft)
+
+        // Shown, routed and timed as Walking, which the selector offers and the hiker can change.
+        val state = viewModel.uiState.value
+        assertThat(state.travelMode).isEqualTo(TrailTravelMode.WALKING)
+        assertThat(state.canSnapToPaths).isTrue()
+        assertThat(state.worstLegSnap).isNull()
+        assertThat(router.requestedLegs.map { it.second }.distinct()).containsExactly(TrailTravelMode.WALKING)
+        assertThat(legShapes()).isEqualTo(expectedShapes(TrailTravelMode.WALKING))
+        assertThat(state.travelTimeSeconds)
+            .isWithin(1.0)
+            .of(state.distanceMeters / TrailTravelMode.WALKING.paceMetersPerSecond)
+        val overlay = requireNotNull(overlayState.overlay.value)
+        assertThat(overlay.pins.map { it.id }).containsExactly("a", "b", "c").inOrder()
+        assertThat(overlay.returnsToStart).isTrue()
+
+        viewModel.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.HIKING))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.travelMode).isEqualTo(TrailTravelMode.HIKING)
+        assertThat(legShapes()).isEqualTo(expectedShapes(TrailTravelMode.HIKING))
+        assertThat(draft.currentStoredDraft.travelMode).isEqualTo(TrailTravelMode.HIKING)
+    }
+
+    @Test
+    fun aRestoredWalkingDraftRoutesEveryLegInWalking() = runTest(testDispatcher) {
+        val router = modeRouter()
+        openMaker(
+            router,
+            FakeTrailDraftRepository(
+                initialDraft = StoredTrailDraft(
+                    waypoints = stops,
+                    returnsToStart = true,
+                    travelMode = TrailTravelMode.WALKING
+                )
+            )
+        )
+
+        assertThat(router.requestedLegs.map { it.second }.distinct()).containsExactly(TrailTravelMode.WALKING)
+        assertThat(legShapes()).isEqualTo(expectedShapes(TrailTravelMode.WALKING))
+    }
+
+    @Test
+    fun leavingAModeCancelsItsQuestionAndItsAnswerNeverLandsOnTheNewModesLegs() = runTest(testDispatcher) {
         val hikingAnswers = CompletableDeferred<Unit>()
+        var cancelledHikingQuestions = 0
         val router = modeRouter().apply {
             val routed = handler
             handler = { ends, mode ->
-                if (mode == TrailTravelMode.HIKING) hikingAnswers.await()
+                if (mode == TrailTravelMode.HIKING) {
+                    try {
+                        hikingAnswers.await()
+                    } catch (cancelled: CancellationException) {
+                        cancelledHikingQuestions += 1
+                        throw cancelled
+                    }
+                }
                 routed(ends, mode)
             }
         }
@@ -215,8 +248,51 @@ class TrailMakerTravelModeViewModelTest {
         hikingAnswers.complete(Unit)
         advanceUntilIdle()
 
+        // One leg is asked at a time: the hiking one under way was cancelled, the rest never asked.
+        assertThat(cancelledHikingQuestions).isEqualTo(1)
+        assertThat(router.requestedLegs.count { it.second == TrailTravelMode.HIKING }).isEqualTo(1)
         assertThat(viewModel.uiState.value.isRouting).isFalse()
         assertThat(legShapes()).isEqualTo(expectedShapes(TrailTravelMode.WALKING))
+    }
+
+    @Test
+    fun aWalkingAnswerForAStopMovedMeanwhileNeverLands() = runTest(testDispatcher) {
+        val walkingAnswers = CompletableDeferred<Unit>()
+        val router = modeRouter().apply {
+            val routed = handler
+            handler = { ends, mode ->
+                walkingAnswers.await()
+                routed(ends, mode)
+            }
+        }
+        val viewModel = openMaker(
+            router,
+            FakeTrailDraftRepository(
+                initialDraft = StoredTrailDraft(
+                    waypoints = stops,
+                    returnsToStart = true,
+                    travelMode = TrailTravelMode.WALKING
+                )
+            )
+        )
+        val firstAsked = TrailLegEnds.between(south, aside)
+        assertThat(router.requestedLegs.map { it.first }).containsExactly(firstAsked)
+
+        // The hut's pin is dragged west while its leg is still being asked.
+        val movedHut = aside.copy(latitude = 47.7205, longitude = 12.8250)
+        val handler = requireNotNull(overlayState.interactionHandler)
+        assertThat(handler.onBeginPinDrag(1)).isTrue()
+        handler.onMovePinDrag(movedHut.coordinate)
+        handler.onEndPinDrag()
+        walkingAnswers.complete(Unit)
+        advanceUntilIdle()
+
+        val overlay = requireNotNull(overlayState.overlay.value)
+        assertThat(overlay.legs.map { it.ends }).doesNotContain(firstAsked)
+        assertThat(overlay.legs.flatMap { it.coordinates }).doesNotContain(aside.coordinate)
+        assertThat(legShapes()).isEqualTo(expectedShapes(TrailTravelMode.WALKING, listOf(south, movedHut, north)))
+        assertThat(viewModel.uiState.value.isRouting).isFalse()
+        assertThat(router.requestedLegs.map { it.second }.distinct()).containsExactly(TrailTravelMode.WALKING)
     }
 
     @Test
@@ -251,21 +327,22 @@ class TrailMakerTravelModeViewModelTest {
     }
 
     @Test
-    fun aRestoredWalkingDraftRoutesEveryLegInWalking() = runTest(testDispatcher) {
-        val router = modeRouter()
-        openMaker(
-            router,
-            FakeTrailDraftRepository(
-                initialDraft = StoredTrailDraft(
-                    waypoints = stops,
-                    returnsToStart = true,
-                    travelMode = TrailTravelMode.WALKING
-                )
-            )
-        )
+    fun savingAWalkSavesTheWalkedLineAndItsDistance() = runTest(testDispatcher) {
+        val viewModel = openMaker(modeRouter())
+        viewModel.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING))
+        advanceUntilIdle()
+        val walkedMeters = viewModel.uiState.value.distanceMeters
 
-        assertThat(router.requestedLegs.map { it.second }.distinct()).containsExactly(TrailTravelMode.WALKING)
-        assertThat(legShapes()).isEqualTo(expectedShapes(TrailTravelMode.WALKING))
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        var savedId: HikeId? = null
+        viewModel.onConfirmSave { savedId = it }
+        advanceUntilIdle()
+
+        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        assertThat(saved.distanceMeters).isWithin(0.01).of(walkedMeters)
+        val walkedLine = expectedShapes(TrailTravelMode.WALKING)
+            .flatMapIndexed { index, leg -> if (index == 0) leg else leg.drop(1) }
+        assertThat(saved.route.map { GeoCoordinate(it.latitude, it.longitude) }).isEqualTo(walkedLine)
     }
 
     private companion object {

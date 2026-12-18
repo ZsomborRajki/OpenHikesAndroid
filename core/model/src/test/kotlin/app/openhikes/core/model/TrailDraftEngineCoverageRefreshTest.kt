@@ -50,7 +50,7 @@ class TrailDraftEngineCoverageRefreshTest {
     }
 
     @Test
-    fun legsTooFarApartOffTheNetworkOrInAModeTheGraphCannotCarryKeepTheirLines() {
+    fun legsTooFarApartOrOffTheNetworkKeepTheirLines() {
         val engine = engineAnswering(
             listOf(
                 TrailLegSnap.Unmapped(TrailLegGap.TOO_FAR_APART),
@@ -61,15 +61,21 @@ class TrailDraftEngineCoverageRefreshTest {
             pointC
         )
         assertThat(engine.legsDrawnWithoutGraph()).isEmpty()
+    }
 
-        val cycling = TrailDraftEngine()
-        cycling.setTravelMode(TrailTravelMode.CYCLING)
-        cycling.append(pointA)
-        cycling.append(pointB)
-        val ends = cycling.legs.single().ends
-        cycling.beginRouting(listOf(ends))
-        cycling.applyRoute(ends, TrailLegRoute.straight(ends, noPath))
-        assertThat(cycling.legsDrawnWithoutGraph()).isEmpty()
+    @Test
+    fun aWalkingLegWithNoMappedPathIsAskedAgainLikeAHikingOne() {
+        val engine = TrailDraftEngine()
+        engine.setTravelMode(TrailTravelMode.WALKING)
+        engine.append(pointA)
+        engine.append(pointB)
+        val ends = engine.legs.single().ends
+        engine.beginRouting(listOf(ends))
+        engine.applyRoute(ends, TrailLegRoute.straight(ends, noPath))
+
+        assertThat(engine.legsDrawnWithoutGraph()).containsExactly(ends)
+        assertThat(engine.refreshRoute(ends, pathThrough(ends, aside))).isTrue()
+        assertThat(engine.legs.single().snap).isEqualTo(TrailLegSnap.Snapped)
     }
 
     @Test

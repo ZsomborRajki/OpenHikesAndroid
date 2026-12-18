@@ -39,6 +39,9 @@
     <string name="photo_alert_library_failed_title">Kon foto’s niet toevoegen</string>
     <string name="photo_alert_library_failed_message">Een of meer geselecteerde foto’s konden niet aan deze wandeling worden toegevoegd.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Bewaarde wandelingen niet beschikbaar</string>
+    <string name="library_storage_temporary_body">OpenHikes kon zijn bewaarde wandelingen niet openen. Deze keer wordt tijdelijke opslag gebruikt, dus wijzigingen blijven na een herstart niet bewaard. Bestaande gegevens zijn niet aangeraakt.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Zoek in dit gebied</string>
     <string name="map_search_area_searching">Zoeken…</string>
     <string name="walk_started_pill_label">Wandeling gestart op %1$s</string>

@@ -39,6 +39,9 @@
     <string name="photo_alert_library_failed_title">Fotografije nije moguće dodati</string>
     <string name="photo_alert_library_failed_message">Jednu ili više odabranih fotografija nije bilo moguće dodati ovoj turi.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Spremljene ture nisu dostupne</string>
+    <string name="library_storage_temporary_body">OpenHikes nije mogao otvoriti spremljene ture. Ovo pokretanje koristi privremenu pohranu, pa promjene neće preživjeti ponovno pokretanje. Postojeći podaci ostali su netaknuti.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Pretraži ovo područje</string>
     <string name="map_search_area_searching">Traženje…</string>
     <string name="walk_started_pill_label">Tura započeta %1$s</string>

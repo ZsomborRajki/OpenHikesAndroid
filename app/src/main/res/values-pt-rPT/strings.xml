@@ -39,6 +39,9 @@
     <string name="photo_alert_library_failed_title">Não foi possível adicionar as fotografias</string>
     <string name="photo_alert_library_failed_message">Não foi possível adicionar uma ou mais fotografias selecionadas a esta caminhada.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Caminhadas guardadas indisponíveis</string>
+    <string name="library_storage_temporary_body">O OpenHikes não conseguiu abrir as caminhadas guardadas. Esta abertura está a usar armazenamento temporário, por isso as alterações não sobreviverão a uma nova abertura. Os dados existentes não foram alterados.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Pesquisar nesta zona</string>
     <string name="map_search_area_searching">A pesquisar…</string>
     <string name="walk_started_pill_label">Caminhada iniciada em %1$s</string>

@@ -39,6 +39,9 @@
     <string name="photo_alert_library_failed_title">Αδυναμία προσθήκης φωτογραφιών</string>
     <string name="photo_alert_library_failed_message">Μία ή περισσότερες επιλεγμένες φωτογραφίες δεν ήταν δυνατό να προστεθούν σε αυτήν την πεζοπορία.</string>
     <string name="photo_alert_dismiss">ΟΚ</string>
+    <string name="library_storage_temporary_title">Οι αποθηκευμένες πεζοπορίες δεν είναι διαθέσιμες</string>
+    <string name="library_storage_temporary_body">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του. Αυτή η εκκίνηση χρησιμοποιεί προσωρινό χώρο αποθήκευσης, οπότε οι αλλαγές δεν θα διατηρηθούν μετά από επανεκκίνηση. Τα υπάρχοντα δεδομένα δεν άλλαξαν.</string>
+    <string name="library_storage_temporary_dismiss">ΟΚ</string>
     <string name="map_search_area_label">Αναζήτηση σε αυτήν την περιοχή</string>
     <string name="map_search_area_searching">Αναζήτηση…</string>
     <string name="walk_started_pill_label">Η πεζοπορία ξεκίνησε στο «%1$s»</string>
