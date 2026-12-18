@@ -76,6 +76,38 @@ layout, ongoing activity, and screen run under Robolectric with
 `FakeWearableMessageLink` and a plain `Application` (Tier 2), so no test touches
 Play services or boots a watch image.
 
+Its screens and its tile have goldens in the same screenshot suite
+(`wear/src/screenshotTest`), which the gate's
+`testDebugScreenshotTestDefaultTestSuite` runs with the phone's:
+
+- **One matrix for every golden:** `@WatchScreenPreviews` and
+  `@WatchTilePreviews` (`WatchPreviews.kt`) record each screen and tile layout
+  on a small (192 dp) and a large (227 dp) round watch, at the largest Wear OS
+  font size (`1.24`), and in French — the watch's translation with the longest
+  strings on these screens — alone and at that size (the exception to English
+  goldens that `AGENTS.md` records). The renderer draws them
+  round (`isScreenRound` is true, the corners outside the screen transparent),
+  so a golden shows what the bezel cuts.
+- **Adding a screen:** one function marked `@PreviewTest` and
+  `@WatchScreenPreviews` that draws the stateless screen (never its route or
+  ViewModel) inside `WatchScreenshotHost`, which adds the watch theme with its
+  pine palette and the app scaffold's curved time, stopped at 10:10. Sample
+  data lives in `WatchScreenshotFixtures`. A screen that needs its ViewModel to
+  draw is split into route and screen first.
+- **The tile:** ProtoLayout, not Compose. A function marked `@PreviewTest` and
+  `@WatchTilePreviews` returns a `TilePreviewData` (`tiles-tooling-preview`)
+  built the way `PhoneRecordingTileService` builds its tile; the engine renders
+  it through the tiles tooling's renderer (`tiles-tooling`), as Android
+  Studio's tile preview does. Both libraries are on the suite's classpath only.
+- **Recording:** `./gradlew :wear:updateDebugScreenshotTestDefaultTestSuite`,
+  after deleting the goldens a change should redraw (the update task keeps a
+  golden that differs by less than the 0.1% limit). Open every golden it
+  writes: the point is to see clipped text, content under the bezel, and
+  buttons cut by the curve.
+- **In CI:** the step that checks tests ran counts the watch's screenshot
+  results on their own, so the suite cannot stop running unnoticed behind the
+  phone's goldens.
+
 ---
 
 ## Porting use cases from iOS `OpenHikesUITests`
