@@ -177,6 +177,11 @@ interface TrailWalkController {
     suspend fun handOffToRecording(expectedWalk: AskedWalkKey): TrailWalkHandOff =
         TrailWalkHandOff(end = endWalk(expectedWalk), seed = null)
 
+    /**
+     * Tells the walk that a hike's *Follow This Trail* is now stored as [enabled]. Call it after
+     * every such change, once stored: from then on the walk keeps this choice over the one in any
+     * copy of the hike it is given, which may have been read before the change.
+     */
     fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean)
 
     fun onHikeDeleted(hikeId: HikeId)
@@ -202,7 +207,9 @@ interface TrailWalkController {
     /**
      * Stores whether junction warnings are on and, only once the setting is saved, applies it to
      * the walk: a failed write leaves warnings, their spoken prompt and the trail-data note as
-     * they were. Returns whether the setting was saved; cancellation still propagates.
+     * they were. Returns whether the setting was saved; cancellation still propagates. A saved
+     * setting outranks any read of the settings the walk hears of later, which may have been read
+     * before it was saved.
      */
     suspend fun setJunctionWarningsEnabled(enabled: Boolean): Boolean
 

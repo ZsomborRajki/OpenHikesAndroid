@@ -70,6 +70,9 @@ internal class DefaultTrailWalkController @Inject constructor(
      */
     private val requestedAutoFollow = ConcurrentHashMap<HikeId, Boolean>()
 
+    /** What the hiker last chose for Follow This Trail and junction warnings; see [HikerChoices]. */
+    private val choices = HikerChoices()
+
     /**
      * Hike screens opened and closed, not yet applied. Like [requestedAutoFollow], each is applied
      * by a coroutine on the multi-threaded application scope, and a hike's screen closed right
@@ -156,8 +159,9 @@ internal class DefaultTrailWalkController @Inject constructor(
             userSettingsRepository.userSettings.collect { settings ->
                 mutex.withLock {
                     runtime.distanceUnit = settings.distanceUnit
-                    val changed = runtime.isJunctionWarningsEnabled != settings.junctionWarningsEnabled
-                    runtime.isJunctionWarningsEnabled = settings.junctionWarningsEnabled
+                    val enabled = choices.junctionWarnings(read = settings.junctionWarningsEnabled)
+                    val changed = runtime.isJunctionWarningsEnabled != enabled
+                    runtime.isJunctionWarningsEnabled = enabled
                     if (changed) {
                         junctionSupport.syncLocked()
                         publishFlowsLocked(clock.now().toEpochMilli())
@@ -229,7 +233,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 var applied = false
                 while (true) {
                     when (val change = pendingForegroundChanges.poll() ?: break) {
-                        is ForegroundChange.Attach -> attachLocked(change.hike, change.profile)
+                        is ForegroundChange.Attach -> attachLocked(choices.applyTo(change.hike), change.profile)
                         is ForegroundChange.Detach -> detachLocked(change.hikeId)
                     }
                     applied = true
@@ -384,6 +388,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         startedAtEpochMillis == expectedWalk.startedAtEpochMillis
 
     override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) {
+        choices.followChanged(hikeId, enabled)
         requestedAutoFollow[hikeId] = enabled
         applicationScope.launch {
             mutex.withLock {
@@ -407,6 +412,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     override fun onHikeDeleted(hikeId: HikeId) {
+        choices.forgetFollow(hikeId)
         applicationScope.launch {
             mutex.withLock {
                 runtime.endedHikeIds.remove(hikeId)
@@ -488,6 +494,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         junctionWarningsWriteMutex.withLock {
             if (!userSettingsRepository.trySetJunctionWarningsEnabled(enabled)) return@withLock false
             mutex.withLock {
+                choices.junctionWarningsChanged(enabled)
                 runtime.isJunctionWarningsEnabled = enabled
                 if (enabled) junctionSupport.onWarningsEnabledLocked()
                 junctionSupport.syncLocked()
@@ -696,7 +703,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     private suspend fun resolveHikeLocked(hikeId: HikeId): Hike? = runtime.foregroundHike?.takeIf { it.id == hikeId }
-        ?: hikeRepository.observeHike(hikeId).first()
+        ?: hikeRepository.observeHike(hikeId).first()?.let(choices::applyTo)
 
     private fun resolveProfileLocked(hike: Hike): RouteProfile =
         runtime.foregroundProfile?.takeIf { runtime.foregroundHike?.id == hike.id }

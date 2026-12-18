@@ -1,0 +1,113 @@
+package app.openhikes.core.common
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+/**
+ * What a switch saved through [ControlSaves] shows while its change is written and the store
+ * reports it, in either order: never a value older than the one the hiker asked for.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ControlSavesTest {
+    private enum class Control { FOLLOW, PINS }
+
+    private val write = CompletableDeferred<ControlSaveOutcome>()
+
+    @Test
+    fun theSwitchHoldsTheAskedForValueWhenTheStoreReportsItBeforeTheWriteReturns() = runTest {
+        val saves = controlSaves()
+        val shown = recordShown(saves)
+        saves.onStored(Control.FOLLOW, false)
+
+        saves.save(Control.FOLLOW, true)
+        advanceUntilIdle()
+        saves.onStored(Control.FOLLOW, true)
+        write.complete(ControlSaveOutcome.SAVED)
+        advanceUntilIdle()
+
+        assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true).inOrder()
+        assertThat(saves.shownValue(Control.FOLLOW, unreported = false)).isTrue()
+    }
+
+    @Test
+    fun theSwitchHoldsTheAskedForValueWhenTheWriteReturnsBeforeTheStoreReportsIt() = runTest {
+        val saves = controlSaves()
+        val shown = recordShown(saves)
+        saves.onStored(Control.FOLLOW, false)
+
+        saves.save(Control.FOLLOW, true)
+        write.complete(ControlSaveOutcome.SAVED)
+        advanceUntilIdle()
+        saves.onStored(Control.FOLLOW, true)
+
+        assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true).inOrder()
+    }
+
+    @Test
+    fun aReportOfTheOldValueWhileTheWriteRunsLeavesTheSwitchOnTheAskedForValue() = runTest {
+        val saves = controlSaves()
+        val shown = recordShown(saves)
+        saves.onStored(Control.FOLLOW, false)
+
+        saves.save(Control.FOLLOW, true)
+        advanceUntilIdle()
+        saves.onStored(Control.FOLLOW, false)
+
+        assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true).inOrder()
+    }
+
+    @Test
+    fun aFailedWriteGoesBackToWhatIsStoredAndIsKeptToTryAgain() = runTest {
+        val saves = controlSaves()
+        val shown = recordShown(saves)
+        saves.onStored(Control.FOLLOW, false)
+
+        saves.save(Control.FOLLOW, true)
+        write.complete(ControlSaveOutcome.FAILED)
+        advanceUntilIdle()
+
+        assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true, false).inOrder()
+        assertThat(saves.failedControls.first()).containsExactly(Control.FOLLOW)
+    }
+
+    @Test
+    fun aControlNeitherAskedForNorReportedIsLeftToWhatTheScreenReads() = runTest {
+        val saves = controlSaves()
+        saves.onStored(Control.FOLLOW, false)
+
+        assertThat(saves.shownValues.first()).doesNotContainKey(Control.PINS)
+        assertThat(saves.shownValue(Control.PINS, unreported = true)).isTrue()
+
+        saves.save(Control.PINS, false)
+        assertThat(saves.shownValues.first()).containsEntry(Control.PINS, false)
+        assertThat(saves.shownValue(Control.PINS, unreported = true)).isFalse()
+    }
+
+    /** Saves whose writes run when the test advances, as foreground work it waits for. */
+    private fun TestScope.controlSaves() = ControlSaves(
+        scope = CoroutineScope(StandardTestDispatcher(testScheduler)),
+        writers = mapOf<Control, suspend (Boolean) -> ControlSaveOutcome>(
+            Control.FOLLOW to { _ -> write.await() },
+            Control.PINS to { _ -> CompletableDeferred<ControlSaveOutcome>().await() }
+        )
+    )
+
+    /** Every value [ControlSaves.shownValues] publishes, heard as it is published. */
+    private fun TestScope.recordShown(saves: ControlSaves<Control>): List<Map<Control, Boolean>> {
+        val shown = mutableListOf<Map<Control, Boolean>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            saves.shownValues.collect { values -> if (values.isNotEmpty()) shown += values }
+        }
+        return shown
+    }
+}

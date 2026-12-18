@@ -740,7 +740,7 @@ class DefaultTrailWalkControllerTest {
     }
 
     /** Holds every dispatched coroutine until the test runs them, in order or newest first. */
-    private class HeldDispatcher : CoroutineDispatcher() {
+    internal class HeldDispatcher : CoroutineDispatcher() {
         private val held = ArrayDeque<Runnable>()
 
         override fun dispatch(context: CoroutineContext, block: Runnable) {
