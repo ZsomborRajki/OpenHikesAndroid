@@ -232,7 +232,9 @@ class TrailStatsGlanceWidgetTest {
         store.saveSelectedTrail(selected)
         val redrawsAsked = mutableListOf<Long>()
 
-        withLiveSession(store, mutableStateOf(emptyPreferences()), scheduleRedraw = { redrawsAsked += it }) { root, pump ->
+        val prefsState = mutableStateOf<Preferences>(emptyPreferences())
+
+        withLiveSession(store, prefsState, scheduleRedraw = { redrawsAsked += it }) { root, pump ->
             // The panel's field and the bar's track are masks the launcher colors from the theme
             // as it draws them, so a switch to dark mode or a new wallpaper recolors them with no
             // redraw; nothing drawn takes a theme color in its pixels.
