@@ -297,12 +297,14 @@ contracts across every slice:
   replaces the session and a deletion removes it; the privacy policy lists
   exactly what a session carries.
 - **Google Play's rating prompt is asked for at two moments only**, by the
-  owner's decision and the same as iOS (`AppReviewPolicy` in `:core:model`): a
-  recording saved from the name question the app's own Stop put up (the
-  recording screen's or the map controls'), and a walk that finished its trail
-  (it reached the end, or *End and Save Hike* once it covered as much). Never
-  from a button or at launch, never after a Stop from the tile, a shortcut, the
-  watch, or an exported link, never after *Retry Save*, never for a walk left
+  owner's decision and the same as iOS (`AppReviewPolicy` in `:core:model`): the
+  hiker's Save in the app's name question, whatever put it up (the recording
+  screen's or the map controls' Stop, the tile's prompt, or an exported
+  `ask-stop` link; the link only shows the question, the Save asks), and a walk
+  that finished its trail (it reached the end, or *End and Save Hike* once it
+  covered as much). Never from a button or at launch, never after a Stop that
+  saves without the question (the tile's or a shortcut's direct stop, the
+  watch), never after *Retry Save*, never for a walk left
   partway, abandoned, redrawn, or handed to a recording, never under a UI-test
   launch, and never behind a question of the app's own. Play's quota is the
   only pacing, and nothing branches on the outcome, which Play never tells.

@@ -24,8 +24,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The map's activity controls are the app's own Stop and End: a recording saved from their name
- * question asks for the store's rating prompt, and so does a walk their *End and Save Hike* kept
+ * A recording saved from the name question the map's activity controls put up asks for the store's
+ * rating prompt, and so does a walk their *End and Save Hike* kept
  * once it covered its trail. A failed save, a discard, and a walk ended partway ask nothing.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

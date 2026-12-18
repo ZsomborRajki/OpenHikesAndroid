@@ -31,9 +31,13 @@ import kotlinx.coroutines.launch
  * - under a UI-test launch ([app.openhikes.core.common.LaunchConfig.isUiTesting]), so a test never
  *   reaches Play (test graphs also bind a fake in this class's place);
  * - when none of the app's screens is in front, at the request or when its answer comes back;
- * - on a phone without the Play Store, in a debug or sideloaded build Play has no listing for,
- *   or whenever Play refuses or the request fails: the request then completes unsuccessfully, or
- *   the library throws, and both end here.
+ * - on a phone without the official Play Store, or whenever Play refuses or the request fails:
+ *   the request then completes unsuccessfully, or the library throws, and both end here.
+ *
+ * The library's only gate before it asks is whether the official Play Store app is installed and
+ * enabled; it never checks where this copy came from. So a debug or sideloaded copy on a phone
+ * with Play asks the Play Store app the same way as one installed from Play, and Play alone decides
+ * whether to show anything for it.
  */
 @Singleton
 class PlayAppReviewPrompt internal constructor(

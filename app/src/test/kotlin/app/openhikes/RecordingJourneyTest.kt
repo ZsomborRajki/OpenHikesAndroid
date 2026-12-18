@@ -202,7 +202,7 @@ class RecordingJourneyTest {
             composeRule.onNode(
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE) and hasText(expectedTitle)
             ).assertIsDisplayed()
-            // A recording named at the app's own Stop is one of the store rating prompt's moments.
+            // A recording saved from the name question is one of the store rating prompt's moments.
             composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { reviewPrompt.asked.isNotEmpty() }
             assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
         }

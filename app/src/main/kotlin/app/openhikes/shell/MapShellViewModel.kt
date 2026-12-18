@@ -184,11 +184,11 @@ class MapShellViewModel internal constructor(
     private val clock: OpenHikesClock,
     private val launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    appReviewPrompt: AppReviewPrompt,
     private val trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator? = null,
     mapViewpointRepository: MapViewpointRepository? = null,
     private val communitySessionStore: CommunitySessionStore? = null,
-    private val basemapCoordinator: MapBasemapCoordinator? = null,
-    appReviewPrompt: AppReviewPrompt? = null
+    private val basemapCoordinator: MapBasemapCoordinator? = null
 ) : ViewModel() {
     @Inject
     constructor(
@@ -248,11 +248,11 @@ class MapShellViewModel internal constructor(
         clock = clock,
         launchConfigHolder = launchConfigHolder,
         defaultDispatcher = defaultDispatcher,
+        appReviewPrompt = appReviewPrompt,
         trailWidgetSnapshotCoordinator = trailWidgetSnapshotCoordinator as TrailWidgetSnapshotCoordinator?,
         mapViewpointRepository = mapViewpointRepository as MapViewpointRepository?,
         communitySessionStore = communitySessionStore as CommunitySessionStore?,
-        basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?,
-        appReviewPrompt = appReviewPrompt as AppReviewPrompt?
+        basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private var cameraReadBusyToken: Long? = null

@@ -7,7 +7,10 @@ package app.openhikes.core.model
  * asked for, and a walk that finished the trail it followed.
  */
 enum class AppReviewMoment {
-    /** A recording saved from the name question that the app's own Stop put up. */
+    /**
+     * A recording the hiker saved from the app's name question, whatever put the question up: the
+     * app's own Stop, the Quick Settings tile's prompt, or an exported link that asks to stop.
+     */
     RECORDING_NAMED,
 
     /** A walk kept because it finished its trail; see [AppReviewPolicy.finishedTrail]. */
@@ -21,33 +24,16 @@ enum class AppReviewMoment {
  * finished, and the store decides whether to show it at all. Its own quota is the only pacing, so
  * the app keeps no count of its own.
  *
- * A recording asks only after its name question's Save, and only when that question came from
- * the app's own Stop; see [namedRecordingAsks]. A Stop the tile or the watch saves under the name
- * the app offers never reaches that question, and *Retry Save* is not one of the moments: the
- * hiker is past a failure, not a finish. A walk asks only when it finished its trail; see
- * [finishedTrail].
+ * A recording asks after the hiker's Save in the app's name question, whatever put that question
+ * up, exactly as iOS asks after every Save in its name alert, the one its Live Activity's Stop
+ * opens included. Something that only puts the question up, such as an exported `openhikes://`
+ * link, asks nothing by itself: the hiker's Save does. A Stop that saves without the question
+ * never asks, as Siri, Control Center and the watch never do on iOS: the Quick Settings tile's
+ * direct stop, the launcher shortcuts that share its path, and the watch save under the name the
+ * app offers. Nor does *Retry Save*: the hiker is past a failure, not a finish. A walk asks only
+ * when it finished its trail; see [finishedTrail].
  */
 object AppReviewPolicy {
-    /** Where the Stop that put a recording's name question up came from. */
-    enum class StopSource {
-        /** The recording screen's own Stop, or the Stop on the map's activity controls. */
-        APP,
-
-        /**
-         * A Stop from outside the app's screens that still ends in the question: the Quick
-         * Settings tile and the launcher shortcuts that share its path, or an exported
-         * `openhikes://` link such as an Assistant link or a widget's.
-         */
-        OUTSIDE
-    }
-
-    /**
-     * Whether a recording saved from its name question asks for the prompt: only when the app's
-     * own Stop put the question up. A Stop asked for from outside the app is the hiker reaching
-     * for a shortcut, not finishing in the app, as a Siri or Control Center Stop is on iOS.
-     */
-    fun namedRecordingAsks(stop: StopSource): Boolean = stop == StopSource.APP
-
     /** What closed a kept walk, as far as the prompt is concerned. */
     enum class WalkEnding {
         /** The hiker's *End and Save Hike*, from the hike's sheet or the map's controls. */

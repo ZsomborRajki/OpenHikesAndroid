@@ -1,7 +1,6 @@
 package app.openhikes.core.common
 
 import app.openhikes.core.model.AppReviewMoment
-import app.openhikes.core.model.AppReviewPolicy.StopSource
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.TrailWalkEndReason
@@ -31,17 +30,6 @@ class AppReviewPromptTest {
         prompt.walkWasKept(walk(covering = 2_000.0, of = 2_000.0, reason = TrailWalkEndReason.ROUTE_CHANGED))
 
         assertThat(prompt.asked).isEmpty()
-    }
-
-    /** The store's quota is the only pacing: the app keeps no count, so every moment asks. */
-    @Test
-    fun aNamedRecordingAsksEveryTimeTheAppsOwnStopAskedAndNeverForAStopFromOutside() {
-        prompt.recordingWasNamed(StopSource.OUTSIDE)
-        assertThat(prompt.asked).isEmpty()
-
-        prompt.recordingWasNamed(StopSource.APP)
-        prompt.recordingWasNamed(StopSource.APP)
-        assertThat(prompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED, AppReviewMoment.RECORDING_NAMED)
     }
 
     private fun walk(covering: Double, of: Double, reason: TrailWalkEndReason) = HikeWalk(

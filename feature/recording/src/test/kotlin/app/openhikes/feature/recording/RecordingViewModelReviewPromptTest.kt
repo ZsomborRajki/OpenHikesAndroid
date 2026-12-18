@@ -35,9 +35,11 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The recording screen asks for the store's rating prompt after one moment only: a save from the
- * name question the screen's own Stop put up. A failed save, its *Retry Save*, a discard, and a
- * question raised from outside the app (the tile, an exported link) never ask.
+ * The recording screen asks for the store's rating prompt after one moment only, as iOS does: the
+ * hiker's Save in its name question, whatever put that question up. The screen's own Stop, the
+ * Quick Settings tile's prompt and an exported link's ask-stop all reach the same question; the
+ * request alone asks nothing, the hiker's Save does. A failed save, its *Retry Save*, and a
+ * discard never ask.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecordingViewModelReviewPromptTest {
@@ -92,40 +94,34 @@ class RecordingViewModelReviewPromptTest {
     }
 
     @Test
-    fun aSaveFromTheQuestionAnExportedLinkPutUpAsksNothing() = runTest {
+    fun aSaveFromTheQuestionAnExportedLinkPutUpAsksOnceTheHikerSaves() = runTest {
         val viewModel = openScreen()
         startRecordingWithALine(viewModel)
 
         entryCoordinator.requestStopQuestion()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.stopDialogStep).isEqualTo(RecordingStopStep.ASK_NAME)
+        assertThat(reviewPrompt.asked).isEmpty() // the link only asks the question
         viewModel.onAction(RecordingAction.ConfirmStopSave)
         advanceUntilIdle()
 
         assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
-        assertThat(reviewPrompt.asked).isEmpty()
+        assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
     }
 
     @Test
-    fun aSaveFromTheQuestionTheQuickSettingsTilePutUpAsksNothing() = runTest {
+    fun aSaveFromTheQuestionTheQuickSettingsTilePutUpAsksOnceTheHikerSaves() = runTest {
         val viewModel = openScreen()
         startRecordingWithALine(viewModel)
 
         entryCoordinator.requestStopPrompt()
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.stopDialogStep).isEqualTo(RecordingStopStep.ASK_NAME)
+        assertThat(reviewPrompt.asked).isEmpty()
         viewModel.onAction(RecordingAction.ConfirmStopSave)
         advanceUntilIdle()
 
         assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
-        assertThat(reviewPrompt.asked).isEmpty()
-
-        // The screen's own Stop on the next recording still asks: the source is the question's own.
-        startRecordingWithALine(viewModel)
-        viewModel.onAction(RecordingAction.Stop)
-        advanceUntilIdle()
-        viewModel.onAction(RecordingAction.ConfirmStopSave)
-        advanceUntilIdle()
         assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
     }
 

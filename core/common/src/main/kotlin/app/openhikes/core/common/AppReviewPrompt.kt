@@ -9,8 +9,9 @@ import app.openhikes.core.model.HikeWalk
  * without knowing which store answers, and every test runs against a fake.
  *
  * In the phone app the answer is Google Play's in-app review, bound only in `:app`. It is asked
- * for at the moments [AppReviewPolicy] allows, by the owner's decision the same as iOS: after a
- * recording is named at Stop and after a walk finishes its trail.
+ * for at the moments [AppReviewPolicy] allows, by the owner's decision the same as iOS: after the
+ * hiker saves a recording from the app's name question ([AppReviewMoment.RECORDING_NAMED], asked
+ * for directly) and after a walk finishes its trail.
  *
  * Asking is fire and forget, and says nothing back. The store decides whether anything shows:
  * it keeps its own quota, which is the only pacing, and it never says whether the hiker rated.
@@ -37,9 +38,4 @@ fun AppReviewPrompt.walkWasEndedAndSaved(walk: HikeWalk) {
     if (AppReviewPolicy.finishedTrail(walk, AppReviewPolicy.WalkEnding.END_AND_SAVE)) {
         ask(AppReviewMoment.TRAIL_FINISHED)
     }
-}
-
-/** A recording saved from its name question: asks when the app's own Stop put the question up. */
-fun AppReviewPrompt.recordingWasNamed(stop: AppReviewPolicy.StopSource) {
-    if (AppReviewPolicy.namedRecordingAsks(stop)) ask(AppReviewMoment.RECORDING_NAMED)
 }

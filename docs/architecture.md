@@ -341,13 +341,14 @@ decision diverges them:
   `previewRoute` and saves nothing until the hiker taps *Add to My Hikes*.
 - **Google Play rating prompt:** `AppReviewPolicy` (`:core:model`) decides the
   two moments; callers ask through `AppReviewPrompt` (`:core:common`) with its
-  `recordingWasNamed`, `walkWasKept` and `walkWasEndedAndSaved` helpers. The
-  recording screen remembers whose Stop put its name question up (its own
-  button, or the tile's or an exported link's request through
-  `RecordingEntryCoordinator`); the map controls' Stop and End are the app's
-  own; the hike sheet's and the map controls' *End and Save Hike* report the
-  walk they kept; and the walk engine reports every walk it keeps, so one that
-  reached its end asks wherever the hiker is. `PlayAppReviewPrompt` (`:app`,
+  `walkWasKept` and `walkWasEndedAndSaved` helpers. The recording screen and the
+  map controls ask after a successful Save in their name question, whatever put
+  it up: their own Stop, or the tile's prompt or an exported `ask-stop` link
+  through `RecordingEntryCoordinator`. `QuickSettingsRecordingCoordinator`'s
+  direct save (tile, static shortcuts, watch) never reaches the question and has
+  no prompt to ask. The hike sheet's and the map controls' *End and Save Hike*
+  report the walk they kept; and the walk engine reports every walk it keeps, so
+  one that reached its end asks wherever the hiker is. `PlayAppReviewPrompt` (`:app`,
   `com.google.android.play:review`, not `review-ktx`, which would bring
   Fragments) makes its `ReviewManager` on the first moment, hops to the main
   thread, and asks only while `MainActivity` is resumed (`ScreenInFront`),

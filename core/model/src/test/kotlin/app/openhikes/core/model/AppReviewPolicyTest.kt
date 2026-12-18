@@ -1,6 +1,5 @@
 package app.openhikes.core.model
 
-import app.openhikes.core.model.AppReviewPolicy.StopSource
 import app.openhikes.core.model.AppReviewPolicy.WalkEnding
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -65,12 +64,6 @@ class AppReviewPolicyTest {
         assertThat(AppReviewPolicy.finishedTrail(whole, WalkEnding.END_AND_SAVE)).isTrue()
         assertThat(AppReviewPolicy.finishedTrail(quarter, WalkEnding.END_AND_SAVE)).isFalse()
         assertThat(AppReviewPolicy.finishedTrail(reached, WalkEnding.OTHER)).isTrue()
-    }
-
-    @Test
-    fun onlyANameQuestionTheAppsOwnStopPutUpAsks() {
-        assertThat(AppReviewPolicy.namedRecordingAsks(StopSource.APP)).isTrue()
-        assertThat(AppReviewPolicy.namedRecordingAsks(StopSource.OUTSIDE)).isFalse()
     }
 
     private fun walk(covered: Double, of: Double, reason: TrailWalkEndReason) = HikeWalk(

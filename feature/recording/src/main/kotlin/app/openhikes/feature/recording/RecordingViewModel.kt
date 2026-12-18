@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.AppReviewPrompt
 import app.openhikes.core.common.LaunchConfigHolder
-import app.openhikes.core.common.recordingWasNamed
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
@@ -26,7 +25,7 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesOverlayState
-import app.openhikes.core.model.AppReviewPolicy.StopSource
+import app.openhikes.core.model.AppReviewMoment
 import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
@@ -216,7 +215,7 @@ class RecordingViewModel @Inject constructor(
             recordingEntryCoordinator.pendingStopPrompt.collect { requested ->
                 if (requested) settleLaunchRecovery()
                 if (requested && recordingEntryCoordinator.consumeStopPrompt()) {
-                    handleStopRequested(source = StopSource.OUTSIDE)
+                    handleStopRequested()
                 }
             }
         }
@@ -224,7 +223,7 @@ class RecordingViewModel @Inject constructor(
             recordingEntryCoordinator.pendingStopQuestion.collect { requested ->
                 if (requested) settleLaunchRecovery()
                 if (requested && recordingEntryCoordinator.consumeStopQuestion()) {
-                    handleStopRequested(source = StopSource.OUTSIDE, endsEmptyRecording = false)
+                    handleStopRequested(endsEmptyRecording = false)
                 }
             }
         }
@@ -284,7 +283,7 @@ class RecordingViewModel @Inject constructor(
                 val sessionId = recordingController.state.value.sessionId
                 viewModelScope.launch { recordingController.resume(sessionId) }
             }
-            RecordingAction.Stop -> handleStopRequested(source = StopSource.APP)
+            RecordingAction.Stop -> handleStopRequested()
             is RecordingAction.StopNameChanged -> dialogState.update { it.copy(stopNameDraft = action.value) }
             RecordingAction.ConfirmStopSave -> confirmStopSave()
             RecordingAction.ConfirmStopDiscard -> handleStopDiscardRequested()
@@ -442,24 +441,20 @@ class RecordingViewModel @Inject constructor(
     /**
      * Asks the recorder what Stop comes to and puts that question up. [endsEmptyRecording] is off
      * for a Stop that arrived over an exported link, which may ask but never end a recording itself.
-     * [source] says whose Stop it was, which decides whether a save from the name question asks
-     * for the store's rating prompt; see [app.openhikes.core.model.AppReviewPolicy.namedRecordingAsks].
      */
-    private fun handleStopRequested(source: StopSource, endsEmptyRecording: Boolean = true) {
+    private fun handleStopRequested(endsEmptyRecording: Boolean = true) {
         val expectedSessionId = recordingController.state.value.sessionId ?: return
         viewModelScope.launch {
             val decision = recordingController.settledStopDecision(expectedSessionId) ?: return@launch
             when (decision.step) {
-                RecordingStopStep.END_EMPTY -> if (endsEmptyRecording) {
-                    handleEmptyStopDecision(decision.sessionId, source)
-                }
+                RecordingStopStep.END_EMPTY -> if (endsEmptyRecording) handleEmptyStopDecision(decision.sessionId)
                 RecordingStopStep.CONFIRM_DISCARD -> showConfirmDiscardDialog(decision.sessionId)
-                RecordingStopStep.ASK_NAME -> showAskNameDialog(decision.sessionId, source)
+                RecordingStopStep.ASK_NAME -> showAskNameDialog(decision.sessionId)
             }
         }
     }
 
-    private suspend fun handleEmptyStopDecision(sessionId: String, source: StopSource) {
+    private suspend fun handleEmptyStopDecision(sessionId: String) {
         when (val result = recordingController.discardSessionIfEmpty(sessionId)) {
             EmptySessionDiscardResult.Discarded -> dialogState.update {
                 it.copy(
@@ -470,7 +465,7 @@ class RecordingViewModel @Inject constructor(
                 )
             }
             is EmptySessionDiscardResult.NotEmpty -> when (result.currentStep) {
-                RecordingStopStep.ASK_NAME -> showAskNameDialog(sessionId, source)
+                RecordingStopStep.ASK_NAME -> showAskNameDialog(sessionId)
                 RecordingStopStep.CONFIRM_DISCARD -> showConfirmDiscardDialog(sessionId)
                 RecordingStopStep.END_EMPTY -> Unit
             }
@@ -490,7 +485,7 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
-    private suspend fun showAskNameDialog(sessionId: String, source: StopSource) {
+    private suspend fun showAskNameDialog(sessionId: String) {
         val title = recordingController.suggestedTitleForSession(sessionId) ?: return
         if (recordingController.state.value.sessionId == sessionId) {
             dialogState.update {
@@ -498,8 +493,7 @@ class RecordingViewModel @Inject constructor(
                     stopDialogStep = RecordingStopStep.ASK_NAME,
                     offeredTitle = title,
                     stopNameDraft = title,
-                    askedStopSessionId = sessionId,
-                    askedStopSource = source
+                    askedStopSessionId = sessionId
                 )
             }
         }
@@ -515,8 +509,10 @@ class RecordingViewModel @Inject constructor(
 
     /**
      * Saves under the name the question holds. A save that went through has just been named, one
-     * of the moments the store's rating prompt follows when the app's own Stop asked; a failed one
-     * never asks, and nor does its *Retry Save* ([retrySave]).
+     * of the moments the store's rating prompt follows, whatever put the question up: the screen's
+     * own Stop, the tile's prompt, or an exported link's ask-stop. It is the hiker's Save here that
+     * asks, never the request that raised the question. A failed save never asks, and nor does its
+     * *Retry Save* ([retrySave]).
      */
     private fun confirmStopSave() {
         val current = dialogState.value
@@ -530,7 +526,7 @@ class RecordingViewModel @Inject constructor(
                 offeredTitle = current.offeredTitle,
                 expectedSessionId = expectedSessionId
             ).onSuccess {
-                appReviewPrompt.recordingWasNamed(current.askedStopSource)
+                appReviewPrompt.ask(AppReviewMoment.RECORDING_NAMED)
             }.onFailure {
                 val state = recordingController.state.value
                 val stillSavingSame = state.sessionId == expectedSessionId &&
@@ -606,8 +602,6 @@ class RecordingViewModel @Inject constructor(
         val stopNameDraft: String = "",
         val showDiscardDialog: Boolean = false,
         val askedStopSessionId: String? = null,
-        /** Whose Stop put the name question up; only the app's own asks for the rating prompt. */
-        val askedStopSource: StopSource = StopSource.OUTSIDE,
         val savedHikeId: HikeId? = null,
         val discardCompleted: Boolean = false,
         val discardedHikeId: HikeId? = null,

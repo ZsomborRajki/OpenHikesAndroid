@@ -172,11 +172,11 @@ Hike titles appear in a few places outside OpenHikes’s own screens. All of the
 
 ## 14. Google Play Rating Prompt
 
-OpenHikes may ask Google Play to show its rating card at two moments: after you save a recording from the name question its Stop asks, and after you finish a trail you were following (you reach its end, or tap **End and Save Hike** once you have covered it). It never asks from a button or at launch, and never after a Stop from the Quick Settings tile, a shortcut, your watch, the Assistant, or another app’s link.
+OpenHikes may ask Google Play to show its rating card at two moments: after you tap **Save** in the question OpenHikes asks for a recording’s name, however that question came up, and after you finish a trail you were following (you reach its end, or tap **End and Save Hike** once you have covered it). It never asks from a button or at launch, never just because the Assistant or a link opened OpenHikes or put that question up, and never when a recording is saved without the question, such as by a Stop from the Quick Settings tile, a shortcut, or your watch.
 
 - **What is asked, and of whom:** OpenHikes asks the Google Play Store app on your phone, through Google’s Play In-App Review library, whether it may show the card. The request carries nothing from your library: no hike, route, location, title, or photo. The Play Store app may check with Google’s servers whether to show it, so Google can learn that OpenHikes asked, as part of the Play Store’s own processing under the Google Play Terms of Service and Google’s Privacy Policy.
 - **What Google Play decides:** whether the card appears at all. Google Play limits how often any app may show it, and OpenHikes keeps no count of its own. A rating or review you give there goes to Google Play, linked to your Google Account, and Google Play publishes it the way it publishes any review you write in the Play Store. OpenHikes is not told whether you rated it, or what you wrote, and nothing in the app changes either way.
-- **Without Google Play:** on a phone without the Google Play Store, or with a copy of OpenHikes that did not come from Google Play, the request is refused and nothing is shown or sent anywhere else.
+- **Without Google Play:** on a phone without the Google Play Store, OpenHikes asks nothing and nothing is sent. A copy of OpenHikes that did not come from Google Play, such as one you installed yourself, still asks the Play Store app the same way when the phone has it, and Google Play decides whether to show anything.
 
 ## 15. Contact
 

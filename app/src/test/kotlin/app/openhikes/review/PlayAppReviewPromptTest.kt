@@ -87,7 +87,7 @@ class PlayAppReviewPromptTest {
         assertThat(manager.requests).isEqualTo(0)
     }
 
-    /** A phone without the Play Store, or a build Play has no listing for, refuses the request. */
+    /** A phone without the official Play Store refuses the request before anything is sent. */
     @Test
     fun aRefusedRequestShowsNothing() = runTest {
         openScreen()

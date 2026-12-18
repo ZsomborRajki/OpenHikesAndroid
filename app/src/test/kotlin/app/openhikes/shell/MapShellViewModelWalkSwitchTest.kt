@@ -21,6 +21,7 @@ import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.TrailWalkEndReason
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
@@ -515,6 +516,7 @@ class MapShellViewModelWalkSwitchTest {
         hikerPositionFeed = FakeHikerPositionFeed(),
         clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-        defaultDispatcher = mainDispatcherRule.testDispatcher
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        appReviewPrompt = FakeAppReviewPrompt()
     )
 }

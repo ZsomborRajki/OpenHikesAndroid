@@ -25,6 +25,7 @@ import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
@@ -230,6 +231,7 @@ class MapShellBasemapTest {
         clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
+        appReviewPrompt = FakeAppReviewPrompt(),
         basemapCoordinator = coordinator
     )
 
