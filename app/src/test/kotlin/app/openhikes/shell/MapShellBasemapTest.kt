@@ -24,6 +24,7 @@ import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineHoldingsState
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -35,6 +36,7 @@ import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -149,6 +151,39 @@ class MapShellBasemapTest {
     }
 
     @Test
+    fun aProStyleDrawsTheFreeMapWhileProIsLapsedAndComesBackWithPro() = runTest {
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.OPENHIKES_DARK))
+        val pro = FakeProEntitlementRepository()
+        val camera = MapCameraTracker()
+        val shell = shellViewModel(
+            settings,
+            camera = camera,
+            coordinator = basemapCoordinator(
+                settings,
+                FakeOfflineCountryRepository(),
+                FakeMapNetworkPolicy(),
+                camera,
+                pro
+            ),
+            pro = pro
+        )
+        collectChrome(shell, FRANKFURT)
+        assertThat(shell.chromeUiState.value.overlayState.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_DARK)
+
+        pro.setEntitlement(ProEntitlement.NOT_ENTITLED)
+        settle()
+        val lapsed = shell.chromeUiState.value.overlayState
+        assertThat(lapsed.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
+        assertThat(lapsed.attribution)
+            .isEqualTo(MapAttribution.forStyle(MapStyleId.OPENHIKES, lapsed.showsHikingRoutes))
+        assertThat(settings.currentSettings.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_DARK)
+
+        pro.setEntitlement(ProEntitlement.ENTITLED)
+        settle()
+        assertThat(shell.chromeUiState.value.overlayState.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_DARK)
+    }
+
+    @Test
     fun anUnreadableDownloadListIsExplainedOfflineAndGoesAwayOnceRead() = runTest {
         val offline = FakeOfflineCountryRepository(
             OfflineCountriesState(isAvailable = false, holdings = OfflineHoldingsState.UNREADABLE)
@@ -188,13 +223,15 @@ class MapShellBasemapTest {
         settings: FakeUserSettingsRepository,
         offline: FakeOfflineCountryRepository,
         network: FakeMapNetworkPolicy,
-        camera: MapCameraTracker
+        camera: MapCameraTracker,
+        pro: FakeProEntitlementRepository = FakeProEntitlementRepository()
     ): MapBasemapCoordinator = MapBasemapCoordinator(
         userSettingsRepository = settings,
         offlineCountryRepository = offline,
         mapNetworkPolicy = network,
         mapCameraTracker = camera,
         mapProviderKeys = MapProviderKeys.Empty,
+        proEntitlementRepository = pro,
         scope = backgroundScope,
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
@@ -204,7 +241,8 @@ class MapShellBasemapTest {
         offline: FakeOfflineCountryRepository = FakeOfflineCountryRepository(),
         network: FakeMapNetworkPolicy = FakeMapNetworkPolicy(),
         camera: MapCameraTracker = MapCameraTracker(),
-        coordinator: MapBasemapCoordinator = basemapCoordinator(settings, offline, network, camera)
+        coordinator: MapBasemapCoordinator = basemapCoordinator(settings, offline, network, camera),
+        pro: FakeProEntitlementRepository = FakeProEntitlementRepository()
     ): MapShellViewModel = MapShellViewModel(
         userSettingsRepository = settings,
         hikeRepository = FakeHikeRepository(),
@@ -232,7 +270,8 @@ class MapShellBasemapTest {
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         appReviewPrompt = FakeAppReviewPrompt(),
-        basemapCoordinator = coordinator
+        basemapCoordinator = coordinator,
+        proEntitlementRepository = pro
     )
 
     private companion object {

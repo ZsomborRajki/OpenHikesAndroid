@@ -87,7 +87,11 @@ internal fun resolveMapStylePlan(
     loadedRemoteStyleIds: Set<String>,
     mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty
 ): MapStylePlan {
-    val style = MapStyleCatalog.renderable(overlayState.mapStyleId, mapProviderKeys)
+    // The shell already passed this id through the Pro gate (MapStyleCatalog.renderable); only the
+    // key is checked again here, so a style can never draw without the key it needs.
+    val style = MapStyleCatalog.style(overlayState.mapStyleId)
+        .takeIf { it.isUsable(mapProviderKeys) }
+        ?: MapStyleCatalog.default
     val remoteAllowed = allowRemoteRequests || style.id in loadedRemoteStyleIds
     val showsHikingRoutes = overlayState.showsHikingRoutes
     val backdrop = mapBackdropFor(style)

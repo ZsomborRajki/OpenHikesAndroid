@@ -116,4 +116,8 @@
         <item quantity="one">%1$d ayar kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</item>
         <item quantity="other">%1$d ayar kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</item>
     </plurals>
+    <string name="settings_section_subscription">Abonelik</string>
+    <string name="settings_pro_subscribed">Abone Olundu</string>
+    <string name="settings_pro_paywall_hint">Satın alımların da geri yüklenebildiği abonelik ekranını açar.</string>
+    <string name="settings_pro_manage_hint">Google Play abonelik ayarlarını açar.</string>
 </resources>

@@ -66,13 +66,17 @@ Supporting reference docs:
   `SharedPreferences`, KAPT, or pre-Android-15 compatibility shims.
 - **No glassmorphism chrome.** Use Material 3 Expressive tonal surface
   containers, dynamic color, and spring motion (`MotionScheme.expressive()`).
-- **Secrets & distributed APK hygiene.** Optional developer map keys (Stadia,
-  Thunderforest) live in gitignored `local.properties` / `secrets.properties`
-  injected via `BuildConfig` for **local builds only**. Never commit secrets,
-  and never embed private or unrestricted provider credentials into distributed
-  APKs — distributed builds may include only credentials the provider explicitly
-  supports for public mobile clients with appropriate restrictions. A build with
-  no keys must compile, run, and render the free OpenHikes map cleanly.
+- **Secrets & distributed APK hygiene.** The Stadia and Thunderforest map keys
+  reach `BuildConfig` from gitignored `local.properties` / `secrets.properties`,
+  and a release build also reads the `STADIA_API_KEY` / `THUNDERFOREST_API_KEY`
+  Gradle properties or environment variables (CI secrets); a debug build reads
+  only the local files, so tests run keyless. The Google Play release build
+  ships the keys, as the iOS release does, for the OpenHikes Pro styles. Never
+  commit secrets, and never embed any other private or unrestricted provider
+  credential into a distributed APK — distributed builds may include only
+  credentials the provider supports for public mobile clients with appropriate
+  restrictions. A build with no keys must compile, run, and render the free
+  OpenHikes map cleanly, and never shows or sells a style it cannot draw.
 - **Recomposition isolation on hot paths.** High-frequency state (GPS fixes,
   recording timer ticks, chart scrub position, camera bounds) must be read only
   in leaf composables or deferred to layout/draw phases — never hoisted into
@@ -188,11 +192,16 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    (the Wearable Data Layer), and only `:app` and `:wear` depend on it. It sends
    `MessageClient` messages to nearby nodes only — never `DataClient`, which can
    sync through the cloud — and degrades to no peers without Play services.
-   Tests replace it with `FakeWearableMessageLink`. The one exception is `:app`'s
-   `PlayAppReviewPrompt` and its test, the only code that uses the Play review
-   library (`com.google.android.play.core.review`): that library answers through
-   Play services tasks (`com.google.android.gms.tasks`), which they touch and
-   nothing else of `com.google.android.gms.*`.
+   Tests replace it with `FakeWearableMessageLink`. There are two exceptions,
+   both in `:app`. `PlayAppReviewPrompt` and its test are the only code that
+   uses the Play review library (`com.google.android.play.core.review`): that
+   library answers through Play services tasks (`com.google.android.gms.tasks`),
+   which they touch and nothing else of `com.google.android.gms.*`.
+   `PlayBillingSubscriptionStore` is the only code that uses the Play Billing
+   Library (`com.android.billingclient`), behind the `SubscriptionStore` seam in
+   `:core:common`: that library brings Play services in as its own dependency,
+   and the store touches nothing of `com.google.android.gms.*`. Tests replace it
+   with `FakeSubscriptionStore`.
 
 ### Storage & backup policy
 
@@ -336,6 +345,16 @@ contracts across every slice:
   only through the non-exported `QuickSettingsCommandActivity` trampoline
   (Quick Settings tile, static launcher shortcuts), and every Start lands
   through `QuickSettingsRecordingCoordinator.foregroundStartHandoff()`.
+- **One gate for OpenHikes Pro:** `MapStyle.requiresPro` in `MapStyleCatalog`
+  says what Pro unlocks, and `MapStyleCatalog.renderable(id, keys,
+  entitlement)` is the only way a stored style becomes the drawn one, wherever
+  a style is chosen or drawn (the shell, Map Modes, Offline Maps, hike details,
+  the route style editor, share cards). The paywall lists `MapStyleCatalog.proStyles(keys)`: everything
+  it sells, and only what this build can draw. A locked or lapsed style draws
+  the free map without overwriting the stored choice, so it returns with Pro.
+  Only Google Play's "no" is remembered, in no-backup storage; Play Billing
+  lives only in `:app` behind `SubscriptionStore`, and no test or UI-test
+  launch reaches Play.
 - **Map isolation & attribution:** Keep all `org.maplibre.*` usage inside
   `:core:map` behind `TrailMapHost`; never do synchronous disk/network I/O on
   render threads; always render required OSM/WorldCover/Waymarked/provider

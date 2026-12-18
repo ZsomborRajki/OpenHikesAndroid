@@ -106,8 +106,9 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   database file excluded from `<device-transfer>`.
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
   archives, atomic offline index, `TrackJournal` files, tile/routing caches,
-  first-run tip retirement, and the map's last viewpoint, which says roughly
-  where the hiker has been) in `Context.noBackupFilesDir` (or cache dir where
+  first-run tip retirement, the map's last viewpoint, which says roughly
+  where the hiker has been, and Google Play's last "no" to OpenHikes Pro) in
+  `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
 - **Schema changes never drop the library:** both Room schemas are exported
   to `core/database/schemas/` and frozen (see *Settled decisions* in
@@ -187,6 +188,66 @@ bound alone in `HealthConnectModule` so test graphs swap in
   owes nothing more. The rationale `activity-alias` Health Connect requires
   opens the privacy policy (see *Privacy policy, terms & support page*), which
   lists exactly what a session carries.
+
+## OpenHikes Pro & Google Play Billing
+
+One monthly subscription (`ProSubscription.PRODUCT_ID`,
+`app.openhikes.pro.maps.monthly`, base plan `monthly`, `P1M`) unlocks the styles
+`MapStyleCatalog` marks `requiresPro`: OpenHikes Dark, OpenHikes Terrain Dark,
+Stadia Outdoors, Stamen Terrain, and Thunderforest Outdoors. The layers, from
+Play to pixels:
+
+- **Seam (`:core:common`):** `SubscriptionStore` asks what the account owns,
+  what the product's offers are, launches a purchase, acknowledges one, and
+  streams purchase updates, in plain value types (`StorePurchase`,
+  `StoreSubscriptionOffer`, `StoreAnswer`). `ProOfferSelection` picks what the
+  paywall sells: the `monthly` base plan's auto-renewing `P1M` price, or a free
+  trial offer on that plan ending in the same price. Nothing else is sold.
+- **Play (`:app` only):** `PlayBillingSubscriptionStore` is the only code that
+  imports `com.android.billingclient` (Play Billing Library 9, pending
+  purchases on, automatic service reconnection), bound alone in
+  `BillingModule`. It launches the purchase flow over the screen in front
+  (`ScreenInFront`, shared with the rating prompt), queries subscriptions with
+  suspended ones included, and answers "unavailable" when Play billing is
+  missing or a UI-test launch is running. `TestBillingModule` / `AndroidTestBillingModule` replace it
+  with `FakeSubscriptionStore` (owning Pro, so journeys can pick any style).
+- **Entitlement (`:core:data`):** `ProEntitlementRepository` turns Play's
+  answers into `ProEntitlement` (`ENTITLED`, `NOT_ENTITLED`, `UNKNOWN`) and the
+  paywall's `ProStatus`. A purchase grants Pro only once `PURCHASED` and not
+  suspended (an account hold or pause locks it; a grace period keeps it);
+  `PENDING` is shown, never granted. Unacknowledged purchases are acknowledged,
+  and retried on every refresh until Play takes it. Answers are applied in the
+  order they were asked, so a slow old answer never overwrites a newer one.
+  Refreshes run from `MainActivity.onStart`, when the paywall opens, and after
+  every purchase update, which covers restore on a new install, renewals,
+  revocations, and refunds.
+- **Memory (`:core:datastore`):** only `NOT_ENTITLED` is remembered
+  (`ProEntitlementMemoryStore`, `noBackupFilesDir/datastore/pro_entitlement.pb`),
+  so a relaunch after a "no" starts locked and asks no billed provider for a
+  tile before Play answers. A "yes" is never stored. Until the memory is read,
+  `entitlement` emits nothing.
+- **Gate (`:core:model`):** `ProEntitlement.allows(style)` and
+  `tapAction(style)`. `UNKNOWN` allows drawing a stored Pro style (the last
+  answer was not a "no") but makes its Map Modes card wait. Every place that
+  turns `UserSettings.mapStyleId` into a drawn style goes through
+  `MapStyleCatalog.renderable(id, keys, entitlement)`: `MapBasemapCoordinator`,
+  `MapShellViewModel`, `MapModesViewModel`, `OfflineMapsViewModel`,
+  `HikeDetailViewModel`, `RouteStyleViewModel` (the ground under the line's
+  swatches), and `WalkShareViewModel` (the share card's dark look).
+  The stored choice is never overwritten, so a lapsed style comes back with
+  Pro. The widgets and the watch draw no basemap, and a library backup carries
+  no settings, so none of them can restore a Pro style.
+- **Screens (`:feature:map`, `:feature:settings`):** Map Modes locks a Pro card
+  (`MapStyleTapAction.UNLOCK`) and opens `ProPaywallRoute`; billed Pro previews
+  load only for a subscriber. The paywall lists `MapStyleCatalog.proStyles(keys)`
+  with each style's Map Modes name and summary, so it sells exactly what the
+  gate locks and nothing a build without keys cannot draw. Settings' OpenHikes
+  Pro row always shows: it opens the paywall, or Google Play's subscription page
+  (`ProSubscription.manageUrl`) for a subscriber.
+
+Adding a Pro style (such as a Stadia satellite style) is a catalog entry with
+`requiresPro = true` and its key slot, its `MapStyleId`, name and summary
+strings, attribution, and swatch; the gate, paywall, and Map Modes follow.
 
 ---
 

@@ -140,4 +140,8 @@
         <item quantity="many">Не вдалося зберегти %1$d параметрів. Перевірте вільне місце й спробуйте ще раз.</item>
         <item quantity="other">Не вдалося зберегти %1$d параметра. Перевірте вільне місце й спробуйте ще раз.</item>
     </plurals>
+    <string name="settings_section_subscription">Підписка</string>
+    <string name="settings_pro_subscribed">Підписка активна</string>
+    <string name="settings_pro_paywall_hint">Відкриває екран підписки, де також можна відновити покупки.</string>
+    <string name="settings_pro_manage_hint">Відкриває параметри підписок у Google Play.</string>
 </resources>

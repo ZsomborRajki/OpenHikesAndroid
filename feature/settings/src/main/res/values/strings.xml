@@ -125,4 +125,9 @@
     </plurals>
     <string name="settings_save_error_retry">Retry</string>
     <string name="settings_save_error_dismiss">Dismiss</string>
+    <string name="settings_section_subscription">Subscription</string>
+    <string name="settings_pro_title" translatable="false">OpenHikes Pro</string>
+    <string name="settings_pro_subscribed">Subscribed</string>
+    <string name="settings_pro_paywall_hint">Opens the subscription screen, where purchases can also be restored.</string>
+    <string name="settings_pro_manage_hint">Opens the Google Play subscription settings.</string>
 </resources>

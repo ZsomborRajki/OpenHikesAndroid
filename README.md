@@ -90,9 +90,12 @@ Debug builds use the `app.openhikes.debug` application ID so they install side
 by side with release builds (`app.openhikes`). You can also open the repository
 in Android Studio and run the `app` configuration directly.
 
-Optional local debug map styles (Stadia Maps, Thunderforest) can read
-`STADIA_API_KEY` or `THUNDERFOREST_API_KEY` from gitignored `secrets.properties`
-or `local.properties`; release builds never embed local developer keys.
+The OpenHikes Pro map styles from Stadia Maps and Thunderforest need
+`STADIA_API_KEY` and `THUNDERFOREST_API_KEY`. Every build reads them from
+gitignored `secrets.properties` or `local.properties`; a release build, such as
+the Google Play one, also reads Gradle properties or environment variables of
+the same names. A build without them still compiles, runs, and shows the free
+maps, and neither shows nor sells the styles it cannot draw.
 
 ## Wear OS companion (optional)
 

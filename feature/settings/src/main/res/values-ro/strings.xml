@@ -128,4 +128,8 @@
         <item quantity="few">%1$d setări nu au putut fi salvate. Verifică spațiul disponibil și încearcă din nou.</item>
         <item quantity="other">%1$d de setări nu au putut fi salvate. Verifică spațiul disponibil și încearcă din nou.</item>
     </plurals>
+    <string name="settings_section_subscription">Abonament</string>
+    <string name="settings_pro_subscribed">Abonament activ</string>
+    <string name="settings_pro_paywall_hint">Deschide ecranul abonamentului, unde pot fi restaurate și achizițiile.</string>
+    <string name="settings_pro_manage_hint">Deschide configurările abonamentelor din Google Play.</string>
 </resources>

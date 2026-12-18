@@ -128,4 +128,8 @@
         <item quantity="many">Não foi possível guardar %1$d de definições. Verifique o armazenamento disponível e tente novamente.</item>
         <item quantity="other">Não foi possível guardar %1$d definições. Verifique o armazenamento disponível e tente novamente.</item>
     </plurals>
+    <string name="settings_section_subscription">Assinatura</string>
+    <string name="settings_pro_subscribed">Assinatura ativa</string>
+    <string name="settings_pro_paywall_hint">Abre o ecrã de assinatura, onde também é possível restaurar compras.</string>
+    <string name="settings_pro_manage_hint">Abre as definições de assinatura do Google Play.</string>
 </resources>

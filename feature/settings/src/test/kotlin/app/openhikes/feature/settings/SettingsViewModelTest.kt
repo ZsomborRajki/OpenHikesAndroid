@@ -20,6 +20,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -482,7 +483,8 @@ class SettingsViewModelTest {
         libraryBackupRepository = FakeLibraryBackupRepository(),
         mapCacheRepository = FakeMapCacheRepository(),
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-        healthConnectGateway = FakeHealthConnectGateway()
+        healthConnectGateway = FakeHealthConnectGateway(),
+        proEntitlementRepository = FakeProEntitlementRepository()
     )
 
     @Test
@@ -497,7 +499,8 @@ class SettingsViewModelTest {
             libraryBackupRepository = backup,
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway()
+            healthConnectGateway = FakeHealthConnectGateway(),
+            proEntitlementRepository = FakeProEntitlementRepository()
         )
 
         assertThat(viewModel.backupFileName()).isEqualTo("OpenHikes Library 2026-12-14.zip")
@@ -538,7 +541,8 @@ class SettingsViewModelTest {
             libraryBackupRepository = backup,
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway()
+            healthConnectGateway = FakeHealthConnectGateway(),
+            proEntitlementRepository = FakeProEntitlementRepository()
         )
 
         viewModel.uiState.test {
@@ -571,7 +575,8 @@ class SettingsViewModelTest {
             libraryBackupRepository = FakeLibraryBackupRepository(),
             mapCacheRepository = cache,
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway()
+            healthConnectGateway = FakeHealthConnectGateway(),
+            proEntitlementRepository = FakeProEntitlementRepository()
         )
 
         viewModel.uiState.test {
@@ -702,7 +707,8 @@ class SettingsViewModelTest {
             libraryBackupRepository = FakeLibraryBackupRepository(),
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = gateway
+            healthConnectGateway = gateway,
+            proEntitlementRepository = FakeProEntitlementRepository()
         )
         backgroundScope.launch { viewModel.uiState.collect {} }
         advanceUntilIdle()

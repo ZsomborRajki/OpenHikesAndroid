@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.TrailMapPictureRenderer
 import app.openhikes.core.map.TrailMapPictureRequest
@@ -16,6 +17,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailWalkRecord
@@ -81,11 +83,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = WalkShareViewModel.Factory::class)
+@Suppress("LongParameterList") // Hilt-injected: each seam is one the card needs, Pro's gate included.
 class WalkShareViewModel @AssistedInject constructor(
     @Assisted(ASSISTED_HIKE_ID) rawHikeId: String,
     @Assisted(ASSISTED_WALK_ID) val walkId: String,
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
+    proEntitlementRepository: ProEntitlementRepository,
     private val cardExporter: WalkShareCardExporter,
     private val photoReader: WalkSharePhotoReader,
     private val mapPictureRenderer: TrailMapPictureRenderer,
@@ -120,8 +124,19 @@ class WalkShareViewModel @AssistedInject constructor(
             size > WalkShareFormat.entries.size
     }
 
-    private val settingsFlow = userSettingsRepository.userSettings.catch { exception ->
-        if (exception is IOException) emit(UserSettings()) else throw exception
+    // The card's map follows the map the hiker sees: a Pro style they no longer hold (OpenHikes
+    // Dark, say) is drawn as the free map until Pro returns.
+    private val settingsFlow = combine(
+        userSettingsRepository.userSettings.catch { exception ->
+            if (exception is IOException) emit(UserSettings()) else throw exception
+        },
+        proEntitlementRepository.entitlement
+    ) { settings, entitlement ->
+        if (entitlement.allows(MapStyleCatalog.style(settings.mapStyleId))) {
+            settings
+        } else {
+            settings.copy(mapStyleId = MapStyleCatalog.default.id)
+        }
     }
 
     private val routePreparedFlow = hikeRepository.observeHike(hikeId)

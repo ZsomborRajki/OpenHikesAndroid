@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+option java_package = "app.openhikes.core.datastore";
+option java_multiple_files = true;
+
+// The last answer Google Play gave about OpenHikes Pro, remembered only when it was "no": a
+// lapsed or never-subscribed hiker then starts locked, and no billed map tile is asked for while
+// Play is still being asked. A "yes" is never remembered; it clears this. Device-local: it lives in
+// noBackupFilesDir and never leaves the device.
+message ProEntitlementMemory {
+    bool remembers_not_entitled = 1;
+}

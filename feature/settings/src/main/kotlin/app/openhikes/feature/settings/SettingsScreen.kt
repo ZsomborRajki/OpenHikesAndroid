@@ -80,6 +80,7 @@ fun SettingsRoute(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenOfflineMaps: () -> Unit = {},
+    onOpenPaywall: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -132,7 +133,14 @@ fun SettingsRoute(
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
         onClearMapCache = viewModel::onClearMapCache,
         modifier = modifier,
-        onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange
+        onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange,
+        onOpenPro = {
+            if (uiState.isProSubscribed) {
+                runCatching { uriHandler.openUri(viewModel.manageSubscriptionUrl) }
+            } else {
+                onOpenPaywall()
+            }
+        }
     )
 }
 
@@ -169,7 +177,8 @@ fun SettingsScreen(
     onDismissLibraryBackupOutcome: () -> Unit = {},
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
     onClearMapCache: () -> Unit = {},
-    onCommonsPhotosChange: (Boolean) -> Unit = {}
+    onCommonsPhotosChange: (Boolean) -> Unit = {},
+    onOpenPro: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         SettingsTopBar(onClose = onClose)
@@ -198,6 +207,7 @@ fun SettingsScreen(
             onRestoreLibrary = onRestoreLibrary,
             onDismissLibraryBackupOutcome = onDismissLibraryBackupOutcome,
             onClearMapCache = onClearMapCache,
+            onOpenPro = onOpenPro,
             modifier = Modifier.weight(1f)
         )
     }
@@ -222,6 +232,7 @@ private fun SettingsPreferenceList(
     onRestoreLibrary: () -> Unit,
     onDismissLibraryBackupOutcome: () -> Unit,
     onClearMapCache: () -> Unit,
+    onOpenPro: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -281,6 +292,9 @@ private fun SettingsPreferenceList(
                 onRestoreLibrary = onRestoreLibrary,
                 onDismissOutcome = onDismissLibraryBackupOutcome
             )
+        }
+        item(key = "pro") {
+            SettingsProSection(isSubscribed = uiState.isProSubscribed, onOpenPro = onOpenPro)
         }
         item(key = "about") {
             SettingsAboutSection(
@@ -448,6 +462,63 @@ private fun SettingsPhotosSection(
             onCheckedChange = onCommonsPhotosChange,
             testTag = OpenHikesTestTags.COMMONS_PHOTOS_TOGGLE
         )
+    }
+}
+
+/**
+ * *OpenHikes Pro*: the way to the paywall for a hiker who has not subscribed, and to Google Play's
+ * page for the subscription for one who has. Drawn whatever Play says and whatever keys the build
+ * has, so a subscriber reinstalling can always reach Restore Purchases, and Pro can always be found.
+ */
+@Composable
+internal fun SettingsProSection(isSubscribed: Boolean, onOpenPro: () -> Unit) {
+    val title = stringResource(R.string.settings_pro_title)
+    val subscribed = stringResource(R.string.settings_pro_subscribed)
+    val hint = stringResource(
+        if (isSubscribed) R.string.settings_pro_manage_hint else R.string.settings_pro_paywall_hint
+    )
+    SettingsSection(title = stringResource(R.string.settings_section_subscription)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = LinkMinHeight)
+                .clickable(role = Role.Button, onClick = onOpenPro)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = if (isSubscribed) "$title, $subscribed. $hint" else "$title. $hint"
+                }
+                .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding)
+                .testTag(OpenHikesTestTags.SETTINGS_PRO_ROW),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Landscape),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(IconSize)
+            )
+            // "Subscribed" sits under the title, so at large text neither squeezes the other.
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (isSubscribed) {
+                    Text(
+                        text = subscribed,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Icon(
+                painter = painterResource(if (isSubscribed) OpenHikesIcons.OpenInNew else OpenHikesIcons.ChevronRight),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(IconSize)
+            )
+        }
     }
 }
 

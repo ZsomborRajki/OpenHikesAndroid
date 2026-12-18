@@ -21,6 +21,16 @@ fun readLocalSecret(key: String): String {
     return ""
 }
 
+/**
+ * A map provider key for the release build: `secrets.properties`, then `local.properties`, then a
+ * Gradle property, then an environment variable of the same name, which a release job exports from
+ * its secrets. A build that finds no key still compiles, runs, and draws the free maps, and its Pro
+ * paywall lists only the styles it can draw.
+ */
+fun readReleaseMapProviderKey(key: String): String = readLocalSecret(key)
+    .ifEmpty { providers.gradleProperty(key).orNull?.trim().orEmpty() }
+    .ifEmpty { providers.environmentVariable(key).orNull?.trim().orEmpty() }
+
 fun String.asBuildConfigString(): String {
     val escaped = replace("\\", "\\\\").replace("\"", "\\\"")
     return "\"$escaped\""
@@ -44,6 +54,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            // Only a developer's own gitignored keys, so CI's tests run keyless whatever it exports.
             buildConfigField("String", "STADIA_API_KEY", readLocalSecret("STADIA_API_KEY").asBuildConfigString())
             buildConfigField(
                 "String",
@@ -52,9 +63,18 @@ android {
             )
         }
         release {
-            // Distributed APKs never embed private local developer map keys.
-            buildConfigField("String", "STADIA_API_KEY", "\"\"")
-            buildConfigField("String", "THUNDERFOREST_API_KEY", "\"\"")
+            // The Stadia and Thunderforest keys ship in the Google Play build, as on iOS: OpenHikes
+            // Pro pays for the tiles they draw.
+            buildConfigField(
+                "String",
+                "STADIA_API_KEY",
+                readReleaseMapProviderKey("STADIA_API_KEY").asBuildConfigString()
+            )
+            buildConfigField(
+                "String",
+                "THUNDERFOREST_API_KEY",
+                readReleaseMapProviderKey("THUNDERFOREST_API_KEY").asBuildConfigString()
+            )
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -125,6 +145,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.play.review)
+    implementation(libs.play.billing.ktx)
     ksp(libs.androidx.hilt.compiler)
 
     testImplementation(projects.core.testing)
