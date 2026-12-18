@@ -66,6 +66,7 @@
     <string name="hikes_import_error_too_large">Αυτό το αρχείο GPX είναι πολύ μεγάλο για εισαγωγή.</string>
     <string name="hikes_import_error_too_short">Αυτή η πεζοπορία χρειάζεται τουλάχιστον δύο σημεία για να σχηματίσει διαδρομή.</string>
     <string name="hikes_import_error_unreadable">Αδυναμία ανάγνωσης αυτού του αρχείου. Ελέγξτε ότι είναι έγκυρο αρχείο .gpx.</string>
+    <string name="hikes_import_error_library_unavailable">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του, οπότε η εισαγωγή είναι προς το παρόν απενεργοποιημένη. Δεν εισήχθη τίποτα.</string>
     <string name="hikes_error_dismiss">Παράβλεψη</string>
     <string name="hikes_delete_dialog_title">Διαγραφή πεζοπορίας;</string>
     <string name="hikes_delete_dialog_body">Αφαίρεση του «%1$s» από τη βιβλιοθήκη σας; Η αποθηκευμένη διαδρομή και τα μέρη του θα αφαιρεθούν από αυτήν τη συσκευή.</string>

@@ -67,6 +67,7 @@
     <string name="hikes_import_error_too_large">Ova GPX datoteka je prevelika za uvoz.</string>
     <string name="hikes_import_error_too_short">Ovoj turi trebaju barem dvije točke za rutu.</string>
     <string name="hikes_import_error_unreadable">Ovu datoteku nije moguće pročitati. Provjerite je li to valjana .gpx datoteka.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes nije mogao otvoriti spremljene ture, pa je uvoz zasad isključen. Ništa nije uvezeno.</string>
     <string name="hikes_error_dismiss">Odbaci</string>
     <string name="hikes_delete_dialog_title">Obrisati turu?</string>
     <string name="hikes_delete_dialog_body">Ukloniti “%1$s” iz biblioteke? Njezina spremljena ruta i mjesta uklonit će se s ovog uređaja.</string>

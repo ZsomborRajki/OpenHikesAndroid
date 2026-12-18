@@ -18,6 +18,9 @@ import app.openhikes.core.database.entity.TrailPointEntity
 /**
  * Portable hiking library database (hikes, routes, places, photos, and walk history).
  * Excluded from automatic cloud backup via `data_extraction_rules.xml`.
+ *
+ * The schema is exported and frozen: raising `version` takes a migration and its test, see
+ * [OpenHikesMigrations].
  */
 @Database(
     entities = [
@@ -31,7 +34,7 @@ import app.openhikes.core.database.entity.TrailPointEntity
         PendingCommonsPhotoEntity::class
     ],
     version = 9,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class OpenHikesDatabase : RoomDatabase() {
     abstract fun hikeDao(): HikeDao

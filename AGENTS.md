@@ -129,6 +129,8 @@ beta/experimental Jetpack APIs directly.
       Material 3, no Gradle Managed Devices)
     - `openhikes.jvm.library` (pure Kotlin JVM — zero Android coupling)
     - `openhikes.hilt` (KSP-backed Hilt — never KAPT)
+    - `openhikes.android.room` (Room on KSP with exported schemas checked in
+      under the module’s `schemas/`, which are also its unit tests’ assets)
     - `openhikes.lint` (Ktlint + type-resolved Detekt 2.0 + Android/Compose lint)
 - **Language & compiler:**
   - **Kotlin 2.3+** with `alias(libs.plugins.compose.compiler)`, Strong Skipping
@@ -293,6 +295,16 @@ contracts across every slice:
   grapheme cluster boundaries (never UTF-16 `String.take(128)`, which cuts 4-byte
   emoji in half and can split flags or ZWJ sequences). Apply the exact same rule
   to typed titles and GPX track names, including filename fallbacks.
+- **A library that could not be opened is never treated as empty:** on a
+  launch whose databases could not be opened (`LibraryStorage` answers
+  `TEMPORARY`) the files stay untouched, and nothing that reconciles disk, a
+  system surface, a backup, Health Connect, or another device against the
+  library deletes, overwrites, or reports as gone what the empty stand-in lacks.
+  Each such consumer asks `LibraryStorage.isDurable()` first; a new one joins
+  the list in `LibraryStorage`’s KDoc. Nor is anything added to the stand-in
+  that would look saved and be gone at the next launch: imports, saves and
+  recording are refused, and the journal of a recording under way waits for a
+  launch that can save it.
 - **Recording outranks trail following** on notifications, Live Updates,
   widgets, and launcher shortcuts.
 - **Health Connect is opt-in and write-only:** nothing is written until the
@@ -445,9 +457,17 @@ decision:
   surfaces, dynamic color, and spring motion only.
 - **Fakes over mocks in tests.** Keep clean `:core:testing` (pure JVM) and
   `:core:testing-android` (Android/Compose) modules with reusable fakes.
-- **Clean schemas during pre-release development.** Keep Room schemas clean and
-  resettable in debug until the first public release ships; then freeze exported
-  schemas (`exportSchema = true`) and require tested migrations.
+- **Frozen Room schemas with tested migrations.** Both databases export their
+  schemas (`exportSchema = true`) to `core/database/schemas/`, checked in and
+  frozen at portable version 9 and device-local version 4 before the first
+  tester build. Every version bump ships its exported schema, a migration from
+  the version before, and a `MigrationTestHelper` test carrying rows written at
+  the frozen version across it, and the build's compiled schema identity must
+  match the checked-in schema of its version. Only debug builds fall back to
+  destructive migration; a release build that cannot open either file (a
+  version it cannot migrate, a schema mismatch, a file SQLite reports corrupt)
+  keeps both files untouched, runs that launch on temporary storage, and tells
+  the hiker.
 
 ---
 

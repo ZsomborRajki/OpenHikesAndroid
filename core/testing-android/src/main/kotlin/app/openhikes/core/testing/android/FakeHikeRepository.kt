@@ -170,6 +170,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         private set
     var exportHikeArchiveToUriCalls: Int = 0
         private set
+    var reclaimOrphanedPhotosCalls: Int = 0
+        private set
     val mirroredCameraPhotoIds: MutableList<String> = mutableListOf()
 
     fun putPhotoBytesForTest(photoId: String, bytes: ByteArray) {
@@ -1510,7 +1512,10 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     override suspend fun measurePhotoStorageBytes(): Long =
         simulatedPhotoStorageBytes ?: photoBytesById.values.sumOf { it.size.toLong() }
 
-    override suspend fun reclaimOrphanedPhotos(): Result<Int> = Result.success(0)
+    override suspend fun reclaimOrphanedPhotos(): Result<Int> {
+        reclaimOrphanedPhotosCalls += 1
+        return Result.success(0)
+    }
 
     override suspend fun saveCustomHikeOrder(orderedIds: List<HikeId>): Result<Unit> {
         saveOrderGate?.await()

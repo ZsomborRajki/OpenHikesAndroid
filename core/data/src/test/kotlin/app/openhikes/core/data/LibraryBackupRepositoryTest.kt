@@ -8,6 +8,8 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.backup.LibraryArchiveCodec
 import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.backup.LibraryArchiveManifest
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
@@ -273,6 +275,50 @@ class LibraryBackupRepositoryTest {
                 LibraryBackupOutcome.Restored(restoredHikeCount = 0, alreadyPresentCount = 1, unreadableCount = 0)
             )
         )
+    }
+
+    /**
+     * A launch whose library could not be opened runs on an empty stand-in. A backup of it must not
+     * replace a real one the hiker picked, and a restore must not write photos named by the
+     * archive's IDs, which are the kept library's own photo files.
+     */
+    @Test
+    fun aLaunchOnTemporaryStorageNeitherBacksUpNorRestoresAndLeavesEveryFileAlone() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newPhone(dispatcher)
+        seedLibrary(source)
+        assertThat(source.backup.backUp(BACKUP_URI)).isInstanceOf(LibraryBackupOutcome.BackedUp::class.java)
+        val realBackup = fileIo.documents.getValue(BACKUP_URI).copyOf()
+        fileIo.documents[FIRST_BACKUP_URI] = ByteArray(0)
+        val temporary = newPhone(
+            dispatcher,
+            applicationScope = this,
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
+        )
+
+        assertThat(temporary.backup.startBackup(BACKUP_URI)).isTrue()
+        assertThat(temporary.backup.state.first { it is LibraryBackupState.Finished }).isEqualTo(
+            LibraryBackupState.Finished(
+                LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.LIBRARY_UNAVAILABLE)
+            )
+        )
+        temporary.backup.dismissOutcome()
+        assertThat(temporary.backup.startBackup(FIRST_BACKUP_URI)).isTrue()
+        temporary.backup.state.first { it is LibraryBackupState.Finished }
+        temporary.backup.dismissOutcome()
+        assertThat(temporary.backup.startRestore(BACKUP_URI)).isTrue()
+        assertThat(temporary.backup.state.first { it is LibraryBackupState.Finished }).isEqualTo(
+            LibraryBackupState.Finished(
+                LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.LIBRARY_UNAVAILABLE)
+            )
+        )
+
+        assertThat(fileIo.documents.getValue(BACKUP_URI)).isEqualTo(realBackup)
+        // The save dialog's new, empty file is the only document a refused backup removes.
+        assertThat(fileIo.deleted).containsExactly(FIRST_BACKUP_URI)
+        assertThat(fileIo.opened).containsExactly(BACKUP_URI)
+        assertThat(temporary.db.hikeDao().getAllFinishedHikes()).isEmpty()
+        assertThat(temporary.photosDir.walkTopDown().filter { it.isFile }.toList()).isEmpty()
     }
 
     @Test
@@ -649,8 +695,9 @@ class LibraryBackupRepositoryTest {
 
     private fun TestScope.newPhone(
         dispatcher: CoroutineDispatcher,
-        applicationScope: CoroutineScope = backgroundScope
-    ): Phone = Phone(context, dispatcher, fileIo, applicationScope).also(phones::add)
+        applicationScope: CoroutineScope = backgroundScope,
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
+    ): Phone = Phone(context, dispatcher, fileIo, applicationScope, libraryStorage).also(phones::add)
 
     private fun ZipOutputStream.copyEntriesFrom(zipBytes: ByteArray) {
         java.util.zip.ZipInputStream(ByteArrayInputStream(zipBytes)).use { input ->
@@ -668,7 +715,8 @@ class LibraryBackupRepositoryTest {
         context: Context,
         dispatcher: CoroutineDispatcher,
         fileIo: LibraryArchiveFileIo,
-        applicationScope: CoroutineScope
+        applicationScope: CoroutineScope,
+        libraryStorage: LibraryStorage
     ) {
         val db: OpenHikesDatabase = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
             .allowMainThreadQueries()
@@ -727,7 +775,8 @@ class LibraryBackupRepositoryTest {
             clock = clock,
             applicationScope = applicationScope,
             ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher
+            defaultDispatcher = dispatcher,
+            libraryStorage = libraryStorage
         )
 
         fun close() {

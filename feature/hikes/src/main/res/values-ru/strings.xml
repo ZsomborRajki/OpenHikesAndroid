@@ -68,6 +68,7 @@
     <string name="hikes_import_error_too_large">Этот файл GPX слишком велик для импорта.</string>
     <string name="hikes_import_error_too_short">Для маршрута в этом походе нужно не меньше двух точек.</string>
     <string name="hikes_import_error_unreadable">Не удалось прочитать этот файл. Убедитесь, что это корректный файл .gpx.</string>
+    <string name="hikes_import_error_library_unavailable">Не удалось открыть сохраненные походы, поэтому импорт пока отключен. Ничего не импортировано.</string>
     <string name="hikes_error_dismiss">Закрыть</string>
     <string name="hikes_delete_dialog_title">Удалить поход?</string>
     <string name="hikes_delete_dialog_body">Удалить «%1$s» из библиотеки? Сохраненный маршрут и места этого похода будут удалены с устройства.</string>

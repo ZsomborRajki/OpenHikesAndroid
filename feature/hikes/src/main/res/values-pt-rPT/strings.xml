@@ -67,6 +67,7 @@
     <string name="hikes_import_error_too_large">Este ficheiro GPX é demasiado grande para importar.</string>
     <string name="hikes_import_error_too_short">Esta caminhada precisa de pelo menos dois pontos para formar um percurso.</string>
     <string name="hikes_import_error_unreadable">Não foi possível ler este ficheiro. Verifique se é um ficheiro .gpx válido.</string>
+    <string name="hikes_import_error_library_unavailable">O OpenHikes não conseguiu abrir as caminhadas guardadas, por isso a importação está desativada por agora. Nada foi importado.</string>
     <string name="hikes_error_dismiss">Fechar</string>
     <string name="hikes_delete_dialog_title">Apagar a caminhada?</string>
     <string name="hikes_delete_dialog_body">Remover “%1$s” da sua biblioteca? O percurso e os locais guardados serão removidos deste dispositivo.</string>

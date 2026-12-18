@@ -120,6 +120,7 @@
     <string name="settings_restore_error_too_large">Esta cópia é demasiado grande para restaurar. Liberte espaço e tente novamente.</string>
     <string name="settings_restore_error_unreadable">Não foi possível ler esta cópia. Pode estar danificada ou incompleta.</string>
     <string name="settings_restore_error_save">Não foi possível guardar todas as caminhadas restauradas. Verifique o armazenamento disponível e restaure novamente para adicionar as restantes.</string>
+    <string name="settings_library_unavailable_error">O OpenHikes não conseguiu abrir as caminhadas guardadas, por isso a cópia de segurança e o restauro estão desativados por agora. As suas caminhadas guardadas não foram alteradas.</string>
     <string name="settings_backup_outcome_dismiss">Ignorar</string>
     <string name="settings_save_error_single_message">Não foi possível guardar «%1$s». Verifique o armazenamento disponível e tente novamente.</string>
     <plurals name="settings_save_error_multiple_message">

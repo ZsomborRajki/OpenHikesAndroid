@@ -67,6 +67,7 @@
     <string name="hikes_import_error_too_large">Questo file GPX è troppo grande per essere importato.</string>
     <string name="hikes_import_error_too_short">Questa escursione ha bisogno di almeno due punti per formare un percorso.</string>
     <string name="hikes_import_error_unreadable">Impossibile leggere questo file. Verifica che sia un file .gpx valido.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes non ha potuto aprire le escursioni salvate, quindi l’importazione è disattivata per ora. Non è stato importato nulla.</string>
     <string name="hikes_error_dismiss">Chiudi</string>
     <string name="hikes_delete_dialog_title">Eliminare l’escursione?</string>
     <string name="hikes_delete_dialog_body">Rimuovere «%1$s» dalla tua libreria? Il percorso e i luoghi salvati verranno rimossi da questo dispositivo.</string>

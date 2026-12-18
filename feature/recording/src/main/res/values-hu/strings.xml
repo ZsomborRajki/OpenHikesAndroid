@@ -47,6 +47,7 @@
     <string name="recording_failure_precise_required">Pontos útvonalak rögzítéséhez pontos helyhozzáférés szükséges.</string>
     <string name="recording_failure_too_short">Túra mentése előtt rögzítsen legalább két GPS-pontot.</string>
     <string name="recording_failure_storage_unavailable">A tárhely most nem érhető el ezen a készüléken.</string>
+    <string name="recording_failure_library_unavailable">Az OpenHikes nem tudta megnyitni a mentett túráit, ezért a rögzítés egyelőre ki van kapcsolva. A folyamatban lévő rögzítés ezen a készüléken marad, amíg meg nem nyithatók.</string>
     <string name="recording_failure_save_generic">Ezt a túrát még nem sikerült menteni. Az útvonala biztonságban van a helyi naplóban – próbálja újra, amikor készen áll.</string>
     <string name="recording_places_section_title">Helyek</string>
     <string name="recording_photos_section_title">Fotók</string>

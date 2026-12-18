@@ -66,6 +66,7 @@
     <string name="hikes_import_error_too_large">Bu GPX dosyası içe aktarılamayacak kadar büyük.</string>
     <string name="hikes_import_error_too_short">Bu yürüyüşün rota oluşturması için en az iki nokta gerekir.</string>
     <string name="hikes_import_error_unreadable">Bu dosya okunamadı. Geçerli bir .gpx dosyası olduğunu denetleyin.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes kayıtlı yürüyüşlerini açamadı, bu yüzden içe aktarma şimdilik kapalı. Hiçbir şey içe aktarılmadı.</string>
     <string name="hikes_error_dismiss">Kapat</string>
     <string name="hikes_delete_dialog_title">Yürüyüş Silinsin mi?</string>
     <string name="hikes_delete_dialog_body">“%1$s” kitaplığınızdan kaldırılsın mı? Bu işlem, kayıtlı rotasını ve yerlerini bu aygıttan kaldırır.</string>
