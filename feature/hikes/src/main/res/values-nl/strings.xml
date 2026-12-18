@@ -149,11 +149,12 @@
     <string name="route_style_line_width">Lijndikte</string>
     <string name="route_style_pattern_label">Patroon</string>
     <string name="route_style_color_swatch_description">Kies routekleur %1$s</string>
-    <string name="route_style_border_default">Standaardrand</string>
+    <string name="route_style_border_default">Standaardrand van de kaart</string>
     <string name="route_style_border_none">Geen rand</string>
     <string name="route_style_border_black">Zwarte rand</string>
     <string name="route_style_border_white">Witte rand</string>
     <string name="route_style_border_charcoal">Antraciet rand</string>
+    <string name="route_style_border_custom">Aangepaste rand</string>
     <string name="route_pattern_solid">Doorgetrokken</string>
     <string name="route_pattern_directional">Pijlen</string>
     <string name="route_pattern_dashed">Gestreept</string>

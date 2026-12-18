@@ -61,7 +61,7 @@ fun CountryOutlinesTerrainMapDarkPhonePreview() {
 @Composable
 private fun CountryOutlinesLook(style: MapStyle, phoneIsDark: Boolean) {
     OpenHikesTheme(darkTheme = phoneIsDark, dynamicColor = false) {
-        val backdrop = countryOutlineBackdropFor(style)
+        val backdrop = mapBackdropFor(style)
         val colors = rememberCountryOutlineColors(backdrop)
         val palette = style.vectorPalette?.let(::openHikesVectorPaletteFor) ?: OpenHikesCartoLightPalette
         Canvas(modifier = Modifier.fillMaxSize()) {

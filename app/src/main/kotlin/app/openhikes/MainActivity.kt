@@ -36,6 +36,7 @@ import app.openhikes.feature.hikes.IncomingGpxImportViewModel
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommand
 import app.openhikes.quicksettings.QuickSettingsCommandRelay
+import app.openhikes.review.ScreenInFront
 import app.openhikes.shell.OpenHikesApp
 import app.openhikes.shortcuts.RecentHikeShortcutPublisher
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
@@ -93,6 +94,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var mapFocusGate: MapFocusGate
 
+    @Inject
+    lateinit var screenInFront: ScreenInFront
+
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
@@ -108,6 +112,8 @@ class MainActivity : ComponentActivity() {
             .mergeWith { base -> LaunchConfigReader.merge(base, intent) }
 
         super.onCreate(savedInstanceState)
+        // The screen Google Play's rating card stands over while this activity is in front.
+        screenInFront.follow(this)
         recentHikeShortcutPublisher.start()
         if (savedInstanceState == null) {
             // Nothing is restored, so whatever an earlier activity showed is no screen this one

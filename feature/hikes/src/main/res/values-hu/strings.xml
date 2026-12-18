@@ -149,11 +149,12 @@
     <string name="route_style_line_width">Vonalvastagság</string>
     <string name="route_style_pattern_label">Minta</string>
     <string name="route_style_color_swatch_description">%1$s útvonalszín kiválasztása</string>
-    <string name="route_style_border_default">Alapértelmezett szegély</string>
+    <string name="route_style_border_default">A térkép alapértelmezett szegélye</string>
     <string name="route_style_border_none">Nincs szegély</string>
     <string name="route_style_border_black">Fekete szegély</string>
     <string name="route_style_border_white">Fehér szegély</string>
     <string name="route_style_border_charcoal">Antracit szegély</string>
+    <string name="route_style_border_custom">Egyéni szegély</string>
     <string name="route_pattern_solid">Folytonos</string>
     <string name="route_pattern_directional">Nyilak</string>
     <string name="route_pattern_dashed">Szaggatott</string>
