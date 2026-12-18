@@ -50,6 +50,7 @@ class OpenHikesApplication :
         super.onCreate()
         mapRuntimeConfigurator.ensureConfigured()
         trailWidgetSnapshotCoordinator.start()
+        trailWidgetSnapshotCoordinator.onFontScale(resources.configuration.fontScale)
         watchRecordingMirror.start()
         watchTrailLink.start()
         trailStatsWidgetPreviews.start()
@@ -59,14 +60,15 @@ class OpenHikesApplication :
      * A language picked for OpenHikes alone, or for the whole system, while the app runs: the
      * channels Android lists in its settings take the new language's names, and spoken junction
      * guidance switches voice and phrasing to match, and the Trail Stats widget's picture in the
-     * widget picker is drawn again in it. See [LocaleChangedReceiver] for a change made while the
-     * app was not running.
+     * widget picker is drawn again in it. A new text size draws the placed trail widgets again.
+     * See [LocaleChangedReceiver] for a change made while the app was not running.
      */
     override fun onConfigurationChanged(newConfig: ResourcesConfiguration) {
         super.onConfigurationChanged(newConfig)
         notificationChannelLocalizer.refreshExistingChannels()
         junctionVoice.onLocaleChanged()
         trailStatsWidgetPreviews.onConfigurationChanged()
+        trailWidgetSnapshotCoordinator.onFontScale(newConfig.fontScale)
     }
 
     override val workManagerConfiguration: Configuration

@@ -14,6 +14,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedTrailSnapshot
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -57,6 +58,7 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     private val started = AtomicBoolean(false)
     private val selectedHikeIdState = MutableStateFlow<HikeId?>(null)
     private val installedWidgetsRevision = MutableStateFlow(0L)
+    private val fontScaleState = AtomicReference<Float?>(null)
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -71,6 +73,20 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
 
     fun onHikeSelected(hikeId: HikeId) {
         selectedHikeIdState.value = hikeId
+    }
+
+    /**
+     * The text scale the app runs at, at start and at each change of configuration. The Trail
+     * Stats widget sets each line at a size measured to fit at the scale it was drawn at, while the
+     * launcher sets the text it was given at the phone's scale now: so a change of scale draws the
+     * trail widgets again, or a line laid out for 100% is cut at 200% until something else redraws
+     * them (for an idle trail, the six-hour update).
+     */
+    fun onFontScale(fontScale: Float) {
+        val previous = fontScaleState.getAndSet(fontScale)
+        if (previous != null && previous != fontScale) {
+            updateDispatcher.requestTrailWidgetUpdate()
+        }
     }
 
     /**

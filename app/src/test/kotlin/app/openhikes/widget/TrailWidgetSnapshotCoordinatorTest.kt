@@ -97,6 +97,19 @@ class TrailWidgetSnapshotCoordinatorTest {
     }
 
     @Test
+    fun aChangeOfTextSizeDrawsTheTrailWidgetsAgainAndTheSameSizeDoesNot() = runTest {
+        val harness = createHarness(listOf(otherHike()), StandardTestDispatcher(testScheduler), backgroundScope)
+
+        // The size at start is the one the widgets were last drawn at as far as anyone knows.
+        harness.coordinator.onFontScale(1f)
+        harness.coordinator.onFontScale(1f)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
+
+        harness.coordinator.onFontScale(2f)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(1)
+    }
+
+    @Test
     fun pinnedWidgetRefreshesWhenItsRouteChangesWhileAnotherHikeIsSelectedAndLibraryIdsAreUnchanged() = runTest {
         val originalRouteA = listOf(
             RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
