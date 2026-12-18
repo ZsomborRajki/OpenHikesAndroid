@@ -73,27 +73,22 @@ class SettingsMotionSensorsRowTest {
                 )
             )
             .assert(hasText("Allow"))
-            .assert(
-                SemanticsMatcher("allows") { node ->
-                    SemanticsActions.OnClick in node.config && node.config[SemanticsActions.OnClick].label == "Allow"
-                }
-            )
+            .assert(hasClickLabel("Allow"))
 
         uiState = uiState.copy(
             settings = uiState.settings.copy(motionDisclosureAcceptedVersion = MotionSensorsDisclosure.CURRENT_VERSION)
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW)
             .assert(hasText("and which path you took, even when GPS can’t", substring = true))
-            .assert(
-                SemanticsMatcher("opens system settings") { node ->
-                    SemanticsActions.OnClick in node.config &&
-                        node.config[SemanticsActions.OnClick].label == "Opens system settings"
-                }
-            )
+            .assert(hasClickLabel("Opens system settings"))
             .performClick()
         assertThat(clicks).isEqualTo(2)
 
         uiState = uiState.copy(motionSensors = MotionSensorsSetting(isSupported = false))
         composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW).assertDoesNotExist()
+    }
+
+    private fun hasClickLabel(label: String) = SemanticsMatcher("click label $label") { node ->
+        SemanticsActions.OnClick in node.config && node.config[SemanticsActions.OnClick].label == label
     }
 }

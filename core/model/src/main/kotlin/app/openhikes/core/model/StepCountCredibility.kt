@@ -121,9 +121,11 @@ object StepCountCredibility {
         distance: Double,
         calibration: StrideCalibration
     ): Boolean {
-        val start = from.elevationMeters?.takeIf { it.isFinite() } ?: return false
-        val end = to.elevationMeters?.takeIf { it.isFinite() } ?: return false
-        return abs(end - start) / distance <= calibration.steepestGrade + GRADE_ALLOWANCE
+        val start = from.elevationMeters?.takeIf { it.isFinite() }
+        val end = to.elevationMeters?.takeIf { it.isFinite() }
+        return start != null &&
+            end != null &&
+            abs(end - start) / distance <= calibration.steepestGrade + GRADE_ALLOWANCE
     }
 
     /** The least a walk between the fixes can measure: their straight line less both accuracies, with stride slack. */

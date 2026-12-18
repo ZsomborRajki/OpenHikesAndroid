@@ -88,7 +88,7 @@ class StrideCalibrator(points: List<RecordingPoint>, private val trace: StepCoun
         val cadence: Double get() = steps * TrailMatcher.MILLIS_PER_SECOND / walkingMillis
     }
 
-    internal val blocks: List<CalibrationBlock> = Blocks(points, trace).cut()
+    internal val blocks: List<CalibrationBlock> = BlockCutter(points, trace).cut()
 
     /**
      * The stride for the leg from [from] to [to]: from the blocks within
@@ -113,7 +113,7 @@ class StrideCalibrator(points: List<RecordingPoint>, private val trace: StepCoun
     }
 
     /** Cuts a recording's calibration stretches into blocks; see the class header. */
-    private class Blocks(private val points: List<RecordingPoint>, private val trace: StepCountTrace) {
+    private class BlockCutter(private val points: List<RecordingPoint>, private val trace: StepCountTrace) {
         private val blocks = ArrayList<CalibrationBlock>()
         private var anchor = -1
         private var blockStart = -1

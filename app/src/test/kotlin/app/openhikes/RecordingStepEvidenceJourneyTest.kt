@@ -88,7 +88,7 @@ class RecordingStepEvidenceJourneyTest {
 
     @Test
     fun agreedStepsDrawTheLongerShorePathTheHikerWalked() {
-        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use { _ ->
             runBlocking { userSettings.setMotionDisclosureAccepted(MotionSensorsDisclosure.CURRENT_VERSION) }
             composeRule.waitUntilMainLooperShows {
                 runBlocking { userSettings.userSettings.first() }.motionDisclosureAcceptedVersion ==
@@ -104,7 +104,7 @@ class RecordingStepEvidenceJourneyTest {
 
     @Test
     fun withoutAgreementTheSameWalkSavesOnGpsAlone() {
-        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use { _ ->
             val hike = recordAroundTheLake(expectsCounting = false)
 
             assertThat(stepCounter.startCount).isEqualTo(0)

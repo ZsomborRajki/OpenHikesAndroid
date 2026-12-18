@@ -50,19 +50,26 @@ object StepDistanceEvidence {
         val calibrator = StrideCalibrator(points, trace)
         return buildMap {
             for (leg in legs) {
-                if (leg !in 1 until points.size) continue
-                val from = points[leg - 1]
-                val to = points[leg]
-                val calibration = calibrator.forLeg(from, to) ?: continue
-                if (StepCountCredibility.verdict(from, to, trace, calibration) !=
-                    StepCountCredibility.Verdict.CREDIBLE
+                if (leg in
+                    1 until points.size
                 ) {
-                    continue
+                    legEvidence(points[leg - 1], points[leg], trace, calibrator)?.let { put(leg, it) }
                 }
-                val span = trace.stepsBetween(from.timestampEpochMillis, to.timestampEpochMillis) ?: continue
-                put(leg, evidence(span, calibration))
             }
         }
+    }
+
+    private fun legEvidence(
+        from: RecordingPoint,
+        to: RecordingPoint,
+        trace: StepCountTrace,
+        calibrator: StrideCalibrator
+    ): GapDistanceEvidence? {
+        val calibration = calibrator.forLeg(from, to) ?: return null
+        val span = trace.stepsBetween(from.timestampEpochMillis, to.timestampEpochMillis)
+        val credible =
+            StepCountCredibility.verdict(from, to, trace, calibration) == StepCountCredibility.Verdict.CREDIBLE
+        return span?.takeIf { credible }?.let { evidence(it, calibration) }
     }
 
     /**

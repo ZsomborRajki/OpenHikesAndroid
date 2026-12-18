@@ -134,7 +134,18 @@ internal object TrailMatcherLegs {
             val settled = isConfidentLeg(selection, previousIndex, pointIndex, parameters, transition) &&
                 parameters.fitsUncertainEvidence(transition.distanceMeters)
             val rival = if (settled && parameters.hasUncertainEvidence && evidence != null) {
-                rivalOf(context, pointIndex, pair, parameters, evidence, transition)
+                val leg = TrailMatcherRivals.Leg(
+                    from = points[previousIndex],
+                    to = points[pointIndex],
+                    starts = context.candidates[previousIndex],
+                    ends = context.candidates[pointIndex],
+                    chosenStart = pair.first,
+                    chosenEnd = pair.second
+                )
+                TrailMatcherRivals.rivalOfSettledLeg(context.index, leg, parameters, evidence, transition) {
+                    val gpsAlone = matchLeg(context, pointIndex, context.gpsAlone.value, null, LegStats())
+                    gpsAlone.transition?.takeIf { gpsAlone.isConfident }
+                }
             } else {
                 null
             }
@@ -144,46 +155,6 @@ internal object TrailMatcherLegs {
             MatchLeg(transition = reviewed, isConfident = confident, isGap = gap)
         } else {
             MatchLeg(transition = null, isConfident = false, isGap = gap)
-        }
-    }
-
-    /**
-     * Another way across a leg settled from ranged [evidence] that leaves it for review, or `null`.
-     *
-     * First, any path that fits the evidence as well ([TrailMatcherRivals]). Then, since a count
-     * can be wrong by more than it states (a gap steeper than its calibration, a rest inside it),
-     * evidence is asked for more when it overturns GPS than when it agrees with it. A leg settled
-     * where GPS alone would settle it too stands. One settled elsewhere must rule GPS's way out
-     * across the evidence's wide range, or both stay for review: so a count off by up to twice its
-     * stated error can turn a save GPS alone gets right into a review, but never into a confident
-     * branch nobody walked. Where GPS alone would have asked, or drawn nothing, every rival is
-     * checked across the wide range. GPS alone is only matched for a leg that reaches this point.
-     */
-    @Suppress("LongParameterList")
-    private fun rivalOf(
-        context: LegContext,
-        pointIndex: Int,
-        pair: Pair<TrailMatcherCandidate, TrailMatcherCandidate>,
-        parameters: TrailMatcherTransitionParameters,
-        evidence: GapDistanceEvidence,
-        chosen: TrailMatcherTransition
-    ): TrailMatcherTransitionAlternative? {
-        val leg = TrailMatcherRivals.Leg(
-            from = context.points[pointIndex - 1],
-            to = context.points[pointIndex],
-            starts = context.candidates[pointIndex - 1],
-            ends = context.candidates[pointIndex],
-            chosenStart = pair.first,
-            chosenEnd = pair.second
-        )
-        TrailMatcherRivals.rivalWithinEvidence(context.index, leg, parameters, chosen)?.let { return it }
-        val gpsAlone = matchLeg(context, pointIndex, context.gpsAlone.value, null, LegStats())
-        val gpsWay = gpsAlone.transition?.takeIf { gpsAlone.isConfident }
-        val wide = TrailMatcher.transitionParameters(leg.from, leg.to, evidence.widened())
-        return when {
-            gpsWay == null -> TrailMatcherRivals.rivalWithinEvidence(context.index, leg, wide, chosen)
-            !TrailMatcherRivals.differ(gpsWay.coordinates, chosen.coordinates) -> null
-            else -> TrailMatcherRivals.asRival(gpsWay).takeIf { TrailMatcherRivals.fits(gpsWay.distanceMeters, wide) }
         }
     }
 
