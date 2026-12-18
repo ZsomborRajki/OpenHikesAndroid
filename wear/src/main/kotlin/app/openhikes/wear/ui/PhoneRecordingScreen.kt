@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.CircularProgressIndicator
@@ -58,13 +57,14 @@ fun PhoneRecordingScreen(
     nowMonotonicMillis: () -> Long = SystemClock::elapsedRealtime
 ) {
     var confirmingStop by rememberSaveable { mutableStateOf(false) }
-    val listState = rememberScalingLazyListState()
+    val listState = rememberWatchListState()
     val resources = LocalResources.current
     val refusal = state.wait.refusal?.let { WatchFigureFormatter.refusal(resources, it) }
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(
             state = listState,
             contentPadding = contentPadding,
+            autoCentering = null,
             modifier = Modifier.fillMaxWidth()
         ) {
             when (val display = state.display) {
@@ -122,7 +122,8 @@ private fun ScalingLazyListScope.activeItems(
                 text = WatchFigureFormatter.trailLine(LocalResources.current, recording).orEmpty(),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
-                maxLines = 2
+                maxLines = 2,
+                modifier = Modifier.watchListTextPadding()
             )
         }
     }
@@ -134,7 +135,8 @@ private fun ScalingLazyListScope.activeItems(
                     if (recording.isAutoPaused) R.string.auto_paused_note else R.string.paused_by_hand_note
                 ),
                 style = MaterialTheme.typography.bodyExtraSmall,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = Modifier.watchListTextPadding()
             )
         }
     }
@@ -142,7 +144,13 @@ private fun ScalingLazyListScope.activeItems(
 
 private fun ScalingLazyListScope.checkingItems() {
     item { CircularProgressIndicator() }
-    item { Text(stringResource(R.string.phone_checking), textAlign = TextAlign.Center) }
+    item {
+        Text(
+            text = stringResource(R.string.phone_checking),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.watchListTextPadding()
+        )
+    }
 }
 
 private fun ScalingLazyListScope.messageItems(titleRes: Int, bodyRes: Int) {
@@ -151,7 +159,8 @@ private fun ScalingLazyListScope.messageItems(titleRes: Int, bodyRes: Int) {
         Text(
             text = stringResource(bodyRes),
             style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.watchListTextPadding()
         )
     }
 }
@@ -255,7 +264,9 @@ private fun RefusalNote(text: String, onDismiss: () -> Unit, modifier: Modifier 
             text = text,
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
-            modifier = Modifier.testTag(WatchTestTags.REFUSAL)
+            modifier = Modifier
+                .watchListTextPadding()
+                .testTag(WatchTestTags.REFUSAL)
         )
         TextButton(onClick = onDismiss) {
             Text(stringResource(R.string.refusal_dismiss))

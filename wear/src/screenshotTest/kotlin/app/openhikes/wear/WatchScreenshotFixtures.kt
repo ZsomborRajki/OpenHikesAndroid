@@ -1,0 +1,72 @@
+package app.openhikes.wear
+
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.JunctionManeuver
+import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.WatchFollowReading
+import app.openhikes.core.model.WatchJunctionAhead
+import app.openhikes.core.model.WatchPhoneLinkState
+import app.openhikes.core.model.WatchPhoneReach
+import app.openhikes.core.model.WatchPhoneRecording
+import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.model.WatchTrail
+import app.openhikes.wear.follow.ShownJunctionCue
+import app.openhikes.wear.follow.TrailFollowState
+
+/**
+ * What the watch's goldens show: a hike past the hour on the Thumsee trails, with a trail name as
+ * long as the phone's matcher sends. Shared by the screens and the tile, so they show one walk.
+ */
+object WatchScreenshotFixtures {
+    /** The watch's monotonic clock in every golden; readings arrive at it, so clocks stand still. */
+    const val NOW_MONOTONIC_MILLIS = 0L
+
+    fun phoneHike(state: WatchPhoneRecordingState, isAutoPaused: Boolean = false): WatchPhoneLinkState =
+        WatchPhoneLinkState().received(
+            WatchPhoneRecording(
+                state = state,
+                elapsedSeconds = 3_754.0,
+                distanceMeters = 5_230.0,
+                distanceUnit = DistanceUnit.METRIC,
+                trailName = "Kienbergklamm to Thumsee",
+                isAutoPaused = isAutoPaused,
+                updatedAtEpochMillis = 1L
+            ),
+            atMonotonicMillis = NOW_MONOTONIC_MILLIS
+        )
+
+    val phoneOutOfReach: WatchPhoneLinkState = WatchPhoneLinkState(reach = WatchPhoneReach.OUT_OF_REACH)
+
+    val loopTrail: WatchTrail = trail(hikeId = "thumsee-loop", title = "Thumsee Loop", lengthMeters = 4_830.0)
+
+    val ridgeTrail: WatchTrail =
+        trail(hikeId = "kienberg-ridge", title = "Kienbergklamm and Ristfeuchthorn ridge", lengthMeters = 11_400.0)
+
+    /** Following the loop a quarter of the way round, with a fork to keep left at 140 m ahead. */
+    fun followingLoop(cue: ShownJunctionCue? = null): TrailFollowState = TrailFollowState(
+        hikeId = loopTrail.hikeId,
+        title = loopTrail.title,
+        distanceUnit = DistanceUnit.METRIC,
+        reading = WatchFollowReading(
+            isOnTrail = true,
+            coveredFraction = 0.25,
+            metersLeft = 3_620.0,
+            nextJunction = WatchJunctionAhead(JunctionManeuver.KEEP_LEFT, 140.0),
+            hasReachedEnd = false
+        ),
+        cue = cue
+    )
+
+    private fun trail(hikeId: String, title: String, lengthMeters: Double) = WatchTrail(
+        hikeId = hikeId,
+        title = title,
+        points = listOf(GeoCoordinate(47.69, 12.83), GeoCoordinate(47.70, 12.84)),
+        pauseIndices = emptyList(),
+        junctions = listOf(TrailJunction(1_350.0, JunctionManeuver.KEEP_LEFT, JunctionManeuver.KEEP_RIGHT)),
+        lengthMeters = lengthMeters,
+        toleranceMeters = 2.0,
+        sentAtEpochMillis = 1L,
+        distanceUnit = DistanceUnit.METRIC
+    )
+}

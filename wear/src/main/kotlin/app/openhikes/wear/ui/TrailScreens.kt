@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.foundation.lazy.items
@@ -57,10 +58,17 @@ fun WatchHomeScreen(
     onOpenTrail: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberScalingLazyListState()
+    // The home list has no title, so it opens with its first button in the middle of the screen,
+    // clear of the time and the curve, rather than at its top.
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val phoneRecords = phone is WatchPhoneRecordingDisplay.Active
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
-        ScalingLazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxWidth()) {
+        ScalingLazyColumn(
+            state = listState,
+            contentPadding = contentPadding,
+            autoCentering = AutoCenteringParams(itemIndex = 0),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             if (phoneRecords) item { PhoneHikeButton(phone, onOpenPhone) }
             if (following != null) item { FollowingButton(following, onOpenFollow) }
             if (!phoneRecords) item { PhoneHikeButton(phone, onOpenPhone) }
@@ -86,14 +94,16 @@ private fun ScalingLazyListScope.trailItems(
                 text = stringResource(R.string.trails_empty),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.testTag(WatchTestTags.TRAILS_EMPTY)
+                modifier = Modifier
+                    .watchListTextPadding()
+                    .testTag(WatchTestTags.TRAILS_EMPTY)
             )
         }
         else -> items(trails, key = { it.hikeId }) { trail ->
             val resources = LocalResources.current
             FilledTonalButton(
                 onClick = { onOpenTrail(trail.hikeId) },
-                label = { Text(trail.title, maxLines = 2) },
+                label = { Text(trail.title) },
                 secondaryLabel = {
                     Text(
                         if (trail.hikeId == followingHikeId) {
@@ -126,7 +136,7 @@ private fun PhoneHikeButton(phone: WatchPhoneRecordingDisplay, onClick: () -> Un
         Button(
             onClick = onClick,
             icon = { Icon(painterResource(R.drawable.ic_hiking_24), contentDescription = null) },
-            label = { Text(stringResource(R.string.tile_label), maxLines = 2) },
+            label = { Text(stringResource(R.string.tile_label)) },
             secondaryLabel = { Text(status) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -136,7 +146,7 @@ private fun PhoneHikeButton(phone: WatchPhoneRecordingDisplay, onClick: () -> Un
         OutlinedButton(
             onClick = onClick,
             icon = { Icon(painterResource(R.drawable.ic_hiking_24), contentDescription = null) },
-            label = { Text(stringResource(R.string.tile_label), maxLines = 2) },
+            label = { Text(stringResource(R.string.tile_label)) },
             secondaryLabel = { Text(status, maxLines = 2) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -150,7 +160,7 @@ private fun FollowingButton(following: TrailFollowState, onClick: () -> Unit) {
     val resources = LocalResources.current
     Button(
         onClick = onClick,
-        label = { Text(following.title, maxLines = 2) },
+        label = { Text(following.title) },
         secondaryLabel = {
             Text(
                 resources.getString(
@@ -180,10 +190,15 @@ fun TrailDetailScreen(
     modifier: Modifier = Modifier
 ) {
     var confirmingRemove by rememberSaveable { mutableStateOf(false) }
-    val listState = rememberScalingLazyListState()
+    val listState = rememberWatchListState()
     val resources = LocalResources.current
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
-        ScalingLazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxWidth()) {
+        ScalingLazyColumn(
+            state = listState,
+            contentPadding = contentPadding,
+            autoCentering = null,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             item {
                 ListHeader(modifier = Modifier.semantics { heading() }) {
                     Text(trail.title, textAlign = TextAlign.Center, maxLines = 3)
@@ -197,6 +212,7 @@ fun TrailDetailScreen(
                         style = MaterialTheme.typography.bodySmall,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
+                            .watchListTextPadding()
                             .testTag(WatchTestTags.PERMISSION_NOTE)
                             .semantics { liveRegion = LiveRegionMode.Polite }
                     )
@@ -207,7 +223,7 @@ fun TrailDetailScreen(
                 item {
                     OutlinedButton(
                         onClick = { confirmingRemove = true },
-                        label = { Text(stringResource(R.string.remove_action), maxLines = 2) },
+                        label = { Text(stringResource(R.string.remove_action)) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag(WatchTestTags.REMOVE_BUTTON)
@@ -270,9 +286,14 @@ fun TrailFollowScreen(
     onDismissCue: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberScalingLazyListState()
+    val listState = rememberWatchListState()
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
-        ScalingLazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxWidth()) {
+        ScalingLazyColumn(
+            state = listState,
+            contentPadding = contentPadding,
+            autoCentering = null,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             item {
                 ListHeader(modifier = Modifier.semantics { heading() }) {
                     Text(state.title, textAlign = TextAlign.Center, maxLines = 2)
@@ -283,7 +304,7 @@ fun TrailFollowScreen(
             item {
                 FilledTonalButton(
                     onClick = onStop,
-                    label = { Text(stringResource(R.string.follow_stop), maxLines = 2) },
+                    label = { Text(stringResource(R.string.follow_stop)) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag(WatchTestTags.STOP_FOLLOWING)
@@ -307,6 +328,7 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier
+                .watchListTextPadding()
                 .testTag(WatchTestTags.FOLLOW_STATUS)
                 .semantics { liveRegion = LiveRegionMode.Polite }
         )
@@ -319,14 +341,17 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
                 text = stringResource(R.string.follow_left, left),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.testTag(WatchTestTags.FOLLOW_LEFT)
+                modifier = Modifier
+                    .watchListTextPadding()
+                    .testTag(WatchTestTags.FOLLOW_LEFT)
             )
         }
         item {
             Text(
                 text = stringResource(R.string.follow_walked, WatchFigureFormatter.percent(reading.coveredFraction)),
                 style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = Modifier.watchListTextPadding()
             )
         }
     }
@@ -336,7 +361,9 @@ private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
                 text = WatchFigureFormatter.junctionAhead(LocalResources.current, ahead, state.distanceUnit),
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.testTag(WatchTestTags.NEXT_JUNCTION)
+                modifier = Modifier
+                    .watchListTextPadding()
+                    .testTag(WatchTestTags.NEXT_JUNCTION)
             )
         }
     }
