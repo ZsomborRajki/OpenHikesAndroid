@@ -35,6 +35,7 @@
     <string name="settings_section_about">Πληροφορίες</string>
     <string name="settings_privacy_policy">Πολιτική απορρήτου</string>
     <string name="settings_terms">Όροι και προϋποθέσεις</string>
+    <string name="settings_support">Υποστήριξη</string>
     <string name="settings_elevation_data">Δεδομένα υψομέτρου</string>
     <string name="settings_weather_data">Δεδομένα καιρού</string>
     <string name="settings_github">Το έργο στο GitHub</string>

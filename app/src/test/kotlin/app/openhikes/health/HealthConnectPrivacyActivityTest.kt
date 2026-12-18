@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.model.LegalLinks
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,8 +33,16 @@ class HealthConnectPrivacyActivityTest {
 
         val opened = shadowOf(activity).nextStartedActivity
         assertThat(opened.action).isEqualTo(Intent.ACTION_VIEW)
-        assertThat(opened.dataString).isEqualTo(LegalLinks.privacyPolicyUrl())
+        assertThat(opened.dataString).isEqualTo("https://openhikes.app/privacy/")
         assertThat(activity.isFinishing).isTrue()
+    }
+
+    @Test
+    @Config(qualifiers = "hu-rHU")
+    fun thePolicyOpensInTheLanguageTheAppIsShownIn() {
+        val activity = Robolectric.buildActivity(HealthConnectPrivacyActivity::class.java).create().get()
+
+        assertThat(shadowOf(activity).nextStartedActivity.dataString).isEqualTo("https://openhikes.app/hu/privacy/")
     }
 
     @Test

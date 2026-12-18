@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -188,6 +189,10 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("about")
         composeRule.onNodeWithTag(OpenHikesTestTags.PRIVACY_POLICY_LINK).performScrollTo().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.TERMS_LINK).performScrollTo().performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SUPPORT_LINK).performScrollTo()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assertContentDescriptionEquals("Support, Opens in browser")
+            .performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.PROJECT_GITHUB_LINK).performScrollTo().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CREDIT_LINK).performScrollTo().performClick()
         composeRule.onNodeWithText(ElevationCredit.NOTICE).assertIsDisplayed()
@@ -195,10 +200,50 @@ class SettingsScreenTest {
         composeRule.onNodeWithText("0.1.0 (1)").assertIsDisplayed()
 
         assertThat(openedUrls).containsExactly(
-            LegalLinks.PRIVACY_POLICY_URL,
-            LegalLinks.TERMS_URL,
+            "https://openhikes.app/privacy/",
+            "https://openhikes.app/terms/",
+            "https://openhikes.app/support/",
             LegalLinks.GITHUB_REPOSITORY_URL,
             ElevationCredit.PRODUCT_PAGE_URL
+        ).inOrder()
+    }
+
+    @Test
+    @Config(qualifiers = "de-rAT")
+    fun aboutSectionOpensTheDocumentsInTheLanguageTheScreenIsIn() {
+        val openedUrls = mutableListOf<String>()
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SettingsScreen(
+                    uiState = SettingsUiState(
+                        settings = UserSettings(),
+                        appVersion = "0.1.0 (1)",
+                        isLoaded = true
+                    ),
+                    onClose = {},
+                    onDistanceUnitChange = {},
+                    onAutoPauseChange = {},
+                    onHikeRemindersChange = {},
+                    onLiveUpdatesChange = {},
+                    onKeepScreenAwakeChange = {},
+                    onSavePhotosToLibraryChange = {},
+                    onOpenUrl = { openedUrls.add(it) }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("about")
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRIVACY_POLICY_LINK).performScrollTo()
+            .assertTextEquals("Datenschutzerklärung")
+            .performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TERMS_LINK).performScrollTo().performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SUPPORT_LINK).performScrollTo().performClick()
+
+        assertThat(openedUrls).containsExactly(
+            "https://openhikes.app/de/privacy/",
+            "https://openhikes.app/de/terms/",
+            "https://openhikes.app/de/support/"
         ).inOrder()
     }
 

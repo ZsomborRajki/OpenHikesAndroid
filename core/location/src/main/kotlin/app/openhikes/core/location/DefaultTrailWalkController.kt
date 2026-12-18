@@ -1,7 +1,9 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.common.AppReviewPrompt
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.walkWasKept
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
@@ -56,6 +58,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val hikeReminderController: HikeReminderController,
     junctionProvider: TrailJunctionProvider,
     private val junctionVoice: JunctionVoice,
+    appReviewPrompt: AppReviewPrompt,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : TrailWalkController {
     private val mutex = Mutex()
@@ -92,7 +95,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         serviceBridge = serviceBridge,
         hikeReminderController = hikeReminderController,
         junctionVoice = junctionVoice,
-        isRecordingActive = { recordingController.state.value.isActive }
+        isRecordingActive = { recordingController.state.value.isActive },
+        // A walk that reached its trail's end is one of the moments the rating prompt follows.
+        walkWasKept = appReviewPrompt::walkWasKept
     )
     private val junctionSupport = TrailWalkJunctionSupport(
         runtime = runtime,

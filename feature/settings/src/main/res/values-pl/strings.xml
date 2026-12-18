@@ -35,6 +35,7 @@
     <string name="settings_section_about">Informacje</string>
     <string name="settings_privacy_policy">Polityka prywatności</string>
     <string name="settings_terms">Regulamin</string>
+    <string name="settings_support">Pomoc</string>
     <string name="settings_elevation_data">Dane o wysokości</string>
     <string name="settings_weather_data">Dane pogodowe</string>
     <string name="settings_github">Projekt na GitHubie</string>

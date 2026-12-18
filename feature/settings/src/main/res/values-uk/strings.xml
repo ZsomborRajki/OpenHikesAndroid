@@ -35,6 +35,7 @@
     <string name="settings_section_about">Інформація</string>
     <string name="settings_privacy_policy">Політика конфіденційності</string>
     <string name="settings_terms">Умови та положення</string>
+    <string name="settings_support">Підтримка</string>
     <string name="settings_elevation_data">Дані про висоту</string>
     <string name="settings_weather_data">Дані про погоду</string>
     <string name="settings_github">Проєкт на GitHub</string>

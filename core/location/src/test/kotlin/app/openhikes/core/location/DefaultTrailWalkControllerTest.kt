@@ -20,6 +20,7 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkPolicy
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -720,6 +721,7 @@ class DefaultTrailWalkControllerTest {
                 ): TrailJunctionRead = TrailJunctionRead(stubJunctions)
             },
             junctionVoice = voice,
+            appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope
         )
     }

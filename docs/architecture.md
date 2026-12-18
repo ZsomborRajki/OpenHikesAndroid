@@ -16,7 +16,8 @@ OpenHikesAndroid/
 ├── gradle/
 │   └── libs.versions.toml       # Single dependency & plugin catalog
 ├── app/                         # Composition root, MainActivity, Nav3 host,
-│                                #   adaptive map shell, debug launch harness
+│                                #   adaptive map shell, debug launch harness,
+│                                #   Google Play in-app review behind AppReviewPrompt
 ├── core/
 │   ├── model/                   # Pure JVM: Hike, HikeWalk, TrailPoint,
 │   │                            #   RouteProfile, RouteBoundary, coordinates,
@@ -40,8 +41,8 @@ OpenHikesAndroid/
 │   │                            #   RecordingFixPolicy, Live Updates controller
 │   ├── map/                     # Map surface contract + MapLibre Compose adapter,
 │   │                            #   PMTiles/offline country source, route renderers
-│   ├── wearable/                # The only Play services code: Wearable Data Layer
-│   │                            #   MessageClient behind WearableMessageLink
+│   ├── wearable/                # The only Play services module: Wearable Data
+│   │                            #   Layer MessageClient behind WearableMessageLink
 │   ├── testing/                 # Pure JVM: TestClock, TestDispatchers, domain &
 │   │                            #   repository fakes, bundled GPX/graph fixtures
 │   └── testing-android/         # Android/Compose: TrailMapHost fake, Robolectric
@@ -153,7 +154,8 @@ bound alone in `HealthConnectModule` so test graphs swap in
   retry or an edit replaces the session instead of adding a second one.
 - Owed writes and removals are retried from `MainActivity.onStart`; a refusal
   owes nothing more. The rationale `activity-alias` Health Connect requires
-  opens the privacy policy, which lists exactly what a session carries.
+  opens the privacy policy (see *Privacy policy, terms & support page*), which
+  lists exactly what a session carries.
 
 ---
 
@@ -204,6 +206,18 @@ decision diverges them:
   file beside the archives (never a Room query on map render threads). An
   unreadable index sweeps nothing; filenames from the network are validated
   against a strict safe-filename allowlist before touching the filesystem.
+- **Privacy policy, terms & support page:** published at `openhikes.app` from
+  the OpenHikesWeb repository, one page per document for both apps:
+  `https://openhikes.app/privacy/`, `/terms/` and `/support/` in English, and
+  `/<lang>/privacy/` and so on in each other language the site publishes
+  (`LegalLinks`, `:core:model`). Settings’ *About* rows and the Health Connect
+  rationale open the page in the language the app’s strings are shown in,
+  which `legalPages()` (`:core:ui`) reads from the `app_language_tag` string
+  each translation sets to its `locales_config.xml` tag, so Android’s own
+  resource resolution (per-app language, regions, Portugal or Brazil) decides
+  it. `docs/privacy-policy.md` and `docs/terms.md` are the Android record (see
+  *Documentation ownership* in `AGENTS.md`); OpenHikesWeb checks its
+  translations against the English headings and dates.
 
 ---
 
@@ -372,6 +386,23 @@ decision diverges them:
   `IncomingSharedHikeLink` passes only what `SharedHikeLinkId.fromLink` accepts
   to `SharedHikeRoute`, which shows the hike over the map through its map claim's
   `previewRoute` and saves nothing until the hiker taps *Add to My Hikes*.
+- **Google Play rating prompt:** `AppReviewPolicy` (`:core:model`) decides the
+  two moments; callers ask through `AppReviewPrompt` (`:core:common`) with its
+  `walkWasKept` and `walkWasEndedAndSaved` helpers. The recording screen and the
+  map controls ask after a successful Save in their name question, whatever put
+  it up: their own Stop, or the tile's prompt or an exported `ask-stop` link
+  through `RecordingEntryCoordinator`. `QuickSettingsRecordingCoordinator`'s
+  direct save (tile, static shortcuts, watch) never reaches the question and has
+  no prompt to ask. The hike sheet's and the map controls' *End and Save Hike*
+  report the walk they kept; and the walk engine reports every walk it keeps, so
+  one that reached its end asks wherever the hiker is. `PlayAppReviewPrompt` (`:app`,
+  `com.google.android.play:review`, not `review-ktx`, which would bring
+  Fragments) makes its `ReviewManager` on the first moment, hops to the main
+  thread, and asks only while `MainActivity` is resumed (`ScreenInFront`),
+  again when Play answers; a UI-test launch, a missing Play Store, a refused
+  request, or a throwing library ends quietly. The library declares no
+  permission and no keep rules; it merges Play Core's non-exported
+  `PlayCoreDialogWrapperActivity`.
 
 ---
 

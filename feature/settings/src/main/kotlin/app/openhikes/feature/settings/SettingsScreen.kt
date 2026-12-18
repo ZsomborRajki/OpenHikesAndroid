@@ -58,6 +58,7 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherCredit
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.format.legalPages
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ScreenHorizontalPadding = 16.dp
@@ -485,20 +486,28 @@ private fun SettingsPhotosSection(
 
 @Composable
 private fun SettingsAboutSection(appVersion: String, onOpenUrl: (String) -> Unit) {
+    // The three documents on openhikes.app, in the language this screen is in.
+    val legalPages = legalPages()
     SettingsSection(
         title = stringResource(R.string.settings_section_about),
         footer = stringResource(R.string.settings_about_footer)
     ) {
         SettingsLinkRow(
             title = stringResource(R.string.settings_privacy_policy),
-            onClick = { onOpenUrl(LegalLinks.privacyPolicyUrl()) },
+            onClick = { onOpenUrl(legalPages.privacyPolicyUrl) },
             testTag = OpenHikesTestTags.PRIVACY_POLICY_LINK
         )
         SectionDivider()
         SettingsLinkRow(
             title = stringResource(R.string.settings_terms),
-            onClick = { onOpenUrl(LegalLinks.termsUrl()) },
+            onClick = { onOpenUrl(legalPages.termsUrl) },
             testTag = OpenHikesTestTags.TERMS_LINK
+        )
+        SectionDivider()
+        SettingsLinkRow(
+            title = stringResource(R.string.settings_support),
+            onClick = { onOpenUrl(legalPages.supportUrl) },
+            testTag = OpenHikesTestTags.SUPPORT_LINK
         )
         SectionDivider()
         SettingsLinkRow(

@@ -55,7 +55,7 @@ internal val TrailDraftPinVisualDiameter = 28.dp
 internal val TrailDraftPinBorderWidth = 2.5.dp
 internal val TrailDraftPinShadowElevation = 3.dp
 internal val TrailDraftAccentColor = Color(0xFF1B6E43)
-internal val TrailDraftBorderColor = Color.White
+internal val TrailDraftPinBorderColor = Color.White
 
 internal enum class DraftHoldOutcome {
     HELD,
@@ -170,7 +170,7 @@ private fun DraftStopPinBadge(badgeText: String) {
     Surface(
         color = TrailDraftAccentColor,
         shape = CircleShape,
-        border = BorderStroke(TrailDraftPinBorderWidth, TrailDraftBorderColor),
+        border = BorderStroke(TrailDraftPinBorderWidth, TrailDraftPinBorderColor),
         shadowElevation = TrailDraftPinShadowElevation,
         modifier = Modifier.size(TrailDraftPinVisualDiameter)
     ) {

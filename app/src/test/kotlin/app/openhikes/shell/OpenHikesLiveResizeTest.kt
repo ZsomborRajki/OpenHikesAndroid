@@ -33,6 +33,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
@@ -163,7 +164,8 @@ class OpenHikesLiveResizeTest {
         hikerPositionFeed = FakeHikerPositionFeed(),
         clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(launchConfig),
-        defaultDispatcher = DefaultOpenHikesDispatchers().default
+        defaultDispatcher = DefaultOpenHikesDispatchers().default,
+        appReviewPrompt = FakeAppReviewPrompt()
     )
 
     private fun assertSidePanelPreservesSettingsAndFitsViewport(fakeRenderer: FakeTrailMapRenderer) {

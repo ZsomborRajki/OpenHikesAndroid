@@ -2,12 +2,14 @@ package app.openhikes.feature.hikes
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.AppReviewPrompt
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.ControlSaveOutcome
 import app.openhikes.core.common.ControlSaves
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchiveTooLargeException
+import app.openhikes.core.common.walkWasEndedAndSaved
 import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.OfflineCountryRepository
@@ -138,7 +140,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope applicationScope: CoroutineScope,
     watchTrailSender: WatchTrailSender,
-    private val photoPinWords: PhotoPinWords
+    private val photoPinWords: PhotoPinWords,
+    private val appReviewPrompt: AppReviewPrompt
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -439,7 +442,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             surfaceBreakdown = hike?.surfaceBreakdown,
             difficultyBreakdown = hike?.difficultyBreakdown,
             isReadingElevation = transient.isReadingElevation,
-            isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos
+            isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos,
+            mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).chrome
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1026,6 +1030,8 @@ class HikeDetailViewModel @AssistedInject constructor(
                 is TrailWalkEnd.Kept -> {
                     trailWalkController.consumeLastEndedWalk(end.walk.id)
                     onOpenWalkSummary(hikeId, end.walk.id)
+                    // *End and Save Hike* once the walk covered its trail is a finish.
+                    appReviewPrompt.walkWasEndedAndSaved(end.walk)
                 }
                 TrailWalkEnd.Discarded,
                 TrailWalkEnd.Stale -> Unit

@@ -1,6 +1,5 @@
 package app.openhikes.core.map
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -11,9 +10,6 @@ import androidx.compose.ui.graphics.luminance
 import app.openhikes.core.designsystem.theme.OpenHikesDarkColorScheme
 import app.openhikes.core.designsystem.theme.OpenHikesLightColorScheme
 import app.openhikes.core.designsystem.theme.rememberMapChromeColorScheme
-import app.openhikes.core.model.MapChrome
-import app.openhikes.core.model.MapStyle
-import app.openhikes.core.model.MapStyleCatalog
 
 /*
  * The Offline Maps country outlines are colored for the map they are drawn over, not for the phone.
@@ -41,41 +37,6 @@ private const val SELECTED_STROKE_WIDTH_DP = 3.0f
 private const val CASING_EXTRA_WIDTH_DP = 2.0f
 private const val CASING_OPACITY = 0.6f
 private const val LUMINANCE_OFFSET = 0.05
-
-/**
- * What an outline is drawn over: whether the map is light or dark, and the ground colors it draws.
- */
-@Immutable
-internal data class CountryOutlineBackdrop(val chrome: MapChrome, val ground: List<Color>) {
-    companion object {
-        val Default: CountryOutlineBackdrop = countryOutlineBackdropFor(MapStyleCatalog.default)
-    }
-}
-
-/**
- * The backdrop of [style]: an OpenHikes vector style's own palette, and the light OpenStreetMap
- * Carto ground the OpenHikes light palette mirrors for raster and remote styles, which all draw a
- * light page.
- */
-internal fun countryOutlineBackdropFor(style: MapStyle): CountryOutlineBackdrop {
-    val palette = style.vectorPalette?.let(::openHikesVectorPaletteFor) ?: OpenHikesCartoLightPalette
-    return CountryOutlineBackdrop(
-        chrome = style.chrome,
-        ground = listOf(
-            palette.earth,
-            palette.forest,
-            palette.meadow,
-            palette.scrub,
-            palette.bareRock,
-            palette.glacier,
-            palette.farmland,
-            palette.landuse,
-            palette.residential,
-            palette.parks,
-            palette.water
-        )
-    )
-}
 
 /**
  * Colors of the outlines: [accent] for downloaded and chosen countries, [plain] for those only
@@ -112,8 +73,8 @@ internal fun resolveCountryOutlineColors(
  * theme, or of its dynamic color, without touching the outlines' geometry.
  */
 @Composable
-internal fun rememberCountryOutlineColors(backdrop: CountryOutlineBackdrop): CountryOutlineColors {
-    val mapIsDark = backdrop.chrome.resolveDarkTheme(isSystemInDarkTheme())
+internal fun rememberCountryOutlineColors(backdrop: MapBackdrop): CountryOutlineColors {
+    val mapIsDark = backdrop.isDrawnDark()
     val mapScheme = rememberMapChromeColorScheme(darkTheme = mapIsDark)
     return remember(mapScheme, mapIsDark, backdrop) {
         resolveCountryOutlineColors(mapScheme, mapIsDark, backdrop.ground)
