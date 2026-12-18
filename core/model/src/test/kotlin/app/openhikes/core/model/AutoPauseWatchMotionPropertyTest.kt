@@ -33,8 +33,11 @@ class AutoPauseWatchMotionPropertyTest {
             val steps = generate(Random(seed), answers)
             val divergence = firstDivergence(steps) ?: return@repeat
             assertWithMessage("seed $seed, step ${divergence.index}: ${divergence.step}")
-                .that(divergence.step is Step.Tick && divergence.gpsAlone is AutoPauseWatch.Event.Stopped &&
-                    divergence.withSensors == null)
+                .that(
+                    divergence.step is Step.Tick &&
+                        divergence.gpsAlone is AutoPauseWatch.Event.Stopped &&
+                        divergence.withSensors == null
+                )
                 .isTrue()
         }
     }
@@ -56,11 +59,15 @@ class AutoPauseWatchMotionPropertyTest {
             assertWithMessage(message).that(step).isInstanceOf(Step.Tick::class.java)
             if (divergence.withSensors == null) {
                 // The sensors withheld a stop GPS alone called.
-                assertWithMessage(message).that(divergence.gpsAlone).isInstanceOf(AutoPauseWatch.Event.Stopped::class.java)
+                assertWithMessage(
+                    message
+                ).that(divergence.gpsAlone).isInstanceOf(AutoPauseWatch.Event.Stopped::class.java)
             } else {
                 sensorOnlyStops++
                 assertWithMessage(message).that(divergence.gpsAlone).isNull()
-                assertWithMessage(message).that(divergence.withSensors).isInstanceOf(AutoPauseWatch.Event.Stopped::class.java)
+                assertWithMessage(
+                    message
+                ).that(divergence.withSensors).isInstanceOf(AutoPauseWatch.Event.Stopped::class.java)
                 assertWithMessage(message).that(stillThroughoutSinceLastGoodFix(steps, divergence.index)).isTrue()
             }
         }
@@ -124,10 +131,9 @@ class AutoPauseWatchMotionPropertyTest {
             stillRunStart - placedAt <= (policy.motionLagSeconds * MILLIS_PER_SECOND).toLong()
     }
 
-    private fun AutoPauseWatch.Motion.ends(): Boolean =
-        this == AutoPauseWatch.Motion.ON_FOOT ||
-            this == AutoPauseWatch.Motion.MOVING ||
-            this == AutoPauseWatch.Motion.CARRIED
+    private fun AutoPauseWatch.Motion.ends(): Boolean = this == AutoPauseWatch.Motion.ON_FOOT ||
+        this == AutoPauseWatch.Motion.MOVING ||
+        this == AutoPauseWatch.Motion.CARRIED
 
     private enum class Activity(val speedMps: Double) {
         RESTING(0.0),
@@ -178,7 +184,8 @@ class AutoPauseWatchMotionPropertyTest {
                 Step.Fix(
                     AutoPauseWatch.Fix(
                         latitude = BASE_LATITUDE + (north + jitter) / METERS_PER_DEGREE,
-                        longitude = BASE_LONGITUDE + (east + jitter) / (METERS_PER_DEGREE * cos(BASE_LATITUDE * PI / 180)),
+                        longitude =
+                        BASE_LONGITUDE + (east + jitter) / (METERS_PER_DEGREE * cos(BASE_LATITUDE * PI / 180)),
                         timestampEpochMillis = now,
                         horizontalAccuracyMeters = accuracy,
                         elevationMeters = 500.0 + random.nextDouble(-4.0, 4.0),
