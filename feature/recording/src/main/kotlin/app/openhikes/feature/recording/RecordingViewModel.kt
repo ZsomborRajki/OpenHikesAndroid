@@ -2,6 +2,7 @@ package app.openhikes.feature.recording
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.AppReviewPrompt
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
@@ -24,6 +25,7 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.AppReviewMoment
 import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
@@ -78,7 +80,8 @@ class RecordingViewModel @Inject constructor(
     private val photoCaptureController: PhotoCaptureController,
     private val addPlaceRequestRelay: AddPlaceRequestRelay,
     private val launchConfigHolder: LaunchConfigHolder,
-    private val photoPinWords: PhotoPinWords
+    private val photoPinWords: PhotoPinWords,
+    private val appReviewPrompt: AppReviewPrompt
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
@@ -504,6 +507,13 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Saves under the name the question holds. A save that went through has just been named, one
+     * of the moments the store's rating prompt follows, whatever put the question up: the screen's
+     * own Stop, the tile's prompt, or an exported link's ask-stop. It is the hiker's Save here that
+     * asks, never the request that raised the question. A failed save never asks, and nor does its
+     * *Retry Save* ([retrySave]).
+     */
     private fun confirmStopSave() {
         val current = dialogState.value
         val expectedSessionId = current.askedStopSessionId
@@ -515,7 +525,9 @@ class RecordingViewModel @Inject constructor(
                 customName = current.stopNameDraft,
                 offeredTitle = current.offeredTitle,
                 expectedSessionId = expectedSessionId
-            ).onFailure {
+            ).onSuccess {
+                appReviewPrompt.ask(AppReviewMoment.RECORDING_NAMED)
+            }.onFailure {
                 val state = recordingController.state.value
                 val stillSavingSame = state.sessionId == expectedSessionId &&
                     (state.canRetrySave || state.phase == RecordingPhase.SAVING)

@@ -188,7 +188,11 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    (the Wearable Data Layer), and only `:app` and `:wear` depend on it. It sends
    `MessageClient` messages to nearby nodes only — never `DataClient`, which can
    sync through the cloud — and degrades to no peers without Play services.
-   Tests replace it with `FakeWearableMessageLink`.
+   Tests replace it with `FakeWearableMessageLink`. The one exception is `:app`'s
+   `PlayAppReviewPrompt` and its test, the only code that uses the Play review
+   library (`com.google.android.play.core.review`): that library answers through
+   Play services tasks (`com.google.android.gms.tasks`), which they touch and
+   nothing else of `com.google.android.gms.*`.
 
 ### Storage & backup policy
 
@@ -302,6 +306,20 @@ contracts across every slice:
   on this device are written, keyed by hike ID so a retry or route edit
   replaces the session and a deletion removes it; the privacy policy lists
   exactly what a session carries.
+- **Google Play's rating prompt is asked for at two moments only**, by the
+  owner's decision and the same as iOS (`AppReviewPolicy` in `:core:model`): the
+  hiker's Save in the app's name question, whatever put it up (the recording
+  screen's or the map controls' Stop, the tile's prompt, or an exported
+  `ask-stop` link; the link only shows the question, the Save asks), and a walk
+  that finished its trail (it reached the end, or *End and Save Hike* once it
+  covered as much). Never from a button or at launch, never after a Stop that
+  saves without the question (the tile's or a shortcut's direct stop, the
+  watch), never after *Retry Save*, never for a walk left
+  partway, abandoned, redrawn, or handed to a recording, never under a UI-test
+  launch, and never behind a question of the app's own. Play's quota is the
+  only pacing, and nothing branches on the outcome, which Play never tells.
+  Callers ask through the `AppReviewPrompt` seam (`:core:common`); only `:app`'s
+  `PlayAppReviewPrompt` reaches Play, and test graphs bind `FakeAppReviewPrompt`.
 - **One recording, one owner:** the device that started a recording owns it.
   The watch mirrors and drives a phone recording only through the paths the
   Quick Settings tile uses (`RecordingController` pause/resume against the

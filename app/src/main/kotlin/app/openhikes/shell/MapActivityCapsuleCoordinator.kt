@@ -1,5 +1,7 @@
 package app.openhikes.shell
 
+import app.openhikes.core.common.AppReviewPrompt
+import app.openhikes.core.common.walkWasEndedAndSaved
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
@@ -7,6 +9,7 @@ import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkPhaseChange
 import app.openhikes.core.model.ActivityEnding
 import app.openhikes.core.model.ActivityEndingEvent
+import app.openhikes.core.model.AppReviewMoment
 import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.CapsulePauseControl
 import app.openhikes.core.model.HikeId
@@ -27,12 +30,16 @@ import kotlinx.coroutines.launch
  * Coordinates Pause/Resume and Stop/End confirmation flows triggered from the floating Map Activity
  * Capsule, preserving stale-session and stale-walk guards and emitting consumed [ActivityEndingEvent]
  * navigation outcomes for the adaptive shell.
+ *
+ * A recording the hiker saves from the capsule's name question, and a walk its *End and Save Hike*
+ * kept once it covered its trail, ask [appReviewPrompt] for the store's rating prompt.
  */
 @Suppress("TooManyFunctions")
 internal class MapActivityCapsuleCoordinator(
     private val recordingController: RecordingController,
     private val trailWalkController: TrailWalkController,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val appReviewPrompt: AppReviewPrompt
 ) {
     private val recordingPromptState = MutableStateFlow(RecordingStopPromptState())
     private val walkPromptState = MutableStateFlow(WalkEndPromptState())
@@ -77,6 +84,7 @@ internal class MapActivityCapsuleCoordinator(
             ).onSuccess { saved ->
                 recordingController.consumeCompletedSave(saved.id)
                 emitEnding(ActivityEnding.RecordingSaved(saved.id))
+                appReviewPrompt.ask(AppReviewMoment.RECORDING_NAMED)
             }
         }
     }
@@ -111,6 +119,7 @@ internal class MapActivityCapsuleCoordinator(
                 is TrailWalkEnd.Kept -> {
                     trailWalkController.consumeLastEndedWalk(end.walk.id)
                     emitEnding(ActivityEnding.WalkKept(end.walk.hikeId, end.walk.id))
+                    appReviewPrompt.walkWasEndedAndSaved(end.walk)
                 }
                 TrailWalkEnd.Discarded,
                 TrailWalkEnd.Stale -> Unit

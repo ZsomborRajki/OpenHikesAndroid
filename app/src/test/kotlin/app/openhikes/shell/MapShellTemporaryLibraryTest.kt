@@ -16,6 +16,7 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
@@ -102,6 +103,7 @@ class MapShellTemporaryLibraryTest {
         clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
+        appReviewPrompt = FakeAppReviewPrompt(),
         libraryStorage = libraryStorage
     )
 }
