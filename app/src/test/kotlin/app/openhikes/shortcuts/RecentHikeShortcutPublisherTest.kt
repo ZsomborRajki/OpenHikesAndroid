@@ -6,6 +6,8 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.MainActivity
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.model.Hike
@@ -114,6 +116,34 @@ class RecentHikeShortcutPublisherTest {
         assertThat(disabledShortcuts()).containsExactly(listOf("hike/thumsee") to "This hike was deleted")
     }
 
+    /**
+     * A launch whose library could not be opened reads it as empty. That is no evidence any hike was
+     * deleted, so no shortcut is removed, relabelled or disabled, and a hike opened from the
+     * temporary library takes no real one's place.
+     */
+    @Test
+    fun aLaunchOnTemporaryStorageLeavesEveryShortcutAndPinAsItWas() = runTest {
+        val claims = MapClaimCoordinator()
+        startPublisher(FakeHikeRepository(listOf(thumsee, ridge, lake)), claims)
+        open(claims, thumsee)
+        open(claims, ridge)
+        pinThumseeThenOpenLakeSoThumseeLeavesTheRecentList(claims)
+        val published = dynamicShortcuts().map { it.id to it.shortLabel.toString() }
+
+        val relaunchClaims = MapClaimCoordinator()
+        val thisLaunchOnly = hike("saved-this-launch", "Gone At The End Of The Launch")
+        startPublisher(
+            FakeHikeRepository(listOf(thisLaunchOnly)),
+            relaunchClaims,
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
+        )
+        open(relaunchClaims, thisLaunchOnly)
+
+        assertThat(dynamicShortcuts().map { it.id to it.shortLabel.toString() }).isEqualTo(published)
+        assertThat(disabledShortcuts()).isEmpty()
+        assertThat(pinnedShortcut("hike/thumsee").isEnabled).isTrue()
+    }
+
     private fun TestScope.pinThumseeThenOpenLakeSoThumseeLeavesTheRecentList(claims: MapClaimCoordinator) {
         assertThat(shortcutManager.requestPinShortcut(dynamicShortcuts().first { it.id == "hike/thumsee" }, null))
             .isTrue()
@@ -124,14 +154,19 @@ class RecentHikeShortcutPublisherTest {
     private fun disabledShortcuts(): List<Pair<List<String>, String>> =
         Shadow.extract<DisableRecordingShadowShortcutManager>(shortcutManager).disabled
 
-    private fun TestScope.startPublisher(repository: FakeHikeRepository, claims: MapClaimCoordinator) {
+    private fun TestScope.startPublisher(
+        repository: FakeHikeRepository,
+        claims: MapClaimCoordinator,
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
+    ) {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         RecentHikeShortcutPublisher(
             context = context,
             hikeRepository = repository,
             mapClaimCoordinator = claims,
             ioDispatcher = dispatcher,
-            applicationScope = backgroundScope
+            applicationScope = backgroundScope,
+            libraryStorage = libraryStorage
         ).start()
     }
 

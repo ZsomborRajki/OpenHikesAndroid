@@ -20,7 +20,9 @@ import org.robolectric.RobolectricTestRunner
  * Builds the portable library at every exported version from the frozen one, from its checked-in
  * schema, and migrates it to the version this build creates. A version bump without its schema or
  * its migration, a migration that leaves a different schema than Room expects, and an entity
- * changed without a version bump (which rewrites a checked-in schema) all fail here.
+ * changed without a version bump all fail here, in the run that makes the change: the last is read
+ * from the identity the compiled database writes, which no longer matches the one pinned for its
+ * version, whichever order the build merged the schema files and ran KSP in.
  */
 @RunWith(RobolectricTestRunner::class)
 class OpenHikesDatabaseMigrationTest {
@@ -44,6 +46,23 @@ class OpenHikesDatabaseMigrationTest {
                     "and a migration; an exported schema is never rewritten."
             ).that(exportedIdentity(version)).isEqualTo(identity)
         }
+    }
+
+    /**
+     * Read from the database the compiled code creates, not from the schema files: the unit tests'
+     * assets can be merged before KSP rewrites them, so only this check sees an entity changed
+     * without a new version in the same run that changed it.
+     */
+    @Test
+    fun theCurrentVersionHasTheIdentityThisBuildCompiled() {
+        val (version, identity) = compiledSchema()
+        assertWithMessage(
+            "The entities of version $version changed without a new version. A changed entity takes a new " +
+                "version, its exported schema, and a migration."
+        ).that(identity).isEqualTo(EXPORTED_IDENTITIES[version])
+        assertWithMessage("The checked-in schema $version is not the one this build compiled.")
+            .that(exportedIdentity(version))
+            .isEqualTo(identity)
     }
 
     @Test
@@ -95,10 +114,17 @@ class OpenHikesDatabaseMigrationTest {
                 .getValue("identityHash").jsonPrimitive.content
         }
 
-    private fun currentVersion(): Int {
+    private fun currentVersion(): Int = compiledSchema().first
+
+    /** The version and identity hash Room writes into a database this build creates. */
+    private fun compiledSchema(): Pair<Int, String> {
         val database = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java).build()
         return try {
-            database.openHelper.writableDatabase.version
+            val opened = database.openHelper.writableDatabase
+            opened.query("SELECT identity_hash FROM room_master_table").use { cursor ->
+                check(cursor.moveToFirst()) { "Room wrote no identity" }
+                opened.version to cursor.getString(0)
+            }
         } finally {
             database.close()
         }

@@ -12,6 +12,7 @@ import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.model.RouteLinePattern
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.RandomAccessFile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -108,6 +109,23 @@ class OpenHikesDatabasesTest {
         assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
         closeAll()
         assertThat(readHikeFile(portableFile).titles).containsExactly(FrozenLibraryRows.HIKE_TITLE)
+    }
+
+    @Test
+    fun aReleaseBuildKeepsAFileSqliteReportsCorrupt() = runTest {
+        writeFrozenLibrary()
+        // A damaged header is a corrupt database to SQLite, whose report the framework helper
+        // answers by deleting the file and opening a new, empty one in its place.
+        RandomAccessFile(portableFile, "rw").use { file -> file.write(ByteArray(HEADER_BYTES) { 0x5A }) }
+        val damaged = portableFile.readBytes()
+
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.portable.hikeDao().getHikeById(FrozenLibraryRows.HIKE_ID)).isNull()
+        closeAll()
+        assertThat(portableFile.readBytes()).isEqualTo(damaged)
+        assertThat(readVersion(localFile)).isEqualTo(OpenHikesMigrations.LOCAL_FROZEN_VERSION)
     }
 
     @Test
@@ -237,5 +255,8 @@ class OpenHikesDatabasesTest {
     private companion object {
         const val PORTABLE_NAME = "openhikes_portable.db"
         const val LOCAL_NAME = "openhikes_local.db"
+
+        /** The first part of SQLite's file header, its magic string included. */
+        const val HEADER_BYTES = 16
     }
 }

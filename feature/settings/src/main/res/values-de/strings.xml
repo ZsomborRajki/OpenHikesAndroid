@@ -108,6 +108,7 @@
     <string name="settings_restore_error_too_large">Dieses Backup ist zu groß zum Wiederherstellen. Gib Speicher frei und versuche es erneut.</string>
     <string name="settings_restore_error_unreadable">Dieses Backup konnte nicht gelesen werden. Es ist möglicherweise beschädigt oder unvollständig.</string>
     <string name="settings_restore_error_save">Nicht alle wiederhergestellten Wanderungen konnten gesichert werden. Prüfe den freien Speicher und stelle erneut wieder her, um den Rest hinzuzufügen.</string>
+    <string name="settings_library_unavailable_error">OpenHikes konnte seine gespeicherten Wanderungen nicht öffnen, daher sind Backup und Wiederherstellen vorerst aus. Deine gespeicherten Wanderungen wurden nicht verändert.</string>
     <string name="settings_backup_outcome_dismiss">Schließen</string>
     <string name="settings_save_error_single_message">„%1$s“ konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</string>
     <plurals name="settings_save_error_multiple_message">

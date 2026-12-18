@@ -366,13 +366,16 @@ internal fun RecordingFailureBanner(
                         Text(stringResource(R.string.recording_action_discard))
                     }
                 } else {
-                    Button(
-                        onClick = { onAction(RecordingAction.TryAgain) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = TouchTargetMin)
-                            .testTag(OpenHikesTestTags.RECORDING_TRY_AGAIN_BUTTON)
-                    ) {
-                        Text(stringResource(R.string.recording_action_try_again))
+                    // A library this launch could not open stays closed until the next one.
+                    if (failure != RecordingFailure.LibraryUnavailable) {
+                        Button(
+                            onClick = { onAction(RecordingAction.TryAgain) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = TouchTargetMin)
+                                .testTag(OpenHikesTestTags.RECORDING_TRY_AGAIN_BUTTON)
+                        ) {
+                            Text(stringResource(R.string.recording_action_try_again))
+                        }
                     }
                     TextButton(
                         onClick = { onAction(RecordingAction.DismissFailure) },
@@ -528,6 +531,7 @@ private fun failureMessage(failure: RecordingFailure): String = when (failure) {
     RecordingFailure.PreciseLocationRequired -> stringResource(R.string.recording_failure_precise_required)
     RecordingFailure.TooShort -> stringResource(R.string.recording_failure_too_short)
     RecordingFailure.StorageUnavailable -> stringResource(R.string.recording_failure_storage_unavailable)
+    RecordingFailure.LibraryUnavailable -> stringResource(R.string.recording_failure_library_unavailable)
     is RecordingFailure.Storage -> stringResource(R.string.recording_failure_storage)
     is RecordingFailure.Save -> stringResource(R.string.recording_failure_save_generic)
     is RecordingFailure.Discard -> stringResource(R.string.recording_failure_discard)

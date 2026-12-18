@@ -4,6 +4,8 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingStopName
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.common.RecordingTitleWords
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -51,11 +53,18 @@ internal class RecordingLifecycleSupport(
     private val journalQueue: SerialTaskQueue,
     private val serviceBridge: RecordingServiceBridge,
     private val hikeReminderController: HikeReminderController,
-    private val defaultDispatcher: CoroutineDispatcher
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val libraryStorage: LibraryStorage
 ) {
     suspend fun activateSessionIfPossible() {
         val current = runtime.stateFlow.value
         if (!runtime.startRequested || current.sessionId != null || runtime.activeActivationId != null) return
+        // Before the journal is touched: a new session would replace the journal of one a durable
+        // launch has yet to recover, and its own save would go where it cannot last.
+        if (!libraryStorage.isDurable()) {
+            runtime.fail(RecordingFailure.LibraryUnavailable, endLocationUpdates = false)
+            return
+        }
         val activationId = UUID.randomUUID().toString()
         runtime.activeActivationId = activationId
         try {

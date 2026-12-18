@@ -45,6 +45,23 @@ class OpenHikesLocalDatabaseMigrationTest {
         }
     }
 
+    /**
+     * Read from the database the compiled code creates, not from the schema files: the unit tests'
+     * assets can be merged before KSP rewrites them, so only this check sees an entity changed
+     * without a new version in the same run that changed it.
+     */
+    @Test
+    fun theCurrentVersionHasTheIdentityThisBuildCompiled() {
+        val (version, identity) = compiledSchema()
+        assertWithMessage(
+            "The entities of version $version changed without a new version. A changed entity takes a new " +
+                "version, its exported schema, and a migration."
+        ).that(identity).isEqualTo(EXPORTED_IDENTITIES[version])
+        assertWithMessage("The checked-in schema $version is not the one this build compiled.")
+            .that(exportedIdentity(version))
+            .isEqualTo(identity)
+    }
+
     @Test
     fun everyExportedVersionFromTheFrozenOneMigratesToTheCurrentSchema() {
         val current = currentVersion()
@@ -89,10 +106,17 @@ class OpenHikesLocalDatabaseMigrationTest {
                 .getValue("identityHash").jsonPrimitive.content
         }
 
-    private fun currentVersion(): Int {
+    private fun currentVersion(): Int = compiledSchema().first
+
+    /** The version and identity hash Room writes into a database this build creates. */
+    private fun compiledSchema(): Pair<Int, String> {
         val database = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java).build()
         return try {
-            database.openHelper.writableDatabase.version
+            val opened = database.openHelper.writableDatabase
+            opened.query("SELECT identity_hash FROM room_master_table").use { cursor ->
+                check(cursor.moveToFirst()) { "Room wrote no identity" }
+                opened.version to cursor.getString(0)
+            }
         } finally {
             database.close()
         }

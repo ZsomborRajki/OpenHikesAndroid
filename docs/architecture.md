@@ -114,12 +114,25 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   debug builds add the destructive fallback. `OpenHikesDatabases` builds the
   portable and device-local databases together, and the first use of either
   opens both files. If either cannot be opened (no migration path, a newer
-  version, a schema identity mismatch, a disk error), both files are closed
-  untouched and the launch runs on in-memory stand-ins; the framework helper
-  may never delete a file to recover (`allowDataLossOnRecovery = false`).
-  `LibraryStorage` (`:core:common`) answers `TEMPORARY` for such a launch: the
-  map shell shows *Saved Hikes Unavailable* and skips the orphaned-photo sweep,
-  which would read the empty stand-in as every photo orphaned.
+  version, a schema identity mismatch, a disk error, a file SQLite reports
+  corrupt), both files are closed untouched and the launch runs on in-memory
+  stand-ins. Neither of the framework helper's two ways of deleting a file is
+  open to it: `allowDataLossOnRecovery = false` stops the retry-then-delete,
+  and `KeepingCallback` answers SQLite's corruption report by closing the file
+  rather than deleting it, so that launch turns temporary as well.
+  `LibraryStorage` (`:core:common`) answers `TEMPORARY` for such a launch, and
+  the map shell shows *Saved Hikes Unavailable*. The empty stand-in is no
+  evidence any hike is gone, so every consumer that reconciles against the
+  library asks `LibraryStorage.isDurable()` first and leaves alone what it
+  would otherwise delete: the orphaned-photo sweep is skipped, photos go to a
+  folder of their own in the cache, the recording engine neither recovers nor
+  starts a recording (the hiker sees why, and a journal under way waits on
+  disk for a launch that can save it), Health Connect is neither filed with
+  nor written to, the Trail widget's selected and pinned snapshots and the
+  launcher's recent-hike shortcuts are left as they are, a paired watch is
+  offered no trail and its trail check goes unanswered, and *Back Up Library*
+  and *Restore Library* say the saved hikes can't be opened. The full list
+  lives in `LibraryStorage`'s KDoc.
 - **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
   library leaves the phone whole is *Settings → Back Up Library*, which writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*

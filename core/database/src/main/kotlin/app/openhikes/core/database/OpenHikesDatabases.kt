@@ -5,7 +5,6 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import app.openhikes.core.common.storage.LibraryStorage
-import app.openhikes.core.common.storage.LibraryStorageState
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -56,7 +55,7 @@ class OpenHikesDatabases private constructor(
         fun inMemory(context: Context): OpenHikesDatabases = OpenHikesDatabases(
             portable = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java).build(),
             local = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java).build(),
-            storage = LibraryStorage { LibraryStorageState.DURABLE }
+            storage = LibraryStorage.Durable
         )
 
         private fun <T : RoomDatabase> RoomDatabase.Builder<T>.migrating(

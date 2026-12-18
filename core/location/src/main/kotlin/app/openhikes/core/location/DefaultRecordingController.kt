@@ -5,6 +5,8 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitleWords
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.EmptySessionDiscardResult
@@ -39,6 +41,15 @@ import kotlinx.coroutines.withContext
 /**
  * Production [RecordingController] coordinating live location ingestion, crash-safe [TrackJournal]
  * writes, auto-pause, energy throttling, draft persistence, and Live Update notifications.
+ *
+ * On a launch whose hike library could not be opened ([LibraryStorage]), the engine neither starts
+ * nor recovers a recording. A save goes into the library and then deletes the journal, so a hike
+ * saved into the temporary stand-in would be gone at the end of the launch along with the journal
+ * that was its only copy. Every surface that starts or stops a recording (the app, the Quick
+ * Settings tile and its hand-off, a launcher shortcut, the watch) goes through this engine, so none
+ * can: a start fails with [RecordingFailure.LibraryUnavailable], which the recording screen shows,
+ * and the journal of a recording under way stays on disk, untouched, for the next launch whose
+ * library is durable to recover and save.
  */
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions")
@@ -60,7 +71,8 @@ internal class DefaultRecordingController @Inject constructor(
     titleWords: RecordingTitleWords,
     startTownSource: RecordingStartTownSource,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
-    @ApplicationScope private val applicationScope: CoroutineScope
+    @ApplicationScope private val applicationScope: CoroutineScope,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : RecordingController {
     private val engineMutex = Mutex()
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
@@ -112,7 +124,8 @@ internal class DefaultRecordingController @Inject constructor(
         journalQueue = journalQueue,
         serviceBridge = serviceBridge,
         hikeReminderController = hikeReminderController,
-        defaultDispatcher = defaultDispatcher
+        defaultDispatcher = defaultDispatcher,
+        libraryStorage = libraryStorage
     )
     private val recoverySupport: RecordingRecoverySupport = RecordingRecoverySupport(
         runtime = runtime,
@@ -401,7 +414,8 @@ internal class DefaultRecordingController @Inject constructor(
 
     override suspend fun recoverOpenSession(automaticallyResume: Boolean) = withContext(engineContext) {
         engineMutex.withLock {
-            recoverySupport.recoverOpenSession(automaticallyResume)
+            // The journal is left as it is for a launch that can save what it holds.
+            if (libraryStorage.isDurable()) recoverySupport.recoverOpenSession(automaticallyResume)
         }
     }
 

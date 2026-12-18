@@ -286,6 +286,14 @@ contracts across every slice:
   grapheme cluster boundaries (never UTF-16 `String.take(128)`, which cuts 4-byte
   emoji in half and can split flags or ZWJ sequences). Apply the exact same rule
   to typed titles and GPX track names, including filename fallbacks.
+- **A library that could not be opened is never treated as empty:** on a
+  launch whose databases could not be opened (`LibraryStorage` answers
+  `TEMPORARY`) the files stay untouched, and nothing that reconciles disk, a
+  system surface, a backup, Health Connect, or another device against the
+  library deletes, overwrites, or reports as gone what the empty stand-in lacks.
+  Each such consumer asks `LibraryStorage.isDurable()` first; a new one joins
+  the list in `LibraryStorage`’s KDoc. Recording is off on such a launch, and
+  the journal of a recording under way waits for a launch that can save it.
 - **Recording outranks trail following** on notifications, Live Updates,
   widgets, and launcher shortcuts.
 - **Health Connect is opt-in and write-only:** nothing is written until the
@@ -429,9 +437,12 @@ decision:
   frozen at portable version 9 and device-local version 4 before the first
   tester build. Every version bump ships its exported schema, a migration from
   the version before, and a `MigrationTestHelper` test carrying rows written at
-  the frozen version across it. Only debug builds fall back to destructive
-  migration; a release build that meets a version it cannot migrate keeps the
-  files untouched, runs that launch on temporary storage, and tells the hiker.
+  the frozen version across it, and the build's compiled schema identity must
+  match the checked-in schema of its version. Only debug builds fall back to
+  destructive migration; a release build that cannot open either file (a
+  version it cannot migrate, a schema mismatch, a file SQLite reports corrupt)
+  keeps both files untouched, runs that launch on temporary storage, and tells
+  the hiker.
 
 ---
 
