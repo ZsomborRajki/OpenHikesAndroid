@@ -82,7 +82,8 @@ data class JunctionWarningsAction(
 
 /**
  * Map-related actions a sheet screen offers for the hike it shows: capturing or adding photos,
- * adding a place, and toggling junction warnings on a followed trail.
+ * adding a place, toggling junction warnings on a followed trail, and offering Auto-Pause's
+ * motion sensors to a recording that may not read them yet.
  *
  * They live with the content they act on, in a chip row under the sheet's title, instead of in a
  * toolbar floating over the map. Each screen builds this from its own state and forwards the
@@ -95,10 +96,12 @@ data class SheetContextActions(
     val onAddPhotosFromLibrary: () -> Unit = {},
     val showAddPlace: Boolean = false,
     val onAddPlace: () -> Unit = {},
-    val junctionWarnings: JunctionWarningsAction? = null
+    val junctionWarnings: JunctionWarningsAction? = null,
+    val showMotionSensors: Boolean = false,
+    val onMotionSensors: () -> Unit = {}
 ) {
     val isEmpty: Boolean
-        get() = !showPhotoActions && !showAddPlace && junctionWarnings == null
+        get() = !showPhotoActions && !showAddPlace && junctionWarnings == null && !showMotionSensors
 }
 
 /**
@@ -146,6 +149,14 @@ fun SheetContextActionRow(
             }
             junctionWarnings?.let { action ->
                 JunctionWarningsChip(action = action)
+            }
+            if (actions.showMotionSensors) {
+                SheetActionChip(
+                    iconRes = OpenHikesIcons.DirectionsWalk,
+                    labelRes = R.string.motion_sensors_action,
+                    testTag = OpenHikesTestTags.MOTION_SENSORS_CHIP,
+                    onClick = actions.onMotionSensors
+                )
             }
         }
         junctionWarnings?.let { action -> JunctionWarningsNotice(action = action, contentPadding = contentPadding) }

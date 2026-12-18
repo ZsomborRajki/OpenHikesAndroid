@@ -235,6 +235,24 @@ class SheetContextActionRowTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE).assertIsDisplayed()
     }
 
+    @Test
+    fun theChipOffersTheSensorsAndForwardsItsTap() {
+        var taps = 0
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SheetContextActionRow(
+                    actions = SheetContextActions(showMotionSensors = true, onMotionSensors = {
+                        taps++
+                    })
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Motion Sensors").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_CHIP).performClick()
+        assertThat(taps).isEqualTo(1)
+    }
+
     private companion object {
         const val MIN_TOUCH_TARGET_DP = 48f
         const val NARROW_SHEET_WIDTH_DP = 240

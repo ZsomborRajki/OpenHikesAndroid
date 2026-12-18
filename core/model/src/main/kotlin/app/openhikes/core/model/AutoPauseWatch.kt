@@ -35,13 +35,35 @@ data class AutoPausePolicy(
 /**
  * Deterministic state machine deciding when a recording has stopped in one place and when the
  * hiker walks away again, supporting position-only streams as well as motion corroboration.
+ *
+ * Position decides and motion only confirms, so the watch must never do worse with motion
+ * evidence than without it. Two rules differ from the iOS watch this ports, because Android's
+ * evidence ([MotionEvidence]) rests on the step counter and the significant-motion sensor, not on
+ * Core Motion's confident activity answers:
+ *
+ * - **Stillness has to be said without a break.** A still run lasts only while motion keeps
+ *   saying [Motion.STATIONARY]: any other answer, unknown included, ends it, and a silent stop is
+ *   called on stillness only while motion says still at that moment. Android's evidence turns
+ *   unknown only when something stirred (a few steps, a movement) or when it can no longer
+ *   confirm the counter is quiet, never as a blip in the middle of a sit-down, so an older still
+ *   run cannot outlive what it rested on.
+ * - **Speed outranks stillness.** A fix faster than anyone moves on foot counts as carried
+ *   whatever motion says, since Android's stillness is the absence of events, which a smooth car
+ *   ride can produce as well as a rest.
+ *
+ * [Motion.MOVING], movement the sensors cannot name, ends stillness and keeps a silence from
+ * being called a stop, as on foot and carried do, but leaves telling a ride to GPS speed, so a
+ * hiker rolling away from a stop resumes just as they would without sensors.
  */
 class AutoPauseWatch(val policy: AutoPausePolicy = AutoPausePolicy.Standard) {
     enum class Motion {
         UNKNOWN,
         STATIONARY,
         ON_FOOT,
-        CARRIED;
+        CARRIED,
+
+        /** Moving in a way the sensors cannot name: ends stillness, says nothing about speed. */
+        MOVING;
 
         companion object {
             fun from(state: RecordingMotionState): Motion = when (state) {
@@ -49,6 +71,7 @@ class AutoPauseWatch(val policy: AutoPausePolicy = AutoPausePolicy.Standard) {
                 RecordingMotionState.STATIONARY -> STATIONARY
                 RecordingMotionState.PEDESTRIAN -> ON_FOOT
                 RecordingMotionState.NON_PEDESTRIAN -> CARRIED
+                RecordingMotionState.MOVING -> MOVING
             }
         }
     }
@@ -149,13 +172,17 @@ class AutoPauseWatch(val policy: AutoPausePolicy = AutoPausePolicy.Standard) {
             elapsedSeconds >= policy.minimumStopSeconds &&
             !movedSinceFix &&
             motion != Motion.ON_FOOT &&
-            motion != Motion.CARRIED
+            motion != Motion.CARRIED &&
+            motion != Motion.MOVING
         return if (!silentAndStill) {
             null
         } else {
             val stillStart = stillSinceMillis
             val placedAt = lastPlacedAtMillis
-            val stillThroughout = stillStart != null &&
+            // Still from the start of the silence, and still now: a still run that has ended, or
+            // that motion no longer confirms, says nothing about this silence.
+            val stillThroughout = motion == Motion.STATIONARY &&
+                stillStart != null &&
                 placedAt != null &&
                 (stillStart - placedAt) / MILLIS_PER_SECOND <= policy.motionLagSeconds
             if (stillThroughout || candidate.isSettled) stopAt(candidate.anchor) else null
@@ -165,12 +192,13 @@ class AutoPauseWatch(val policy: AutoPausePolicy = AutoPausePolicy.Standard) {
     private fun hear(motion: Motion, epochMillis: Long) {
         when (motion) {
             Motion.STATIONARY -> if (stillSinceMillis == null) stillSinceMillis = epochMillis
-            Motion.ON_FOOT, Motion.CARRIED -> {
+            Motion.ON_FOOT, Motion.CARRIED, Motion.MOVING -> {
                 stillSinceMillis = null
                 val placedAt = lastPlacedAtMillis
                 if (placedAt != null && epochMillis > placedAt) movedSinceFix = true
             }
-            Motion.UNKNOWN -> Unit
+            // Stillness no longer confirmed has ended: see the class notes.
+            Motion.UNKNOWN -> stillSinceMillis = null
         }
     }
 
@@ -260,8 +288,12 @@ class AutoPauseWatch(val policy: AutoPausePolicy = AutoPausePolicy.Standard) {
     private fun isOutside(fix: Fix, place: Fix): Boolean =
         distanceMeters(place, fix) > policy.stopRadiusMeters + fix.horizontalAccuracyMeters
 
-    private fun isCarried(fix: Fix): Boolean = fix.motion == Motion.CARRIED ||
-        (fix.motion != Motion.STATIONARY && (fix.speedMps ?: 0.0) > policy.maximumOnFootSpeedMps)
+    /**
+     * Motion says so, or the fix's own speed does, whatever motion says: see the class notes. A
+     * lone fast fix from a reflection holds the stop, exactly as it does on positions alone.
+     */
+    private fun isCarried(fix: Fix): Boolean =
+        fix.motion == Motion.CARRIED || (fix.speedMps ?: 0.0) > policy.maximumOnFootSpeedMps
 
     private fun distanceMeters(start: Fix, end: Fix): Double = RouteGeometry.distanceMeters(
         GeoCoordinate(start.latitude, start.longitude),

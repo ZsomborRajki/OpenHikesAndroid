@@ -138,10 +138,12 @@ internal class RecordingLifecycleSupport(
                     flags = flags or RecordingPointFlags.RESUMED
                     runtime.pendingResumeFlag = false
                 }
-                flags = when (runtime.latestMotionState) {
-                    RecordingMotionState.STATIONARY -> flags or RecordingPointFlags.MOTION_STATIONARY
-                    RecordingMotionState.NON_PEDESTRIAN -> flags or RecordingPointFlags.NON_PEDESTRIAN
-                    RecordingMotionState.UNKNOWN, RecordingMotionState.PEDESTRIAN -> flags
+                // No stillness mark: the phone's stillness is the absence of steps and movement,
+                // which a smooth roll or ride can also be. It serves Auto-Pause alone, because a
+                // wrong mark would let the distance drop ground the hiker covered (iOS marks
+                // points from Core Motion's own confident answer, which Android has no match for).
+                if (runtime.latestMotionState == RecordingMotionState.NON_PEDESTRIAN) {
+                    flags = flags or RecordingPointFlags.NON_PEDESTRIAN
                 }
                 keepAcceptedPoint(
                     RecordingPoint(

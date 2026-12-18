@@ -612,6 +612,8 @@ class OfflineCountryOffersRepositoryTest {
         override suspend fun setShowsPlacePins(enabled: Boolean) = state.update { it.copy(showsPlacePins = enabled) }
         override suspend fun setPlaceSymbolVisible(symbol: TrailPlaceSymbol, visible: Boolean) = Unit
         override suspend fun setTrailPhotosShown(shown: Boolean) = Unit
+
+        override suspend fun setMotionAccessAsked(asked: Boolean) = Unit
         override suspend fun setHikeListSort(sort: HikeListSort) = state.update { it.copy(hikeListSort = sort) }
         override suspend fun setRouteColoring(coloring: RouteColoring) =
             state.update { it.copy(routeColoring = coloring) }
