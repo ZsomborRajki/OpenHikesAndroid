@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.testing.FakeStepCountSensor
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
@@ -12,7 +13,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class StepCounterDistanceEvidenceSourceTest {
     private val clock = TestClock()
-    private val sensor = LocalFakeStepCountSensor(clock)
+    private val sensor = FakeStepCountSensor(clock)
 
     @Test
     fun listensOnlyWhileCollectingAndStopsForAPauseAndTheEnd() = runTest {

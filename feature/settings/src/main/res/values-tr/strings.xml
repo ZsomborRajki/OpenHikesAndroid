@@ -7,10 +7,15 @@
     <string name="settings_section_recording">Kayıt ve Parkur</string>
     <string name="settings_auto_pause_title">Otomatik Duraklatma</string>
     <string name="settings_auto_pause_summary">Beş dakika durduğunuzda kaydı duraklatır, yürümeye devam ettiğinizde sürdürür.</string>
+    <string name="settings_motion_sensors_title">Hareket Sensörleri</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes, Otomatik Duraklatma açıkken kayıt sırasında adım sayacınızı okur; böylece GPS’in yetmediği yerlerde bile molayı yürüyüşten ayırt edebilir.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">OpenHikes’ın Otomatik Duraklatma açıkken kayıt sırasında adım sayacınızı okumasına izin verin; böylece GPS’in yetmediği yerlerde bile molayı yürüyüşten ayırt edebilir.</string>
+    <string name="settings_motion_sensors_allow">İzin ver</string>
+    <string name="settings_motion_sensors_open_system_settings">Sistem ayarlarında açılır</string>
     <string name="settings_hike_reminders_title">Yürüyüş Hatırlatmaları</string>
     <string name="settings_hike_reminders_summary">Bir yürüyüş duraklatılmışken yola koyulduğunuzda, kayıt sırasında 15 dakika ya da Otomatik Duraklatma’dayken 30 dakika durduğunuzda, takip ettiğiniz parkurdan ayrıldığınızda ya da hava karardıktan sonra bitirebilecekseniz size bildirir.</string>
     <string name="settings_background_tracking_title">Arka Planda Parkur Takibi</string>
-    <string name="settings_background_tracking_summary">Son açtığınız parkurda yola çıktığınızda, OpenHikes kapalıyken bile onu takip etmeye başlar.</string>
+    <string name="settings_background_tracking_summary">OpenHikes, kapalıyken konumunuzu ara sıra kontrol ederek son açtığınız parkurda yola çıktığınızda onu takip etmeye başlayabilir.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes’ın konumunuzu her zaman kullanma izni yok, bu yüzden bu çalışamaz.</string>
     <string name="settings_background_tracking_needs_precise">OpenHikes yalnızca yaklaşık konumunuzu kullanabiliyor, bu yüzden bir parkura ne zaman ulaştığınızı anlayamaz.</string>
     <string name="settings_background_tracking_needs_notifications">OpenHikes’ın bildirim gösterme izni yok, bu yüzden bu çalışamaz.</string>
@@ -19,7 +24,7 @@
     <string name="settings_background_tracking_waiting">Seçmek için Bu Parkuru Takip Et açıkken bir parkur açın.</string>
     <string name="settings_background_tracking_watching">%1$s bekleniyor</string>
     <string name="settings_background_tracking_disclosure_title">Uygulama kapalıyken konumunuz kullanılsın mı?</string>
-    <string name="settings_background_tracking_disclosure_body">OpenHikes, son açtığınız parkura ne zaman ulaştığınızı fark etmek ve yola çıktığınızda onu takip etmeye başlamak için uygulama kapalıyken veya kullanılmıyorken bile konum verilerini toplar. Kontrol edilen konumlar bu telefonda kalır.</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes, son açtığınız parkura ne zaman ulaştığınızı fark etmek ve yola çıktığınızda onu takip etmeye başlamak için uygulama kapalıyken veya kullanılmıyorken bile konum verilerini toplar. Kontrol edilen konumlar bu telefonda kalır: hiçbir zaman bir yürüyüşle birlikte kaydedilmez ve hiçbir yere gönderilmez.\n\nİstemezseniz bir parkuru şimdi olduğu gibi kendiniz takip etmeye başlayabilirsiniz. Bunu istediğiniz zaman Ayarlar’dan değiştirebilirsiniz.</string>
     <string name="settings_background_tracking_disclosure_steps">Açmak için Android sorduğunda konuma ve bildirimlere izin verin, ardından açtığı ayarlarda “%1$s” seçeneğini belirleyin.</string>
     <string name="settings_background_tracking_disclosure_continue">Devam Et</string>
     <string name="settings_background_tracking_disclosure_not_now">Şimdi Değil</string>
@@ -130,4 +135,8 @@
         <item quantity="one">%1$d ayar kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</item>
         <item quantity="other">%1$d ayar kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</item>
     </plurals>
+    <string name="settings_section_subscription">Abonelik</string>
+    <string name="settings_pro_subscribed">Abone Olundu</string>
+    <string name="settings_pro_paywall_hint">Satın alımların da geri yüklenebildiği abonelik ekranını açar.</string>
+    <string name="settings_pro_manage_hint">Google Play abonelik ayarlarını açar.</string>
 </resources>

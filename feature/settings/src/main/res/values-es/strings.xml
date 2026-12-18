@@ -7,10 +7,15 @@
     <string name="settings_section_recording">Grabación y sendero</string>
     <string name="settings_auto_pause_title">Pausa automática</string>
     <string name="settings_auto_pause_summary">Pausa una grabación cuando te detienes cinco minutos y la reanuda cuando sigues andando.</string>
+    <string name="settings_motion_sensors_title">Sensores de movimiento</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes lee tu contador de pasos mientras grabas con la pausa automática activada para distinguir un descanso de una caminata incluso cuando el GPS no puede.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Permite que OpenHikes lea tu contador de pasos mientras grabas con la pausa automática activada para distinguir un descanso de una caminata incluso cuando el GPS no puede.</string>
+    <string name="settings_motion_sensors_allow">Permitir</string>
+    <string name="settings_motion_sensors_open_system_settings">Se abre en los ajustes del sistema</string>
     <string name="settings_hike_reminders_title">Recordatorios de excursión</string>
     <string name="settings_hike_reminders_summary">Te avisa si te pones en marcha con una excursión en pausa, si te detienes 15 minutos mientras grabas o 30 en pausa automática, si te sales del sendero que sigues o si puedes terminar de noche.</string>
     <string name="settings_background_tracking_title">Seguimiento del sendero en segundo plano</string>
-    <string name="settings_background_tracking_summary">Empieza a seguir el último sendero que abriste en cuanto echas a andar por él, incluso mientras la app está cerrada.</string>
+    <string name="settings_background_tracking_summary">OpenHikes puede comprobar tu ubicación de vez en cuando mientras la app está cerrada, para empezar a seguir el último sendero que abriste en cuanto echas a andar por él.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes no tiene permiso para usar tu ubicación todo el tiempo, así que esto no puede funcionar.</string>
     <string name="settings_background_tracking_needs_precise">OpenHikes solo puede usar tu ubicación aproximada, así que no puede saber cuándo llegas a un sendero.</string>
     <string name="settings_background_tracking_needs_notifications">OpenHikes no tiene permiso para mostrar notificaciones, así que esto no puede funcionar.</string>
@@ -19,7 +24,7 @@
     <string name="settings_background_tracking_waiting">Abre un sendero con «Seguir este sendero» activado para elegirlo.</string>
     <string name="settings_background_tracking_watching">Esperando %1$s</string>
     <string name="settings_background_tracking_disclosure_title">¿Usar tu ubicación con la app cerrada?</string>
-    <string name="settings_background_tracking_disclosure_body">OpenHikes recopila datos de ubicación para saber cuándo llegas al último sendero que abriste y empezar a seguirlo en cuanto echas a andar, incluso cuando la app está cerrada o no se está usando. Las ubicaciones que comprueba se quedan en este teléfono.</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes recopila datos de ubicación para saber cuándo llegas al último sendero que abriste y empezar a seguirlo en cuanto echas a andar, incluso cuando la app está cerrada o no se está usando. Las ubicaciones que comprueba se quedan en este teléfono: nunca se guardan con una ruta y nunca se envían a ningún sitio.\n\nSi prefieres que no, puedes seguir un sendero tú mismo, igual que ahora. Puedes cambiarlo cuando quieras en Ajustes.</string>
     <string name="settings_background_tracking_disclosure_steps">Para activarlo, permite la ubicación y las notificaciones cuando Android te lo pida y luego elige «%1$s» en los ajustes que abre.</string>
     <string name="settings_background_tracking_disclosure_continue">Continuar</string>
     <string name="settings_background_tracking_disclosure_not_now">Ahora no</string>
@@ -142,4 +147,8 @@
         <item quantity="many">No se pudieron guardar %1$d de ajustes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
         <item quantity="other">No se pudieron guardar %1$d ajustes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
     </plurals>
+    <string name="settings_section_subscription">Suscripción</string>
+    <string name="settings_pro_subscribed">Suscripción activa</string>
+    <string name="settings_pro_paywall_hint">Abre la pantalla de suscripción, donde también se pueden restaurar las compras.</string>
+    <string name="settings_pro_manage_hint">Abre los ajustes de suscripción de Google Play.</string>
 </resources>

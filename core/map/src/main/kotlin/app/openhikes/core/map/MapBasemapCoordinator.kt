@@ -3,6 +3,7 @@ package app.openhikes.core.map
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.OfflineCountryRepository
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.DownloadedBasemapCoverage
 import app.openhikes.core.model.MapBasemapDecision
@@ -61,6 +62,7 @@ class MapBasemapCoordinator @Inject constructor(
     mapNetworkPolicy: MapNetworkPolicy,
     mapCameraTracker: MapCameraTracker,
     private val mapProviderKeys: MapProviderKeys,
+    proEntitlementRepository: ProEntitlementRepository,
     @ApplicationScope scope: CoroutineScope,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) {
@@ -77,9 +79,11 @@ class MapBasemapCoordinator @Inject constructor(
         .flowOn(defaultDispatcher)
 
     val decision: StateFlow<MapBasemapDecision> = combine(
-        userSettingsRepository.userSettings
-            .catch { exception -> if (exception is IOException) emit(UserSettings()) else throw exception }
-            .map { MapStyleCatalog.renderable(it.mapStyleId, mapProviderKeys) }
+        combine(
+            userSettingsRepository.userSettings
+                .catch { exception -> if (exception is IOException) emit(UserSettings()) else throw exception },
+            proEntitlementRepository.entitlement
+        ) { settings, entitlement -> MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement) }
             .distinctUntilChanged(),
         mapNetworkPolicy.allowsInteractiveMapRequests.holdingReturn(RETURN_HOLD_MILLIS),
         sessionState

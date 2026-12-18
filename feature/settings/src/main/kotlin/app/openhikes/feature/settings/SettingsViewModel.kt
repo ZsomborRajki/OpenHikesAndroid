@@ -3,12 +3,14 @@ package app.openhikes.feature.settings
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.data.HealthConnectGateway
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.MapCacheRepository
 import app.openhikes.core.data.MapCacheUsage
 import app.openhikes.core.data.OfflineCountryRepository
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.model.AppBuildInfo
@@ -16,7 +18,7 @@ import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
-import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -40,7 +42,7 @@ import kotlinx.coroutines.sync.withLock
  * and measures and clears the map cache via [MapCacheRepository].
  */
 @HiltViewModel
-@Suppress("TooManyFunctions")
+@Suppress("LongParameterList", "TooManyFunctions")
 class SettingsViewModel @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     offlineCountryRepository: OfflineCountryRepository,
@@ -49,6 +51,8 @@ class SettingsViewModel @Inject constructor(
     private val mapCacheRepository: MapCacheRepository,
     appBuildInfo: AppBuildInfo,
     private val healthConnectGateway: HealthConnectGateway,
+    private val motionSensorAccess: MotionSensorAccess,
+    proEntitlementRepository: ProEntitlementRepository,
     private val backgroundTrailTracking: BackgroundTrailTracking
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
@@ -97,16 +101,23 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    private val prompts = combine(
-        libraryBackupState,
+    /** Google Play's page for the OpenHikes Pro subscription, opened from the row for a subscriber. */
+    val manageSubscriptionUrl: String = proEntitlementRepository.manageSubscriptionUrl
+
+    private val isProSubscribed = proEntitlementRepository.status
+        .map { it.entitlement == ProEntitlement.ENTITLED }
+        .distinctUntilChanged()
+
+    private val extras = combine(
         healthConnectState,
         healthConnectPromptState,
+        motionSensorAccess.isGranted.map { granted -> MotionSensorsSetting(motionSensorAccess.isSupported, granted) },
         backgroundTrackingState,
         backgroundLocationPromptState,
         ::SettingsExtras
     )
 
-    val uiState: StateFlow<SettingsUiState> = combine(
+    private val settingsContent = combine(
         userSettingsRepository.userSettings.catch { exception ->
             if (exception is IOException) {
                 emit(UserSettings())
@@ -117,9 +128,15 @@ class SettingsViewModel @Inject constructor(
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         measuredStorage,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
-        prompts
-    ) { settings, offlineInstalledBytes, storage, saveError, extras ->
-        val (libraryBackup, hasHikes) = extras.libraryBackupAndHikes
+        combine(libraryBackupState, extras, ::Pair)
+    ) {
+            settings,
+            offlineInstalledBytes,
+            storage,
+            saveError,
+            (libraryBackupAndHikes, extras)
+        ->
+        val (libraryBackup, hasHikes) = libraryBackupAndHikes
         SettingsUiState(
             settings = settings,
             appVersion = appBuildInfo.displayVersion,
@@ -133,9 +150,14 @@ class SettingsViewModel @Inject constructor(
             hasHikes = hasHikes,
             healthConnect = extras.healthConnect,
             healthConnectPrompt = extras.healthConnectPrompt,
+            motionSensors = extras.motionSensors,
             backgroundTracking = extras.backgroundTracking,
             backgroundLocationPrompt = extras.backgroundLocationPrompt
         )
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(settingsContent, isProSubscribed) { content, subscribed ->
+        content.copy(isProSubscribed = subscribed)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -298,6 +320,7 @@ class SettingsViewModel @Inject constructor(
      */
     fun onResume() {
         refreshHealthConnect()
+        motionSensorAccess.refresh()
         backgroundTrailTracking.refreshAccess()
     }
 
@@ -305,6 +328,18 @@ class SettingsViewModel @Inject constructor(
         persistPreference(SettingsPreference.BACKGROUND_TRAIL_TRACKING) {
             userSettingsRepository.setBackgroundTrailTrackingEnabled(enabled)
         }
+    }
+
+    /**
+     * The Motion Sensors row is about to ask with the system prompt, so the recording screen
+     * never asks again on its own.
+     */
+    fun onMotionAccessAsked() {
+        viewModelScope.launch { runCatching { userSettingsRepository.setMotionAccessAsked(true) } }
+    }
+
+    fun onMotionAccessAnswered() {
+        motionSensorAccess.refresh()
     }
 
     /**
@@ -489,9 +524,9 @@ class SettingsViewModel @Inject constructor(
     private data class MeasuredStorage(val photoBytes: Long?, val mapCache: MapCacheUsage?)
 
     private data class SettingsExtras(
-        val libraryBackupAndHikes: Pair<LibraryBackupState, Boolean>,
         val healthConnect: HealthConnectSetting,
         val healthConnectPrompt: HealthConnectPrompt?,
+        val motionSensors: MotionSensorsSetting,
         val backgroundTracking: BackgroundTrackingSetting,
         val backgroundLocationPrompt: BackgroundLocationPrompt?
     )

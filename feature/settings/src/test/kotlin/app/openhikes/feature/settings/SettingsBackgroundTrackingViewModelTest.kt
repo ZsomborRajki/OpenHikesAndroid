@@ -9,6 +9,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailArming
+import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
@@ -16,6 +17,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -187,6 +189,8 @@ class SettingsBackgroundTrackingViewModelTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
+            motionSensorAccess = FakeMotionSensorAccess(),
+            proEntitlementRepository = FakeProEntitlementRepository(),
             backgroundTrailTracking = tracking
         )
         backgroundScope.launch { viewModel.uiState.collect {} }

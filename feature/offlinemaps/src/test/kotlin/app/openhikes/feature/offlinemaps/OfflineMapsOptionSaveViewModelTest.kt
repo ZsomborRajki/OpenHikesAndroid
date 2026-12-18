@@ -15,6 +15,7 @@ import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -332,6 +333,7 @@ class OfflineMapsOptionSaveViewModelTest {
         firstRunTipsRepository = FakeFirstRunTipsRepository(),
         mapClaimCoordinator = MapClaimCoordinator(),
         mapProviderKeys = MapProviderKeys.Empty,
+        proEntitlementRepository = FakeProEntitlementRepository(),
         locationFeed = FakeLocationFeed(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher,

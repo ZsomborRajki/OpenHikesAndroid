@@ -200,12 +200,51 @@ internal fun MapModesDownloadedMapNote(styleName: String, modifier: Modifier = M
     }
 }
 
+/**
+ * Says that the hiker's chosen map needs OpenHikes Pro, which this account does not hold now, and
+ * that the free OpenHikes map is drawn until it does. It sits under the map styles, where the hiker
+ * looks for their map, and nowhere else: no prompt, nothing over the map.
+ */
+@Composable
+internal fun MapModesProChoiceNote(styleName: String, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(CardCornerRadius),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = HorizontalMargin)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = CardInnerPadding, vertical = RowVerticalPadding)
+                .testTag(OpenHikesTestTags.MAP_MODES_PRO_CHOICE_NOTE),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RowItemSpacing)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Lock),
+                contentDescription = null,
+                modifier = Modifier.size(LeadingIconSize)
+            )
+            Text(
+                text = stringResource(R.string.map_modes_pro_choice_note, styleName),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
 @Composable
 internal fun MapModesFooter(
     hasMissingApiKeyStyles: Boolean,
     attribution: MapAttribution,
     onOpenUrl: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasLockedStyles: Boolean = false
 ) {
     Column(
         modifier = modifier
@@ -214,6 +253,15 @@ internal fun MapModesFooter(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(FooterSpacing)
     ) {
+        if (hasLockedStyles) {
+            Text(
+                text = stringResource(R.string.map_modes_pro_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag(OpenHikesTestTags.MAP_MODES_PRO_NOTE)
+            )
+        }
         if (hasMissingApiKeyStyles) {
             Text(
                 text = stringResource(R.string.map_modes_missing_api_key_note),

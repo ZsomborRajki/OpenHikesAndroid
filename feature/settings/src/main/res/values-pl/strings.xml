@@ -7,10 +7,15 @@
     <string name="settings_section_recording">Nagrywanie i szlak</string>
     <string name="settings_auto_pause_title">Autom. przerwy</string>
     <string name="settings_auto_pause_summary">Wstrzymuje nagrywanie, gdy zatrzymasz się na pięć minut, i wznawia je, gdy ruszysz dalej.</string>
+    <string name="settings_motion_sensors_title">Czujniki ruchu</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes podczas nagrywania z włączonymi automatycznymi przerwami odczytuje krokomierz, aby odróżnić odpoczynek od marszu, nawet gdy GPS tego nie potrafi.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Zezwól OpenHikes na odczyt krokomierza podczas nagrywania z włączonymi automatycznymi przerwami, aby odróżnić odpoczynek od marszu, nawet gdy GPS tego nie potrafi.</string>
+    <string name="settings_motion_sensors_allow">Zezwól</string>
+    <string name="settings_motion_sensors_open_system_settings">Otwiera się w ustawieniach systemu</string>
     <string name="settings_hike_reminders_title">Przypomnienia podczas wędrówki</string>
     <string name="settings_hike_reminders_summary">Powiadamia, gdy ruszysz w drogę przy wstrzymanej wędrówce, zatrzymasz się na 15 minut podczas nagrywania lub na 30 minut przy automatycznej przerwie, zejdziesz ze szlaku, którym idziesz, albo gdy możesz skończyć po zmroku.</string>
     <string name="settings_background_tracking_title">Śledzenie szlaku w tle</string>
-    <string name="settings_background_tracking_summary">Zaczyna prowadzić ostatnio otwartym szlakiem, gdy nim wyruszysz, nawet gdy aplikacja OpenHikes jest zamknięta.</string>
+    <string name="settings_background_tracking_summary">OpenHikes może co jakiś czas sprawdzać Twoje położenie, gdy aplikacja jest zamknięta, aby zacząć prowadzić ostatnio otwartym szlakiem, gdy nim wyruszysz.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes nie może stale korzystać z Twojego położenia, więc ta funkcja nie może działać.</string>
     <string name="settings_background_tracking_needs_precise">OpenHikes może korzystać tylko z Twojego przybliżonego położenia, więc nie rozpozna, kiedy dotrzesz do szlaku.</string>
     <string name="settings_background_tracking_needs_notifications">OpenHikes nie może wyświetlać powiadomień, więc ta funkcja nie może działać.</string>
@@ -19,7 +24,7 @@
     <string name="settings_background_tracking_waiting">Otwórz szlak z włączoną opcją „Idź tym szlakiem”, aby go wybrać.</string>
     <string name="settings_background_tracking_watching">Oczekiwanie na szlak %1$s</string>
     <string name="settings_background_tracking_disclosure_title">Używać położenia, gdy aplikacja jest zamknięta?</string>
-    <string name="settings_background_tracking_disclosure_body">OpenHikes zbiera dane o położeniu, aby rozpoznać, kiedy docierasz do ostatnio otwartego szlaku, i zacząć Cię nim prowadzić, gdy wyruszysz, nawet gdy aplikacja jest zamknięta lub nieużywana. Sprawdzane położenia pozostają na tym telefonie.</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes zbiera dane o położeniu, aby rozpoznać, kiedy docierasz do ostatnio otwartego szlaku, i zacząć Cię nim prowadzić, gdy wyruszysz, nawet gdy aplikacja jest zamknięta lub nieużywana. Sprawdzane położenia pozostają na tym telefonie: nigdy nie są zapisywane z wędrówką i nigdy nigdzie nie są wysyłane.\n\nJeśli wolisz nie, nadal możesz sam włączać prowadzenie szlakiem, tak jak teraz. Możesz to zmienić w dowolnej chwili w Ustawieniach.</string>
     <string name="settings_background_tracking_disclosure_steps">Aby to włączyć, zezwól na dostęp do położenia i powiadomienia, gdy Android zapyta, a potem w otwartych ustawieniach wybierz „%1$s”.</string>
     <string name="settings_background_tracking_disclosure_continue">Kontynuuj</string>
     <string name="settings_background_tracking_disclosure_not_now">Nie teraz</string>
@@ -154,4 +159,8 @@
         <item quantity="many">Nie udało się zapisać %1$d ustawień. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
         <item quantity="other">Nie udało się zapisać %1$d ustawienia. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
     </plurals>
+    <string name="settings_section_subscription">Subskrypcja</string>
+    <string name="settings_pro_subscribed">Subskrypcja aktywna</string>
+    <string name="settings_pro_paywall_hint">Otwiera ekran subskrypcji, na którym można też przywrócić zakupy.</string>
+    <string name="settings_pro_manage_hint">Otwiera ustawienia subskrypcji w Google Play.</string>
 </resources>

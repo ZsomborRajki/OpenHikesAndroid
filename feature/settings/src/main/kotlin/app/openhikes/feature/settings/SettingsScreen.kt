@@ -81,6 +81,7 @@ fun SettingsRoute(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenOfflineMaps: () -> Unit = {},
+    onOpenPaywall: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -144,6 +145,8 @@ fun SettingsRoute(
         onClearMapCache = viewModel::onClearMapCache,
         modifier = modifier,
         onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange,
+        onOpenPro = { openPro(uiState.isProSubscribed, viewModel.manageSubscriptionUrl, uriHandler, onOpenPaywall) },
+        onMotionSensorsClick = rememberMotionSensorsClick(uiState, viewModel),
         backgroundTracking = backgroundTracking
     )
 }
@@ -182,6 +185,8 @@ fun SettingsScreen(
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
     onClearMapCache: () -> Unit = {},
     onCommonsPhotosChange: (Boolean) -> Unit = {},
+    onOpenPro: () -> Unit = {},
+    onMotionSensorsClick: () -> Unit = {},
     backgroundTracking: BackgroundTrackingActions = BackgroundTrackingActions()
 ) {
     if (uiState.backgroundTracking.showsDisclosure) {
@@ -218,6 +223,8 @@ fun SettingsScreen(
             onRestoreLibrary = onRestoreLibrary,
             onDismissLibraryBackupOutcome = onDismissLibraryBackupOutcome,
             onClearMapCache = onClearMapCache,
+            onOpenPro = onOpenPro,
+            onMotionSensorsClick = onMotionSensorsClick,
             backgroundTracking = backgroundTracking,
             modifier = Modifier.weight(1f)
         )
@@ -243,6 +250,8 @@ private fun SettingsPreferenceList(
     onRestoreLibrary: () -> Unit,
     onDismissLibraryBackupOutcome: () -> Unit,
     onClearMapCache: () -> Unit,
+    onOpenPro: () -> Unit,
+    onMotionSensorsClick: () -> Unit,
     backgroundTracking: BackgroundTrackingActions,
     modifier: Modifier = Modifier
 ) {
@@ -267,6 +276,7 @@ private fun SettingsPreferenceList(
             SettingsRecordingSection(
                 uiState = uiState,
                 onAutoPauseChange = onAutoPauseChange,
+                onMotionSensorsClick = onMotionSensorsClick,
                 onHikeRemindersChange = onHikeRemindersChange,
                 onLiveUpdatesChange = onLiveUpdatesChange,
                 onKeepScreenAwakeChange = onKeepScreenAwakeChange,
@@ -304,6 +314,9 @@ private fun SettingsPreferenceList(
                 onRestoreLibrary = onRestoreLibrary,
                 onDismissOutcome = onDismissLibraryBackupOutcome
             )
+        }
+        item(key = "pro") {
+            SettingsProSection(isSubscribed = uiState.isProSubscribed, onOpenPro = onOpenPro)
         }
         item(key = "about") {
             SettingsAboutSection(
@@ -408,12 +421,14 @@ private fun UnitToggleButton(
 private fun SettingsRecordingSection(
     uiState: SettingsUiState,
     onAutoPauseChange: (Boolean) -> Unit,
+    onMotionSensorsClick: () -> Unit,
     onHikeRemindersChange: (Boolean) -> Unit,
     onLiveUpdatesChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
     backgroundTracking: BackgroundTrackingActions
 ) {
     val settings = uiState.settings
+    val motionSensors = uiState.motionSensors
     SettingsSection(title = stringResource(R.string.settings_section_recording)) {
         SettingsSwitchRow(
             title = stringResource(R.string.settings_auto_pause_title),
@@ -422,6 +437,10 @@ private fun SettingsRecordingSection(
             onCheckedChange = onAutoPauseChange,
             testTag = OpenHikesTestTags.AUTO_PAUSE_TOGGLE
         )
+        if (motionSensors.isSupported) {
+            SectionDivider()
+            SettingsMotionSensorsRow(isGranted = motionSensors.isGranted, onClick = onMotionSensorsClick)
+        }
         SectionDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_hike_reminders_title),

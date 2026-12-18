@@ -7,10 +7,15 @@
     <string name="settings_section_recording">Enregistrement et sentier</string>
     <string name="settings_auto_pause_title">Pause auto</string>
     <string name="settings_auto_pause_summary">Met un enregistrement en pause quand vous vous arrêtez cinq minutes, et le reprend quand vous repartez.</string>
+    <string name="settings_motion_sensors_title">Capteurs de mouvement</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes lit votre podomètre pendant un enregistrement avec la pause auto activée, pour distinguer une halte de la marche, même quand le GPS n’y arrive pas.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Autorisez OpenHikes à lire votre podomètre pendant un enregistrement avec la pause auto activée, pour distinguer une halte de la marche, même quand le GPS n’y arrive pas.</string>
+    <string name="settings_motion_sensors_allow">Autoriser</string>
+    <string name="settings_motion_sensors_open_system_settings">S’ouvre dans les paramètres du système</string>
     <string name="settings_hike_reminders_title">Rappels de randonnée</string>
     <string name="settings_hike_reminders_summary">Vous avertit si vous repartez alors qu’une randonnée est en pause, si vous vous arrêtez 15 minutes pendant un enregistrement ou 30 minutes en pause auto, si vous quittez le sentier suivi ou si vous risquez d’arriver après la tombée de la nuit.</string>
     <string name="settings_background_tracking_title">Suivi du sentier en arrière-plan</string>
-    <string name="settings_background_tracking_summary">Commence à suivre le dernier sentier que vous avez ouvert dès que vous vous y mettez en route, même quand OpenHikes est fermé.</string>
+    <string name="settings_background_tracking_summary">OpenHikes peut vérifier votre position de temps en temps quand il est fermé, pour commencer à suivre le dernier sentier que vous avez ouvert dès que vous vous y mettez en route.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes n’est pas autorisé à utiliser votre position en permanence, cette fonction ne peut donc pas s’exécuter.</string>
     <string name="settings_background_tracking_needs_precise">OpenHikes ne peut utiliser que votre position approximative et ne peut donc pas savoir quand vous atteignez un sentier.</string>
     <string name="settings_background_tracking_needs_notifications">OpenHikes n’est pas autorisé à afficher des notifications, cette fonction ne peut donc pas s’exécuter.</string>
@@ -19,7 +24,7 @@
     <string name="settings_background_tracking_waiting">Ouvrez un sentier avec « Suivre ce sentier » activé pour le choisir.</string>
     <string name="settings_background_tracking_watching">En attente de %1$s</string>
     <string name="settings_background_tracking_disclosure_title">Utiliser votre position quand l’app est fermée ?</string>
-    <string name="settings_background_tracking_disclosure_body">OpenHikes collecte des données de localisation pour savoir quand vous atteignez le dernier sentier que vous avez ouvert et commencer à le suivre dès que vous vous mettez en route, même quand l’app est fermée ou inutilisée. Les positions vérifiées restent sur ce téléphone.</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes collecte des données de localisation pour savoir quand vous atteignez le dernier sentier que vous avez ouvert et commencer à le suivre dès que vous vous mettez en route, même quand l’app est fermée ou inutilisée. Les positions vérifiées restent sur ce téléphone : elles ne sont jamais enregistrées avec une randonnée et jamais envoyées nulle part.\n\nSi vous préférez refuser, vous pouvez toujours suivre un sentier vous-même, comme aujourd’hui. Vous pouvez changer cela à tout moment dans les Paramètres.</string>
     <string name="settings_background_tracking_disclosure_steps">Pour l’activer, autorisez la localisation et les notifications quand Android le demande, puis choisissez « %1$s » dans les paramètres qu’il ouvre.</string>
     <string name="settings_background_tracking_disclosure_continue">Continuer</string>
     <string name="settings_background_tracking_disclosure_not_now">Plus tard</string>
@@ -142,4 +147,8 @@
         <item quantity="many">Impossible d’enregistrer %1$d de réglages. Vérifiez l’espace disponible et réessayez.</item>
         <item quantity="other">Impossible d’enregistrer %1$d réglages. Vérifiez l’espace disponible et réessayez.</item>
     </plurals>
+    <string name="settings_section_subscription">Abonnement</string>
+    <string name="settings_pro_subscribed">Abonnement actif</string>
+    <string name="settings_pro_paywall_hint">Ouvre l’écran d’abonnement, où les achats peuvent aussi être restaurés.</string>
+    <string name="settings_pro_manage_hint">Ouvre les réglages d’abonnement de Google Play.</string>
 </resources>

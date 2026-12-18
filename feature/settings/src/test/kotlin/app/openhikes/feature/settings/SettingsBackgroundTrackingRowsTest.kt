@@ -141,7 +141,9 @@ class SettingsBackgroundTrackingRowsTest {
         composeRule.onNodeWithText(
             "OpenHikes collects location data to notice when you reach the trail you last opened and to start " +
                 "following it once you set off, even when the app is closed or not in use. " +
-                "The locations it checks stay on this phone."
+                "The locations it checks stay on this phone: they’re never saved with a hike and never sent " +
+                "anywhere.\n\nIf you’d rather not, you can still start following a trail yourself, just as you " +
+                "do now. You can change this anytime in Settings."
         ).assertIsDisplayed()
         composeRule.onNodeWithText(
             "To turn it on, allow location and notifications when Android asks, " +

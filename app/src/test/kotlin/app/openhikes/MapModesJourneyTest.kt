@@ -23,6 +23,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.testing.FakeSubscriptionStore
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -53,6 +54,9 @@ class MapModesJourneyTest {
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var subscriptionStore: FakeSubscriptionStore
 
     @Before
     fun setUp() {
@@ -132,6 +136,8 @@ class MapModesJourneyTest {
 
     @Test
     fun choosingOpenHikesDarkAndTerrainUpdatesLiveMapAndCopernicusAttribution() {
+        // The dark maps are OpenHikes Pro's: this hiker subscribes.
+        subscriptionStore.ownsPro()
         ActivityScenario.launch<MainActivity>(baseIntent()).use { _ ->
             val renderer = trailMapRenderer as FakeTrailMapRenderer
 

@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.OfflineTileArchiveSource
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
@@ -29,6 +30,7 @@ import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleKind
 import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import javax.inject.Inject
@@ -85,9 +87,12 @@ internal fun resolveMapStylePlan(
     overlayState: MapOverlayState,
     allowRemoteRequests: Boolean,
     loadedRemoteStyleIds: Set<String>,
+    entitlement: ProEntitlement,
     mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty
 ): MapStylePlan {
-    val style = MapStyleCatalog.renderable(overlayState.mapStyleId, mapProviderKeys)
+    // The one gate (MapStyleCatalog.renderable), here too: whoever handed the map this id, a style
+    // never draws without its key, nor a Pro style for a hiker OpenHikes Pro does not unlock.
+    val style = MapStyleCatalog.renderable(overlayState.mapStyleId, mapProviderKeys, entitlement)
     val remoteAllowed = allowRemoteRequests || style.id in loadedRemoteStyleIds
     val showsHikingRoutes = overlayState.showsHikingRoutes
     val backdrop = mapBackdropFor(style)
@@ -146,6 +151,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val mapProviderKeys: MapProviderKeys,
     private val hikingRoutesTileProvider: HikingRoutesTileProvider,
     private val basemapCoordinator: MapBasemapCoordinator,
+    private val proEntitlementRepository: ProEntitlementRepository,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -189,6 +195,9 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         }
         val allowRemoteRequests by mapNetworkPolicy.allowsInteractiveMapRequests.collectAsStateWithLifecycle()
         val basemapSession by basemapCoordinator.session.collectAsStateWithLifecycle()
+        // Locked until the entitlement is read: the shell hands over a Pro style only once it is.
+        val entitlement by proEntitlementRepository.entitlement
+            .collectAsStateWithLifecycle(initialValue = ProEntitlement.NOT_ENTITLED)
         var isPanLocked by remember { mutableStateOf(false) }
 
         val sourceSpec = rememberOpenHikesVectorSourceSpec(
@@ -200,6 +209,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             overlayState = overlayState,
             allowRemoteRequests = allowRemoteRequests,
             loadedRemoteStyleIds = basemapSession.loadedRemoteStyleIds,
+            entitlement = entitlement,
             mapProviderKeys = mapProviderKeys
         )
         val mapState = rememberTrailMapState(

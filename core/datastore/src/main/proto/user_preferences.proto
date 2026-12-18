@@ -30,6 +30,7 @@ message UserPreferences {
     bool saves_hikes_to_health_connect = 18;
     optional bool commons_photos_enabled = 19;
     bool trail_photos_hidden = 20;
+    bool motion_access_asked = 21;
     // Off until the hiker turns it on: it is what asks for location all the time.
-    bool background_trail_tracking_enabled = 21;
+    bool background_trail_tracking_enabled = 22;
 }

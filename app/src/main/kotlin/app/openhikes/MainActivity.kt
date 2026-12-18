@@ -16,6 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeHealthExport
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.location.HikeReminderController
@@ -101,6 +102,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var screenInFront: ScreenInFront
 
+    @Inject
+    lateinit var proEntitlementRepository: ProEntitlementRepository
+
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
@@ -164,6 +168,9 @@ class MainActivity : ComponentActivity() {
         hikeHealthExport.onAppForegrounded()
         // Location access may have changed in Android's settings while OpenHikes was away.
         backgroundTrailTracking.refreshAccess()
+        // Every foreground, as Google Play asks: a renewal, a lapse, a refund or a purchase made on
+        // another device while OpenHikes was away is picked up here.
+        proEntitlementRepository.refresh()
         lifecycleScope.launch {
             vectorTileArchivesManager.refresh()
         }
