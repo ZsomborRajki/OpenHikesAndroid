@@ -22,6 +22,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.model.LegalLinks
 import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.SharedHikeCopies
 import app.openhikes.core.model.SharedHikeLinkId
@@ -120,6 +121,9 @@ class SharedHikeLinkJourneyTest {
             "https://tiles.openhikes.app/${id.value}",
             "https://example.com/${id.value}"
         ).forEach { link -> assertWithMessage(link).that(resolves(link)).isFalse() }
+        // The documents Settings opens on the same site stay with the browser.
+        LegalLinks.PageLanguage.entries.flatMap { listOf(it.privacyPolicyUrl, it.termsUrl, it.supportUrl) }
+            .forEach { page -> assertWithMessage(page).that(resolves(page)).isFalse() }
     }
 
     @Test

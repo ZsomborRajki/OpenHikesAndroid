@@ -262,7 +262,7 @@ class TrailDraftEngineLoopTest {
         val engine = triangle()
         engine.setReturnsToStart(true)
 
-        engine.setTravelMode(TrailTravelMode.CYCLING)
+        engine.setTravelMode(TrailTravelMode.WALKING)
 
         assertThat(engine.returnsToStart).isTrue()
         assertThat(requireNotNull(engine.returnLeg).snap).isEqualTo(TrailLegSnap.Freehand)

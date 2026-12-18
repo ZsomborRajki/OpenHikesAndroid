@@ -21,6 +21,7 @@
     <string name="settings_section_about">O aplikaciji</string>
     <string name="settings_privacy_policy">Pravila privatnosti</string>
     <string name="settings_terms">Odredbe i uvjeti</string>
+    <string name="settings_support">Podrška</string>
     <string name="settings_elevation_data">Podaci o visini</string>
     <string name="settings_weather_data">Podaci o vremenu</string>
     <string name="settings_github">Projekt na GitHubu</string>
@@ -119,6 +120,7 @@
     <string name="settings_restore_error_too_large">Ova sigurnosna kopija je prevelika za vraćanje. Oslobodite prostor pa pokušajte ponovno.</string>
     <string name="settings_restore_error_unreadable">Ovu sigurnosnu kopiju nije moguće pročitati. Možda je oštećena ili nepotpuna.</string>
     <string name="settings_restore_error_save">Nije moguće spremiti sve vraćene ture. Provjerite slobodnu pohranu i ponovno pokrenite vraćanje da dodate ostatak.</string>
+    <string name="settings_library_unavailable_error">OpenHikes nije mogao otvoriti spremljene ture, pa su sigurnosno kopiranje i vraćanje zasad isključeni. Vaše spremljene ture ostale su netaknute.</string>
     <string name="settings_backup_outcome_dismiss">Zatvori</string>
     <string name="settings_save_error_single_message">Nije moguće spremiti „%1$s”. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
     <plurals name="settings_save_error_multiple_message">

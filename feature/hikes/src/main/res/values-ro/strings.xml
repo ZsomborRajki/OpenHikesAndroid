@@ -63,6 +63,7 @@
     <string name="hikes_import_error_too_large">Acest fișier GPX este prea mare pentru a fi importat.</string>
     <string name="hikes_import_error_too_short">Această drumeție are nevoie de cel puțin două puncte pentru a forma o rută.</string>
     <string name="hikes_import_error_unreadable">Acest fișier nu a putut fi citit. Verificați dacă este un fișier .gpx valid.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes nu a putut deschide drumețiile salvate, deci importul este oprit deocamdată. Nu s-a importat nimic.</string>
     <string name="hikes_error_dismiss">Închideți</string>
     <string name="hikes_delete_dialog_title">Ștergeți drumeția?</string>
     <string name="hikes_delete_dialog_body">Eliminați „%1$s” din bibliotecă? Ruta și locurile salvate vor fi eliminate de pe acest dispozitiv.</string>
@@ -153,11 +154,12 @@
     <string name="route_style_line_width">Grosimea liniei</string>
     <string name="route_style_pattern_label">Model</string>
     <string name="route_style_color_swatch_description">Selectați culoarea rutei %1$s</string>
-    <string name="route_style_border_default">Contur implicit</string>
+    <string name="route_style_border_default">Conturul implicit al hărții</string>
     <string name="route_style_border_none">Fără contur</string>
     <string name="route_style_border_black">Contur negru</string>
     <string name="route_style_border_white">Contur alb</string>
     <string name="route_style_border_charcoal">Contur antracit</string>
+    <string name="route_style_border_custom">Contur personalizat</string>
     <string name="route_pattern_solid">Continuă</string>
     <string name="route_pattern_directional">Săgeți</string>
     <string name="route_pattern_dashed">Întreruptă</string>

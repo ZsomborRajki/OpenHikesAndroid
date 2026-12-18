@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Not copy: this folder's language tag, so links open pages in the language on screen. -->
+    <string name="app_language_tag">es</string>
     <string name="hike_row_delete_description">Eliminar %1$s</string>
     <string name="sheet_header_close">Cerrar</string>
     <string name="sheet_header_back">Atrás</string>
+    <string name="sheet_header_title_show_whole">Mostrar todo el título</string>
     <string name="sheet_action_take_photo">Tomar foto</string>
     <string name="sheet_action_add_photos">Añadir fotos</string>
     <string name="sheet_action_add_place">Añadir lugar</string>
@@ -12,6 +15,8 @@
     <string name="elevation_chart_step_backward">Retroceder un paso por el sendero</string>
     <string name="elevation_chart_no_data">Sin datos de altitud</string>
     <string name="elevation_chart_state_description">%1$s a %2$s, al %3$d %% del sendero</string>
+    <string name="elevation_chart_hiked">Recorrido</string>
+    <string name="elevation_chart_not_hiked">Sin recorrer</string>
     <string name="elevation_placeholder_reading">Leyendo la altitud…</string>
     <string name="elevation_placeholder_empty">No hay datos de altitud para esta excursión</string>
     <string name="hike_segments_section_title">Segmentos</string>

@@ -63,6 +63,7 @@
     <string name="hikes_import_error_too_large">Ce fichier GPX est trop volumineux pour être importé.</string>
     <string name="hikes_import_error_too_short">Cette randonnée a besoin d’au moins deux points pour former un itinéraire.</string>
     <string name="hikes_import_error_unreadable">Impossible de lire ce fichier. Vérifiez qu’il s’agit d’un fichier .gpx valide.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes n’a pas pu ouvrir ses randonnées enregistrées : l’importation est désactivée pour l’instant. Rien n’a été importé.</string>
     <string name="hikes_error_dismiss">Fermer</string>
     <string name="hikes_delete_dialog_title">Supprimer la randonnée ?</string>
     <string name="hikes_delete_dialog_body">Retirer « %1$s » de votre bibliothèque ? Son itinéraire et ses lieux enregistrés seront supprimés de cet appareil.</string>
@@ -153,11 +154,12 @@
     <string name="route_style_line_width">Épaisseur de ligne</string>
     <string name="route_style_pattern_label">Motif</string>
     <string name="route_style_color_swatch_description">Choisir la couleur d’itinéraire %1$s</string>
-    <string name="route_style_border_default">Bordure par défaut</string>
+    <string name="route_style_border_default">Bordure par défaut de la carte</string>
     <string name="route_style_border_none">Sans bordure</string>
     <string name="route_style_border_black">Bordure noire</string>
     <string name="route_style_border_white">Bordure blanche</string>
     <string name="route_style_border_charcoal">Bordure anthracite</string>
+    <string name="route_style_border_custom">Bordure personnalisée</string>
     <string name="route_pattern_solid">Continu</string>
     <string name="route_pattern_directional">Flèches</string>
     <string name="route_pattern_dashed">Tirets</string>

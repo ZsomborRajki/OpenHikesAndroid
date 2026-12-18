@@ -69,6 +69,7 @@ class MainActivitySmokeTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("about")
         composeRule.onNodeWithTag(OpenHikesTestTags.PRIVACY_POLICY_LINK).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.TERMS_LINK).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SUPPORT_LINK).performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLOSE).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH))

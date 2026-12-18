@@ -62,6 +62,7 @@
     <string name="hikes_import_error_too_large">Dit GPX-bestand is te groot om te importeren.</string>
     <string name="hikes_import_error_too_short">Deze wandeling heeft minstens twee punten nodig om een route te vormen.</string>
     <string name="hikes_import_error_unreadable">Dit bestand kon niet worden gelezen. Controleer of het een geldig .gpx-bestand is.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes kon zijn bewaarde wandelingen niet openen, dus importeren staat voorlopig uit. Er is niets geïmporteerd.</string>
     <string name="hikes_error_dismiss">Sluit</string>
     <string name="hikes_delete_dialog_title">Wandeling verwijderen?</string>
     <string name="hikes_delete_dialog_body">‘%1$s’ uit je bibliotheek verwijderen? De bewaarde route en plaatsen worden van dit apparaat verwijderd.</string>
@@ -149,11 +150,12 @@
     <string name="route_style_line_width">Lijndikte</string>
     <string name="route_style_pattern_label">Patroon</string>
     <string name="route_style_color_swatch_description">Kies routekleur %1$s</string>
-    <string name="route_style_border_default">Standaardrand</string>
+    <string name="route_style_border_default">Standaardrand van de kaart</string>
     <string name="route_style_border_none">Geen rand</string>
     <string name="route_style_border_black">Zwarte rand</string>
     <string name="route_style_border_white">Witte rand</string>
     <string name="route_style_border_charcoal">Antraciet rand</string>
+    <string name="route_style_border_custom">Aangepaste rand</string>
     <string name="route_pattern_solid">Doorgetrokken</string>
     <string name="route_pattern_directional">Pijlen</string>
     <string name="route_pattern_dashed">Gestreept</string>

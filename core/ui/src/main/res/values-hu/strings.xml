@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Not copy: this folder's language tag, so links open pages in the language on screen. -->
+    <string name="app_language_tag">hu</string>
     <string name="hike_row_delete_description">%1$s törlése</string>
     <string name="sheet_header_close">Bezárás</string>
     <string name="sheet_header_back">Vissza</string>
+    <string name="sheet_header_title_show_whole">Teljes cím mutatása</string>
     <string name="sheet_action_take_photo">Fotó készítése</string>
     <string name="sheet_action_add_photos">Fotók hozzáadása</string>
     <string name="sheet_action_add_place">Hely hozzáadása</string>
@@ -12,6 +15,8 @@
     <string name="elevation_chart_step_backward">Egy lépés hátra az útvonalon</string>
     <string name="elevation_chart_no_data">Nincsenek magassági adatok</string>
     <string name="elevation_chart_state_description">%1$s itt: %2$s, az útvonal %3$d%%-ánál</string>
+    <string name="elevation_chart_hiked">Bejárva</string>
+    <string name="elevation_chart_not_hiked">Nincs bejárva</string>
     <string name="elevation_placeholder_reading">Magasság beolvasása…</string>
     <string name="elevation_placeholder_empty">Ehhez a túrához nincsenek magassági adatok</string>
     <string name="hike_segments_section_title">Szegmensek</string>

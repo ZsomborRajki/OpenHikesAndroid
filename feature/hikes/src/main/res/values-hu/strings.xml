@@ -62,6 +62,7 @@
     <string name="hikes_import_error_too_large">Ez a GPX-fájl túl nagy az importáláshoz.</string>
     <string name="hikes_import_error_too_short">Ehhez a túrához legalább két pont kell egy útvonal kialakításához.</string>
     <string name="hikes_import_error_unreadable">Nem sikerült beolvasni ezt a fájlt. Ellenőrizze, hogy érvényes .gpx fájl-e.</string>
+    <string name="hikes_import_error_library_unavailable">Az OpenHikes nem tudta megnyitni a mentett túráit, ezért az importálás egyelőre ki van kapcsolva. Semmi sem lett importálva.</string>
     <string name="hikes_error_dismiss">Bezárás</string>
     <string name="hikes_delete_dialog_title">Törli a túrát?</string>
     <string name="hikes_delete_dialog_body">Eltávolítja a(z) „%1$s” túrát a könyvtárából? Ezzel a mentett útvonala és helyei is törlődnek erről a készülékről.</string>
@@ -149,11 +150,12 @@
     <string name="route_style_line_width">Vonalvastagság</string>
     <string name="route_style_pattern_label">Minta</string>
     <string name="route_style_color_swatch_description">%1$s útvonalszín kiválasztása</string>
-    <string name="route_style_border_default">Alapértelmezett szegély</string>
+    <string name="route_style_border_default">A térkép alapértelmezett szegélye</string>
     <string name="route_style_border_none">Nincs szegély</string>
     <string name="route_style_border_black">Fekete szegély</string>
     <string name="route_style_border_white">Fehér szegély</string>
     <string name="route_style_border_charcoal">Antracit szegély</string>
+    <string name="route_style_border_custom">Egyéni szegély</string>
     <string name="route_pattern_solid">Folytonos</string>
     <string name="route_pattern_directional">Nyilak</string>
     <string name="route_pattern_dashed">Szaggatott</string>

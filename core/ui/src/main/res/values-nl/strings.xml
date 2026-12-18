@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Not copy: this folder's language tag, so links open pages in the language on screen. -->
+    <string name="app_language_tag">nl</string>
     <string name="hike_row_delete_description">Verwijder %1$s</string>
     <string name="sheet_header_close">Sluit</string>
     <string name="sheet_header_back">Terug</string>
+    <string name="sheet_header_title_show_whole">Hele titel tonen</string>
     <string name="sheet_action_take_photo">Maak foto</string>
     <string name="sheet_action_add_photos">Voeg foto’s toe</string>
     <string name="sheet_action_add_place">Voeg plaats toe</string>
@@ -12,6 +15,8 @@
     <string name="elevation_chart_step_backward">Stap terug langs het pad</string>
     <string name="elevation_chart_no_data">Geen hoogtegegevens</string>
     <string name="elevation_chart_state_description">%1$s bij %2$s, %3$d%% van het pad</string>
+    <string name="elevation_chart_hiked">Gewandeld</string>
+    <string name="elevation_chart_not_hiked">Niet gewandeld</string>
     <string name="elevation_placeholder_reading">Hoogte lezen…</string>
     <string name="elevation_placeholder_empty">Geen hoogtegegevens voor deze wandeling</string>
     <string name="hike_segments_section_title">Segmenten</string>

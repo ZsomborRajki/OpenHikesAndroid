@@ -21,6 +21,7 @@
     <string name="settings_section_about">Névjegy</string>
     <string name="settings_privacy_policy">Adatvédelmi szabályzat</string>
     <string name="settings_terms">Használati feltételek</string>
+    <string name="settings_support">Támogatás</string>
     <string name="settings_elevation_data">Magassági adatok</string>
     <string name="settings_weather_data">Időjárási adatok</string>
     <string name="settings_github">A projekt a GitHubon</string>
@@ -108,6 +109,7 @@
     <string name="settings_restore_error_too_large">Ez a mentés túl nagy a visszaállításhoz. Szabadíts fel helyet, majd próbáld újra.</string>
     <string name="settings_restore_error_unreadable">Nem sikerült beolvasni ezt a mentést. Lehet, hogy sérült vagy hiányos.</string>
     <string name="settings_restore_error_save">Nem sikerült minden visszaállított túrát menteni. Ellenőrizd a szabad tárhelyet, és állítsd vissza újra a többi hozzáadásához.</string>
+    <string name="settings_library_unavailable_error">Az OpenHikes nem tudta megnyitni a mentett túráit, ezért a biztonsági mentés és a visszaállítás egyelőre ki van kapcsolva. A mentett túrák érintetlenek maradtak.</string>
     <string name="settings_backup_outcome_dismiss">Bezárás</string>
     <string name="settings_save_error_single_message">Nem sikerült menteni: „%1$s”. Ellenőrizd a szabad tárhelyet, és próbáld újra.</string>
     <plurals name="settings_save_error_multiple_message">

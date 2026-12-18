@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -34,10 +35,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
-import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -77,14 +78,44 @@ private val BadgeHorizontalPadding = 5.dp
 private val BadgeVerticalPadding = 1.dp
 
 /**
+ * How a shared hike's line is drawn: its own tint, outlined as the map says for a line nobody
+ * picked a border for, and faded with its outline unless it is the one previewed. Not in the
+ * hiker's own border, which belongs to their routes as their tint does; and faded together, since an
+ * opaque outline round a faded line would be the one part of it drawn at full strength.
+ */
+@Immutable
+internal data class CommunityRouteRenderPlan(
+    val lineColor: Color,
+    val lineWidth: Dp,
+    val borderColor: Color,
+    val borderWidth: Dp,
+    val opacity: Float
+)
+
+internal fun buildCommunityRouteRenderPlan(
+    route: MapCommunityRouteItem,
+    outline: MapLineOutline,
+    fallbackTint: Color
+): CommunityRouteRenderPlan = CommunityRouteRenderPlan(
+    lineColor = parseHexColorOrDefault(route.tintHex, fallbackTint),
+    lineWidth = if (route.isPreviewed) PreviewedRouteWidth else FadedRouteWidth,
+    borderColor = outline.color,
+    borderWidth = if (route.isPreviewed) PreviewedBorderWidth else FadedBorderWidth,
+    opacity = if (route.isPreviewed) PREVIEWED_COMMUNITY_OPACITY else FADED_COMMUNITY_OPACITY
+)
+
+/**
  * Renders faded nearby Community trail polylines underneath the hiker's own library lines.
  */
 @Composable
 @MaplibreComposable
-internal fun CommunityFadedRouteLayers(communityOverlayState: StateFlow<MapCommunityOverlay?>) {
+internal fun CommunityFadedRouteLayers(
+    communityOverlayState: StateFlow<MapCommunityOverlay?>,
+    outline: MapLineOutline
+) {
     val overlay by communityOverlayState.collectAsStateWithLifecycle()
     val faded = remember(overlay) { overlay?.routes?.filterNot { it.isPreviewed }.orEmpty() }
-    CommunityRoutesLayerGroup(routes = faded, idPrefix = "community-faded")
+    CommunityRoutesLayerGroup(routes = faded, outline = outline, idPrefix = "community-faded")
 }
 
 /**
@@ -93,16 +124,19 @@ internal fun CommunityFadedRouteLayers(communityOverlayState: StateFlow<MapCommu
  */
 @Composable
 @MaplibreComposable
-internal fun CommunityPreviewedRouteLayers(communityOverlayState: StateFlow<MapCommunityOverlay?>) {
+internal fun CommunityPreviewedRouteLayers(
+    communityOverlayState: StateFlow<MapCommunityOverlay?>,
+    outline: MapLineOutline
+) {
     val overlay by communityOverlayState.collectAsStateWithLifecycle()
     val previewed = remember(overlay) { overlay?.routes?.filter { it.isPreviewed }.orEmpty() }
-    CommunityRoutesLayerGroup(routes = previewed, idPrefix = "community-preview")
+    CommunityRoutesLayerGroup(routes = previewed, outline = outline, idPrefix = "community-preview")
 }
 
 @Composable
 @MaplibreComposable
-private fun CommunityRoutesLayerGroup(routes: List<MapCommunityRouteItem>, idPrefix: String) {
-    val borderColor = parseHexColorOrDefault(RouteBorder.DEFAULT_HEX, Color.Black)
+private fun CommunityRoutesLayerGroup(routes: List<MapCommunityRouteItem>, outline: MapLineOutline, idPrefix: String) {
+    val fallbackTint = MaterialTheme.colorScheme.primary
     routes.forEach { route ->
         if (route.coordinates.size >= 2) {
             key("$idPrefix-${route.listingId}-${route.isPreviewed}") {
@@ -115,25 +149,22 @@ private fun CommunityRoutesLayerGroup(routes: List<MapCommunityRouteItem>, idPre
                     )
                 }
                 val source = rememberGeoJsonSource(data = GeoJsonData.Features(featureCollection))
-                val tint = parseHexColorOrDefault(route.tintHex, MaterialTheme.colorScheme.primary)
-                val opacity = if (route.isPreviewed) PREVIEWED_COMMUNITY_OPACITY else FADED_COMMUNITY_OPACITY
-                val lineWidth = if (route.isPreviewed) PreviewedRouteWidth else FadedRouteWidth
-                val borderWidth = if (route.isPreviewed) PreviewedBorderWidth else FadedBorderWidth
+                val plan = buildCommunityRouteRenderPlan(route, outline, fallbackTint)
                 LineLayer(
                     id = "$idPrefix-border-${route.listingId}",
                     source = source,
-                    color = const(borderColor),
-                    width = const(borderWidth),
-                    opacity = const(opacity),
+                    color = const(plan.borderColor),
+                    width = const(plan.borderWidth),
+                    opacity = const(plan.opacity),
                     cap = const(LineCap.Round),
                     join = const(LineJoin.Round)
                 )
                 LineLayer(
                     id = "$idPrefix-line-${route.listingId}",
                     source = source,
-                    color = const(tint),
-                    width = const(lineWidth),
-                    opacity = const(opacity),
+                    color = const(plan.lineColor),
+                    width = const(plan.lineWidth),
+                    opacity = const(plan.opacity),
                     cap = const(LineCap.Round),
                     join = const(LineJoin.Round)
                 )

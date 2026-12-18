@@ -67,6 +67,7 @@
     <string name="hikes_import_error_too_large">This file is too large to import.</string>
     <string name="hikes_import_error_too_short">This hike needs at least two points to form a route.</string>
     <string name="hikes_import_error_unreadable">This file couldn’t be read. Check that it’s a .gpx file or a hike shared with its photos.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes couldn’t open its saved hikes, so importing is off for now. Nothing was imported.</string>
     <string name="hikes_error_dismiss">Dismiss</string>
     <string name="hikes_open_gpx_failed_title">Couldn’t Import GPX File</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
@@ -247,11 +248,12 @@
     <string name="route_style_width_value" translatable="false">%1$d dp</string>
     <string name="route_style_pattern_label">Pattern</string>
     <string name="route_style_color_swatch_description">Select route color %1$s</string>
-    <string name="route_style_border_default">Default border</string>
+    <string name="route_style_border_default">Map default border</string>
     <string name="route_style_border_none">No border</string>
     <string name="route_style_border_black">Black border</string>
     <string name="route_style_border_white">White border</string>
     <string name="route_style_border_charcoal">Charcoal border</string>
+    <string name="route_style_border_custom">Custom border</string>
     <string name="route_pattern_solid">Solid</string>
     <string name="route_pattern_directional">Arrows</string>
     <string name="route_pattern_dashed">Dashed</string>

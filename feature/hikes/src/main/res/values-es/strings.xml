@@ -63,6 +63,7 @@
     <string name="hikes_import_error_too_large">Este archivo GPX es demasiado grande para importarlo.</string>
     <string name="hikes_import_error_too_short">Esta excursión necesita al menos dos puntos para formar una ruta.</string>
     <string name="hikes_import_error_unreadable">No se ha podido leer este archivo. Comprueba que sea un archivo .gpx válido.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes no ha podido abrir sus excursiones guardadas, así que la importación está desactivada por ahora. No se ha importado nada.</string>
     <string name="hikes_error_dismiss">Cerrar</string>
     <string name="hikes_delete_dialog_title">¿Eliminar la excursión?</string>
     <string name="hikes_delete_dialog_body">¿Quitar «%1$s» de tu biblioteca? Se eliminarán de este dispositivo su ruta y sus lugares guardados.</string>
@@ -153,11 +154,12 @@
     <string name="route_style_line_width">Grosor de línea</string>
     <string name="route_style_pattern_label">Patrón</string>
     <string name="route_style_color_swatch_description">Seleccionar el color de ruta %1$s</string>
-    <string name="route_style_border_default">Borde predeterminado</string>
+    <string name="route_style_border_default">Borde predeterminado del mapa</string>
     <string name="route_style_border_none">Sin borde</string>
     <string name="route_style_border_black">Borde negro</string>
     <string name="route_style_border_white">Borde blanco</string>
     <string name="route_style_border_charcoal">Borde antracita</string>
+    <string name="route_style_border_custom">Borde personalizado</string>
     <string name="route_pattern_solid">Continua</string>
     <string name="route_pattern_directional">Flechas</string>
     <string name="route_pattern_dashed">Discontinua</string>

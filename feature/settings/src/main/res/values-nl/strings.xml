@@ -21,6 +21,7 @@
     <string name="settings_section_about">Info</string>
     <string name="settings_privacy_policy">Privacybeleid</string>
     <string name="settings_terms">Algemene voorwaarden</string>
+    <string name="settings_support">Ondersteuning</string>
     <string name="settings_elevation_data">Hoogtegegevens</string>
     <string name="settings_weather_data">Weergegevens</string>
     <string name="settings_github">Project op GitHub</string>
@@ -108,6 +109,7 @@
     <string name="settings_restore_error_too_large">Deze reservekopie is te groot om te herstellen. Maak ruimte vrij en probeer het opnieuw.</string>
     <string name="settings_restore_error_unreadable">Deze reservekopie kon niet worden gelezen. Ze is mogelijk beschadigd of onvolledig.</string>
     <string name="settings_restore_error_save">Niet alle herstelde wandelingen konden worden bewaard. Controleer de beschikbare opslag en herstel opnieuw om de rest toe te voegen.</string>
+    <string name="settings_library_unavailable_error">OpenHikes kon zijn bewaarde wandelingen niet openen, dus reservekopieën maken en terugzetten staan voorlopig uit. Je bewaarde wandelingen zijn niet aangeraakt.</string>
     <string name="settings_backup_outcome_dismiss">Sluiten</string>
     <string name="settings_save_error_single_message">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
     <plurals name="settings_save_error_multiple_message">

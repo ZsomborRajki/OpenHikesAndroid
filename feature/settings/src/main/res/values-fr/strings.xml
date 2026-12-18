@@ -21,6 +21,7 @@
     <string name="settings_section_about">À propos</string>
     <string name="settings_privacy_policy">Politique de confidentialité</string>
     <string name="settings_terms">Conditions générales</string>
+    <string name="settings_support">Assistance</string>
     <string name="settings_elevation_data">Données d’altitude</string>
     <string name="settings_weather_data">Données météo</string>
     <string name="settings_github">Projet sur GitHub</string>
@@ -119,6 +120,7 @@
     <string name="settings_restore_error_too_large">Cette sauvegarde est trop volumineuse pour être restaurée. Libérez de l’espace, puis réessayez.</string>
     <string name="settings_restore_error_unreadable">Impossible de lire cette sauvegarde. Elle est peut-être endommagée ou incomplète.</string>
     <string name="settings_restore_error_save">Toutes les randonnées restaurées n’ont pas pu être enregistrées. Vérifiez l’espace disponible, puis restaurez à nouveau pour ajouter le reste.</string>
+    <string name="settings_library_unavailable_error">OpenHikes n’a pas pu ouvrir ses randonnées enregistrées : la sauvegarde et la restauration sont désactivées pour l’instant. Vos randonnées enregistrées n’ont pas été modifiées.</string>
     <string name="settings_backup_outcome_dismiss">Fermer</string>
     <string name="settings_save_error_single_message">Impossible d’enregistrer « %1$s ». Vérifiez l’espace disponible et réessayez.</string>
     <plurals name="settings_save_error_multiple_message">

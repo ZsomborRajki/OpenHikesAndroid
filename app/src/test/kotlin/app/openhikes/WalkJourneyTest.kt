@@ -2,6 +2,7 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -21,12 +23,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.JunctionSpeechStatus
@@ -196,19 +200,26 @@ class WalkJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_COMPLETION)
                 .assertIsDisplayed()
                 .assertContentDescriptionContains("percent", substring = true)
+            // The stretches walked are on the map while the summary is up, without asking.
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastWalkCoverageOverlay.value?.segments?.isNotEmpty() == true
+            }
             // Ended a few hundred meters in, so the trail was not finished: no rating prompt.
             assertThat(reviewPrompt.asked).isEmpty()
 
+            val fitsBefore = renderer.fitBoundsCount()
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHOW_ON_MAP)
                 .assertIsDisplayed()
                 .assertIsEnabled()
                 .performClick()
             composeRule.waitUntilMainLooperShows {
-                renderer.lastWalkCoverageOverlay.value?.segments?.isNotEmpty() == true
+                renderer.fitBoundsCount() > fitsBefore &&
+                    renderer.lastWalkCoverageOverlay.value?.segments?.isNotEmpty() == true
             }
 
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SUMMARY_BACK).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitUntilMainLooperShows { renderer.lastWalkCoverageOverlay.value == null }
             composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WALK_SEGMENT_HISTORY),
@@ -225,10 +236,11 @@ class WalkJourneyTest {
     }
 
     @Test
-    fun seededHalfLoopWalkListsFiftyPercentInHistoryAndOpensSummary() {
+    fun seededHalfLoopWalkOpensSummaryLeadingWithTheGraphThatMovesTheMapPin() {
         ActivityScenario.launch<MainActivity>(
             buildLaunchIntent(seedWalkPreset = TestFixtures.SEED_WALK_HALF_LOOP)
         ).use {
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
             openSeededHikeDetailAndWaitForFollowFeed()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SEGMENT_HISTORY).performClick()
@@ -242,8 +254,120 @@ class WalkJourneyTest {
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_COMPLETION)
                 .assertContentDescriptionContains("50 percent complete", substring = true)
+            composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastWalkCoverageOverlay.value?.segments?.isNotEmpty() == true &&
+                    renderer.lastHighlight.value != null
+            }
+
+            // A touch on the graph moves the map's pin, and says whether that point was hiked.
+            val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+            chart.performTouchInput { click(Offset(width * 0.2f, centerY)) }
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { chartState().endsWith(", Hiked") }
+            composeRule.waitForIdle()
+            val hikedPin = checkNotNull(renderer.lastHighlight.value)
+            chart.performTouchInput { click(Offset(width * 0.85f, centerY)) }
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { chartState().endsWith(", Not hiked") }
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastHighlight.value?.coordinate?.let { pin -> pin != hikedPin.coordinate } == true
+            }
+
+            // Closing the summary takes its stretches and its pin off the map.
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SUMMARY_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastWalkCoverageOverlay.value == null && renderer.lastHighlight.value == null
+            }
         }
     }
+
+    @Test
+    fun summaryPinComesBackUnderTheTrackerAfterAPhotoOpenedFromTheSummaryCloses() {
+        ActivityScenario.launch<MainActivity>(
+            buildLaunchIntent(seedWalkPreset = TestFixtures.SEED_WALK_HALF_LOOP, seedPhotoCount = 2)
+        ).use {
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            openSeededHikeDetailAndWaitForFollowFeed()
+            openSeededWalkSummary()
+            composeRule.waitUntilMainLooperShows { renderer.lastHighlight.value != null }
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+                .performTouchInput { click(Offset(width * 0.2f, centerY)) }
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { chartState().endsWith(", Hiked") }
+            composeRule.waitForIdle()
+            val scrubbedPin = checkNotNull(renderer.lastHighlight.value)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SUMMARY_SCREEN).performScrollToKey("photos")
+            composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.HIKE_PHOTO_STRIP), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.hikePhotoTile(firstSeededPhotoId())).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitUntilMainLooperShows { renderer.lastWalkCoverageOverlay.value == null }
+
+            // Nav3 clears the viewer's ViewModel only after the summary has the map back and has
+            // put its pin back, so the pin is checked once the viewer is gone and all is idle.
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_SUMMARY_SCREEN),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastWalkCoverageOverlay.value?.segments?.isNotEmpty() == true
+            }
+            composeRule.waitForIdle()
+            assertThat(renderer.lastHighlight.value).isEqualTo(scrubbedPin)
+        }
+    }
+
+    @Test
+    fun hikePinComesBackUnderTheHikeTrackerWhenAWalkSummaryCloses() {
+        ActivityScenario.launch<MainActivity>(
+            buildLaunchIntent(seedWalkPreset = TestFixtures.SEED_WALK_HALF_LOOP)
+        ).use {
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            openSeededHikeDetailAndWaitForFollowFeed()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+                .performTouchInput { click(Offset(width * 0.8f, centerY)) }
+            composeRule.waitUntilMainLooperShows { renderer.lastHighlight.value != null }
+            composeRule.waitForIdle()
+            val hikePin = checkNotNull(renderer.lastHighlight.value)
+
+            // The summary stands its own pin at the walk's furthest point, halfway round.
+            openSeededWalkSummary()
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastHighlight.value.let { pin -> pin != null && pin.coordinate != hikePin.coordinate }
+            }
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SUMMARY_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.WALK_SUMMARY_SCREEN), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitUntilMainLooperShows { renderer.lastWalkCoverageOverlay.value == null }
+            composeRule.waitForIdle()
+            assertThat(renderer.lastHighlight.value).isEqualTo(hikePin)
+        }
+    }
+
+    private fun firstSeededPhotoId(): String = runBlocking {
+        val summary = hikeRepository.hikes.first { it.isNotEmpty() }.first()
+        checkNotNull(hikeRepository.observeHike(summary.id).first()).photos.first().id
+    }
+
+    private fun openSeededWalkSummary() {
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SEGMENT_HISTORY).performClick()
+        composeRule.waitUntilExactlyOneExists(walkRowPrefixMatcher(), WAIT_TIMEOUT_MILLIS)
+        composeRule.onNode(walkRowPrefixMatcher()).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_SUMMARY_SCREEN), WAIT_TIMEOUT_MILLIS)
+    }
+
+    private fun FakeTrailMapRenderer.fitBoundsCount(): Int =
+        handledCommands.value.count { command -> command is MapCameraCommand.FitBounds }
+
+    private fun chartState(): String = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+        .fetchSemanticsNode()
+        .config
+        .getOrNull(SemanticsProperties.StateDescription)
+        .orEmpty()
 
     @Test
     fun recordingMidWalkPromptsToEndWalkClearsLibraryBadgeAndOpensRecording() {
@@ -409,6 +533,9 @@ class WalkJourneyTest {
                 hasTestTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE),
                 WAIT_TIMEOUT_MILLIS
             )
+            // The chip, and the notice with it, show warnings on the moment the chip is tapped, but the
+            // walk turns them on only once the setting is stored, and ignores Retry until then.
+            composeRule.waitUntilMainLooperShows { trailWalkController.sessionState.value.isJunctionWarningsEnabled }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_RETRY).performClick()
 
             composeRule.waitUntilMainLooperShows { junctionVoice.retryCount == 1 }
@@ -518,7 +645,7 @@ class WalkJourneyTest {
         runBlocking { locationFeed.emitFix(fix) }
     }
 
-    private fun buildLaunchIntent(seedWalkPreset: String? = null): Intent {
+    private fun buildLaunchIntent(seedWalkPreset: String? = null, seedPhotoCount: Int = 0): Intent {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return Intent(context, MainActivity::class.java).apply {
             putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")
@@ -531,6 +658,9 @@ class WalkJourneyTest {
             putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
             if (seedWalkPreset != null) {
                 putExtra(LaunchConfigReader.EXTRA_SEED_WALKS, seedWalkPreset)
+            }
+            if (seedPhotoCount > 0) {
+                putExtra(LaunchConfigReader.EXTRA_SEED_PHOTO_COUNT, seedPhotoCount.toString())
             }
         }
     }

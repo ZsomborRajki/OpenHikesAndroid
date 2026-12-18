@@ -13,7 +13,6 @@ import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
-import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailLegRouter
 import com.google.common.truth.Truth.assertThat
@@ -92,7 +91,7 @@ class TrailGraphRouteStretchRouterTest {
 
     @Test
     fun wayWithoutHikingRoutingIsStraightAndNotMapped() = runTest {
-        val router = stretchRouter(FakeTrailLegRouter(supportedModes = setOf(TrailTravelMode.CYCLING)))
+        val router = stretchRouter(FakeTrailLegRouter(supportedModes = emptySet()))
 
         val way = requireNotNull(router.routeWay(from, to, through = through))
 

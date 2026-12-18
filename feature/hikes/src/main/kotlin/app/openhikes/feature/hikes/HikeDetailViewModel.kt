@@ -190,6 +190,15 @@ class HikeDetailViewModel @AssistedInject constructor(
     @Volatile
     private var latestTintHex: String = ""
 
+    /**
+     * Whether the tracker has been stood on the trail, by a touch on the graph or the follow
+     * marker, so the map's pin belongs under it whenever this screen owns the map.
+     */
+    private var showsPin = false
+
+    /** This screen's hold on the map's pin, so a covered screen never moves a pin placed above it. */
+    private val pin = routeHighlightState.pin()
+
     val scrubDistanceMeters: StateFlow<Double> = scrubDistanceState.asStateFlow()
     val walkProgress: StateFlow<TrailWalkProgressState> = trailWalkController.progressState
 
@@ -442,7 +451,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             surfaceBreakdown = hike?.surfaceBreakdown,
             difficultyBreakdown = hike?.difficultyBreakdown,
             isReadingElevation = transient.isReadingElevation,
-            isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos
+            isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos,
+            mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).chrome
         )
     }.stateIn(
         scope = viewModelScope,
@@ -483,6 +493,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             )
         )
         observePhotoPins()
+        observeMapOwnership()
         observeStoredControlValues()
         observeTrailBreakdowns()
         observeElevationFill()
@@ -1106,19 +1117,48 @@ class HikeDetailViewModel @AssistedInject constructor(
         ControlSaveOutcome.FAILED
     }
 
+    /**
+     * Moves the graph's tracker to [distanceMeters], and the map's pin under it. While a screen is
+     * pushed over this one the pin moves only if it is still the one this screen placed: the screen
+     * above may have placed its own (a walk's summary, a photo shown on the map), and a screen
+     * that placed none (Record, Edit Route, a place) keeps the follow marker's pin moving.
+     */
     fun onScrubDistance(distanceMeters: Double) {
         val profile = latestProfile ?: return
-        val clamped = distanceMeters.coerceIn(0.0, profile.totalDistanceMeters)
-        scrubDistanceState.value = clamped
-        val coordinate = profile.coordinateAt(clamped) ?: return
-        val tint = latestTintHex.ifBlank { RouteTint.DEFAULT_HEX }
-        routeHighlightState.move(
+        scrubDistanceState.value = distanceMeters.coerceIn(0.0, profile.totalDistanceMeters)
+        showsPin = true
+        val ownsMap = mapClaimCoordinator.activeClaim.value?.routeKey == routeKey
+        val highlight = pinUnderTracker() ?: return
+        if (ownsMap) pin.move(highlight) else pin.follow(highlight)
+    }
+
+    /**
+     * Puts the pin back under the tracker each time this screen owns the map again: a screen that
+     * was pushed over it (a walk's summary, a photo) may have placed its own pin or taken it off.
+     */
+    private fun observeMapOwnership() {
+        viewModelScope.launch {
+            mapClaimCoordinator.activeClaim
+                .map { it?.routeKey == routeKey }
+                .distinctUntilChanged()
+                .collect { ownsMap -> if (ownsMap) placePin() }
+        }
+    }
+
+    private fun placePin() {
+        pinUnderTracker()?.let(pin::move)
+    }
+
+    private fun pinUnderTracker(): MapRouteHighlight? {
+        val profile = latestProfile?.takeIf { showsPin } ?: return null
+        val distance = scrubDistanceState.value.coerceIn(0.0, profile.totalDistanceMeters)
+        return profile.coordinateAt(distance)?.let { coordinate ->
             MapRouteHighlight(
                 hikeId = hikeId,
                 coordinate = coordinate,
-                tintHex = tint
+                tintHex = latestTintHex.ifBlank { RouteTint.DEFAULT_HEX }
             )
-        )
+        }
     }
 
     fun onZoomToRoute() {

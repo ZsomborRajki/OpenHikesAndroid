@@ -54,7 +54,7 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     @Assisted("startPhotoId") startPhotoId: String,
     private val hikeRepository: HikeRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
-    private val routeHighlightState: RouteHighlightState,
+    routeHighlightState: RouteHighlightState,
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
     private val commonsPhotoRefetch: CommonsPhotoRefetchRepository,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
@@ -69,6 +69,9 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     }
 
     val hikeId: HikeId = HikeId(rawHikeId)
+
+    /** The viewer's own pin: closing takes it off, and leaves the one the screen beneath put back. */
+    private val routeHighlightState = routeHighlightState.pin()
 
     private val routeKey = HikePhotoViewerRoute(hikeId = hikeId, startPhotoId = startPhotoId)
     private val actionTokens = AtomicLong(0L)
