@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composition
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
@@ -198,31 +199,85 @@ class TrailStatsGlanceWidgetTest {
 
     @Test
     fun theLiveSessionShowsWhatTheTrailWidgetWouldAndARecordingOutranksAPin() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val clock = TestClock(Instant.ofEpochMilli(TrailWidgetPreviewData.PREVIEW_EPOCH_MILLIS))
         val store = FakeWidgetSnapshotStore()
-        val settings = FakeUserSettingsRepository()
-        val refreshSignal = WidgetRefreshSignal()
         val selected = TrailWidgetPreviewData.followedTrailSnapshot
         val pinned = selected.copy(hikeId = HikeId("pinned-2"), title = "Summit Circuit", liveFix = null, walk = null)
         store.saveSelectedTrail(selected)
         store.savePinnedTrail(pinned)
+        val prefsState = mutableStateOf<Preferences>(emptyPreferences())
+
+        withLiveSession(store, prefsState, scheduleRedraw = {}) { root, pump ->
+            assertThat(texts(root)).containsAtLeast("Pine Ridge Loop", "40m left")
+            assertThat(deepLinks(root)).containsExactly(TrailWidgetDeepLink.hikeUri(selected.hikeId))
+
+            prefsState.value = preferencesOf(TrailGlanceWidget.PINNED_HIKE_ID_KEY to pinned.hikeId.value)
+            pump()
+            assertThat(texts(root)).containsAtLeast("Summit Circuit", "8.4 km")
+            assertThat(deepLinks(root)).containsExactly(TrailWidgetDeepLink.hikeUri(pinned.hikeId))
+
+            store.saveRecording(TrailWidgetPreviewData.activeRecordingSnapshot)
+            pump()
+            assertThat(texts(root)).contains("Recording Hike")
+            assertThat(texts(root)).doesNotContain("Summit Circuit")
+            assertThat(deepLinks(root)).containsExactly(
+                TrailWidgetDeepLink.uriFor(TrailWidgetDeepLink.Destination.Recording)
+            )
+        }
+    }
+
+    @Test
+    fun theLiveSessionAsksToBeDrawnAgainWhenWhatItShowsChangesByItself() = runTest {
+        val store = FakeWidgetSnapshotStore()
+        val selected = TrailWidgetPreviewData.followedTrailSnapshot
+        store.saveSelectedTrail(selected)
+        val redrawsAsked = mutableListOf<Long>()
+
+        withLiveSession(store, mutableStateOf(emptyPreferences()), scheduleRedraw = { redrawsAsked += it }) { root, pump ->
+            // The panel's field and the bar's track are masks the launcher colors from the theme
+            // as it draws them, so a switch to dark mode or a new wallpaper recolors them with no
+            // redraw; nothing drawn takes a theme color in its pixels.
+            val themeTints = tints(root).filterIsInstance<ResourceColorProvider>()
+            assertThat(themeTints).hasSize(2)
+            assertThat(themeTints).containsNoDuplicates()
+            // The walk's figures change by themselves once it has not written for as long as a walk
+            // under way never goes quiet, which comes before its arrival: a redraw is asked for then.
+            assertThat(redrawsAsked.last())
+                .isEqualTo(selected.updatedAtEpochMillis + TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS)
+            assertThat(redrawsAsked.last()).isLessThan(checkNotNull(selected.arrivalEpochMillis))
+
+            store.saveRecording(TrailWidgetPreviewData.activeRecordingSnapshot)
+            pump()
+            assertThat(redrawsAsked.last())
+                .isEqualTo(TrailWidgetPreviewData.PREVIEW_EPOCH_MILLIS + TrailWidgetPolicy.RECORDING_REFRESH_MILLIS)
+        }
+    }
+
+    /** Runs a medium Trail Stats widget's live session on [store], drawn once before [block]. */
+    private suspend fun TestScope.withLiveSession(
+        store: FakeWidgetSnapshotStore,
+        prefsState: MutableState<Preferences>,
+        scheduleRedraw: (Long) -> Unit,
+        block: suspend (root: RemoteViewsRoot, pump: () -> Unit) -> Unit
+    ) {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val clock = TestClock(Instant.ofEpochMilli(TrailWidgetPreviewData.PREVIEW_EPOCH_MILLIS))
+        val settings = FakeUserSettingsRepository()
         val initialLoaded = TrailGlanceWidget.loadWidgetData(null, store, settings, clock, dispatcher)
         val initialKey = TrailGlanceWidget.WidgetLoadKey(null, store.snapshotVersion.value, 0L)
-        val prefsState = mutableStateOf<Preferences>(emptyPreferences())
         val frameClock = BroadcastFrameClock()
         val recomposer = Recomposer(dispatcher + frameClock)
         val root = RemoteViewsRoot(maxDepth = 50)
         val composition = Composition(Applier(root), recomposer)
         val recomposeJob = launch(dispatcher + frameClock) { recomposer.runRecomposeAndApplyChanges() }
         var frameNanos = 0L
-        val redrawsAsked = mutableListOf<Long>()
-        fun pump(scope: TestScope) = repeat(4) {
-            Snapshot.sendApplyNotifications()
-            scope.runCurrent()
-            frameNanos += 16_000_000L
-            frameClock.sendFrame(frameNanos)
-            scope.advanceUntilIdle()
+        val pump = {
+            repeat(4) {
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                frameNanos += 16_000_000L
+                frameClock.sendFrame(frameNanos)
+                advanceUntilIdle()
+            }
         }
         try {
             composition.setContent {
@@ -235,46 +290,19 @@ class TrailStatsGlanceWidgetTest {
                         initialKey = initialKey,
                         initialLoaded = initialLoaded,
                         snapshotStore = store,
-                        refreshSignal = refreshSignal,
+                        refreshSignal = WidgetRefreshSignal(),
                         settingsRepository = settings,
                         clock = clock,
                         ioDispatcher = dispatcher,
-                        scheduleRedraw = { atEpochMillis -> redrawsAsked += atEpochMillis },
+                        scheduleRedraw = scheduleRedraw,
                         content = { entry, unit, _ ->
                             TrailStatsWidgetContent(entry = entry, distanceUnit = unit)
                         }
                     )
                 }
             }
-            pump(this)
-            assertThat(texts(root)).containsAtLeast("Pine Ridge Loop", "40m left")
-            // The panel's field and the bar's track are masks the launcher colors from the theme
-            // as it draws them, so a switch to dark mode or a new wallpaper recolors them with no
-            // redraw; nothing drawn takes a theme color in its pixels.
-            val themeTints = tints(root).filterIsInstance<ResourceColorProvider>()
-            assertThat(themeTints).hasSize(2)
-            assertThat(themeTints).containsNoDuplicates()
-            assertThat(deepLinks(root)).containsExactly(TrailWidgetDeepLink.hikeUri(selected.hikeId))
-            // The walk's figures change by themselves once it has not written for as long as a walk
-            // under way never goes quiet, which comes before its arrival: a redraw is asked for then.
-            assertThat(redrawsAsked.last())
-                .isEqualTo(selected.updatedAtEpochMillis + TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS)
-            assertThat(redrawsAsked.last()).isLessThan(checkNotNull(selected.arrivalEpochMillis))
-
-            prefsState.value = preferencesOf(TrailGlanceWidget.PINNED_HIKE_ID_KEY to pinned.hikeId.value)
-            pump(this)
-            assertThat(texts(root)).containsAtLeast("Summit Circuit", "8.4 km")
-            assertThat(deepLinks(root)).containsExactly(TrailWidgetDeepLink.hikeUri(pinned.hikeId))
-
-            store.saveRecording(TrailWidgetPreviewData.activeRecordingSnapshot)
-            pump(this)
-            assertThat(texts(root)).contains("Recording Hike")
-            assertThat(texts(root)).doesNotContain("Summit Circuit")
-            assertThat(deepLinks(root)).containsExactly(
-                TrailWidgetDeepLink.uriFor(TrailWidgetDeepLink.Destination.Recording)
-            )
-            assertThat(redrawsAsked.last())
-                .isEqualTo(clock.nowEpochMillis() + TrailWidgetPolicy.RECORDING_REFRESH_MILLIS)
+            pump()
+            block(root, pump)
         } finally {
             composition.dispose()
             recomposer.cancel()
