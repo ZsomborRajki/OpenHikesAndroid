@@ -40,7 +40,7 @@ import kotlinx.coroutines.sync.withLock
  * and measures and clears the map cache via [MapCacheRepository].
  */
 @HiltViewModel
-@Suppress("TooManyFunctions")
+@Suppress("LongParameterList", "TooManyFunctions")
 class SettingsViewModel @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     offlineCountryRepository: OfflineCountryRepository,
