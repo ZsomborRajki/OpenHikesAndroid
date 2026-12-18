@@ -17,6 +17,18 @@ import org.gradle.kotlin.dsl.dependencies
 internal fun Project.configureGradleManagedDevices(commonExtension: CommonExtension) {
     commonExtension.defaultConfig.testInstrumentationRunnerArguments["clearPackageData"] = "true"
     commonExtension.testOptions.execution = "ANDROIDX_TEST_ORCHESTRATOR"
+    defineManagedDevices(commonExtension)
+    dependencies {
+        add("androidTestUtil", libs.findLibrary("androidx-test-orchestrator").get())
+    }
+}
+
+/**
+ * The phone and tablet every module tests on. Modules that define the same devices share one
+ * managed AVD per device, so a run of several modules boots one image.
+ */
+@Suppress("UnstableApiUsage")
+internal fun defineManagedDevices(commonExtension: CommonExtension) {
     commonExtension.testOptions.managedDevices {
         val phone = localDevices.create("pixelPhoneApi36") {
             device = "Pixel 8"
@@ -34,8 +46,5 @@ internal fun Project.configureGradleManagedDevices(commonExtension: CommonExtens
             targetDevices.add(phone)
             targetDevices.add(tablet)
         }
-    }
-    dependencies {
-        add("androidTestUtil", libs.findLibrary("androidx-test-orchestrator").get())
     }
 }

@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -126,7 +127,9 @@ class TrailWidgetConfigActivity : ComponentActivity() {
                     onSelectFollowSelected = { applySelection(null) },
                     onSelectHike = { hikeId -> applySelection(hikeId) },
                     onRetry = { applySelection(lastChoice) },
-                    onClose = ::finish
+                    onClose = ::finish,
+                    // Its own root beside the map's, so UiAutomator journeys see its tags too.
+                    modifier = Modifier.semantics { testTagsAsResourceId = true }
                 )
             }
         }

@@ -55,6 +55,10 @@ gradlePlugin {
             id = "openhikes.android.library.compose"
             implementationClass = "app.openhikes.buildlogic.AndroidLibraryComposeConventionPlugin"
         }
+        register("androidTest") {
+            id = "openhikes.android.test"
+            implementationClass = "app.openhikes.buildlogic.AndroidTestConventionPlugin"
+        }
         register("wearApplication") {
             id = "openhikes.android.wear.application"
             implementationClass = "app.openhikes.buildlogic.WearApplicationConventionPlugin"

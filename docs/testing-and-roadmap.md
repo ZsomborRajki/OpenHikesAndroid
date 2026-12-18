@@ -67,6 +67,66 @@ layout, ongoing activity, and screen run under Robolectric with
 `FakeWearableMessageLink` and a plain `Application` (Tier 2), so no test touches
 Play services or boots a watch image.
 
+### The minified release journey (`:releasetest`)
+
+Every other test runs a debug build. Release turns on R8 (full mode) and
+resource shrinking, and what they break (a renamed Proto DataStore field, a
+serialized route key, a Hilt entry point, a Room database, a Glance or
+WorkManager class looked up by name, MapLibre's native bridge) fails only at
+run time, and only in that build. One journey therefore launches it.
+
+- **The build under test is `:app`'s `benchmarkRelease` build type:**
+  `initWith(release)`, so it gets release's R8 rules, resource shrinking,
+  application ID, and release-only sources (`src/release/kotlin`, which has no
+  launch test hooks), but is signed with the debug key so a managed device can
+  install it. `release` itself stays unsigned; its signing, version codes, and
+  bundles belong to the release pipeline, and this build type keeps the debug
+  key whatever release gets. The name is the one the AndroidX Baseline Profile
+  plugin gives its release-like build type: when that plugin is applied to
+  `:app`, it adopts this one, marking it profileable, rather than adding a
+  second.
+- **`:releasetest` drives it from outside.** It is a `com.android.test` module
+  (`openhikes.android.test`) with `targetProjectPath = ":app"` that builds only
+  its `benchmarkRelease` variant. It is self-instrumenting, so the test process
+  lives in its own package and outlives a force-stop of the app, and it runs
+  without the Test Orchestrator, whose `clearPackageData` would clear the test
+  package's own data. A benchmark or Baseline Profile module can be another
+  module of this kind, on the same build type and managed devices.
+- **What `MinifiedReleaseJourneyTest` does:** grants the app's permissions up
+  front, replaces GPS with a test provider walking north from Thumsee once a
+  second (`WalkingGps`), launches the app, and waits until the map has drawn
+  its tiles (a band across its middle shows a hundred colors or more, not one
+  flat background). It records three points, stops and saves the hike under a
+  title, turns the phone on its side and back with the hike's details open
+  (the activity is recreated and the back stack's route keys are serialized
+  and read back), and finds the hike in My Hikes. It then force-stops the app,
+  launches it cold, finds the hike again, hosts the app's widget in an
+  `AppWidgetHost` of its own, picks the hike on the widget's setup screen, and
+  waits until the widget shows its title. Any crash the app logged on the way
+  fails the journey, even one the next screen hid.
+- **Steps live in `OpenHikesDevice`** and find leaves by `OpenHikesTestTags`,
+  which Compose exposes as resource ids where a root sets
+  `testTagsAsResourceId` (the shell, and the widget's setup activity). A new
+  journey reuses these steps; a screen on a new Compose root needs that
+  semantics flag before UiAutomator can see its tags.
+- **A missing keep rule goes in the module that owns the code** as a consumer
+  rule (`consumer-rules.pro`, wired through `consumerProguardFiles`) with the
+  reason beside it, like `:core:datastore`'s rule for protobuf-lite fields.
+  A failing run's stack traces name R8's short class names; retrace them with
+  `app/build/outputs/mapping/benchmarkRelease/mapping.txt`.
+- **Run it locally** with
+  `./gradlew :releasetest:pixelPhoneApi36BenchmarkReleaseAndroidTest`. Results,
+  logcat, and the window dumped on a failure land under
+  `releasetest/build/outputs/androidTest-results/managedDevice/benchmarkrelease/`.
+- **In CI:** `verify` builds `:app:assembleRelease :wear:assembleRelease` in a
+  stage of their own, so R8 or resource shrinking failing breaks the gate. The
+  phone leg of `instrumented` alone (an R8 break does not depend on the screen)
+  builds the minified app and `:releasetest` after the debug APKs, before any
+  emulator boots, and runs the journey after the debug journeys, even when one
+  of those failed. Its result joins the job summary, and on failure the R8
+  mapping uploads as the `release-journey-r8-mapping` artifact. The watch's
+  release build is built but never launched, since it has no managed device.
+
 ---
 
 ## Porting use cases from iOS `OpenHikesUITests`

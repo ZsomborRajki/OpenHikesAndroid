@@ -127,6 +127,8 @@ beta/experimental Jetpack APIs directly.
     - `openhikes.android.feature` (Compose, M3E, Nav3, Hilt, Lifecycle, tests)
     - `openhikes.android.wear.application` (Wear OS app: Compose for Wear OS
       Material 3, no Gradle Managed Devices)
+    - `openhikes.android.test` (self-instrumenting `com.android.test` module
+      that drives an installed app on the Gradle Managed Devices)
     - `openhikes.jvm.library` (pure Kotlin JVM — zero Android coupling)
     - `openhikes.hilt` (KSP-backed Hilt — never KAPT)
     - `openhikes.lint` (Ktlint + type-resolved Detekt 2.0 + Android/Compose lint)
@@ -187,6 +189,10 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    `MessageClient` messages to nearby nodes only — never `DataClient`, which can
    sync through the cloud — and degrades to no peers without Play services.
    Tests replace it with `FakeWearableMessageLink`.
+8. `:releasetest` (`openhikes.android.test`) drives `:app`'s minified
+   `benchmarkRelease` build from its own process through UiAutomator, with no
+   test hooks in the app. It sees `:core:ui` at compile time only, for
+   `OpenHikesTestTags`, and depends on no other project module.
 
 ### Storage & backup policy
 
@@ -368,8 +374,9 @@ contracts across every slice:
 ## Build, lint, and test commands
 
 *(CI gates in `.github/workflows/ci.yml` map 1:1 to these commands; `verify`
-runs the full gate's tasks in four sequential invocations, `:app`'s Robolectric
-journeys last and alone, so they never compete for the runner's memory. See
+runs the full gate's tasks in five sequential invocations, the minified release
+apps on their own and `:app`'s Robolectric journeys last and alone, so they
+never compete for the runner's memory. See
 [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) for the 3-tier test
 strategy and static analysis details.)*
 
@@ -398,8 +405,11 @@ strategy and static analysis details.)*
 ./gradlew pixelPhoneApi36DebugAndroidTest
 ./gradlew allDevicesDebugAndroidTest
 
+# Tier 3: the minified release journey (R8 + resource shrinking, debug-signed)
+./gradlew :releasetest:pixelPhoneApi36BenchmarkReleaseAndroidTest
+
 # Full local & CI verification gate before opening a PR
-./gradlew ktlintCheck detektAll lintDebug test testDebugUnitTest testDebugScreenshotTestDefaultTestSuite assembleDebug assembleDebugAndroidTest
+./gradlew ktlintCheck detektAll lintDebug test testDebugUnitTest testDebugScreenshotTestDefaultTestSuite assembleDebug assembleDebugAndroidTest :app:assembleRelease :wear:assembleRelease
 ```
 
 ---

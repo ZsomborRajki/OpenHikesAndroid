@@ -46,6 +46,11 @@ jobs:
       - name: Build the debug app and test APKs
         run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
 
+      # R8 and resource shrinking run only for release, and need more daemon
+      # heap than D8, so the minified apps build in a stage of their own.
+      - name: Build the minified release apps
+        run: ./gradlew :app:assembleRelease :wear:assembleRelease --stacktrace
+
       # This step takes five to seven minutes. :core:data's tests have hung in it
       # on this runner and never on a developer's machine, so past 15 minutes the
       # wrapper prints every test JVM's threads and ends them.
@@ -124,8 +129,14 @@ jobs:
       fail-fast: false
       matrix:
         device: [pixelPhoneApi36, pixelTabletApi36]
+        # An R8 break does not depend on the screen, so the minified release
+        # journey (:releasetest) runs on the phone alone, after its debug ones.
+        include:
+          - device: pixelPhoneApi36
+            release-journey: true
     env:
       DEVICE: ${{ matrix.device }}
+      RELEASE_JOURNEY: ${{ matrix.release-journey && 'true' || 'false' }}
       # Headless runners have no GPU, and one emulator fits a 4-core runner.
       MANAGED_DEVICE_FLAGS: >-
         -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
@@ -229,9 +240,11 @@ jobs:
           done < <(find "$HOME" -maxdepth 6 -type d -path '*/avd/gradle-managed/*.avd' -prune -print 2>/dev/null)
 
       - name: Build the app and test APKs
+        id: build
         # Build before any emulator boots, then stop the Gradle and Kotlin
         # daemons: compiling next to a booting emulator starved the runner
-        # until it lost contact with GitHub.
+        # until it lost contact with GitHub. That includes the minified app
+        # the release journey installs, whose R8 pass is the longest compile.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           tasks=()
@@ -239,6 +252,10 @@ jobs:
             tasks+=("${module}:assembleDebug" "${module}:assembleDebugAndroidTest")
           done
           ./gradlew "${tasks[@]}" --stacktrace
+          if [ "$RELEASE_JOURNEY" = true ]; then
+            # Apart from the debug builds, as in verify: R8 needs more heap.
+            ./gradlew :app:assembleBenchmarkRelease :releasetest:assembleBenchmarkRelease --stacktrace
+          fi
           ./gradlew --stop
           pkill -f KotlinCompileDaemon || true
           free -m
@@ -253,6 +270,20 @@ jobs:
           done
           ./gradlew "${tasks[@]}" "${flags[@]}" --stacktrace
 
+      - name: Run the minified release journey
+        id: release-journey
+        # Runs even when a debug journey failed, so each result stands alone.
+        if: ${{ !cancelled() && matrix.release-journey && steps.build.outcome == 'success' }}
+        run: |
+          read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
+          # The debug journeys' emulator can still be shutting down; wait for
+          # it so two 6 GB emulators never share the runner.
+          for _ in $(seq 1 60); do
+            pgrep -f qemu-system > /dev/null || break
+            sleep 1
+          done
+          ./gradlew ":releasetest:${DEVICE}BenchmarkReleaseAndroidTest" "${flags[@]}" --stacktrace
+
       - name: Verify instrumented tests executed
         if: ${{ !cancelled() }}
         run: |
@@ -263,8 +294,10 @@ jobs:
           import xml.etree.ElementTree as ET
 
           device = os.environ["DEVICE"]
-          pattern = f"**/build/outputs/androidTest-results/managedDevice/debug/{device}/TEST-*.xml"
-          files = sorted(glob.glob(pattern, recursive=True))
+          # Managed-device results sit under the variant's name in lower case.
+          runs = [("Instrumented tests", "debug")]
+          if os.environ["RELEASE_JOURNEY"] == "true":
+              runs.append(("Minified release journey", "benchmarkrelease"))
 
           def escape(value: str, is_property: bool = False) -> str:
               value = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
@@ -272,49 +305,58 @@ jobs:
                   value = value.replace(":", "%3A").replace(",", "%2C")
               return value
 
-          tests = 0
-          skipped = 0
-          failures = []
-          for path in files:
-              for case in ET.parse(path).getroot().iter("testcase"):
-                  tests += 1
-                  if case.find("skipped") is not None:
-                      skipped += 1
-                      continue
-                  problem = case.find("failure")
-                  if problem is None:
-                      problem = case.find("error")
-                  if problem is not None:
-                      text = problem.get("message") or problem.text or ""
-                      lines = [line.strip() for line in text.splitlines()]
-                      lines = [line for line in lines if line and not line.startswith("at ")]
-                      name = f"{case.get('classname')}.{case.get('name')}"
-                      failures.append((name, " ".join(lines[:2])[:300] or "failed"))
+          summary = []
+          failed = False
+          for label, variant in runs:
+              pattern = f"**/build/outputs/androidTest-results/managedDevice/{variant}/{device}/TEST-*.xml"
+              files = sorted(glob.glob(pattern, recursive=True))
+              tests = 0
+              skipped = 0
+              failures = []
+              for path in files:
+                  for case in ET.parse(path).getroot().iter("testcase"):
+                      tests += 1
+                      if case.find("skipped") is not None:
+                          skipped += 1
+                          continue
+                      problem = case.find("failure")
+                      if problem is None:
+                          problem = case.find("error")
+                      if problem is not None:
+                          text = problem.get("message") or problem.text or ""
+                          lines = [line.strip() for line in text.splitlines()]
+                          lines = [line for line in lines if line and not line.startswith("at ")]
+                          name = f"{case.get('classname')}.{case.get('name')}"
+                          failures.append((name, " ".join(lines[:2])[:300] or "failed"))
 
-          executed = tests - skipped
-          passed = executed - len(failures)
-          print(
-              f"{device}: result files={len(files)} tests={tests} skipped={skipped} "
-              f"executed={executed} passed={passed} failed={len(failures)}"
-          )
-          for name, message in failures:
-              print(f"::error title={escape(f'{device}: {name}', True)}::{escape(message)}")
+              executed = tests - skipped
+              passed = executed - len(failures)
+              print(
+                  f"{label} on {device}: result files={len(files)} tests={tests} skipped={skipped} "
+                  f"executed={executed} passed={passed} failed={len(failures)}"
+              )
+              for name, message in failures:
+                  print(f"::error title={escape(f'{device}: {name}', True)}::{escape(message)}")
 
-          summary = [
-              f"### Instrumented tests on `{device}`",
-              "",
-              "| Executed | Passed | Failed | Skipped |",
-              "|---:|---:|---:|---:|",
-              f"| {executed} | {passed} | {len(failures)} | {skipped} |",
-          ]
-          if failures:
-              summary += ["", "Failed:", ""] + [f"- `{name}`: {message}" for name, message in failures]
-          if not files:
-              summary += ["", "No managed-device result files were written."]
+              summary += [
+                  f"### {label} on `{device}`",
+                  "",
+                  "| Executed | Passed | Failed | Skipped |",
+                  "|---:|---:|---:|---:|",
+                  f"| {executed} | {passed} | {len(failures)} | {skipped} |",
+              ]
+              if failures:
+                  summary += ["", "Failed:", ""] + [f"- `{name}`: {message}" for name, message in failures]
+              if not files:
+                  summary += ["", "No managed-device result files were written."]
+              summary.append("")
+              if executed <= 0 or failures:
+                  failed = True
+
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
               handle.write("\n".join(summary) + "\n")
 
-          if executed <= 0 or failures:
+          if failed:
               sys.exit(1)
           EOF
 
@@ -327,4 +369,14 @@ jobs:
             **/build/reports/androidTests/managedDevice/**
             **/build/outputs/androidTest-results/managedDevice/**
             build/emulator-logs/**
+          if-no-files-found: warn
+
+      # Stack traces from the minified app name R8's short class names; the
+      # mapping turns them back (retrace). It is over 100 MB, so only on failure.
+      - name: Upload the minified app's R8 mapping
+        if: ${{ failure() && steps.release-journey.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-journey-r8-mapping
+          path: app/build/outputs/mapping/benchmarkRelease/mapping.txt
           if-no-files-found: warn
