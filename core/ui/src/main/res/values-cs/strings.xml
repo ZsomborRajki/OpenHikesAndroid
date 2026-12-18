@@ -24,6 +24,7 @@
     <string name="hike_row_move_up_description">Přesunout %1$s nahoru</string>
     <string name="hike_row_move_down_description">Přesunout %1$s dolů</string>
     <string name="hike_row_reorder_action">Změnit pořadí túr</string>
+    <string name="hike_row_delete_action">Smazat túru</string>
     <string name="map_style_openhikes_name">OpenHikes</string>
     <string name="map_style_openhikes_dark_name">OpenHikes tmavá</string>
     <string name="map_style_openhikes_terrain_name">OpenHikes terénní</string>
