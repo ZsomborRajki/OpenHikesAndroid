@@ -132,7 +132,9 @@ fun SettingsRoute(
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
         onClearMapCache = viewModel::onClearMapCache,
         modifier = modifier,
-        onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange
+        onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange,
+        onUnblockHiker = viewModel::onUnblockHiker,
+        onUnblockEveryone = viewModel::onUnblockEveryone
     )
 }
 
@@ -169,7 +171,9 @@ fun SettingsScreen(
     onDismissLibraryBackupOutcome: () -> Unit = {},
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
     onClearMapCache: () -> Unit = {},
-    onCommonsPhotosChange: (Boolean) -> Unit = {}
+    onCommonsPhotosChange: (Boolean) -> Unit = {},
+    onUnblockHiker: (String) -> Unit = {},
+    onUnblockEveryone: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         SettingsTopBar(onClose = onClose)
@@ -198,6 +202,8 @@ fun SettingsScreen(
             onRestoreLibrary = onRestoreLibrary,
             onDismissLibraryBackupOutcome = onDismissLibraryBackupOutcome,
             onClearMapCache = onClearMapCache,
+            onUnblockHiker = onUnblockHiker,
+            onUnblockEveryone = onUnblockEveryone,
             modifier = Modifier.weight(1f)
         )
     }
@@ -222,6 +228,8 @@ private fun SettingsPreferenceList(
     onRestoreLibrary: () -> Unit,
     onDismissLibraryBackupOutcome: () -> Unit,
     onClearMapCache: () -> Unit,
+    onUnblockHiker: (String) -> Unit,
+    onUnblockEveryone: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -281,6 +289,15 @@ private fun SettingsPreferenceList(
                 onRestoreLibrary = onRestoreLibrary,
                 onDismissOutcome = onDismissLibraryBackupOutcome
             )
+        }
+        if (uiState.blockedHikers.isNotEmpty()) {
+            item(key = "blocked") {
+                SettingsBlockedSection(
+                    hikers = uiState.blockedHikers,
+                    onUnblock = onUnblockHiker,
+                    onUnblockEveryone = onUnblockEveryone
+                )
+            }
         }
         item(key = "about") {
             SettingsAboutSection(

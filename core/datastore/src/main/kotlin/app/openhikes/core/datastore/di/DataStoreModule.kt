@@ -8,6 +8,8 @@ import androidx.datastore.dataStoreFile
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.datastore.CommunityBlockListPreferences
+import app.openhikes.core.datastore.CommunityBlockListSerializer
 import app.openhikes.core.datastore.FirstRunTipsPreferences
 import app.openhikes.core.datastore.FirstRunTipsSerializer
 import app.openhikes.core.datastore.FirstRunTipsStore
@@ -40,6 +42,8 @@ object DataStoreModule {
     private const val ISOLATED_TIPS_DIR_NAME = "openhikes-test-tips"
     private const val MAP_VIEWPOINT_FILE_NAME = "map_viewpoint.pb"
     private const val ISOLATED_VIEWPOINT_DIR_NAME = "openhikes-test-viewpoint"
+    private const val BLOCK_LIST_FILE_NAME = "community_block_list.pb"
+    private const val ISOLATED_BLOCK_LIST_DIR_NAME = "openhikes-test-block-list"
 
     @Provides
     @Singleton
@@ -103,6 +107,33 @@ object DataStoreModule {
                 File(context.cacheDir, "$ISOLATED_VIEWPOINT_DIR_NAME/map_viewpoint_${UUID.randomUUID()}.pb")
             } else {
                 File(File(context.noBackupFilesDir, NO_BACKUP_DATASTORE_DIR_NAME), MAP_VIEWPOINT_FILE_NAME)
+            }
+        }
+    )
+
+    /**
+     * The hikers whose published hikes this device no longer shows. A block is this device's
+     * alone, as on iOS, so it stays in `noBackupFilesDir`, out of cloud backups and
+     * device-to-device transfers. A corrupt file costs the blocks, which the hiker can make again,
+     * rather than failing every list.
+     */
+    @Provides
+    @Singleton
+    fun provideCommunityBlockListDataStore(
+        @ApplicationContext context: Context,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        @ApplicationScope applicationScope: CoroutineScope,
+        launchConfigHolder: LaunchConfigHolder
+    ): DataStore<CommunityBlockListPreferences> = DataStoreFactory.create(
+        serializer = CommunityBlockListSerializer,
+        corruptionHandler = ReplaceFileCorruptionHandler { CommunityBlockListPreferences.getDefaultInstance() },
+        scope = CoroutineScope(applicationScope.coroutineContext + ioDispatcher),
+        produceFile = {
+            val config = launchConfigHolder.current.value
+            if (config.useIsolatedDataStore || config.isUiTesting) {
+                File(context.cacheDir, "$ISOLATED_BLOCK_LIST_DIR_NAME/community_block_list_${UUID.randomUUID()}.pb")
+            } else {
+                File(File(context.noBackupFilesDir, NO_BACKUP_DATASTORE_DIR_NAME), BLOCK_LIST_FILE_NAME)
             }
         }
     )

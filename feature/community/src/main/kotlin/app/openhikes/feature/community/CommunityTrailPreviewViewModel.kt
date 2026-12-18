@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.data.CommunityBlockListRepository
 import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
@@ -22,8 +23,11 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CommonsRouteProgress
 import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.CommunityCloudConfig
 import app.openhikes.core.model.CommunityIdentity
 import app.openhikes.core.model.CommunityListing
+import app.openhikes.core.model.CommunityReport
+import app.openhikes.core.model.ContributedPhotosAnswer
 import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
@@ -31,6 +35,8 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeTrailAnalysis
 import app.openhikes.core.model.PhotoMapPin
+import app.openhikes.core.model.PublishedHikeAnswer
+import app.openhikes.core.model.PublishedHikeSource
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationSource
 import app.openhikes.core.model.RouteGeometry
@@ -72,12 +78,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Loading lifecycle of a curated community trail preview.
+ * Loading lifecycle of a community trail preview. [GONE] is a published hike taken down,
+ * unpublished or deleted since the list was fetched: there is nothing left to open or retry.
  */
 enum class CommunityPreviewPhase {
     LOADING,
     LOADED,
-    FAILED
+    FAILED,
+    GONE
 }
 
 /**
@@ -103,10 +111,15 @@ data class CommunityTrailPreviewUiState(
     val isRetryingPhotos: Boolean = false,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pendingOpenHikeId: HikeId? = null,
-    val pendingOpenPhotoId: String? = null
+    val pendingOpenPhotoId: String? = null,
+    val isClosing: Boolean = false
 ) {
     val isSaved: Boolean
         get() = existingHikeId != null
+
+    /** Whether the screen offers Report and Block: only for a hike another hiker published. */
+    val canReportAndBlock: Boolean
+        get() = listing?.isPublished == true && phase != CommunityPreviewPhase.GONE
 
     val hasElevationChart: Boolean
         get() = profile != null && profile.samples.size > 1
@@ -123,18 +136,28 @@ private data class PreviewLoadedContent(
     val difficultyBreakdown: TrailDifficultyBreakdown? = null
 )
 
+/**
+ * The preview's photos in three parts, shown in this order as on iOS: a published hike's own,
+ * then those other hikers added to the trail, then Wikimedia Commons' (curated routes only).
+ */
 private data class PreviewPhotosState(
-    val photos: List<CommonsTrailPhoto> = emptyList(),
+    val own: List<CommonsTrailPhoto> = emptyList(),
+    val contributed: List<CommonsTrailPhoto> = emptyList(),
+    val commons: List<CommonsTrailPhoto> = emptyList(),
     val placeholderCount: Int = 0,
     val isSearching: Boolean = false
-)
+) {
+    val photos: List<CommonsTrailPhoto>
+        get() = own + contributed + commons
+}
 
 private data class PreviewImportState(
     val isImporting: Boolean = false,
     val importError: Boolean = false,
     val isRetryingPhotos: Boolean = false,
     val pendingOpenHikeId: HikeId? = null,
-    val pendingOpenPhotoId: String? = null
+    val pendingOpenPhotoId: String? = null,
+    val isClosing: Boolean = false
 )
 
 /**
@@ -144,9 +167,14 @@ private data class PreviewImportState(
 private data class SavedHikeStatus(val hikeId: HikeId? = null, val missingPhotoCount: Int = 0)
 
 /**
- * Scoped ViewModel for [CommunityTrailPreviewRoute] coordinating curated trail loading, live map
- * framing, Copernicus DEM elevation fill, on-device surface/difficulty analysis, Wikimedia Commons
- * photo discovery & map pins, chart scrubbing, and saving into My Hikes.
+ * Scoped ViewModel for [CommunityTrailPreviewRoute] coordinating trail loading, live map framing,
+ * Copernicus DEM elevation fill, on-device surface/difficulty analysis, photo discovery & map pins,
+ * chart scrubbing, and saving into My Hikes.
+ *
+ * A curated route loads from OpenStreetMap and looks for Wikimedia Commons photos along it. A hike
+ * another hiker published opens from the public database instead ([PublishedHikeSource]), with
+ * its own heights and photos and never a request to Commons or the elevation service about it, and
+ * carries Report and Block. Either kind then asks once for the photos other hikers added to it.
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -156,6 +184,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     @ApplicationContext private val context: Context,
     private val sessionStore: CommunitySessionStore,
     private val curatedTrailSource: CuratedTrailSource,
+    private val publishedHikeSource: PublishedHikeSource,
+    private val blockList: CommunityBlockListRepository,
+    private val cloudConfig: CommunityCloudConfig,
     private val commonsPhotoSource: CommonsPhotoSource,
     private val stagingManager: CommunityStagingManager,
     private val hikeRepository: HikeRepository,
@@ -187,6 +218,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     private var elevationJob: Job? = null
     private var analysisJob: Job? = null
     private var commonsJob: Job? = null
+    private var contributionsJob: Job? = null
 
     @Volatile
     private var visitStagingDir: File? = null
@@ -241,7 +273,8 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             isRetryingPhotos = importStatus.isRetryingPhotos,
             distanceUnit = distanceUnit,
             pendingOpenHikeId = importStatus.pendingOpenHikeId,
-            pendingOpenPhotoId = importStatus.pendingOpenPhotoId
+            pendingOpenPhotoId = importStatus.pendingOpenPhotoId,
+            isClosing = importStatus.isClosing
         )
     }.stateIn(
         scope = viewModelScope,
@@ -285,6 +318,20 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             )
         )
         loadTrail()
+        viewModelScope.launch {
+            // Blocking someone, here or in the gallery, takes the photos they added off this trail.
+            blockList.blockedHikers
+                .map { hikers -> hikers.mapTo(HashSet()) { it.authorId } }
+                .distinctUntilChanged()
+                .collect { blocked ->
+                    val before = photosState.value
+                    val kept = before.contributed.filterNot { it.sharedBy?.authorId in blocked }
+                    if (kept.size != before.contributed.size) {
+                        photosState.update { it.copy(contributed = kept) }
+                        publishPreviewPhotos(photosState.value.photos)
+                    }
+                }
+        }
     }
 
     fun onRetry() {
@@ -319,9 +366,11 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         importState.update { it.copy(isImporting = true, importError = false) }
         viewModelScope.launch {
             commonsJob?.let { job -> if (job.isActive) runCatching { job.join() } }
+            contributionsJob?.let { job -> if (job.isActive) runCatching { job.join() } }
             val latestContent = contentState.value
             val latestRoute = latestContent.route.ifEmpty { listing.route }
-            val latestPhotos = photosState.value.photos
+            // A shared photo that did not download has nothing to keep, and cannot be fetched again later.
+            val latestPhotos = photosState.value.photos.filter { !it.isShared || it.localFilePath != null }
             val outcome = hikeRepository.importCommunityTrail(
                 listing = latestContent.listing ?: listing,
                 route = latestRoute,
@@ -368,20 +417,48 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         importState.update { it.copy(pendingOpenPhotoId = null) }
     }
 
+    /**
+     * The report about this hike to mail, or `null` when there is nothing to report: a curated
+     * route has no record a reviewer could remove, and a build with no report address lists no
+     * published hikes to begin with.
+     */
+    fun report(): CommunityReport? {
+        val listing = contentState.value.listing?.takeIf { it.isPublished }
+        val address = cloudConfig.reportAddress?.takeIf { it.isNotBlank() }
+        return if (listing != null && address != null) CommunityReport(recipient = address, listing = listing) else null
+    }
+
+    /**
+     * Blocks the hiker who published this hike on this device: their hikes leave the list and the
+     * map, and this preview closes, as on iOS. It is not a report and takes nothing down.
+     */
+    fun onBlockAuthor() {
+        val publication = contentState.value.listing?.publication ?: return
+        viewModelScope.launch {
+            if (blockList.block(publication.authorId, publication.authorName)) {
+                sessionStore.dropAuthor(publication.authorId)
+                importState.update { it.copy(isClosing = true) }
+            }
+        }
+    }
+
+    fun onConsumeClosing() {
+        importState.update { it.copy(isClosing = false) }
+    }
+
     private fun loadTrail() {
         loadJob?.cancel()
         elevationJob?.cancel()
         analysisJob?.cancel()
         commonsJob?.cancel()
+        contributionsJob?.cancel()
         contentState.update { it.copy(phase = CommunityPreviewPhase.LOADING) }
         loadJob = viewModelScope.launch {
             val cached = sessionStore.listingById(listingId)
-            val resolved = if (cached != null && cached.route.size >= 2) {
-                cached
+            val resolved = if (cached?.isPublished == true) {
+                loadPublished(cached) ?: return@launch
             } else {
-                val relationId = cached?.relationId ?: CommunityIdentity.relationId(listingId)
-                relationId?.let { id -> runCatching { curatedTrailSource.trail(id) }.getOrNull()?.toListing() }
-                    ?: cached?.takeIf { it.route.size >= 2 }
+                loadCurated(cached)
             }
             if (resolved == null || resolved.route.size < 2) {
                 contentState.update { it.copy(phase = CommunityPreviewPhase.FAILED, listing = cached) }
@@ -413,11 +490,73 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                     )
                 )
             }
-            startElevationEnrichment(resolved)
+            // Made once, here, before the jobs that share it start side by side.
+            visitDirectory()
             startBreakdownAnalysis(resolved.route)
-            startCommonsPhotoDiscovery(resolved.route)
+            if (resolved.isPublished) {
+                publishPreviewPhotos(photosState.value.photos)
+            } else {
+                startElevationEnrichment(resolved)
+                startCommonsPhotoDiscovery(resolved.route)
+            }
+            startContributedPhotos()
         }
     }
+
+    private suspend fun loadCurated(cached: CommunityListing?): CommunityListing? =
+        if (cached != null && cached.route.size >= 2) {
+            cached
+        } else {
+            val relationId = cached?.relationId ?: CommunityIdentity.relationId(listingId)
+            relationId?.let { id -> runCatching { curatedTrailSource.trail(id) }.getOrNull()?.toListing() }
+                ?: cached?.takeIf { it.route.size >= 2 }
+        }
+
+    /**
+     * Opens a published hike from the public database: its full route, notes and photos. Answers
+     * `null` when the preview has already shown why it cannot (taken down, or unreachable).
+     */
+    private suspend fun loadPublished(listing: CommunityListing): CommunityListing? {
+        val dir = visitDirectory()
+        return when (val answer = publishedHikeSource.hike(listing, dir.absolutePath)) {
+            is PublishedHikeAnswer.Loaded -> {
+                photosState.value = PreviewPhotosState(own = answer.contents.photos)
+                listing.copy(route = answer.contents.route, notes = answer.contents.notes)
+            }
+            PublishedHikeAnswer.Gone -> {
+                contentState.update { it.copy(phase = CommunityPreviewPhase.GONE, listing = listing) }
+                null
+            }
+            is PublishedHikeAnswer.Failed -> {
+                contentState.update { it.copy(phase = CommunityPreviewPhase.FAILED, listing = listing) }
+                null
+            }
+        }
+    }
+
+    /**
+     * Asks once for the photos other hikers added to this trail, leaving out anyone blocked here.
+     * A failure shows nothing more, as on iOS: the trail is whole without them.
+     */
+    private fun startContributedPhotos() {
+        if (!publishedHikeSource.isConfigured) return
+        contributionsJob = viewModelScope.launch {
+            val dir = visitDirectory()
+            val answer = publishedHikeSource.contributedPhotos(
+                listingId,
+                blockList.blockedAuthorIds(),
+                dir.absolutePath
+            )
+            val contributed = (answer as? ContributedPhotosAnswer.Photos)?.photos.orEmpty()
+            if (contributed.isNotEmpty()) {
+                photosState.update { it.copy(contributed = contributed) }
+                publishPreviewPhotos(photosState.value.photos)
+            }
+        }
+    }
+
+    private fun visitDirectory(): File =
+        visitStagingDir ?: stagingManager.createVisitDirectory("preview").also { visitStagingDir = it }
 
     private fun startElevationEnrichment(listing: CommunityListing) {
         if (listing.hasMeasuredElevation || listing.route.any { it.elevationMeters != null }) return
@@ -466,10 +605,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     }
 
     private fun startCommonsPhotoDiscovery(route: List<RouteCoordinate>) {
-        photosState.value = PreviewPhotosState(isSearching = true)
+        photosState.update { it.copy(commons = emptyList(), placeholderCount = 0, isSearching = true) }
         commonsJob = viewModelScope.launch {
-            val dir = stagingManager.createVisitDirectory("preview")
-            visitStagingDir = dir
+            val dir = visitDirectory()
             val landedById = LinkedHashMap<String, CommonsTrailPhoto>()
             val finalPhotos = runCatching {
                 commonsPhotoSource.photosAlongRoute(route, dir.absolutePath) { progress ->
@@ -480,19 +618,15 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                         is CommonsRouteProgress.Landed -> {
                             landedById[progress.photo.id] = progress.photo
                             val ordered = orderTrailPhotos(landedById.values)
-                            photosState.update { it.copy(photos = ordered) }
-                            publishPreviewPhotos(ordered)
+                            photosState.update { it.copy(commons = ordered) }
+                            publishPreviewPhotos(photosState.value.photos)
                         }
                     }
                 }
             }.getOrDefault(emptyList())
             val orderedFinal = orderTrailPhotos(finalPhotos)
-            photosState.value = PreviewPhotosState(
-                photos = orderedFinal,
-                placeholderCount = 0,
-                isSearching = false
-            )
-            publishPreviewPhotos(orderedFinal)
+            photosState.update { it.copy(commons = orderedFinal, placeholderCount = 0, isSearching = false) }
+            publishPreviewPhotos(photosState.value.photos)
         }
     }
 
@@ -511,7 +645,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                 id = commons.id,
                 hikeId = highlightHikeId,
                 capturedAtEpochMillis = commons.capturedAtEpochMillis,
-                coordinate = commons.coordinate,
+                coordinate = commons.mapCoordinate,
                 importedFromListingId = listingId,
                 importedAuthorName = commons.credit.author,
                 license = commons.toHikePhotoLicense()
@@ -547,6 +681,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
 
     private fun commonsPinSpokenLabel(pin: PhotoMapPin): String {
         val author = pin.photo.importedAuthorName?.takeIf(String::isNotBlank)
+        if (pin.photo.license == null && author != null) {
+            return context.getString(R.string.community_photo_credit_shared, author)
+        }
         val license = pin.photo.license?.name ?: context.getString(R.string.commons_photo_source_name)
         return if (author != null) {
             context.getString(R.string.commons_photo_pin_label_with_author, author, license)
@@ -562,11 +699,14 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
 
     override fun onCleared() {
         val runningCommons = commonsJob
+        val runningLoad = loadJob
+        val runningContributions = contributionsJob
         val dirToClean = visitStagingDir
-        loadJob?.cancel()
+        runningLoad?.cancel()
         elevationJob?.cancel()
         analysisJob?.cancel()
         runningCommons?.cancel()
+        runningContributions?.cancel()
         routeHighlightState.clearIfHike(highlightHikeId)
         trailPhotosOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
@@ -574,6 +714,8 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         if (dirToClean != null) {
             applicationScope.launch {
                 runCatching { runningCommons?.join() }
+                runCatching { runningLoad?.join() }
+                runCatching { runningContributions?.join() }
                 stagingManager.deleteDirectory(dirToClean)
             }
         }

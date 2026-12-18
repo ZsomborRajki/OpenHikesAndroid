@@ -119,4 +119,23 @@
     <string name="community_reorder_action">Lista átrendezése</string>
     <string name="community_reorder_done">Kész</string>
     <string name="community_row_position">%1$d / %2$d</string>
+    <string name="community_row_by_author">szerző: %1$s</string>
+    <string name="community_preview_shared_by_on">Megosztotta: %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Megosztotta: %1$s</string>
+    <string name="community_preview_gone_title">Ez a túra már nem érhető el.</string>
+    <string name="community_preview_gone_body">Lehet, hogy eltávolították.</string>
+    <string name="community_preview_more">Továbbiak</string>
+    <string name="community_report_hike">Túra jelentése</string>
+    <string name="community_report_photo">Fotó jelentése</string>
+    <string name="community_block_named">%1$s blokkolása</string>
+    <string name="community_block_unnamed">Túrázó blokkolása</string>
+    <string name="community_block_prompt_named">Blokkolja a következő túrázót: %1$s?</string>
+    <string name="community_block_prompt_unnamed">Blokkolja ezt a túrázót?</string>
+    <string name="community_block_hike_message">A túrázó túrái nem jelennek meg többé ezen a készüléken. Ezt a Beállításokban visszavonhatja. A blokkolás nem jelenti és nem távolítja el a túrát.</string>
+    <string name="community_block_photo_message">A túrázó fotói egyik túrán sem jelennek meg többé ezen a készüléken. Ezt a Beállításokban visszavonhatja. A blokkolás nem jelenti és nem távolít el semmit.</string>
+    <string name="community_block_confirm">Blokkolás</string>
+    <string name="community_block_cancel">Mégsem</string>
+    <string name="community_report_no_mail_title">Egyetlen e-mail-app sem válaszolt</string>
+    <string name="community_report_no_mail_body">Ha nem nyílt meg üzenet – nincs beállított e-mail-fiók, vagy bezárta a piszkozatot –, másolja ki ezt, és küldje el saját maga.</string>
+    <string name="community_photo_credit_shared">Fotó: %1$s</string>
 </resources>

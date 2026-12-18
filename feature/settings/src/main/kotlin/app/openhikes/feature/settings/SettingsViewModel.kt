@@ -3,6 +3,7 @@ package app.openhikes.feature.settings
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.data.CommunityBlockListRepository
 import app.openhikes.core.data.HealthConnectGateway
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LibraryBackupRepository
@@ -11,9 +12,11 @@ import app.openhikes.core.data.MapCacheUsage
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.AppBuildInfo
+import app.openhikes.core.model.BlockedHiker
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -34,7 +37,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Coordinates Settings screen state, persists user preference changes via [UserSettingsRepository],
- * and measures and clears the map cache via [MapCacheRepository].
+ * measures and clears the map cache via [MapCacheRepository], and lists and lifts the blocks on
+ * hikers who published in Community trails via [CommunityBlockListRepository].
  */
 @HiltViewModel
 @Suppress("TooManyFunctions")
@@ -45,7 +49,8 @@ class SettingsViewModel @Inject constructor(
     private val libraryBackupRepository: LibraryBackupRepository,
     private val mapCacheRepository: MapCacheRepository,
     appBuildInfo: AppBuildInfo,
-    private val healthConnectGateway: HealthConnectGateway
+    private val healthConnectGateway: HealthConnectGateway,
+    private val communityBlockList: CommunityBlockListRepository
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
     private val writeTokenGenerator = AtomicLong(0L)
@@ -91,15 +96,21 @@ class SettingsViewModel @Inject constructor(
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         measuredStorage,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
-        combine(libraryBackupState, healthConnectState, healthConnectPromptState, ::Triple)
+        combine(
+            libraryBackupState,
+            healthConnectState,
+            healthConnectPromptState,
+            communityBlockList.blockedHikers,
+            ::LaterSections
+        )
     ) {
             settings,
             offlineInstalledBytes,
             storage,
             saveError,
-            (libraryBackupAndHikes, healthConnect, healthConnectPrompt)
+            later
         ->
-        val (libraryBackup, hasHikes) = libraryBackupAndHikes
+        val (libraryBackup, hasHikes) = later.libraryBackupAndHikes
         SettingsUiState(
             settings = settings,
             appVersion = appBuildInfo.displayVersion,
@@ -111,8 +122,9 @@ class SettingsViewModel @Inject constructor(
             saveError = saveError,
             libraryBackup = libraryBackup,
             hasHikes = hasHikes,
-            healthConnect = healthConnect,
-            healthConnectPrompt = healthConnectPrompt
+            healthConnect = later.healthConnect,
+            healthConnectPrompt = later.healthConnectPrompt,
+            blockedHikers = later.blockedHikers
         )
     }.stateIn(
         scope = viewModelScope,
@@ -175,6 +187,14 @@ class SettingsViewModel @Inject constructor(
 
     fun onDismissLibraryBackupOutcome() {
         libraryBackupRepository.dismissOutcome()
+    }
+
+    fun onUnblockHiker(authorId: String) {
+        viewModelScope.launch { communityBlockList.unblock(authorId) }
+    }
+
+    fun onUnblockEveryone() {
+        viewModelScope.launch { communityBlockList.unblockAll() }
     }
 
     /**
@@ -409,6 +429,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     private data class MeasuredStorage(val photoBytes: Long?, val mapCache: MapCacheUsage?)
+
+    private data class LaterSections(
+        val libraryBackupAndHikes: Pair<LibraryBackupState, Boolean>,
+        val healthConnect: HealthConnectSetting,
+        val healthConnectPrompt: HealthConnectPrompt?,
+        val blockedHikers: List<BlockedHiker>
+    )
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L

@@ -128,4 +128,14 @@
         <item quantity="few">%1$d setări nu au putut fi salvate. Verifică spațiul disponibil și încearcă din nou.</item>
         <item quantity="other">%1$d de setări nu au putut fi salvate. Verifică spațiul disponibil și încearcă din nou.</item>
     </plurals>
+    <string name="settings_blocked_title">Persoane blocate</string>
+    <string name="settings_unblock">Deblocați</string>
+    <string name="settings_unblock_named">Deblocați %1$s</string>
+    <string name="settings_blocked_on">Data blocării: %1$s</string>
+    <string name="settings_unblock_everyone">Deblocați-i pe toți</string>
+    <string name="settings_unblock_everyone_prompt">Deblocați-i pe toți?</string>
+    <string name="settings_unblock_everyone_message">Drumețiile tuturor persoanelor din această listă vor apărea din nou.</string>
+    <string name="settings_blocked_footer">Drumețiile și pozele acestei persoane sunt ascunse doar pe acest dispozitiv. Pentru a solicita retragerea unui conținut, raportați-l.</string>
+    <string name="settings_blocked_unnamed">Persoană care a partajat fără nume</string>
+    <string name="settings_unblock_cancel">Anulați</string>
 </resources>

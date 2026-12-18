@@ -7,6 +7,7 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.common.OpenHikesDispatchers
 import app.openhikes.core.model.AppBuildInfo
+import app.openhikes.core.model.CommunityCloudConfig
 import app.openhikes.core.model.MapProviderKeys
 import dagger.Module
 import dagger.Provides
@@ -57,6 +58,14 @@ object CoreModule {
     fun provideAppBuildInfo(): AppBuildInfo = AppBuildInfo(
         versionName = BuildConfig.VERSION_NAME,
         versionCode = BuildConfig.VERSION_CODE
+    )
+
+    @Provides
+    @Singleton
+    fun provideCommunityCloudConfig(): CommunityCloudConfig = CommunityCloudConfig(
+        apiToken = BuildConfig.CLOUDKIT_API_TOKEN.takeIf { it.isNotBlank() },
+        reportAddress = BuildConfig.COMMUNITY_REPORT_ADDRESS.takeIf { it.isNotBlank() },
+        environment = BuildConfig.CLOUDKIT_ENVIRONMENT
     )
 
     @Provides

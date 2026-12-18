@@ -3,6 +3,7 @@ package app.openhikes.feature.community
 import android.content.Context
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.data.CommunityNearbyRepository
 import app.openhikes.core.data.CommunityStagingManager
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.map.CommunityMapInteractionHandler
@@ -21,12 +22,12 @@ import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityHandOrder
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityMapRegion
+import app.openhikes.core.model.CommunityNearbyAnswer
 import app.openhikes.core.model.CommunityQueryAction
 import app.openhikes.core.model.CommunityQueryPolicy
 import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.CuratedTrailOutage
-import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -100,7 +101,8 @@ data class CommunityBrowseSnapshot(
 @Suppress("LongParameterList", "TooManyFunctions")
 class CommunitySessionStore @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val curatedTrailSource: CuratedTrailSource,
+    curatedTrailSource: CuratedTrailSource,
+    private val nearbyRepository: CommunityNearbyRepository,
     private val commonsPhotoSource: CommonsPhotoSource,
     private val stopPlaceSearchSource: StopPlaceSearchSource,
     private val stagingManager: CommunityStagingManager,
@@ -461,9 +463,9 @@ class CommunitySessionStore @Inject constructor(
         publishOverlay()
         val limit = CommunityQueryPolicy.resultLimit(area)
         searchJob = applicationScope.launch {
-            val outcome = curatedTrailSource.trails(area, limit)
+            val answer = nearbyRepository.nearby(area, limit)
             if (searchGeneration.get() == generation) {
-                applyTrailOutcome(area, outcome)
+                applyNearbyAnswer(area, answer)
             }
         }
         areaNameJob = applicationScope.launch {
@@ -515,42 +517,44 @@ class CommunitySessionStore @Inject constructor(
         }
     }
 
-    private fun applyTrailOutcome(area: CommunitySearchArea, outcome: CuratedTrailOutcome) {
-        when (outcome) {
-            is CuratedTrailOutcome.Trails -> {
-                val listings = outcome.trails.map { it.toListing() }
-                val partialOutage = outcome.outage
-                val notice = when {
-                    !outcome.isComplete && partialOutage != null ->
-                        CuratedTrailNotice.fromOutage(partialOutage, partial = true)
-                    listings.isEmpty() -> CuratedTrailNotice.NoTrails
-                    else -> null
-                }
-                snapshotFlow.update { current ->
-                    current.copy(
-                        phase = CommunityBrowsePhase.LOADED,
-                        listings = listings,
-                        searchedArea = area,
-                        notice = notice,
-                        failureOutage = null
-                    )
-                }
-            }
-            is CuratedTrailOutcome.Failed -> {
-                val notice = CuratedTrailNotice.fromOutage(outcome.outage, partial = false)
-                snapshotFlow.update { current ->
-                    current.copy(
-                        phase = CommunityBrowsePhase.FAILED,
-                        searchedArea = current.searchedArea ?: area,
-                        notice = notice,
-                        failureOutage = outcome.outage
-                    )
-                }
+    /**
+     * Shows [answer]: its rows with the notice beside them, or, when nothing arrived from either
+     * source and one of them failed, the failure, keeping the rows of the last search that worked.
+     */
+    private fun applyNearbyAnswer(area: CommunitySearchArea, answer: CommunityNearbyAnswer) {
+        val failure = answer.failureOutage
+        snapshotFlow.update { current ->
+            if (failure != null) {
+                current.copy(
+                    phase = CommunityBrowsePhase.FAILED,
+                    searchedArea = current.searchedArea ?: area,
+                    notice = answer.notice,
+                    failureOutage = failure
+                )
+            } else {
+                current.copy(
+                    phase = CommunityBrowsePhase.LOADED,
+                    listings = answer.listings,
+                    searchedArea = area,
+                    notice = answer.notice,
+                    failureOutage = null
+                )
             }
         }
         if (snapshotFlow.value.isBrowsing) {
             publishOverlay()
         }
+    }
+
+    /**
+     * Takes the hikes [authorId] published off the list and the map at once, when the hiker blocks
+     * them; the next search leaves them out on its own.
+     */
+    fun dropAuthor(authorId: String) {
+        snapshotFlow.update { current ->
+            current.copy(listings = current.listings.filterNot { it.publication?.authorId == authorId })
+        }
+        publishOverlay()
     }
 
     private fun publishOverlay() {

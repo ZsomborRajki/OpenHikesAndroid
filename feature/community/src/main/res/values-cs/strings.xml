@@ -123,4 +123,23 @@
     <string name="community_reorder_action">Změnit pořadí seznamu</string>
     <string name="community_reorder_done">Hotovo</string>
     <string name="community_row_position">%1$d z %2$d</string>
+    <string name="community_row_by_author">autor: %1$s</string>
+    <string name="community_preview_shared_by_on">Sdíleno uživatelem %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Sdíleno uživatelem %1$s</string>
+    <string name="community_preview_gone_title">Tato túra už není k dispozici.</string>
+    <string name="community_preview_gone_body">Možná bylo zveřejnění zrušeno.</string>
+    <string name="community_preview_more">Další</string>
+    <string name="community_report_hike">Nahlásit túru</string>
+    <string name="community_report_photo">Nahlásit fotku</string>
+    <string name="community_block_named">Zablokovat uživatele %1$s</string>
+    <string name="community_block_unnamed">Zablokovat tohoto turistu</string>
+    <string name="community_block_prompt_named">Zablokovat uživatele %1$s?</string>
+    <string name="community_block_prompt_unnamed">Zablokovat tohoto turistu?</string>
+    <string name="community_block_hike_message">Túry tohoto uživatele se v tomto zařízení přestanou zobrazovat. Můžete to vrátit v Nastavení. Zablokování túru nenahlásí ani nezruší její zveřejnění.</string>
+    <string name="community_block_photo_message">Fotky tohoto uživatele se v tomto zařízení přestanou zobrazovat u všech túr. Můžete to vrátit v Nastavení. Zablokování je nenahlásí ani nic neodstraní.</string>
+    <string name="community_block_confirm">Zablokovat</string>
+    <string name="community_block_cancel">Zrušit</string>
+    <string name="community_report_no_mail_title">Žádná poštovní aplikace neodpověděla</string>
+    <string name="community_report_no_mail_body">Pokud se žádná zpráva neotevřela – nemáte nastavený poštovní účet nebo jste koncept zavřeli – zkopírujte tento text a odešlete ho sami.</string>
+    <string name="community_photo_credit_shared">Autor fotky: %1$s</string>
 </resources>

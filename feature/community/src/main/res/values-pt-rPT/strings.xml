@@ -121,4 +121,23 @@
     <string name="community_reorder_action">Reordenar lista</string>
     <string name="community_reorder_done">OK</string>
     <string name="community_row_position">%1$d de %2$d</string>
+    <string name="community_row_by_author">por %1$s</string>
+    <string name="community_preview_shared_by_on">Partilhada por %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Partilhada por %1$s</string>
+    <string name="community_preview_gone_title">Esta caminhada já não está disponível.</string>
+    <string name="community_preview_gone_body">Pode ter sido retirada.</string>
+    <string name="community_preview_more">Mais</string>
+    <string name="community_report_hike">Denunciar caminhada</string>
+    <string name="community_report_photo">Denunciar fotografia</string>
+    <string name="community_block_named">Bloquear %1$s</string>
+    <string name="community_block_unnamed">Bloquear esta pessoa</string>
+    <string name="community_block_prompt_named">Bloquear %1$s?</string>
+    <string name="community_block_prompt_unnamed">Bloquear esta pessoa?</string>
+    <string name="community_block_hike_message">As caminhadas dessa pessoa deixam de aparecer neste dispositivo. Pode anular isto nas Definições. Bloquear não denuncia nem retira a caminhada.</string>
+    <string name="community_block_photo_message">As fotografias dessa pessoa deixam de aparecer em qualquer caminhada, neste dispositivo. Pode anular isto nas Definições. Bloquear não as denuncia nem retira nada.</string>
+    <string name="community_block_confirm">Bloquear</string>
+    <string name="community_block_cancel">Cancelar</string>
+    <string name="community_report_no_mail_title">Nenhuma aplicação de e-mail respondeu</string>
+    <string name="community_report_no_mail_body">Se nenhuma mensagem abriu — nenhuma conta de e-mail configurada, ou fechou o rascunho —, copie isto e envie-o pessoalmente.</string>
+    <string name="community_photo_credit_shared">Fotografia: %1$s</string>
 </resources>

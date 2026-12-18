@@ -116,4 +116,14 @@
         <item quantity="one">%1$d beállítást nem sikerült menteni. Ellenőrizd a szabad tárhelyet, és próbáld újra.</item>
         <item quantity="other">%1$d beállítást nem sikerült menteni. Ellenőrizd a szabad tárhelyet, és próbáld újra.</item>
     </plurals>
+    <string name="settings_blocked_title">Blokkolva</string>
+    <string name="settings_unblock">Blokkolás feloldása</string>
+    <string name="settings_unblock_named">%1$s blokkolásának feloldása</string>
+    <string name="settings_blocked_on">Blokkolva: %1$s</string>
+    <string name="settings_unblock_everyone">Minden blokkolás feloldása</string>
+    <string name="settings_unblock_everyone_prompt">Feloldja az összes blokkolást?</string>
+    <string name="settings_unblock_everyone_message">A listán szereplő összes túrázó túrái újra megjelennek.</string>
+    <string name="settings_blocked_footer">A túrázó túrái és fotói csak ezen a készüléken vannak elrejtve. Ha valamit el szeretne távolíttatni, jelentse.</string>
+    <string name="settings_blocked_unnamed">Név nélkül megosztó túrázó</string>
+    <string name="settings_unblock_cancel">Mégsem</string>
 </resources>

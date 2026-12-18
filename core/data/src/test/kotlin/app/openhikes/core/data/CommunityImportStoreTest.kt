@@ -10,6 +10,7 @@ import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
+import app.openhikes.core.testing.PublishedHikeFixtures
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -262,6 +263,35 @@ class CommunityImportStoreTest {
         repo.deleteHike(hikeId).getOrThrow()
 
         assertThat(repo.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(0)
+    }
+
+    @Test
+    fun aPublishedHikesPhotosAreSavedWithTheirSharerAndNoLicenseAndOnlyPinnedOnesOnTheMap() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val listing = PublishedHikeFixtures.sunrise()
+        val photos = PublishedHikeFixtures.sunrisePhotos().mapIndexed { index, photo ->
+            val staged = File(stagingDir, "shared-$index.jpg").apply {
+                writeBytes(SeededPhotoGenerator.generateJpeg(index))
+            }
+            photo.copy(localFilePath = staged.absolutePath)
+        }
+
+        val outcome = repo.importCommunityTrail(
+            listing = listing,
+            route = PublishedHikeFixtures.sunriseRoute(),
+            commonsPhotos = photos
+        ).getOrThrow()
+
+        assertThat(outcome.importedPhotoCount).isEqualTo(2)
+        val saved = repo.observeHike(outcome.hikeId).first()!!
+        assertThat(saved.importedFromListingId).isEqualTo(PublishedHikeFixtures.SUNRISE_ID)
+        assertThat(saved.photos.map { it.importedAuthorName }.toSet())
+            .containsExactly(PublishedHikeFixtures.SUNRISE_AUTHOR_NAME)
+        assertThat(saved.photos.map { it.license }.toSet()).containsExactly(null)
+        val byCapture = saved.photos.sortedBy { it.capturedAtEpochMillis }
+        assertThat(byCapture[0].coordinate).isEqualTo(photos[0].coordinate)
+        assertThat(byCapture[1].coordinate).isNull()
     }
 
     private fun repairStagingDirectories(): List<File> {

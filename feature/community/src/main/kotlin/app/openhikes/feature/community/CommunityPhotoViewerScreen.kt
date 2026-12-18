@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -54,6 +55,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.data.CommunityBlockListRepository
 import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.map.MapCameraCommand
@@ -66,11 +68,14 @@ import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.CommunityCloudConfig
+import app.openhikes.core.model.CommunityReport
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PhotoCreditPlacement
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.testing.PublishedHikeTestTags
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -102,7 +107,8 @@ data class CommunityPhotoViewerUiState(
     val currentIndex: Int = 0,
     val isMapRevealed: Boolean = false,
     val pendingRevealMapToken: Long = 0L,
-    val pendingExpandFullHeightToken: Long = 0L
+    val pendingExpandFullHeightToken: Long = 0L,
+    val isClosing: Boolean = false
 ) {
     val currentPhoto: CommonsTrailPhoto?
         get() = photos.getOrNull(currentIndex)
@@ -126,6 +132,9 @@ data class CommunityPhotoViewerUiState(
  *
  * Area photos ([CommunitySessionStore.AREA_OWNER_KEY]) already stand on the map as Community area
  * pins under every Community route, so they are not mirrored.
+ *
+ * A photo another hiker added to the trail can be reported or its sharer blocked from here, as on
+ * iOS; a photo that came with a published hike is reported with the hike, from its preview.
  */
 @Suppress("TooManyFunctions")
 @HiltViewModel(assistedFactory = CommunityPhotoViewerViewModel.Factory::class)
@@ -135,6 +144,8 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
     private val sessionStore: CommunitySessionStore,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
+    private val blockList: CommunityBlockListRepository,
+    private val cloudConfig: CommunityCloudConfig,
     photoShareRepository: PhotoShareRepository
 ) : ViewModel() {
     @AssistedFactory
@@ -151,6 +162,7 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
     private val tokenGenerator = AtomicLong(0L)
     private val selectedPhotoIdState = MutableStateFlow(startPhotoId)
     private val revealState = MutableStateFlow(RevealChromeState())
+    private val closingState = MutableStateFlow(false)
 
     private var mirroredPins: List<MapPhotoPinItem> = emptyList()
     private val sharer = CommunityPhotoSharer(viewModelScope, sessionStore, photoShareRepository)
@@ -197,15 +209,17 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
     val uiState: StateFlow<CommunityPhotoViewerUiState> = combine(
         photosFlow,
         selectedPhotoIdState,
-        revealState
-    ) { photos, selectedId, reveal ->
+        revealState,
+        closingState
+    ) { photos, selectedId, reveal, isClosing ->
         val index = photos.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 } ?: 0
         CommunityPhotoViewerUiState(
             photos = photos,
             currentIndex = index,
             isMapRevealed = reveal.isMapRevealed,
             pendingRevealMapToken = reveal.revealToken,
-            pendingExpandFullHeightToken = reveal.expandToken
+            pendingExpandFullHeightToken = reveal.expandToken,
+            isClosing = isClosing
         )
     }.stateIn(
         scope = viewModelScope,
@@ -258,7 +272,8 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
 
     fun onShowOnMap() {
         val photo = currentPhoto() ?: return
-        val bounds = TrailPhotosOverlayState.photoSpotBounds(photo.coordinate)
+        val coordinate = photo.mapCoordinate ?: return
+        val bounds = TrailPhotosOverlayState.photoSpotBounds(coordinate)
         mapClaimCoordinator.requestCameraCommand(
             routeKey = routeKey,
             command = MapCameraCommand.FitBounds(
@@ -296,6 +311,35 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
 
     fun onDismissShareFailure() = sharer.dismissFailure()
 
+    /** The report about the visible photo to mail, when it is one another hiker added to the trail. */
+    fun report(): CommunityReport? {
+        val sharedBy = currentPhoto()?.sharedBy?.takeIf { it.contributionId != null }
+        val address = cloudConfig.reportAddress?.takeIf { it.isNotBlank() }
+        val listing = sharedBy?.let { sessionStore.listingById(it.listingId) }
+        return if (sharedBy != null && address != null && listing != null) {
+            CommunityReport(recipient = address, listing = listing, photo = sharedBy)
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Blocks the hiker who added the visible photo: their photos leave every trail on this device,
+     * and the gallery closes, as on iOS.
+     */
+    fun onBlockSharer() {
+        val sharedBy = currentPhoto()?.sharedBy?.takeIf { it.contributionId != null } ?: return
+        viewModelScope.launch {
+            if (blockList.block(sharedBy.authorId, sharedBy.name)) {
+                closingState.value = true
+            }
+        }
+    }
+
+    fun onConsumeClosing() {
+        closingState.value = false
+    }
+
     override fun onCleared() {
         trailPhotosOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
@@ -310,11 +354,12 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
 
     private fun followPhotoOnMap(photo: CommonsTrailPhoto) {
         focusPhotoPin(photo.id)
+        val coordinate = photo.mapCoordinate ?: return
         mapClaimCoordinator.requestCameraCommand(
             routeKey = routeKey,
             command = MapCameraCommand.MoveTo(
                 id = mapClaimCoordinator.nextCommandId(),
-                center = photo.coordinate,
+                center = coordinate,
                 zoom = null
             )
         )
@@ -411,6 +456,8 @@ fun CommunityPhotoViewerRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val shareState by viewModel.shareState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    var unsentReport by rememberSaveable { mutableStateOf<String?>(null) }
 
     CommunityPhotoShareEffects(
         state = shareState,
@@ -429,6 +476,15 @@ fun CommunityPhotoViewerRoute(
             viewModel.onConsumeExpandFullHeight()
         }
     }
+    LaunchedEffect(uiState.isClosing) {
+        if (uiState.isClosing) {
+            viewModel.onConsumeClosing()
+            onBack()
+        }
+    }
+    unsentReport?.let { text ->
+        CommunityReportFallbackDialog(reportText = text, onDismiss = { unsentReport = null })
+    }
 
     CommunityPhotoViewerScreen(
         uiState = uiState,
@@ -440,13 +496,21 @@ fun CommunityPhotoViewerRoute(
         onTapSurface = viewModel::onTapSurface,
         onBack = onBack,
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
-        modifier = modifier
+        modifier = modifier,
+        onReport = {
+            viewModel.report()?.let { report ->
+                if (!openCommunityReport(context, report)) unsentReport = report.plainText
+            }
+        },
+        onBlock = viewModel::onBlockSharer
     )
 }
 
 /**
- * Stateless full-screen dark Wikimedia Commons photograph viewer used by the app and screenshot tests.
+ * Stateless full-screen dark photograph viewer for a trail's Wikimedia Commons photos and the
+ * photos hikers shared, used by the app and screenshot tests.
  */
+@Suppress("LongParameterList")
 @Composable
 fun CommunityPhotoViewerScreen(
     uiState: CommunityPhotoViewerUiState,
@@ -458,7 +522,9 @@ fun CommunityPhotoViewerScreen(
     onTapSurface: () -> Unit,
     onBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReport: () -> Unit = {},
+    onBlock: () -> Unit = {}
 ) {
     var licenseDialogCredit by remember { mutableStateOf<CommonsPhotoCredit?>(null) }
 
@@ -486,6 +552,8 @@ fun CommunityPhotoViewerScreen(
                 onBack = onBack,
                 onShowOnMap = onShowOnMap,
                 onShare = onShare,
+                onReport = onReport,
+                onBlock = onBlock,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
@@ -610,6 +678,8 @@ private fun CommunityPhotoViewerTopBar(
     onBack: () -> Unit,
     onShowOnMap: () -> Unit,
     onShare: (CommonsTrailPhoto) -> Unit,
+    onReport: () -> Unit,
+    onBlock: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val current = uiState.currentPhoto
@@ -642,30 +712,68 @@ private fun CommunityPhotoViewerTopBar(
             modifier = Modifier.weight(1f)
         )
         if (current != null) {
-            IconButton(
-                onClick = onShowOnMap,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
-                    .testTag(OpenHikesTestTags.COMMUNITY_PHOTO_SHOW_ON_MAP)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Map),
-                    contentDescription = stringResource(R.string.community_photo_show_on_map),
-                    tint = Color.White
-                )
-            }
-            IconButton(
-                onClick = { onShare(current) },
-                modifier = Modifier
-                    .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
-                    .testTag(OpenHikesTestTags.PHOTO_SHARE_BUTTON)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Share),
-                    contentDescription = stringResource(R.string.community_photo_share),
-                    tint = Color.White
-                )
-            }
+            CommunityPhotoViewerActions(
+                photo = current,
+                onShowOnMap = onShowOnMap,
+                onShare = onShare,
+                onReport = onReport,
+                onBlock = onBlock
+            )
+        }
+    }
+}
+
+/**
+ * The viewer's actions on [photo]: Show on Map when it has a spot, More with Report and Block when
+ * another hiker added it to the trail, and Share for a Commons file.
+ */
+@Composable
+private fun CommunityPhotoViewerActions(
+    photo: CommonsTrailPhoto,
+    onShowOnMap: () -> Unit,
+    onShare: (CommonsTrailPhoto) -> Unit,
+    onReport: () -> Unit,
+    onBlock: () -> Unit
+) {
+    if (photo.mapCoordinate != null) {
+        IconButton(
+            onClick = onShowOnMap,
+            modifier = Modifier
+                .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
+                .testTag(OpenHikesTestTags.COMMUNITY_PHOTO_SHOW_ON_MAP)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Map),
+                contentDescription = stringResource(R.string.community_photo_show_on_map),
+                tint = Color.White
+            )
+        }
+    }
+    val sharedBy = photo.sharedBy
+    if (sharedBy?.contributionId != null) {
+        CommunityModerationMenu(
+            reportLabel = stringResource(R.string.community_report_photo),
+            authorName = sharedBy.name,
+            blockMessage = stringResource(R.string.community_block_photo_message),
+            onReport = onReport,
+            onBlock = onBlock,
+            tint = Color.White,
+            moreTestTag = PublishedHikeTestTags.COMMUNITY_PHOTO_MORE
+        )
+    }
+    // A photo a hiker shared carries no license to pass it on, so only Commons files are shared.
+    if (!photo.isShared) {
+        IconButton(
+            onClick = { onShare(photo) },
+            modifier = Modifier
+                .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
+                .testTag(OpenHikesTestTags.PHOTO_SHARE_BUTTON)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Share),
+                contentDescription = stringResource(R.string.community_photo_share),
+                tint = Color.White
+            )
         }
     }
 }
@@ -830,6 +938,30 @@ internal fun CommonsLicenseCreditPill(
     modifier: Modifier = Modifier
 ) {
     val label = CommunityFormatters.formatCreditLine(LocalContext.current, credit)
+    // A photo a hiker shared has a name and no license, so there is no license sheet to open.
+    if (credit.license.name.isBlank()) {
+        Surface(
+            shape = CircleShape,
+            color = Color.Black.copy(alpha = CONTROL_SCRIM_ALPHA),
+            contentColor = Color.White,
+            modifier = modifier
+                .defaultMinSize(minHeight = ViewerTouchTarget)
+                .testTag(OpenHikesTestTags.PHOTO_LICENSE_CREDIT)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = maxLines,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        return
+    }
     Surface(
         onClick = onClick,
         shape = CircleShape,

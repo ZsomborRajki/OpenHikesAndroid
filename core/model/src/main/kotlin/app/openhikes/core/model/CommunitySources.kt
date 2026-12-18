@@ -81,3 +81,33 @@ sealed interface CommonsAreaPhotoAnswer {
 
     data class Unanswered(val outage: PlaceSearchOutage) : CommonsAreaPhotoAnswer
 }
+
+/**
+ * Seam reading what other hikers published, read-only and with no account: the hikes a reviewer
+ * listed, and the photos a reviewer added to a trail, curated or published.
+ *
+ * [isConfigured] is false in a build that cannot ask (it carries no read-only token, or nowhere
+ * to send a report to), and then nothing is ever asked and every answer is empty. Each method asks
+ * only when called, so nothing is fetched before the hiker opens Community trails or a trail in it.
+ * A hiker in [hiddenAuthorIds] is blocked on this device: their hikes and photos are dropped
+ * before a page's limit is spent, so blocking someone costs the list nothing.
+ */
+interface PublishedHikeSource {
+    val isConfigured: Boolean
+
+    suspend fun listings(area: CommunitySearchArea, limit: Int, hiddenAuthorIds: Set<String>): PublishedListingsAnswer
+
+    /**
+     * The published hike behind [listing], with its photos downloaded into
+     * [stagingDirectoryPath]: or [PublishedHikeAnswer.Gone] when the listing is no longer
+     * published, which is checked on the server, not taken from the list.
+     */
+    suspend fun hike(listing: CommunityListing, stagingDirectoryPath: String): PublishedHikeAnswer
+
+    /** Photos other hikers added to the trail [listingId] names, downloaded into [stagingDirectoryPath]. */
+    suspend fun contributedPhotos(
+        listingId: String,
+        hiddenAuthorIds: Set<String>,
+        stagingDirectoryPath: String
+    ): ContributedPhotosAnswer
+}

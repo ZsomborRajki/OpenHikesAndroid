@@ -128,4 +128,14 @@
         <item quantity="many">Impossible d’enregistrer %1$d de réglages. Vérifiez l’espace disponible et réessayez.</item>
         <item quantity="other">Impossible d’enregistrer %1$d réglages. Vérifiez l’espace disponible et réessayez.</item>
     </plurals>
+    <string name="settings_blocked_title">Personnes bloquées</string>
+    <string name="settings_unblock">Débloquer</string>
+    <string name="settings_unblock_named">Débloquer %1$s</string>
+    <string name="settings_blocked_on">Blocage : %1$s</string>
+    <string name="settings_unblock_everyone">Débloquer tout le monde</string>
+    <string name="settings_unblock_everyone_prompt">Débloquer tout le monde ?</string>
+    <string name="settings_unblock_everyone_message">Les randonnées de toutes les personnes de cette liste réapparaîtront.</string>
+    <string name="settings_blocked_footer">Les randonnées et photos de cette personne sont masquées sur cet appareil uniquement. Pour faire retirer un contenu, signalez-le.</string>
+    <string name="settings_blocked_unnamed">Personne ayant partagé sans nom</string>
+    <string name="settings_unblock_cancel">Annuler</string>
 </resources>

@@ -20,6 +20,9 @@ import app.openhikes.core.data.BundledGpxFixtureSource
 import app.openhikes.core.data.BundledTrailGraphFixtureSource
 import app.openhikes.core.data.CommonsPhotoRefetchRepository
 import app.openhikes.core.data.CommonsPhotosConsent
+import app.openhikes.core.data.CommunityBlockListRepository
+import app.openhikes.core.data.CommunityNearbyRepository
+import app.openhikes.core.data.DataStoreCommunityBlockListRepository
 import app.openhikes.core.data.DataStoreMapViewpointRepository
 import app.openhikes.core.data.DefaultCommonsPhotoRefetchRepository
 import app.openhikes.core.data.DefaultFirstRunTipsRepository
@@ -46,12 +49,14 @@ import app.openhikes.core.data.LaunchAwareCommonsPhotoRefetchSource
 import app.openhikes.core.data.LaunchAwareCommonsPhotoSource
 import app.openhikes.core.data.LaunchAwareCuratedTrailSource
 import app.openhikes.core.data.LaunchAwareMapPlaceSearchSource
+import app.openhikes.core.data.LaunchAwarePublishedHikeSource
 import app.openhikes.core.data.LaunchAwareRouteElevationSource
 import app.openhikes.core.data.LaunchAwareWeatherReadingSource
 import app.openhikes.core.data.LibraryHikePhotoStore
 import app.openhikes.core.data.LocalTrailStopGround
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.MediaStorePhotoLibraryMirror
+import app.openhikes.core.data.MergedCommunityNearbyRepository
 import app.openhikes.core.data.OfflineCountryArchives
 import app.openhikes.core.data.OfflineCountryDownloadScheduler
 import app.openhikes.core.data.OfflineCountryElevationSquares
@@ -88,6 +93,7 @@ import app.openhikes.core.model.CommonsPhotoRefetchSource
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.MapPlaceSearchSource
+import app.openhikes.core.model.PublishedHikeSource
 import app.openhikes.core.model.RouteElevationSource
 import app.openhikes.core.model.RouteStretchRouter
 import app.openhikes.core.model.TrailGraphProvider
@@ -190,6 +196,22 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindCommonsPhotoSource(impl: LaunchAwareCommonsPhotoSource): CommonsPhotoSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindPublishedHikeSource(impl: LaunchAwarePublishedHikeSource): PublishedHikeSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindCommunityNearbyRepository(
+        impl: MergedCommunityNearbyRepository
+    ): CommunityNearbyRepository
+
+    @Binds
+    @Singleton
+    internal abstract fun bindCommunityBlockListRepository(
+        impl: DataStoreCommunityBlockListRepository
+    ): CommunityBlockListRepository
 
     @Binds
     @Singleton

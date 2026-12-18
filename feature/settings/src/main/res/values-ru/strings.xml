@@ -140,4 +140,14 @@
         <item quantity="many">Не удалось сохранить %1$d параметров. Проверьте свободное место и попробуйте снова.</item>
         <item quantity="other">Не удалось сохранить %1$d параметра. Проверьте свободное место и попробуйте снова.</item>
     </plurals>
+    <string name="settings_blocked_title">Заблокированные</string>
+    <string name="settings_unblock">Разблокировать</string>
+    <string name="settings_unblock_named">Разблокировать: %1$s</string>
+    <string name="settings_blocked_on">Заблокировано %1$s</string>
+    <string name="settings_unblock_everyone">Разблокировать всех</string>
+    <string name="settings_unblock_everyone_prompt">Разблокировать всех?</string>
+    <string name="settings_unblock_everyone_message">Походы всех, кто есть в этом списке, появятся снова.</string>
+    <string name="settings_blocked_footer">Походы и фото этого человека скрыты только на этом устройстве. Чтобы что-то сняли с публикации, отправьте жалобу.</string>
+    <string name="settings_blocked_unnamed">Турист без имени</string>
+    <string name="settings_unblock_cancel">Отменить</string>
 </resources>

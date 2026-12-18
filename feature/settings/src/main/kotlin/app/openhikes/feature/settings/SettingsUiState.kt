@@ -1,6 +1,7 @@
 package app.openhikes.feature.settings
 
 import androidx.compose.runtime.Immutable
+import app.openhikes.core.model.BlockedHiker
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
@@ -71,7 +72,9 @@ data class SettingsUiState(
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,
     val hasHikes: Boolean = false,
     val healthConnect: HealthConnectSetting = HealthConnectSetting(),
-    val healthConnectPrompt: HealthConnectPrompt? = null
+    val healthConnectPrompt: HealthConnectPrompt? = null,
+    /** Hikers whose published hikes and photos this device hides, newest block first. */
+    val blockedHikers: List<BlockedHiker> = emptyList()
 ) {
     /**
      * The switch reads as on only while hikes would actually be saved: the hiker turned it on and

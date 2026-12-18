@@ -121,4 +121,23 @@
     <string name="community_reorder_action">Promijeni redoslijed popisa</string>
     <string name="community_reorder_done">Gotovo</string>
     <string name="community_row_position">%1$d od %2$d</string>
+    <string name="community_row_by_author">autor: %1$s</string>
+    <string name="community_preview_shared_by_on">Autor: %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Autor: %1$s</string>
+    <string name="community_preview_gone_title">Ova tura više nije dostupna.</string>
+    <string name="community_preview_gone_body">Možda je uklonjena.</string>
+    <string name="community_preview_more">Više</string>
+    <string name="community_report_hike">Prijavi turu</string>
+    <string name="community_report_photo">Prijavi fotografiju</string>
+    <string name="community_block_named">Blokiraj %1$s</string>
+    <string name="community_block_unnamed">Blokiraj ovog planinara</string>
+    <string name="community_block_prompt_named">Blokirati %1$s?</string>
+    <string name="community_block_prompt_unnamed">Blokirati ovog planinara?</string>
+    <string name="community_block_hike_message">Njihove ture više se ne prikazuju na ovom uređaju. To možete poništiti u Postavkama. Blokiranje ne prijavljuje turu niti je uklanja.</string>
+    <string name="community_block_photo_message">Njihove fotografije više se ne prikazuju ni na jednoj turi na ovom uređaju. To možete poništiti u Postavkama. Blokiranje ih ne prijavljuje niti išta uklanja.</string>
+    <string name="community_block_confirm">Blokiraj</string>
+    <string name="community_block_cancel">Poništi</string>
+    <string name="community_report_no_mail_title">Nijedna aplikacija za poštu nije odgovorila</string>
+    <string name="community_report_no_mail_body">Ako se poruka nije otvorila – nije postavljen račun e-pošte ili ste zatvorili skicu – kopirajte ovo i pošaljite sami.</string>
+    <string name="community_photo_credit_shared">Foto: %1$s</string>
 </resources>

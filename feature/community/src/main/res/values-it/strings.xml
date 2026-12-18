@@ -121,4 +121,23 @@
     <string name="community_reorder_action">Riordina elenco</string>
     <string name="community_reorder_done">Fine</string>
     <string name="community_row_position">%1$d di %2$d</string>
+    <string name="community_row_by_author">di %1$s</string>
+    <string name="community_preview_shared_by_on">Condivisa da %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Condivisa da %1$s</string>
+    <string name="community_preview_gone_title">Questa escursione non è più disponibile.</string>
+    <string name="community_preview_gone_body">Potrebbe essere stata rimossa.</string>
+    <string name="community_preview_more">Altro</string>
+    <string name="community_report_hike">Segnala escursione</string>
+    <string name="community_report_photo">Segnala foto</string>
+    <string name="community_block_named">Blocca %1$s</string>
+    <string name="community_block_unnamed">Blocca questa persona</string>
+    <string name="community_block_prompt_named">Bloccare %1$s?</string>
+    <string name="community_block_prompt_unnamed">Bloccare questa persona?</string>
+    <string name="community_block_hike_message">Le sue escursioni non compariranno più su questo dispositivo. Puoi annullare l’operazione in Impostazioni. Il blocco non segnala l’escursione né la rimuove.</string>
+    <string name="community_block_photo_message">Le sue foto non compariranno più su nessuna escursione, su questo dispositivo. Puoi annullare l’operazione in Impostazioni. Il blocco non le segnala e non rimuove nulla.</string>
+    <string name="community_block_confirm">Blocca</string>
+    <string name="community_block_cancel">Annulla</string>
+    <string name="community_report_no_mail_title">Nessuna app di posta ha risposto</string>
+    <string name="community_report_no_mail_body">Se non si è aperto nessun messaggio – nessun account di posta configurato, oppure hai chiuso la bozza – copia questo testo e invialo tu.</string>
+    <string name="community_photo_credit_shared">Foto: %1$s</string>
 </resources>

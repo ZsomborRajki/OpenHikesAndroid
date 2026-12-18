@@ -123,4 +123,23 @@
     <string name="community_reorder_action">Изменить порядок списка</string>
     <string name="community_reorder_done">Готово</string>
     <string name="community_row_position">%1$d из %2$d</string>
+    <string name="community_row_by_author">автор: %1$s</string>
+    <string name="community_preview_shared_by_on">Кто поделился: %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Кто поделился: %1$s</string>
+    <string name="community_preview_gone_title">Этот поход больше недоступен.</string>
+    <string name="community_preview_gone_body">Возможно, публикация снята.</string>
+    <string name="community_preview_more">Еще</string>
+    <string name="community_report_hike">Пожаловаться на поход</string>
+    <string name="community_report_photo">Пожаловаться на фото</string>
+    <string name="community_block_named">Заблокировать автора «%1$s»</string>
+    <string name="community_block_unnamed">Заблокировать этого туриста</string>
+    <string name="community_block_prompt_named">Заблокировать автора «%1$s»?</string>
+    <string name="community_block_prompt_unnamed">Заблокировать этого туриста?</string>
+    <string name="community_block_hike_message">Походы этого человека перестанут показываться на этом устройстве. Это можно отменить в настройках. Блокировка не отправляет жалобу на поход и не снимает его с публикации.</string>
+    <string name="community_block_photo_message">Фото этого человека перестанут показываться в любых походах на этом устройстве. Это можно отменить в настройках. Блокировка не отправляет жалобу на фото и ничего не снимает с публикации.</string>
+    <string name="community_block_confirm">Заблокировать</string>
+    <string name="community_block_cancel">Отменить</string>
+    <string name="community_report_no_mail_title">Ни одно почтовое приложение не ответило</string>
+    <string name="community_report_no_mail_body">Если письмо не открылось — почтовый аккаунт не настроен или вы закрыли черновик, — скопируйте этот текст и отправьте его самостоятельно.</string>
+    <string name="community_photo_credit_shared">Автор фото: %1$s</string>
 </resources>

@@ -128,4 +128,14 @@
         <item quantity="many">Não foi possível guardar %1$d de definições. Verifique o armazenamento disponível e tente novamente.</item>
         <item quantity="other">Não foi possível guardar %1$d definições. Verifique o armazenamento disponível e tente novamente.</item>
     </plurals>
+    <string name="settings_blocked_title">Pessoas bloqueadas</string>
+    <string name="settings_unblock">Desbloquear</string>
+    <string name="settings_unblock_named">Desbloquear %1$s</string>
+    <string name="settings_blocked_on">Bloqueada em %1$s</string>
+    <string name="settings_unblock_everyone">Desbloquear todos</string>
+    <string name="settings_unblock_everyone_prompt">Desbloquear todos?</string>
+    <string name="settings_unblock_everyone_message">As caminhadas de todas as pessoas desta lista voltarão a aparecer.</string>
+    <string name="settings_blocked_footer">As caminhadas e fotografias dessa pessoa ficam ocultas apenas neste dispositivo. Para pedir a retirada de algo, denuncie-o.</string>
+    <string name="settings_blocked_unnamed">Pessoa que partilhou sem nome</string>
+    <string name="settings_unblock_cancel">Cancelar</string>
 </resources>

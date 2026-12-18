@@ -127,4 +127,23 @@
     <string name="community_reorder_action">Reorder List</string>
     <string name="community_reorder_done">Done</string>
     <string name="community_row_position">%1$d of %2$d</string>
+    <string name="community_row_by_author">by %1$s</string>
+    <string name="community_preview_shared_by_on">Shared by %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Shared by %1$s</string>
+    <string name="community_preview_gone_title">This hike isn’t available any more.</string>
+    <string name="community_preview_gone_body">It may have been taken down.</string>
+    <string name="community_preview_more">More</string>
+    <string name="community_report_hike">Report Hike</string>
+    <string name="community_report_photo">Report Photo</string>
+    <string name="community_block_named">Block %1$s</string>
+    <string name="community_block_unnamed">Block This Hiker</string>
+    <string name="community_block_prompt_named">Block %1$s?</string>
+    <string name="community_block_prompt_unnamed">Block this hiker?</string>
+    <string name="community_block_hike_message">Their hikes stop appearing on this device. You can undo this in Settings. Blocking doesn’t report the hike or take it down.</string>
+    <string name="community_block_photo_message">Their photos stop appearing on any hike, on this device. You can undo this in Settings. Blocking doesn’t report them or take anything down.</string>
+    <string name="community_block_confirm">Block</string>
+    <string name="community_block_cancel">Cancel</string>
+    <string name="community_report_no_mail_title">No mail app answered</string>
+    <string name="community_report_no_mail_body">If no message opened — no mail account set up, or you closed the draft — copy this and send it yourself.</string>
+    <string name="community_photo_credit_shared">Photo by %1$s</string>
 </resources>

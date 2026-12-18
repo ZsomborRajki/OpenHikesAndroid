@@ -61,6 +61,9 @@ object CommunityScenarios {
     const val RATE_LIMITED = "rate_limited"
     const val UNAVAILABLE = "unavailable"
     const val PARTIAL = "partial"
+
+    /** The curated trails, with seeded hikes other hikers published leading them. */
+    const val PUBLISHED = "published"
 }
 
 /**
@@ -362,7 +365,7 @@ internal class LaunchAwareCuratedTrailSource @Inject constructor(
     override suspend fun trails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome {
         val config = launchConfigHolder.current.value
         return when (config.communityScenarioName) {
-            CommunityScenarios.CURATED, CommunityScenarios.COMMONS ->
+            CommunityScenarios.CURATED, CommunityScenarios.COMMONS, CommunityScenarios.PUBLISHED ->
                 CuratedTrailOutcome.Trails(SEEDED_TRAILS.take(limit.coerceAtLeast(0)), isComplete = true)
             CommunityScenarios.EMPTY -> CuratedTrailOutcome.Trails(emptyList(), isComplete = true)
             CommunityScenarios.OFFLINE -> CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE)
@@ -385,8 +388,10 @@ internal class LaunchAwareCuratedTrailSource @Inject constructor(
     override suspend fun trail(relationId: Long): CuratedTrail? {
         val config = launchConfigHolder.current.value
         return when (config.communityScenarioName) {
-            CommunityScenarios.CURATED, CommunityScenarios.COMMONS, CommunityScenarios.PARTIAL ->
-                SEEDED_TRAILS.firstOrNull { it.relationId == relationId }
+            CommunityScenarios.CURATED,
+            CommunityScenarios.COMMONS,
+            CommunityScenarios.PARTIAL,
+            CommunityScenarios.PUBLISHED -> SEEDED_TRAILS.firstOrNull { it.relationId == relationId }
             null -> if (config.isUiTesting) null else liveSource.trail(relationId)
             else -> null
         }
@@ -401,7 +406,9 @@ internal class LaunchAwareCuratedTrailSource @Inject constructor(
         val trimmed = query.trim()
         if (trimmed.isEmpty() || limit <= 0) return CuratedTrailTitleAnswer(emptyList())
         return when (config.communityScenarioName) {
-            CommunityScenarios.CURATED, CommunityScenarios.COMMONS -> CuratedTrailTitleAnswer(
+            CommunityScenarios.CURATED,
+            CommunityScenarios.COMMONS,
+            CommunityScenarios.PUBLISHED -> CuratedTrailTitleAnswer(
                 trails = matchByName(SEEDED_TRAILS, trimmed, limit),
                 isMissingSquares = false
             )

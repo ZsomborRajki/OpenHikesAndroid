@@ -44,8 +44,8 @@ internal object CommonsPhotoCopy {
         hikeId = hikeId.value,
         capturedAtEpochMillis = photo.capturedAtEpochMillis.takeIf { it > 0L } ?: nowEpochMillis,
         pathExtension = extension,
-        latitude = photo.coordinate.latitude,
-        longitude = photo.coordinate.longitude,
+        latitude = photo.mapCoordinate?.latitude,
+        longitude = photo.mapCoordinate?.longitude,
         assetLocalIdentifier = null,
         matchEvidenceId = null,
         importedFromListingId = listingId,
@@ -53,7 +53,7 @@ internal object CommonsPhotoCopy {
         sentToCommunityAtEpochMillis = null,
         isPlaceOnly = false,
         placeId = null,
-        licenseJson = Json.encodeToString(photo.toHikePhotoLicense())
+        licenseJson = photo.toHikePhotoLicense()?.let { Json.encodeToString(it) }
     )
 }
 

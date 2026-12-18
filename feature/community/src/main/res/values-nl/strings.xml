@@ -119,4 +119,23 @@
     <string name="community_reorder_action">Wijzig volgorde van lijst</string>
     <string name="community_reorder_done">Gereed</string>
     <string name="community_row_position">%1$d van %2$d</string>
+    <string name="community_row_by_author">door %1$s</string>
+    <string name="community_preview_shared_by_on">Gedeeld door %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Gedeeld door %1$s</string>
+    <string name="community_preview_gone_title">Deze wandeling is niet meer beschikbaar.</string>
+    <string name="community_preview_gone_body">Ze is mogelijk offline gehaald.</string>
+    <string name="community_preview_more">Meer</string>
+    <string name="community_report_hike">Meld wandeling</string>
+    <string name="community_report_photo">Meld foto</string>
+    <string name="community_block_named">Blokkeer %1$s</string>
+    <string name="community_block_unnamed">Blokkeer deze wandelaar</string>
+    <string name="community_block_prompt_named">%1$s blokkeren?</string>
+    <string name="community_block_prompt_unnamed">Deze wandelaar blokkeren?</string>
+    <string name="community_block_hike_message">Hun wandelingen worden niet meer op dit apparaat getoond. Je kunt dit ongedaan maken in Instellingen. Blokkeren meldt de wandeling niet en haalt haar niet offline.</string>
+    <string name="community_block_photo_message">Hun foto’s worden op dit apparaat bij geen enkele wandeling meer getoond. Je kunt dit ongedaan maken in Instellingen. Blokkeren meldt ze niet en haalt niets offline.</string>
+    <string name="community_block_confirm">Blokkeer</string>
+    <string name="community_block_cancel">Annuleer</string>
+    <string name="community_report_no_mail_title">Geen mailapp reageerde</string>
+    <string name="community_report_no_mail_body">Als er geen bericht is geopend – omdat er geen e-mailaccount is ingesteld of je het concept hebt gesloten – kopieer dit dan en stuur het zelf.</string>
+    <string name="community_photo_credit_shared">Foto van %1$s</string>
 </resources>

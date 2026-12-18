@@ -20,8 +20,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -40,6 +44,7 @@ import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.testing.PublishedHikeTestTags
 
 private val ScreenHorizontalPadding = 16.dp
 private val SectionSpacing = 16.dp
@@ -63,6 +68,8 @@ fun CommunityTrailPreviewRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    var unsentReport by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(uiState.pendingOpenHikeId) {
         val hikeId = uiState.pendingOpenHikeId ?: return@LaunchedEffect
@@ -73,6 +80,14 @@ fun CommunityTrailPreviewRoute(
         val photoId = uiState.pendingOpenPhotoId ?: return@LaunchedEffect
         viewModel.onConsumePendingOpenPhoto()
         onOpenPhoto(listingId, photoId)
+    }
+    LaunchedEffect(uiState.isClosing) {
+        if (!uiState.isClosing) return@LaunchedEffect
+        viewModel.onConsumeClosing()
+        onBack()
+    }
+    unsentReport?.let { text ->
+        CommunityReportFallbackDialog(reportText = text, onDismiss = { unsentReport = null })
     }
 
     CommunityTrailPreviewScreen(
@@ -85,13 +100,21 @@ fun CommunityTrailPreviewRoute(
         onRetryFailedPhotos = viewModel::onRetryFailedPhotos,
         onOpenPhoto = { photo -> onOpenPhoto(listingId, photo.id) },
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onReport = {
+            viewModel.report()?.let { report ->
+                if (!openCommunityReport(context, report)) unsentReport = report.plainText
+            }
+        },
+        onBlock = viewModel::onBlockAuthor,
         modifier = modifier
     )
 }
 
 /**
- * Stateless Material 3 Expressive curated trail preview screen used by the app and screenshot tests.
+ * Stateless Material 3 Expressive community trail preview screen used by the app and screenshot
+ * tests: a curated route, or a hike another hiker published, which also offers Report and Block.
  */
+@Suppress("LongParameterList")
 @Composable
 fun CommunityTrailPreviewScreen(
     uiState: CommunityTrailPreviewUiState,
@@ -103,7 +126,9 @@ fun CommunityTrailPreviewScreen(
     onRetryFailedPhotos: () -> Unit,
     onOpenPhoto: (CommonsTrailPhoto) -> Unit,
     onOpenUrl: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onReport: () -> Unit = {},
+    onBlock: () -> Unit = {}
 ) {
     val listing = uiState.listing
     Column(
@@ -117,7 +142,8 @@ fun CommunityTrailPreviewScreen(
             isSaved = uiState.isSaved,
             isImporting = uiState.isImporting,
             onBack = onBack,
-            onImport = onImport
+            onImport = onImport,
+            moderation = moderationMenu(uiState, onReport = onReport, onBlock = onBlock)
         )
         Column(
             verticalArrangement = Arrangement.spacedBy(SectionSpacing),
@@ -142,6 +168,7 @@ fun CommunityTrailPreviewScreen(
             when (uiState.phase) {
                 CommunityPreviewPhase.LOADING -> CommunityPreviewLoadingCard()
                 CommunityPreviewPhase.FAILED -> CommunityPreviewFailureCard(onRetry = onRetry)
+                CommunityPreviewPhase.GONE -> CommunityPreviewGoneCard()
                 CommunityPreviewPhase.LOADED -> if (listing != null) {
                     CommunityPreviewLoadedSections(
                         uiState = uiState,
@@ -154,6 +181,24 @@ fun CommunityTrailPreviewScreen(
             }
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+}
+
+/** The More menu with Report and Block, for a hike another hiker published that is still listed. */
+private fun moderationMenu(
+    uiState: CommunityTrailPreviewUiState,
+    onReport: () -> Unit,
+    onBlock: () -> Unit
+): (@Composable () -> Unit)? {
+    val listing = uiState.listing?.takeIf { uiState.canReportAndBlock } ?: return null
+    return {
+        CommunityModerationMenu(
+            reportLabel = stringResource(R.string.community_report_hike),
+            authorName = listing.publication?.authorName.orEmpty(),
+            blockMessage = stringResource(R.string.community_block_hike_message),
+            onReport = onReport,
+            onBlock = onBlock
+        )
     }
 }
 
@@ -232,10 +277,12 @@ private fun CommunityPreviewLoadedSections(
         onImport = onImport,
         onRetryFailedPhotos = onRetryFailedPhotos
     )
-    CommunityOsmAttributionFooter(
-        osmRelationUrl = listing.osmRelationUrl,
-        onOpenUrl = onOpenUrl
-    )
+    if (listing.isCurated) {
+        CommunityOsmAttributionFooter(
+            osmRelationUrl = listing.osmRelationUrl,
+            onOpenUrl = onOpenUrl
+        )
+    }
 }
 
 @Composable
@@ -341,6 +388,44 @@ private fun CommunityPreviewFailureCard(onRetry: () -> Unit) {
             ) {
                 Text(text = stringResource(R.string.community_try_again))
             }
+        }
+    }
+}
+
+/** A published hike taken down, unpublished or deleted since the list was fetched. */
+@Composable
+private fun CommunityPreviewGoneCard() {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(StateCardCorner),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .testTag(PublishedHikeTestTags.COMMUNITY_HIKE_GONE)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.CloudOff),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = stringResource(R.string.community_preview_gone_title),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = stringResource(R.string.community_preview_gone_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

@@ -116,4 +116,14 @@
         <item quantity="one">%1$d Einstellung konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</item>
         <item quantity="other">%1$d Einstellungen konnten nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</item>
     </plurals>
+    <string name="settings_blocked_title">Blockiert</string>
+    <string name="settings_unblock">Blockierung aufheben</string>
+    <string name="settings_unblock_named">Blockierung von %1$s aufheben</string>
+    <string name="settings_blocked_on">%1$s blockiert</string>
+    <string name="settings_unblock_everyone">Alle Blockierungen aufheben</string>
+    <string name="settings_unblock_everyone_prompt">Alle Blockierungen aufheben?</string>
+    <string name="settings_unblock_everyone_message">Wanderungen von allen auf dieser Liste werden wieder angezeigt.</string>
+    <string name="settings_blocked_footer">Die Wanderungen und Fotos dieser Person werden nur auf diesem Gerät ausgeblendet. Um etwas entfernen zu lassen, melde es.</string>
+    <string name="settings_blocked_unnamed">Person, die ohne Namen geteilt hat</string>
+    <string name="settings_unblock_cancel">Abbrechen</string>
 </resources>

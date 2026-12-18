@@ -3,6 +3,7 @@ package app.openhikes.feature.community
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.CommunityStagingManager
+import app.openhikes.core.data.MergedCommunityNearbyRepository
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.map.CommunityOverlayState
 import app.openhikes.core.map.MapCameraState
@@ -17,8 +18,10 @@ import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeCuratedTrailSource
+import app.openhikes.core.testing.FakePublishedHikeSource
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeCommunityBlockListRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
@@ -60,6 +63,11 @@ class CommunityBrowseViewModelTest {
         val sessionStore = CommunitySessionStore(
             context = context,
             curatedTrailSource = curatedSource,
+            nearbyRepository = MergedCommunityNearbyRepository(
+                curatedSource,
+                FakePublishedHikeSource(isConfigured = false),
+                FakeCommunityBlockListRepository()
+            ),
             commonsPhotoSource = commonsSource,
             stopPlaceSearchSource = stubStopPlaceSearchSource("Berchtesgaden"),
             stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
@@ -116,6 +124,11 @@ class CommunityBrowseViewModelTest {
         val sessionStore = CommunitySessionStore(
             context = context,
             curatedTrailSource = curatedSource,
+            nearbyRepository = MergedCommunityNearbyRepository(
+                curatedSource,
+                FakePublishedHikeSource(isConfigured = false),
+                FakeCommunityBlockListRepository()
+            ),
             commonsPhotoSource = FakeCommonsPhotoSource(),
             stopPlaceSearchSource = stubStopPlaceSearchSource(null),
             stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
@@ -517,6 +530,11 @@ class CommunityBrowseViewModelTest {
     ): CommunitySessionStore = CommunitySessionStore(
         context = context,
         curatedTrailSource = curatedSource,
+        nearbyRepository = MergedCommunityNearbyRepository(
+            curatedSource,
+            FakePublishedHikeSource(isConfigured = false),
+            FakeCommunityBlockListRepository()
+        ),
         commonsPhotoSource = commonsSource,
         stopPlaceSearchSource = stubStopPlaceSearchSource("Berchtesgaden"),
         stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),

@@ -116,4 +116,14 @@
         <item quantity="one">Kan %1$d instelling niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</item>
         <item quantity="other">Kan %1$d instellingen niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</item>
     </plurals>
+    <string name="settings_blocked_title">Geblokkeerd</string>
+    <string name="settings_unblock">Deblokkeer</string>
+    <string name="settings_unblock_named">Deblokkeer %1$s</string>
+    <string name="settings_blocked_on">%1$s geblokkeerd</string>
+    <string name="settings_unblock_everyone">Deblokkeer iedereen</string>
+    <string name="settings_unblock_everyone_prompt">Iedereen deblokkeren?</string>
+    <string name="settings_unblock_everyone_message">Wandelingen van iedereen op deze lijst worden weer getoond.</string>
+    <string name="settings_blocked_footer">Hun wandelingen en foto’s worden alleen op dit apparaat verborgen. Meld iets om het offline te laten halen.</string>
+    <string name="settings_blocked_unnamed">Wandelaar die zonder naam heeft gedeeld</string>
+    <string name="settings_unblock_cancel">Annuleer</string>
 </resources>

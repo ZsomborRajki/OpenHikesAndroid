@@ -121,6 +121,13 @@ object CommunityIdentity {
     fun osmRelationUrl(relationId: Long): String = "$OSM_RELATION_BASE_URL$relationId"
 
     fun osmRelationUrl(listingId: String): String? = relationId(listingId)?.let(::osmRelationUrl)
+
+    /**
+     * Whether [listingId] names a curated route. A published record whose name has this shape is
+     * refused rather than listed, so a listing can never pass for the other source: the saved
+     * badge, the block list and a saved hike's origin all key on the id.
+     */
+    fun isCurated(listingId: String): Boolean = relationId(listingId) != null
 }
 
 /**
@@ -257,13 +264,18 @@ data class CommunityListing(
     val facts: CuratedTrailFacts = CuratedTrailFacts(),
     val notes: String? = null,
     val relationId: Long? = null,
-    val hasMeasuredElevation: Boolean = false
+    val hasMeasuredElevation: Boolean = false,
+    val publication: CommunityPublication? = null
 ) {
     val tintHex: String
         get() = RouteTint.stableForKey(id)
 
     val isCurated: Boolean
         get() = origin == CommunityOrigin.CURATED
+
+    /** Whether another hiker published this hike, which a person reviewed before it was listed. */
+    val isPublished: Boolean
+        get() = origin == CommunityOrigin.COMMUNITY && publication != null
 
     val osmRelationUrl: String?
         get() = relationId?.let(CommunityIdentity::osmRelationUrl) ?: CommunityIdentity.osmRelationUrl(id)

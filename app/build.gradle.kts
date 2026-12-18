@@ -21,6 +21,15 @@ fun readLocalSecret(key: String): String {
     return ""
 }
 
+/**
+ * A value the build reads from outside the repository: a Gradle property (`-P` or
+ * `~/.gradle/gradle.properties`), then an environment variable, then the gitignored
+ * `secrets.properties` / `local.properties`. Empty when none sets it.
+ */
+fun readBuildSecret(key: String): String = providers.gradleProperty(key).orNull?.trim()?.takeIf { it.isNotEmpty() }
+    ?: providers.environmentVariable(key).orNull?.trim()?.takeIf { it.isNotEmpty() }
+    ?: readLocalSecret(key)
+
 fun String.asBuildConfigString(): String {
     val escaped = replace("\\", "\\\\").replace("\"", "\\\"")
     return "\"$escaped\""
@@ -39,6 +48,20 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "app.openhikes.core.testing.android.OpenHikesTestRunner"
+        // Hikes other hikers published, read from the iOS app's public CloudKit database. The token
+        // is a read-only CloudKit Web Services API token, the kind Apple makes for clients that
+        // ship it; with no token, or no report address, the app lists the curated trails alone.
+        buildConfigField("String", "CLOUDKIT_API_TOKEN", readBuildSecret("CLOUDKIT_API_TOKEN").asBuildConfigString())
+        buildConfigField(
+            "String",
+            "CLOUDKIT_ENVIRONMENT",
+            readBuildSecret("CLOUDKIT_ENVIRONMENT").ifEmpty { "production" }.asBuildConfigString()
+        )
+        buildConfigField(
+            "String",
+            "COMMUNITY_REPORT_ADDRESS",
+            readBuildSecret("COMMUNITY_REPORT_ADDRESS").asBuildConfigString()
+        )
     }
 
     buildTypes {

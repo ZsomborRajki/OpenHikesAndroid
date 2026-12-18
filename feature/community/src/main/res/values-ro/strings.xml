@@ -121,4 +121,23 @@
     <string name="community_reorder_action">Reordonați lista</string>
     <string name="community_reorder_done">OK</string>
     <string name="community_row_position">%1$d din %2$d</string>
+    <string name="community_row_by_author">de %1$s</string>
+    <string name="community_preview_shared_by_on">Partajată de %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Partajată de %1$s</string>
+    <string name="community_preview_gone_title">Această drumeție nu mai este disponibilă.</string>
+    <string name="community_preview_gone_body">Este posibil să fi fost retrasă.</string>
+    <string name="community_preview_more">Mai multe</string>
+    <string name="community_report_hike">Raportați drumeția</string>
+    <string name="community_report_photo">Raportați poza</string>
+    <string name="community_block_named">Blocați %1$s</string>
+    <string name="community_block_unnamed">Blocați această persoană</string>
+    <string name="community_block_prompt_named">Blocați %1$s?</string>
+    <string name="community_block_prompt_unnamed">Blocați această persoană?</string>
+    <string name="community_block_hike_message">Drumețiile acestei persoane nu vor mai apărea pe acest dispozitiv. Puteți anula acest lucru în Configurări. Blocarea nu raportează și nu retrage drumeția.</string>
+    <string name="community_block_photo_message">Pozele acestei persoane nu vor mai apărea la nicio drumeție pe acest dispozitiv. Puteți anula acest lucru în Configurări. Blocarea nu le raportează și nu retrage nimic.</string>
+    <string name="community_block_confirm">Blocați</string>
+    <string name="community_block_cancel">Anulați</string>
+    <string name="community_report_no_mail_title">Nicio aplicație de e-mail nu a răspuns</string>
+    <string name="community_report_no_mail_body">Dacă nu s-a deschis niciun mesaj – nu aveți un cont de e-mail configurat sau ați închis ciorna –, copiați textul și trimiteți-l manual.</string>
+    <string name="community_photo_credit_shared">Poză de %1$s</string>
 </resources>

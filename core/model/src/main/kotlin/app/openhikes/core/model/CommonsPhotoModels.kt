@@ -24,8 +24,11 @@ data class CommonsPhotoFile(
 )
 
 /**
- * Display-ready Wikimedia Commons photograph attached to either a curated trail preview or a
- * browsed map area.
+ * Display-ready photograph attached to a community trail preview or a browsed map area: an openly
+ * licensed Wikimedia Commons file, or, when [sharedBy] is set, a photo another hiker published.
+ *
+ * A shared photo has no Commons page, license or source link: its [credit] names the hiker and
+ * nothing else, and it is credited as theirs rather than as a licensed file.
  */
 data class CommonsTrailPhoto(
     val id: String,
@@ -35,17 +38,37 @@ data class CommonsTrailPhoto(
     val thumbnailUrl: String,
     val credit: CommonsPhotoCredit,
     val localFilePath: String? = null,
-    val distanceAlongRouteMeters: Double? = null
+    val distanceAlongRouteMeters: Double? = null,
+    val sharedBy: SharedPhotoAuthor? = null
 ) {
-    fun toHikePhotoLicense(): HikePhotoLicense = HikePhotoLicense(
-        name = credit.license.name,
-        url = credit.license.url,
-        sourceUrl = credit.license.sourceUrl,
-        fileSha1 = credit.license.fileSha1
-    )
+    /** Whether another hiker published this photo, rather than it coming from Wikimedia Commons. */
+    val isShared: Boolean
+        get() = sharedBy != null
+
+    /** Where to put this photo on the map, or `null` for a shared photo whose spot did not come with it. */
+    val mapCoordinate: GeoCoordinate?
+        get() = if (sharedBy?.hasLocation == false) null else coordinate
+
+    /** The license a saved copy keeps: none for a shared photo, which is its author's, not a licensed file. */
+    fun toHikePhotoLicense(): HikePhotoLicense? = if (isShared) {
+        null
+    } else {
+        HikePhotoLicense(
+            name = credit.license.name,
+            url = credit.license.url,
+            sourceUrl = credit.license.sourceUrl,
+            fileSha1 = credit.license.fileSha1
+        )
+    }
 
     companion object {
         fun idForPage(pageId: Int): String = "commons:$pageId"
+
+        /** The credit a photo another hiker shared carries: their name, and no license. */
+        fun sharedCredit(name: String): CommonsPhotoCredit = CommonsPhotoCredit(
+            author = name.takeIf { it.isNotBlank() },
+            license = CommonsPhotoLicense(name = "", sourceUrl = "")
+        )
     }
 }
 

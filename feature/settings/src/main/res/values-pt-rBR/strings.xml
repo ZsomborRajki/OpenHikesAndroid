@@ -128,4 +128,14 @@
         <item quantity="many">Não foi possível salvar %1$d de configurações. Verifique o armazenamento disponível e tente de novo.</item>
         <item quantity="other">Não foi possível salvar %1$d configurações. Verifique o armazenamento disponível e tente de novo.</item>
     </plurals>
+    <string name="settings_blocked_title">Pessoas Bloqueadas</string>
+    <string name="settings_unblock">Desbloquear</string>
+    <string name="settings_unblock_named">Desbloquear %1$s</string>
+    <string name="settings_blocked_on">Bloqueada em %1$s</string>
+    <string name="settings_unblock_everyone">Desbloquear Todos</string>
+    <string name="settings_unblock_everyone_prompt">Desbloquear todos?</string>
+    <string name="settings_unblock_everyone_message">As trilhas de todas as pessoas desta lista aparecerão novamente.</string>
+    <string name="settings_blocked_footer">As trilhas e fotos dessa pessoa ficam ocultas apenas neste dispositivo. Para pedir a retirada de algo, denuncie.</string>
+    <string name="settings_blocked_unnamed">Pessoa que compartilhou sem nome</string>
+    <string name="settings_unblock_cancel">Cancelar</string>
 </resources>

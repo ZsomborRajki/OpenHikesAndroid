@@ -128,4 +128,14 @@
         <item quantity="many">Impossibile salvare %1$d di impostazioni. Controlla lo spazio disponibile e riprova.</item>
         <item quantity="other">Impossibile salvare %1$d impostazioni. Controlla lo spazio disponibile e riprova.</item>
     </plurals>
+    <string name="settings_blocked_title">Persone bloccate</string>
+    <string name="settings_unblock">Sblocca</string>
+    <string name="settings_unblock_named">Sblocca %1$s</string>
+    <string name="settings_blocked_on">Hai bloccato %1$s</string>
+    <string name="settings_unblock_everyone">Sblocca tutti</string>
+    <string name="settings_unblock_everyone_prompt">Sbloccare tutti?</string>
+    <string name="settings_unblock_everyone_message">Le escursioni di tutte le persone in questo elenco compariranno di nuovo.</string>
+    <string name="settings_blocked_footer">Le sue escursioni e foto sono nascoste solo su questo dispositivo. Per far rimuovere qualcosa, segnalalo.</string>
+    <string name="settings_blocked_unnamed">Persona che ha condiviso senza nome</string>
+    <string name="settings_unblock_cancel">Annulla</string>
 </resources>

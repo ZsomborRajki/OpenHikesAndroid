@@ -140,4 +140,14 @@
         <item quantity="many">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
         <item quantity="other">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
     </plurals>
+    <string name="settings_blocked_title">Zablokovaní uživatelé</string>
+    <string name="settings_unblock">Odblokovat</string>
+    <string name="settings_unblock_named">Odblokovat uživatele %1$s</string>
+    <string name="settings_blocked_on">Zablokováno: %1$s</string>
+    <string name="settings_unblock_everyone">Odblokovat všechny</string>
+    <string name="settings_unblock_everyone_prompt">Odblokovat všechny?</string>
+    <string name="settings_unblock_everyone_message">Túry všech uživatelů z tohoto seznamu se znovu zobrazí.</string>
+    <string name="settings_blocked_footer">Túry a fotky tohoto uživatele jsou skryté jen v tomto zařízení. Chcete-li něco nechat odstranit, nahlaste to.</string>
+    <string name="settings_blocked_unnamed">Uživatel, který sdílel bez jména</string>
+    <string name="settings_unblock_cancel">Zrušit</string>
 </resources>

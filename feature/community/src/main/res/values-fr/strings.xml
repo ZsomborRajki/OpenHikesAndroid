@@ -121,4 +121,23 @@
     <string name="community_reorder_action">Réorganiser la liste</string>
     <string name="community_reorder_done">OK</string>
     <string name="community_row_position">%1$d sur %2$d</string>
+    <string name="community_row_by_author">par %1$s</string>
+    <string name="community_preview_shared_by_on">Partagée par %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Partagée par %1$s</string>
+    <string name="community_preview_gone_title">Cette randonnée n’est plus disponible.</string>
+    <string name="community_preview_gone_body">Cette randonnée a peut-être été retirée.</string>
+    <string name="community_preview_more">Plus</string>
+    <string name="community_report_hike">Signaler la randonnée</string>
+    <string name="community_report_photo">Signaler la photo</string>
+    <string name="community_block_named">Bloquer %1$s</string>
+    <string name="community_block_unnamed">Bloquer cette personne</string>
+    <string name="community_block_prompt_named">Bloquer %1$s ?</string>
+    <string name="community_block_prompt_unnamed">Bloquer cette personne ?</string>
+    <string name="community_block_hike_message">Les randonnées de cette personne n’apparaîtront plus sur cet appareil. Vous pouvez annuler cela dans Réglages. Bloquer ne signale pas la randonnée et ne la retire pas.</string>
+    <string name="community_block_photo_message">Sur cet appareil, les photos de cette personne n’apparaîtront plus sur aucune randonnée. Vous pouvez annuler cela dans Réglages. Bloquer ne les signale pas et ne retire rien.</string>
+    <string name="community_block_confirm">Bloquer</string>
+    <string name="community_block_cancel">Annuler</string>
+    <string name="community_report_no_mail_title">Aucune app de messagerie n’a répondu</string>
+    <string name="community_report_no_mail_body">Si aucun message ne s’est ouvert – aucun compte de messagerie configuré ou brouillon fermé –, copiez ce texte et envoyez-le vous-même.</string>
+    <string name="community_photo_credit_shared">Photo par %1$s</string>
 </resources>

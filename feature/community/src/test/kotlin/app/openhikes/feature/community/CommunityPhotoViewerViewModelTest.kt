@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.CommunityStagingManager
+import app.openhikes.core.data.MergedCommunityNearbyRepository
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.map.CommunityOverlayState
 import app.openhikes.core.map.MapCameraCommand
@@ -15,6 +16,7 @@ import app.openhikes.core.map.TrailPhotosClaim
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.CommunityCloudConfig
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -24,8 +26,11 @@ import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeCuratedTrailSource
+import app.openhikes.core.testing.FakePublishedHikeSource
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.PublishedHikeFixtures
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeCommunityBlockListRepository
 import app.openhikes.core.testing.android.FakePhotoShareRepository
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
@@ -287,16 +292,71 @@ class CommunityPhotoViewerViewModelTest {
             .isEqualTo(CommunityPhotoShareState(hasFailed = true))
     }
 
+    @Test
+    fun aSharedPhotoWithoutItsSpotIsNeverPutOnTheMap() = runTest {
+        val unpinned = PublishedHikeFixtures.sunrisePhotos()[1]
+        val harness = createHarness(startPhotoId = unpinned.id, previewPhotos = listOf(unpinned))
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        harness.viewModel.onShowOnMap()
+        advanceUntilIdle()
+
+        assertThat(harness.viewModel.uiState.value.isMapRevealed).isFalse()
+        assertThat(harness.coordinator.pendingCameraCommand.value).isNull()
+        collector.cancel()
+    }
+
+    @Test
+    fun blockingWhoAddedThePhotoBlocksThemAndClosesTheGallery() = runTest {
+        val added = PublishedHikeFixtures.contributedPhoto(LISTING_ID)
+        val blockList = FakeCommunityBlockListRepository()
+        val harness = createHarness(startPhotoId = added.id, previewPhotos = listOf(added), blockList = blockList)
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        harness.viewModel.onBlockSharer()
+        advanceUntilIdle()
+
+        assertThat(blockList.current.single().authorId).isEqualTo(PublishedHikeFixtures.CONTRIBUTOR_ID)
+        assertThat(harness.viewModel.uiState.value.isClosing).isTrue()
+        collector.cancel()
+    }
+
+    @Test
+    fun aCommonsPhotoOrAHikesOwnPhotoOffersNoBlock() = runTest {
+        val own = PublishedHikeFixtures.sunrisePhotos()[0]
+        val blockList = FakeCommunityBlockListRepository()
+        val harness = createHarness(startPhotoId = own.id, previewPhotos = listOf(own, first), blockList = blockList)
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        harness.viewModel.onBlockSharer()
+        harness.viewModel.onSelectIndex(1)
+        harness.viewModel.onBlockSharer()
+        advanceUntilIdle()
+
+        assertThat(blockList.current).isEmpty()
+        assertThat(harness.viewModel.report()).isNull()
+        collector.cancel()
+    }
+
     private fun createHarness(
         startPhotoId: String,
         ownerKey: String = LISTING_ID,
-        previewPhotos: List<CommonsTrailPhoto> = photos
+        previewPhotos: List<CommonsTrailPhoto> = photos,
+        blockList: FakeCommunityBlockListRepository = FakeCommunityBlockListRepository()
     ): ViewerHarness {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
         val sessionStore = CommunitySessionStore(
             context = context,
             curatedTrailSource = FakeCuratedTrailSource(),
+            nearbyRepository = MergedCommunityNearbyRepository(
+                FakeCuratedTrailSource(),
+                FakePublishedHikeSource(isConfigured = false),
+                FakeCommunityBlockListRepository()
+            ),
             commonsPhotoSource = FakeCommonsPhotoSource(),
             stopPlaceSearchSource = object : StopPlaceSearchSource {
                 override suspend fun search(
@@ -323,6 +383,8 @@ class CommunityPhotoViewerViewModelTest {
             sessionStore = sessionStore,
             mapClaimCoordinator = coordinator,
             trailPhotosOverlayState = overlayState,
+            blockList = blockList,
+            cloudConfig = CommunityCloudConfig(apiToken = "test-token", reportAddress = "reports@example.org"),
             photoShareRepository = shareRepository
         )
         return ViewerHarness(

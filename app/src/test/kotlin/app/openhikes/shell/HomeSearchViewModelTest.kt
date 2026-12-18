@@ -3,6 +3,7 @@ package app.openhikes.shell
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.CommunityStagingManager
+import app.openhikes.core.data.MergedCommunityNearbyRepository
 import app.openhikes.core.map.CommunityOverlayState
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
@@ -21,8 +22,10 @@ import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeCuratedTrailSource
 import app.openhikes.core.testing.FakeMapPlaceSearchSource
+import app.openhikes.core.testing.FakePublishedHikeSource
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeCommunityBlockListRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
@@ -344,6 +347,11 @@ class HomeSearchViewModelTest {
         val sessionStore = CommunitySessionStore(
             context = context,
             curatedTrailSource = curatedSource,
+            nearbyRepository = MergedCommunityNearbyRepository(
+                curatedSource,
+                FakePublishedHikeSource(isConfigured = false),
+                FakeCommunityBlockListRepository()
+            ),
             commonsPhotoSource = FakeCommonsPhotoSource(),
             stopPlaceSearchSource = FakeStopPlaceSearchSource(),
             stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),

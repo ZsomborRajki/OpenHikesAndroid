@@ -125,4 +125,14 @@
     </plurals>
     <string name="settings_save_error_retry">Retry</string>
     <string name="settings_save_error_dismiss">Dismiss</string>
+    <string name="settings_blocked_title">Blocked</string>
+    <string name="settings_unblock">Unblock</string>
+    <string name="settings_unblock_named">Unblock %1$s</string>
+    <string name="settings_blocked_on">Blocked %1$s</string>
+    <string name="settings_unblock_everyone">Unblock Everyone</string>
+    <string name="settings_unblock_everyone_prompt">Unblock everyone?</string>
+    <string name="settings_unblock_everyone_message">Hikes from everyone on this list will appear again.</string>
+    <string name="settings_blocked_footer">Their hikes and photos are hidden on this device only. To have something taken down, report it.</string>
+    <string name="settings_blocked_unnamed">Hiker who shared without a name</string>
+    <string name="settings_unblock_cancel">Cancel</string>
 </resources>

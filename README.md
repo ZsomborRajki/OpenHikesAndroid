@@ -36,7 +36,9 @@ hike library private on your device.
 - **Places, photos, weather & community trails:** Save places and photos along a
   trail (with ZIP archive export and shareable walk photo cards), view
   map-linked Open-Meteo forecasts, and search personal hikes, places, and
-  curated OpenStreetMap trails. The first time you open a hike that has no
+  curated OpenStreetMap trails. Community trails also lists hikes other
+  hikers shared from the iPhone app and a person published, with Report and
+  Block on each. The first time you open a hike that has no
   photos, OpenHikes adds openly licensed Wikimedia Commons photos taken along
   its line, with their authors and licenses (on by default; turn it off in
   Settings). Forecasts in the United States and its territories come with the
@@ -93,6 +95,14 @@ in Android Studio and run the `app` configuration directly.
 Optional local debug map styles (Stadia Maps, Thunderforest) can read
 `STADIA_API_KEY` or `THUNDERFOREST_API_KEY` from gitignored `secrets.properties`
 or `local.properties`; release builds never embed local developer keys.
+
+Hikes other hikers published appear in Community trails only in a build given
+a read-only CloudKit API token for the OpenHikes container
+(`CLOUDKIT_API_TOKEN`) and the address reports about them go to
+(`COMMUNITY_REPORT_ADDRESS`), as Gradle properties, environment variables, or
+lines in `secrets.properties` / `local.properties`. `CLOUDKIT_ENVIRONMENT`
+picks `production` (the default) or `development`. Without them the app lists
+the curated trails alone.
 
 ## Wear OS companion (optional)
 

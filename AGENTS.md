@@ -72,7 +72,14 @@ Supporting reference docs:
   and never embed private or unrestricted provider credentials into distributed
   APKs — distributed builds may include only credentials the provider explicitly
   supports for public mobile clients with appropriate restrictions. A build with
-  no keys must compile, run, and render the free OpenHikes map cleanly.
+  no keys must compile, run, and render the free OpenHikes map cleanly. The
+  CloudKit Web Services API token for the iOS container’s public database
+  (`CLOUDKIT_API_TOKEN`) is such a credential: Apple issues API tokens for
+  clients that ship them (web pages and native apps), a request carrying one
+  alone acts as a visitor who is not signed in, and the container’s security
+  roles limit that visitor to reading world-readable records. It comes from a
+  Gradle property, the environment, or `secrets.properties`, never the
+  repository, and a build without it lists the curated Community trails alone.
 - **Recomposition isolation on hot paths.** High-frequency state (GPS fixes,
   recording timer ticks, chart scrub position, camera bounds) must be read only
   in leaf composables or deferred to layout/draw phases — never hoisted into

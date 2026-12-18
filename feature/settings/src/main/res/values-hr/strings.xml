@@ -128,4 +128,14 @@
         <item quantity="few">Nije moguće spremiti %1$d postavke. Provjerite slobodnu pohranu i pokušajte ponovno.</item>
         <item quantity="other">Nije moguće spremiti %1$d postavki. Provjerite slobodnu pohranu i pokušajte ponovno.</item>
     </plurals>
+    <string name="settings_blocked_title">Blokirano</string>
+    <string name="settings_unblock">Odblokiraj</string>
+    <string name="settings_unblock_named">Odblokiraj %1$s</string>
+    <string name="settings_blocked_on">Blokirano: %1$s</string>
+    <string name="settings_unblock_everyone">Odblokiraj sve</string>
+    <string name="settings_unblock_everyone_prompt">Odblokirati sve?</string>
+    <string name="settings_unblock_everyone_message">Ture svih s ovog popisa ponovno će se prikazivati.</string>
+    <string name="settings_blocked_footer">Njihove ture i fotografije skrivene su samo na ovom uređaju. Kako biste nešto uklonili, prijavite to.</string>
+    <string name="settings_blocked_unnamed">Planinar koji je dijelio bez imena</string>
+    <string name="settings_unblock_cancel">Poništi</string>
 </resources>

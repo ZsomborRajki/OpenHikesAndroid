@@ -73,3 +73,7 @@ annotation class SharedHikeLinkBaseUrl
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class WeatherAlertsEndpointUrl
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class CloudKitBaseUrl

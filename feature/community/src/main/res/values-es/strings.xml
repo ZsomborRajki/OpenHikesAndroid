@@ -121,4 +121,23 @@
     <string name="community_reorder_action">Reordenar lista</string>
     <string name="community_reorder_done">OK</string>
     <string name="community_row_position">%1$d de %2$d</string>
+    <string name="community_row_by_author">por %1$s</string>
+    <string name="community_preview_shared_by_on">Compartida por %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Compartida por %1$s</string>
+    <string name="community_preview_gone_title">Esta excursión ya no está disponible.</string>
+    <string name="community_preview_gone_body">Puede que se haya retirado.</string>
+    <string name="community_preview_more">Más</string>
+    <string name="community_report_hike">Denunciar excursión</string>
+    <string name="community_report_photo">Denunciar foto</string>
+    <string name="community_block_named">Bloquear a %1$s</string>
+    <string name="community_block_unnamed">Bloquear a esta persona</string>
+    <string name="community_block_prompt_named">¿Bloquear a %1$s?</string>
+    <string name="community_block_prompt_unnamed">¿Bloquear a esta persona?</string>
+    <string name="community_block_hike_message">Sus excursiones dejarán de aparecer en este dispositivo. Puedes deshacerlo en Ajustes. Bloquear no denuncia la excursión ni la retira.</string>
+    <string name="community_block_photo_message">En este dispositivo, sus fotos dejarán de aparecer en cualquier excursión. Puedes deshacerlo en Ajustes. Bloquear no las denuncia ni retira nada.</string>
+    <string name="community_block_confirm">Bloquear</string>
+    <string name="community_block_cancel">Cancelar</string>
+    <string name="community_report_no_mail_title">Ninguna app de correo ha respondido</string>
+    <string name="community_report_no_mail_body">Si no se ha abierto ningún mensaje (porque no hay una cuenta de correo configurada o has cerrado el borrador), copia esto y envíalo tú.</string>
+    <string name="community_photo_credit_shared">Foto: %1$s</string>
 </resources>

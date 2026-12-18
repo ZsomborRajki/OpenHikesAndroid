@@ -140,4 +140,14 @@
         <item quantity="many">Nie udało się zapisać %1$d ustawień. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
         <item quantity="other">Nie udało się zapisać %1$d ustawienia. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
     </plurals>
+    <string name="settings_blocked_title">Zablokowane osoby</string>
+    <string name="settings_unblock">Odblokuj</string>
+    <string name="settings_unblock_named">Odblokuj: %1$s</string>
+    <string name="settings_blocked_on">Zablokowano %1$s</string>
+    <string name="settings_unblock_everyone">Odblokuj wszystkich</string>
+    <string name="settings_unblock_everyone_prompt">Odblokować wszystkich?</string>
+    <string name="settings_unblock_everyone_message">Wędrówki wszystkich osób z tej listy pojawią się ponownie.</string>
+    <string name="settings_blocked_footer">Wędrówki i zdjęcia tej osoby są ukryte tylko na tym urządzeniu. Aby coś zostało wycofane z publikacji, zgłoś to.</string>
+    <string name="settings_blocked_unnamed">Osoba udostępniająca bez nazwy</string>
+    <string name="settings_unblock_cancel">Anuluj</string>
 </resources>

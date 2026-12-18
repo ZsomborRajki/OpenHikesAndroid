@@ -35,6 +35,12 @@ Map views use third-party map data and public map services subject to their resp
 
 Offline maps and route data displayed by the app must be used in compliance with those open-data licenses.
 
-## 3. Source Code & License
+## 3. Hikes and Photos Other Hikers Shared
+
+Community trails can list hikes other OpenHikes hikers shared and photos they added to a trail. Each was reviewed by a person before it was published, but it is still the hiker’s own account of a walk: its route, description, and photos can be wrong, out of date, or unsafe to follow, and section 1 applies to them as to any other trail. The photos belong to the hikers who took them. Adding such a hike to My Hikes keeps a copy on your device for your own use; OpenHikes does not offer to share those photos onward, and you may not republish them.
+
+Content that is offensive, hateful, obscene, defamatory, deceptive, dangerous or misleading, that infringes somebody else’s rights, or that is published without the permission of a person it identifies, is not permitted. If you find any, tap **Report** in the **More** menu on the hike’s screen or the photo: OpenHikes opens a message to the person who reviews what is published, and content found to be objectionable is removed for everybody. **Block** in the same menu hides everything that hiker shared, on your device only; **Settings → Blocked** undoes it.
+
+## 4. Source Code & License
 
 OpenHikes for Android is developed in the [OpenHikesAndroid repository](https://github.com/ZsomborRajki/OpenHikesAndroid).

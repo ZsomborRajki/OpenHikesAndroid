@@ -140,4 +140,14 @@
         <item quantity="many">Не вдалося зберегти %1$d параметрів. Перевірте вільне місце й спробуйте ще раз.</item>
         <item quantity="other">Не вдалося зберегти %1$d параметра. Перевірте вільне місце й спробуйте ще раз.</item>
     </plurals>
+    <string name="settings_blocked_title">Заблоковані</string>
+    <string name="settings_unblock">Розблокувати</string>
+    <string name="settings_unblock_named">Розблокувати: %1$s</string>
+    <string name="settings_blocked_on">Заблоковано: %1$s</string>
+    <string name="settings_unblock_everyone">Розблокувати всіх</string>
+    <string name="settings_unblock_everyone_prompt">Розблокувати всіх?</string>
+    <string name="settings_unblock_everyone_message">Походи всіх людей із цього списку знову зʼявляться.</string>
+    <string name="settings_blocked_footer">Походи й фото цієї людини приховано лише на цьому пристрої. Щоб щось зняли з публікації, поскаржтеся.</string>
+    <string name="settings_blocked_unnamed">Автор без імені</string>
+    <string name="settings_unblock_cancel">Скасувати</string>
 </resources>

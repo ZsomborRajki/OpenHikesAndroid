@@ -116,4 +116,14 @@
         <item quantity="one">Δεν αποθηκεύτηκε %1$d ρύθμιση. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</item>
         <item quantity="other">Δεν αποθηκεύτηκαν %1$d ρυθμίσεις. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</item>
     </plurals>
+    <string name="settings_blocked_title">Αποκλεισμένοι</string>
+    <string name="settings_unblock">Άρση αποκλεισμού</string>
+    <string name="settings_unblock_named">Άρση αποκλεισμού «%1$s»</string>
+    <string name="settings_blocked_on">Αποκλείστηκε: %1$s</string>
+    <string name="settings_unblock_everyone">Άρση αποκλεισμού όλων</string>
+    <string name="settings_unblock_everyone_prompt">Άρση αποκλεισμού όλων;</string>
+    <string name="settings_unblock_everyone_message">Οι πεζοπορίες όλων όσων βρίσκονται σε αυτήν τη λίστα θα εμφανιστούν ξανά.</string>
+    <string name="settings_blocked_footer">Οι πεζοπορίες και οι φωτογραφίες του κρύβονται μόνο σε αυτήν τη συσκευή. Για να αφαιρεθεί κάτι, αναφέρετέ το.</string>
+    <string name="settings_blocked_unnamed">Πεζοπόρος που κοινοποίησε χωρίς όνομα</string>
+    <string name="settings_unblock_cancel">Ακύρωση</string>
 </resources>

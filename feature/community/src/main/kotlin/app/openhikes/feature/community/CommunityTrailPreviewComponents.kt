@@ -59,6 +59,7 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.testing.PublishedHikeTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
 import java.io.File
@@ -84,7 +85,8 @@ internal fun CommunityPreviewTopBar(
     isImporting: Boolean,
     onBack: () -> Unit,
     onImport: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    moderation: (@Composable () -> Unit)? = null
 ) {
     SheetHeader(
         title = title,
@@ -93,6 +95,7 @@ internal fun CommunityPreviewTopBar(
         navigationTestTag = OpenHikesTestTags.COMMUNITY_PREVIEW_BACK,
         modifier = modifier
     ) {
+        moderation?.invoke()
         if (showImportAction) {
             IconButton(
                 onClick = onImport,
@@ -149,11 +152,15 @@ internal fun CommunityPreviewHeader(listing: CommunityListing, modifier: Modifie
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Text(
-                text = stringResource(R.string.community_preview_credit),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            val credit = CommunityFormatters.formatListingCredit(LocalContext.current, listing)
+            if (credit.isNotEmpty()) {
+                Text(
+                    text = credit,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(PublishedHikeTestTags.COMMUNITY_PREVIEW_CREDIT)
+                )
+            }
         }
     }
 }
@@ -278,7 +285,8 @@ internal fun CommunityPreviewPhotosSection(
                 }
             }
         }
-        if (photos.isNotEmpty()) {
+        // Wikimedia Commons' files carry their own licenses; photos hikers shared are credited by name.
+        if (photos.any { !it.isShared }) {
             Text(
                 text = stringResource(R.string.community_preview_commons_attribution),
                 style = MaterialTheme.typography.bodySmall,
@@ -336,8 +344,10 @@ private fun CommonsPhotoTile(photo: CommonsTrailPhoto, index: Int, totalCount: I
                 modifier = Modifier.fillMaxSize()
             )
         } else {
+            // A shared photo that did not download stays in its place, marked as missing.
+            val missing = photo.isShared && photo.localFilePath == null
             Icon(
-                painter = painterResource(OpenHikesIcons.Photo),
+                painter = painterResource(if (missing) OpenHikesIcons.BrokenImage else OpenHikesIcons.Photo),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )

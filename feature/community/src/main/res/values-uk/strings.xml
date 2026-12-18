@@ -123,4 +123,23 @@
     <string name="community_reorder_action">Змінити порядок списку</string>
     <string name="community_reorder_done">Готово</string>
     <string name="community_row_position">%1$d з %2$d</string>
+    <string name="community_row_by_author">автор: %1$s</string>
+    <string name="community_preview_shared_by_on">Автор: %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Автор: %1$s</string>
+    <string name="community_preview_gone_title">Цей похід більше недоступний.</string>
+    <string name="community_preview_gone_body">Можливо, похід знято з публікації.</string>
+    <string name="community_preview_more">Ще</string>
+    <string name="community_report_hike">Поскаржитися на похід</string>
+    <string name="community_report_photo">Поскаржитися на фото</string>
+    <string name="community_block_named">Заблокувати автора «%1$s»</string>
+    <string name="community_block_unnamed">Заблокувати цю людину</string>
+    <string name="community_block_prompt_named">Заблокувати автора «%1$s»?</string>
+    <string name="community_block_prompt_unnamed">Заблокувати цю людину?</string>
+    <string name="community_block_hike_message">Походи цієї людини більше не показуватимуться на цьому пристрої. Це можна скасувати в параметрах. Блокування не надсилає скаргу на похід і не знімає його з публікації.</string>
+    <string name="community_block_photo_message">Фото цієї людини більше не показуватимуться в жодному поході на цьому пристрої. Це можна скасувати в параметрах. Блокування не надсилає на них скаргу й нічого не знімає з публікації.</string>
+    <string name="community_block_confirm">Заблокувати</string>
+    <string name="community_block_cancel">Скасувати</string>
+    <string name="community_report_no_mail_title">Жодна поштова програма не відповіла</string>
+    <string name="community_report_no_mail_body">Якщо лист не відкрився — не налаштовано поштовий обліковий запис або ви закрили чернетку, — скопіюйте цей текст і надішліть його самостійно.</string>
+    <string name="community_photo_credit_shared">Автор фото: %1$s</string>
 </resources>

@@ -64,22 +64,53 @@ object CommunityFormatters {
         }
     }
 
+    /**
+     * A row's second line: its distance, who published it, its waymark and shape, and how many
+     * photos it has, each only when there is one, in the iOS app's order.
+     */
     fun formatListingSubtitle(context: Context, listing: CommunityListing, distanceUnit: DistanceUnit): String {
-        val parts = ArrayList<String>(3)
+        val parts = ArrayList<String>(4)
         if (listing.distanceMeters > 0.0) {
             parts.add(HikeMetricsFormatter.formatDistance(listing.distanceMeters, distanceUnit))
         }
+        listing.publication?.authorName?.takeIf { it.isNotBlank() }?.let {
+            parts.add(context.getString(R.string.community_row_by_author, it))
+        }
         listing.facts.shape?.let { parts.add(formatShape(context, it)) }
         listing.facts.waymark?.let { formatWaymark(context, it)?.let(parts::add) }
+        listing.publication?.photoCount?.takeIf { it > 0 }?.let { count ->
+            parts.add(context.resources.getQuantityString(R.plurals.commons_photo_group_count, count, count))
+        }
         return parts.joinToString(separator = " · ")
     }
 
+    /**
+     * Who to thank for a listing: the people who mapped a curated route, or the hiker who shared a
+     * published one and the day they walked it, either alone when the other is unknown.
+     */
+    fun formatListingCredit(context: Context, listing: CommunityListing): String {
+        val publication = listing.publication ?: return context.getString(R.string.community_preview_credit)
+        val name = publication.authorName.takeIf { it.isNotBlank() }
+        val day = publication.hikeDateEpochMillis?.let { formatDate(it) }
+        return when {
+            name != null && day != null -> context.getString(R.string.community_preview_shared_by_on, name, day)
+            name != null -> context.getString(R.string.community_preview_shared_by, name)
+            else -> day.orEmpty()
+        }
+    }
+
+    /**
+     * A photo's credit line: a Commons file's author and license, or, for a photo a hiker shared,
+     * which carries no license, the hiker alone.
+     */
     fun formatCreditLine(context: Context, credit: CommonsPhotoCredit): String {
         val author = credit.author?.takeIf { it.isNotBlank() }
-        return if (author != null) {
-            context.getString(R.string.community_photo_credit_with_author, author, credit.license.name)
-        } else {
-            context.getString(R.string.community_photo_credit_no_author, credit.license.name)
+        val license = credit.license.name.takeIf { it.isNotBlank() }
+        return when {
+            license == null && author != null -> context.getString(R.string.community_photo_credit_shared, author)
+            license == null -> context.getString(R.string.commons_photo_title)
+            author != null -> context.getString(R.string.community_photo_credit_with_author, author, license)
+            else -> context.getString(R.string.community_photo_credit_no_author, license)
         }
     }
 

@@ -27,6 +27,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteLinePattern
+import app.openhikes.core.model.SharedPhotoAuthor
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -40,8 +41,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
- * Main-safe persistence coordinator importing a curated community trail and its staged Wikimedia
- * Commons photographs into the local library.
+ * Main-safe persistence coordinator importing a community trail (a curated route or a hike another
+ * hiker published) and its staged photographs, from Wikimedia Commons or from that hiker, into the
+ * local library.
  *
  * Mirrors iOS `CommunityImport` invariants:
  * - Atomic duplicate check by `imported_from_listing_id` before inserting.
@@ -273,8 +275,8 @@ internal class CommunityImportStore(
             hikeId = hikeId.value,
             capturedAtEpochMillis = photo.capturedAtEpochMillis.takeIf { it > 0L } ?: clock.nowEpochMillis(),
             pathExtension = extension,
-            latitude = photo.coordinate.latitude,
-            longitude = photo.coordinate.longitude,
+            latitude = photo.mapCoordinate?.latitude,
+            longitude = photo.mapCoordinate?.longitude,
             assetLocalIdentifier = null,
             matchEvidenceId = null,
             importedFromListingId = listingId,
@@ -282,7 +284,11 @@ internal class CommunityImportStore(
             sentToCommunityAtEpochMillis = null,
             isPlaceOnly = false,
             placeId = null,
-            licenseJson = Json.encodeToString(photo.toHikePhotoLicense())
+            // A photo another hiker shared is theirs, not a licensed file: its owed row carries an
+            // empty license, and the copy keeps none.
+            licenseJson = photo.toHikePhotoLicense()
+                ?.takeIf { it.name.isNotBlank() || it.sourceUrl.isNotBlank() }
+                ?.let { Json.encodeToString(it) }
         )
         // The photo is attached only while it is still owed: one settled or removed meanwhile is not
         // attached again, and only an attach this call made is counted.
@@ -351,12 +357,18 @@ internal class CommunityImportStore(
         fun stablePhotoId(hikeId: HikeId, commonsId: String): String =
             UUID.nameUUIDFromBytes("${hikeId.value}/$commonsId".toByteArray(Charsets.UTF_8)).toString()
 
+        /**
+         * Where an owed shared photo whose spot did not come with it is "taken": off the globe, so it
+         * lands without one. Not NaN, which SQLite stores as NULL, and the owed row is then dropped.
+         */
+        const val NO_SPOT = 999.0
+
         fun CommonsTrailPhoto.toPendingEntity(hikeId: String): PendingCommonsPhotoEntity = PendingCommonsPhotoEntity(
             hikeId = hikeId,
             commonsId = id,
             pageId = pageId,
-            latitude = coordinate.latitude,
-            longitude = coordinate.longitude,
+            latitude = mapCoordinate?.latitude ?: NO_SPOT,
+            longitude = mapCoordinate?.longitude ?: NO_SPOT,
             capturedAtEpochMillis = capturedAtEpochMillis,
             thumbnailUrl = thumbnailUrl,
             creditJson = Json.encodeToString(credit),
@@ -364,14 +376,26 @@ internal class CommunityImportStore(
         )
 
         fun PendingCommonsPhotoEntity.toCommonsTrailPhoto(): CommonsTrailPhoto? = runCatching {
+            val credit = Json.decodeFromString<CommonsPhotoCredit>(creditJson)
+            val hasSpot = latitude in -90.0..90.0 && longitude in -180.0..180.0
             CommonsTrailPhoto(
                 id = commonsId,
                 pageId = pageId,
-                coordinate = GeoCoordinate(latitude, longitude),
+                coordinate = if (hasSpot) GeoCoordinate(latitude, longitude) else GeoCoordinate(0.0, 0.0),
                 capturedAtEpochMillis = capturedAtEpochMillis,
                 thumbnailUrl = thumbnailUrl,
-                credit = Json.decodeFromString<CommonsPhotoCredit>(creditJson),
-                distanceAlongRouteMeters = distanceAlongRouteMeters
+                credit = credit,
+                distanceAlongRouteMeters = distanceAlongRouteMeters,
+                sharedBy = if (hasSpot) {
+                    null
+                } else {
+                    SharedPhotoAuthor(
+                        authorId = "",
+                        name = credit.author.orEmpty(),
+                        listingId = "",
+                        hasLocation = false
+                    )
+                }
             )
         }.getOrNull()
     }

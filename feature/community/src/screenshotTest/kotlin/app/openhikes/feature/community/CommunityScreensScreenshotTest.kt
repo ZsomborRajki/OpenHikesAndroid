@@ -10,6 +10,7 @@ import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityOrigin
+import app.openhikes.core.model.CommunityPublication
 import app.openhikes.core.model.CuratedTrailBoundingBox
 import app.openhikes.core.model.CuratedTrailFacts
 import app.openhikes.core.model.DistanceUnit
@@ -20,6 +21,7 @@ import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.SharedPhotoAuthor
 import app.openhikes.core.model.TrailShape
 import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
@@ -92,12 +94,76 @@ private val PreviewTwoStageListing = CommunityListing(
 
 private val PreviewBrowseListings = listOf(PreviewListing, PreviewTwoStageListing, PreviewSecondListing)
 
+private val PreviewSunriseRoute = listOf(
+    RouteCoordinate(47.6380, 12.9840, elevationMeters = 610.0),
+    RouteCoordinate(47.6420, 12.9880, elevationMeters = 720.0),
+    RouteCoordinate(47.6450, 12.9930, elevationMeters = 860.0),
+    RouteCoordinate(47.6490, 12.9990, elevationMeters = 1_010.0)
+)
+
+/** A hike another hiker shared and a person published; walked on a day noon UTC keeps the same anywhere. */
+private val PreviewSunriseListing = CommunityListing(
+    id = "community:sunrise",
+    origin = CommunityOrigin.COMMUNITY,
+    title = "Sunrise on the Untersberg",
+    distanceMeters = 1_700.0,
+    trailhead = PreviewSunriseRoute.first().coordinate,
+    route = PreviewSunriseRoute,
+    notes = "Left at four to reach the ridge for sunrise.",
+    publication = CommunityPublication(
+        submissionId = "submission-sunrise",
+        authorId = "_author-anna",
+        authorName = "Anna",
+        hikeDateEpochMillis = 1_720_008_000_000L,
+        photoCount = 2
+    )
+)
+
+/**
+ * The browse list as the merge hands it over: published hikes take their places in the page first,
+ * curated trails fill the rest, and the list runs nearest first, so here, nearer, the published lead.
+ */
+private val PreviewPublishedBrowseListings = listOf(
+    PreviewSunriseListing,
+    PreviewTwoStageListing.copy(
+        publication = CommunityPublication(
+            submissionId = "submission-two-stage",
+            authorId = "_author-jonas",
+            authorName = "Jonas"
+        )
+    ),
+    PreviewListing,
+    PreviewSecondListing
+)
+
 /** Each listing's line as the session store fits it; the ridge was found by name only and has none. */
 private val PreviewBrowseLines: HikeLineLookup<String> = run {
-    val sketches = PreviewBrowseListings.mapNotNull { listing ->
+    val sketches = (PreviewBrowseListings + PreviewSunriseListing).mapNotNull { listing ->
         HikeLineSketch.fitRoute(listing.route)?.let { listing.id to it }
     }.toMap()
     HikeLineLookup { listingId -> sketches[listingId] }
+}
+
+/**
+ * Photos the hiker shared with the hike: theirs, with no license. The first is still decoding; the
+ * second came with no pin and did not download, so it stays in its place marked as missing.
+ */
+private val PreviewSharedPhotos = List(2) { index ->
+    CommonsTrailPhoto(
+        id = "community:sunrise:$index",
+        pageId = 0,
+        coordinate = PreviewSunriseRoute[index + 1].coordinate,
+        capturedAtEpochMillis = 1_720_008_000_000L + index * 60_000L,
+        thumbnailUrl = "",
+        credit = CommonsPhotoCredit(author = "Anna", license = CommonsPhotoLicense(name = "", url = "", sourceUrl = "")),
+        localFilePath = if (index == 0) "staged/sunrise-0.jpeg" else null,
+        sharedBy = SharedPhotoAuthor(
+            authorId = "_author-anna",
+            name = "Anna",
+            listingId = PreviewSunriseListing.id,
+            hasLocation = index == 0
+        )
+    )
 }
 
 private val PreviewPhotos = listOf(
@@ -144,7 +210,7 @@ fun CommunityBrowseLightPreview() {
             CommunityBrowseScreen(
                 uiState = CommunityBrowseUiState(
                     phase = CommunityBrowsePhase.LOADED,
-                    listings = PreviewBrowseListings,
+                    listings = PreviewPublishedBrowseListings,
                     importedHikesByListingId = mapOf(PreviewSecondListing.id to HikeId("saved-1")),
                     areaName = "Berchtesgaden",
                     distanceUnit = DistanceUnit.METRIC
@@ -168,7 +234,7 @@ fun CommunityBrowseDarkPreview() {
             CommunityBrowseScreen(
                 uiState = CommunityBrowseUiState(
                     phase = CommunityBrowsePhase.LOADED,
-                    listings = PreviewBrowseListings,
+                    listings = PreviewPublishedBrowseListings,
                     areaName = "Berchtesgaden",
                     distanceUnit = DistanceUnit.METRIC
                 ),
@@ -191,7 +257,7 @@ fun CommunityBrowseLargeFontPreview() {
             CommunityBrowseScreen(
                 uiState = CommunityBrowseUiState(
                     phase = CommunityBrowsePhase.LOADED,
-                    listings = PreviewBrowseListings,
+                    listings = PreviewPublishedBrowseListings,
                     importedHikesByListingId = mapOf(PreviewSecondListing.id to HikeId("saved-1")),
                     areaName = "Berchtesgaden",
                     distanceUnit = DistanceUnit.METRIC
@@ -310,6 +376,38 @@ fun CommunityTrailPreviewLargeFontPreview() {
                 onRetryFailedPhotos = {},
                 onOpenPhoto = {},
                 onOpenUrl = {}
+            )
+        }
+    }
+}
+
+/** A published hike: who shared it and when, their photos, and Report and Block in the More menu. */
+@PreviewTest
+@Preview(name = "Community Published Preview Light", showBackground = true, widthDp = 411, heightDp = 960)
+@Composable
+fun CommunityPublishedTrailPreviewLightPreview() {
+    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
+        Surface {
+            CommunityTrailPreviewScreen(
+                uiState = CommunityTrailPreviewUiState(
+                    listingId = PreviewSunriseListing.id,
+                    phase = CommunityPreviewPhase.LOADED,
+                    listing = PreviewSunriseListing,
+                    route = PreviewSunriseRoute,
+                    profile = RouteProfile.from(PreviewSunriseRoute),
+                    statistics = HikeRouteStatistics.from(PreviewSunriseListing.distanceMeters, PreviewSunriseRoute),
+                    photos = PreviewSharedPhotos
+                ),
+                scrubDistanceProvider = { 0.0 },
+                onBack = {},
+                onRetry = {},
+                onScrubDistance = {},
+                onImport = {},
+                onRetryFailedPhotos = {},
+                onOpenPhoto = {},
+                onOpenUrl = {},
+                onReport = {},
+                onBlock = {}
             )
         }
     }

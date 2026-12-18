@@ -233,6 +233,34 @@ decision diverges them:
     `Credits.txt` layout (`HikeArchiveCredits`). The library import restores it
     through a bounded, staged reader (`HikeArchiveReader`) that never writes an
     entry under its own name.
+- **Published community hikes (CloudKit Web Services):** hikes iOS hikers
+  shared and a person published are read, never written, from the public
+  database of the iOS app's container (`iCloud.tappium.com.OpenHikes`) through
+  CloudKit Web Services, behind `PublishedHikeSource` (`:core:model`).
+  `CloudKitPublishedHikeSource` (`:core:network`) is the only reader: plain
+  `POST`s to `records/query` and `records/lookup` with the read-only
+  `ckAPIToken` and nothing else, no redirects followed, and an answer asking
+  for a sign-in (`AUTHENTICATION_REQUIRED`) read as refused. It reads the iOS
+  app's `CommunitySchema` names and filter exactly: only `CommunityHike`
+  records (a type only a reviewer creates) that name a submission, a title, a
+  location, and a non-empty `authorID`, and whose names do not look like a
+  curated `osm:r/<id>`. Lists ask `NEAR` the searched center (rounded to three
+  decimals) within the search radius, nearest first, at most four pages
+  (`CommunityPageBudget`), dropping blocked hikers before a page counts;
+  `MergedCommunityNearbyRepository` (`:core:data`) gives them their places in
+  the page limit before the curated trails fill the rest, then lists the page
+  nearest first (`CommunityNearbyMerge`). Opening one
+  looks up its listing and submission again, so one taken down since reads as
+  gone; route (`route.json`) and pin (`photoPins.json`) files are read by
+  `PublishedHikeDocuments` (`:core:common`) with GPX import's bounds, and asset
+  files are downloaded only from Apple's hosts over HTTPS
+  (`CloudKitAssetHosts`). The token, the CloudKit environment, and the report
+  address come from the build (`CLOUDKIT_API_TOKEN`, `CLOUDKIT_ENVIRONMENT`,
+  `COMMUNITY_REPORT_ADDRESS`, read from a Gradle property, the environment,
+  `secrets.properties`, or `local.properties`); a build missing the token or
+  the address never asks and lists curated trails alone. The block list is
+  device-local Proto DataStore (`community_block_list.pb`) in
+  `noBackupFilesDir`.
 - **Offline country ownership:** Own downloaded PMTiles through an atomic index
   file beside the archives (never a Room query on map render threads). An
   unreadable index sweeps nothing; filenames from the network are validated
@@ -304,6 +332,8 @@ decision diverges them:
     offline or under Data Saver.
   - **Speculative** (offline country downloads & prefetching) — unmetered/Wi-Fi
     only, paused under Battery Saver or elevated thermal status.
+  - Published community hikes from CloudKit are interactive requests too, and
+    also wait out the `retryAfter` a `THROTTLED` answer asks for.
 - **Render-thread discipline:** Never perform synchronous disk I/O or network
   calls on map render threads; decode and prepare route polylines off the main
   thread.

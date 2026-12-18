@@ -123,4 +123,23 @@
     <string name="community_reorder_action">Zmień kolejność na liście</string>
     <string name="community_reorder_done">Gotowe</string>
     <string name="community_row_position">%1$d z %2$d</string>
+    <string name="community_row_by_author">autor: %1$s</string>
+    <string name="community_preview_shared_by_on">Udostępniono przez: %1$s · %2$s</string>
+    <string name="community_preview_shared_by">Udostępniono przez: %1$s</string>
+    <string name="community_preview_gone_title">Ta wędrówka nie jest już dostępna.</string>
+    <string name="community_preview_gone_body">Możliwe, że publikacja została wycofana.</string>
+    <string name="community_preview_more">Więcej</string>
+    <string name="community_report_hike">Zgłoś wędrówkę</string>
+    <string name="community_report_photo">Zgłoś zdjęcie</string>
+    <string name="community_block_named">Zablokuj osobę „%1$s”</string>
+    <string name="community_block_unnamed">Zablokuj tę osobę</string>
+    <string name="community_block_prompt_named">Zablokować osobę „%1$s”?</string>
+    <string name="community_block_prompt_unnamed">Zablokować tę osobę?</string>
+    <string name="community_block_hike_message">Wędrówki tej osoby przestaną pojawiać się na tym urządzeniu. Możesz to cofnąć w ustawieniach. Zablokowanie nie zgłasza wędrówki ani nie wycofuje jej publikacji.</string>
+    <string name="community_block_photo_message">Zdjęcia tej osoby przestaną pojawiać się w jakiejkolwiek wędrówce na tym urządzeniu. Możesz to cofnąć w ustawieniach. Zablokowanie nie zgłasza ich ani niczego nie wycofuje z publikacji.</string>
+    <string name="community_block_confirm">Zablokuj</string>
+    <string name="community_block_cancel">Anuluj</string>
+    <string name="community_report_no_mail_title">Żadna aplikacja pocztowa nie odpowiedziała</string>
+    <string name="community_report_no_mail_body">Jeśli wiadomość się nie otworzyła – bo nie ma skonfigurowanego konta pocztowego albo wersja robocza została zamknięta – skopiuj tę treść i wyślij ją samodzielnie.</string>
+    <string name="community_photo_credit_shared">Autor zdjęcia: %1$s</string>
 </resources>
