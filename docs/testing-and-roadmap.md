@@ -104,9 +104,6 @@ Its screens and its tile have goldens in the same screenshot suite
   golden that differs by less than the 0.1% limit). Open every golden it
   writes: the point is to see clipped text, content under the bezel, and
   buttons cut by the curve.
-- **In CI:** the step that checks tests ran counts the watch's screenshot
-  results on their own, so the suite cannot stop running unnoticed behind the
-  phone's goldens.
 
 ---
 
@@ -160,7 +157,8 @@ Its screens and its tile have goldens in the same screenshot suite
 - **No silent skips:** CI must verify test tasks actually executed tests
   (including both `test` and `testDebugUnitTest`) and never silently matched
   zero classes. Screenshot tests are checked module by module: every module
-  with a `src/screenshotTest` source set must have run some of its own.
+  with a `src/screenshotTest` source set, the watch's included, must have run
+  some of its own.
 
 ---
 
