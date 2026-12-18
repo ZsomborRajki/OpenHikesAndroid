@@ -3,6 +3,7 @@ package app.openhikes.core.map
 import androidx.compose.ui.graphics.Color
 import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.model.ReliefContours
+import app.openhikes.core.ui.theme.OpenHikesMapLand
 
 /**
  * Full cartographic color palette for OpenHikes's native MapLibre Compose vector styles.
@@ -89,7 +90,7 @@ internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
     waterGlow = Color(0xFFFFFFFF),
     waterTunnelFill = Color(0xFFF3F7F7),
     bridgeArea = Color(0xFFB8B8B8),
-    earth = Color(0xFFF2EFE9),
+    earth = OpenHikesMapLand.Light,
     forest = Color(0xFFADD19E),
     meadow = Color(0xFFCDEBB0),
     scrub = Color(0xFFC8D7AB),
@@ -178,7 +179,7 @@ internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
     waterGlow = Color(0xFF0F1113),
     waterTunnelFill = Color(0xFF14181B),
     bridgeArea = Color(0xFF55585C),
-    earth = Color(0xFF1C1E20),
+    earth = OpenHikesMapLand.Dark,
     forest = Color(0xFF1B3423),
     meadow = Color(0xFF2C4328),
     scrub = Color(0xFF2A3823),

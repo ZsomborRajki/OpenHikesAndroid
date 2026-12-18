@@ -15,8 +15,6 @@
         <item quantity="other">%1$d percent complete, %2$s remaining</item>
     </plurals>
     <string name="walk_summary_uncovered">%1$s of the trail not hiked</string>
-    <string name="walk_summary_section_stats">Hike Details</string>
-    <string name="walk_summary_stat_active_time">Active Time</string>
     <string name="walk_summary_stat_furthest_point">Furthest Point</string>
     <string name="walk_summary_stat_trail_distance">Trail Distance</string>
     <string name="walk_summary_stat_trail_ascent">Trail Ascent</string>
@@ -25,6 +23,10 @@
     <string name="walk_summary_show_on_map">Show on Map</string>
     <string name="walk_summary_share_description">Share hike card</string>
     <string name="walk_summary_trail_changed">This trail has changed since the hike, so the stretches it covered can no longer be drawn along it.</string>
+    <string name="walk_summary_section_details">Details</string>
+    <string name="walk_summary_section_photos">Photos</string>
+    <string name="walk_summary_find_photos">Find Photos of This Hike</string>
+    <string name="walk_summary_commons_attribution">Photos from Wikimedia Commons, each under its own license. Open one to see who took it.</string>
     <string name="walk_share_close_description">Close</string>
     <string name="walk_share_choose_from_library">Choose from Library</string>
     <string name="walk_share_map">Map</string>

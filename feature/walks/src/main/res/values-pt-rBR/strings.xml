@@ -18,8 +18,6 @@
         <item quantity="other">%1$d por cento concluído, faltam %2$s</item>
     </plurals>
     <string name="walk_summary_uncovered">%1$s da trilha não percorridos</string>
-    <string name="walk_summary_section_stats">Detalhes da Trilha</string>
-    <string name="walk_summary_stat_active_time">Tempo Ativo</string>
     <string name="walk_summary_stat_furthest_point">Ponto Mais Distante</string>
     <string name="walk_summary_stat_trail_distance">Distância da Trilha</string>
     <string name="walk_summary_stat_trail_ascent">Subida da Trilha</string>
@@ -28,6 +26,10 @@
     <string name="walk_summary_show_on_map">Mostrar no Mapa</string>
     <string name="walk_summary_share_description">Compartilhar o cartão da trilha</string>
     <string name="walk_summary_trail_changed">Esta trilha mudou desde a sua passagem, então os trechos percorridos não podem mais ser desenhados ao longo dela.</string>
+    <string name="walk_summary_section_details">Detalhes</string>
+    <string name="walk_summary_section_photos">Fotos</string>
+    <string name="walk_summary_find_photos">Encontrar Fotos Desta Trilha</string>
+    <string name="walk_summary_commons_attribution">Fotos do Wikimedia Commons, cada uma com sua própria licença. Abra uma para ver quem a tirou.</string>
     <string name="walk_share_close_description">Fechar</string>
     <string name="walk_share_choose_from_library">Escolher da Fototeca</string>
     <string name="walk_share_photo_tile_description">Foto %1$d</string>

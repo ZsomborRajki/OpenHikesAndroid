@@ -20,8 +20,6 @@
         <item quantity="other">Пройдено %1$d відсотка, залишилося %2$s</item>
     </plurals>
     <string name="walk_summary_uncovered">Не пройдено %1$s стежки</string>
-    <string name="walk_summary_section_stats">Відомості про похід</string>
-    <string name="walk_summary_stat_active_time">Активний час</string>
     <string name="walk_summary_stat_furthest_point">Найдальша точка</string>
     <string name="walk_summary_stat_trail_distance">Довжина стежки</string>
     <string name="walk_summary_stat_trail_ascent">Підйом на стежці</string>
@@ -30,6 +28,10 @@
     <string name="walk_summary_show_on_map">Показати на карті</string>
     <string name="walk_summary_share_description">Поширити картку походу</string>
     <string name="walk_summary_trail_changed">Після походу ця стежка змінилася, тому пройдені відрізки більше не можна намалювати вздовж неї.</string>
+    <string name="walk_summary_section_details">Деталі</string>
+    <string name="walk_summary_section_photos">Фото</string>
+    <string name="walk_summary_find_photos">Знайти фото цього походу</string>
+    <string name="walk_summary_commons_attribution">Фото з Вікісховища, кожне з власною ліцензією. Відкрийте знімок, щоб дізнатися автора.</string>
     <string name="walk_share_close_description">Закрити</string>
     <string name="walk_share_choose_from_library">Вибрати з фототеки</string>
     <string name="walk_share_photo_tile_description">Фото %1$d</string>

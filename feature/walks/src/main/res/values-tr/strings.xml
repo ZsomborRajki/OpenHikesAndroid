@@ -16,8 +16,6 @@
         <item quantity="other">Yüzde %1$d tamamlandı, %2$s kaldı</item>
     </plurals>
     <string name="walk_summary_uncovered">Parkurun %1$s kadarı yürünmedi</string>
-    <string name="walk_summary_section_stats">Yürüyüş Ayrıntıları</string>
-    <string name="walk_summary_stat_active_time">Etkin Süre</string>
     <string name="walk_summary_stat_furthest_point">En Uzak Nokta</string>
     <string name="walk_summary_stat_trail_distance">Parkur Mesafesi</string>
     <string name="walk_summary_stat_trail_ascent">Parkur Çıkışı</string>
@@ -26,6 +24,10 @@
     <string name="walk_summary_show_on_map">Haritada Göster</string>
     <string name="walk_summary_share_description">Yürüyüş kartını paylaş</string>
     <string name="walk_summary_trail_changed">Bu parkur yürüyüşten sonra değişti, bu yüzden katettiği kesimler artık onun boyunca çizilemez.</string>
+    <string name="walk_summary_section_details">Ayrıntılar</string>
+    <string name="walk_summary_section_photos">Fotoğraflar</string>
+    <string name="walk_summary_find_photos">Bu Yürüyüşün Fotoğraflarını Bul</string>
+    <string name="walk_summary_commons_attribution">Wikimedia Commons’tan fotoğraflar, her biri kendi lisansıyla. Kimin çektiğini görmek için birini açın.</string>
     <string name="walk_share_close_description">Kapat</string>
     <string name="walk_share_choose_from_library">Arşivden Seç</string>
     <string name="walk_share_photo_tile_description">Fotoğraf %1$d</string>

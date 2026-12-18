@@ -8,6 +8,14 @@ android {
     namespace = "app.openhikes.core.ui"
 }
 
+// AppLanguageTest and LocaleUnitsTest read the locales the app declares, so a locale added there
+// runs them again rather than passing from the build cache.
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("app/src/main/res/xml/locales_config.xml"))
+        .withPropertyName("localesConfig")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     api(projects.core.designsystem)
     api(projects.core.model)
