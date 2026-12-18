@@ -24,6 +24,7 @@
     <string name="hike_row_move_up_description">Pomakni %1$s gore</string>
     <string name="hike_row_move_down_description">Pomakni %1$s dolje</string>
     <string name="hike_row_reorder_action">Promijeni redoslijed tura</string>
+    <string name="hike_row_delete_action">Obriši turu</string>
     <string name="map_style_openhikes_name">OpenHikes</string>
     <string name="map_style_openhikes_dark_name">OpenHikes Tamna</string>
     <string name="map_style_openhikes_terrain_name">OpenHikes Reljef</string>
