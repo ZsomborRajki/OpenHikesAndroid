@@ -71,7 +71,10 @@ private val SampleEntries = listOf(
     PlacesNearbyEntry(entry = TrailPlaceAroundEntry(row = SummitRow, isAdded = false), meters = 1_850.0)
 )
 
-/** Names long enough to take a second line beside the Add button at 200%. */
+/**
+ * Long German compound names, as trailheads and viewpoints in the Alps are named: at 200% the
+ * distance moves under each name, so the name keeps the row's width and breaks between words.
+ */
 private val LongEntries = listOf(
     PlacesNearbyEntry(
         entry = TrailPlaceAroundEntry(
@@ -156,6 +159,35 @@ fun PlacesNearbySelectedPlaceDarkPreview() {
             selectedCard = SelectedAroundCard(row = SummitRow, isOnHike = false)
         )
     )
+}
+
+/** Adding a place to the hike could not be saved; the dialog says so over the list. */
+@PreviewTest
+@Preview(name = "Places Nearby Save Refused Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PlacesNearbySaveRefusedDarkPreview() {
+    PlacesNearbyPreview(
+        darkTheme = true,
+        uiState = PlacesNearbyUiState(entries = SampleEntries, showSaveRefusal = true)
+    )
+}
+
+/**
+ * The same long names at 200% in the side panel at its narrowest, a landscape phone's 336 dp,
+ * given a tablet's height so the list shows under the chips. A word wider than the whole row is
+ * hyphenated.
+ */
+@PreviewTest
+@Preview(
+    name = "Places Nearby Side Panel 200%",
+    showBackground = true,
+    widthDp = 336,
+    heightDp = 776,
+    fontScale = 2.0f
+)
+@Composable
+fun PlacesNearbySidePanelLargeFontPreview() {
+    PlacesNearbyPreview(darkTheme = true, uiState = PlacesNearbyUiState(entries = LongEntries))
 }
 
 /** Offline at 200%: places already on this device stay listed under the outage line. */

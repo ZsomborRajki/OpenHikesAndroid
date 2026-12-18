@@ -3,14 +3,18 @@ package app.openhikes.feature.community
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -246,8 +250,10 @@ fun CommunityPhotoViewerRoute(
  * Stateless full-screen viewer of Wikimedia Commons photographs, used by the app and screenshot
  * tests. The credit bar names each photo's author, with links to its Commons page and license.
  *
- * [decodedPhotos] stands in for pictures already decoded, so previews can show a loaded photo, and
- * [barsInitiallyVisible] `false` shows it with the bars cleared away, as a tap leaves it.
+ * Each page reads its picture with [loadPhoto], showing a spinner until it answers and the
+ * couldn't-display notice only when it answers with nothing. [decodedPhotos] stands in for pictures
+ * already decoded, so previews can show a loaded photo, and [barsInitiallyVisible] `false` shows it
+ * with the bars cleared away, as a tap leaves it.
  */
 @Composable
 fun CommunityPhotoViewerScreen(
@@ -259,7 +265,10 @@ fun CommunityPhotoViewerScreen(
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
     decodedPhotos: Map<String, ImageBitmap> = emptyMap(),
-    barsInitiallyVisible: Boolean = true
+    barsInitiallyVisible: Boolean = true,
+    loadPhoto: suspend (CommonsTrailPhoto) -> ImageBitmap? = { photo ->
+        decodeFileBitmap(photo.localFilePath, DISPLAY_MAX_EDGE_PX)
+    }
 ) {
     val photos = uiState.photos
     val photoIds = remember(photos) { photos.map { it.id } }
@@ -307,7 +316,7 @@ fun CommunityPhotoViewerScreen(
             }
         ) { page ->
             val photo = photos[page]
-            CommunityPhotoPage(photo = photo, decoded = decodedPhotos[photo.id])
+            CommunityPhotoPage(photo = photo, decoded = decodedPhotos[photo.id], loadPhoto = loadPhoto)
         }
         if (photos.isEmpty()) {
             Text(
@@ -322,34 +331,67 @@ fun CommunityPhotoViewerScreen(
 }
 
 @Composable
-private fun PhotoPageScope.CommunityPhotoPage(photo: CommonsTrailPhoto, decoded: ImageBitmap?) {
-    val bitmap = decoded ?: rememberDecodedFileBitmap(photo.localFilePath, DISPLAY_MAX_EDGE_PX)
-    if (bitmap != null) {
-        ZoomablePhoto(
-            bitmap = bitmap,
+private fun PhotoPageScope.CommunityPhotoPage(
+    photo: CommonsTrailPhoto,
+    decoded: ImageBitmap?,
+    loadPhoto: suspend (CommonsTrailPhoto) -> ImageBitmap?
+) {
+    val latestLoadPhoto by rememberUpdatedState(loadPhoto)
+    val pageState by produceState(
+        initialValue = decoded?.let(CommunityPhotoPageState::Ready) ?: CommunityPhotoPageState.Loading,
+        photo.id,
+        photo.localFilePath,
+        decoded
+    ) {
+        if (decoded != null) {
+            value = CommunityPhotoPageState.Ready(decoded)
+            return@produceState
+        }
+        value = CommunityPhotoPageState.Loading
+        value = latestLoadPhoto(photo)?.let(CommunityPhotoPageState::Ready) ?: CommunityPhotoPageState.Unavailable
+    }
+    when (val current = pageState) {
+        CommunityPhotoPageState.Loading -> Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.photoPageActions())
+        }
+        is CommunityPhotoPageState.Ready -> ZoomablePhoto(
+            bitmap = current.bitmap,
             contentDescription = CommunityFormatters.formatCreditLine(LocalContext.current, photo.credit)
         )
-    } else {
-        PhotoPageNotice {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .semantics(mergeDescendants = true) {}
-                    .photoPageActions()
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Photo),
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = MUTED_ICON_ALPHA),
-                    modifier = Modifier.size(BrokenPhotoIconSize)
-                )
-                Text(
-                    text = stringResource(R.string.community_photo_unavailable),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = MUTED_TEXT_ALPHA)
-                )
-            }
+        CommunityPhotoPageState.Unavailable -> CommunityPhotoUnavailableNotice()
+    }
+}
+
+/** A page's picture: still being read, ready, or not there to show. */
+private sealed interface CommunityPhotoPageState {
+    data object Loading : CommunityPhotoPageState
+
+    data class Ready(val bitmap: ImageBitmap) : CommunityPhotoPageState
+
+    data object Unavailable : CommunityPhotoPageState
+}
+
+@Composable
+private fun PhotoPageScope.CommunityPhotoUnavailableNotice() {
+    PhotoPageNotice {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .semantics(mergeDescendants = true) {}
+                .photoPageActions()
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Photo),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = MUTED_ICON_ALPHA),
+                modifier = Modifier.size(BrokenPhotoIconSize)
+            )
+            Text(
+                text = stringResource(R.string.community_photo_unavailable),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = MUTED_TEXT_ALPHA)
+            )
         }
     }
 }

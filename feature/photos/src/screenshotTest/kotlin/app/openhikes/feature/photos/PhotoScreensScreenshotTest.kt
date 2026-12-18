@@ -113,7 +113,10 @@ fun PhotoViewerLoadedLandscapeDarkPreview() {
     LoadedPhotoViewerPreview(currentPhoto = SampleAnchoredPhoto)
 }
 
-/** In the light theme only the delete action's color changes; the viewer stays black behind the photo. */
+/**
+ * The viewer is black with white and light red controls in either theme; the light one pins that it
+ * never takes the sheet's colors.
+ */
 @PreviewTest
 @Preview(name = "Photo Viewer Loaded Commons Copy Light", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
@@ -180,6 +183,31 @@ fun PhotoViewerUnreadableDarkPreview() {
     )
 }
 
+/** Try Again on a Commons copy whose picture is gone from the device is downloading it again. */
+@PreviewTest
+@Preview(name = "Photo Viewer Downloading Again Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PhotoViewerDownloadingAgainDarkPreview() {
+    PhotoViewerPagePreview(
+        darkTheme = true,
+        page = PhotoPageContent.Unavailable(PhotoUnavailableReason.NOT_DOWNLOADED),
+        currentPhoto = SampleAnchoredPhoto,
+        downloading = true
+    )
+}
+
+/** Delete asks before the photo goes. */
+@PreviewTest
+@Preview(name = "Photo Viewer Delete Dialog Light", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PhotoViewerDeleteDialogLightPreview() {
+    LoadedPhotoViewerPreview(
+        currentPhoto = SampleSecondPhoto,
+        darkTheme = false,
+        pendingDelete = PendingPhotoDeletion(hikeId = PreviewHikeId, photoId = SampleSecondPhoto.id)
+    )
+}
+
 /**
  * The same notice at 200% on a landscape phone: it keeps clear of the top bar and the credit bar
  * and scrolls between them, so Remove Photo never runs under the credit.
@@ -206,7 +234,8 @@ fun PhotoViewerUnreadableLandscapeLargeFontPreview() {
 private fun LoadedPhotoViewerPreview(
     currentPhoto: HikePhoto,
     darkTheme: Boolean = true,
-    barsInitiallyVisible: Boolean = true
+    barsInitiallyVisible: Boolean = true,
+    pendingDelete: PendingPhotoDeletion? = null
 ) {
     val picture = remember { previewLakePicture() }
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
@@ -216,7 +245,8 @@ private fun LoadedPhotoViewerPreview(
                     hikeTitle = "Thumsee Loop",
                     photos = listOf(SampleAnchoredPhoto, SampleSecondPhoto),
                     currentPhotoId = currentPhoto.id,
-                    shareablePhotoIds = setOf(SampleAnchoredPhoto.id, SampleSecondPhoto.id)
+                    shareablePhotoIds = setOf(SampleAnchoredPhoto.id, SampleSecondPhoto.id),
+                    pendingDelete = pendingDelete
                 ),
                 loadPageContent = { PhotoPageContent.Loading },
                 onAction = {},
@@ -230,17 +260,27 @@ private fun LoadedPhotoViewerPreview(
     }
 }
 
-/** The hiker's own second photo with [page] in place of its picture. */
+/**
+ * [currentPhoto], by default the hiker's own second photo, with [page] in place of its picture;
+ * [downloading] has its picture being downloaded again.
+ */
 @Composable
-private fun PhotoViewerPagePreview(darkTheme: Boolean, page: PhotoPageContent, hikeTitle: String = "Thumsee Loop") {
+private fun PhotoViewerPagePreview(
+    darkTheme: Boolean,
+    page: PhotoPageContent,
+    hikeTitle: String = "Thumsee Loop",
+    currentPhoto: HikePhoto = SampleSecondPhoto,
+    downloading: Boolean = false
+) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
             HikePhotoViewerScreen(
                 uiState = HikePhotoViewerUiState(
                     hikeTitle = hikeTitle,
                     photos = listOf(SampleAnchoredPhoto, SampleSecondPhoto),
-                    currentPhotoId = SampleSecondPhoto.id,
-                    shareablePhotoIds = setOf(SampleSecondPhoto.id)
+                    currentPhotoId = currentPhoto.id,
+                    shareablePhotoIds = setOf(currentPhoto.id),
+                    downloadingPhotoIds = if (downloading) setOf(currentPhoto.id) else emptySet()
                 ),
                 loadPageContent = { page },
                 onAction = {},

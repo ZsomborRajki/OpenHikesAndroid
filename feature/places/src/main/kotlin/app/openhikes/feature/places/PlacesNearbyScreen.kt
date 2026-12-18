@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -274,12 +275,14 @@ private fun PlacesNearbyFailedCard(outage: app.openhikes.core.model.PlaceSearchO
         ) {
             Text(
                 text = stringResource(R.string.places_search_failed_title),
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
             )
             Text(
                 text = outageMessage(outage),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
             Button(onClick = onRetry, modifier = Modifier.defaultMinSize(minHeight = PlaceRowMinHeight)) {
                 Text(text = stringResource(R.string.places_action_try_again))

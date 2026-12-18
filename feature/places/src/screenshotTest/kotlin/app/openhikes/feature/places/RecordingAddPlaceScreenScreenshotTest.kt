@@ -32,7 +32,7 @@ private val SampleSuggestions = listOf(
     suggestion("preview-hut", "Seehaus Hut", TrailPlaceSymbol.SHELTER, 140.0)
 )
 
-/** Names long enough to take a second line in each row at 200%. */
+/** Names long enough to take several lines in each row at 200%, all of them shown whole. */
 private val LongSuggestions = listOf(
     suggestion(
         "preview-long-spring",
@@ -86,6 +86,17 @@ fun RecordingAddPlaceSearchFailedDarkPreview() {
     RecordingAddPlacePreview(
         darkTheme = true,
         uiState = searchableState(outage = PlaceSearchOutage.OFFLINE)
+    )
+}
+
+/** Offline, but places this device already holds for the spot stay offered above the outage line. */
+@PreviewTest
+@Preview(name = "Recording Add Place Offline Cached Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun RecordingAddPlaceOfflineCachedDarkPreview() {
+    RecordingAddPlacePreview(
+        darkTheme = true,
+        uiState = searchableState(suggestions = SampleSuggestions, outage = PlaceSearchOutage.OFFLINE)
     )
 }
 

@@ -6,7 +6,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -17,10 +16,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -152,6 +156,14 @@ fun TrailPlaceBadge(
 /**
  * Shared row body for a [TrailPlaceRow] used by hike detail, recording, Places Around Trail,
  * and Places Nearby lists.
+ *
+ * The distance sits beside the name while the name keeps most of the row. Once the distance
+ * would leave the name less than [MIN_NAME_SHARE] of the room after the icon (large text, where
+ * the distance grows with the name), or less than the text's longest word (a long compound
+ * name such as *Wanderparkplatz*), the distance moves under the text and the name takes the
+ * row's whole width, so it breaks between words instead of inside one. The name is never cut:
+ * the row is how a hiker tells places apart. A single word wider than the whole row (a compound
+ * name at 200% in the side panel) is hyphenated rather than losing its end.
  */
 @Composable
 fun TrailPlaceRowContent(
@@ -175,34 +187,89 @@ fun TrailPlaceRowContent(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RowSpacing),
-        modifier = modifier
-    ) {
-        Icon(
-            painter = painterResource(place.symbolKind.iconRes()),
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(RowIconSize)
-        )
-        TrailPlaceRowTextColumn(
-            title = title,
-            offTrailText = offTrailText,
-            note = place.note,
-            noteMaxLines = noteMaxLines,
-            modifier = Modifier.weight(1f)
-        )
-        if (trailingDistanceMeters != null) {
-            Text(
-                text = HikeMetricsFormatter.formatDistance(trailingDistanceMeters, distanceUnit),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+    Layout(
+        content = {
+            Icon(
+                painter = painterResource(place.symbolKind.iconRes()),
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(RowIconSize)
             )
+            TrailPlaceRowTextColumn(
+                title = title,
+                offTrailText = offTrailText,
+                note = place.note,
+                noteMaxLines = noteMaxLines
+            )
+            if (trailingDistanceMeters != null) {
+                Text(
+                    text = HikeMetricsFormatter.formatDistance(trailingDistanceMeters, distanceUnit),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        },
+        measurePolicy = TrailPlaceRowMeasurePolicy,
+        modifier = modifier
+    )
+}
+
+/** Least share of the room after the icon the name keeps before the distance moves under it. */
+private const val MIN_NAME_SHARE = 2f / 3f
+
+/**
+ * Lays out the icon, the text column, and the optional distance as a centered row, or with the
+ * distance under the text once beside it would squeeze the name (see [TrailPlaceRowContent]).
+ * Side by side it places everything exactly as a `Row` with `spacedBy(RowSpacing)`, a weighted
+ * text column, and `CenterVertically` would.
+ */
+private val TrailPlaceRowMeasurePolicy = MeasurePolicy { measurables, constraints ->
+    val spacing = RowSpacing.roundToPx()
+    val textGap = RowTextSpacing.roundToPx()
+    val icon = measurables[0].measure(Constraints())
+    val textColumn = measurables[1]
+    val textStart = icon.width + spacing
+    val bounded = constraints.hasBoundedWidth
+    val afterIcon = if (bounded) (constraints.maxWidth - textStart).coerceAtLeast(0) else Constraints.Infinity
+    val distance = measurables.getOrNull(2)?.measure(Constraints(maxWidth = afterIcon))
+
+    val besideWidth = if (distance == null) afterIcon else (afterIcon - spacing - distance.width).coerceAtLeast(0)
+    val stacked = distance != null && bounded && squeezesName(besideWidth, afterIcon, textColumn)
+    val columnWidth = when {
+        !bounded -> textColumn.maxIntrinsicWidth(Constraints.Infinity)
+        stacked -> afterIcon
+        else -> besideWidth
+    }
+    val text = textColumn.measure(
+        Constraints(minWidth = columnWidth, maxWidth = columnWidth, maxHeight = constraints.maxHeight)
+    )
+    val textBlockHeight = if (stacked) text.height + textGap + distance.height else text.height
+    val contentHeight = maxOf(icon.height, textBlockHeight, if (stacked) 0 else distance?.height ?: 0)
+    val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+    val width = if (bounded) {
+        constraints.maxWidth
+    } else {
+        textStart + text.width + (distance?.let { spacing + it.width } ?: 0)
+    }.coerceAtLeast(constraints.minWidth)
+
+    layout(width, height) {
+        val center = Alignment.CenterVertically
+        icon.placeRelative(0, center.align(icon.height, height))
+        if (stacked) {
+            val top = center.align(textBlockHeight, height)
+            text.placeRelative(textStart, top)
+            distance.placeRelative(textStart, top + text.height + textGap)
+        } else {
+            text.placeRelative(textStart, center.align(text.height, height))
+            distance?.placeRelative(textStart + text.width + spacing, center.align(distance.height, height))
         }
     }
 }
+
+/** Whether [besideWidth] leaves the name too little of [afterIcon], or less than its longest word. */
+private fun squeezesName(besideWidth: Int, afterIcon: Int, textColumn: IntrinsicMeasurable): Boolean =
+    besideWidth < afterIcon * MIN_NAME_SHARE || besideWidth < textColumn.minIntrinsicWidth(Constraints.Infinity)
 
 @Composable
 private fun TrailPlaceRowTextColumn(
@@ -218,10 +285,8 @@ private fun TrailPlaceRowTextColumn(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.Auto),
+            color = MaterialTheme.colorScheme.onSurface
         )
         if (offTrailText != null) {
             Text(

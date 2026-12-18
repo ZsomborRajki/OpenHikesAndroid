@@ -32,6 +32,7 @@ import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
 import app.openhikes.core.ui.components.HikeLineLookup
 import com.android.tools.screenshot.PreviewTest
+import kotlinx.coroutines.awaitCancellation
 
 private val PreviewRoute = listOf(
     RouteCoordinate(47.6680, 13.0250, elevationMeters = 560.0),
@@ -402,6 +403,18 @@ fun CommunityPhotoViewerUnavailablePreview() {
     LoadedCommunityPhotoViewerPreview(currentIndex = 1, decodedPhotoIds = setOf(PreviewPhotos.first().id))
 }
 
+/** The second photo's picture is still being read from disk: a spinner, never the notice. */
+@PreviewTest
+@Preview(name = "Community Photo Viewer Loading Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerLoadingPreview() {
+    LoadedCommunityPhotoViewerPreview(
+        currentIndex = 1,
+        decodedPhotoIds = setOf(PreviewPhotos.first().id),
+        loadPhoto = { awaitCancellation() }
+    )
+}
+
 /** The trail's photos are gone from the session, so the viewer has none to show. */
 @PreviewTest
 @Preview(name = "Community Photo Viewer Empty Dark", showBackground = true, widthDp = 411, heightDp = 760)
@@ -410,14 +423,18 @@ fun CommunityPhotoViewerEmptyPreview() {
     LoadedCommunityPhotoViewerPreview(currentIndex = 0, photos = emptyList())
 }
 
-/** [decodedPhotoIds] are the photos whose picture is ready; any other shows the viewer's notice. */
+/**
+ * [decodedPhotoIds] are the photos whose picture is ready; any other is read with [loadPhoto], which
+ * by default finds nothing, so the page shows the viewer's notice.
+ */
 @Composable
 private fun LoadedCommunityPhotoViewerPreview(
     currentIndex: Int,
     darkTheme: Boolean = true,
     photos: List<CommonsTrailPhoto> = PreviewPhotos,
     decodedPhotoIds: Set<String> = photos.map { it.id }.toSet(),
-    barsInitiallyVisible: Boolean = true
+    barsInitiallyVisible: Boolean = true,
+    loadPhoto: suspend (CommonsTrailPhoto) -> ImageBitmap? = { null }
 ) {
     val picture = remember { previewGorgePicture() }
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
@@ -430,7 +447,8 @@ private fun LoadedCommunityPhotoViewerPreview(
                 onBack = {},
                 onOpenUrl = {},
                 decodedPhotos = photos.filter { it.id in decodedPhotoIds }.associate { it.id to picture },
-                barsInitiallyVisible = barsInitiallyVisible
+                barsInitiallyVisible = barsInitiallyVisible,
+                loadPhoto = loadPhoto
             )
         }
     }

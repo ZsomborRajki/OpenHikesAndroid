@@ -28,6 +28,19 @@ fun SearchedPlaceLightPreview() {
     )
 }
 
+@PreviewTest
+@Preview(name = "Searched Place Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun SearchedPlaceDarkPreview() {
+    SearchedPlacePreview(
+        darkTheme = true,
+        title = "Thumsee",
+        subtitle = "Schneizlreuth, Bavaria, Germany",
+        coordinate = SampleLakeCoordinate,
+        offersTrailsNearby = true
+    )
+}
+
 /**
  * A pin dropped with a long press: no region under its name, and only the weather where community
  * trails are not offered.
@@ -45,7 +58,23 @@ fun DroppedPinDarkPreview() {
     )
 }
 
-/** A long name wraps beside Close at 200%, and the chips scroll sideways rather than wrap. */
+@PreviewTest
+@Preview(name = "Dropped Pin Light", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun DroppedPinLightPreview() {
+    SearchedPlacePreview(
+        darkTheme = false,
+        title = "Dropped pin",
+        subtitle = "",
+        coordinate = SamplePinCoordinate,
+        offersTrailsNearby = false
+    )
+}
+
+/**
+ * A long name wraps beside Close at 200%, the region under it wraps whole, and the chips scroll
+ * sideways rather than wrap.
+ */
 @PreviewTest
 @Preview(
     name = "Searched Place Long Name Large Font 200%",
@@ -66,8 +95,9 @@ fun SearchedPlaceLongNameLargeFontPreview() {
 }
 
 /**
- * The same name at 200% in the side panel of an 800 × 400 dp landscape phone: the header keeps to
- * its share of the short window, so the name ends in an ellipsis that opens the whole of it.
+ * The same name at 200% in the side panel of an 800 × 400 dp landscape phone: the header keeps the
+ * name to its share of the short window, so it ends in an ellipsis that opens the whole of it, and
+ * the region under it wraps whole.
  */
 @PreviewTest
 @Preview(

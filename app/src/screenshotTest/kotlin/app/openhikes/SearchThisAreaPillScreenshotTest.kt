@@ -69,7 +69,7 @@ fun SearchThisAreaPillOfflineLightPreview() {
     )
 }
 
-/** At 200% the label and the longest notice, which ends in an ellipsis after two lines. */
+/** At 200% the label and the longest notice, which wraps whole onto as many lines as it needs. */
 @PreviewTest
 @Preview(
     name = "Search This Area Pill Rate Limited Font Scale 200",
