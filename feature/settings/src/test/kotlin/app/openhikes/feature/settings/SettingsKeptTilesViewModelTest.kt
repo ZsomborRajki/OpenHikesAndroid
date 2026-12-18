@@ -67,6 +67,35 @@ class SettingsKeptTilesViewModelTest {
     }
 
     @Test
+    fun aDeleteAllThatLeftTilesBehindSaysSoAndShowsWhatIsLeft() = runTest {
+        val keptTiles = FakeKeptTileStore(
+            KeptTileUsage(
+                totalBytes = 64_000L,
+                tilesByHike = mapOf(HikeId("ridge") to 12),
+                bytesByHike = mapOf(HikeId("ridge") to 64_000L),
+                isMeasured = true
+            )
+        ).apply { failsReleases = true }
+        val viewModel = createViewModel(keptTiles = keptTiles)
+
+        viewModel.uiState.test {
+            assertThat(awaitState { it.keptTileBytes == 64_000L }.keptTilesDeleteFailed).isFalse()
+
+            viewModel.onDeleteAllKeptTiles()
+
+            val failed = awaitState { it.keptTilesDeleteFailed && it.keptTileBytes != null }
+            assertThat(failed.keptTileBytes).isEqualTo(64_000L)
+
+            keptTiles.failsReleases = false
+            viewModel.onDeleteAllKeptTiles()
+
+            val deleted = awaitState { !it.keptTilesDeleteFailed && it.keptTileBytes == 0L }
+            assertThat(deleted.keptTileBytes).isEqualTo(0L)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun keptTilesReadAsMeasuringUntilTheStoreHasLoaded() = runTest {
         val keptTiles = FakeKeptTileStore(KeptTileUsage())
         val viewModel = createViewModel(keptTiles = keptTiles)

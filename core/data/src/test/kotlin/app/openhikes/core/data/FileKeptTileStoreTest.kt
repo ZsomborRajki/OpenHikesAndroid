@@ -179,26 +179,115 @@ class FileKeptTileStoreTest {
     }
 
     @Test
-    fun theOpenHikesMapKeepsNothingDeeperThanItReadsOffline() = runTest {
+    fun theOpenHikesMapKeepsNothingDeeperThanItsServerServes() = runTest {
         val store = store(tempFolder.newFolder("kept"))
-        val deep = KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 15, x = 1, y = 1)
+        val trailReading = KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 15, x = 1, y = 1)
+        val deeper = KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 16, x = 1, y = 1)
 
-        assertThat(store.keep(first, deep, TILE_BYTES)).isEqualTo(KeepTileOutcome.NOT_KEPT_AT_THIS_ZOOM)
+        assertThat(store.keep(first, trailReading, TILE_BYTES)).isEqualTo(KeepTileOutcome.KEPT)
+        assertThat(store.keep(first, deeper, TILE_BYTES)).isEqualTo(KeepTileOutcome.NOT_KEPT_AT_THIS_ZOOM)
     }
 
     @Test
-    fun freshBytesReplaceAKeptCopyOnlyWhenAsked() = runTest {
+    fun aFreshDownloadReplacesAKeptCopyWhicheverHikeKeepsIt() = runTest {
         val store = store(tempFolder.newFolder("kept"))
         val key = KeptTileKey(KeptTileSource.THUNDERFOREST_OUTDOORS, z = 15, x = 1, y = 1)
         val fresher = byteArrayOf(9, 9, 9, 9, 9, 9)
         store.keep(first, key, TILE_BYTES)
+        store.keep(second, key, null)
 
-        store.keep(first, key, fresher)
+        // Claiming again never writes bytes; only a fresh download does.
+        store.keep(second, key, fresher)
         assertThat(store.read(key)).isEqualTo(TILE_BYTES)
 
-        store.keep(first, key, fresher, replacesStoredBytes = true)
+        store.refresh(key, fresher)
+
         assertThat(store.read(key)).isEqualTo(fresher)
         assertThat(store.usage.value.totalBytes).isEqualTo(fresher.size.toLong())
+        assertThat(store.usage.value.bytes(first)).isEqualTo(fresher.size.toLong())
+        assertThat(store.usage.value.bytes(second)).isEqualTo(fresher.size.toLong())
+    }
+
+    @Test
+    fun aFreshDownloadOfATileNoHikeKeepsWritesNothing() = runTest {
+        val root = tempFolder.newFolder("kept")
+        val store = store(root)
+        store.load()
+
+        store.refresh(KeptTileKey(KeptTileSource.THUNDERFOREST_OUTDOORS, z = 15, x = 1, y = 1), TILE_BYTES)
+
+        assertThat(store.usage.value.totalBytes).isEqualTo(0L)
+        assertThat(root.walk().filter { it.isFile }.toList()).isEmpty()
+    }
+
+    @Test
+    fun aFreshCopyThatWouldPassStadiasQuotaLeavesTheKeptOne() = runTest {
+        val store = store(tempFolder.newFolder("kept"), quotaBytes = 8L)
+        val key = KeptTileKey(KeptTileSource.STADIA_OUTDOORS, z = 15, x = 1, y = 1)
+        assertThat(store.keep(first, key, ByteArray(8) { 1 })).isEqualTo(KeepTileOutcome.KEPT)
+
+        store.refresh(key, ByteArray(1_000) { 2 })
+
+        assertThat(store.read(key)).isEqualTo(ByteArray(8) { 1 })
+        assertThat(store.usage.value.bytesBySource[KeptTileSource.STADIA_OUTDOORS]).isEqualTo(8L)
+    }
+
+    @Test
+    fun aThunderforestTileGoesWhenItsFreshCopyCannotBeKept() = runTest {
+        val root = tempFolder.newFolder("kept")
+        var free = Long.MAX_VALUE
+        val store = FileKeptTileStore(
+            root = root,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            freeBytes = { free }
+        )
+        val key = KeptTileKey(KeptTileSource.THUNDERFOREST_OUTDOORS, z = 15, x = 1, y = 1)
+        val other = KeptTileKey(KeptTileSource.THUNDERFOREST_OUTDOORS, z = 15, x = 2, y = 2)
+        store.keep(first, key, TILE_BYTES)
+        store.keep(first, other, TILE_BYTES)
+        store.keep(second, key, null)
+        free = 0L
+
+        store.refresh(key, byteArrayOf(9, 9, 9, 9, 9, 9))
+
+        assertThat(store.read(key)).isNull()
+        assertThat(store.usage.value.tileCount(first)).isEqualTo(1)
+        assertThat(store.usage.value.tileCount(second)).isEqualTo(0)
+        val reopened = store(root)
+        reopened.load()
+        assertThat(reopened.read(key)).isNull()
+        assertThat(reopened.read(other)).isEqualTo(TILE_BYTES)
+    }
+
+    @Test
+    fun aReleasedHikeTakesNoClaimsQueuedBeforeItsRelease() = runTest {
+        val store = store(tempFolder.newFolder("kept"))
+        store.keep(first, basemap(x = 1, y = 1), TILE_BYTES)
+
+        store.releaseHike(first)
+
+        assertThat(store.keep(first, basemap(x = 2, y = 2), TILE_BYTES)).isEqualTo(KeepTileOutcome.REFUSED_RELEASED)
+        assertThat(store.usage.value.totalBytes).isEqualTo(0L)
+        assertThat(store.hasReleased(first)).isTrue()
+
+        store.readmit(first)
+
+        assertThat(store.keep(first, basemap(x = 2, y = 2), TILE_BYTES)).isEqualTo(KeepTileOutcome.KEPT)
+    }
+
+    @Test
+    fun anEditedLineTakesNoClaimsOutsideItsNewCorridor() = runTest {
+        val store = store(tempFolder.newFolder("kept"))
+        val start = tileAt(47.0, 11.0)
+        val cutEnd = tileAt(47.3, 11.0)
+        store.keep(first, start, TILE_BYTES)
+
+        store.releaseOutside(first, KeptTileCorridor.around(listOf(RouteCoordinate(47.0, 11.0))))
+
+        // An offer queued for the old line, near its cut end, comes after the edit.
+        assertThat(store.keep(first, cutEnd, TILE_BYTES)).isEqualTo(KeepTileOutcome.REFUSED_RELEASED)
+        assertThat(store.keep(second, cutEnd, TILE_BYTES)).isEqualTo(KeepTileOutcome.KEPT)
+        assertThat(store.keep(first, tileAt(47.001, 11.001, z = 15), TILE_BYTES)).isEqualTo(KeepTileOutcome.KEPT)
     }
 
     @Test
@@ -213,6 +302,29 @@ class FileKeptTileStoreTest {
         assertThat(store.usage.value.totalBytes).isEqualTo(0L)
         assertThat(store.read(basemap(x = 1, y = 1))).isNull()
         assertThat(root.walk().filter { it.isFile }.toList()).isEmpty()
+    }
+
+    @Test
+    fun aDeleteAllThatCouldNotDeleteEverythingShowsWhatIsLeft() = runTest {
+        val root = tempFolder.newFolder("kept")
+        val store = store(root)
+        val stuck = basemap(x = 1, y = 1)
+        store.keep(first, stuck, TILE_BYTES)
+        store.keep(second, basemap(x = 2, y = 2), TILE_BYTES)
+        val claimsDir = File(root, "claims")
+        val stuckDir = File(root, "tiles/openhikes-basemap/14/1")
+        claimsDir.setWritable(false)
+        stuckDir.setWritable(false)
+        try {
+            assertThat(store.clear().isFailure).isTrue()
+
+            assertThat(store.usage.value.tileCount(first)).isEqualTo(1)
+            assertThat(store.usage.value.totalBytes).isEqualTo(TILE_BYTES.size.toLong())
+            assertThat(store.read(stuck)).isEqualTo(TILE_BYTES)
+        } finally {
+            claimsDir.setWritable(true)
+            stuckDir.setWritable(true)
+        }
     }
 
     private fun TestScope.store(

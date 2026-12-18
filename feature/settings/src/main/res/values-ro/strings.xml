@@ -130,10 +130,11 @@
     </plurals>
     <string name="settings_hike_maps_title">Hărțile drumețiilor</string>
     <string name="settings_auto_save_tiles_title">Salvare automată a dalelor</string>
-    <string name="settings_auto_save_tiles_summary">Salvează harta din jurul unei drumeții pe măsură ce o explorați, ca să fie disponibilă fără semnal. Pentru harta OpenHikes, „Hărți offline” descarcă în schimb o țară întreagă.</string>
+    <string name="settings_auto_save_tiles_summary">Salvează harta din jurul unei drumeții pe măsură ce o explorați, ca să fie disponibilă fără semnal. „Hărți offline” descarcă o țară întreagă.</string>
     <string name="settings_delete_saved_tiles">Ștergeți toate dalele salvate</string>
     <string name="settings_delete_saved_tiles_dialog_title">Ștergeți toate dalele de hartă salvate?</string>
     <string name="settings_delete_saved_tiles_dialog_message">Drumețiile își vor pierde hărțile offline, iar cache-ul hărților va fi și el șters. Dalele se vor descărca din nou când veți vizualiza hărțile online.</string>
     <string name="settings_delete_saved_tiles_confirm">Ștergeți tot</string>
     <string name="settings_delete_saved_tiles_cancel">Anulați</string>
+    <string name="settings_delete_saved_tiles_failed">Unele dale salvate nu au putut fi șterse. „Hărțile drumețiilor” arată ce a rămas.</string>
 </resources>

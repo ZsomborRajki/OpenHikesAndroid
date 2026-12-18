@@ -21,6 +21,7 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
     private val usageState = MutableStateFlow(usage)
     private val tiles = LinkedHashMap<KeptTileKey, ByteArray>()
     private val claims = LinkedHashMap<HikeId, MutableSet<KeptTileKey>>()
+    private val released = LinkedHashSet<HikeId>()
 
     var failsReleases = false
     var clearCalls = 0
@@ -38,12 +39,10 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
 
     override suspend fun read(key: KeptTileKey): ByteArray? = tiles[key]
 
-    override suspend fun keep(
-        hikeId: HikeId,
-        key: KeptTileKey,
-        bytes: ByteArray?,
-        replacesStoredBytes: Boolean
-    ): KeepTileOutcome {
+    override fun isKept(key: KeptTileKey): Boolean = key in tiles
+
+    override suspend fun keep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?): KeepTileOutcome {
+        if (hikeId in released) return KeepTileOutcome.REFUSED_RELEASED
         val held = claims.getOrPut(hikeId) { LinkedHashSet() }
         return when {
             key in held -> KeepTileOutcome.ALREADY_KEPT
@@ -57,8 +56,20 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
         }
     }
 
+    override suspend fun refresh(key: KeptTileKey, bytes: ByteArray) {
+        if (key in tiles) tiles[key] = bytes
+        publish()
+    }
+
+    override fun hasReleased(hikeId: HikeId): Boolean = hikeId in released
+
+    override fun readmit(hikeId: HikeId) {
+        released -= hikeId
+    }
+
     override suspend fun releaseHike(hikeId: HikeId): Result<Unit> {
         if (failsReleases) return Result.failure(IOException("Release refused by the test"))
+        released += hikeId
         releasedHikes += hikeId
         if (claims.remove(hikeId) == null) {
             val current = usageState.value

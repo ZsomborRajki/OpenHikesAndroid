@@ -118,10 +118,11 @@
     </plurals>
     <string name="settings_hike_maps_title">Yürüyüşlerle Kaydedilen Haritalar</string>
     <string name="settings_auto_save_tiles_title">Karoları Otomatik Kaydet</string>
-    <string name="settings_auto_save_tiles_summary">Bir yürüyüşün çevresindeki haritayı siz gezinirken kaydeder, böylece sinyal yokken de orada olur. OpenHikes haritası için Çevrimdışı Haritalar bunun yerine bütün bir ülkeyi indirir.</string>
+    <string name="settings_auto_save_tiles_summary">Bir yürüyüşün çevresindeki haritayı siz gezinirken kaydeder, böylece sinyal yokken de orada olur. Çevrimdışı Haritalar bütün bir ülkeyi indirir.</string>
     <string name="settings_delete_saved_tiles">Kayıtlı Tüm Karoları Sil</string>
     <string name="settings_delete_saved_tiles_dialog_title">Kayıtlı tüm harita karoları silinsin mi?</string>
     <string name="settings_delete_saved_tiles_dialog_message">Yürüyüşleriniz çevrimdışı haritalarını kaybeder ve harita önbelleği de temizlenir. Haritaları yeniden çevrimiçi görüntülediğinizde karolar yeniden indirilir.</string>
     <string name="settings_delete_saved_tiles_confirm">Tümünü Sil</string>
     <string name="settings_delete_saved_tiles_cancel">Vazgeç</string>
+    <string name="settings_delete_saved_tiles_failed">Kayıtlı bazı karolar silinemedi. Kalanlar Yürüyüşlerle Kaydedilen Haritalar’da görünür.</string>
 </resources>

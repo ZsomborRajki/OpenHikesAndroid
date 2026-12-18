@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -114,11 +115,15 @@ private fun DeleteKeptTilesButton(onDelete: () -> Unit) {
 @Composable
 private fun keptTilesNote(keptTiles: HikeKeptTilesState): String? = when {
     !keptTiles.isSaving -> null
+    // The count reads in the app language's digits and grouping; the plural is chosen on the number.
     keptTiles.isAtCap -> pluralStringResource(
         R.plurals.hike_detail_auto_saved_tiles_at_cap,
         keptTiles.tileCount,
-        keptTiles.tileCount
+        HikeMetricsFormatter.formatCount(keptTiles.tileCount)
     )
 
-    else -> stringResource(R.string.hike_detail_auto_saving_tiles, keptTiles.tileCount)
+    else -> stringResource(
+        R.string.hike_detail_auto_saving_tiles,
+        HikeMetricsFormatter.formatCount(keptTiles.tileCount)
+    )
 }

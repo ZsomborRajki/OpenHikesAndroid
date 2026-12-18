@@ -72,6 +72,8 @@ data class SettingsUiState(
      * they are being deleted.
      */
     val keptTileBytes: Long? = null,
+    /** The last *Delete All Saved Tiles* left some tiles behind; [keptTileBytes] is what is left. */
+    val keptTilesDeleteFailed: Boolean = false,
     val isLoaded: Boolean = false,
     val saveError: SettingsSaveError? = null,
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,

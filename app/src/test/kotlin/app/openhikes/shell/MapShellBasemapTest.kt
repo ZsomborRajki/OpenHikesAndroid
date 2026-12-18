@@ -15,7 +15,10 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.InstalledCountryRecord
+import app.openhikes.core.model.KeptTileKey
+import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapBasemapNotice
 import app.openhikes.core.model.MapProviderKeys
@@ -32,6 +35,7 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeHikerPositionFeed
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -149,6 +153,42 @@ class MapShellBasemapTest {
     }
 
     @Test
+    fun aKeptMapOffersTheDownloadOnlyWhereItKeptNothing() = runTest {
+        val camera = MapCameraTracker()
+        val keptTiles = FakeKeptTileStore()
+        val ridge = KeptTileKey.containing(KeptTileSource.THUNDERFOREST_OUTDOORS, z = 12, coordinate = FRANKFURT)
+        keptTiles.keep(HikeId("taunus"), ridge, ByteArray(1_024))
+        val coordinator = basemapCoordinator(
+            FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.THUNDERFOREST_OUTDOORS)),
+            FakeOfflineCountryRepository(installedGermany),
+            FakeMapNetworkPolicy(allowsRequests = false),
+            camera,
+            keptTiles,
+            MapProviderKeys(thunderforestApiKey = "test-key")
+        )
+        coordinator.onKeptStylesChanged(setOf(MapStyleId.THUNDERFOREST_OUTDOORS))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { coordinator.decision.collect {} }
+
+        // Over the kept tiles the chosen map draws them, unasked.
+        camera.update(MapCameraState(center = FRANKFURT, zoom = 12.0))
+        settle()
+        assertThat(coordinator.decision.value.notice).isNull()
+        assertThat(coordinator.decision.value.displayedStyleId).isEqualTo(MapStyleId.THUNDERFOREST_OUTDOORS)
+
+        // Elsewhere in the download it kept nothing, so the downloaded map is offered.
+        camera.update(MapCameraState(center = MUNICH, zoom = 12.0))
+        settle()
+        assertThat(coordinator.decision.value.notice)
+            .isEqualTo(MapBasemapNotice.OfferDownloadedMap(MapStyleId.THUNDERFOREST_OUTDOORS))
+
+        // Zoomed far out over the kept tiles, they are too fine to stand for the map.
+        camera.update(MapCameraState(center = FRANKFURT, zoom = 6.0))
+        settle()
+        assertThat(coordinator.decision.value.notice)
+            .isEqualTo(MapBasemapNotice.OfferDownloadedMap(MapStyleId.THUNDERFOREST_OUTDOORS))
+    }
+
+    @Test
     fun anUnreadableDownloadListIsExplainedOfflineAndGoesAwayOnceRead() = runTest {
         val offline = FakeOfflineCountryRepository(
             OfflineCountriesState(isAvailable = false, holdings = OfflineHoldingsState.UNREADABLE)
@@ -188,13 +228,16 @@ class MapShellBasemapTest {
         settings: FakeUserSettingsRepository,
         offline: FakeOfflineCountryRepository,
         network: FakeMapNetworkPolicy,
-        camera: MapCameraTracker
+        camera: MapCameraTracker,
+        keptTiles: FakeKeptTileStore = FakeKeptTileStore(),
+        keys: MapProviderKeys = MapProviderKeys.Empty
     ): MapBasemapCoordinator = MapBasemapCoordinator(
         userSettingsRepository = settings,
         offlineCountryRepository = offline,
         mapNetworkPolicy = network,
         mapCameraTracker = camera,
-        mapProviderKeys = MapProviderKeys.Empty,
+        keptTiles = keptTiles,
+        mapProviderKeys = keys,
         scope = backgroundScope,
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
@@ -238,5 +281,6 @@ class MapShellBasemapTest {
     private companion object {
         val FRANKFURT = GeoCoordinate(latitude = 50.11, longitude = 8.68)
         val MADRID = GeoCoordinate(latitude = 40.42, longitude = -3.70)
+        val MUNICH = GeoCoordinate(latitude = 48.14, longitude = 11.58)
     }
 }

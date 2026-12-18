@@ -123,12 +123,17 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   hike; claims per source, tile and hike, shared by overlapping hikes. Deleting
   a hike or its recording draft releases its claims, and a saved or reverted
   route edit releases those outside the new corridor
-  (`KeptTileAwareHikeRepository`); a tile goes only when no hike claims it.
-  Only the hiker's *Delete All Saved Tiles* or a hike's delete button removes
-  them otherwise; *Clear Map Cache* never does. A write needs 200 MB of free
-  space beyond the tile, and Stadia's tiles stay under 100 MB together; a
-  refused or failed write leaves the map drawing from the network as
-  before.
+  (`KeptTileAwareHikeRepository`, inside `DurableLibraryHikeRepository`'s
+  refusal and only on a durable launch); a tile goes only when no hike claims
+  it. A released hike keeps nothing more, even from a tile queued before the
+  delete, until it is selected again and the library still holds it; an edited
+  route keeps nothing outside its new corridor. At a durable launch the keeper
+  lets go of the tiles of hikes the library no longer holds. Only the hiker's
+  *Delete All Saved Tiles* or a hike's delete button removes them otherwise;
+  *Clear Map Cache* never does. A write needs 200 MB of free space beyond the
+  tile, and Stadia's tiles stay under 100 MB together; a refused or failed
+  write leaves the map drawing from the network as before, and a delete that
+  fails says so and leaves the amount showing what is left.
 - **Schema changes never drop the library:** both Room schemas are exported
   to `core/database/schemas/` and frozen (see *Settled decisions* in
   `AGENTS.md`). Release builds carry migrations only (`OpenHikesMigrations`);
@@ -341,7 +346,7 @@ decision diverges them:
   map fetches anyway inside that hike's corridor, never one more request. Only
   maps whose terms allow keeping tiles on the device do it, each answer cited
   next to its `MapStyleCatalog` entry (`MapStyle.keepsBrowsedTiles`): the
-  OpenHikes maps (basemap and extras to z14, past which they overzoom), Stadia
+  OpenHikes maps (basemap and extras to z15, the zoom a trail is read at), Stadia
   Outdoors and Stamen Terrain (Stadia's terms §8: up to 100 MB a device), and
   Thunderforest Outdoors. OpenStreetMap's tile server forbids offline use and
   OpenFreeMap's terms say nothing, so neither is kept. A tile a downloaded
@@ -351,10 +356,19 @@ decision diverges them:
   network loading for those maps' URLs (through the same
   `MapResourceProvider`) only while the switch is on or tiles are kept. It
   answers fresh drawn tiles without a request, revalidates the rest with
-  `If-None-Match`/`If-Modified-Since`, copies a tile MapLibre drew from its
-  ambient cache into the store, and with no signal answers from kept tiles. A
-  raster map with tiles kept is not treated as a cold miss offline
-  (`MapBasemapSession.keptStyleIds`), so it opens with no signal.
+  `If-None-Match`/`If-Modified-Since` (asking for the whole tile instead when
+  the selected hike needs it kept), and with no signal answers from kept
+  tiles. The map gets each tile first; keeping it is queued after, on the
+  keeper's own worker. Nothing reads MapLibre's ambient cache: a tile MapLibre
+  draws from it is kept the next time MapLibre asks for it. Fresh bytes of a
+  kept tile replace the kept copy whatever hike is selected and whether the
+  switch is on (Thunderforest's are dropped, not kept stale, when they cannot
+  be). Offline, an OpenHikes tile not kept is drawn from a kept or downloaded
+  parent up to four zooms out (`MvtOverzoom`) rather than left blank. A raster
+  map with tiles kept is not treated as a cold miss offline where kept tiles
+  lie under the camera at about the zoom shown
+  (`MapBasemapSession.keptStyleIds`); elsewhere the downloaded map is
+  offered.
 - **Attribution:** Render OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0),
   Waymarked Trails style credit, and any enabled optional tile provider
   attributions visibly in map chrome and Map Modes.

@@ -299,9 +299,10 @@
     <string name="shared_hike_adding">Προσθήκη στις πεζοπορίες μου…</string>
     <string name="hike_detail_offline_tiles">Πλακίδια εκτός σύνδεσης</string>
     <string name="hike_detail_delete_offline_tiles">Διαγραφή των πλακιδίων εκτός σύνδεσης αυτής της πεζοπορίας</string>
-    <string name="hike_detail_auto_saving_tiles">Αυτόματη αποθήκευση πλακιδίων κοντά στο μονοπάτι καθώς περιηγείστε (%1$d μέχρι στιγμής).</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Αδυναμία διαγραφής των πλακιδίων εκτός σύνδεσης αυτής της πεζοπορίας. Δοκιμάστε ξανά.</string>
+    <string name="hike_detail_auto_saving_tiles">Αυτόματη αποθήκευση πλακιδίων κοντά στο μονοπάτι καθώς περιηγείστε (%1$s μέχρι στιγμής).</string>
     <plurals name="hike_detail_auto_saved_tiles_at_cap">
-        <item quantity="one">Αποθηκεύτηκε αυτόματα %1$d πλακίδιο κοντά στο μονοπάτι – συμπληρώθηκε το όριο αποθήκευσης.</item>
-        <item quantity="other">Αποθηκεύτηκαν αυτόματα %1$d πλακίδια κοντά στο μονοπάτι – συμπληρώθηκε το όριο αποθήκευσης.</item>
+        <item quantity="one">Αποθηκεύτηκε αυτόματα %1$s πλακίδιο κοντά στο μονοπάτι – συμπληρώθηκε το όριο αποθήκευσης.</item>
+        <item quantity="other">Αποθηκεύτηκαν αυτόματα %1$s πλακίδια κοντά στο μονοπάτι – συμπληρώθηκε το όριο αποθήκευσης.</item>
     </plurals>
 </resources>

@@ -1,10 +1,14 @@
 package app.openhikes.core.map
 
+import app.openhikes.core.data.FileKeptTileStore
 import app.openhikes.core.data.KeepTileOutcome
+import app.openhikes.core.data.KeptTileStore
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
@@ -16,10 +20,13 @@ import java.time.Instant as JavaInstant
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -29,9 +36,14 @@ import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class KeptRasterTilesTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     private lateinit var server: MockWebServer
     private val responses = ArrayDeque<MockResponse>()
     private val hike = HikeId("hike")
@@ -68,7 +80,7 @@ class KeptRasterTilesTest {
         assertThat(load.bytes).isEqualTo(TILE_BYTES)
         assertThat(load.etag).isEqualTo("\"v1\"")
         assertThat(load.expires).isEqualTo(now() + 3_600.seconds)
-        assertThat(keeper.kept[nearKey]).isEqualTo(TILE_BYTES)
+        assertThat(keeper.keeps.single().bytes).isEqualTo(TILE_BYTES)
         assertThat(server.requestCount).isEqualTo(1)
     }
 
@@ -80,27 +92,73 @@ class KeptRasterTilesTest {
         val load = tiles(keeper).load(RasterTileRequest(farUrl))
 
         assertThat(load).isInstanceOf(RasterTileLoad.Bytes::class.java)
-        assertThat(keeper.kept).isEmpty()
+        assertThat(keeper.keeps).isEmpty()
     }
 
     @Test
-    fun aFreshCachedTileAsksNothingOfTheNetworkAndIsKeptFromTheCache() = runTest {
+    fun aFreshCachedTileAsksNothingOfTheNetworkAndNothingOfMapLibresCache() = runTest {
         val keeper = FakeKeeper(claimable = setOf(nearKey))
-        val cache = AmbientTileLookup { template, z, x, y ->
-            TILE_BYTES.takeIf {
-                template == "https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey=demo-key" &&
-                    z == nearKey.z &&
-                    x == nearKey.x &&
-                    y == nearKey.y
-            }
-        }
         val fresh = RasterTileRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() + 1.days)
 
-        val load = tiles(keeper, cache = cache).load(fresh)
+        val load = tiles(keeper).load(fresh)
 
         assertThat(load).isInstanceOf(RasterTileLoad.NotModified::class.java)
         assertThat(server.requestCount).isEqualTo(0)
-        assertThat(keeper.kept[nearKey]).isEqualTo(TILE_BYTES)
+        // MapLibre's cache is its own database: the tile is kept once MapLibre asks for it again.
+        assertThat(keeper.keeps).isEmpty()
+    }
+
+    @Test
+    fun aFreshCachedTileAnotherHikeKeepsIsClaimedWithNoBytes() = runTest {
+        val keeper = FakeKeeper(claimable = setOf(nearKey), kept = mutableMapOf(nearKey to TILE_BYTES))
+        val fresh = RasterTileRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() + 1.days)
+
+        tiles(keeper).load(fresh)
+
+        assertThat(keeper.keeps.single().key).isEqualTo(nearKey)
+        assertThat(keeper.keeps.single().bytes).isNull()
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    @Test
+    fun anExpiredTileNearTheHikeNotKeptYetComesBackWholeInTheOneRequest() = runTest {
+        val keeper = FakeKeeper(claimable = setOf(nearKey))
+        responses += tileResponse(etag = "\"v2\"")
+        val expired = RasterTileRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
+
+        val load = tiles(keeper).load(expired)
+
+        assertThat((load as RasterTileLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(server.takeRequest().headers["If-None-Match"]).isNull()
+        assertThat(keeper.keeps.single().bytes).isEqualTo(TILE_BYTES)
+    }
+
+    @Test
+    fun anExpiredTileKeptAlreadyIsRevalidatedWithItsValidators() = runTest {
+        val keeper = FakeKeeper(claimable = setOf(nearKey), kept = mutableMapOf(nearKey to TILE_BYTES))
+        responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60").build()
+        val expired = RasterTileRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
+
+        val load = tiles(keeper).load(expired)
+
+        assertThat(load).isInstanceOf(RasterTileLoad.NotModified::class.java)
+        assertThat(server.takeRequest().headers["If-None-Match"]).isEqualTo("\"v1\"")
+        assertThat(keeper.freshCopies).isEmpty()
+    }
+
+    @Test
+    fun aFreshDownloadOfAKeptTileReplacesItWithNoHikeSelectedAndTheSwitchOff() = runTest {
+        val keeper = FakeKeeper(claimable = emptySet(), switchOn = false, kept = mutableMapOf(nearKey to OLD_BYTES))
+        responses += tileResponse()
+        val tiles = tiles(keeper)
+
+        assertThat(tiles.accepts(nearUrl)).isTrue()
+        tiles.load(RasterTileRequest(nearUrl))
+
+        assertThat(keeper.freshCopies.single().key).isEqualTo(nearKey)
+        assertThat(keeper.freshCopies.single().bytes).isEqualTo(TILE_BYTES)
+        assertThat(keeper.keeps).isEmpty()
     }
 
     @Test
@@ -150,7 +208,41 @@ class KeptRasterTilesTest {
         assertThat((load as RasterTileLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
         assertThat(load.expires).isEqualTo(now() + 60.seconds)
         assertThat(server.takeRequest().headers["If-None-Match"]).isEqualTo("\"v1\"")
-        assertThat(keeper.kept[nearKey]).isEqualTo(TILE_BYTES)
+        assertThat(keeper.keeps.single().bytes).isEqualTo(TILE_BYTES)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun theMapGetsItsTileWhileTheStoreIsStillBusyWriting() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = GatedStore(FileKeptTileStore(root = tempFolder.newFolder("kept"), ioDispatcher = dispatcher))
+        val route = listOf(RouteCoordinate(46.0, 7.0), RouteCoordinate(46.001, 7.0))
+        val keeper = BrowsedTileKeeper(
+            store = store,
+            switchSetting = MutableStateFlow(true),
+            selectedHikeId = MutableStateFlow(hike),
+            routeOf = { MutableStateFlow(route) },
+            onKeptStylesChanged = {},
+            isLibraryDurable = { true },
+            scope = backgroundScope,
+            defaultDispatcher = dispatcher
+        )
+        runCurrent()
+        val key = KeptTileKey.containing(KeptTileSource.THUNDERFOREST_OUTDOORS, 15, GeoCoordinate(46.0005, 7.0))
+        val url = "https://tile.thunderforest.com/outdoors/15/${key.x}/${key.y}.png?apikey=demo-key"
+        assertThat(keeper.claimingHike(key)).isEqualTo(hike)
+        responses += tileResponse()
+
+        val load = tiles(KeptRasterTileKeeper.of(keeper)).load(RasterTileRequest(url))
+        runCurrent()
+
+        assertThat((load as RasterTileLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
+        assertThat(store.usage.value.tileCount(hike)).isEqualTo(0)
+
+        store.gate.complete(Unit)
+        runCurrent()
+
+        assertThat(store.usage.value.tileCount(hike)).isEqualTo(1)
     }
 
     @Test
@@ -169,11 +261,7 @@ class KeptRasterTilesTest {
         assertThat(switchedOn.accepts("https://tile.thunderforest.com/outdoors/15/1/1.png?apikey=other")).isFalse()
     }
 
-    private fun TestScope.tiles(
-        keeper: FakeKeeper,
-        online: Boolean = true,
-        cache: AmbientTileLookup = AmbientTileLookup { _, _, _, _ -> null }
-    ) = KeptRasterTiles(
+    private fun TestScope.tiles(keeper: KeptRasterTileKeeper, online: Boolean = true) = KeptRasterTiles(
         keeper = keeper,
         httpClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -187,7 +275,6 @@ class KeptRasterTilesTest {
             .build(),
         tileNetworkPolicy = stubPolicy(online),
         mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key", thunderforestApiKey = "demo-key"),
-        ambientCache = cache,
         clock = clock,
         ioDispatcher = StandardTestDispatcher(testScheduler)
     )
@@ -210,35 +297,48 @@ class KeptRasterTilesTest {
             TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value)
     }
 
+    private class Offered(val key: KeptTileKey, val bytes: ByteArray?)
+
+    /** Records what is queued for keeping, as [BrowsedTileKeeper] queues it, without writing. */
     private inner class FakeKeeper(
         private val claimable: Set<KeptTileKey>,
         private val switchOn: Boolean = true,
         val kept: MutableMap<KeptTileKey, ByteArray> = mutableMapOf()
     ) : KeptRasterTileKeeper {
+        val keeps = mutableListOf<Offered>()
+        val freshCopies = mutableListOf<Offered>()
+
         override fun isSwitchOn(): Boolean = switchOn
 
         override fun holds(source: KeptTileSource): Boolean = kept.keys.any { it.source == source }
 
         override fun claimingHike(key: KeptTileKey): HikeId? = hike.takeIf { key in claimable }
 
-        override suspend fun keep(
-            hikeId: HikeId,
-            key: KeptTileKey,
-            bytes: ByteArray?,
-            replacesStoredBytes: Boolean
-        ): KeepTileOutcome = when {
-            key in kept && !replacesStoredBytes -> KeepTileOutcome.ALREADY_KEPT
-            bytes == null -> KeepTileOutcome.NEEDS_BYTES
-            else -> {
-                kept[key] = bytes
-                KeepTileOutcome.KEPT
-            }
+        override fun isKept(key: KeptTileKey): Boolean = key in kept
+
+        override fun offerKeep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?) {
+            keeps += Offered(key, bytes)
+        }
+
+        override fun offerFreshCopy(key: KeptTileKey, bytes: ByteArray) {
+            if (key in kept) freshCopies += Offered(key, bytes)
         }
 
         override suspend fun read(key: KeptTileKey): ByteArray? = kept[key]
     }
 
+    /** A store whose every claim waits for [gate], as one behind a slow disk would. */
+    private class GatedStore(private val inner: FileKeptTileStore) : KeptTileStore by inner {
+        val gate = CompletableDeferred<Unit>()
+
+        override suspend fun keep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?): KeepTileOutcome {
+            gate.await()
+            return inner.keep(hikeId, key, bytes)
+        }
+    }
+
     private companion object {
         val TILE_BYTES = "png-tile".encodeToByteArray()
+        val OLD_BYTES = "older-png-tile".encodeToByteArray()
     }
 }

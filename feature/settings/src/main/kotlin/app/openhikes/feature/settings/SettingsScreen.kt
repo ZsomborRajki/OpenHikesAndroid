@@ -278,6 +278,7 @@ private fun SettingsPreferenceList(
                 mapCacheBytes = uiState.mapCacheBytes,
                 canClearMapCache = uiState.canClearMapCache,
                 keptTileBytes = uiState.keptTileBytes,
+                keptTilesDeleteFailed = uiState.keptTilesDeleteFailed,
                 autoSavesTiles = uiState.settings.autoSaveTilesEnabled,
                 actions = SettingsStorageActions(
                     onOpenOfflineMaps = onOpenOfflineMaps,

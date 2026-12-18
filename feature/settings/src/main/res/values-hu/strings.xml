@@ -118,10 +118,11 @@
     </plurals>
     <string name="settings_hike_maps_title">Túrákkal mentett térképek</string>
     <string name="settings_auto_save_tiles_title">Csempék automatikus mentése</string>
-    <string name="settings_auto_save_tiles_summary">Böngészés közben elmenti a túra körüli térképet, így térerő nélkül is elérhető. Az OpenHikes térképhez az Offline térképek inkább egy teljes országot tölt le.</string>
+    <string name="settings_auto_save_tiles_summary">Böngészés közben elmenti a túra körüli térképet, így térerő nélkül is elérhető. Egy teljes országot az Offline térképek tölt le.</string>
     <string name="settings_delete_saved_tiles">Összes mentett csempe törlése</string>
     <string name="settings_delete_saved_tiles_dialog_title">Törli az összes mentett térképcsempét?</string>
     <string name="settings_delete_saved_tiles_dialog_message">A túrái elvesztik az offline térképeiket, és a térkép-gyorsítótár is kiürül. A csempék újra letöltődnek, amikor ismét online nézi a térképeket.</string>
     <string name="settings_delete_saved_tiles_confirm">Összes törlése</string>
     <string name="settings_delete_saved_tiles_cancel">Mégsem</string>
+    <string name="settings_delete_saved_tiles_failed">Néhány mentett csempét nem sikerült törölni. A Túrákkal mentett térképek mutatja, mi maradt.</string>
 </resources>

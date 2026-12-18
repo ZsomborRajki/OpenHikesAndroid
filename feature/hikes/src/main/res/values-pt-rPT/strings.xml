@@ -317,10 +317,11 @@
     <string name="shared_hike_adding">A adicionar às minhas caminhadas…</string>
     <string name="hike_detail_offline_tiles">Blocos offline</string>
     <string name="hike_detail_delete_offline_tiles">Apagar os blocos offline desta caminhada</string>
-    <string name="hike_detail_auto_saving_tiles">A guardar blocos perto do trilho automaticamente enquanto navega (%1$d até agora).</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Não foi possível apagar os blocos offline desta caminhada. Volte a tentar.</string>
+    <string name="hike_detail_auto_saving_tiles">A guardar blocos perto do trilho automaticamente enquanto navega (%1$s até agora).</string>
     <plurals name="hike_detail_auto_saved_tiles_at_cap">
-        <item quantity="one">%1$d bloco guardado automaticamente perto do trilho — limite de armazenamento atingido.</item>
-        <item quantity="many">%1$d blocos guardados automaticamente perto do trilho — limite de armazenamento atingido.</item>
-        <item quantity="other">%1$d blocos guardados automaticamente perto do trilho — limite de armazenamento atingido.</item>
+        <item quantity="one">%1$s bloco guardado automaticamente perto do trilho — limite de armazenamento atingido.</item>
+        <item quantity="many">%1$s blocos guardados automaticamente perto do trilho — limite de armazenamento atingido.</item>
+        <item quantity="other">%1$s blocos guardados automaticamente perto do trilho — limite de armazenamento atingido.</item>
     </plurals>
 </resources>

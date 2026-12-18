@@ -46,8 +46,9 @@ sealed interface MapBasemapNotice {
  * ("cold").
  *
  * [keptStyleIds] are the online styles with tiles *Auto-Save Tiles* kept on this device. Those
- * draw offline from any launch, where they were kept, so they are never cold either. They are read
- * from the device, not said by the hiker, but like the rest they only decide what draws now.
+ * draw offline from any launch, but only where they were kept: whether that is under the camera is
+ * asked of [OfflineBasemapPolicy.isColdMiss] apart. They are read from the device, not said by the
+ * hiker, but like the rest they only decide what draws now.
  */
 data class MapBasemapSession(
     val loadedRemoteStyleIds: Set<String> = emptySet(),
@@ -87,23 +88,29 @@ object OfflineBasemapPolicy {
 
     /**
      * Whether [style] cannot draw now: it needs a connection, has none, was never drawn this
-     * session, and has no tiles kept on this device.
+     * session, and has no tiles kept where the camera is ([keptTilesInView]). Tiles kept elsewhere
+     * do not draw this view, so they leave it as cold as no tiles at all.
      */
-    fun isColdMiss(style: MapStyle, allowsRemoteRequests: Boolean, session: MapBasemapSession): Boolean =
-        needsConnection(style) &&
-            !allowsRemoteRequests &&
-            style.id !in session.loadedRemoteStyleIds &&
-            style.id !in session.keptStyleIds
+    fun isColdMiss(
+        style: MapStyle,
+        allowsRemoteRequests: Boolean,
+        session: MapBasemapSession,
+        keptTilesInView: Boolean = false
+    ): Boolean = needsConnection(style) &&
+        !allowsRemoteRequests &&
+        style.id !in session.loadedRemoteStyleIds &&
+        !(keptTilesInView && style.id in session.keptStyleIds)
 
     fun decide(
         chosenStyle: MapStyle,
         allowsRemoteRequests: Boolean,
         coverage: DownloadedBasemapCoverage,
-        session: MapBasemapSession
+        session: MapBasemapSession,
+        keptTilesInView: Boolean = false
     ): MapBasemapDecision {
         val chosenStyleId = chosenStyle.id
         val needsDownloads = if (needsConnection(chosenStyle)) {
-            isColdMiss(chosenStyle, allowsRemoteRequests, session)
+            isColdMiss(chosenStyle, allowsRemoteRequests, session, keptTilesInView)
         } else {
             !allowsRemoteRequests
         }

@@ -73,9 +73,9 @@ class HikeDetailKeptTilesViewModelTest {
     fun showsWhatTheHikeKeepsAndSaysMoreIsBeingKeptOnlyOnAMapThatKeepsTiles() = runTest {
         val settings = FakeUserSettingsRepository().apply { setAutoSaveTilesEnabled(true) }
         val store = FakeKeptTileStore()
-        store.keep(hike.id, tile(x = 8_784), ByteArray(4_096), replacesStoredBytes = false)
-        store.keep(hike.id, tile(x = 8_785), ByteArray(2_048), replacesStoredBytes = false)
-        store.keep(HikeId("other"), tile(x = 9_000), ByteArray(1_000), replacesStoredBytes = false)
+        store.keep(hike.id, tile(x = 8_784), ByteArray(4_096))
+        store.keep(hike.id, tile(x = 8_785), ByteArray(2_048))
+        store.keep(HikeId("other"), tile(x = 9_000), ByteArray(1_000))
         val viewModel = createViewModel(settings = settings, store = store)
 
         viewModel.uiState.test {
@@ -99,8 +99,8 @@ class HikeDetailKeptTilesViewModelTest {
     fun deletingTheHikesTilesReleasesOnlyThisHike() = runTest {
         val store = FakeKeptTileStore()
         val shared = tile(x = 8_784)
-        store.keep(hike.id, shared, ByteArray(4_096), replacesStoredBytes = false)
-        store.keep(HikeId("other"), shared, null, replacesStoredBytes = false)
+        store.keep(hike.id, shared, ByteArray(4_096))
+        store.keep(HikeId("other"), shared, null)
         val viewModel = createViewModel(store = store)
 
         viewModel.uiState.test {
@@ -115,6 +115,27 @@ class HikeDetailKeptTilesViewModelTest {
         }
         assertThat(store.releasedHikes).containsExactly(hike.id)
         assertThat(store.read(shared)).isNotNull()
+    }
+
+    @Test
+    fun aDeleteThatFailedSaysSoAndKeepsTheTilesShown() = runTest {
+        val store = FakeKeptTileStore()
+        store.keep(hike.id, tile(x = 8_784), ByteArray(4_096))
+        store.failsReleases = true
+        val viewModel = createViewModel(store = store)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().actionError).isNull()
+
+            viewModel.onOfflineAction(HikeOfflineAction.DeleteKeptTiles)
+            advanceUntilIdle()
+
+            val state = expectMostRecentItem()
+            assertThat(state.actionError).isEqualTo(HikeDetailError.KEPT_TILES_DELETE_FAILED)
+            assertThat(state.keptTiles.tileCount).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     private fun tile(x: Int): KeptTileKey = KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 14, x = x, y = 5_748)

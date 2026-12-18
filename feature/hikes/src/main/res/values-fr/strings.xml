@@ -317,10 +317,11 @@
     <string name="shared_hike_adding">Ajout à Mes randonnées…</string>
     <string name="hike_detail_offline_tiles">Tuiles hors ligne</string>
     <string name="hike_detail_delete_offline_tiles">Supprimer les tuiles hors ligne de cette randonnée</string>
-    <string name="hike_detail_auto_saving_tiles">Enregistrement automatique des tuiles près du sentier pendant que vous consultez la carte (%1$d jusqu’ici).</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Impossible de supprimer les tuiles hors ligne de cette randonnée. Veuillez réessayer.</string>
+    <string name="hike_detail_auto_saving_tiles">Enregistrement automatique des tuiles près du sentier pendant que vous consultez la carte (%1$s jusqu’ici).</string>
     <plurals name="hike_detail_auto_saved_tiles_at_cap">
-        <item quantity="one">%1$d tuile enregistrée automatiquement près du sentier – limite de stockage atteinte.</item>
-        <item quantity="many">%1$d tuiles enregistrées automatiquement près du sentier – limite de stockage atteinte.</item>
-        <item quantity="other">%1$d tuiles enregistrées automatiquement près du sentier – limite de stockage atteinte.</item>
+        <item quantity="one">%1$s tuile enregistrée automatiquement près du sentier – limite de stockage atteinte.</item>
+        <item quantity="many">%1$s tuiles enregistrées automatiquement près du sentier – limite de stockage atteinte.</item>
+        <item quantity="other">%1$s tuiles enregistrées automatiquement près du sentier – limite de stockage atteinte.</item>
     </plurals>
 </resources>

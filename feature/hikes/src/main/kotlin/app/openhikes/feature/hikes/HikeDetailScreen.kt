@@ -669,6 +669,8 @@ private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Uni
         error == HikeDetailError.EXPORT_FAILED -> stringResource(R.string.hikes_export_failed_error)
         error == HikeDetailError.SHARE_FAILED -> stringResource(R.string.hikes_share_failed_error)
         error == HikeDetailError.ARCHIVE_TOO_LARGE -> stringResource(R.string.hikes_archive_too_large_error)
+        error == HikeDetailError.KEPT_TILES_DELETE_FAILED ->
+            stringResource(R.string.hike_detail_delete_offline_tiles_failed)
         permissionIssue == TrailWalkPermissionIssue.LOCATION_DENIED ->
             stringResource(R.string.walk_error_location_denied)
         permissionIssue == TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED ->

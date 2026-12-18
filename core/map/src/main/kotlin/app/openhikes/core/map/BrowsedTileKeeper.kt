@@ -2,8 +2,9 @@ package app.openhikes.core.map
 
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
-import app.openhikes.core.data.KeepTileOutcome
 import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.HikeId
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -64,12 +66,21 @@ data class KeepTarget(val hikeId: HikeId, val corridor: KeptTileCorridor)
  * It keeps for one hike at a time, the one the deepest screen on the map selected, and only while
  * the hiker has the switch on. It never asks for a tile: the map asked, and this sees what came
  * back. Whether a tile is near enough is answered from memory on the thread that loaded it; the
- * writing is queued to one worker off it, which drops the oldest offers rather than slow the map
- * when the disk falls behind. An offer dropped or a write failed costs nothing but that tile, which
- * is offered again the next time the map draws it.
+ * writing is queued to a worker off it, so the map has its tile before anything is written. New
+ * tiles queue to a bounded buffer that drops the oldest offers rather than hold bytes the disk
+ * cannot keep up with: an offer dropped or a write failed costs nothing but that tile, which is
+ * offered again the next time the map draws it. Fresh copies of tiles kept already queue without
+ * a bound, as a provider's terms may allow keeping a tile only until a fresh one is downloaded.
  *
  * The corridor is rebuilt off the main thread whenever the selected hike's line changes, so an
- * edited line keeps around where it now runs. The store lets go of what the old line kept.
+ * edited line keeps around where it now runs. The store lets go of what the old line kept, and
+ * refuses what was queued for it. A hike that let go of its tiles this launch (deleted, or its
+ * tiles deleted by the hiker) claims again only once selected anew and read back from the library.
+ *
+ * On a launch whose library could not be opened nothing is kept: the hikes there are a temporary
+ * stand-in's. On one whose library opened, the claims of hikes the library positively no longer
+ * holds are let go of once, at launch: a hike deleted while its tiles could not be let go of (a
+ * library restore that replaced it, a draft cleared as orphaned) does not keep them for ever.
  */
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -77,8 +88,9 @@ class BrowsedTileKeeper internal constructor(
     private val store: KeptTileStore,
     switchSetting: Flow<Boolean>,
     selectedHikeId: Flow<HikeId?>,
-    routeOf: (HikeId) -> Flow<List<RouteCoordinate>?>,
+    private val routeOf: (HikeId) -> Flow<List<RouteCoordinate>?>,
     onKeptStylesChanged: (Set<String>) -> Unit,
+    private val isLibraryDurable: suspend () -> Boolean,
     private val scope: CoroutineScope,
     defaultDispatcher: CoroutineDispatcher
 ) : KeptVectorTiles {
@@ -89,6 +101,7 @@ class BrowsedTileKeeper internal constructor(
         hikeRepository: HikeRepository,
         mapClaimCoordinator: MapClaimCoordinator,
         basemapCoordinator: MapBasemapCoordinator,
+        libraryStorage: LibraryStorage,
         @ApplicationScope scope: CoroutineScope,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
@@ -99,11 +112,13 @@ class BrowsedTileKeeper internal constructor(
         selectedHikeId = mapClaimCoordinator.activeClaim.map { it?.selectedHikeId },
         routeOf = { hikeId -> hikeRepository.observeHike(hikeId).map { it?.route } },
         onKeptStylesChanged = basemapCoordinator::onKeptStylesChanged,
+        isLibraryDurable = libraryStorage::isDurable,
         scope = scope,
         defaultDispatcher = defaultDispatcher
     )
 
     private val offers = Channel<Offer>(capacity = OFFER_BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val freshCopies = Channel<FreshCopy>(capacity = Channel.UNLIMITED)
 
     private val switchOn: StateFlow<Boolean> = switchSetting
         .distinctUntilChanged()
@@ -121,11 +136,7 @@ class BrowsedTileKeeper internal constructor(
             } else {
                 routeOf(hikeId)
                     .distinctUntilChanged()
-                    .map { route ->
-                        route?.let { KeptTileCorridor.around(it) }
-                            ?.takeUnless { it.isEmpty }
-                            ?.let { KeepTarget(hikeId, it) }
-                    }
+                    .map { route -> route?.takeIf { mayKeepFor(hikeId) }?.let { targetOf(hikeId, it) } }
                     .catch { exception -> if (exception is IOException) emit(null) else throw exception }
                     .flowOn(defaultDispatcher)
             }
@@ -136,15 +147,30 @@ class BrowsedTileKeeper internal constructor(
     val isSwitchOn: StateFlow<Boolean>
         get() = switchOn
 
+    /**
+     * Whether tiles of the OpenHikes map are kept on this device, so with no connection it asks
+     * for them down to the deepest zoom they are kept at.
+     */
+    val keepsOpenHikesTiles: StateFlow<Boolean> = store.usage
+        .map { usage -> usage.holds(KeptTileSource.OPENHIKES_BASEMAP) || usage.holds(KeptTileSource.OPENHIKES_EXTRAS) }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, initialValue = false)
+
     init {
         scope.launch {
+            for (copy in freshCopies) {
+                // A failed write only means this copy is not kept; the next one is tried as ever.
+                runCatching { store.refresh(copy.key, copy.bytes) }
+            }
+        }
+        scope.launch {
             for (offer in offers) {
-                // A failed write only means this tile is not kept; the next one is tried as ever.
                 runCatching { store.keep(offer.hikeId, offer.key, offer.bytes) }
             }
         }
         scope.launch {
             runCatching { store.load() }
+            runCatching { letGoOfHikesTheLibraryNoLongerHolds() }
             store.usage
                 .map { usage ->
                     KeptTileSource.entries
@@ -165,23 +191,70 @@ class BrowsedTileKeeper internal constructor(
     /** Whether tiles of [source] are kept on this device for any hike. */
     fun holds(source: KeptTileSource): Boolean = store.usage.value.holds(source)
 
+    /** Whether some hike keeps [key], from memory. */
+    fun isKept(key: KeptTileKey): Boolean = store.isKept(key)
+
     override fun offer(key: KeptTileKey, bytes: ByteArray) {
         val hikeId = claimingHike(key) ?: return
         if (bytes.isEmpty()) return
         offers.trySend(Offer(hikeId, key, bytes))
     }
 
-    /** Keeps [key] for [hikeId] now, from a loader already off the main thread. */
-    suspend fun keepNow(
-        hikeId: HikeId,
-        key: KeptTileKey,
-        bytes: ByteArray?,
-        replacesStoredBytes: Boolean = false
-    ): KeepTileOutcome = store.keep(hikeId, key, bytes, replacesStoredBytes)
+    /**
+     * Queues keeping [key] for [hikeId], with its [bytes] when the map has them, without waiting:
+     * a tile some hike keeps already is claimed with none.
+     */
+    fun offerKeep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?) {
+        if (bytes != null && bytes.isEmpty()) return
+        offers.trySend(Offer(hikeId, key, bytes))
+    }
+
+    /** Queues [bytes], just downloaded, to replace the kept copy of [key], if any hike keeps it. */
+    fun offerFreshCopy(key: KeptTileKey, bytes: ByteArray) {
+        if (bytes.isEmpty() || !store.isKept(key)) return
+        freshCopies.trySend(FreshCopy(key, bytes))
+    }
 
     override suspend fun read(key: KeptTileKey): ByteArray? = store.read(key)
 
-    private class Offer(val hikeId: HikeId, val key: KeptTileKey, val bytes: ByteArray)
+    /**
+     * Whether tiles may be kept for [hikeId] now: never on a launch whose library could not be
+     * opened, and, for a hike that let go of its tiles this launch, only once the library, read
+     * again now, still holds it.
+     */
+    private suspend fun mayKeepFor(hikeId: HikeId): Boolean {
+        val mayKeep = when {
+            !isLibraryDurable() -> false
+            !store.hasReleased(hikeId) -> true
+            else -> routeOf(hikeId).first() != null
+        }
+        if (mayKeep && store.hasReleased(hikeId)) store.readmit(hikeId)
+        return mayKeep
+    }
+
+    private fun targetOf(hikeId: HikeId, route: List<RouteCoordinate>): KeepTarget? =
+        KeptTileCorridor.around(route).takeUnless { it.isEmpty }?.let { KeepTarget(hikeId, it) }
+
+    /**
+     * Lets go, once a launch, of the tiles of hikes the library positively no longer holds. Only on
+     * a launch whose library opened: a temporary stand-in is empty and says nothing about the hikes
+     * on disk. A hike the library cannot be read for is left alone.
+     */
+    private suspend fun letGoOfHikesTheLibraryNoLongerHolds() {
+        if (!isLibraryDurable()) return
+        for (hikeId in store.usage.value.tilesByHike.keys) {
+            val isGone = try {
+                routeOf(hikeId).first() == null
+            } catch (_: IOException) {
+                false
+            }
+            if (isGone) store.releaseHike(hikeId)
+        }
+    }
+
+    private class Offer(val hikeId: HikeId, val key: KeptTileKey, val bytes: ByteArray?)
+
+    private class FreshCopy(val key: KeptTileKey, val bytes: ByteArray)
 
     private companion object {
         const val OFFER_BUFFER = 64

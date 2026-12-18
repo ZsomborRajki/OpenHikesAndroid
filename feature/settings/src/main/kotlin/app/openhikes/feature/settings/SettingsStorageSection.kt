@@ -32,8 +32,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -82,18 +84,10 @@ internal fun SettingsStorageSection(
     canClearMapCache: Boolean,
     keptTileBytes: Long?,
     autoSavesTiles: Boolean,
-    actions: SettingsStorageActions
+    actions: SettingsStorageActions,
+    keptTilesDeleteFailed: Boolean = false
 ) {
-    val breakdown = if (photoBytes != null && mapCacheBytes != null && keptTileBytes != null) {
-        StorageBreakdown(
-            offlineMapsBytes = offlineMapsBytes,
-            photoBytes = photoBytes,
-            mapCacheBytes = mapCacheBytes,
-            hikeMapsBytes = keptTileBytes
-        )
-    } else {
-        null
-    }
+    val breakdown = storageBreakdown(offlineMapsBytes, photoBytes, mapCacheBytes, keptTileBytes)
     var confirmsDeleteAll by rememberSaveable { mutableStateOf(false) }
     SettingsSection(
         title = stringResource(R.string.settings_section_storage),
@@ -132,6 +126,7 @@ internal fun SettingsStorageSection(
             testTag = OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES,
             onClick = { confirmsDeleteAll = true }
         )
+        if (keptTilesDeleteFailed) DeleteSavedTilesFailure()
     }
     if (confirmsDeleteAll) {
         DeleteSavedTilesDialog(
@@ -174,6 +169,38 @@ private fun ColumnScope.StorageAmountRows(
         title = stringResource(R.string.settings_map_cache_title),
         bytes = mapCacheBytes,
         testTag = OpenHikesTestTags.SETTINGS_MAP_CACHE_ROW
+    )
+}
+
+/** Every figure, or `null` while any is still being measured. */
+private fun storageBreakdown(
+    offlineMapsBytes: Long,
+    photoBytes: Long?,
+    mapCacheBytes: Long?,
+    keptTileBytes: Long?
+): StorageBreakdown? = if (photoBytes != null && mapCacheBytes != null && keptTileBytes != null) {
+    StorageBreakdown(
+        offlineMapsBytes = offlineMapsBytes,
+        photoBytes = photoBytes,
+        mapCacheBytes = mapCacheBytes,
+        hikeMapsBytes = keptTileBytes
+    )
+} else {
+    null
+}
+
+/** Says a *Delete All Saved Tiles* left some behind; the amount above shows what. */
+@Composable
+private fun DeleteSavedTilesFailure() {
+    Text(
+        text = stringResource(R.string.settings_delete_saved_tiles_failed),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(start = RowHorizontalPadding, end = RowHorizontalPadding, bottom = RowVerticalPadding)
+            .testTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES_FAILED)
     )
 }
 

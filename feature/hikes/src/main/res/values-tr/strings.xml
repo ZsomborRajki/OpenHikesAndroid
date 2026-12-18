@@ -299,9 +299,10 @@
     <string name="shared_hike_adding">Yürüyüşlerime ekleniyor…</string>
     <string name="hike_detail_offline_tiles">Çevrimdışı karolar</string>
     <string name="hike_detail_delete_offline_tiles">Bu yürüyüşün çevrimdışı karolarını sil</string>
-    <string name="hike_detail_auto_saving_tiles">Siz gezinirken parkurun yakınındaki karolar otomatik kaydediliyor (şimdiye kadar %1$d).</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Bu yürüyüşün çevrimdışı karoları silinemedi. Lütfen yeniden deneyin.</string>
+    <string name="hike_detail_auto_saving_tiles">Siz gezinirken parkurun yakınındaki karolar otomatik kaydediliyor (şimdiye kadar %1$s).</string>
     <plurals name="hike_detail_auto_saved_tiles_at_cap">
-        <item quantity="one">Parkurun yakınında %1$d karo otomatik kaydedildi – saklama sınırına ulaşıldı.</item>
-        <item quantity="other">Parkurun yakınında %1$d karo otomatik kaydedildi – saklama sınırına ulaşıldı.</item>
+        <item quantity="one">Parkurun yakınında %1$s karo otomatik kaydedildi – saklama sınırına ulaşıldı.</item>
+        <item quantity="other">Parkurun yakınında %1$s karo otomatik kaydedildi – saklama sınırına ulaşıldı.</item>
     </plurals>
 </resources>

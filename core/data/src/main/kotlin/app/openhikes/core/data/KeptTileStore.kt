@@ -19,6 +19,11 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * Every write may fail (a full disk, a folder that cannot be made). A failed keep leaves the map
  * as it was: the tile is simply not kept.
+ *
+ * A hike that let go of its tiles takes no new claims for the rest of the launch, whatever was
+ * queued for it before: a deleted hike's offers in flight, or, after a route edit, offers for ground
+ * outside its new line. Only [readmit], once the hike was read back from the library afresh, lets it
+ * claim again (a hike restored under the same id, or one whose tiles the hiker deleted).
  */
 interface KeptTileStore {
     /** What the kept tiles take. [KeptTileUsage.isMeasured] is false until [load] has finished. */
@@ -31,16 +36,25 @@ interface KeptTileStore {
     suspend fun read(key: KeptTileKey): ByteArray?
 
     /**
-     * Claims [key] for [hikeId]. When no hike keeps the tile yet its [bytes] are written first;
-     * without them the outcome is [KeepTileOutcome.NEEDS_BYTES] and nothing changes. With
-     * [replacesStoredBytes], bytes fresh from the network replace a copy kept already.
+     * Whether some hike keeps [key], answered from memory without waiting: `false` until [load] has
+     * finished. For deciding, on the thread that loads a tile, whether the tile is kept already.
      */
-    suspend fun keep(
-        hikeId: HikeId,
-        key: KeptTileKey,
-        bytes: ByteArray?,
-        replacesStoredBytes: Boolean = false
-    ): KeepTileOutcome
+    fun isKept(key: KeptTileKey): Boolean
+
+    /**
+     * Claims [key] for [hikeId]. When no hike keeps the tile yet its [bytes] are written first;
+     * without them the outcome is [KeepTileOutcome.NEEDS_BYTES] and nothing changes.
+     */
+    suspend fun keep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?): KeepTileOutcome
+
+    /**
+     * A fresh copy of [key] just downloaded: it replaces the kept bytes, whichever hikes keep the
+     * tile. Nothing happens to a tile no hike keeps. A copy that cannot be written (no room, the
+     * provider's quota, a failed write) leaves the older one, except for a source kept only until
+     * a fresh copy comes ([app.openhikes.core.model.KeptTileSource.keptOnlyUntilFresh]), whose
+     * older copy is then deleted with every claim on it.
+     */
+    suspend fun refresh(key: KeptTileKey, bytes: ByteArray)
 
     /** Lets go of every tile [hikeId] keeps, deleting those no other hike claims. */
     suspend fun releaseHike(hikeId: HikeId): Result<Unit>
@@ -51,7 +65,16 @@ interface KeptTileStore {
      */
     suspend fun releaseOutside(hikeId: HikeId, corridor: KeptTileCorridor): Result<Unit>
 
-    /** Deletes every kept tile of every hike. */
+    /** Whether [hikeId] let go of its tiles this launch and takes no claims until [readmit]. */
+    fun hasReleased(hikeId: HikeId): Boolean
+
+    /** Lets [hikeId], read back from the library after it let go of its tiles, claim tiles again. */
+    fun readmit(hikeId: HikeId)
+
+    /**
+     * Deletes every kept tile of every hike. On a failure, what could not be deleted is read back
+     * from disk, so [usage] shows what is really left.
+     */
     suspend fun clear(): Result<Unit>
 }
 
@@ -74,6 +97,12 @@ enum class KeepTileOutcome {
 
     /** The map's provider allows no more on this device. */
     REFUSED_BY_QUOTA,
+
+    /**
+     * The hike let go of its tiles this launch (it was deleted, or the tile lies outside its edited
+     * line), so the offer came from before that and is not kept.
+     */
+    REFUSED_RELEASED,
 
     /** The disk is nearly full; tiles are not kept until there is room again. */
     NO_ROOM,

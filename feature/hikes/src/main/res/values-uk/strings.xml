@@ -335,11 +335,12 @@
     <string name="shared_hike_adding">Додавання до моїх походів…</string>
     <string name="hike_detail_offline_tiles">Офлайн-тайли</string>
     <string name="hike_detail_delete_offline_tiles">Видалити офлайн-тайли цього походу</string>
-    <string name="hike_detail_auto_saving_tiles">Автозбереження тайлів поблизу стежки під час перегляду (уже %1$d).</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Не вдалося видалити офлайн-тайли цього походу. Спробуйте ще раз.</string>
+    <string name="hike_detail_auto_saving_tiles">Автозбереження тайлів поблизу стежки під час перегляду (уже %1$s).</string>
     <plurals name="hike_detail_auto_saved_tiles_at_cap">
-        <item quantity="one">Автоматично збережено %1$d тайл поблизу стежки — досягнуто ліміту сховища.</item>
-        <item quantity="few">Автоматично збережено %1$d тайли поблизу стежки — досягнуто ліміту сховища.</item>
-        <item quantity="many">Автоматично збережено %1$d тайлів поблизу стежки — досягнуто ліміту сховища.</item>
-        <item quantity="other">Автоматично збережено %1$d тайла поблизу стежки — досягнуто ліміту сховища.</item>
+        <item quantity="one">Автоматично збережено %1$s тайл поблизу стежки — досягнуто ліміту сховища.</item>
+        <item quantity="few">Автоматично збережено %1$s тайли поблизу стежки — досягнуто ліміту сховища.</item>
+        <item quantity="many">Автоматично збережено %1$s тайлів поблизу стежки — досягнуто ліміту сховища.</item>
+        <item quantity="other">Автоматично збережено %1$s тайла поблизу стежки — досягнуто ліміту сховища.</item>
     </plurals>
 </resources>

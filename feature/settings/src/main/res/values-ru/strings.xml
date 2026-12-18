@@ -142,10 +142,11 @@
     </plurals>
     <string name="settings_hike_maps_title">Карты походов</string>
     <string name="settings_auto_save_tiles_title">Автосохранение тайлов</string>
-    <string name="settings_auto_save_tiles_summary">Сохраняет карту вокруг похода, пока вы ее просматриваете, чтобы она была доступна без сигнала. Для карты OpenHikes вместо этого можно загрузить целую страну в разделе «Офлайн-карты».</string>
+    <string name="settings_auto_save_tiles_summary">Сохраняет карту вокруг похода, пока вы ее просматриваете, чтобы она была доступна без сигнала. Целую страну можно загрузить в разделе «Офлайн-карты».</string>
     <string name="settings_delete_saved_tiles">Удалить все сохраненные тайлы</string>
     <string name="settings_delete_saved_tiles_dialog_title">Удалить все сохраненные тайлы карты?</string>
     <string name="settings_delete_saved_tiles_dialog_message">Ваши походы лишатся офлайн-карт, и кэш карт тоже будет очищен. Тайлы загрузятся заново, когда вы снова откроете карты в сети.</string>
     <string name="settings_delete_saved_tiles_confirm">Удалить все</string>
     <string name="settings_delete_saved_tiles_cancel">Отменить</string>
+    <string name="settings_delete_saved_tiles_failed">Не удалось удалить некоторые сохраненные тайлы. Оставшиеся видны в разделе «Карты походов».</string>
 </resources>

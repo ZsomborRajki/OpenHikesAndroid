@@ -52,10 +52,28 @@ class KeptTileSourceTest {
     }
 
     @Test
-    fun theOpenHikesMapKeepsOnlyTheZoomsItReadsOffline() {
+    fun theOpenHikesMapKeepsTheTrailReadingZoomsItsServerServesAndNoDeeper() {
         assertThat(KeptTileSource.OPENHIKES_BASEMAP.keeps(14)).isTrue()
-        assertThat(KeptTileSource.OPENHIKES_BASEMAP.keeps(15)).isFalse()
-        assertThat(KeptTileSource.OPENHIKES_EXTRAS.keeps(15)).isFalse()
+        assertThat(KeptTileSource.OPENHIKES_BASEMAP.keeps(15)).isTrue()
+        assertThat(KeptTileSource.OPENHIKES_EXTRAS.keeps(15)).isTrue()
+        assertThat(KeptTileSource.OPENHIKES_BASEMAP.keeps(16)).isFalse()
+        assertThat(KeptTileSource.OPENHIKES_EXTRAS.keeps(16)).isFalse()
+    }
+
+    @Test
+    fun onlyThunderforestTilesAreKeptJustUntilAFreshCopyComes() {
+        assertThat(KeptTileSource.entries.filter { it.keptOnlyUntilFresh })
+            .containsExactly(KeptTileSource.THUNDERFOREST_OUTDOORS)
+    }
+
+    @Test
+    fun theTileContainingAPlaceIsTheSlippyMapTile() {
+        val zermatt = GeoCoordinate(latitude = 46.02, longitude = 7.75)
+
+        assertThat(KeptTileKey.containing(KeptTileSource.OPENHIKES_BASEMAP, 15, zermatt))
+            .isEqualTo(KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 15, x = 17_089, y = 11_654))
+        assertThat(KeptTileKey.containing(KeptTileSource.OPENHIKES_BASEMAP, 0, zermatt))
+            .isEqualTo(KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 0, x = 0, y = 0))
     }
 
     @Test

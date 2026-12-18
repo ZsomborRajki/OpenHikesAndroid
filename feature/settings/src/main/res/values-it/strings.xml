@@ -130,10 +130,11 @@
     </plurals>
     <string name="settings_hike_maps_title">Mappe delle escursioni</string>
     <string name="settings_auto_save_tiles_title">Salvataggio automatico dei tasselli</string>
-    <string name="settings_auto_save_tiles_summary">Salva la mappa intorno a un’escursione mentre la esplori, così è disponibile anche senza segnale. Per la mappa OpenHikes, «Mappe offline» scarica invece un intero paese.</string>
+    <string name="settings_auto_save_tiles_summary">Salva la mappa intorno a un’escursione mentre la esplori, così è disponibile anche senza segnale. «Mappe offline» scarica un intero paese.</string>
     <string name="settings_delete_saved_tiles">Elimina tutti i tasselli salvati</string>
     <string name="settings_delete_saved_tiles_dialog_title">Eliminare tutti i tasselli della mappa salvati?</string>
     <string name="settings_delete_saved_tiles_dialog_message">Le tue escursioni perdono le mappe offline, e anche la cache delle mappe viene svuotata. I tasselli verranno scaricati di nuovo quando visualizzerai le mappe online.</string>
     <string name="settings_delete_saved_tiles_confirm">Elimina tutto</string>
     <string name="settings_delete_saved_tiles_cancel">Annulla</string>
+    <string name="settings_delete_saved_tiles_failed">Non è stato possibile eliminare alcuni tasselli salvati. «Mappe delle escursioni» mostra cosa resta.</string>
 </resources>

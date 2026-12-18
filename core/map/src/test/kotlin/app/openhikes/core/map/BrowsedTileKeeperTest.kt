@@ -1,5 +1,13 @@
 package app.openhikes.core.map
 
+import app.openhikes.core.common.vectortile.MapboxVectorTile
+import app.openhikes.core.common.vectortile.MvtFeature
+import app.openhikes.core.common.vectortile.MvtGeometryCodec
+import app.openhikes.core.common.vectortile.MvtGeometryType
+import app.openhikes.core.common.vectortile.MvtLayer
+import app.openhikes.core.common.vectortile.MvtPoint
+import app.openhikes.core.common.vectortile.MvtPolygon
+import app.openhikes.core.common.vectortile.MvtValue
 import app.openhikes.core.data.FileKeptTileStore
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.HikeId
@@ -179,6 +187,132 @@ class BrowsedTileKeeperTest {
     }
 
     @Test
+    fun aTrailBrowsedAtZoom15And16DrawsAtThoseZoomsWithNoSignal() = runTest {
+        val root = tempFolder.newFolder("kept")
+        val online = map(root, online = true, switchOn = true, selected = hike)
+        runCurrent()
+        // Online the OpenHikes sources stop at the server's deepest zoom, 15: a camera at 15 or 16
+        // asks for the same zoom-15 tiles and overzooms them at 16.
+        assertThat(resolveOpenHikesVectorZooms(true, 15, offlineBasemapMaxZoom = 0, offlineExtrasMaxZoom = 0))
+            .isEqualTo(15 to 15)
+        val trailReading = tileAt(latitude = 47.01, longitude = 11.0, z = 15)
+        online.provider.loadTile(trailReading)
+        online.provider.loadTile(nearTile)
+        runCurrent()
+        assertThat(online.store.usage.value.tileCount(hike)).isEqualTo(2)
+        val requestsOnline = server.requestCount
+
+        val coldOffline = map(root, online = false, switchOn = false, selected = null)
+        runCurrent()
+
+        // With tiles kept, the offline sources run to 15 too, so a camera at 15 or 16 reads them.
+        assertThat(coldOffline.keeper.keepsOpenHikesTiles.value).isTrue()
+        assertThat(
+            resolveOpenHikesVectorZooms(
+                allowRemoteRequests = false,
+                onlineMaxZoom = 15,
+                offlineBasemapMaxZoom = 0,
+                offlineExtrasMaxZoom = 0,
+                keepsTiles = coldOffline.keeper.keepsOpenHikesTiles.value
+            )
+        ).isEqualTo(15 to 15)
+        assertThat(coldOffline.provider.loadTile(trailReading)).isEqualTo(TILE_BYTES)
+        // A zoom-15 tile only ever seen from zoom 14 is cut from its kept parent, never left blank.
+        val seenFromFurtherOut = listOf(0L to 0L, 0L to 1L, 1L to 0L, 1L to 1L)
+            .map { (dx, dy) -> TileCoordinate(15, nearTile.x * 2 + dx, nearTile.y * 2 + dy) }
+            .first { it.x != trailReading.x || it.y != trailReading.y }
+        val cut = MapboxVectorTile.decode(coldOffline.provider.loadTile(seenFromFurtherOut))
+        assertThat(cut.layers.keys).containsExactly("earth")
+        assertThat(server.requestCount).isEqualTo(requestsOnline)
+    }
+
+    @Test
+    fun withNothingKeptTheOfflineSourcesStopWhereTheDownloadsDo() {
+        assertThat(
+            resolveOpenHikesVectorZooms(
+                false,
+                15,
+                offlineBasemapMaxZoom = 0,
+                offlineExtrasMaxZoom = 0,
+                keepsTiles = false
+            )
+        ).isEqualTo(14 to 14)
+    }
+
+    @Test
+    fun aDeletedHikeKeepsNothingTheMapLoadedBeforeItsTargetCleared() = runTest {
+        val map = map(tempFolder.newFolder("kept"), online = true, switchOn = true, selected = hike)
+        runCurrent()
+
+        // The map loads a tile near the hike, and the hike is deleted before the write is made.
+        map.provider.loadTile(nearTile)
+        map.store.releaseHike(hike)
+        runCurrent()
+
+        assertThat(map.store.usage.value.totalBytes).isEqualTo(0L)
+        assertThat(map.keeper.claimingHike(keyOf(nearTile))).isEqualTo(hike)
+    }
+
+    @Test
+    fun aHikeThatLetGoOfItsTilesKeepsAgainOnlyWhenSelectedAnewAndStillInTheLibrary() = runTest {
+        val selected = MutableStateFlow<HikeId?>(hike)
+        val routeState = MutableStateFlow<List<RouteCoordinate>?>(route)
+        val map =
+            map(tempFolder.newFolder("kept"), online = true, switchOn = true, selected = selected, route = routeState)
+        runCurrent()
+        map.store.releaseHike(hike)
+
+        selected.value = null
+        runCurrent()
+        selected.value = hike
+        runCurrent()
+        map.provider.loadTile(nearTile)
+        runCurrent()
+        assertThat(map.store.usage.value.tileCount(hike)).isEqualTo(1)
+
+        map.store.releaseHike(hike)
+        routeState.value = null
+        selected.value = null
+        runCurrent()
+        selected.value = hike
+        runCurrent()
+        assertThat(map.keeper.target.value).isNull()
+    }
+
+    @Test
+    fun onATemporaryLaunchNothingIsKeptAndNoClaimIsLetGo() = runTest {
+        val root = tempFolder.newFolder("kept")
+        val other = HikeId("kept-on-disk")
+        val seeded = FileKeptTileStore(root = root, ioDispatcher = StandardTestDispatcher(testScheduler))
+        seeded.keep(other, keyOf(farTile), TILE_BYTES)
+
+        val map = map(root, online = true, switchOn = true, selected = hike, durable = false, otherRoutes = emptyMap())
+        runCurrent()
+        map.provider.loadTile(nearTile)
+        runCurrent()
+
+        assertThat(map.keeper.target.value).isNull()
+        assertThat(map.store.usage.value.tileCount(hike)).isEqualTo(0)
+        assertThat(map.store.usage.value.tileCount(other)).isEqualTo(1)
+    }
+
+    @Test
+    fun aLaunchWhoseLibraryOpenedLetsGoOfHikesItNoLongerHolds() = runTest {
+        val root = tempFolder.newFolder("kept")
+        val gone = HikeId("deleted-while-tiles-stayed")
+        val seeded = FileKeptTileStore(root = root, ioDispatcher = StandardTestDispatcher(testScheduler))
+        seeded.keep(gone, keyOf(farTile), TILE_BYTES)
+        seeded.keep(hike, keyOf(nearTile), TILE_BYTES)
+
+        val map = map(root, online = true, switchOn = false, selected = null, otherRoutes = mapOf(gone to null))
+        runCurrent()
+
+        assertThat(map.store.usage.value.tileCount(gone)).isEqualTo(0)
+        assertThat(map.store.read(keyOf(farTile))).isNull()
+        assertThat(map.store.usage.value.tileCount(hike)).isEqualTo(1)
+    }
+
+    @Test
     fun rasterMapsWithKeptTilesAreReportedSoTheyDrawOffline() = runTest {
         val root = tempFolder.newFolder("kept")
         val map = map(root, online = true, switchOn = true, selected = hike)
@@ -202,7 +336,21 @@ class BrowsedTileKeeperTest {
         switchOn: Boolean,
         selected: HikeId?,
         country: Map<TileAddress, ByteArray> = emptyMap(),
-        route: MutableStateFlow<List<RouteCoordinate>?> = MutableStateFlow(this@BrowsedTileKeeperTest.route)
+        route: MutableStateFlow<List<RouteCoordinate>?> = MutableStateFlow(this@BrowsedTileKeeperTest.route),
+        durable: Boolean = true,
+        otherRoutes: Map<HikeId, List<RouteCoordinate>?> = emptyMap()
+    ): KeepingMap = map(root, online, switchOn, MutableStateFlow(selected), country, route, durable, otherRoutes)
+
+    @Suppress("LongParameterList")
+    private fun TestScope.map(
+        root: File,
+        online: Boolean,
+        switchOn: Boolean,
+        selected: MutableStateFlow<HikeId?>,
+        country: Map<TileAddress, ByteArray> = emptyMap(),
+        route: MutableStateFlow<List<RouteCoordinate>?> = MutableStateFlow(this@BrowsedTileKeeperTest.route),
+        durable: Boolean = true,
+        otherRoutes: Map<HikeId, List<RouteCoordinate>?> = emptyMap()
     ): KeepingMap {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val policy = stubPolicy(online)
@@ -211,9 +359,10 @@ class BrowsedTileKeeperTest {
         val keeper = BrowsedTileKeeper(
             store = store,
             switchSetting = MutableStateFlow(switchOn),
-            selectedHikeId = MutableStateFlow(selected),
-            routeOf = { route },
+            selectedHikeId = selected,
+            routeOf = { id -> if (id in otherRoutes) MutableStateFlow(otherRoutes[id]) else route },
             onKeptStylesChanged = { keptStyles.value = it },
+            isLibraryDurable = { durable },
             scope = backgroundScope,
             defaultDispatcher = dispatcher
         )
@@ -260,7 +409,34 @@ class BrowsedTileKeeperTest {
         KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, tile.zoomLevel, tile.x.toInt(), tile.y.toInt())
 
     private companion object {
-        val TILE_BYTES = "kept-vector-tile".encodeToByteArray()
+        /** A real MVT, so a tile cut from it decodes. */
+        val TILE_BYTES: ByteArray = MapboxVectorTile.encode(
+            MapboxVectorTile(
+                mapOf(
+                    "earth" to MvtLayer(
+                        name = "earth",
+                        features = listOf(
+                            MvtFeature(
+                                type = MvtGeometryType.POLYGON,
+                                properties = mapOf("kind" to MvtValue.Text("earth")),
+                                geometry = MvtGeometryCodec.encodePolygons(
+                                    listOf(
+                                        MvtPolygon(
+                                            listOf(
+                                                MvtPoint(0, 0),
+                                                MvtPoint(4_096, 0),
+                                                MvtPoint(4_096, 4_096),
+                                                MvtPoint(0, 4_096)
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
 
         fun tileAt(latitude: Double, longitude: Double, z: Int = 14): TileCoordinate {
             val n = (1 shl z).toDouble()

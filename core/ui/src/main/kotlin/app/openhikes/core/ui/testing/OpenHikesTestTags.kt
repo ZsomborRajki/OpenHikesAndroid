@@ -221,6 +221,7 @@ object OpenHikesTestTags {
     const val SETTINGS_DELETE_SAVED_TILES = "settings-delete-saved-tiles"
     const val SETTINGS_DELETE_SAVED_TILES_DIALOG = "settings-delete-saved-tiles-dialog"
     const val SETTINGS_DELETE_SAVED_TILES_CONFIRM = "settings-delete-saved-tiles-confirm"
+    const val SETTINGS_DELETE_SAVED_TILES_FAILED = "settings-delete-saved-tiles-failed"
     const val HIKE_DETAIL_OFFLINE_TILES_ROW = "hike-detail-offline-tiles-row"
     const val HIKE_DETAIL_DELETE_OFFLINE_TILES = "hike-detail-delete-offline-tiles"
     const val HIKE_DETAIL_AUTO_SAVE_NOTE = "hike-detail-auto-save-note"

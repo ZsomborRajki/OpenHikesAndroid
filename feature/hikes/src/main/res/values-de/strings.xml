@@ -299,9 +299,10 @@
     <string name="shared_hike_adding">Wird zu meinen Wanderungen hinzugefügt…</string>
     <string name="hike_detail_offline_tiles">Offlinekacheln</string>
     <string name="hike_detail_delete_offline_tiles">Offlinekacheln dieser Wanderung löschen</string>
-    <string name="hike_detail_auto_saving_tiles">Kacheln nahe dem Weg werden beim Ansehen automatisch gespeichert (bisher %1$d).</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Die Offlinekacheln dieser Wanderung konnten nicht gelöscht werden. Bitte versuche es erneut.</string>
+    <string name="hike_detail_auto_saving_tiles">Kacheln nahe dem Weg werden beim Ansehen automatisch gespeichert (bisher %1$s).</string>
     <plurals name="hike_detail_auto_saved_tiles_at_cap">
-        <item quantity="one">%1$d Kachel nahe dem Weg automatisch gespeichert – Speichergrenze erreicht.</item>
-        <item quantity="other">%1$d Kacheln nahe dem Weg automatisch gespeichert – Speichergrenze erreicht.</item>
+        <item quantity="one">%1$s Kachel nahe dem Weg automatisch gespeichert – Speichergrenze erreicht.</item>
+        <item quantity="other">%1$s Kacheln nahe dem Weg automatisch gespeichert – Speichergrenze erreicht.</item>
     </plurals>
 </resources>

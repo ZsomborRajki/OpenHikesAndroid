@@ -1,5 +1,10 @@
 package app.openhikes.core.model
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.ln
+import kotlin.math.tan
+
 /**
  * The fixed numbers of *Auto-Save Tiles*: keeping the map tiles a hiker views near the selected
  * hike, so the map around it still draws with no signal.
@@ -38,8 +43,12 @@ enum class KeptTileQuota(val byteLimit: Long) {
     STADIA(byteLimit = 100L * 1_000L * 1_000L)
 }
 
-/** The deepest zoom the OpenHikes map asks for with no connection; it overzooms past it. */
-const val OPENHIKES_OFFLINE_MAX_ZOOM = 14
+/**
+ * The deepest zoom `tiles.openhikes.app` serves the OpenHikes map at (its manifest's `maximumZoom`).
+ * Online the map asks for these tiles from camera zoom 15 on and overzooms them deeper, so they are
+ * what a hiker reads a trail on; with tiles kept, the map asks for them offline too.
+ */
+const val OPENHIKES_KEPT_MAX_ZOOM = 15
 private const val STADIA_MAX_ZOOM = 20
 private const val THUNDERFOREST_MAX_ZOOM = 22
 
@@ -49,17 +58,21 @@ private const val THUNDERFOREST_MAX_ZOOM = 22
  * cites the terms read.
  *
  * The OpenHikes maps share two sources, the basemap and its extras, whatever palette draws them.
- * They are kept only up to [maximumKeptZoom], the deepest zoom the OpenHikes map asks for with no
- * connection (it draws deeper zooms from those tiles), so no kept tile is one it would never read.
+ * They are kept up to [maximumKeptZoom], the deepest zoom the OpenHikes server serves: deeper zooms
+ * are drawn from those tiles, online and offline alike, so no kept tile is one the map never reads.
+ *
+ * [keptOnlyUntilFresh] marks a provider whose terms allow keeping a tile only until a fresh copy is
+ * downloaded: a fresh copy that cannot be kept in its place takes the kept one with it.
  */
 enum class KeptTileSource(
     val storageName: String,
     val maximumKeptZoom: Int,
     val quota: KeptTileQuota? = null,
-    val rasterStyleId: String? = null
+    val rasterStyleId: String? = null,
+    val keptOnlyUntilFresh: Boolean = false
 ) {
-    OPENHIKES_BASEMAP(storageName = "openhikes-basemap", maximumKeptZoom = OPENHIKES_OFFLINE_MAX_ZOOM),
-    OPENHIKES_EXTRAS(storageName = "openhikes-extras", maximumKeptZoom = OPENHIKES_OFFLINE_MAX_ZOOM),
+    OPENHIKES_BASEMAP(storageName = "openhikes-basemap", maximumKeptZoom = OPENHIKES_KEPT_MAX_ZOOM),
+    OPENHIKES_EXTRAS(storageName = "openhikes-extras", maximumKeptZoom = OPENHIKES_KEPT_MAX_ZOOM),
     STADIA_OUTDOORS(
         storageName = "stadia-outdoors",
         maximumKeptZoom = STADIA_MAX_ZOOM,
@@ -72,10 +85,16 @@ enum class KeptTileSource(
         quota = KeptTileQuota.STADIA,
         rasterStyleId = MapStyleId.STAMEN_TERRAIN
     ),
+
+    /**
+     * Thunderforest's terms allow retaining tiles "beyond the HTTP Expiry date, until fresh tiles are
+     * downloaded".
+     */
     THUNDERFOREST_OUTDOORS(
         storageName = "thunderforest-outdoors",
         maximumKeptZoom = THUNDERFOREST_MAX_ZOOM,
-        rasterStyleId = MapStyleId.THUNDERFOREST_OUTDOORS
+        rasterStyleId = MapStyleId.THUNDERFOREST_OUTDOORS,
+        keptOnlyUntilFresh = true
     );
 
     fun keeps(z: Int): Boolean = z in 0..maximumKeptZoom
@@ -97,8 +116,21 @@ data class KeptTileKey(val source: KeptTileSource, val z: Int, val x: Int, val y
     val isValid: Boolean
         get() = z in 0..MAX_ZOOM && x >= 0 && y >= 0 && x < (1 shl z) && y < (1 shl z)
 
-    private companion object {
-        const val MAX_ZOOM = 24
+    companion object {
+        private const val MAX_ZOOM = 24
+        private const val MAX_MERCATOR_LATITUDE = 85.05112878
+        private const val HALF_TURN_DEGREES = 180.0
+        private const val FULL_TURN_DEGREES = 360.0
+
+        /** The tile of [source] at zoom [z] that [coordinate] lies in. */
+        fun containing(source: KeptTileSource, z: Int, coordinate: GeoCoordinate): KeptTileKey {
+            val n = 1 shl z
+            val latitude = coordinate.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE)
+            val radians = latitude * PI / HALF_TURN_DEGREES
+            val x = ((coordinate.longitude + HALF_TURN_DEGREES) / FULL_TURN_DEGREES * n).toInt()
+            val y = ((1.0 - ln(tan(radians) + 1.0 / cos(radians)) / PI) / 2.0 * n).toInt()
+            return KeptTileKey(source, z, x.coerceIn(0, n - 1), y.coerceIn(0, n - 1))
+        }
     }
 }
 

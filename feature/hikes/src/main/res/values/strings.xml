@@ -315,9 +315,10 @@
     <string name="shared_hike_adding">Adding to My Hikes…</string>
     <string name="hike_detail_offline_tiles">Offline tiles</string>
     <string name="hike_detail_delete_offline_tiles">Delete this hike’s offline tiles</string>
-    <string name="hike_detail_auto_saving_tiles">Auto-saving tiles near the trail as you browse (%1$d so far).</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Couldn’t delete this hike’s offline tiles. Please try again.</string>
+    <string name="hike_detail_auto_saving_tiles">Auto-saving tiles near the trail as you browse (%1$s so far).</string>
     <plurals name="hike_detail_auto_saved_tiles_at_cap">
-        <item quantity="one">Auto-saved %1$d tile near the trail — storage limit reached.</item>
-        <item quantity="other">Auto-saved %1$d tiles near the trail — storage limit reached.</item>
+        <item quantity="one">Auto-saved %1$s tile near the trail — storage limit reached.</item>
+        <item quantity="other">Auto-saved %1$s tiles near the trail — storage limit reached.</item>
     </plurals>
 </resources>

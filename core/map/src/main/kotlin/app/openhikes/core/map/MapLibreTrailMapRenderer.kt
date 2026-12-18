@@ -151,6 +151,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val mapProviderKeys: MapProviderKeys,
     private val hikingRoutesTileProvider: HikingRoutesTileProvider,
     private val basemapCoordinator: MapBasemapCoordinator,
+    private val browsedTileKeeper: BrowsedTileKeeper,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -199,7 +200,8 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         val sourceSpec = rememberOpenHikesVectorSourceSpec(
             allowRemoteRequests = allowRemoteRequests,
             offlineTileArchives = offlineTileArchives,
-            vectorTileArchivesManager = vectorTileArchivesManager
+            vectorTileArchivesManager = vectorTileArchivesManager,
+            keepsTiles = browsedTileKeeper.keepsOpenHikesTiles
         )
         val stylePlan = resolveMapStylePlan(
             overlayState = overlayState,
@@ -375,8 +377,10 @@ private fun TrailMapCanvas(
 private fun rememberOpenHikesVectorSourceSpec(
     allowRemoteRequests: Boolean,
     offlineTileArchives: OfflineTileArchiveSource,
-    vectorTileArchivesManager: VectorTileArchivesManager
+    vectorTileArchivesManager: VectorTileArchivesManager,
+    keepsTiles: StateFlow<Boolean>
 ): OpenHikesVectorSourceSpec {
+    val keepsOpenHikesTiles by keepsTiles.collectAsStateWithLifecycle()
     val archiveRevision by offlineTileArchives.archiveRevision.collectAsStateWithLifecycle()
     val offlineBasemapMaxZoom by offlineTileArchives.maximumBasemapZoom.collectAsStateWithLifecycle()
     val offlineExtrasMaxZoom by offlineTileArchives.maximumExtrasZoom.collectAsStateWithLifecycle()
@@ -400,7 +404,8 @@ private fun rememberOpenHikesVectorSourceSpec(
         allowRemoteRequests = allowRemoteRequests,
         onlineMaxZoom = activeOnlineSource?.maximumZoom,
         offlineBasemapMaxZoom = offlineBasemapMaxZoom,
-        offlineExtrasMaxZoom = offlineExtrasMaxZoom
+        offlineExtrasMaxZoom = offlineExtrasMaxZoom,
+        keepsTiles = keepsOpenHikesTiles
     )
     return OpenHikesVectorSourceSpec(
         archiveRevision = archiveRevision,

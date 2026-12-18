@@ -1283,7 +1283,9 @@ class HikeDetailViewModel @AssistedInject constructor(
             }
 
             HikeOfflineAction.DeleteKeptTiles -> viewModelScope.launch {
-                keptTileStore.releaseHike(hikeId)
+                if (keptTileStore.releaseHike(hikeId).isFailure) {
+                    actionErrorState.value = HikeDetailError.KEPT_TILES_DELETE_FAILED
+                }
             }
         }
     }

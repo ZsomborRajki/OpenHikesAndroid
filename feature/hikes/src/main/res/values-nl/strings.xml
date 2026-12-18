@@ -299,9 +299,10 @@
     <string name="shared_hike_adding">Toevoegen aan mijn wandelingen…</string>
     <string name="hike_detail_offline_tiles">Offline tegels</string>
     <string name="hike_detail_delete_offline_tiles">Verwijder de offline tegels van deze wandeling</string>
-    <string name="hike_detail_auto_saving_tiles">Tegels bij het pad worden automatisch bewaard terwijl je rondkijkt (tot nu toe %1$d).</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Kon de offline tegels van deze wandeling niet verwijderen. Probeer het opnieuw.</string>
+    <string name="hike_detail_auto_saving_tiles">Tegels bij het pad worden automatisch bewaard terwijl je rondkijkt (tot nu toe %1$s).</string>
     <plurals name="hike_detail_auto_saved_tiles_at_cap">
-        <item quantity="one">%1$d tegel bij het pad automatisch bewaard – opslaglimiet bereikt.</item>
-        <item quantity="other">%1$d tegels bij het pad automatisch bewaard – opslaglimiet bereikt.</item>
+        <item quantity="one">%1$s tegel bij het pad automatisch bewaard – opslaglimiet bereikt.</item>
+        <item quantity="other">%1$s tegels bij het pad automatisch bewaard – opslaglimiet bereikt.</item>
     </plurals>
 </resources>

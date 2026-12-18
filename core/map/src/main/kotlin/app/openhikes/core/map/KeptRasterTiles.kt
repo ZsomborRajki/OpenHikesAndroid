@@ -1,12 +1,7 @@
 package app.openhikes.core.map
 
-import android.content.Context
-import android.database.DatabaseErrorHandler
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteException
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.data.KeepTileOutcome
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.KeptTileSource
@@ -15,15 +10,10 @@ import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.network.TileOkHttpClient
-import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.time.Instant as JavaInstant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import java.util.zip.DataFormatException
-import java.util.zip.Inflater
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
@@ -65,11 +55,6 @@ internal sealed interface RasterTileLoad {
     enum class Reason { NOT_FOUND, SERVER, CONNECTION, RATE_LIMIT, OTHER }
 }
 
-/** Reads a tile MapLibre's own cache holds, for keeping a tile it drew without asking the network. */
-internal fun interface AmbientTileLookup {
-    fun read(urlTemplate: String, z: Int, x: Int, y: Int): ByteArray?
-}
-
 /**
  * *Auto-Save Tiles* for the raster maps whose terms allow it (see [KeptTileSource]): Stadia
  * Outdoors, Stamen Terrain and Thunderforest Outdoors, with a developer key.
@@ -81,14 +66,23 @@ internal fun interface AmbientTileLookup {
  * one request asked, honoring the cache's expiry and revalidating with its validators, and on top:
  *
  * - a tile fetched while it lies near the selected hike is kept for it;
+ * - a fresh copy fetched of a tile any hike keeps replaces the kept one, whatever is selected and
+ *   whether or not the switch is on: Thunderforest allows keeping a tile only until a fresh one is
+ *   downloaded;
  * - a tile MapLibre drew from its fresh cache, which it asks about without needing an answer, is
- *   answered *not modified* without the network, as its own loader would, and kept from that cache
- *   when it is near the hike and not kept yet;
+ *   answered *not modified* without the network, as its own loader would;
+ * - a tile near the hike that is not kept yet is revalidated without validators, so the one request
+ *   MapLibre makes brings its bytes back to keep rather than a bare *not modified*;
  * - with no connection, or when the request fails, a kept tile answers it. This is how a kept map
  *   draws on a launch with no signal.
  *
- * It never asks for a tile MapLibre did not ask for. Everything runs on MapLibre's loader thread
- * pool, never on its render thread.
+ * MapLibre's own cache is never read: it is MapLibre's database, written by its own copy of SQLite,
+ * and a second reader in the process could see a page mid-write. So a tile MapLibre draws from that
+ * cache while it is still fresh is kept only once MapLibre asks for it again, when its copy expires.
+ *
+ * Keeping never holds MapLibre up: the tile is answered first, and what is to be kept is queued to
+ * [BrowsedTileKeeper]'s worker. It never asks for a tile MapLibre did not ask for. Everything runs
+ * on MapLibre's loader thread pool, never on its render thread.
  */
 @Singleton
 internal class KeptRasterTiles(
@@ -96,7 +90,6 @@ internal class KeptRasterTiles(
     private val httpClient: OkHttpClient,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val mapProviderKeys: MapProviderKeys,
-    private val ambientCache: AmbientTileLookup,
     private val clock: OpenHikesClock,
     private val ioDispatcher: CoroutineDispatcher
 ) {
@@ -106,7 +99,6 @@ internal class KeptRasterTiles(
         @TileOkHttpClient httpClient: OkHttpClient,
         tileNetworkPolicy: TileNetworkPolicy,
         mapProviderKeys: MapProviderKeys,
-        @ApplicationContext context: Context,
         clock: OpenHikesClock,
         @IoDispatcher ioDispatcher: CoroutineDispatcher
     ) : this(
@@ -114,7 +106,6 @@ internal class KeptRasterTiles(
         httpClient = httpClient,
         tileNetworkPolicy = tileNetworkPolicy,
         mapProviderKeys = mapProviderKeys,
-        ambientCache = MapLibreAmbientTileLookup(mapLibreCacheFile(context)),
         clock = clock,
         ioDispatcher = ioDispatcher
     )
@@ -140,7 +131,7 @@ internal class KeptRasterTiles(
         return when {
             !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed -> answerOffline(request, match, hikeId)
             request.hasDrawnCopy && request.priorExpires?.let { it > now() } == true -> {
-                hikeId?.let { keepFromCache(it, match) }
+                hikeId?.let { claimIfKept(it, key) }
                 RasterTileLoad.NotModified(modified = request.priorModified, expires = request.priorExpires)
             }
 
@@ -150,7 +141,7 @@ internal class KeptRasterTiles(
 
     private suspend fun answerOffline(request: RasterTileRequest, match: RasterMatch, hikeId: HikeId?): RasterTileLoad {
         if (request.hasDrawnCopy) {
-            hikeId?.let { keepFromCache(it, match) }
+            hikeId?.let { claimIfKept(it, match.key) }
             return RasterTileLoad.NotModified(modified = request.priorModified, expires = request.priorExpires)
         }
         val kept = keeper.read(match.key)
@@ -169,24 +160,16 @@ internal class KeptRasterTiles(
     }
 
     private suspend fun fetch(request: RasterTileRequest, match: RasterMatch, hikeId: HikeId?): RasterTileLoad {
+        // A tile to keep that no hike keeps yet is asked for whole: a bare "not modified" would
+        // leave nothing to keep. Still the one request MapLibre made.
+        val needsBytes = hikeId != null && request.priorData == null && !keeper.isKept(match.key)
         val response = try {
-            withContext(ioDispatcher) { execute(request) }
+            withContext(ioDispatcher) { execute(request, conditional = !needsBytes) }
         } catch (_: IOException) {
             return answerOffline(request, match, hikeId)
         }
         return when (response.code) {
-            HTTP_OK -> {
-                response.bytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
-                    hikeId?.let { keeper.keep(it, match.key, bytes, replacesStoredBytes = true) }
-                    RasterTileLoad.Bytes(
-                        bytes = bytes,
-                        etag = response.etag,
-                        mustRevalidate = response.mustRevalidate,
-                        modified = response.modified,
-                        expires = response.expires
-                    )
-                } ?: RasterTileLoad.Failed(RasterTileLoad.Reason.OTHER, "Empty tile")
-            }
+            HTTP_OK -> fresh(response, match, hikeId)
 
             HTTP_NOT_MODIFIED -> notModified(request, response, match, hikeId)
             HTTP_NO_CONTENT, HTTP_NOT_FOUND -> RasterTileLoad.Failed(RasterTileLoad.Reason.NOT_FOUND, "No tile here")
@@ -203,7 +186,22 @@ internal class KeptRasterTiles(
         }
     }
 
-    private suspend fun notModified(
+    /** A 200: the map gets its tile, and keeping its bytes is queued after. */
+    private fun fresh(response: FetchedTile, match: RasterMatch, hikeId: HikeId?): RasterTileLoad {
+        val bytes = response.bytes?.takeIf { it.isNotEmpty() }
+            ?: return RasterTileLoad.Failed(RasterTileLoad.Reason.OTHER, "Empty tile")
+        keeper.offerFreshCopy(match.key, bytes)
+        hikeId?.let { keeper.offerKeep(it, match.key, bytes) }
+        return RasterTileLoad.Bytes(
+            bytes = bytes,
+            etag = response.etag,
+            mustRevalidate = response.mustRevalidate,
+            modified = response.modified,
+            expires = response.expires
+        )
+    }
+
+    private fun notModified(
         request: RasterTileRequest,
         response: FetchedTile,
         match: RasterMatch,
@@ -211,7 +209,7 @@ internal class KeptRasterTiles(
     ): RasterTileLoad {
         val priorData = request.priorData
         if (hikeId != null) {
-            if (priorData != null) keeper.keep(hikeId, match.key, priorData) else keepFromCache(hikeId, match)
+            if (priorData != null) keeper.offerKeep(hikeId, match.key, priorData) else claimIfKept(hikeId, match.key)
         }
         val modified = response.modified ?: request.priorModified
         // MapLibre gave the cached bytes back because it could not draw them; a bare "not modified"
@@ -229,19 +227,17 @@ internal class KeptRasterTiles(
         }
     }
 
-    /** Keeps a tile MapLibre drew from its own cache, reading the bytes from that cache. */
-    private suspend fun keepFromCache(hikeId: HikeId, match: RasterMatch) {
-        if (keeper.keep(hikeId, match.key, bytes = null) != KeepTileOutcome.NEEDS_BYTES) return
-        val cached = withContext(ioDispatcher) {
-            ambientCache.read(match.template, match.key.z, match.key.x, match.key.y)
-        } ?: return
-        keeper.keep(hikeId, match.key, cached)
+    /** A tile another hike keeps already is claimed for [hikeId] too, which needs no bytes. */
+    private fun claimIfKept(hikeId: HikeId, key: KeptTileKey) {
+        if (keeper.isKept(key)) keeper.offerKeep(hikeId, key, bytes = null)
     }
 
-    private fun execute(request: RasterTileRequest): FetchedTile {
+    private fun execute(request: RasterTileRequest, conditional: Boolean): FetchedTile {
         val builder = Request.Builder().url(request.url)
-        request.priorEtag?.let { builder.header("If-None-Match", it) }
-        request.priorModified?.let { builder.header("If-Modified-Since", httpDate(it)) }
+        if (conditional) {
+            request.priorEtag?.let { builder.header("If-None-Match", it) }
+            request.priorModified?.let { builder.header("If-Modified-Since", httpDate(it)) }
+        }
         return httpClient.newCall(builder.build()).execute().use { response -> FetchedTile.of(response, now()) }
     }
 
@@ -291,7 +287,10 @@ internal class KeptRasterTiles(
     }
 }
 
-/** What [KeptRasterTiles] needs of [BrowsedTileKeeper], so its tests can stand in a fake. */
+/**
+ * What [KeptRasterTiles] needs of [BrowsedTileKeeper], so its tests can stand in a fake. Every call
+ * but [read] answers at once: keeping is queued, never waited on.
+ */
 internal interface KeptRasterTileKeeper {
     fun isSwitchOn(): Boolean
 
@@ -299,12 +298,11 @@ internal interface KeptRasterTileKeeper {
 
     fun claimingHike(key: KeptTileKey): HikeId?
 
-    suspend fun keep(
-        hikeId: HikeId,
-        key: KeptTileKey,
-        bytes: ByteArray?,
-        replacesStoredBytes: Boolean = false
-    ): KeepTileOutcome
+    fun isKept(key: KeptTileKey): Boolean
+
+    fun offerKeep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?)
+
+    fun offerFreshCopy(key: KeptTileKey, bytes: ByteArray)
 
     suspend fun read(key: KeptTileKey): ByteArray?
 
@@ -316,12 +314,12 @@ internal interface KeptRasterTileKeeper {
 
             override fun claimingHike(key: KeptTileKey): HikeId? = keeper.claimingHike(key)
 
-            override suspend fun keep(
-                hikeId: HikeId,
-                key: KeptTileKey,
-                bytes: ByteArray?,
-                replacesStoredBytes: Boolean
-            ) = keeper.keepNow(hikeId, key, bytes, replacesStoredBytes)
+            override fun isKept(key: KeptTileKey): Boolean = keeper.isKept(key)
+
+            override fun offerKeep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?) =
+                keeper.offerKeep(hikeId, key, bytes)
+
+            override fun offerFreshCopy(key: KeptTileKey, bytes: ByteArray) = keeper.offerFreshCopy(key, bytes)
 
             override suspend fun read(key: KeptTileKey): ByteArray? = keeper.read(key)
         }
@@ -359,67 +357,3 @@ internal class RasterTemplate private constructor(
 }
 
 internal class RasterMatch(val key: KeptTileKey, val template: String)
-
-/**
- * Reads a tile from MapLibre's ambient cache database, read-only and beside MapLibre's own
- * connection. A database busy with a write, or a tile it no longer holds, reads as `null`: the tile
- * is then kept the next time MapLibre fetches it.
- */
-internal class MapLibreAmbientTileLookup(private val databaseFile: File) : AmbientTileLookup {
-    override fun read(urlTemplate: String, z: Int, x: Int, y: Int): ByteArray? = if (databaseFile.isFile) {
-        readFromDatabase(urlTemplate, z, x, y)
-    } else {
-        null
-    }
-
-    private fun readFromDatabase(urlTemplate: String, z: Int, x: Int, y: Int): ByteArray? = try {
-        // A handler that does nothing: the platform's default deletes a database it finds corrupt,
-        // and this one is MapLibre's, read mid-write at worst.
-        SQLiteDatabase.openDatabase(
-            databaseFile.path,
-            null,
-            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
-            DatabaseErrorHandler { }
-        ).use { database -> readTile(database, arrayOf(urlTemplate, "$z", "$x", "$y")) }
-    } catch (_: SQLiteException) {
-        null
-    } catch (_: DataFormatException) {
-        null
-    }
-
-    private fun readTile(database: SQLiteDatabase, arguments: Array<String>): ByteArray? =
-        database.rawQuery(TILE_QUERY, arguments).use { cursor ->
-            if (cursor.moveToFirst() && !cursor.isNull(0)) {
-                val data = cursor.getBlob(0)
-                if (cursor.getInt(1) != 0) inflate(data) else data
-            } else {
-                null
-            }
-        }
-
-    private fun inflate(data: ByteArray): ByteArray {
-        val inflater = Inflater()
-        try {
-            inflater.setInput(data)
-            val out = ByteArrayOutputStream(data.size * 2)
-            val buffer = ByteArray(BUFFER_BYTES)
-            while (!inflater.finished()) {
-                val count = inflater.inflate(buffer)
-                if (count == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
-                    throw DataFormatException("Truncated tile")
-                }
-                out.write(buffer, 0, count)
-            }
-            return out.toByteArray()
-        } finally {
-            inflater.end()
-        }
-    }
-
-    private companion object {
-        const val BUFFER_BYTES = 16 * 1_024
-        const val TILE_QUERY =
-            "SELECT data, compressed FROM tiles WHERE url_template = ? AND z = ? AND x = ? AND y = ? " +
-                "ORDER BY pixel_ratio DESC LIMIT 1"
-    }
-}

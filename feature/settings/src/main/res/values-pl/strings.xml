@@ -142,10 +142,11 @@
     </plurals>
     <string name="settings_hike_maps_title">Mapy wędrówek</string>
     <string name="settings_auto_save_tiles_title">Automatyczne zapisywanie kafelków</string>
-    <string name="settings_auto_save_tiles_summary">Zapisuje mapę wokół wędrówki, gdy ją przeglądasz, aby była dostępna bez zasięgu. Dla mapy OpenHikes zamiast tego pobierz cały kraj w sekcji „Mapy offline”.</string>
+    <string name="settings_auto_save_tiles_summary">Zapisuje mapę wokół wędrówki, gdy ją przeglądasz, aby była dostępna bez zasięgu. Cały kraj pobierzesz w sekcji „Mapy offline”.</string>
     <string name="settings_delete_saved_tiles">Usuń wszystkie zapisane kafelki</string>
     <string name="settings_delete_saved_tiles_dialog_title">Usunąć wszystkie zapisane kafelki mapy?</string>
     <string name="settings_delete_saved_tiles_dialog_message">Twoje wędrówki stracą mapy offline, a pamięć podręczna map też zostanie wyczyszczona. Kafelki pobiorą się ponownie, gdy znów otworzysz mapy online.</string>
     <string name="settings_delete_saved_tiles_confirm">Usuń wszystkie</string>
     <string name="settings_delete_saved_tiles_cancel">Anuluj</string>
+    <string name="settings_delete_saved_tiles_failed">Nie udało się usunąć części zapisanych kafelków. „Mapy wędrówek” pokazują, co zostało.</string>
 </resources>

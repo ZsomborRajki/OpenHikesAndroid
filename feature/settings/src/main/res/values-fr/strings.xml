@@ -130,10 +130,11 @@
     </plurals>
     <string name="settings_hike_maps_title">Cartes des randonnées</string>
     <string name="settings_auto_save_tiles_title">Enregistrement automatique des tuiles</string>
-    <string name="settings_auto_save_tiles_summary">Enregistre la carte autour d’une randonnée pendant que vous la consultez, pour qu’elle reste disponible sans réseau. Pour la carte OpenHikes, « Cartes hors ligne » télécharge plutôt un pays entier.</string>
+    <string name="settings_auto_save_tiles_summary">Enregistre la carte autour d’une randonnée pendant que vous la consultez, pour qu’elle reste disponible sans réseau. « Cartes hors ligne » télécharge un pays entier.</string>
     <string name="settings_delete_saved_tiles">Supprimer toutes les tuiles enregistrées</string>
     <string name="settings_delete_saved_tiles_dialog_title">Supprimer toutes les tuiles de carte enregistrées ?</string>
     <string name="settings_delete_saved_tiles_dialog_message">Vos randonnées perdront leurs cartes hors ligne, et le cache des cartes sera également vidé. Les tuiles seront à nouveau téléchargées lorsque vous consulterez des cartes en ligne.</string>
     <string name="settings_delete_saved_tiles_confirm">Tout supprimer</string>
     <string name="settings_delete_saved_tiles_cancel">Annuler</string>
+    <string name="settings_delete_saved_tiles_failed">Certaines tuiles enregistrées n’ont pas pu être supprimées. « Cartes des randonnées » indique ce qui reste.</string>
 </resources>

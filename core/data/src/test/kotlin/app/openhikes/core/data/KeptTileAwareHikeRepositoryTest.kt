@@ -1,5 +1,7 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -36,10 +38,10 @@ class KeptTileAwareHikeRepositoryTest {
         val tiles = FakeKeptTileStore()
         val shared = tileAt(47.0, 11.0)
         val own = tileAt(47.3, 11.0)
-        tiles.keep(hike.id, shared, TILE_BYTES, replacesStoredBytes = false)
-        tiles.keep(hike.id, own, TILE_BYTES, replacesStoredBytes = false)
-        tiles.keep(neighbor, shared, null, replacesStoredBytes = false)
-        val repository = KeptTileAwareHikeRepository(FakeHikeRepository(listOf(hike)), tiles)
+        tiles.keep(hike.id, shared, TILE_BYTES)
+        tiles.keep(hike.id, own, TILE_BYTES)
+        tiles.keep(neighbor, shared, null)
+        val repository = KeptTileAwareHikeRepository(FakeHikeRepository(listOf(hike)), tiles, LibraryStorage.Durable)
 
         assertThat(repository.deleteHike(hike.id).isSuccess).isTrue()
 
@@ -51,9 +53,9 @@ class KeptTileAwareHikeRepositoryTest {
     @Test
     fun aHikeThatFailsToDeleteKeepsItsTiles() = runTest {
         val tiles = FakeKeptTileStore()
-        tiles.keep(hike.id, tileAt(47.0, 11.0), TILE_BYTES, replacesStoredBytes = false)
+        tiles.keep(hike.id, tileAt(47.0, 11.0), TILE_BYTES)
         val library = FakeHikeRepository(listOf(hike)).apply { nextDeleteFailure = IllegalStateException("disk") }
-        val repository = KeptTileAwareHikeRepository(library, tiles)
+        val repository = KeptTileAwareHikeRepository(library, tiles, LibraryStorage.Durable)
 
         assertThat(repository.deleteHike(hike.id).isFailure).isTrue()
 
@@ -66,9 +68,9 @@ class KeptTileAwareHikeRepositoryTest {
         val tiles = FakeKeptTileStore()
         val start = tileAt(47.0, 11.0)
         val cutEnd = tileAt(47.3, 11.0)
-        tiles.keep(hike.id, start, TILE_BYTES, replacesStoredBytes = false)
-        tiles.keep(hike.id, cutEnd, TILE_BYTES, replacesStoredBytes = false)
-        val repository = KeptTileAwareHikeRepository(FakeHikeRepository(listOf(hike)), tiles)
+        tiles.keep(hike.id, start, TILE_BYTES)
+        tiles.keep(hike.id, cutEnd, TILE_BYTES)
+        val repository = KeptTileAwareHikeRepository(FakeHikeRepository(listOf(hike)), tiles, LibraryStorage.Durable)
         val distances = RouteTrim.distances(route)
         val edited = EditedLine.build(
             whole = route,
@@ -88,8 +90,8 @@ class KeptTileAwareHikeRepositoryTest {
     fun aRefusedRouteEditKeepsEveryTile() = runTest {
         val tiles = FakeKeptTileStore()
         val cutEnd = tileAt(47.3, 11.0)
-        tiles.keep(hike.id, cutEnd, TILE_BYTES, replacesStoredBytes = false)
-        val repository = KeptTileAwareHikeRepository(FakeHikeRepository(listOf(hike)), tiles)
+        tiles.keep(hike.id, cutEnd, TILE_BYTES)
+        val repository = KeptTileAwareHikeRepository(FakeHikeRepository(listOf(hike)), tiles, LibraryStorage.Durable)
         val distances = RouteTrim.distances(route)
         val edited = EditedLine.build(
             whole = route,
@@ -102,6 +104,68 @@ class KeptTileAwareHikeRepositoryTest {
 
         assertThat(outcome).isInstanceOf(RouteEditOutcome.Refused::class.java)
         assertThat(tiles.read(cutEnd)).isNotNull()
+    }
+
+    @Test
+    fun aDeletedRecordingDraftLetsGoOfItsTiles() = runTest {
+        val tiles = FakeKeptTileStore()
+        val draft = hike.copy(isRecording = true)
+        tiles.keep(draft.id, tileAt(47.0, 11.0), TILE_BYTES)
+        val repository = KeptTileAwareHikeRepository(FakeHikeRepository(listOf(draft)), tiles, LibraryStorage.Durable)
+
+        assertThat(repository.deleteRecordingDraft(draft.id).isSuccess).isTrue()
+
+        assertThat(tiles.releasedHikes).containsExactly(draft.id)
+    }
+
+    @Test
+    fun deletingADraftThatIsNotOneOrIsNotThereLetsGoOfNothing() = runTest {
+        val tiles = FakeKeptTileStore()
+        tiles.keep(hike.id, tileAt(47.0, 11.0), TILE_BYTES)
+        tiles.keep(neighbor, tileAt(47.3, 11.0), TILE_BYTES)
+        val repository = KeptTileAwareHikeRepository(FakeHikeRepository(listOf(hike)), tiles, LibraryStorage.Durable)
+
+        // The library answers success for both: a finished hike, and an id it does not hold.
+        assertThat(repository.deleteRecordingDraft(hike.id).isSuccess).isTrue()
+        assertThat(repository.deleteRecordingDraft(neighbor).isSuccess).isTrue()
+
+        assertThat(tiles.releasedHikes).isEmpty()
+        assertThat(tiles.usage.value.tileCount(hike.id)).isEqualTo(1)
+        assertThat(tiles.usage.value.tileCount(neighbor)).isEqualTo(1)
+    }
+
+    @Test
+    fun onATemporaryLaunchNothingIsLetGoOf() = runTest {
+        val tiles = FakeKeptTileStore()
+        val start = tileAt(47.0, 11.0)
+        val cutEnd = tileAt(47.3, 11.0)
+        tiles.keep(hike.id, start, TILE_BYTES)
+        tiles.keep(hike.id, cutEnd, TILE_BYTES)
+        val draft =
+            Hike(id = HikeId("draft"), title = "Draft", distanceMeters = 0.0, dateEpochMillis = 0L, isRecording = true)
+        tiles.keep(draft.id, start, null)
+        // The stand-in holds what this launch added; the hikes on disk are not in it.
+        val standIn = FakeHikeRepository(listOf(hike, draft))
+        val temporary = LibraryStorage { LibraryStorageState.TEMPORARY }
+        val repository = KeptTileAwareHikeRepository(standIn, tiles, temporary)
+        val distances = RouteTrim.distances(route)
+        val edited = EditedLine.build(
+            whole = route,
+            distances = distances,
+            cuts = EditedLine.Cuts(range = 0.0..distances[1]),
+            replacing = route
+        )!!
+
+        assertThat(repository.applyRouteEdit(hike.id, route, edited)).isInstanceOf(RouteEditOutcome.Saved::class.java)
+        assertThat(repository.deleteRecordingDraft(draft.id).isSuccess).isTrue()
+        assertThat(repository.deleteRecordingDraft(HikeId("kept-on-disk")).isSuccess).isTrue()
+        assertThat(repository.deleteHike(hike.id).isSuccess).isTrue()
+
+        assertThat(tiles.releasedHikes).isEmpty()
+        assertThat(tiles.read(start)).isNotNull()
+        assertThat(tiles.read(cutEnd)).isNotNull()
+        assertThat(tiles.usage.value.tileCount(hike.id)).isEqualTo(2)
+        assertThat(tiles.usage.value.tileCount(draft.id)).isEqualTo(1)
     }
 
     private fun tileAt(latitude: Double, longitude: Double, z: Int = 14): KeptTileKey {

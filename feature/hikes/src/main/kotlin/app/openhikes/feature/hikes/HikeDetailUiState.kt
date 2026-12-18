@@ -137,7 +137,8 @@ enum class HikeDetailError {
     DELETE_FAILED,
     EXPORT_FAILED,
     SHARE_FAILED,
-    ARCHIVE_TOO_LARGE
+    ARCHIVE_TOO_LARGE,
+    KEPT_TILES_DELETE_FAILED
 }
 
 /**
