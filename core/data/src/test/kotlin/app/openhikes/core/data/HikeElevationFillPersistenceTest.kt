@@ -25,13 +25,16 @@ import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -233,29 +236,26 @@ class HikeElevationFillPersistenceTest {
             RouteCoordinate(47.7100, 12.8300, elevationMeters = 900.0),
             RouteCoordinate(47.7140, 12.8300, elevationMeters = 950.0)
         )
-        var targetHikeId: HikeId? = null
-        val dispatches = AtomicInteger(0)
-        val racingDefaultDispatcher = object : CoroutineDispatcher() {
+        // The fill's second hop onto defaultDispatcher is its post-commit cache check, between its two reads of the
+        // filled route. That hop is held, not run, and the route edit lands from the test body before it is let go.
+        // Editing inside dispatch() would block the thread the fill reached the hop on: with an unconfined
+        // ioDispatcher that can still be Room's transaction thread, and the edit's own transaction queues behind it.
+        val heldCacheCheck = CompletableDeferred<Runnable>()
+        val fillStarted = AtomicBoolean(false)
+        val fillDispatches = AtomicInteger(0)
+        val holdingDefaultDispatcher = object : CoroutineDispatcher() {
             override fun dispatch(context: CoroutineContext, block: Runnable) {
-                if (dispatches.incrementAndGet() == 2 && targetHikeId != null) {
-                    val id = requireNotNull(targetHikeId)
-                    kotlinx.coroutines.runBlocking {
-                        replaceRouteChunks(id, editedRoute)
-                        localDb.hikeLocalStateDao().upsertElevationMetrics(
-                            hikeId = id.value,
-                            climbMeters = 50.0,
-                            descentMeters = 0.0,
-                            elevationRouteRevision = RouteElevationRevision.of(editedRoute)
-                        )
-                    }
+                if (fillStarted.get() && fillDispatches.incrementAndGet() == 2) {
+                    heldCacheCheck.complete(block)
+                } else {
+                    block.run()
                 }
-                block.run()
             }
         }
         val repo = createRepository(
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
             ioDispatcher = baseDispatcher,
-            defaultDispatcher = racingDefaultDispatcher
+            defaultDispatcher = holdingDefaultDispatcher
         )
         val saved = repo.saveDrawnTrail(
             title = "Edited Mid-Sync",
@@ -263,7 +263,6 @@ class HikeElevationFillPersistenceTest {
             route = flatRoute,
             madeOnEpochMillis = 10_000L
         ).getOrThrow()
-        targetHikeId = saved.id
         val samples = RouteHeightSamples(
             routePointCount = flatRoute.size,
             indexes = listOf(0, 1),
@@ -272,8 +271,21 @@ class HikeElevationFillPersistenceTest {
             routeRevision = TrailWalkRecord.routeRevision(flatRoute)
         )
 
-        dispatches.set(0)
-        assertThat(repo.fillHikeElevation(saved.id, samples).getOrThrow()).isTrue()
+        fillStarted.set(true)
+        val fill = async { repo.fillHikeElevation(saved.id, samples) }
+        fill.invokeOnCompletion {
+            heldCacheCheck.completeExceptionally(AssertionError("The fill ended without reaching its cache check"))
+        }
+        val cacheCheck = heldCacheCheck.await()
+        replaceRouteChunks(saved.id, editedRoute)
+        localDb.hikeLocalStateDao().upsertElevationMetrics(
+            hikeId = saved.id.value,
+            climbMeters = 50.0,
+            descentMeters = 0.0,
+            elevationRouteRevision = RouteElevationRevision.of(editedRoute)
+        )
+        cacheCheck.run()
+        assertThat(fill.await().getOrThrow()).isTrue()
 
         val localState = requireNotNull(repo.observeLocalState(saved.id).first())
         assertThat(localState.climbMeters).isWithin(1e-6).of(50.0)
