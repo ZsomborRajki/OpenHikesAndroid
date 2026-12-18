@@ -517,11 +517,11 @@ private fun CommunityCuratedNoticeBanner(notice: app.openhikes.core.model.Curate
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
         ) {
+            // Every notice is one short fixed sentence, so it wraps whole rather than losing its
+            // "try again" at large text sizes.
             Text(
                 text = CommunityFormatters.formatNotice(context, notice),
                 style = MaterialTheme.typography.labelMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
             IconButton(

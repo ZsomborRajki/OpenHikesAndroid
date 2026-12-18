@@ -34,6 +34,13 @@ private val UnavailableMaxWidth = 320.dp
 private val RetryProgressSize = 18.dp
 private val RetryProgressStroke = 2.dp
 
+/**
+ * The red of the viewer's Delete and Remove controls. The viewer is black in either theme, so
+ * they take one light red that reads on black rather than `errorContainer`, which turns a dark red
+ * that barely shows on black in the dark theme.
+ */
+internal val ViewerDestructiveContent = Color(0xFFFFDAD6)
+
 @Composable
 internal fun PhotoUnavailableView(
     reason: PhotoUnavailableReason,
@@ -75,7 +82,7 @@ internal fun PhotoUnavailableView(
         if (descriptor.showRemove) {
             OutlinedButton(
                 onClick = onRemove,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.errorContainer),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = ViewerDestructiveContent),
                 modifier = Modifier
                     .defaultMinSize(minHeight = OverlayControlTouchTarget)
                     .testTag(OpenHikesTestTags.PHOTO_REMOVE_BUTTON)

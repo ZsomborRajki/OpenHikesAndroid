@@ -127,7 +127,8 @@ Play services or boots a watch image.
   descriptions, and Android API safety with `warningsAsErrors = true`.
 - **No silent skips:** CI must verify test tasks actually executed tests
   (including both `test` and `testDebugUnitTest`) and never silently matched
-  zero classes.
+  zero classes. Screenshot tests are checked module by module: every module
+  with a `src/screenshotTest` source set must have run some of its own.
 
 ---
 

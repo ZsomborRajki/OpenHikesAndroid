@@ -705,8 +705,9 @@ private fun WalkChromeStack(
     }
 }
 
+/** The *Search This Area* pill a places search (Places Around Trail, Places Nearby) puts over the map. */
 @Composable
-private fun SearchAreaPillOverlay(pill: MapSearchAreaPillState, topStartPadding: Dp, topPadding: Dp) {
+internal fun SearchAreaPillOverlay(pill: MapSearchAreaPillState, topStartPadding: Dp, topPadding: Dp) {
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier

@@ -98,6 +98,18 @@ jobs:
               if executed <= 0 or failures > 0 or errors > 0:
                   failed = True
 
+          # The sum above would hide a module whose screenshot tests stopped
+          # running behind the others, so every module with screenshot tests
+          # must have run some of its own.
+          for source in sorted(glob.glob("**/src/screenshotTest", recursive=True)):
+              module = source[: -len("/src/screenshotTest")]
+              suites, tests, skipped, executed, failures, errors = summarize(
+                  f"{module}/build/intermediates/debug/testDebugScreenshotTestDefaultTestSuite/results/TEST-*.xml"
+              )
+              print(f"Screenshot tests in {module}: suites={suites} executed={executed}")
+              if executed <= 0:
+                  failed = True
+
           if failed:
               sys.exit(1)
           EOF

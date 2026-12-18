@@ -142,6 +142,24 @@ private val PreviewPhotos = listOf(
     )
 )
 
+/** A Commons photo credited to an institution, the longest kind of author line. */
+private val PreviewLongCreditPhoto = CommonsTrailPhoto(
+    id = "commons:9003",
+    pageId = 9003,
+    coordinate = GeoCoordinate(47.6750, 13.0240),
+    capturedAtEpochMillis = 1_720_000_120_000L,
+    thumbnailUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Klause.jpg/960px-Klause.jpg",
+    credit = CommonsPhotoCredit(
+        author = "Bayerisches Landesamt für Denkmalpflege, Außenstelle Berchtesgaden",
+        license = CommonsPhotoLicense(
+            name = "CC BY-SA 3.0 DE",
+            url = "https://creativecommons.org/licenses/by-sa/3.0/de/",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:Klause.jpg"
+        )
+    ),
+    distanceAlongRouteMeters = 2_600.0
+)
+
 @PreviewTest
 @Preview(name = "Community Browse Light", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
@@ -336,19 +354,83 @@ fun CommunityPhotoViewerLandscapePreview() {
     LoadedCommunityPhotoViewerPreview(currentIndex = 1)
 }
 
+/** The viewer is black in both themes: the light one pins that it never takes the sheet's colors. */
+@PreviewTest
+@Preview(name = "Community Photo Viewer Light", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
-private fun LoadedCommunityPhotoViewerPreview(currentIndex: Int) {
+fun CommunityPhotoViewerPortraitLightPreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 0, darkTheme = false)
+}
+
+@PreviewTest
+@Preview(name = "Community Photo Viewer Landscape Light", showBackground = true, widthDp = 800, heightDp = 400)
+@Composable
+fun CommunityPhotoViewerLandscapeLightPreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 1, darkTheme = false)
+}
+
+/** At 200% a long author's credit wraps and the license link moves under it. */
+@PreviewTest
+@Preview(
+    name = "Community Photo Viewer 200% Font Scale",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 891,
+    fontScale = 2.0f
+)
+@Composable
+fun CommunityPhotoViewerLargeFontPreview() {
+    LoadedCommunityPhotoViewerPreview(
+        currentIndex = PreviewPhotos.size,
+        photos = PreviewPhotos + PreviewLongCreditPhoto
+    )
+}
+
+/** A tap on the photo clears both bars away, leaving the photo alone on black. */
+@PreviewTest
+@Preview(name = "Community Photo Viewer Bars Hidden Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerBarsHiddenPreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 0, barsInitiallyVisible = false)
+}
+
+/** A photo whose downloaded copy cannot be read says so in its place; its credit stays. */
+@PreviewTest
+@Preview(name = "Community Photo Viewer Unavailable Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerUnavailablePreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 1, decodedPhotoIds = setOf(PreviewPhotos.first().id))
+}
+
+/** The trail's photos are gone from the session, so the viewer has none to show. */
+@PreviewTest
+@Preview(name = "Community Photo Viewer Empty Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerEmptyPreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 0, photos = emptyList())
+}
+
+/** [decodedPhotoIds] are the photos whose picture is ready; any other shows the viewer's notice. */
+@Composable
+private fun LoadedCommunityPhotoViewerPreview(
+    currentIndex: Int,
+    darkTheme: Boolean = true,
+    photos: List<CommonsTrailPhoto> = PreviewPhotos,
+    decodedPhotoIds: Set<String> = photos.map { it.id }.toSet(),
+    barsInitiallyVisible: Boolean = true
+) {
     val picture = remember { previewGorgePicture() }
-    OpenHikesTheme(darkTheme = true, dynamicColor = false) {
+    OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
             CommunityPhotoViewerScreen(
-                uiState = CommunityPhotoViewerUiState(photos = PreviewPhotos, currentIndex = currentIndex),
+                uiState = CommunityPhotoViewerUiState(photos = photos, currentIndex = currentIndex),
                 onSelectIndex = {},
                 onShowOnMap = {},
                 onShare = {},
                 onBack = {},
                 onOpenUrl = {},
-                decodedPhotos = PreviewPhotos.associate { it.id to picture }
+                decodedPhotos = photos.filter { it.id in decodedPhotoIds }.associate { it.id to picture },
+                barsInitiallyVisible = barsInitiallyVisible
             )
         }
     }

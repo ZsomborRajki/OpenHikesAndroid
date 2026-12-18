@@ -113,11 +113,103 @@ fun PhotoViewerLoadedLandscapeDarkPreview() {
     LoadedPhotoViewerPreview(currentPhoto = SampleAnchoredPhoto)
 }
 
+/** In the light theme only the delete action's color changes; the viewer stays black behind the photo. */
+@PreviewTest
+@Preview(name = "Photo Viewer Loaded Commons Copy Light", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PhotoViewerLoadedCommonsCopyLightPreview() {
+    LoadedPhotoViewerPreview(currentPhoto = SampleAnchoredPhoto, darkTheme = false)
+}
+
+@PreviewTest
+@Preview(name = "Photo Viewer Loaded Landscape Light", showBackground = true, widthDp = 800, heightDp = 400)
+@Composable
+fun PhotoViewerLoadedLandscapeLightPreview() {
+    LoadedPhotoViewerPreview(currentPhoto = SampleSecondPhoto, darkTheme = false)
+}
+
+/** At 200% the Commons copy's credit puts its license link under the source once they do not fit side by side. */
+@PreviewTest
+@Preview(
+    name = "Photo Viewer Loaded Large Font 200%",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 891,
+    fontScale = 2.0f
+)
+@Composable
+fun PhotoViewerLoadedLargeFontPreview() {
+    LoadedPhotoViewerPreview(currentPhoto = SampleAnchoredPhoto)
+}
+
+/** A tap on the photo clears both bars away, leaving the photo alone on black. */
+@PreviewTest
+@Preview(name = "Photo Viewer Bars Hidden Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PhotoViewerBarsHiddenDarkPreview() {
+    LoadedPhotoViewerPreview(currentPhoto = SampleSecondPhoto, barsInitiallyVisible = false)
+}
+
+/** The picture is still being read from disk. */
+@PreviewTest
+@Preview(name = "Photo Viewer Loading Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PhotoViewerLoadingDarkPreview() {
+    PhotoViewerPagePreview(darkTheme = true, page = PhotoPageContent.Loading)
+}
+
+/** A photo on disk that cannot be read offers Try Again and Remove Photo. */
+@PreviewTest
+@Preview(name = "Photo Viewer Unreadable Light", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PhotoViewerUnreadableLightPreview() {
+    PhotoViewerPagePreview(
+        darkTheme = false,
+        page = PhotoPageContent.Unavailable(PhotoUnavailableReason.UNREADABLE)
+    )
+}
+
+/** In the dark theme Delete and Remove Photo keep the light red that reads on the viewer's black. */
+@PreviewTest
+@Preview(name = "Photo Viewer Unreadable Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PhotoViewerUnreadableDarkPreview() {
+    PhotoViewerPagePreview(
+        darkTheme = true,
+        page = PhotoPageContent.Unavailable(PhotoUnavailableReason.UNREADABLE)
+    )
+}
+
+/**
+ * The same notice at 200% on a landscape phone: it keeps clear of the top bar and the credit bar
+ * and scrolls between them, so Remove Photo never runs under the credit.
+ */
+@PreviewTest
+@Preview(
+    name = "Photo Viewer Unreadable Landscape Large Font 200%",
+    showBackground = true,
+    widthDp = 800,
+    heightDp = 400,
+    fontScale = 2.0f
+)
+@Composable
+fun PhotoViewerUnreadableLandscapeLargeFontPreview() {
+    PhotoViewerPagePreview(
+        darkTheme = true,
+        page = PhotoPageContent.Unavailable(PhotoUnavailableReason.UNREADABLE),
+        hikeTitle = "Thumsee and Ristfeuchthorn Loop from Bad Reichenhall"
+    )
+}
+
 /** The hiker's own photo is dated under the hike's title; a Commons copy links its source and license. */
 @Composable
-private fun LoadedPhotoViewerPreview(currentPhoto: HikePhoto) {
+private fun LoadedPhotoViewerPreview(
+    currentPhoto: HikePhoto,
+    darkTheme: Boolean = true,
+    barsInitiallyVisible: Boolean = true
+) {
     val picture = remember { previewLakePicture() }
-    OpenHikesTheme(darkTheme = true, dynamicColor = false) {
+    OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
             HikePhotoViewerScreen(
                 uiState = HikePhotoViewerUiState(
@@ -131,7 +223,30 @@ private fun LoadedPhotoViewerPreview(currentPhoto: HikePhoto) {
                 onBack = {},
                 onOpenUrl = {},
                 zoneId = ZoneId.of("UTC"),
-                decodedPhotos = mapOf(SampleAnchoredPhoto.id to picture, SampleSecondPhoto.id to picture)
+                decodedPhotos = mapOf(SampleAnchoredPhoto.id to picture, SampleSecondPhoto.id to picture),
+                barsInitiallyVisible = barsInitiallyVisible
+            )
+        }
+    }
+}
+
+/** The hiker's own second photo with [page] in place of its picture. */
+@Composable
+private fun PhotoViewerPagePreview(darkTheme: Boolean, page: PhotoPageContent, hikeTitle: String = "Thumsee Loop") {
+    OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
+        Surface {
+            HikePhotoViewerScreen(
+                uiState = HikePhotoViewerUiState(
+                    hikeTitle = hikeTitle,
+                    photos = listOf(SampleAnchoredPhoto, SampleSecondPhoto),
+                    currentPhotoId = SampleSecondPhoto.id,
+                    shareablePhotoIds = setOf(SampleSecondPhoto.id)
+                ),
+                loadPageContent = { page },
+                onAction = {},
+                onBack = {},
+                onOpenUrl = {},
+                zoneId = ZoneId.of("UTC")
             )
         }
     }

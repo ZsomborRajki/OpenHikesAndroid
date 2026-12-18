@@ -246,7 +246,8 @@ fun CommunityPhotoViewerRoute(
  * Stateless full-screen viewer of Wikimedia Commons photographs, used by the app and screenshot
  * tests. The credit bar names each photo's author, with links to its Commons page and license.
  *
- * [decodedPhotos] stands in for pictures already decoded, so previews can show a loaded photo.
+ * [decodedPhotos] stands in for pictures already decoded, so previews can show a loaded photo, and
+ * [barsInitiallyVisible] `false` shows it with the bars cleared away, as a tap leaves it.
  */
 @Composable
 fun CommunityPhotoViewerScreen(
@@ -257,7 +258,8 @@ fun CommunityPhotoViewerScreen(
     onBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
-    decodedPhotos: Map<String, ImageBitmap> = emptyMap()
+    decodedPhotos: Map<String, ImageBitmap> = emptyMap(),
+    barsInitiallyVisible: Boolean = true
 ) {
     val photos = uiState.photos
     val photoIds = remember(photos) { photos.map { it.id } }
@@ -286,6 +288,7 @@ fun CommunityPhotoViewerScreen(
             onOpenUrl = onOpenUrl,
             pageKey = { index -> photoIds[index] },
             backButtonTag = OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER_BACK,
+            barsInitiallyVisible = barsInitiallyVisible,
             actions = {
                 if (current != null) {
                     PhotoViewerActionButton(

@@ -118,6 +118,20 @@ class FullScreenPhotoViewerTest {
     }
 
     @Test
+    fun aViewerOpenedWithItsBarsClearedShowsThePhotoAloneUntilATap() {
+        showViewer(barsInitiallyVisible = false)
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_CREDIT).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Photo 1").assert(hasAction(SHOW_CONTROLS))
+
+        composeRule.onNodeWithContentDescription("Photo 1").performTouchInput { click(center) }
+        composeRule.mainClock.advanceTimeBy(DOUBLE_TAP_WAIT_MILLIS)
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_CREDIT).assertExists()
+    }
+
+    @Test
     fun theSourceAndTheLicenseAreEachALinkAndBackCloses() {
         showViewer()
 
@@ -272,6 +286,7 @@ class FullScreenPhotoViewerTest {
         pageCount: Int = 2,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         assistiveServiceOn: Boolean = false,
+        barsInitiallyVisible: Boolean = true,
         captionOfPage: ((Int) -> PhotoCaption)? = null
     ) {
         composeRule.setContent {
@@ -285,7 +300,8 @@ class FullScreenPhotoViewerTest {
                         // As the app's viewers do, the credit follows the page the pager is on.
                         caption = captionOfPage?.invoke(pagerState.currentPage) ?: caption,
                         onOpenUrl = { url -> openedUrls += url },
-                        assistiveServiceOn = assistiveServiceOn
+                        assistiveServiceOn = assistiveServiceOn,
+                        barsInitiallyVisible = barsInitiallyVisible
                     ) { page ->
                         ZoomablePhoto(bitmap = photo, contentDescription = "Photo ${page + 1}")
                     }
