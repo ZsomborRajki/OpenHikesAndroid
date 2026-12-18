@@ -38,6 +38,9 @@ object LaunchConfigReader {
     const val EXTRA_MAP_SEARCH = "ui_test_map_search"
     const val EXTRA_TIPS = "ui_test_tips"
 
+    /** Owns OpenHikes Pro without Google Play, to try the Pro maps (see `LaunchConfig.grantsPro`). */
+    const val EXTRA_GRANTS_PRO = "ui_test_grants_pro"
+
     fun fromIntent(intent: Intent?): LaunchConfig {
         val extras = intent?.extras ?: return LaunchConfig.Production
         val map = HashMap<String, String?>()
@@ -83,7 +86,8 @@ object LaunchConfigReader {
             seedsHikeCommonsPhotos = arguments.boolFlag(EXTRA_HIKE_COMMONS),
             weatherScenarioName = sanitizeFixtureName(arguments[EXTRA_WEATHER]),
             mapSearchScenarioName = sanitizeFixtureName(arguments[EXTRA_MAP_SEARCH]),
-            showsTips = arguments.boolFlag(EXTRA_TIPS)
+            showsTips = arguments.boolFlag(EXTRA_TIPS),
+            grantsPro = arguments.boolFlag(EXTRA_GRANTS_PRO)
         )
     }
 
@@ -109,7 +113,8 @@ object LaunchConfigReader {
         omitSeededPhotoFiles = base.omitSeededPhotoFiles || override.omitSeededPhotoFiles,
         seedNearbyTrails = base.seedNearbyTrails || override.seedNearbyTrails,
         seedsHikeCommonsPhotos = base.seedsHikeCommonsPhotos || override.seedsHikeCommonsPhotos,
-        showsTips = base.showsTips || override.showsTips
+        showsTips = base.showsTips || override.showsTips,
+        grantsPro = base.grantsPro || override.grantsPro
     )
 
     private fun mergeFixtureOverrides(base: LaunchConfig, override: LaunchConfig): LaunchConfig = base.copy(

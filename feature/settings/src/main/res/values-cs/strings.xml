@@ -145,4 +145,8 @@
         <item quantity="many">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
         <item quantity="other">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
     </plurals>
+    <string name="settings_section_subscription">Předplatné</string>
+    <string name="settings_pro_subscribed">Předplaceno</string>
+    <string name="settings_pro_paywall_hint">Otevře obrazovku předplatného, kde lze také obnovit nákupy.</string>
+    <string name="settings_pro_manage_hint">Otevře nastavení předplatného v Google Play.</string>
 </resources>

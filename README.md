@@ -91,9 +91,21 @@ Debug builds use the `app.openhikes.debug` application ID so they install side
 by side with release builds (`app.openhikes`). You can also open the repository
 in Android Studio and run the `app` configuration directly.
 
-Optional local debug map styles (Stadia Maps, Thunderforest) can read
-`STADIA_API_KEY` or `THUNDERFOREST_API_KEY` from gitignored `secrets.properties`
-or `local.properties`; release builds never embed local developer keys.
+The OpenHikes Pro map styles from Stadia Maps and Thunderforest need
+`STADIA_API_KEY` and `THUNDERFOREST_API_KEY`. A debug build reads them from
+gitignored `secrets.properties` or `local.properties`. Only the Google Play
+bundle, built on its own with `./gradlew :app:bundleRelease`, carries them in
+a release build: from those files on your machine, and from Gradle properties
+or environment variables of the same names on CI (with `--no-build-cache`).
+Asking for the bundle without both keys fails, as does building it any other
+way, so a keyless bundle never reaches Google Play. Every other release build is
+keyless. A build without them still compiles, runs, and shows the free maps,
+and neither shows nor sells the styles it cannot draw.
+
+A debug build can start as a UI-test launch with OpenHikes Pro granted, for
+checking the Pro maps without a purchase:
+`adb shell am start -n app.openhikes.debug/app.openhikes.MainActivity --es ui_testing true --es ui_test_grants_pro true`.
+A release build has no such switch.
 
 ## Wear OS companion (optional)
 

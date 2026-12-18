@@ -121,4 +121,8 @@
         <item quantity="one">Kan %1$d instelling niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</item>
         <item quantity="other">Kan %1$d instellingen niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</item>
     </plurals>
+    <string name="settings_section_subscription">Abonnement</string>
+    <string name="settings_pro_subscribed">Geabonneerd</string>
+    <string name="settings_pro_paywall_hint">Opent het abonnementsscherm, waar aankopen ook kunnen worden hersteld.</string>
+    <string name="settings_pro_manage_hint">Opent de abonnementsinstellingen in Google Play.</string>
 </resources>

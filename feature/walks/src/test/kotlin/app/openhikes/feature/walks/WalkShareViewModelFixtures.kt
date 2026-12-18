@@ -9,12 +9,14 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeTrailMapPictureRenderer
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import java.io.ByteArrayOutputStream
@@ -63,12 +65,16 @@ internal fun MainDispatcherRule.createWalkShareViewModel(
     settingsRepo: FakeUserSettingsRepository,
     exporter: WalkShareCardExporter,
     photoReader: WalkSharePhotoReader = WalkSharePhotoReader { null },
-    mapRenderer: FakeTrailMapPictureRenderer = FakeTrailMapPictureRenderer()
+    mapRenderer: FakeTrailMapPictureRenderer = FakeTrailMapPictureRenderer(),
+    proEntitlementRepository: FakeProEntitlementRepository = FakeProEntitlementRepository(),
+    mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty
 ): WalkShareViewModel = WalkShareViewModel(
     rawHikeId = hikeId.value,
     walkId = walkId,
     hikeRepository = repo,
     userSettingsRepository = settingsRepo,
+    proEntitlementRepository = proEntitlementRepository,
+    mapProviderKeys = mapProviderKeys,
     cardExporter = exporter,
     photoReader = photoReader,
     mapPictureRenderer = mapRenderer,
