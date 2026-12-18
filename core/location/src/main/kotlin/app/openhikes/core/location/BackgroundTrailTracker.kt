@@ -3,6 +3,8 @@ package app.openhikes.core.location
 import android.database.SQLException
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.ArmedHikeState
@@ -115,6 +117,15 @@ fun interface TrailArrivalNotifier {
  * ([TrailWalkController.openedTrail]), the armed hike as the library has it, walks that start, and
  * Android's grants, read again whenever the app comes forward, Settings resumes, or a fix arrives.
  *
+ * ## A library that could not be opened
+ *
+ * On a launch whose hike library is a temporary stand-in ([LibraryStorage]), the stand-in is empty:
+ * the armed hike reads as gone though it is still on disk. So on such a launch the tracker forgets
+ * nothing, arms nothing, and starts nothing from what the library says: a deleted-looking armed
+ * hike keeps its arming, a fix at the line confirms no arrival, and a trail screen or walk changes
+ * no arming. The stored arming waits, untouched, for a launch that can read the library. A fix
+ * well away from the line still marks the hiker as away, which says nothing about the library.
+ *
  * ## Reboots and updates
  *
  * Android forgets the location request when the phone restarts or the app is updated. The armed
@@ -135,6 +146,7 @@ class BackgroundTrailTracker @Inject constructor(
     private val allowancesSource: BackgroundAllowancesSource,
     private val notifier: TrailArrivalNotifier,
     private val clock: OpenHikesClock,
+    private val libraryStorage: LibraryStorage,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : BackgroundTrailTracking {
     private val mutex = Mutex()
@@ -216,6 +228,8 @@ class BackgroundTrailTracker @Inject constructor(
                 }
                 // A library that can't be read decides nothing; the next fix at the line asks again.
                 hike = read.getOrElse { return@withLock }
+                // A temporary stand-in lacks every hike: its "gone" is no answer, so nothing changes or starts.
+                if (!libraryStorage.isDurable()) return@withLock
                 decision = decision.copy(
                     isRecording = recordingController.hasUnsettledRecording(),
                     walkedHikeId = trailWalkController.sessionState.value.walkedHikeId,
@@ -304,6 +318,7 @@ class BackgroundTrailTracker @Inject constructor(
 
     private suspend fun observeOpenedTrail() {
         trailWalkController.openedTrail.filterNotNull().collect { opened ->
+            if (!libraryStorage.isDurable()) return@collect
             val fresh = opened.visit != lastVisit
             lastVisit = opened.visit
             update { current ->
@@ -329,7 +344,10 @@ class BackgroundTrailTracker @Inject constructor(
                     hikeRepository.observeHike(hikeId).map { hikeId to it }.catch { }
                 }
             }
-            .collect { (hikeId, hike) -> update { it.armedHikeChanged(hikeId, hike, now()) } }
+            .collect { (hikeId, hike) ->
+                // On a temporary launch the armed hike reads as deleted while it is still on disk.
+                if (libraryStorage.isDurable()) update { it.armedHikeChanged(hikeId, hike, now()) }
+            }
     }
 
     private suspend fun observeWalks() {
@@ -337,7 +355,7 @@ class BackgroundTrailTracker @Inject constructor(
             .map { it.walkedHikeId }
             .distinctUntilChanged()
             .filterNotNull()
-            .collect { hikeId -> update { it.walkStarted(hikeId) } }
+            .collect { hikeId -> if (libraryStorage.isDurable()) update { it.walkStarted(hikeId) } }
     }
 
     private suspend fun update(transform: (TrailArming) -> TrailArming) {

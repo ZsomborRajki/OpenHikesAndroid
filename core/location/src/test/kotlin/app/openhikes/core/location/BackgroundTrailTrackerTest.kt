@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.ArmedTrail
 import app.openhikes.core.model.ArrivalConfirmation
@@ -421,6 +423,36 @@ class BackgroundTrailTrackerTest {
     }
 
     @Test
+    fun aLaunchOnATemporaryLibraryKeepsTheArmingThoughTheHikeReadsAsGone() = runTest {
+        val armed = requireNotNull(ArmedTrail.of(hike, START_TIME_MILLIS)).copy(seenAway = true)
+        store = FakeArmedTrailStore(armed)
+        // The library could not be opened: the stand-in is empty, the hike is still on disk.
+        hikeRepository.replaceHikes(emptyList())
+
+        val (_, tracker) = createTracker(libraryStorage = TEMPORARY_LIBRARY)
+
+        assertThat(tracker.arming.value.armed).isEqualTo(armed)
+        assertThat(store.stored).isEqualTo(armed)
+        assertThat(watch.isWatching).isTrue()
+    }
+
+    @Test
+    fun anArrivalOnATemporaryLibraryStartsNothingAndForgetsNothing() = runTest {
+        val armed = requireNotNull(ArmedTrail.of(hike, START_TIME_MILLIS)).copy(seenAway = true)
+        store = FakeArmedTrailStore(armed)
+        hikeRepository.replaceHikes(emptyList())
+        val (controller, tracker) = createTracker(libraryStorage = TEMPORARY_LIBRARY)
+
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+        assertThat(notifier.notified).isEmpty()
+        assertThat(store.stored).isEqualTo(armed)
+        assertThat(watch.isWatching).isTrue()
+    }
+
+    @Test
     fun turningTheSwitchOffForgetsTheTrailAndADeliveryStillInFlightStartsNothing() = runTest {
         val (controller, tracker) = createArmedTracker()
 
@@ -539,7 +571,8 @@ class BackgroundTrailTrackerTest {
     }
 
     private fun TestScope.createTracker(
-        junctionProvider: TrailJunctionProvider = NoJunctions
+        junctionProvider: TrailJunctionProvider = NoJunctions,
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
     ): Pair<DefaultTrailWalkController, BackgroundTrailTracker> {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -581,6 +614,7 @@ class BackgroundTrailTrackerTest {
             allowancesSource = allowances,
             notifier = notifier,
             clock = clock,
+            libraryStorage = libraryStorage,
             applicationScope = scope
         )
         tracker.start()
@@ -631,6 +665,7 @@ class BackgroundTrailTrackerTest {
     private companion object {
         const val START_TIME_MILLIS = 1_781_510_400_000L
         const val FIX_AGE_MILLIS = 20_000L
+        val TEMPORARY_LIBRARY = LibraryStorage { LibraryStorageState.TEMPORARY }
 
         /** Several kilometers from the Thumsee loop. */
         val FAR_FROM_TRAIL = GeoCoordinate(latitude = 47.69, longitude = 12.78)
