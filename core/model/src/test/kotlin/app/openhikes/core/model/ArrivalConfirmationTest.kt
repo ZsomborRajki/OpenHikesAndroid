@@ -60,7 +60,11 @@ class ArrivalConfirmationTest {
             confirmation = confirmation.step(alongMeters = 500.0 + wobble, secondsAfter = minute * 60).waiting()
         }
 
-        val atLimit = confirmation.step(alongMeters = 500.0, secondsAfter = ArrivalConfirmation.GIVE_UP_AFTER_MILLIS / 1_000L)
+        val atLimit = confirmation.step(
+            alongMeters = 500.0,
+            secondsAfter =
+            ArrivalConfirmation.GIVE_UP_AFTER_MILLIS / 1_000L
+        )
 
         assertThat(atLimit).isEqualTo(ArrivalConfirmation.Step.GaveUp)
     }

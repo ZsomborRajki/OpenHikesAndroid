@@ -133,22 +133,35 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
 
     private fun buildMetricsLine(payload: LiveUpdatePayload, distanceText: String, distanceUnit: DistanceUnit): String {
         val status = statusText(payload.runState)
-        if (payload.runState == LiveUpdateRunState.NEAR_TRAIL) {
-            return context.getString(R.string.following_notification_near_trail_text)
+        return when {
+            // Near the trail there is nothing to measure yet: the line says what happens next.
+            payload.runState == LiveUpdateRunState.NEAR_TRAIL ->
+                context.getString(R.string.following_notification_near_trail_text)
+            payload.kind == LiveUpdateKind.FOLLOWING -> followingMetricsLine(payload, distanceText, status)
+            else -> recordingMetricsLine(payload, distanceText, distanceUnit, status)
         }
-        if (payload.kind == LiveUpdateKind.FOLLOWING) {
-            val remaining = payload.remainingSeconds
-            return if (remaining != null && remaining > 0.0) {
-                context.getString(
-                    R.string.following_notification_metrics_with_eta,
-                    distanceText,
-                    HikeMetricsFormatter.formatDuration(remaining),
-                    status
-                )
-            } else {
-                context.getString(R.string.following_notification_metrics_line, distanceText, status)
-            }
+    }
+
+    private fun followingMetricsLine(payload: LiveUpdatePayload, distanceText: String, status: String): String {
+        val remaining = payload.remainingSeconds
+        return if (remaining != null && remaining > 0.0) {
+            context.getString(
+                R.string.following_notification_metrics_with_eta,
+                distanceText,
+                HikeMetricsFormatter.formatDuration(remaining),
+                status
+            )
+        } else {
+            context.getString(R.string.following_notification_metrics_line, distanceText, status)
         }
+    }
+
+    private fun recordingMetricsLine(
+        payload: LiveUpdatePayload,
+        distanceText: String,
+        distanceUnit: DistanceUnit,
+        status: String
+    ): String {
         val gain = payload.elevationGainMeters
         return if (gain != null && gain > 0.0) {
             context.getString(

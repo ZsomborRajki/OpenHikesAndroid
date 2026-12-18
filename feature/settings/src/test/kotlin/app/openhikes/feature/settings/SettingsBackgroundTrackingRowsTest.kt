@@ -106,7 +106,9 @@ class SettingsBackgroundTrackingRowsTest {
 
         composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.STATUS)
             .performScrollTo()
-            .assertTextEquals("Battery use for OpenHikes is restricted, so this may not work while OpenHikes is closed.")
+            .assertTextEquals(
+                "Battery use for OpenHikes is restricted, so this may not work while OpenHikes is closed."
+            )
         composeRule.onNodeWithText("Watching for Ridge Walk").assertDoesNotExist()
         composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.OPEN_SETTINGS)
             .performScrollTo()

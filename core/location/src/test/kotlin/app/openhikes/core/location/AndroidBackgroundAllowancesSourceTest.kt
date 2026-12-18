@@ -50,7 +50,11 @@ class AndroidBackgroundAllowancesSourceTest {
     @Test
     fun theFollowingChannelBlockedReadsAsNotificationsOff() {
         notifications.createNotificationChannel(
-            NotificationChannel(RecordingNotificationBuilder.CHANNEL_ID, "Activity", NotificationManager.IMPORTANCE_NONE)
+            NotificationChannel(
+                RecordingNotificationBuilder.CHANNEL_ID,
+                "Activity",
+                NotificationManager.IMPORTANCE_NONE
+            )
         )
 
         assertThat(source.current().notifications).isFalse()

@@ -43,7 +43,9 @@ abstract class BackgroundTrailTrackingHardwareModule {
     ): BackgroundLocationAccessSource
 
     @Binds
-    internal abstract fun bindBackgroundAllowancesSource(impl: AndroidBackgroundAllowancesSource): BackgroundAllowancesSource
+    internal abstract fun bindBackgroundAllowancesSource(
+        impl: AndroidBackgroundAllowancesSource
+    ): BackgroundAllowancesSource
 
     @Binds
     internal abstract fun bindTrailArrivalNotifier(impl: AndroidTrailArrivalNotifier): TrailArrivalNotifier

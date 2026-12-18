@@ -340,24 +340,31 @@ internal class DefaultTrailWalkController @Inject constructor(
         runtime.arrivingHike = hike
         publishFlowsLocked(now)
         runtime.publishArrivalUpdate()
-        if (!runtime.tryEnsureServiceStarted()) {
-            endArrivalLocked(now)
-            return TrailArrivalStart.SERVICE_REFUSED
+        val serviceStarted = runtime.tryEnsureServiceStarted()
+        val profile = if (serviceStarted) RouteProfile.from(hike.route) else null
+        val outcome = when {
+            !serviceStarted -> TrailArrivalStart.SERVICE_REFUSED
+            profile == null || profile.totalDistanceMeters <= 0.0 -> TrailArrivalStart.NOT_STARTED
+            else -> {
+                val confirmation = ArrivalConfirmation.begin(
+                    hikeId = hike.id,
+                    profile = profile,
+                    routeRevision = TrailWalkRecord.routeRevision(hike.route),
+                    nowEpochMillis = now
+                )
+                runtime.arrivalProfile = profile
+                runtime.arrivalConfirmation = confirmation
+                runtime.syncLocationFeed()
+                giveUpArrivalLater(confirmation)
+                TrailArrivalStart.CONFIRMING
+            }
         }
-        val profile = RouteProfile.from(hike.route)
-        if (profile.totalDistanceMeters <= 0.0) {
-            endArrivalLocked(now)
-            return TrailArrivalStart.NOT_STARTED
-        }
-        val confirmation = ArrivalConfirmation.begin(
-            hikeId = hike.id,
-            profile = profile,
-            routeRevision = TrailWalkRecord.routeRevision(hike.route),
-            nowEpochMillis = now
-        )
-        runtime.arrivalProfile = profile
-        runtime.arrivalConfirmation = confirmation
-        runtime.syncLocationFeed()
+        if (outcome != TrailArrivalStart.CONFIRMING) endArrivalLocked(now)
+        return outcome
+    }
+
+    /** Ends [confirmation] when its time is up, unless it already ended or became a walk. */
+    private fun giveUpArrivalLater(confirmation: ArrivalConfirmation) {
         arrivalGiveUpJob?.cancel()
         arrivalGiveUpJob = applicationScope.launch {
             delay(ArrivalConfirmation.GIVE_UP_AFTER_MILLIS)
@@ -368,7 +375,6 @@ internal class DefaultTrailWalkController @Inject constructor(
                 }
             }
         }
-        return TrailArrivalStart.CONFIRMING
     }
 
     /**
@@ -740,9 +746,10 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     /** Feeds one fix to the arrival waiting for the hiker to set off, and starts the walk it confirms. */
     private suspend fun processFixForArrivalLocked(fix: LocationFix, matchedAt: Long, now: Long) {
-        val confirmation = runtime.arrivalConfirmation ?: return
-        val hike = runtime.arrivingHike ?: return
-        val profile = runtime.arrivalProfile ?: return
+        val confirmation = runtime.arrivalConfirmation
+        val hike = runtime.arrivingHike
+        val profile = runtime.arrivalProfile
+        if (confirmation == null || hike == null || profile == null) return
         val projection = profile.nearestPoint(
             coordinate = fix.coordinate,
             nearDistanceMeters = confirmation.pending?.record?.lastFollowedDistanceMeters,
@@ -769,7 +776,12 @@ internal class DefaultTrailWalkController @Inject constructor(
      * running for the arrival, so Android is not asked again for a start it may refuse from the
      * background. Its junctions are read from what the phone holds until the app is opened.
      */
-    private suspend fun startConfirmedArrivalLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
+    private suspend fun startConfirmedArrivalLocked(
+        record: TrailWalkRecord,
+        hike: Hike,
+        profile: RouteProfile,
+        now: Long
+    ) {
         if (!runtime.canAutoStart(hike)) {
             endArrivalLocked(now)
             return

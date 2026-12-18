@@ -23,6 +23,7 @@ import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeArmedTrailStore
 import app.openhikes.core.testing.FakeBackgroundAllowancesSource
 import app.openhikes.core.testing.FakeBackgroundLocationAccessSource
@@ -566,6 +567,7 @@ class BackgroundTrailTrackerTest {
             hikeReminderController = reminderController,
             junctionProvider = junctionProvider,
             junctionVoice = SilentJunctionVoice(),
+            appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope
         )
         val tracker = BackgroundTrailTracker(

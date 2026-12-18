@@ -196,7 +196,10 @@ class TrailArmingTest {
     @Test
     fun withNotificationsOffNothingIsWatchedAndSettingsSaysWhy() {
         val armed = on.opened(loop, nowEpochMillis = 5L)
-            .withAccess(BackgroundLocationAccess.ALL_THE_TIME, BackgroundAllowances(notifications = false, batteryUnrestricted = true))
+            .withAccess(
+                BackgroundLocationAccess.ALL_THE_TIME,
+                BackgroundAllowances(notifications = false, batteryUnrestricted = true)
+            )
 
         assertThat(armed.watches).isFalse()
         assertThat(armed.status).isEqualTo(BackgroundTrailTrackingStatus.NEEDS_NOTIFICATIONS)
@@ -206,7 +209,10 @@ class TrailArmingTest {
     @Test
     fun withBatteryUseRestrictedSettingsSaysSoRatherThanWatching() {
         val armed = on.opened(loop, nowEpochMillis = 5L)
-            .withAccess(BackgroundLocationAccess.ALL_THE_TIME, BackgroundAllowances(notifications = true, batteryUnrestricted = false))
+            .withAccess(
+                BackgroundLocationAccess.ALL_THE_TIME,
+                BackgroundAllowances(notifications = true, batteryUnrestricted = false)
+            )
 
         assertThat(armed.status).isEqualTo(BackgroundTrailTrackingStatus.BATTERY_RESTRICTED)
         assertThat(armed.watches).isTrue()

@@ -179,10 +179,8 @@ data class TrailArming(
         else -> TrailArming(access = access)
     }
 
-    fun withAccess(
-        access: BackgroundLocationAccess,
-        allowances: BackgroundAllowances = this.allowances
-    ): TrailArming = copy(access = access, allowances = allowances)
+    fun withAccess(access: BackgroundLocationAccess, allowances: BackgroundAllowances = this.allowances): TrailArming =
+        copy(access = access, allowances = allowances)
 
     /** A fix placed the hiker away from the armed trail: the next time they are at it, they arrived. */
     fun seenAway(): TrailArming = armed?.takeUnless { it.seenAway }?.let { copy(armed = it.copy(seenAway = true)) }

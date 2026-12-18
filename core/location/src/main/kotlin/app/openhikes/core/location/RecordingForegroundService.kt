@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import android.app.Notification
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -96,37 +97,9 @@ class RecordingForegroundService : Service() {
         val walkSession = trailWalkController.sessionState.value
         val arriving = walkSession.arrivingTrail
         val notification = if (!state.isActive && !walkSession.isWalkActive && arriving != null) {
-            // An arrival noticed with the app closed: near the trail, following starts when the hiker sets off.
-            notificationController.buildInitialFollowingForegroundNotification(
-                LiveUpdatePayload(
-                    kind = LiveUpdateKind.FOLLOWING,
-                    sessionId = "walk-${arriving.hikeId.value}",
-                    title = arriving.title,
-                    runState = LiveUpdateRunState.NEAR_TRAIL,
-                    distanceMeters = 0.0,
-                    hikeId = arriving.hikeId.value
-                )
-            )
+            nearTrailNotification(arriving)
         } else if (!state.isActive && walkSession.isWalkActive) {
-            val walkProgress = trailWalkController.progressState.value
-            val hikeId = walkSession.walkedHikeId?.value
-            notificationController.buildInitialFollowingForegroundNotification(
-                LiveUpdatePayload(
-                    kind = LiveUpdateKind.FOLLOWING,
-                    sessionId = "walk-${hikeId.orEmpty()}",
-                    title = walkSession.walkedHikeTitle,
-                    runState = if (walkSession.phase == TrailWalkPhase.PAUSED) {
-                        LiveUpdateRunState.PAUSED
-                    } else {
-                        LiveUpdateRunState.FOLLOWING
-                    },
-                    distanceMeters = walkProgress.metersLeft,
-                    isOnRoute = walkProgress.isOnRoute,
-                    progressPercent = (walkProgress.coveredFraction * PERCENT_SCALE).roundToInt(),
-                    remainingSeconds = walkProgress.secondsLeft,
-                    hikeId = hikeId
-                )
-            )
+            followingNotification(walkSession)
         } else {
             val stats = recordingController.stats.value
             val title = state.draftTitle
@@ -163,6 +136,41 @@ class RecordingForegroundService : Service() {
         )
         observeSessionCompletion()
     }
+
+    private fun followingNotification(walkSession: TrailWalkSessionState): Notification {
+        val walkProgress = trailWalkController.progressState.value
+        val hikeId = walkSession.walkedHikeId?.value
+        return notificationController.buildInitialFollowingForegroundNotification(
+            LiveUpdatePayload(
+                kind = LiveUpdateKind.FOLLOWING,
+                sessionId = "walk-${hikeId.orEmpty()}",
+                title = walkSession.walkedHikeTitle,
+                runState = if (walkSession.phase == TrailWalkPhase.PAUSED) {
+                    LiveUpdateRunState.PAUSED
+                } else {
+                    LiveUpdateRunState.FOLLOWING
+                },
+                distanceMeters = walkProgress.metersLeft,
+                isOnRoute = walkProgress.isOnRoute,
+                progressPercent = (walkProgress.coveredFraction * PERCENT_SCALE).roundToInt(),
+                remainingSeconds = walkProgress.secondsLeft,
+                hikeId = hikeId
+            )
+        )
+    }
+
+    /** An arrival noticed with the app closed: near the trail, following starts when the hiker sets off. */
+    private fun nearTrailNotification(arriving: ArrivingTrail): Notification =
+        notificationController.buildInitialFollowingForegroundNotification(
+            LiveUpdatePayload(
+                kind = LiveUpdateKind.FOLLOWING,
+                sessionId = "walk-${arriving.hikeId.value}",
+                title = arriving.title,
+                runState = LiveUpdateRunState.NEAR_TRAIL,
+                distanceMeters = 0.0,
+                hikeId = arriving.hikeId.value
+            )
+        )
 
     private fun toFallbackRunState(state: RecordingSessionState): LiveUpdateRunState? = when (state.phase) {
         RecordingPhase.WAITING_FOR_FIX -> LiveUpdateRunState.FINDING_GPS

@@ -72,7 +72,9 @@ data class ArrivalConfirmation(
             )
         return if (next.isConfirmed) {
             val record = next.confirmedRecord
-            Step.Confirmed(record.copy(coverage = record.coverage.withRecordedMatch(distanceAlongMeters, accuracyMeters)))
+            Step.Confirmed(
+                record.copy(coverage = record.coverage.withRecordedMatch(distanceAlongMeters, accuracyMeters))
+            )
         } else {
             Step.Waiting(copy(pending = next))
         }
