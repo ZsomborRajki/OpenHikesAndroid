@@ -126,6 +126,10 @@ private const val DETAIL_ALPHA = 0.8f
  * photo is showing to a screen reader. While a screen reader or Switch Access is on
  * ([assistiveServiceOn]), a tap on the photo never clears the bars: whoever taps through one may
  * not see what the tap took away.
+ *
+ * [onBack] runs once however many ways out the hiker takes at the same moment, such as the Back
+ * button tapped while a drag down is still carrying the photo off, so the screen beneath is never
+ * closed with it.
  */
 @Suppress("LongMethod")
 @Composable
@@ -145,7 +149,14 @@ fun FullScreenPhotoViewer(
     val dismissState = remember { PhotoDismissState() }
     val barSpace = remember { PhotoViewerBarSpace() }
     var barsVisible by rememberSaveable { mutableStateOf(true) }
-    val currentOnBack by rememberUpdatedState(onBack)
+    val latestOnBack by rememberUpdatedState(onBack)
+    var closed by remember { mutableStateOf(false) }
+    val currentOnBack: () -> Unit = {
+        if (!closed) {
+            closed = true
+            latestOnBack()
+        }
+    }
     val pageGestures = rememberPhotoPageGestures(
         dismissState = dismissState,
         onTap = { if (!assistiveServiceOn || !barsVisible) barsVisible = !barsVisible },
@@ -203,8 +214,8 @@ fun FullScreenPhotoViewer(
             ) {
                 PhotoViewerTopBar(
                     title = title,
-                    spokenTitle = pageAnnouncement(pagerState, caption),
-                    onBack = onBack,
+                    spokenTitle = rememberPageAnnouncement(pagerState, caption),
+                    onBack = currentOnBack,
                     backButtonTag = backButtonTag,
                     actions = actions
                 )
@@ -225,11 +236,26 @@ fun FullScreenPhotoViewer(
 /**
  * What a screen reader says of the page showing once the pager settles on it, as the iOS app
  * words it: which photo of how many, and whose it is or when it was taken.
+ *
+ * It changes only once the pager has come to rest. The [caption] follows the page the pager is
+ * passing, which turns halfway through a swipe, so mid-turn it would pair the photo being left
+ * with the next one's credit and a polite live region would read both that and the settled line.
  */
 @Composable
-private fun pageAnnouncement(pagerState: PagerState, caption: PhotoCaption?): String {
-    val number = pagerState.settledPage + 1
-    val count = pagerState.pageCount
+private fun rememberPageAnnouncement(pagerState: PagerState, caption: PhotoCaption?): String {
+    val latest = pageAnnouncement(number = pagerState.settledPage + 1, count = pagerState.pageCount, caption = caption)
+    val atRest by remember(pagerState) {
+        derivedStateOf { !pagerState.isScrollInProgress && pagerState.currentPage == pagerState.settledPage }
+    }
+    val spoken = remember { mutableStateOf(latest) }
+    LaunchedEffect(atRest, latest) {
+        if (atRest) spoken.value = latest
+    }
+    return spoken.value
+}
+
+@Composable
+private fun pageAnnouncement(number: Int, count: Int, caption: PhotoCaption?): String {
     val credit = caption?.spokenCredit
     return if (credit != null) {
         stringResource(R.string.photo_viewer_position_credit, number, count, credit)

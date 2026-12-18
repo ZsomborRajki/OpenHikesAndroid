@@ -199,6 +199,43 @@ class FullScreenPhotoViewerTest {
     }
 
     @Test
+    fun aTurnOfThePageIsSpokenOnceItSettlesNeverWithTheNextPhotosCredit() {
+        showViewer(captionOfPage = { page -> PhotoCaption(headline = "Photo by ${AUTHORS[page]}") })
+        val title = composeRule.onNodeWithText("1 of 2")
+        title.assert(hasContentDescription("Photo 1 of 2, Photo by Clara Berg"))
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithContentDescription("Photo 1").performCustomAccessibilityActionWithLabel(NEXT)
+        // Halfway through the turn the pager, and so the credit, is already on the next photo.
+        repeat(MAX_TURN_FRAMES) {
+            if (pagerState.currentPage == 0) composeRule.mainClock.advanceTimeByFrame()
+        }
+        assertThat(pagerState.currentPage).isEqualTo(1)
+        assertThat(pagerState.isScrollInProgress).isTrue()
+        title.assert(hasContentDescription("Photo 1 of 2, Photo by Clara Berg"))
+
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        title.assert(hasContentDescription("Photo 2 of 2, Photo by Ana Ruiz"))
+    }
+
+    @Test
+    fun theBackButtonTappedWhileADragDownClosesTheViewerClosesItOnce() {
+        showViewer()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithContentDescription("Photo 1").performTouchInput {
+            swipeDown(startY = top + height / 4f, endY = bottom)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).performClick()
+
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertThat(backs).isEqualTo(1)
+    }
+
+    @Test
     fun aTapLeavesTheBarsUpWhileAScreenReaderOrSwitchAccessIsOn() {
         showViewer(assistiveServiceOn = true)
 
@@ -234,7 +271,8 @@ class FullScreenPhotoViewerTest {
     private fun showViewer(
         pageCount: Int = 2,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-        assistiveServiceOn: Boolean = false
+        assistiveServiceOn: Boolean = false,
+        captionOfPage: ((Int) -> PhotoCaption)? = null
     ) {
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -244,7 +282,8 @@ class FullScreenPhotoViewerTest {
                         pagerState = pagerState,
                         title = "1 of $pageCount",
                         onBack = { backs += 1 },
-                        caption = caption,
+                        // As the app's viewers do, the credit follows the page the pager is on.
+                        caption = captionOfPage?.invoke(pagerState.currentPage) ?: caption,
                         onOpenUrl = { url -> openedUrls += url },
                         assistiveServiceOn = assistiveServiceOn
                     ) { page ->
@@ -276,5 +315,7 @@ class FullScreenPhotoViewerTest {
         const val DOUBLE_TAP_WAIT_MILLIS = 500L
         const val PHOTO_WIDTH = 300
         const val PHOTO_HEIGHT = 200
+        const val MAX_TURN_FRAMES = 60
+        val AUTHORS = listOf("Clara Berg", "Ana Ruiz")
     }
 }
