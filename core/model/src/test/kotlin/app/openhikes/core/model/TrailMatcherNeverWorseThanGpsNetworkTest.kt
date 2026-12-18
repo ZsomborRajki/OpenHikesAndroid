@@ -50,12 +50,16 @@ class TrailMatcherNeverWorseThanGpsNetworkTest {
 
     private fun evidence(walkedMeters: Double, relativeError: Double, countError: Double): GapDistanceEvidence {
         val steps = (walkedMeters / STRIDE_METERS * (1 + countError)).roundToLong()
-        return StepDistanceEvidence.evidence(StepCountSpan(steps, steps), StrideCalibration(STRIDE_METERS, relativeError))
+        return StepDistanceEvidence.evidence(
+            StepCountSpan(steps, steps),
+            StrideCalibration(STRIDE_METERS, relativeError)
+        )
     }
 
     /** Which of [marks] a settled match passes, or `null` when a gap was left for review or not drawn. */
     private fun drew(result: TrailMatchResult, gapLegs: Set<Int>, marks: List<GeoCoordinate>): Set<Int>? {
-        val settled = result.ambiguousLegCount == 0 && result.legs.filter { it.index + 1 in gapLegs }.all { it.isBridged }
+        val settled =
+            result.ambiguousLegCount == 0 && result.legs.filter { it.index + 1 in gapLegs }.all { it.isBridged }
         return if (settled) {
             marks.indices.filter { mark ->
                 result.points.any { RouteGeometry.distanceMeters(it.coordinate, marks[mark]) < 1.0 }
@@ -81,7 +85,8 @@ class TrailMatcherNeverWorseThanGpsNetworkTest {
             for (eighths in -16..16) {
                 val countError = eighths * relativeError / 8
                 val evidence = walk.gapLengths.mapValues { (_, meters) -> evidence(meters, relativeError, countError) }
-                val drawn = drew(TrailMatcher.match(walk.points, walk.graph, evidence), walk.gapLengths.keys, walk.marks)
+                val drawn =
+                    drew(TrailMatcher.match(walk.points, walk.graph, evidence), walk.gapLengths.keys, walk.marks)
                 val worse = drawn != null && drawn != walk.walked && (gpsAlone == null || gpsAlone == walk.walked)
                 assertWithMessage(
                     "${walk.name}, walked ${walk.walked}, GPS alone drew $gpsAlone, drew $drawn, " +
@@ -105,7 +110,11 @@ class TrailMatcherNeverWorseThanGpsNetworkTest {
         val farHigh = at(far, FORK_SPAN_METERS * 3 / 4)
         val nodes = listOf(south, west, east, north, farLow, farHigh)
         val graph = graph(nodes, listOf(0 to 1, 1 to 3, 0 to 2, 2 to 3, 0 to 4, 4 to 5, 5 to 3))
-        val walkedMeters = listOf(length(south, west, north), length(south, east, north), length(south, farLow, farHigh, north))[walked]
+        val walkedMeters = listOf(
+            length(south, west, north),
+            length(south, east, north),
+            length(south, farLow, farHigh, north)
+        )[walked]
         val (from, to) = if (northward) south to north else north to south
         return Walk(
             name = "three ways $lengths, ${if (northward) "northward" else "southward"}",
