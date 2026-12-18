@@ -47,7 +47,8 @@ class MapRouteOverlayTest {
                 pattern = RouteLinePattern.DIRECTIONAL,
                 tintHex = "#1B7F3B",
                 borderHex = RouteBorder.WHITE_HEX
-            )
+            ),
+            MapLineOutline.OverLightMap
         )
         assertThat(directionalPlan.drawsLine).isTrue()
         assertThat(directionalPlan.lineDashArray).isNull()
@@ -56,12 +57,14 @@ class MapRouteOverlayTest {
         assertThat(directionalPlan.chevronSpec.color.red).isWithin(0.01f).of(1.0f)
 
         val brightDirectional = buildWalkedRouteRenderPlan(
-            sampleOverlay(pattern = RouteLinePattern.DIRECTIONAL, tintHex = "#FFFFFF", borderHex = RouteBorder.NONE_HEX)
+            sampleOverlay(pattern = RouteLinePattern.DIRECTIONAL, tintHex = "#FFFFFF"),
+            MapLineOutline.OverLightMap
         )
         assertThat(brightDirectional.chevronSpec!!.color.red).isWithin(0.01f).of(0.15f)
 
         val arrowheadsPlan = buildWalkedRouteRenderPlan(
-            sampleOverlay(pattern = RouteLinePattern.ARROWHEADS, tintHex = "#D85A17", borderHex = RouteBorder.WHITE_HEX)
+            sampleOverlay(RouteLinePattern.ARROWHEADS, tintHex = "#D85A17", borderHex = RouteBorder.WHITE_HEX),
+            MapLineOutline.OverLightMap
         )
         assertThat(arrowheadsPlan.drawsLine).isFalse()
         assertThat(arrowheadsPlan.borderWidthDp).isNull()
@@ -72,7 +75,8 @@ class MapRouteOverlayTest {
         assertThat(arrowheadsPlan.chevronSpec.borderColor).isEqualTo(Color.White)
 
         val solidPlan = buildWalkedRouteRenderPlan(
-            sampleOverlay(pattern = RouteLinePattern.SOLID, tintHex = "#1B7F3B", borderHex = RouteBorder.NONE_HEX)
+            sampleOverlay(pattern = RouteLinePattern.SOLID, tintHex = "#1B7F3B", borderHex = RouteBorder.NONE_HEX),
+            MapLineOutline.OverLightMap
         )
         assertThat(solidPlan.drawsLine).isTrue()
         assertThat(solidPlan.lineDashArray).isNull()
@@ -86,7 +90,8 @@ class MapRouteOverlayTest {
                 pattern = RouteLinePattern.DASHED,
                 widthDp = 12f,
                 borderHex = RouteBorder.WHITE_HEX
-            )
+            ),
+            MapLineOutline.OverLightMap
         )
         assertThat(dashedPlan.chevronSpec).isNull()
         assertThat(dashedPlan.lineWidthDp).isEqualTo(12f)
@@ -101,7 +106,8 @@ class MapRouteOverlayTest {
                 pattern = RouteLinePattern.DOTTED,
                 widthDp = 6f,
                 borderHex = RouteBorder.WHITE_HEX
-            )
+            ),
+            MapLineOutline.OverLightMap
         )
         val fgScaledDp = dottedPlan.lineDashArray!!.map { it.toDouble() * dottedPlan.lineWidthDp }
         val borderScaledDp = dottedPlan.borderDashArray!!.map { it.toDouble() * dottedPlan.borderWidthDp!! }
@@ -112,7 +118,7 @@ class MapRouteOverlayTest {
     }
 
     @Test
-    fun libraryLineRenderPlanUsesOpaqueTintBlackBorderAndFadedLayerAlpha() {
+    fun libraryLineRenderPlanUsesOpaqueTintTheMapsBorderAndFadedLayerAlpha() {
         val overlay = MapLibraryLineOverlay(
             hikeId = HikeId("h-lib"),
             tintHex = "#D85A1780",
@@ -123,7 +129,7 @@ class MapRouteOverlayTest {
                 )
             )
         )
-        val plan = buildLibraryLineRenderPlan(overlay)
+        val plan = buildLibraryLineRenderPlan(overlay, MapLineOutline.OverLightMap)
         assertThat(plan.lineColor.alpha).isWithin(1e-6f).of(1.0f)
         assertThat(plan.lineColor).isEqualTo(Color(0xFFD85A17))
         assertThat(plan.borderColor).isEqualTo(Color.Black)

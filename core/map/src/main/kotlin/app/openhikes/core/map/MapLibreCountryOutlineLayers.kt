@@ -25,7 +25,7 @@ private const val MIN_POLYGON_VERTICES = 3
  */
 @Composable
 @MaplibreComposable
-internal fun CountryOutlineLayers(outlines: List<MapCountryOutline>, backdrop: CountryOutlineBackdrop) {
+internal fun CountryOutlineLayers(outlines: List<MapCountryOutline>, backdrop: MapBackdrop) {
     if (outlines.isEmpty()) return
 
     val colors = rememberCountryOutlineColors(backdrop)

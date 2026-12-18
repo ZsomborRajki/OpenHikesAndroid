@@ -21,6 +21,7 @@
     <string name="settings_section_about">O aplikaciji</string>
     <string name="settings_privacy_policy">Pravila privatnosti</string>
     <string name="settings_terms">Odredbe i uvjeti</string>
+    <string name="settings_support">Podrška</string>
     <string name="settings_elevation_data">Podaci o visini</string>
     <string name="settings_weather_data">Podaci o vremenu</string>
     <string name="settings_github">Projekt na GitHubu</string>

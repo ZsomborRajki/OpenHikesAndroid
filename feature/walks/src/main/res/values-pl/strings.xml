@@ -20,8 +20,6 @@
         <item quantity="other">Ukończono %1$d procent, zostało %2$s</item>
     </plurals>
     <string name="walk_summary_uncovered">Nie przebyto %1$s szlaku</string>
-    <string name="walk_summary_section_stats">Szczegóły wędrówki</string>
-    <string name="walk_summary_stat_active_time">Czas aktywności</string>
     <string name="walk_summary_stat_furthest_point">Najdalszy punkt</string>
     <string name="walk_summary_stat_trail_distance">Długość szlaku</string>
     <string name="walk_summary_stat_trail_ascent">Podejście na szlaku</string>
@@ -30,6 +28,10 @@
     <string name="walk_summary_show_on_map">Pokaż na mapie</string>
     <string name="walk_summary_share_description">Udostępnij kartę wędrówki</string>
     <string name="walk_summary_trail_changed">Ten szlak zmienił się od czasu wędrówki, więc przebytych fragmentów nie da się już narysować wzdłuż niego.</string>
+    <string name="walk_summary_section_details">Szczegóły</string>
+    <string name="walk_summary_section_photos">Zdjęcia</string>
+    <string name="walk_summary_find_photos">Znajdź zdjęcia z tej wędrówki</string>
+    <string name="walk_summary_commons_attribution">Zdjęcia z Wikimedia Commons, każde na własnej licencji. Otwórz jedno, aby zobaczyć autora.</string>
     <string name="walk_share_close_description">Zamknij</string>
     <string name="walk_share_choose_from_library">Wybierz z biblioteki</string>
     <string name="walk_share_photo_tile_description">Zdjęcie %1$d</string>

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Not copy: this folder's language tag, so links open pages in the language on screen. -->
+    <string name="app_language_tag">ro</string>
     <string name="hike_row_delete_description">Ștergeți %1$s</string>
     <string name="sheet_header_close">Închideți</string>
     <string name="sheet_header_back">Înapoi</string>
@@ -12,6 +14,8 @@
     <string name="elevation_chart_step_backward">Un pas înapoi pe traseu</string>
     <string name="elevation_chart_no_data">Nu există date de altitudine</string>
     <string name="elevation_chart_state_description">%1$s la %2$s, la %3$d %% din traseu</string>
+    <string name="elevation_chart_hiked">Parcurs</string>
+    <string name="elevation_chart_not_hiked">Neparcurs</string>
     <string name="elevation_placeholder_reading">Se citește altitudinea…</string>
     <string name="elevation_placeholder_empty">Nu există date de altitudine pentru această drumeție</string>
     <string name="hike_segments_section_title">Segmente</string>

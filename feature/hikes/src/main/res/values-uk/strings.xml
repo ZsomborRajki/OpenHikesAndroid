@@ -158,11 +158,12 @@
     <string name="route_style_line_width">Товщина лінії</string>
     <string name="route_style_pattern_label">Візерунок</string>
     <string name="route_style_color_swatch_description">Вибрати колір маршруту %1$s</string>
-    <string name="route_style_border_default">Обведення за замовчуванням</string>
+    <string name="route_style_border_default">Типове обведення карти</string>
     <string name="route_style_border_none">Без обведення</string>
     <string name="route_style_border_black">Чорне обведення</string>
     <string name="route_style_border_white">Біле обведення</string>
     <string name="route_style_border_charcoal">Темно-сіре обведення</string>
+    <string name="route_style_border_custom">Власне обведення</string>
     <string name="route_pattern_solid">Суцільна</string>
     <string name="route_pattern_directional">Стрілки</string>
     <string name="route_pattern_dashed">Штрихова</string>

@@ -45,7 +45,7 @@ class FakeTrailMapRendererTest {
                 ),
                 pausedSegments = emptyList(),
                 tintHex = RouteTint.DEFAULT_HEX,
-                borderHex = RouteBorder.DEFAULT_HEX,
+                borderHex = RouteBorder.BLACK_HEX,
                 widthDp = 4f,
                 linePattern = RouteLinePattern.SOLID,
                 isSelected = true

@@ -12,6 +12,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.MapChrome
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineRouteSaving
@@ -112,7 +113,9 @@ data class HikeDetailUiState(
     val surfaceBreakdown: TrailSurfaceBreakdown? = hike?.surfaceBreakdown,
     val difficultyBreakdown: TrailDifficultyBreakdown? = hike?.difficultyBreakdown,
     val isReadingElevation: Boolean = false,
-    val isSearchingCommonsPhotos: Boolean = false
+    val isSearchingCommonsPhotos: Boolean = false,
+    /** The appearance of the map drawn, which decides how the Route Style row shows the line. */
+    val mapChrome: MapChrome = MapChrome.LIGHT
 ) {
     val isWalkingThisHike: Boolean
         get() = walkSession.walkedHikeId == hikeId && walkSession.phase != null

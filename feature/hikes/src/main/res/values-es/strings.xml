@@ -154,11 +154,12 @@
     <string name="route_style_line_width">Grosor de línea</string>
     <string name="route_style_pattern_label">Patrón</string>
     <string name="route_style_color_swatch_description">Seleccionar el color de ruta %1$s</string>
-    <string name="route_style_border_default">Borde predeterminado</string>
+    <string name="route_style_border_default">Borde predeterminado del mapa</string>
     <string name="route_style_border_none">Sin borde</string>
     <string name="route_style_border_black">Borde negro</string>
     <string name="route_style_border_white">Borde blanco</string>
     <string name="route_style_border_charcoal">Borde antracita</string>
+    <string name="route_style_border_custom">Borde personalizado</string>
     <string name="route_pattern_solid">Continua</string>
     <string name="route_pattern_directional">Flechas</string>
     <string name="route_pattern_dashed">Discontinua</string>

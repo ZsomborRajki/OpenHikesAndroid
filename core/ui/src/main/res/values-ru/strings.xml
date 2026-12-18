@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Not copy: this folder's language tag, so links open pages in the language on screen. -->
+    <string name="app_language_tag">ru</string>
     <string name="hike_row_delete_description">Удалить %1$s</string>
     <string name="sheet_header_close">Закрыть</string>
     <string name="sheet_header_back">Назад</string>
@@ -12,6 +14,8 @@
     <string name="elevation_chart_step_backward">Шаг назад по тропе</string>
     <string name="elevation_chart_no_data">Нет данных о высоте</string>
     <string name="elevation_chart_state_description">%1$s на отметке %2$s, %3$d %% пути</string>
+    <string name="elevation_chart_hiked">Пройдено</string>
+    <string name="elevation_chart_not_hiked">Не пройдено</string>
     <string name="elevation_placeholder_reading">Считывание высоты…</string>
     <string name="elevation_placeholder_empty">Для этого похода нет данных о высоте</string>
     <string name="hike_segments_section_title">Сегменты</string>
