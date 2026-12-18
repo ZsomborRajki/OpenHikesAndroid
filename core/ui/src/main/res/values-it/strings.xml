@@ -26,6 +26,7 @@
     <string name="hike_row_move_up_description">Sposta su %1$s</string>
     <string name="hike_row_move_down_description">Sposta giù %1$s</string>
     <string name="hike_row_reorder_action">Riordina escursioni</string>
+    <string name="hike_row_delete_action">Elimina escursione</string>
     <string name="map_style_openhikes_name">OpenHikes</string>
     <string name="map_style_openhikes_dark_name">OpenHikes scura</string>
     <string name="map_style_openhikes_terrain_name">OpenHikes rilievo</string>

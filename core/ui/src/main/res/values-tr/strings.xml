@@ -26,6 +26,7 @@
     <string name="hike_row_move_up_description">%1$s öğesini yukarı taşı</string>
     <string name="hike_row_move_down_description">%1$s öğesini aşağı taşı</string>
     <string name="hike_row_reorder_action">Yürüyüşleri Yeniden Sırala</string>
+    <string name="hike_row_delete_action">Yürüyüşü Sil</string>
     <string name="map_style_openhikes_name">OpenHikes</string>
     <string name="map_style_openhikes_dark_name">OpenHikes Koyu</string>
     <string name="map_style_openhikes_terrain_name">OpenHikes Arazi</string>
