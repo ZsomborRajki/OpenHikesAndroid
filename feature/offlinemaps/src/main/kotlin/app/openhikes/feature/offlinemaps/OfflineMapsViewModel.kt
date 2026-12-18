@@ -64,7 +64,9 @@ import kotlinx.coroutines.launch
  * undoes the first, and a slow write never leaves a switch that looks dead. Everything else waits
  * for the store: the download sizes and the add or remove offers follow the stored value, and a
  * download started meanwhile waits for the write (see [OfflineCountryRepository.setIncludesDetail]).
- * A refused write puts the switch back on the stored value.
+ * A refused write puts the switch back on the stored value. Both switches read what they show from
+ * [ControlSaves.shownValues] alone, never from this screen's own read of the store, so a switch
+ * never shows an older value than the one asked for.
  *
  * *Cancel Download*, *Delete* and *Remove …* go through [OfflineMapsRemovals], also in the
  * application's scope; one that could not change the list on disk is kept in
@@ -124,10 +126,10 @@ class OfflineMapsViewModel @AssistedInject constructor(
 
     private val changesState = combine(
         optionSaves.failedControls,
-        optionSaves.requestedValues,
+        optionSaves.shownValues,
         removals.failed
-    ) { failedOptions, requestedOptions, failedRemovals ->
-        UnsavedChanges(failedOptions, requestedOptions, failedRemovals)
+    ) { failedOptions, shownOptions, failedRemovals ->
+        UnsavedChanges(failedOptions, shownOptions, failedRemovals)
     }
 
     private val retryState = combine(retryingHoldingsState, retryingCatalogState) { holdings, catalog ->
@@ -175,8 +177,8 @@ class OfflineMapsViewModel @AssistedInject constructor(
             availableSorts = availableSorts
         )
         stored.copy(
-            includesDetail = changes.requestedOptions[OfflineMapsOption.EXTRA_DETAIL] ?: stored.includesDetail,
-            includesElevation = changes.requestedOptions[OfflineMapsOption.ELEVATION_DATA] ?: stored.includesElevation,
+            includesDetail = changes.shownOptions[OfflineMapsOption.EXTRA_DETAIL] ?: stored.includesDetail,
+            includesElevation = changes.shownOptions[OfflineMapsOption.ELEVATION_DATA] ?: stored.includesElevation,
             failedOptions = changes.failedOptions,
             failedRemovals = changes.failedRemovals.map { repoState.noticeFor(it) }
         )
@@ -442,7 +444,8 @@ private fun Boolean.toSaveOutcome(): ControlSaveOutcome =
 
 private data class UnsavedChanges(
     val failedOptions: Set<OfflineMapsOption>,
-    val requestedOptions: Map<OfflineMapsOption, Boolean>,
+    /** What *Extra Detail* and *Elevation Data* show, from [ControlSaves.shownValues]. */
+    val shownOptions: Map<OfflineMapsOption, Boolean>,
     val failedRemovals: List<OfflineRemoval>
 )
 

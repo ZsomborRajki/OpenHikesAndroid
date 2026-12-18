@@ -493,7 +493,7 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
     }
     item(key = "follow_trail") {
         HikeFollowTrailCard(
-            enabled = uiState.requestedControlValues[HikeControl.FOLLOW_TRAIL] ?: hike.autoFollowEnabled,
+            enabled = uiState.isFollowTrailShownOn,
             onToggle = { enabled -> callbacks.onWalkAction(HikeWalkAction.SetAutoFollow(enabled)) }
         )
     }

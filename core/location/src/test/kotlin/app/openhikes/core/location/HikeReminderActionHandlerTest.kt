@@ -104,7 +104,7 @@ class HikeReminderActionHandlerTest {
             } else {
                 TrailWalkEnd.Discarded
             }
-        override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) = Unit
+        override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = true
         override fun onHikeDeleted(hikeId: HikeId) = Unit
         override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<app.openhikes.core.model.RouteCoordinate>) = Unit
         override fun dismissStartNotice() = Unit

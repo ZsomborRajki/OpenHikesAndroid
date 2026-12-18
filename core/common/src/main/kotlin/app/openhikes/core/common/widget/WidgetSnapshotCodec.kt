@@ -14,6 +14,11 @@ import kotlinx.serialization.json.Json
  *
  * Rejects unsupported schema versions, non-finite coordinates/figures, and blank identifiers so a
  * corrupt file degrades gracefully to an empty widget state instead of crashing updates.
+ *
+ * Fields added since schema 1 (the elevation profile and its pauses, a walk's climb ahead, a
+ * recording's own clock) are optional on the wire, so a file the app wrote before them still
+ * decodes, and the schema version stays 1. The iOS payloads are a separate format: only this
+ * codec's own older files have to keep decoding.
  */
 object WidgetSnapshotCodec {
     private val json = Json {
@@ -56,6 +61,8 @@ private fun SharedTrailSnapshot.toWire(): TrailSnapshotWire = TrailSnapshotWire(
     elevationHighMeters = elevationHighMeters,
     elevationGainMeters = elevationGainMeters,
     elevationLossMeters = elevationLossMeters,
+    elevationProfileMeters = elevationProfileMeters,
+    elevationProfilePauseIndices = elevationProfilePauseIndices,
     liveFix = liveFix?.let {
         LiveFixWire(
             coordinate = CoordWire(it.coordinate.latitude, it.coordinate.longitude),
@@ -73,7 +80,8 @@ private fun SharedTrailSnapshot.toWire(): TrailSnapshotWire = TrailSnapshotWire(
             activeSeconds = it.activeSeconds,
             startedAtEpochMillis = it.startedAtEpochMillis,
             secondsLeft = it.secondsLeft,
-            metersLeft = it.metersLeft
+            metersLeft = it.metersLeft,
+            ascentLeftMeters = it.ascentLeftMeters
         )
     },
     updatedAtEpochMillis = updatedAtEpochMillis
@@ -84,7 +92,13 @@ private fun TrailSnapshotWire.hasValidScalars(): Boolean =
         hikeId.isNotBlank() &&
         totalDistanceMeters.isFinite() &&
         totalDistanceMeters >= 0.0 &&
-        listOf(elevationLowMeters, elevationHighMeters, elevationGainMeters, elevationLossMeters).all(::isFiniteOrNull)
+        listOf(
+            elevationLowMeters,
+            elevationHighMeters,
+            elevationGainMeters,
+            elevationLossMeters
+        ).all(::isFiniteOrNull) &&
+        elevationProfileMeters.orEmpty().all(Double::isFinite)
 
 private fun TrailSnapshotWire.toModel(): SharedTrailSnapshot? {
     val coords = polyline.toGeoCoordinatesOrNull()
@@ -105,6 +119,14 @@ private fun TrailSnapshotWire.toModel(): SharedTrailSnapshot? {
             elevationHighMeters = elevationHighMeters,
             elevationGainMeters = elevationGainMeters,
             elevationLossMeters = elevationLossMeters,
+            elevationProfileMeters = elevationProfileMeters,
+            elevationProfilePauseIndices = elevationProfileMeters?.let { heights ->
+                elevationProfilePauseIndices
+                    ?.filter { it in 1 until heights.size }
+                    ?.distinct()
+                    ?.sorted()
+                    ?.takeIf { it.isNotEmpty() }
+            },
             liveFix = resolvedFix,
             walk = resolvedWalk,
             updatedAtEpochMillis = updatedAtEpochMillis,
@@ -125,6 +147,7 @@ private fun SharedRecordingSnapshot.toWire(): RecordingSnapshotWire = RecordingS
     pauseIndices = pauseIndices,
     elevationGainMeters = elevationGainMeters,
     averageSpeedMps = averageSpeedMps,
+    elapsedSeconds = elapsedSeconds,
     isCapturingFixes = isCapturingFixes,
     updatedAtEpochMillis = updatedAtEpochMillis
 )
@@ -137,7 +160,8 @@ private fun RecordingSnapshotWire.toModel(): SharedRecordingSnapshot? {
         distanceMeters >= 0.0 &&
         pointCount >= 0 &&
         isFiniteOrNull(elevationGainMeters) &&
-        isFiniteOrNull(averageSpeedMps)
+        isFiniteOrNull(averageSpeedMps) &&
+        isFiniteOrNull(elapsedSeconds)
     return if (valid && coords != null) {
         SharedRecordingSnapshot(
             sessionId = sessionId,
@@ -148,6 +172,7 @@ private fun RecordingSnapshotWire.toModel(): SharedRecordingSnapshot? {
             pauseIndices = pauseIndices.filter { it in 1 until coords.size }.distinct().sorted(),
             elevationGainMeters = elevationGainMeters,
             averageSpeedMps = averageSpeedMps,
+            elapsedSeconds = elapsedSeconds,
             isCapturingFixes = isCapturingFixes,
             updatedAtEpochMillis = updatedAtEpochMillis,
             schemaVersion = schemaVersion
@@ -233,7 +258,8 @@ private fun WalkWire.toModel(): SharedTrailSnapshot.Walk? {
         furthestDistanceMeters.isFinite() &&
         activeSeconds.isFinite() &&
         isFiniteOrNull(secondsLeft) &&
-        isFiniteOrNull(metersLeft)
+        isFiniteOrNull(metersLeft) &&
+        isFiniteOrNull(ascentLeftMeters)
     return if (valid && walkState != null) {
         SharedTrailSnapshot.Walk(
             state = walkState,
@@ -242,7 +268,8 @@ private fun WalkWire.toModel(): SharedTrailSnapshot.Walk? {
             activeSeconds = activeSeconds,
             startedAtEpochMillis = startedAtEpochMillis,
             secondsLeft = secondsLeft,
-            metersLeft = metersLeft
+            metersLeft = metersLeft,
+            ascentLeftMeters = ascentLeftMeters
         )
     } else {
         null
@@ -271,7 +298,8 @@ private data class WalkWire(
     val activeSeconds: Double,
     val startedAtEpochMillis: Long,
     val secondsLeft: Double? = null,
-    val metersLeft: Double? = null
+    val metersLeft: Double? = null,
+    val ascentLeftMeters: Double? = null
 )
 
 @Serializable
@@ -287,6 +315,8 @@ private data class TrailSnapshotWire(
     val elevationHighMeters: Double? = null,
     val elevationGainMeters: Double? = null,
     val elevationLossMeters: Double? = null,
+    val elevationProfileMeters: List<Double>? = null,
+    val elevationProfilePauseIndices: List<Int>? = null,
     val liveFix: LiveFixWire? = null,
     val walk: WalkWire? = null,
     val updatedAtEpochMillis: Long
@@ -303,6 +333,7 @@ private data class RecordingSnapshotWire(
     val pauseIndices: List<Int> = emptyList(),
     val elevationGainMeters: Double? = null,
     val averageSpeedMps: Double? = null,
+    val elapsedSeconds: Double? = null,
     val isCapturingFixes: Boolean = true,
     val updatedAtEpochMillis: Long
 )

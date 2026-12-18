@@ -91,10 +91,12 @@ data class HikeDetailUiState(
     /** Switches whose latest change failed to save: each is back on what is stored. */
     val failedControlSaves: Set<HikeControl> = emptySet(),
     /**
-     * Switches being saved, with the value the hiker asked for: the switch shows it until the save
-     * fails or the store catches up, while the walk and the map follow only the stored value.
+     * What each switch shows, from one source: the value the hiker asked for while it is being saved,
+     * until the save fails or the store catches up, else the value stored. The walk and the map follow
+     * only the stored value. A switch missing here, before its stored value has been read, shows what
+     * the hike, the settings or the walk say.
      */
-    val requestedControlValues: Map<HikeControl, Boolean> = emptyMap(),
+    val shownControlValues: Map<HikeControl, Boolean> = emptyMap(),
     val pendingExport: ExportedGpx? = null,
     val pendingArchiveFileName: String? = null,
     val exportSuccess: Boolean = false,
@@ -120,6 +122,10 @@ data class HikeDetailUiState(
 ) {
     val isWalkingThisHike: Boolean
         get() = walkSession.walkedHikeId == hikeId && walkSession.phase != null
+
+    /** Whether the *Follow This Trail* switch shows on; see [shownControlValues]. */
+    val isFollowTrailShownOn: Boolean
+        get() = shownControlValues[HikeControl.FOLLOW_TRAIL] ?: hike?.autoFollowEnabled ?: true
 
     /**
      * The walk *Share Picture* is about: the hike's latest, since the picture a hiker wants on the
@@ -236,7 +242,7 @@ internal fun HikeDetailUiState.sheetContextActions(
     onAddPlace = { onPlaceAction(HikePlaceAction.AddPlaceOnMap) },
     junctionWarnings = if (isWalkingThisHike && walkSession.isJunctionWarningsOffered) {
         JunctionWarningsAction(
-            isEnabled = requestedControlValues[HikeControl.JUNCTION_WARNINGS]
+            isEnabled = shownControlValues[HikeControl.JUNCTION_WARNINGS]
                 ?: walkSession.isJunctionWarningsEnabled,
             onToggle = { onWalkAction(HikeWalkAction.ToggleJunctionWarnings) },
             speechStatus = walkSession.junctionSpeechStatus,

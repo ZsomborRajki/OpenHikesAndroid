@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -102,6 +103,10 @@ class TrailWidgetConfigActivity : ComponentActivity() {
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
+        // The window's title is what TalkBack announces as the screen opens and what Recents
+        // shows, so it names the widget being set up, as the heading does.
+        val titleRes = titleFor(appWidgetId)
+        setTitle(titleRes)
         loadCurrentPinnedSelection()
         enableEdgeToEdge()
         setContent {
@@ -121,7 +126,8 @@ class TrailWidgetConfigActivity : ComponentActivity() {
                         distanceUnit = settings.distanceUnit,
                         pinnedHikeId = currentPinnedHikeId,
                         isSaving = isSaving,
-                        saveFailed = saveFailed
+                        saveFailed = saveFailed,
+                        titleRes = titleRes
                     ),
                     onSelectFollowSelected = { applySelection(null) },
                     onSelectHike = { hikeId -> applySelection(hikeId) },
@@ -129,6 +135,17 @@ class TrailWidgetConfigActivity : ComponentActivity() {
                     onClose = ::finish
                 )
             }
+        }
+    }
+
+    /** The Trail and the Trail Stats widgets share this screen; it is titled for the one being set up. */
+    @StringRes
+    private fun titleFor(appWidgetId: Int): Int {
+        val provider = AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)?.provider
+        return if (provider?.className == TrailStatsWidgetReceiver::class.java.name) {
+            R.string.trail_stats_widget_name
+        } else {
+            R.string.trail_widget_config_title
         }
     }
 
@@ -173,7 +190,8 @@ internal data class TrailWidgetConfigUiState(
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pinnedHikeId: HikeId? = null,
     val isSaving: Boolean = false,
-    val saveFailed: Boolean = false
+    val saveFailed: Boolean = false,
+    @StringRes val titleRes: Int = R.string.trail_widget_config_title
 )
 
 @Composable
@@ -192,7 +210,7 @@ internal fun TrailWidgetConfigScreen(
             .testTag(OpenHikesTestTags.WIDGET_CONFIG_SCREEN),
         topBar = {
             Column {
-                WidgetConfigTopBar(onClose = onClose)
+                WidgetConfigTopBar(title = stringResource(state.titleRes), onClose = onClose)
                 // Above the list rather than in it, so the error shows however far the hiker scrolled.
                 if (state.saveFailed) {
                     WidgetConfigSaveError(onRetry = onRetry)
@@ -273,7 +291,7 @@ private fun WidgetConfigHikeListCard(
 }
 
 @Composable
-private fun WidgetConfigTopBar(onClose: () -> Unit) {
+private fun WidgetConfigTopBar(title: String, onClose: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -282,7 +300,7 @@ private fun WidgetConfigTopBar(onClose: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = stringResource(R.string.trail_widget_config_title),
+            text = title,
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { heading() }

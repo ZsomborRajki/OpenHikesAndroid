@@ -129,8 +129,9 @@ class HikeDetailViewModelTest {
     @Test
     fun controlsWalkLifecycleSyncsFollowScrubAndHandlesEndOutcomes() = runTest {
         val hike = sampleDetailHike()
-        val walkController = FakeTrailWalkController()
-        val viewModel = createViewModel(hike = hike, walkController = walkController)
+        val repo = FakeHikeRepository(listOf(hike))
+        val walkController = FakeTrailWalkController(autoFollowStore = repo)
+        val viewModel = createViewModel(hike = hike, repo = repo, walkController = walkController)
         val openedSummaries = mutableListOf<Pair<HikeId, String>>()
 
         viewModel.uiState.test {
@@ -684,7 +685,7 @@ class HikeDetailViewModelTest {
         userSettingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         offlineCountryRepository: FakeOfflineCountryRepository = FakeOfflineCountryRepository(),
         mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty,
-        walkController: FakeTrailWalkController = FakeTrailWalkController(),
+        walkController: FakeTrailWalkController = FakeTrailWalkController(autoFollowStore = repo),
         coordinator: MapClaimCoordinator = MapClaimCoordinator(),
         highlightState: RouteHighlightState = RouteHighlightState(),
         trailPlacesOverlayState: TrailPlacesOverlayState = TrailPlacesOverlayState(),

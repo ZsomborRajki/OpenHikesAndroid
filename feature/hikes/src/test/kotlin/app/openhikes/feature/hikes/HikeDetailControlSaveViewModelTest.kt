@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
@@ -16,6 +18,7 @@ import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -32,9 +35,14 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWatchTrailSender
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -63,7 +71,7 @@ class HikeDetailControlSaveViewModelTest {
     )
     private val repo = FakeHikeRepository(listOf(hike))
     private val settings = FakeUserSettingsRepository()
-    private val walkController = FakeTrailWalkController()
+    private val walkController = FakeTrailWalkController(autoFollowStore = repo)
 
     @Test
     fun followThatFailsToSaveLeavesTheSwitchAndTheRunningWalkAloneAndCanBeRetried() = runTest {
@@ -159,8 +167,31 @@ class HikeDetailControlSaveViewModelTest {
             val settled = expectMostRecentItem()
             assertThat(settled.hike?.autoFollowEnabled).isTrue()
             assertThat(settled.followSwitchShows()).isTrue()
-            assertThat(settled.requestedControlValues).isEmpty()
+            assertThat(settled.shownControlValues).containsEntry(HikeControl.FOLLOW_TRAIL, true)
             assertThat(walkController.autoFollowChanges).containsExactly(hike.id to false, hike.id to true).inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun savedSwitchesShowAChangeStoredElsewhereWhileTheSheetIsOpen() = runTest {
+        val viewModel = createViewModel()
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
+            viewModel.onSetShowPlacePins(false)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().followSwitchShows()).isFalse()
+            assertThat(viewModel.uiState.value.showsPlacePins).isFalse()
+
+            // Follow turned back on from the hike's other sheet, and Pins from Map Modes.
+            assertThat(repo.setAutoFollowEnabled(hike.id, true).isSuccess).isTrue()
+            settings.setShowsPlacePins(true)
+            advanceUntilIdle()
+
+            val changed = expectMostRecentItem()
+            assertThat(changed.followSwitchShows()).isTrue()
+            assertThat(changed.showsPlacePins).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -337,8 +368,84 @@ class HikeDetailControlSaveViewModelTest {
         }
     }
 
-    private fun HikeDetailUiState.followSwitchShows(): Boolean =
-        requestedControlValues[HikeControl.FOLLOW_TRAIL] ?: checkNotNull(hike).autoFollowEnabled
+    @Test
+    fun followSwitchKeepsTheAskedForValueWhileTheSheetsReadsOfTheHikeCatchUpInTheOrderTheyOpened() = runTest {
+        followSwitchKeepsTheAskedForValueWhileReadsCatchUp(reversed = false)
+    }
+
+    @Test
+    fun followSwitchKeepsTheAskedForValueWhileTheSheetsReadsOfTheHikeCatchUpInTheReverseOrder() = runTest {
+        followSwitchKeepsTheAskedForValueWhileReadsCatchUp(reversed = true)
+    }
+
+    @Test
+    fun pinsSwitchKeepsTheAskedForValueWhileTheSheetsReadsOfTheSettingsCatchUpInTheOrderTheyOpened() = runTest {
+        pinsSwitchKeepsTheAskedForValueWhileReadsCatchUp(reversed = false)
+    }
+
+    @Test
+    fun pinsSwitchKeepsTheAskedForValueWhileTheSheetsReadsOfTheSettingsCatchUpInTheReverseOrder() = runTest {
+        pinsSwitchKeepsTheAskedForValueWhileReadsCatchUp(reversed = true)
+    }
+
+    /**
+     * Turns Follow on, then lets each of the sheet's reads of the hike hear of the save one at a
+     * time: whichever hears first, the switch never shows Follow off again.
+     */
+    private suspend fun TestScope.followSwitchKeepsTheAskedForValueWhileReadsCatchUp(reversed: Boolean) {
+        val reads = HeldReads<Hike?>()
+        val library = FakeHikeRepository(listOf(hike.copy(autoFollowEnabled = false)))
+        val viewModel = createViewModel(
+            hikeRepository = object : HikeRepository by library {
+                override fun observeHike(hikeId: HikeId): Flow<Hike?> = reads.of { library.observeHike(hikeId).first() }
+            },
+            trailWalkController = FakeTrailWalkController(autoFollowStore = library)
+        )
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.followSwitchShows()).isFalse()
+
+            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(true)) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(library.observeHike(hike.id).first()?.autoFollowEnabled).isTrue()
+            assertThat(viewModel.uiState.value.followSwitchShows()).isTrue()
+
+            reads.catchUp(reversed) {
+                advanceUntilIdle()
+                assertThat(viewModel.uiState.value.followSwitchShows()).isTrue()
+            }
+            assertThat(viewModel.uiState.value.hike?.autoFollowEnabled).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** The place Pins switch, whose reads are of the settings rather than the hike. */
+    private suspend fun TestScope.pinsSwitchKeepsTheAskedForValueWhileReadsCatchUp(reversed: Boolean) {
+        val reads = HeldReads<UserSettings>()
+        val stored = FakeUserSettingsRepository()
+        val viewModel = createViewModel(
+            userSettingsRepository = object : UserSettingsRepository by stored {
+                override val userSettings: Flow<UserSettings> = reads.of { stored.currentSettings }
+            }
+        )
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.showsPlacePins).isTrue()
+
+            viewModel.onSetShowPlacePins(false)
+            advanceUntilIdle()
+            assertThat(stored.currentSettings.showsPlacePins).isFalse()
+            assertThat(viewModel.uiState.value.showsPlacePins).isFalse()
+
+            reads.catchUp(reversed) {
+                advanceUntilIdle()
+                assertThat(viewModel.uiState.value.showsPlacePins).isFalse()
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun HikeDetailUiState.followSwitchShows(): Boolean = isFollowTrailShownOn
 
     private fun TestScope.startWalk(viewModel: HikeDetailViewModel) {
         advanceUntilIdle()
@@ -352,15 +459,19 @@ class HikeDetailControlSaveViewModelTest {
         onPhotoAction = {}
     ).junctionWarnings
 
-    private fun createViewModel(): HikeDetailViewModel = HikeDetailViewModel(
+    private fun createViewModel(
+        hikeRepository: HikeRepository = repo,
+        userSettingsRepository: UserSettingsRepository = settings,
+        trailWalkController: FakeTrailWalkController = walkController
+    ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
         appReviewPrompt = FakeAppReviewPrompt(),
         keptTileStore = FakeKeptTileStore(),
-        hikeRepository = repo,
-        userSettingsRepository = settings,
+        hikeRepository = hikeRepository,
+        userSettingsRepository = userSettingsRepository,
         offlineCountryRepository = FakeOfflineCountryRepository(),
-        trailWalkController = walkController,
+        trailWalkController = trailWalkController,
         recordingController = FakeRecordingController(),
         mapClaimCoordinator = MapClaimCoordinator(),
         routeHighlightState = RouteHighlightState(),
@@ -378,4 +489,34 @@ class HikeDetailControlSaveViewModelTest {
         applicationScope = TestScope(mainDispatcherRule.testDispatcher),
         watchTrailSender = FakeWatchTrailSender()
     )
+}
+
+/**
+ * Reads of a store that each hear of a change only when the test passes it on, so a test decides
+ * which of a screen's reads learns of a save first.
+ */
+private class HeldReads<T> {
+    private class Read<T>(val copy: MutableStateFlow<T>, val latest: suspend () -> T)
+
+    private val open = CopyOnWriteArrayList<Read<T>>()
+
+    /** A read that starts with what [latest] says now and moves on only in [catchUp]. */
+    fun of(latest: suspend () -> T): Flow<T> = flow {
+        val read = Read(MutableStateFlow(latest()), latest)
+        open += read
+        try {
+            emitAll(read.copy)
+        } finally {
+            open -= read
+        }
+    }
+
+    /** Brings each open read up to date, one at a time in the order they opened or the reverse. */
+    suspend fun catchUp(reversed: Boolean, afterEach: () -> Unit) {
+        val reads = open.toList().let { if (reversed) it.asReversed() else it }
+        for (read in reads) {
+            read.copy.value = read.latest()
+            afterEach()
+        }
+    }
 }

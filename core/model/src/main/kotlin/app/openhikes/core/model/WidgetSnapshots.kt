@@ -1,8 +1,19 @@
 package app.openhikes.core.model
 
+import kotlin.math.max
+import kotlin.math.roundToLong
+
 /**
  * Compact precomputed trail payload persisted atomically by the app and rendered by the home
- * screen widget without touching Room or recomputing route matching on widget update threads.
+ * screen widgets without touching Room or recomputing route matching on widget update threads.
+ *
+ * Both widgets, Trail and Trail Stats, draw this one payload, and neither works a figure out for
+ * itself: what a widget shows is in here.
+ *
+ * [elevationProfileMeters] and [elevationProfilePauseIndices] are the route's heights at even steps
+ * of its length and the steps a pause arrives at ([ElevationProfileSketch]), drawn by the Trail
+ * Stats widget's elevation profile. Both are optional so a payload written before they existed still
+ * decodes; the next rewrite of the trail fills them in.
  */
 data class SharedTrailSnapshot(
     val hikeId: HikeId,
@@ -15,6 +26,8 @@ data class SharedTrailSnapshot(
     val elevationHighMeters: Double? = null,
     val elevationGainMeters: Double? = null,
     val elevationLossMeters: Double? = null,
+    val elevationProfileMeters: List<Double>? = null,
+    val elevationProfilePauseIndices: List<Int>? = null,
     val liveFix: LiveFix? = null,
     val walk: Walk? = null,
     val updatedAtEpochMillis: Long,
@@ -22,6 +35,11 @@ data class SharedTrailSnapshot(
 ) {
     /**
      * Walk progress snapshot for a trail currently being followed.
+     *
+     * [ascentLeftMeters] is what the line still climbs between where the walk last matched and the
+     * end it is going for: the climb [secondsLeft] is timed from, as the hiker will meet it, so a
+     * walk heading back down the route has the route's descents ahead of it as its climb. `null`
+     * with no heights there, and from a writer that sent none.
      */
     data class Walk(
         val state: State,
@@ -30,7 +48,8 @@ data class SharedTrailSnapshot(
         val activeSeconds: Double,
         val startedAtEpochMillis: Long,
         val secondsLeft: Double? = null,
-        val metersLeft: Double? = null
+        val metersLeft: Double? = null,
+        val ascentLeftMeters: Double? = null
     ) {
         enum class State(val storageKey: String) {
             ACTIVE("active"),
@@ -92,8 +111,11 @@ data class SharedTrailSnapshot(
 
     /**
      * Whether this snapshot carries the same persisted trail content (identity, title, tint,
-     * distance, decimated polyline, pause breaks, elevation metrics, and schema version) as
-     * [other], ignoring live walk state and snapshot write timestamps.
+     * distance, decimated polyline, pause breaks, elevation metrics and profile, and schema
+     * version) as [other], ignoring live walk state and snapshot write timestamps.
+     *
+     * A payload written before the profile existed differs from one built now, so the next pass
+     * over the hike writes the profile in.
      */
     fun hasSameTrailContent(other: SharedTrailSnapshot): Boolean = copy(
         liveFix = null,
@@ -122,6 +144,7 @@ data class SharedTrailSnapshot(
             val resolvedProfile = profile ?: RouteProfile.from(hike.route)
             val decimated = TrailWidgetLineDecimator.decimate(hike.route)
             val elevation = resolvedProfile.elevation
+            val sketch = ElevationProfileSketch.of(resolvedProfile)
             return SharedTrailSnapshot(
                 hikeId = hike.id,
                 title = hike.displayTitle,
@@ -133,6 +156,8 @@ data class SharedTrailSnapshot(
                 elevationHighMeters = elevation.highMeters,
                 elevationGainMeters = elevation.gainMeters,
                 elevationLossMeters = elevation.lossMeters,
+                elevationProfileMeters = sketch.meters.takeIf { it.isNotEmpty() },
+                elevationProfilePauseIndices = sketch.pauseIndices.takeIf { it.isNotEmpty() },
                 liveFix = liveFix,
                 walk = walk,
                 updatedAtEpochMillis = updatedAtEpochMillis
@@ -144,6 +169,12 @@ data class SharedTrailSnapshot(
 /**
  * Compact live recording payload persisted atomically by the recording engine so the widget and
  * Quick Settings tile stay in sync without touching the track journal on render threads.
+ *
+ * [elapsedSeconds] is the recording's own clock at [updatedAtEpochMillis], the figure the recording
+ * screen shows (`RecordingController.elapsedSeconds()`). It is carried rather than taken off
+ * [startedAtEpochMillis] because the recorder counts on the monotonic clock: a wall-clock
+ * correction mid-hike moves the two dates apart and leaves this where it was. `null` from a writer
+ * that sent none; read it through [recordedSeconds], which falls back on the dates.
  */
 data class SharedRecordingSnapshot(
     val sessionId: String,
@@ -154,6 +185,7 @@ data class SharedRecordingSnapshot(
     val pauseIndices: List<Int> = emptyList(),
     val elevationGainMeters: Double? = null,
     val averageSpeedMps: Double? = null,
+    val elapsedSeconds: Double? = null,
     val isCapturingFixes: Boolean = true,
     val updatedAtEpochMillis: Long,
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION
@@ -161,8 +193,32 @@ data class SharedRecordingSnapshot(
     val runs: TrailRuns
         get() = TrailRuns(pointCount = polyline.size, pauseIndices = pauseIndices)
 
+    /**
+     * How long the recording had been running when this was written: [elapsedSeconds], or the time
+     * between the two dates from a writer that sent none. Never negative.
+     */
+    val recordedSeconds: Double
+        get() {
+            val carried = elapsedSeconds?.takeIf { it.isFinite() }
+            val fromDates = (updatedAtEpochMillis - startedAtEpochMillis) / MILLIS_PER_SECOND
+            return max(0.0, carried ?: fromDates)
+        }
+
+    /**
+     * Where a clock that reads [recordedSeconds] at [updatedAtEpochMillis] started from. The session's
+     * clock runs through a pause, as the recording screen's does, so the clock at any later moment is
+     * that moment less this.
+     */
+    val clockStartEpochMillis: Long
+        get() = updatedAtEpochMillis - (recordedSeconds * MILLIS_PER_SECOND).roundToLong()
+
+    /** The recording's clock at [nowEpochMillis], never behind the figure this was written with. */
+    fun clockSecondsAt(nowEpochMillis: Long): Double =
+        max(recordedSeconds, (nowEpochMillis - clockStartEpochMillis) / MILLIS_PER_SECOND)
+
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
+        private const val MILLIS_PER_SECOND = 1_000.0
     }
 }
 

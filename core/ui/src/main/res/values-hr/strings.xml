@@ -201,6 +201,24 @@
         <item quantity="few">%1$s toč.</item>
         <item quantity="other">%1$s toč.</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Preostali uspon</string>
+    <string name="trail_widget_metric_descent">Spust</string>
+    <string name="trail_widget_metric_elapsed">Proteklo</string>
+    <string name="trail_widget_metric_high_point">Najviša točka</string>
+    <string name="trail_widget_metric_low_point">Najniža točka</string>
+    <string name="trail_widget_metric_points">Točke traga</string>
+    <string name="trail_stats_left">Još %1$s</string>
+    <string name="trail_stats_arrival">dolazak oko %1$s</string>
+    <string name="trail_stats_ascent_left">Još %1$s uspona</string>
+    <string name="trail_stats_climbed">Uspon: %1$s</string>
+    <string name="trail_stats_heights">Min. %1$s · maks. %2$s</string>
+    <string name="trail_stats_heights_now">Sada %1$s · maks. %2$s</string>
+    <string name="trail_stats_length">Duljina: %1$s</string>
+    <string name="trail_stats_finished">Završeno</string>
+    <string name="trail_stats_paused">Pauzirano</string>
+    <string name="trail_stats_percent_hiked">Prijeđeno %1$s posto</string>
+    <string name="trail_stats_percent_complete">Dovršeno %1$s posto</string>
+    <string name="trail_stats_started">Započeto u %1$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>
