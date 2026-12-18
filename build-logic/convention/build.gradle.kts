@@ -28,6 +28,7 @@ dependencies {
     compileOnly(libs.kotlin.gradlePlugin)
     compileOnly(libs.ksp.gradlePlugin)
     compileOnly(libs.ktlint.gradlePlugin)
+    compileOnly(libs.room.gradlePlugin)
 }
 
 tasks {
@@ -70,6 +71,10 @@ gradlePlugin {
         register("jvmLibrary") {
             id = "openhikes.jvm.library"
             implementationClass = "app.openhikes.buildlogic.JvmLibraryConventionPlugin"
+        }
+        register("androidRoom") {
+            id = "openhikes.android.room"
+            implementationClass = "app.openhikes.buildlogic.AndroidRoomConventionPlugin"
         }
         register("hilt") {
             id = "openhikes.hilt"

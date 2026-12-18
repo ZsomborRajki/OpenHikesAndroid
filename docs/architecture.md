@@ -108,6 +108,18 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   first-run tip retirement, and the map's last viewpoint, which says roughly
   where the hiker has been) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
+- **Schema changes never drop the library:** both Room schemas are exported
+  to `core/database/schemas/` and frozen (see *Settled decisions* in
+  `AGENTS.md`). Release builds carry migrations only (`OpenHikesMigrations`);
+  debug builds add the destructive fallback. `OpenHikesDatabases` builds the
+  portable and device-local databases together, and the first use of either
+  opens both files. If either cannot be opened (no migration path, a newer
+  version, a schema identity mismatch, a disk error), both files are closed
+  untouched and the launch runs on in-memory stand-ins; the framework helper
+  may never delete a file to recover (`allowDataLossOnRecovery = false`).
+  `LibraryStorage` (`:core:common`) answers `TEMPORARY` for such a launch: the
+  map shell shows *Saved Hikes Unavailable* and skips the orphaned-photo sweep,
+  which would read the empty stand-in as every photo orphaned.
 - **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
   library leaves the phone whole is *Settings → Back Up Library*, which writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*

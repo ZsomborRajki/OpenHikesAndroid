@@ -1,0 +1,114 @@
+package app.openhikes.core.database
+
+import android.content.Context
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Builds the portable library at every exported version from the frozen one, from its checked-in
+ * schema, and migrates it to the version this build creates. A version bump without its schema or
+ * its migration, a migration that leaves a different schema than Room expects, and an entity
+ * changed without a version bump (which rewrites a checked-in schema) all fail here.
+ */
+@RunWith(RobolectricTestRunner::class)
+class OpenHikesDatabaseMigrationTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @get:Rule
+    val helper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(),
+        OpenHikesDatabase::class.java,
+        emptyList(),
+        FrameworkSQLiteOpenHelperFactory()
+    )
+
+    @Test
+    fun everyExportedSchemaKeepsTheIdentityItWasCheckedInWith() {
+        assertThat(EXPORTED_IDENTITIES.keys)
+            .containsAtLeastElementsIn(OpenHikesMigrations.PORTABLE_FROZEN_VERSION..currentVersion())
+        for ((version, identity) in EXPORTED_IDENTITIES) {
+            assertWithMessage(
+                "Schema $version is no longer the one checked in. A changed entity takes a new version " +
+                    "and a migration; an exported schema is never rewritten."
+            ).that(exportedIdentity(version)).isEqualTo(identity)
+        }
+    }
+
+    @Test
+    fun everyExportedVersionFromTheFrozenOneMigratesToTheCurrentSchema() {
+        val current = currentVersion()
+        assertThat(current).isAtLeast(OpenHikesMigrations.PORTABLE_FROZEN_VERSION)
+        for (version in OpenHikesMigrations.PORTABLE_FROZEN_VERSION..current) {
+            val name = "portable-from-$version.db"
+            helper.createDatabase(name, version).close()
+            helper.runMigrationsAndValidate(name, current, true, *OpenHikesMigrations.portable.toTypedArray()).close()
+        }
+    }
+
+    @Test
+    fun hikesWrittenAtTheFrozenVersionAreThereAfterMigrating() {
+        val name = "portable-frozen.db"
+        helper.createDatabase(name, OpenHikesMigrations.PORTABLE_FROZEN_VERSION).apply {
+            execSQL(FrozenLibraryRows.INSERT_HIKE)
+            execSQL(FrozenLibraryRows.INSERT_WALK)
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.portable.toTypedArray()
+        )
+
+        val hikeQuery = "SELECT title, distance_meters FROM hikes WHERE id = '${FrozenLibraryRows.HIKE_ID}'"
+        migrated.query(hikeQuery).use { cursor ->
+            assertThat(cursor.moveToFirst()).isTrue()
+            assertThat(cursor.getString(0)).isEqualTo(FrozenLibraryRows.HIKE_TITLE)
+            assertThat(cursor.getDouble(1)).isEqualTo(FrozenLibraryRows.HIKE_DISTANCE_METERS)
+        }
+        migrated.query("SELECT COUNT(*) FROM hike_walks WHERE hike_id = '${FrozenLibraryRows.HIKE_ID}'").use { cursor ->
+            assertThat(cursor.moveToFirst()).isTrue()
+            assertThat(cursor.getInt(0)).isEqualTo(1)
+        }
+        migrated.close()
+    }
+
+    private fun exportedIdentity(version: Int): String = InstrumentationRegistry.getInstrumentation().context.assets
+        .open("${OpenHikesDatabase::class.java.name}/$version.json")
+        .bufferedReader()
+        .use { reader ->
+            Json.parseToJsonElement(reader.readText()).jsonObject
+                .getValue("database").jsonObject
+                .getValue("identityHash").jsonPrimitive.content
+        }
+
+    private fun currentVersion(): Int {
+        val database = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java).build()
+        return try {
+            database.openHelper.writableDatabase.version
+        } finally {
+            database.close()
+        }
+    }
+
+    private companion object {
+        /**
+         * The identity of every portable schema in `schemas/`, as it was checked in. A version's
+         * identity is added here when it is first exported and never changed afterwards.
+         */
+        val EXPORTED_IDENTITIES = mapOf(9 to "8a6486396fcb65eda88fdc464c04a27f")
+    }
+}

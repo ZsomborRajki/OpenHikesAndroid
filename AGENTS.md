@@ -129,6 +129,8 @@ beta/experimental Jetpack APIs directly.
       Material 3, no Gradle Managed Devices)
     - `openhikes.jvm.library` (pure Kotlin JVM — zero Android coupling)
     - `openhikes.hilt` (KSP-backed Hilt — never KAPT)
+    - `openhikes.android.room` (Room on KSP with exported schemas checked in
+      under the module’s `schemas/`, which are also its unit tests’ assets)
     - `openhikes.lint` (Ktlint + type-resolved Detekt 2.0 + Android/Compose lint)
 - **Language & compiler:**
   - **Kotlin 2.3+** with `alias(libs.plugins.compose.compiler)`, Strong Skipping
@@ -422,9 +424,14 @@ decision:
   surfaces, dynamic color, and spring motion only.
 - **Fakes over mocks in tests.** Keep clean `:core:testing` (pure JVM) and
   `:core:testing-android` (Android/Compose) modules with reusable fakes.
-- **Clean schemas during pre-release development.** Keep Room schemas clean and
-  resettable in debug until the first public release ships; then freeze exported
-  schemas (`exportSchema = true`) and require tested migrations.
+- **Frozen Room schemas with tested migrations.** Both databases export their
+  schemas (`exportSchema = true`) to `core/database/schemas/`, checked in and
+  frozen at portable version 9 and device-local version 4 before the first
+  tester build. Every version bump ships its exported schema, a migration from
+  the version before, and a `MigrationTestHelper` test carrying rows written at
+  the frozen version across it. Only debug builds fall back to destructive
+  migration; a release build that meets a version it cannot migrate keeps the
+  files untouched, runs that launch on temporary storage, and tells the hiker.
 
 ---
 

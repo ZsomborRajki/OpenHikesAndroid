@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
@@ -186,7 +188,8 @@ class MapShellViewModel internal constructor(
     private val trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator? = null,
     mapViewpointRepository: MapViewpointRepository? = null,
     private val communitySessionStore: CommunitySessionStore? = null,
-    private val basemapCoordinator: MapBasemapCoordinator? = null
+    private val basemapCoordinator: MapBasemapCoordinator? = null,
+    private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE }
 ) : ViewModel() {
     @Inject
     constructor(
@@ -218,6 +221,7 @@ class MapShellViewModel internal constructor(
         mapViewpointRepository: MapViewpointRepository,
         communitySessionStore: CommunitySessionStore,
         basemapCoordinator: MapBasemapCoordinator,
+        libraryStorage: LibraryStorage,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -248,9 +252,11 @@ class MapShellViewModel internal constructor(
         trailWidgetSnapshotCoordinator = trailWidgetSnapshotCoordinator as TrailWidgetSnapshotCoordinator?,
         mapViewpointRepository = mapViewpointRepository as MapViewpointRepository?,
         communitySessionStore = communitySessionStore as CommunitySessionStore?,
-        basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?
+        basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?,
+        libraryStorage = libraryStorage
     )
     private val showAttributionDialog = MutableStateFlow(false)
+    private val temporaryLibraryNotice = MutableStateFlow(false)
     private var cameraReadBusyToken: Long? = null
     private val searchQueryState = MutableStateFlow("")
     private val openHikeFromMapRequestState = MutableStateFlow<Pair<Int, HikeId>?>(null)
@@ -473,6 +479,9 @@ class MapShellViewModel internal constructor(
     val myLocationPermissionRequest: StateFlow<Long?> = myLocationCoordinator.permissionRequest
     val showMyLocationDeniedNotice: StateFlow<Boolean> = myLocationCoordinator.showDeniedNotice
     val firstRunTipsState: StateFlow<FirstRunTipsState> = firstRunTipsRepository.state
+
+    /** Whether to tell the hiker this launch could not open the library and keeps it in memory. */
+    val showsTemporaryLibraryNotice: StateFlow<Boolean> = temporaryLibraryNotice.asStateFlow()
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
         .flowOn(defaultDispatcher)
@@ -494,7 +503,13 @@ class MapShellViewModel internal constructor(
         viewModelScope.launch {
             hikeRepository.seedFixtureIfConfigured()
             launch { observeFirstRunTipsLibrary() }
-            hikeRepository.reclaimOrphanedPhotos()
+            // A temporary library is empty without failing, so a sweep would read every photo on
+            // disk as orphaned and delete the photos of hikes that are only out of reach this launch.
+            if (libraryStorage.open() == LibraryStorageState.TEMPORARY) {
+                temporaryLibraryNotice.value = true
+            } else {
+                hikeRepository.reclaimOrphanedPhotos()
+            }
             if (!launchConfigHolder.current.value.disableAutomaticRecovery) {
                 recordingController.recoverOpenSession()
             }
@@ -1218,6 +1233,10 @@ class MapShellViewModel internal constructor(
                 recordingController.photoCoordinateAt(shutterEpochMillis)
             else -> null
         }
+    }
+
+    fun onDismissTemporaryLibraryNotice() {
+        temporaryLibraryNotice.value = false
     }
 
     fun onDismissWalkStartNotice() {

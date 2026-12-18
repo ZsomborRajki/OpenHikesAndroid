@@ -1,0 +1,51 @@
+package app.openhikes.shell
+
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.R
+import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
+import com.google.common.truth.Truth.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * The notice a launch on temporary storage opens with: it says what happened and what it means,
+ * readable at 200% text, and goes away with its one button.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-port", fontScale = 2.0f)
+class TemporaryLibraryDialogTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @Test
+    fun saysTheLibraryIsOnTemporaryStorageAndDismissesWithOk() {
+        var dismissals = 0
+        composeRule.setContent {
+            OpenHikesTheme {
+                TemporaryLibraryDialog(onDismiss = { dismissals += 1 })
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.library_storage_temporary_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.library_storage_temporary_body)).assertIsDisplayed()
+        composeRule.onNodeWithTag(LibraryStorageTestTags.TEMPORARY_LIBRARY_DISMISS)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertThat(dismissals).isEqualTo(1)
+    }
+}

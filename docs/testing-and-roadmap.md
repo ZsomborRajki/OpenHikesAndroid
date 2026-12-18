@@ -15,6 +15,12 @@ OpenHikes’s `OpenHikesUITests`:
    - Covers `:core:model`, `:core:common`, repositories, Room/DAO logic,
      ViewModels, `RecordingFixPolicy`, `AutoPauseWatch`, GPX codecs,
      `HikeTitle` grapheme bounding, and PMTiles/manifest parsers.
+   - Room migrations: `MigrationTestHelper` builds each database at every
+     exported version from the frozen one, from the checked-in schemas in
+     `core/database/schemas/` (the module’s unit-test assets), migrates it to
+     the current version, and reads back rows written at the frozen version.
+     `OpenHikesDatabasesTest` opens a release-configured library over older,
+     newer and unreadable files and finds their hikes still on disk.
    - Runs in seconds on every change via `./gradlew test testDebugUnitTest`
      (`test` runs pure JVM modules; `testDebugUnitTest` runs Android modules).
    - **Fakes over mocks:** Share pure-JVM fakes in `:core:testing` and

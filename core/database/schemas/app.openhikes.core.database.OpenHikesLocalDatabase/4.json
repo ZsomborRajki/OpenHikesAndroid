@@ -1,0 +1,193 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "eb75a437ae0b0135c16e1e377623a933",
+    "entities": [
+      {
+        "tableName": "hike_local_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`hike_id` TEXT NOT NULL, `list_order` INTEGER, `climb_meters` REAL, `descent_meters` REAL, `elevation_route_revision` TEXT, `owns_recording_draft` INTEGER NOT NULL, `auto_saved_tile_keys_json` TEXT NOT NULL, `walk_in_progress_json` TEXT, PRIMARY KEY(`hike_id`))",
+        "fields": [
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "listOrder",
+            "columnName": "list_order",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "climbMeters",
+            "columnName": "climb_meters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "descentMeters",
+            "columnName": "descent_meters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "elevationRouteRevision",
+            "columnName": "elevation_route_revision",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "ownsRecordingDraft",
+            "columnName": "owns_recording_draft",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "autoSavedTileKeysJson",
+            "columnName": "auto_saved_tile_keys_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "walkInProgressJson",
+            "columnName": "walk_in_progress_json",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "hike_id"
+          ]
+        }
+      },
+      {
+        "tableName": "trail_draft",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `draft_json` TEXT NOT NULL, `updated_at_epoch_millis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "draftJson",
+            "columnName": "draft_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtEpochMillis",
+            "columnName": "updated_at_epoch_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "trail_stop_recents",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `subtitle` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `used_at_epoch_millis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "subtitle",
+            "columnName": "subtitle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "usedAtEpochMillis",
+            "columnName": "used_at_epoch_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_trail_stop_recents_used_at_epoch_millis",
+            "unique": false,
+            "columnNames": [
+              "used_at_epoch_millis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_trail_stop_recents_used_at_epoch_millis` ON `${TABLE_NAME}` (`used_at_epoch_millis`)"
+          }
+        ]
+      },
+      {
+        "tableName": "health_connect_export",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`hike_id` TEXT NOT NULL, `version` INTEGER NOT NULL, `is_owed` INTEGER NOT NULL, `was_asked` INTEGER NOT NULL, PRIMARY KEY(`hike_id`))",
+        "fields": [
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "version",
+            "columnName": "version",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isOwed",
+            "columnName": "is_owed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wasAsked",
+            "columnName": "was_asked",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "hike_id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'eb75a437ae0b0135c16e1e377623a933')"
+    ]
+  }
+}
