@@ -1,6 +1,7 @@
 package app.openhikes.wear.record
 
 import app.openhikes.core.common.watch.WatchWalkCodec
+import app.openhikes.core.model.WatchWalkRejection
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import org.junit.Rule
@@ -67,5 +68,26 @@ class FileWatchWalkOutboxTest {
         File(directory, "nope_../x.walk".replace("/", "")).writeText("x")
 
         assertThat(outbox.waiting()).isEmpty()
+    }
+
+    @Test
+    fun aRejectionIsRememberedAcrossRestartsAndGoesWithItsWalk() {
+        outbox.put(WatchRecordingFixtures.walk(id = "a"))
+        val rejection = WatchWalkRejection(digest = "d".repeat(64), phoneVersion = 7L, watchVersion = 3L)
+
+        outbox.markRejected("a", rejection)
+        outbox.markRejected("not-here", rejection)
+
+        val reopened = FileWatchWalkOutbox(directory)
+        assertThat(reopened.rejection("a")).isEqualTo(rejection)
+        assertThat(reopened.rejection("not-here")).isNull()
+        assertThat(reopened.waiting().map { it.walkId }).containsExactly("a")
+
+        reopened.clearRejection("a")
+        assertThat(reopened.rejection("a")).isNull()
+
+        reopened.markRejected("a", rejection)
+        reopened.remove("a")
+        assertThat(directory.list().orEmpty().toList()).isEmpty()
     }
 }

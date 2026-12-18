@@ -74,4 +74,14 @@ class WatchRecordingViewModel @Inject constructor(
     fun acknowledge() {
         recorder.acknowledge()
     }
+
+    /** Offers the walks the phone rejected to it again. */
+    fun retryRejected() {
+        sender.retryRejected()
+    }
+
+    /** Deletes a walk the phone rejected, once the hiker confirmed. */
+    fun discardRejected(walkId: String) {
+        sender.discardRejected(walkId)
+    }
 }

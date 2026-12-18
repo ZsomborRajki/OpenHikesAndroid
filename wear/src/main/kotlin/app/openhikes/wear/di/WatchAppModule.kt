@@ -1,6 +1,8 @@
 package app.openhikes.wear.di
 
+import android.content.Context
 import android.os.SystemClock
+import app.openhikes.core.common.AppVersionCode
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
@@ -35,6 +37,7 @@ import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Singleton
@@ -77,6 +80,12 @@ object WatchAppModule {
      * Monotonic time is [SystemClock.elapsedRealtime], the base the ongoing activity's stopwatch
      * counts in, so a reading's arrival anchors both the app's clock and the watch face's.
      */
+    /** The watch app's version, which a rejection by the phone is remembered against. */
+    @Provides
+    @AppVersionCode
+    fun provideAppVersion(@ApplicationContext context: Context): Long =
+        context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+
     @Provides
     @Singleton
     fun provideClock(): OpenHikesClock = SystemOpenHikesClock { SystemClock.elapsedRealtime() }

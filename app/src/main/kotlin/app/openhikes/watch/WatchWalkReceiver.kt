@@ -66,7 +66,9 @@ import kotlinx.coroutines.withContext
  * On a launch
  * whose library could not be opened ([LibraryStorage]) nothing is stored, and the watch is told to
  * keep the walk and try later ([WatchWalkAnswer.Unavailable]). A walk that will never be a hike
- * here (one that does not read, or is too short) is [WatchWalkAnswer.Rejected]: the watch keeps it.
+ * here (one that does not read, or is too short) is [WatchWalkAnswer.Rejected], naming this app's
+ * version: the watch keeps it and offers it again only once this app or the watch's changed, or the
+ * hiker asks it to.
  *
  * Arriving changes no recording on the phone, asks for no Play rating, and files nothing with
  * Health Connect, which holds only hikes recorded on this device. A message from a node that is not
@@ -79,6 +81,7 @@ class WatchWalkReceiver(
     private val libraryStorage: LibraryStorage,
     private val inbox: WatchWalkInbox,
     private val titleWords: HikeTitleWords,
+    private val appVersion: Long,
     private val ioDispatcher: CoroutineDispatcher,
     private val applicationScope: CoroutineScope
 ) : WearableLinkReceiver {
@@ -97,6 +100,7 @@ class WatchWalkReceiver(
         libraryStorage,
         inbox,
         AndroidHikeTitleWords(context),
+        context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode,
         ioDispatcher,
         applicationScope
     )
@@ -123,7 +127,8 @@ class WatchWalkReceiver(
             lock.withLock {
                 withContext(ioDispatcher) { inbox.pendingStores() }.forEach { pending -> settle(pending) }
             }
-            val request = WatchWalkTransferCodec.encodeWalkRequest()
+            // Names this app's version: a walk an earlier version rejected is offered again.
+            val request = WatchWalkTransferCodec.encodeWalkRequest(appVersion)
             link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY).forEach { watch ->
                 link.send(watch, WatchLinkPaths.WALK_REQUEST, request)
             }
@@ -224,7 +229,7 @@ class WatchWalkReceiver(
         } as? RecordingPreparationResult.Success
         if (walk == null || prepared == null) {
             withContext(ioDispatcher) { inbox.discard(offer) }
-            return WatchWalkAnswer.Rejected(offer.walkId, offer.digest)
+            return WatchWalkAnswer.Rejected(offer.walkId, offer.digest, appVersion)
         }
         val hikeId = hikeIdOf(offer)
         val unavailable = WatchWalkAnswer.Unavailable(offer.walkId, offer.digest)

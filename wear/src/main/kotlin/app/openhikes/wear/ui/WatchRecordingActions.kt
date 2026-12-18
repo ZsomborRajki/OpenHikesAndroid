@@ -14,5 +14,7 @@ data class WatchRecordingActions(
     val onRetrySave: () -> Unit = {},
     val onRetryRead: () -> Unit = {},
     val onDiscard: () -> Unit = {},
-    val onAcknowledge: () -> Unit = {}
+    val onAcknowledge: () -> Unit = {},
+    val onRetryRejected: () -> Unit = {},
+    val onDiscardRejected: (walkId: String) -> Unit = {}
 )

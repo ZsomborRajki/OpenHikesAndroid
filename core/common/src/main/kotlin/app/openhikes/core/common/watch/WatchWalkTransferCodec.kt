@@ -73,7 +73,8 @@ object WatchWalkTransferCodec {
                 is WatchWalkAnswer.Unavailable -> UNAVAILABLE
                 is WatchWalkAnswer.Rejected -> REJECTED
             },
-            next = (answer as? WatchWalkAnswer.Next)?.index
+            next = (answer as? WatchWalkAnswer.Next)?.index,
+            phoneVersion = (answer as? WatchWalkAnswer.Rejected)?.phoneVersion
         )
     ).encodeToByteArray()
 
@@ -87,16 +88,24 @@ object WatchWalkTransferCodec {
             NEXT -> wire.next?.takeIf { it >= 0 }?.let { WatchWalkAnswer.Next(wire.walkId, wire.digest, it) }
             STORED -> WatchWalkAnswer.Stored(wire.walkId, wire.digest)
             UNAVAILABLE -> WatchWalkAnswer.Unavailable(wire.walkId, wire.digest)
-            REJECTED -> WatchWalkAnswer.Rejected(wire.walkId, wire.digest)
+            REJECTED -> WatchWalkAnswer.Rejected(wire.walkId, wire.digest, wire.phoneVersion ?: 0L)
             else -> null
         }
     }
 
-    /** The phone asking the watch to offer whatever walks it is keeping for it. */
-    fun encodeWalkRequest(): ByteArray = json.encodeToString(WalkRequestWire(SCHEMA_VERSION)).encodeToByteArray()
+    /**
+     * The phone, its app at [phoneVersion], asking the watch to offer whatever walks it is keeping
+     * for it: a walk an earlier version of the phone's app rejected is offered again.
+     */
+    fun encodeWalkRequest(phoneVersion: Long): ByteArray =
+        json.encodeToString(WalkRequestWire(SCHEMA_VERSION, phoneVersion)).encodeToByteArray()
 
-    fun isWalkRequest(payload: ByteArray): Boolean =
-        decodeControl<WalkRequestWire>(payload)?.schemaVersion == SCHEMA_VERSION
+    /** The phone app's version a walk request names, or `null` when [payload] is not one. */
+    fun decodeWalkRequest(payload: ByteArray): Long? =
+        decodeControl<WalkRequestWire>(payload)?.takeIf { it.schemaVersion == SCHEMA_VERSION }?.let {
+            it.phoneVersion
+                ?: 0L
+        }
 
     private inline fun <reified T> decodeControl(payload: ByteArray): T? = if (payload.size >
         MAX_CONTROL_PAYLOAD_BYTES
@@ -137,8 +146,9 @@ private data class AnswerWire(
     val walkId: String,
     val digest: String,
     val kind: String,
-    val next: Int? = null
+    val next: Int? = null,
+    val phoneVersion: Long? = null
 )
 
 @Serializable
-private data class WalkRequestWire(val schemaVersion: Int)
+private data class WalkRequestWire(val schemaVersion: Int, val phoneVersion: Long? = null)

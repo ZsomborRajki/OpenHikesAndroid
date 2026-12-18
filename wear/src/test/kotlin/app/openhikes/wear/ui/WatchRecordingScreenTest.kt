@@ -61,7 +61,9 @@ class WatchRecordingScreenTest {
         onRetrySave = { calls += "retrySave" },
         onRetryRead = { calls += "retryRead" },
         onDiscard = { calls += "discard" },
-        onAcknowledge = { calls += "acknowledge" }
+        onAcknowledge = { calls += "acknowledge" },
+        onRetryRejected = { calls += "retryRejected" },
+        onDiscardRejected = { calls += "discardRejected:$it" }
     )
 
     private fun show(initial: WatchRecordingState) {
@@ -194,6 +196,23 @@ class WatchRecordingScreenTest {
             "Update OpenHikes on your phone, then try again."
         scrollTo(hasText(rejected))
         composeRule.onNodeWithText(rejected).assertExists()
+    }
+
+    @Test
+    fun aWalkThePhoneRejectedCanBeTriedAgainOrDiscardedWhichAsksFirst() {
+        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("a", "b", "c"), rejectedIds = setOf("c", "b"))
+        show(WatchRecordingState.Idle())
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_RETRY_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_RETRY_REJECTED).performClick()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithText("Discard this hike?").assertIsDisplayed()
+        assertThat(calls).containsExactly("retryRejected")
+
+        // The oldest of the rejected walks goes, and only once the hiker confirms.
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+        assertThat(calls).containsExactly("retryRejected", "discardRejected:b").inOrder()
     }
 
     @Test

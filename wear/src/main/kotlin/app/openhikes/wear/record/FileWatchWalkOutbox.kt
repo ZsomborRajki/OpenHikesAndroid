@@ -5,6 +5,7 @@ import app.openhikes.core.common.watch.WaitingWalk
 import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.model.WatchWalk
+import app.openhikes.core.model.WatchWalkRejection
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
@@ -17,7 +18,8 @@ import javax.inject.Singleton
 /**
  * [WatchWalkOutbox] as one file a walk in the app's no-backup files, named by when the walk began
  * and its id so the oldest goes first, each holding the walk as [WatchWalkCodec] encodes it.
- * Written to a temporary file, synced, and renamed into place.
+ * Written to a temporary file, synced, and renamed into place. A walk the phone rejected has a
+ * small file beside it saying so, which goes with the walk.
  */
 @Singleton
 class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
@@ -53,7 +55,41 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
 
     override fun remove(walkId: String) {
         fileOf(walkId)?.delete()
+        rejectionFile(walkId).delete()
     }
+
+    override fun rejection(walkId: String): WatchWalkRejection? {
+        val lines = runCatching { rejectionFile(walkId).readLines() }.getOrNull() ?: return null
+        val digest = lines.getOrNull(0)
+        val phoneVersion = lines.getOrNull(1)?.toLongOrNull()
+        val watchVersion = lines.getOrNull(2)?.toLongOrNull()
+        return if (digest != null && phoneVersion != null && watchVersion != null) {
+            WatchWalkRejection(digest, phoneVersion, watchVersion)
+        } else {
+            null
+        }
+    }
+
+    override fun markRejected(walkId: String, rejection: WatchWalkRejection) {
+        if (fileOf(walkId) == null) return
+        val text = listOf(rejection.digest, rejection.phoneVersion, rejection.watchVersion).joinToString("\n")
+        val temporary = File(directory, "$walkId$REJECTED_SUFFIX.tmp")
+        try {
+            FileOutputStream(temporary).use { out ->
+                out.write(text.encodeToByteArray())
+                out.fd.sync()
+            }
+            if (!temporary.renameTo(rejectionFile(walkId))) throw IOException("The rejection could not be put in place")
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    override fun clearRejection(walkId: String) {
+        rejectionFile(walkId).delete()
+    }
+
+    private fun rejectionFile(walkId: String) = File(directory, "$walkId$REJECTED_SUFFIX")
 
     private fun fileOf(walkId: String): File? =
         directory.listFiles().orEmpty().firstOrNull { parse(it.name)?.walkId == walkId }
@@ -70,5 +106,8 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
         const val DIRECTORY = "walks"
         const val SEPARATOR = "_"
         const val SUFFIX = ".walk"
+
+        /** Beside a walk, what the watch remembers of the phone rejecting it. */
+        const val REJECTED_SUFFIX = ".rejected"
     }
 }

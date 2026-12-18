@@ -53,7 +53,7 @@ class WatchWalkTransferCodecTest {
             WatchWalkAnswer.Next("walk-1", digest, 3),
             WatchWalkAnswer.Stored("walk-1", digest),
             WatchWalkAnswer.Unavailable("walk-1", digest),
-            WatchWalkAnswer.Rejected("walk-1", digest)
+            WatchWalkAnswer.Rejected("walk-1", digest, phoneVersion = 1_204L)
         )
 
         answers.forEach { answer ->
@@ -74,8 +74,10 @@ class WatchWalkTransferCodecTest {
 
     @Test
     fun theRequestIsRecognizedAndNothingElseIs() {
-        assertThat(WatchWalkTransferCodec.isWalkRequest(WatchWalkTransferCodec.encodeWalkRequest())).isTrue()
-        assertThat(WatchWalkTransferCodec.isWalkRequest("{}".encodeToByteArray())).isFalse()
-        assertThat(WatchWalkTransferCodec.isWalkRequest(ByteArray(0))).isFalse()
+        assertThat(
+            WatchWalkTransferCodec.decodeWalkRequest(WatchWalkTransferCodec.encodeWalkRequest(42L))
+        ).isEqualTo(42L)
+        assertThat(WatchWalkTransferCodec.decodeWalkRequest("{}".encodeToByteArray())).isNull()
+        assertThat(WatchWalkTransferCodec.decodeWalkRequest(ByteArray(0))).isNull()
     }
 }

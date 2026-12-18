@@ -263,7 +263,9 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
             onRetrySave = viewModel::retrySave,
             onRetryRead = viewModel::retryRead,
             onDiscard = viewModel::discard,
-            onAcknowledge = viewModel::acknowledge
+            onAcknowledge = viewModel::acknowledge,
+            onRetryRejected = viewModel::retryRejected,
+            onDiscardRejected = viewModel::discardRejected
         )
     }
     WatchRecordingScreen(

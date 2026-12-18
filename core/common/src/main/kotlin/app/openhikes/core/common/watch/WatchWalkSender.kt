@@ -1,11 +1,13 @@
 package app.openhikes.core.common.watch
 
+import app.openhikes.core.common.AppVersionCode
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.model.WatchQueueHold
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkChunk
 import app.openhikes.core.model.WatchWalkOffer
+import app.openhikes.core.model.WatchWalkRejection
 import app.openhikes.core.model.WatchWalkRetryPolicy
 import app.openhikes.core.model.WatchWalkTransfer
 import java.io.IOException
@@ -21,14 +23,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The walks this watch keeps for its phone, as its screens show them: [waitingIds] are on the
- * watch still, [rejectedIds] those of them the phone would not store this run.
+ * watch still, oldest first, and [rejectedIds] those of them the phone would not store, which wait
+ * for something to change, or for the hiker to try again or discard them.
  */
 data class WaitingWalks(
     val isLoaded: Boolean = false,
@@ -46,8 +48,12 @@ data class WaitingWalks(
  * starts); one round runs at a time, and an ask during one runs another after it. A round that
  * leaves a walk unsent (no phone in reach, no answer, or a phone that cannot store now) tries again
  * after [WatchWalkRetryPolicy]'s wait, for as long as the app's process lives; after that, the next
- * start, reach, or ask does. A walk the phone rejects is kept, shown, and not offered again until
- * the app next starts.
+ * start, reach, or ask does.
+ *
+ * A walk the phone rejects ([WatchWalkAnswer.Rejected]) is kept and shown, and the rejection is
+ * remembered across restarts ([WatchWalkRejection]): those bytes are not sent again, whole, on every
+ * start, until something changed. The phone asking for walks from another version of its app, the
+ * watch's app updated, or the hiker's Try again lets it go; the hiker can discard the walk instead.
  *
  * Nothing goes that the watch's recorder may still replace ([WatchQueueHold]): no walk at all until
  * the recorder has read the journal the last process left, and never the walk it records or waits
@@ -57,6 +63,7 @@ data class WaitingWalks(
 class WatchWalkSender @Inject constructor(
     private val link: WearableMessageLink,
     private val outbox: WatchWalkOutbox,
+    @AppVersionCode private val appVersion: Long,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val scope: CoroutineScope
 ) : WearableLinkReceiver {
@@ -68,6 +75,9 @@ class WatchWalkSender @Inject constructor(
     private var retry: Job? = null
     private var failedRounds = 0
     private val currentHold = MutableStateFlow<WatchQueueHold>(WatchQueueHold.Everything)
+
+    /** Rejections this run that could not be written down; under [lock]. */
+    private val rejectedThisRun = mutableSetOf<String>()
 
     val waiting: StateFlow<WaitingWalks> = mutableWaiting.asStateFlow()
 
@@ -93,8 +103,39 @@ class WatchWalkSender @Inject constructor(
         when (message.path) {
             WatchLinkPaths.WALK_ANSWER ->
                 WatchWalkTransferCodec.decodeAnswer(message.payload)?.let { latestAnswer.value = it }
-            WatchLinkPaths.WALK_REQUEST -> if (WatchWalkTransferCodec.isWalkRequest(message.payload)) send()
+            WatchLinkPaths.WALK_REQUEST -> WatchWalkTransferCodec.decodeWalkRequest(
+                message.payload
+            )?.let { phoneVersion ->
+                scope.launch {
+                    forgetRejections { it.phoneVersion != phoneVersion }
+                    send()
+                }
+            }
         }
+    }
+
+    /** The hiker's Try again: every rejected walk is offered again. */
+    fun retryRejected(): Job = scope.launch {
+        forgetRejections { true }
+        send()
+    }
+
+    /** The hiker's Discard, confirmed: deletes the walk the phone rejected, [walkId], from the watch. */
+    fun discardRejected(walkId: String): Job = scope.launch {
+        if (walkId !in mutableWaiting.value.rejectedIds) return@launch
+        withContext(ioDispatcher) { runCatching { outbox.remove(walkId) } }
+        reload()
+    }
+
+    private suspend fun forgetRejections(which: (WatchWalkRejection) -> Boolean) {
+        withContext(ioDispatcher) {
+            outbox.waiting().forEach { walk ->
+                val rejection = runCatching { outbox.rejection(walk.walkId) }.getOrNull()
+                if (rejection != null && which(rejection)) runCatching { outbox.clearRejection(walk.walkId) }
+            }
+        }
+        synchronized(lock) { rejectedThisRun.clear() }
+        reload()
     }
 
     override fun peerReachabilityChanged(capability: String, isNearbyReachable: Boolean) {
@@ -139,14 +180,19 @@ class WatchWalkSender @Inject constructor(
     /** Sends one walk: `false` when the round should stop and try later. */
     private suspend fun deliver(phone: String, walkId: String): Boolean {
         val bytes = withContext(ioDispatcher) { readOrNull(walkId) } ?: return true
-        return when (transfer(phone, walkId, bytes)) {
+        return when (val answer = transfer(phone, walkId, bytes)) {
             is WatchWalkAnswer.Stored -> {
                 withContext(ioDispatcher) { outbox.remove(walkId) }
                 reload()
                 true
             }
             is WatchWalkAnswer.Rejected -> {
-                mutableWaiting.update { it.copy(rejectedIds = it.rejectedIds + walkId) }
+                val rejection = WatchWalkRejection(WatchWalkCodec.digest(bytes), answer.phoneVersion, appVersion)
+                val written = withContext(ioDispatcher) {
+                    runCatching { outbox.markRejected(walkId, rejection) }.isSuccess
+                }
+                if (!written) synchronized(lock) { rejectedThisRun += walkId }
+                reload()
                 true
             }
             else -> false
@@ -193,14 +239,32 @@ class WatchWalkSender @Inject constructor(
         }
     }
 
-    /** Reads the outbox again and publishes what waits. */
+    /** Reads the outbox again and publishes what waits, and which of it the phone rejected. */
     suspend fun reload(): List<WaitingWalk> {
-        val walks = withContext(ioDispatcher) { outbox.waiting() }
-        mutableWaiting.update { current ->
-            val ids = walks.map { it.walkId }
-            current.copy(isLoaded = true, waitingIds = ids, rejectedIds = current.rejectedIds intersect ids.toSet())
+        val (walks, rejected) = withContext(ioDispatcher) {
+            val walks = outbox.waiting()
+            walks to walks.map { it.walkId }.filter(::rejectionStands).toSet()
         }
+        val ids = walks.map { it.walkId }
+        val thisRun = synchronized(lock) { rejectedThisRun.toSet() }
+        mutableWaiting.value = WaitingWalks(
+            isLoaded = true,
+            waitingIds = ids,
+            rejectedIds = (rejected + thisRun) intersect ids.toSet()
+        )
         return walks
+    }
+
+    /**
+     * Whether the phone's rejection of [walkId] still stands: for these very bytes, and from this
+     * version of the watch's app. One that no longer does is forgotten, and the walk offered again.
+     */
+    private fun rejectionStands(walkId: String): Boolean {
+        val rejection = runCatching { outbox.rejection(walkId) }.getOrNull() ?: return false
+        val bytes = readOrNull(walkId) ?: return false
+        val stands = rejection.holds(WatchWalkCodec.digest(bytes), appVersion)
+        if (!stands) runCatching { outbox.clearRejection(walkId) }
+        return stands
     }
 
     private fun readOrNull(walkId: String): ByteArray? = try {

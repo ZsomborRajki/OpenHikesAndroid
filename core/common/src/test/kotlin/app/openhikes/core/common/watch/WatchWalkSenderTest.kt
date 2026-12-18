@@ -62,9 +62,10 @@ class WatchWalkSenderTest {
                     } else {
                         check(WatchWalkCodec.digest(so) == chunk.digest)
                         val walk = checkNotNull(WatchWalkCodec.decode(so))
+                        // Like the phone, which lets go of what it staged once it answers.
+                        received.remove(walk.id)
                         verdict?.invoke(walk) ?: WatchWalkAnswer.Stored(walk.id, chunk.digest).also {
                             stored[walk.id] = walk
-                            received.remove(walk.id)
                         }
                     }
                 }
@@ -79,9 +80,10 @@ class WatchWalkSenderTest {
         }
     }
 
-    private fun TestScope.started(): WatchWalkSender = WatchWalkSender(
+    private fun TestScope.started(watchVersion: Long = WATCH_VERSION): WatchWalkSender = WatchWalkSender(
         link = phone,
         outbox = outbox,
+        appVersion = watchVersion,
         ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         scope = backgroundScope
     ).also {
@@ -170,9 +172,9 @@ class WatchWalkSenderTest {
     }
 
     @Test
-    fun aRejectedWalkIsKeptShownAndNotOfferedAgainThisRun() = runTest {
+    fun aRejectedWalkIsKeptShownAndNotSentAgainEvenAfterTheWatchAppRestarts() = runTest {
         outbox.put(WatchWalkFixtures.walk())
-        phone.verdict = { WatchWalkAnswer.Rejected(it.id, WatchWalkCodec.digest(WatchWalkCodec.encode(it))) }
+        phone.verdict = { WatchWalkAnswer.Rejected(it.id, WatchWalkCodec.digest(WatchWalkCodec.encode(it)), 7L) }
         val sender = started()
         sender.send()
         runCurrent()
@@ -180,10 +182,82 @@ class WatchWalkSenderTest {
 
         sender.send()
         advanceTimeBy(3_600_000L)
+        // The watch app's process dies; the next one starts a round as the app starts.
+        val restarted = started()
+        restarted.send()
+        advanceTimeBy(3_600_000L)
 
         assertThat(outbox.walkIds).containsExactly("walk-1")
-        assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
+        assertThat(restarted.waiting.value.rejectedIds).containsExactly("walk-1")
         assertThat(phone.paths.count { it == WatchLinkPaths.WALK_OFFER }).isEqualTo(offers)
+    }
+
+    @Test
+    fun aRejectedWalkIsOfferedAgainOnceThePhonesAppOrTheWatchsAppChanged() = runTest {
+        outbox.put(WatchWalkFixtures.walk())
+        phone.verdict = { WatchWalkAnswer.Rejected(it.id, WatchWalkCodec.digest(WatchWalkCodec.encode(it)), 7L) }
+        started().send()
+        runCurrent()
+
+        // The same phone app asks for walks: nothing changed, nothing is sent.
+        sender.receive(
+            WearableMessage(PHONE, WatchLinkPaths.WALK_REQUEST, WatchWalkTransferCodec.encodeWalkRequest(7L))
+        )
+        runCurrent()
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
+
+        // An updated phone app asks: the walk is offered, and this phone takes it.
+        phone.verdict = null
+        sender.receive(
+            WearableMessage(PHONE, WatchLinkPaths.WALK_REQUEST, WatchWalkTransferCodec.encodeWalkRequest(8L))
+        )
+        runCurrent()
+        assertThat(outbox.walkIds).isEmpty()
+
+        // And a watch app updated since a rejection offers the walk again by itself.
+        outbox.put(WatchWalkFixtures.walk(id = "walk-2"))
+        phone.verdict = { WatchWalkAnswer.Rejected(it.id, WatchWalkCodec.digest(WatchWalkCodec.encode(it)), 8L) }
+        sender.send()
+        runCurrent()
+        phone.verdict = null
+        started(watchVersion = WATCH_VERSION + 1).send()
+        runCurrent()
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun theHikerCanTryARejectedWalkAgainOrDiscardIt() = runTest {
+        outbox.put(WatchWalkFixtures.walk(id = "first"))
+        outbox.put(WatchWalkFixtures.walk(id = "second", startedAt = WatchWalkFixtures.START_MILLIS + 60_000L))
+        phone.verdict = { WatchWalkAnswer.Rejected(it.id, WatchWalkCodec.digest(WatchWalkCodec.encode(it)), 7L) }
+        val sender = started()
+        sender.send()
+        runCurrent()
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("first", "second")
+
+        sender.discardRejected("first")
+        runCurrent()
+        assertThat(outbox.walkIds).containsExactly("second")
+
+        phone.verdict = null
+        sender.retryRejected()
+        runCurrent()
+        assertThat(outbox.walkIds).isEmpty()
+        assertThat(phone.stored.keys).containsExactly("second")
+    }
+
+    @Test
+    fun onlyAWalkThePhoneRejectedCanBeDiscardedFromHere() = runTest {
+        outbox.put(WatchWalkFixtures.walk())
+        phone.nearby = false
+        val sender = started()
+        sender.send()
+        runCurrent()
+
+        sender.discardRejected("walk-1")
+        runCurrent()
+
+        assertThat(outbox.walkIds).containsExactly("walk-1")
     }
 
     @Test
@@ -204,7 +278,9 @@ class WatchWalkSenderTest {
         outbox.put(WatchWalkFixtures.walk())
         val sender = started()
 
-        sender.receive(WearableMessage(PHONE, WatchLinkPaths.WALK_REQUEST, WatchWalkTransferCodec.encodeWalkRequest()))
+        sender.receive(
+            WearableMessage(PHONE, WatchLinkPaths.WALK_REQUEST, WatchWalkTransferCodec.encodeWalkRequest(1L))
+        )
         runCurrent()
 
         assertThat(outbox.walkIds).isEmpty()
@@ -244,7 +320,8 @@ class WatchWalkSenderTest {
     @Test
     fun nothingGoesUntilTheRecorderHasReadItsJournalAndThenARoundRunsByItself() = runTest {
         outbox.put(WatchWalkFixtures.walk())
-        val sender = WatchWalkSender(phone, outbox, UnconfinedTestDispatcher(testScheduler), backgroundScope)
+        val sender =
+            WatchWalkSender(phone, outbox, WATCH_VERSION, UnconfinedTestDispatcher(testScheduler), backgroundScope)
         this@WatchWalkSenderTest.sender = sender
 
         sender.send()
@@ -293,6 +370,7 @@ class WatchWalkSenderTest {
 
     private companion object {
         const val PHONE = "phone-node"
+        const val WATCH_VERSION = 3L
         const val LONG_WALK_POINTS = 6_000
         const val SEED = 93L
     }

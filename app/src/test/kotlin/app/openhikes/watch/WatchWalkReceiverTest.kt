@@ -86,6 +86,7 @@ class WatchWalkReceiverTest {
         libraryStorage = libraryStorage,
         inbox = WatchWalkInbox(folder.root) { startMillis },
         titleWords = EnglishHikeTitleWords,
+        appVersion = PHONE_VERSION,
         ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         applicationScope = backgroundScope
     )
@@ -293,7 +294,7 @@ class WatchWalkReceiverTest {
 
         val answer = receiver().sendWhole(transfer)
 
-        assertThat(answer).isEqualTo(WatchWalkAnswer.Rejected(short.id, transfer.offer.digest))
+        assertThat(answer).isEqualTo(WatchWalkAnswer.Rejected(short.id, transfer.offer.digest, PHONE_VERSION))
         assertThat(storedHikeCount()).isEqualTo(0)
     }
 
@@ -340,7 +341,7 @@ class WatchWalkReceiverTest {
 
         val requests = link.sentTo(WatchLinkPaths.WALK_REQUEST)
         assertThat(requests.map { it.nodeId }).containsExactly(WATCH)
-        assertThat(WatchWalkTransferCodec.isWalkRequest(requests.single().payload)).isTrue()
+        assertThat(WatchWalkTransferCodec.decodeWalkRequest(requests.single().payload)).isEqualTo(PHONE_VERSION)
     }
 
     @Test
@@ -528,6 +529,7 @@ class WatchWalkReceiverTest {
 
     private companion object {
         const val WATCH = "watch-node"
+        const val PHONE_VERSION = 12L
         const val METERS_PER_DEGREE = 111_195.0
         const val LONG_WALK_POINTS = 6_000
         const val SEED = 93L

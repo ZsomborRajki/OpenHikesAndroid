@@ -57,11 +57,24 @@ sealed interface WatchWalkAnswer {
     data class Unavailable(override val walkId: String, override val digest: String) : WatchWalkAnswer
 
     /**
-     * The phone read the whole walk and will not store it: it is not a walk this phone can read.
-     * The watch keeps it, says so, and offers it again after the app is next started, in case the
-     * phone's app was updated meanwhile.
+     * The phone read the whole walk and will not store it: it is not a walk the phone's app, at
+     * [phoneVersion], can make a hike of. The watch keeps it, says so, and does not offer that
+     * version of it again until something changed: the phone asks for walks from another version
+     * of its app, the watch's app is updated, or the hiker asks to try again. The hiker can also
+     * discard it.
      */
-    data class Rejected(override val walkId: String, override val digest: String) : WatchWalkAnswer
+    data class Rejected(override val walkId: String, override val digest: String, val phoneVersion: Long = 0L) :
+        WatchWalkAnswer
+}
+
+/**
+ * The phone rejected the version [digest] of a walk ([WatchWalkAnswer.Rejected]) while its app was at
+ * [phoneVersion] and the watch's at [watchVersion]: what the watch remembers, so it does not send
+ * the same bytes to the same apps again.
+ */
+data class WatchWalkRejection(val digest: String, val phoneVersion: Long, val watchVersion: Long) {
+    /** Whether the rejection still stands for [digest], with the watch's app at [watchVersion]. */
+    fun holds(digest: String, watchVersion: Long): Boolean = digest == this.digest && watchVersion == this.watchVersion
 }
 
 object WatchWalkTransfer {

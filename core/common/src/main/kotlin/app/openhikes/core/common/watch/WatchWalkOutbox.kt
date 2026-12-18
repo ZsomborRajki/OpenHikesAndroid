@@ -1,6 +1,7 @@
 package app.openhikes.core.common.watch
 
 import app.openhikes.core.model.WatchWalk
+import app.openhikes.core.model.WatchWalkRejection
 import java.io.IOException
 
 /** A stopped walk the watch keeps until the phone has stored it. */
@@ -21,5 +22,15 @@ interface WatchWalkOutbox {
     /** Keeps [walk], whole or not at all. Keeping one already here changes nothing. */
     fun put(walk: WatchWalk)
 
+    /** Deletes the walk and what is remembered of it. */
     fun remove(walkId: String)
+
+    /** What the watch remembers of the phone rejecting [walkId], or `null`. */
+    fun rejection(walkId: String): WatchWalkRejection?
+
+    /** Remembers, across restarts, that the phone rejected [walkId]. */
+    fun markRejected(walkId: String, rejection: WatchWalkRejection)
+
+    /** Forgets that the phone rejected [walkId], so it is offered again. */
+    fun clearRejection(walkId: String)
 }

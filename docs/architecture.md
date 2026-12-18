@@ -523,8 +523,13 @@ own crash-safe journal and hands it to the phone's library.
   lets the watch delete its copy; `unavailable` (the library is not durable or
   the save failed) keeps it for the next round (60 s, doubling to 30 min, and
   whenever the phone comes back in reach or asks); `rejected` (a walk the
-  phone cannot read or that is too short) keeps it on the watch, shown, and
-  not offered again until the app restarts. Storing a walk changes no
+  phone cannot read or that is too short) keeps it on the watch, shown, with
+  its rejection written beside it (`WatchWalkRejection`: the walk's digest,
+  the phone app's version the answer named, and the watch app's version), and
+  those bytes are not offered again until the phone asks for walks
+  (`WALK_REQUEST`, naming its app's version) from another version, the watch
+  app is updated, or the hiker taps Try again; Discard hike, confirmed,
+  deletes it. Storing a walk changes no
   recording, writes nothing to Health Connect, and asks for no Play rating.
 - **Surfaces:** the recording's ongoing activity is a plain local-only ongoing notification
   (no foreground service: mirroring holds no sensor) whose stopwatch runs from

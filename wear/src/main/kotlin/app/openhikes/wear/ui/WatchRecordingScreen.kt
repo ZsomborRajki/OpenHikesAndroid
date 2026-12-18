@@ -70,7 +70,13 @@ fun WatchRecordingScreen(
         ) {
             when (state) {
                 WatchRecordingState.Loading -> item { CircularProgressIndicator() }
-                is WatchRecordingState.Idle -> idleItems(state, waiting, needsPermission, actions)
+                is WatchRecordingState.Idle -> idleItems(
+                    state = state,
+                    waiting = waiting,
+                    needsPermission = needsPermission,
+                    actions = actions,
+                    onDiscardRejected = { confirming = CONFIRM_DISCARD_REJECTED }
+                )
                 is WatchRecordingState.Active ->
                     activeItems(state, nowEpochMillis, actions, onStop = { confirming = CONFIRM_STOP })
                 is WatchRecordingState.Interrupted -> interruptedItems(
@@ -113,6 +119,19 @@ fun WatchRecordingScreen(
         },
         onDismiss = { confirming = null }
     )
+    // The oldest walk the phone rejected; the next one, if any, is offered after it is gone.
+    val rejected = waiting.waitingIds.firstOrNull { it in waiting.rejectedIds }
+    RecordConfirmDialog(
+        visible = confirming == CONFIRM_DISCARD_REJECTED && state is WatchRecordingState.Idle && rejected != null,
+        title = R.string.record_discard_confirm_title,
+        body = R.string.record_discard_confirm_body,
+        confirmTag = WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM,
+        onConfirm = {
+            confirming = null
+            rejected?.let(actions.onDiscardRejected)
+        },
+        onDismiss = { confirming = null }
+    )
 }
 
 private val WatchRecordingState.isDiscardable: Boolean
@@ -133,7 +152,8 @@ private fun ScalingLazyListScope.idleItems(
     state: WatchRecordingState.Idle,
     waiting: WaitingWalks,
     needsPermission: Boolean,
-    actions: WatchRecordingActions
+    actions: WatchRecordingActions,
+    onDiscardRejected: () -> Unit
 ) {
     item { Header(R.string.record_home_label) }
     if (needsPermission) {
@@ -173,7 +193,25 @@ private fun ScalingLazyListScope.idleItems(
             )
         }
     }
-    if (waiting.rejectedIds.isNotEmpty()) item { RecordNote(stringResource(R.string.record_rejected)) }
+    if (waiting.rejectedIds.isNotEmpty()) {
+        item { RecordNote(stringResource(R.string.record_rejected), tag = WatchTestTags.RECORD_REJECTED) }
+        item {
+            ActionButton(
+                R.string.record_try_again,
+                actions.onRetryRejected,
+                WatchTestTags.RECORD_RETRY_REJECTED,
+                ButtonStyle.TONAL
+            )
+        }
+        item {
+            ActionButton(
+                R.string.record_discard,
+                onDiscardRejected,
+                WatchTestTags.RECORD_DISCARD_REJECTED,
+                ButtonStyle.OUTLINED
+            )
+        }
+    }
     item { RecordNote(stringResource(R.string.record_note)) }
 }
 
@@ -358,3 +396,4 @@ private fun ActionButton(
 
 private const val CONFIRM_STOP = "stop"
 private const val CONFIRM_DISCARD = "discard"
+private const val CONFIRM_DISCARD_REJECTED = "discard_rejected"
