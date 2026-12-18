@@ -13,8 +13,7 @@ import app.openhikes.core.model.HikeId
 class OpenHikesNavigator(
     val backStack: NavBackStack<NavKey>,
     private val onCollapseSheet: () -> Unit = {},
-    private val onRevealMap: () -> Unit = {},
-    private val onExpandFullHeight: () -> Unit = {}
+    private val onRevealMap: () -> Unit = {}
 ) {
     val currentRoute: NavKey?
         get() = backStack.lastOrNull()
@@ -68,18 +67,14 @@ class OpenHikesNavigator(
     }
 
     /**
-     * Drops a full-height destination (such as the photo viewer) to reveal the live map beneath or
-     * beside it without leaving the destination.
+     * Closes [route], a screen over the whole window, onto the screen beneath once it has asked the
+     * map to show something there, and lowers a fully expanded bottom sheet to half height so that
+     * is in sight above it. A lower sheet and the side panel stay as they are. A [route] already
+     * closed, by a back gesture meanwhile, is not closed again.
      */
-    fun revealMap() {
+    fun closeOntoMap(route: FullWindowRoute) {
+        if (currentRoute == route) pop()
         onRevealMap()
-    }
-
-    /**
-     * Re-expands a full-height destination back over the live map after [revealMap].
-     */
-    fun expandFullHeight() {
-        onExpandFullHeight()
     }
 
     /**

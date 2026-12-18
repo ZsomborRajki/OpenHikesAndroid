@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photos_nav_back">Wstecz</string>
     <string name="photos_viewer_fallback_title">Zdjęcie</string>
     <string name="photos_viewer_position_title">%1$d z %2$d</string>
     <string name="photos_action_show_on_map">Pokaż, gdzie zrobiono to zdjęcie</string>
     <string name="photos_action_share">Udostępnij zdjęcie</string>
     <string name="photos_action_delete">Usuń zdjęcie</string>
-    <string name="photos_action_previous">Poprzednie zdjęcie</string>
-    <string name="photos_action_next">Następne zdjęcie</string>
     <string name="photos_action_try_again">Spróbuj ponownie</string>
     <string name="photos_action_remove">Usuń zdjęcie</string>
     <string name="photos_action_close">Zamknij</string>
@@ -15,12 +12,6 @@
     <string name="photos_delete_dialog_title">Usunąć to zdjęcie?</string>
     <string name="photos_delete_dialog_message">Zdjęcie zostanie usunięte z tej wędrówki. Kopia przechowywana w OpenHikes na tym urządzeniu zostanie usunięta na zawsze.</string>
     <string name="photos_delete_dialog_confirm">Usuń zdjęcie</string>
-    <string name="photos_credit_by">Autor zdjęcia: %1$s</string>
-    <string name="photos_credit_by_license">Autor zdjęcia: %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Zdjęcie · %1$s</string>
-    <string name="photos_license_dialog_title">Autorstwo zdjęcia</string>
-    <string name="photos_license_view_commons">Zobacz w Wikimedia Commons</string>
-    <string name="photos_license_about">O licencji %1$s</string>
     <string name="photos_unavailable_place_only_title">Brak zdjęcia w pliku</string>
     <string name="photos_unavailable_place_only_body">To pochodzi z pliku GPX, w którym zapisano miejsce zrobienia zdjęcia, ale nie samo zdjęcie. Jego miejsce jest na mapie.</string>
     <string name="photos_unavailable_not_on_device_title">Brak na tym urządzeniu</string>

@@ -215,6 +215,25 @@
         <item quantity="one">%1$s pt</item>
         <item quantity="other">%1$s pts</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Climb left</string>
+    <string name="trail_widget_metric_descent">Descent</string>
+    <string name="trail_widget_metric_elapsed">Elapsed</string>
+    <string name="trail_widget_metric_high_point">Highest point</string>
+    <string name="trail_widget_metric_low_point">Lowest point</string>
+    <string name="trail_widget_metric_points">Track points</string>
+    <string name="trail_stats_left">%1$s left</string>
+    <string name="trail_stats_arrival">arrive about %1$s</string>
+    <string name="trail_stats_ascent_left">%1$s still to climb</string>
+    <string name="trail_stats_climbed">%1$s climbed</string>
+    <string name="trail_stats_heights">Lowest %1$s · top %2$s</string>
+    <string name="trail_stats_heights_now">%1$s now · top %2$s</string>
+    <string name="trail_stats_length">%1$s long</string>
+    <string name="trail_stats_finished">Finished</string>
+    <string name="trail_stats_paused">Paused</string>
+    <string name="trail_stats_percent_hiked">%1$s percent hiked</string>
+    <string name="trail_stats_percent_complete">%1$s percent complete</string>
+    <string name="trail_stats_started">Started %1$s</string>
+    <string name="trail_stats_joined" translatable="false">%1$s · %2$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>
@@ -239,4 +258,17 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Land cover ©</string>
     <string name="map_credit_hiking_routes_prefix">Hiking routes ©</string>
+    <string name="photo_viewer_zoom_in">Zoom in</string>
+    <string name="photo_viewer_zoom_out">Zoom out</string>
+    <string name="photo_viewer_next">Next photo</string>
+    <string name="photo_viewer_previous">Previous photo</string>
+    <string name="photo_viewer_hide_controls">Hide controls</string>
+    <string name="photo_viewer_show_controls">Show controls</string>
+    <string name="photo_caption_from_commons">From Wikimedia Commons</string>
+    <string name="photo_caption_commons_name" translatable="false">Wikimedia Commons</string>
+    <string name="photo_caption_by">Photo by %1$s</string>
+    <string name="photo_caption_by_license">Photo by %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Photo · %1$s</string>
+    <string name="photo_viewer_position">Photo %1$d of %2$d</string>
+    <string name="photo_viewer_position_credit">Photo %1$d of %2$d, %3$s</string>
 </resources>

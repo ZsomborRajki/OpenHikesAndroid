@@ -1,8 +1,15 @@
 package app.openhikes.feature.community
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.graphics.createBitmap
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.CommonsPhotoCredit
@@ -316,27 +323,57 @@ fun CommunityTrailPreviewLargeFontPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Community Photo Viewer Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerPortraitPreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 0)
+}
+
+@PreviewTest
 @Preview(name = "Community Photo Viewer Landscape Dark", showBackground = true, widthDp = 800, heightDp = 400)
 @Composable
 fun CommunityPhotoViewerLandscapePreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 1)
+}
+
+@Composable
+private fun LoadedCommunityPhotoViewerPreview(currentIndex: Int) {
+    val picture = remember { previewGorgePicture() }
     OpenHikesTheme(darkTheme = true, dynamicColor = false) {
         Surface {
             CommunityPhotoViewerScreen(
-                uiState = CommunityPhotoViewerUiState(
-                    photos = PreviewPhotos,
-                    currentIndex = 0
-                ),
+                uiState = CommunityPhotoViewerUiState(photos = PreviewPhotos, currentIndex = currentIndex),
                 onSelectIndex = {},
-                onStepPrevious = {},
-                onStepNext = {},
                 onShowOnMap = {},
                 onShare = {},
-                onTapSurface = {},
                 onBack = {},
-                onOpenUrl = {}
+                onOpenUrl = {},
+                decodedPhotos = PreviewPhotos.associate { it.id to picture }
             )
         }
     }
+}
+
+/**
+ * A gorge under a summit, drawn opaque in level-edged bands only, so the golden renders the same
+ * on every machine.
+ */
+private fun previewGorgePicture(): ImageBitmap {
+    val bitmap = createBitmap(800, 1000, Bitmap.Config.RGB_565)
+    val canvas = Canvas(bitmap)
+    val paint = Paint()
+    fun band(color: Long, left: Int, top: Int, right: Int, bottom: Int) {
+        paint.color = color.toInt()
+        canvas.drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), paint)
+    }
+    band(0xFFA9D3EE, 0, 0, 800, 1000)
+    band(0xFFF2F4F6, 340, 120, 460, 200)
+    band(0xFF7D8D9E, 260, 200, 540, 320)
+    band(0xFF5E4B3C, 0, 260, 240, 1000)
+    band(0xFF6E5A48, 560, 220, 800, 1000)
+    band(0xFF4C7A3A, 240, 640, 560, 820)
+    band(0xFF2F7FA0, 240, 820, 560, 1000)
+    return bitmap.asImageBitmap()
 }
 
 @PreviewTest

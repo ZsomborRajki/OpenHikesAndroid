@@ -200,6 +200,24 @@
         <item quantity="one">%1$s pt</item>
         <item quantity="other">%1$s pt</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Resterende stijging</string>
+    <string name="trail_widget_metric_descent">Daling</string>
+    <string name="trail_widget_metric_elapsed">Verstreken</string>
+    <string name="trail_widget_metric_high_point">Hoogste punt</string>
+    <string name="trail_widget_metric_low_point">Laagste punt</string>
+    <string name="trail_widget_metric_points">Trackpunten</string>
+    <string name="trail_stats_left">Nog %1$s</string>
+    <string name="trail_stats_arrival">aankomst rond %1$s</string>
+    <string name="trail_stats_ascent_left">Nog %1$s stijgen</string>
+    <string name="trail_stats_climbed">%1$s gestegen</string>
+    <string name="trail_stats_heights">Min. %1$s · max. %2$s</string>
+    <string name="trail_stats_heights_now">Nu %1$s · max. %2$s</string>
+    <string name="trail_stats_length">%1$s lang</string>
+    <string name="trail_stats_finished">Beëindigd</string>
+    <string name="trail_stats_paused">Gepauzeerd</string>
+    <string name="trail_stats_percent_hiked">%1$s procent gewandeld</string>
+    <string name="trail_stats_percent_complete">%1$s procent voltooid</string>
+    <string name="trail_stats_started">Gestart om %1$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>
@@ -224,4 +242,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Bodembedekking ©</string>
     <string name="map_credit_hiking_routes_prefix">Wandelroutes ©</string>
+    <string name="photo_viewer_zoom_in">Zoom in</string>
+    <string name="photo_viewer_zoom_out">Zoom uit</string>
+    <string name="photo_viewer_next">Volgende foto</string>
+    <string name="photo_viewer_previous">Vorige foto</string>
+    <string name="photo_viewer_hide_controls">Bediening verbergen</string>
+    <string name="photo_viewer_show_controls">Bediening tonen</string>
+    <string name="photo_caption_from_commons">Van Wikimedia Commons</string>
+    <string name="photo_caption_by">Foto van %1$s</string>
+    <string name="photo_caption_by_license">Foto van %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Foto · %1$s</string>
+    <string name="photo_viewer_position">Foto %1$d van %2$d</string>
+    <string name="photo_viewer_position_credit">Foto %1$d van %2$d, %3$s</string>
 </resources>

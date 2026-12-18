@@ -137,6 +137,7 @@ fun HikePhotoThumbnailTile(
     modifier: Modifier = Modifier,
     tileSize: Dp = HikePhotoTileSize
 ) {
+    val focusReturn = rememberFocusReturn()
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = photo.id) {
         val bytes = loadThumbnailBytes(photo)
         value = if (bytes != null) {
@@ -154,7 +155,11 @@ fun HikePhotoThumbnailTile(
             .size(tileSize)
             .clip(RoundedCornerShape(HikePhotoTileCornerRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(role = Role.Button, onClick = onClick)
+            .then(focusReturn.modifier)
+            .clickable(role = Role.Button) {
+                focusReturn.opening()
+                onClick()
+            }
             .semantics {
                 contentDescription = description
                 role = Role.Button

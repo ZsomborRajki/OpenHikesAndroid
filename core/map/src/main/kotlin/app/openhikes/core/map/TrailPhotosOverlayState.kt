@@ -79,8 +79,9 @@ data class TrailPhotosClaim(
 
 /**
  * Isolated state holder keyed by Nav3 `routeKey` so photo pins and callout selections always
- * belong to the deepest active map owner (hike detail, place detail, photo viewer, or active
- * recording) and withdraw immediately on returning to the library list.
+ * belong to the deepest active map owner (hike detail, place detail, community trail preview, or
+ * active recording) and withdraw immediately on returning to the library list. A full-screen photo
+ * covers the map and publishes no pins of its own; see [openPhotoPin].
  */
 @Singleton
 class TrailPhotosOverlayState @Inject constructor() {
@@ -127,6 +128,32 @@ class TrailPhotosOverlayState @Inject constructor() {
             claimsByRoute[routeKey] = updated
             claimsFlow.value = HashMap(claimsByRoute)
         }
+    }
+
+    /**
+     * Opens the pin of [photoId] on the map of [routeKey], the screen a full-screen photo closes onto
+     * when the hiker asks where it was taken. Returns whether a pin opened.
+     *
+     * A screen whose pins leave that photo out, such as a place that pins only its own photos while
+     * its gallery turns through the whole hike's, shows [pin] beside its own until it publishes its
+     * pins again. A screen with no pins on the map opens nothing, so the request never outlives it.
+     */
+    fun openPhotoPin(routeKey: Any, photoId: String, pin: MapPhotoPinItem?): Boolean = synchronized(lock) {
+        val current = claimsByRoute[routeKey]
+        val pins = current?.overlay?.pins.orEmpty()
+        val shown = pins.firstOrNull { it.contains(photoId) }
+            ?: pin?.takeIf { it.contains(photoId) }?.let { added -> pins.firstOrNull { it.id == added.id } ?: added }
+        if (current != null && shown != null) {
+            claimsByRoute[routeKey] = current.copy(
+                overlay = current.overlay.copy(
+                    pins = if (pins.any { it.id == shown.id }) pins else pins + shown,
+                    selectedPinId = shown.id,
+                    selectionToken = tokenGenerator.incrementAndGet()
+                )
+            )
+            claimsFlow.value = HashMap(claimsByRoute)
+        }
+        current != null && shown != null
     }
 
     companion object {

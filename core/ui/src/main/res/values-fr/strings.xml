@@ -201,6 +201,24 @@
         <item quantity="many">%1$s pts</item>
         <item quantity="other">%1$s pts</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Dénivelé restant</string>
+    <string name="trail_widget_metric_descent">Dénivelé −</string>
+    <string name="trail_widget_metric_elapsed">Écoulé</string>
+    <string name="trail_widget_metric_high_point">Point culminant</string>
+    <string name="trail_widget_metric_low_point">Point le plus bas</string>
+    <string name="trail_widget_metric_points">Points de trace</string>
+    <string name="trail_stats_left">Reste %1$s</string>
+    <string name="trail_stats_arrival">arrivée vers %1$s</string>
+    <string name="trail_stats_ascent_left">Reste %1$s à monter</string>
+    <string name="trail_stats_climbed">%1$s de montée</string>
+    <string name="trail_stats_heights">Min. %1$s · max. %2$s</string>
+    <string name="trail_stats_heights_now">%1$s ici · max. %2$s</string>
+    <string name="trail_stats_length">%1$s de long</string>
+    <string name="trail_stats_finished">Terminé</string>
+    <string name="trail_stats_paused">En pause</string>
+    <string name="trail_stats_percent_hiked">%1$s pour cent parcourus</string>
+    <string name="trail_stats_percent_complete">%1$s pour cent effectués</string>
+    <string name="trail_stats_started">Début à %1$s</string>
     <string name="storage_size_bytes">%1$s o</string>
     <string name="storage_size_kilobytes">%1$s Ko</string>
     <string name="storage_size_megabytes">%1$s Mo</string>
@@ -228,4 +246,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Occupation du sol ©</string>
     <string name="map_credit_hiking_routes_prefix">Itinéraires de randonnée ©</string>
+    <string name="photo_viewer_zoom_in">Zoom avant</string>
+    <string name="photo_viewer_zoom_out">Zoom arrière</string>
+    <string name="photo_viewer_next">Photo suivante</string>
+    <string name="photo_viewer_previous">Photo précédente</string>
+    <string name="photo_viewer_hide_controls">Masquer les commandes</string>
+    <string name="photo_viewer_show_controls">Afficher les commandes</string>
+    <string name="photo_caption_from_commons">Source : Wikimedia Commons</string>
+    <string name="photo_caption_by">Photo par %1$s</string>
+    <string name="photo_caption_by_license">Photo par %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Photo · %1$s</string>
+    <string name="photo_viewer_position">Photo %1$d sur %2$d</string>
+    <string name="photo_viewer_position_credit">Photo %1$d sur %2$d, %3$s</string>
 </resources>

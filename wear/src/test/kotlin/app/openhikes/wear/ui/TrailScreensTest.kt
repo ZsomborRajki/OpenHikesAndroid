@@ -100,7 +100,7 @@ class TrailScreensTest {
         }
 
         scrollTo(WatchTestTags.trailRow("hike-1"))
-        composeRule.onNodeWithText("3.0 mi").assertExists()
+        composeRule.onNodeWithText("3.0\u00A0mi").assertExists()
         composeRule.onNodeWithTag(WatchTestTags.trailRow("hike-1")).performClick()
         assertThat(opened).containsExactly("hike-1")
     }
@@ -152,10 +152,10 @@ class TrailScreensTest {
         content { TrailFollowScreen(state = following(), onStop = {}, onDismissCue = {}) }
 
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_STATUS).assert(hasTextEqualTo("On the trail"))
-        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("3.6 km left"))
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("3.6\u00A0km left"))
         scrollTo(WatchTestTags.NEXT_JUNCTION)
         composeRule.onNodeWithTag(WatchTestTags.NEXT_JUNCTION)
-            .assert(hasTextEqualTo("Keep left at the fork in 140 m"))
+            .assert(hasTextEqualTo("Keep left at the fork in 140\u00A0m"))
     }
 
     @Test

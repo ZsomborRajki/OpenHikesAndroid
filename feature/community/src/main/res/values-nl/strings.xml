@@ -86,10 +86,7 @@
         <item quantity="one">%1$d foto</item>
         <item quantity="other">%1$d foto’s</item>
     </plurals>
-    <string name="community_photo_viewer_title_with_author">%1$d van %2$d · door %3$s</string>
     <string name="community_photo_viewer_title_plain">%1$d van %2$d</string>
-    <string name="community_photo_previous">Vorige foto</string>
-    <string name="community_photo_next">Volgende foto</string>
     <string name="community_photo_show_on_map">Toon op kaart</string>
     <string name="community_photo_share">Deel</string>
     <string name="community_photo_unavailable">Kan deze foto niet weergeven.</string>

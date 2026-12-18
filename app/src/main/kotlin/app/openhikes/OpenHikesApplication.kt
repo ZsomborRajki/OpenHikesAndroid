@@ -10,6 +10,7 @@ import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
 import app.openhikes.watch.WatchRecordingMirror
 import app.openhikes.watch.WatchTrailLink
+import app.openhikes.widget.TrailStatsWidgetPreviews
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -47,25 +48,33 @@ class OpenHikesApplication :
     @Inject
     lateinit var backgroundTrailTracker: BackgroundTrailTracker
 
+    @Inject
+    lateinit var trailStatsWidgetPreviews: TrailStatsWidgetPreviews
+
     override fun onCreate() {
         super.onCreate()
         mapRuntimeConfigurator.ensureConfigured()
         trailWidgetSnapshotCoordinator.start()
+        trailWidgetSnapshotCoordinator.onFontScale(resources.configuration.fontScale)
         watchRecordingMirror.start()
         watchTrailLink.start()
         backgroundTrailTracker.start()
+        trailStatsWidgetPreviews.start()
     }
 
     /**
      * A language picked for OpenHikes alone, or for the whole system, while the app runs: the
      * channels Android lists in its settings take the new language's names, and spoken junction
-     * guidance switches voice and phrasing to match. See [LocaleChangedReceiver] for a change
-     * made while the app was not running.
+     * guidance switches voice and phrasing to match, and the Trail Stats widget's picture in the
+     * widget picker is drawn again in it. A new text size draws the placed trail widgets again.
+     * See [LocaleChangedReceiver] for a change made while the app was not running.
      */
     override fun onConfigurationChanged(newConfig: ResourcesConfiguration) {
         super.onConfigurationChanged(newConfig)
         notificationChannelLocalizer.refreshExistingChannels()
         junctionVoice.onLocaleChanged()
+        trailStatsWidgetPreviews.onConfigurationChanged()
+        trailWidgetSnapshotCoordinator.onFontScale(newConfig.fontScale)
     }
 
     override val workManagerConfiguration: Configuration

@@ -200,6 +200,24 @@
         <item quantity="one">%1$s nk</item>
         <item quantity="other">%1$s nk</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Kalan çıkış</string>
+    <string name="trail_widget_metric_descent">İniş</string>
+    <string name="trail_widget_metric_elapsed">Geçen</string>
+    <string name="trail_widget_metric_high_point">En yüksek nokta</string>
+    <string name="trail_widget_metric_low_point">En alçak nokta</string>
+    <string name="trail_widget_metric_points">İz noktaları</string>
+    <string name="trail_stats_left">%1$s kaldı</string>
+    <string name="trail_stats_arrival">varış yaklaşık %1$s</string>
+    <string name="trail_stats_ascent_left">%1$s çıkış kaldı</string>
+    <string name="trail_stats_climbed">%1$s çıkıldı</string>
+    <string name="trail_stats_heights">En alçak %1$s · en yüksek %2$s</string>
+    <string name="trail_stats_heights_now">Şimdi %1$s · en yüksek %2$s</string>
+    <string name="trail_stats_length">%1$s uzunluğunda</string>
+    <string name="trail_stats_finished">Bitirildi</string>
+    <string name="trail_stats_paused">Duraklatıldı</string>
+    <string name="trail_stats_percent_hiked">Yüzde %1$s yüründü</string>
+    <string name="trail_stats_percent_complete">Yüzde %1$s tamamlandı</string>
+    <string name="trail_stats_started">Başlangıç: %1$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>
@@ -224,4 +242,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Arazi örtüsü ©</string>
     <string name="map_credit_hiking_routes_prefix">Yürüyüş rotaları ©</string>
+    <string name="photo_viewer_zoom_in">Yakınlaştır</string>
+    <string name="photo_viewer_zoom_out">Uzaklaştır</string>
+    <string name="photo_viewer_next">Sonraki fotoğraf</string>
+    <string name="photo_viewer_previous">Önceki fotoğraf</string>
+    <string name="photo_viewer_hide_controls">Denetimleri gizle</string>
+    <string name="photo_viewer_show_controls">Denetimleri göster</string>
+    <string name="photo_caption_from_commons">Wikimedia Commons’tan</string>
+    <string name="photo_caption_by">Fotoğraf: %1$s</string>
+    <string name="photo_caption_by_license">Fotoğraf: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Fotoğraf · %1$s</string>
+    <string name="photo_viewer_position">Fotoğraf %1$d / %2$d</string>
+    <string name="photo_viewer_position_credit">Fotoğraf %1$d / %2$d, %3$s</string>
 </resources>

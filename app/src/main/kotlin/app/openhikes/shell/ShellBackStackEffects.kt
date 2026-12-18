@@ -14,10 +14,8 @@ import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
-import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
-import app.openhikes.core.ui.navigation.HikePhotoViewerRoute
 import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
@@ -174,7 +172,6 @@ internal fun SyncShellBackStackEffect(controllers: ShellNavControllers, onSyncBa
         val top = currentStack.lastOrNull()
         reconcileMapModesDetent(controllers, currentStack, top)
         reconcileWeatherDetent(controllers, currentStack)
-        reconcilePhotoViewerDetent(controllers, top)
         if (top == MapHomeRoute) {
             controllers.detentBeforeSettings?.let { previous ->
                 controllers.sheetDetent = previous
@@ -198,25 +195,6 @@ private fun reconcileWeatherDetent(controllers: ShellNavControllers, currentStac
     val previousDetent = controllers.detentBeforeWeather ?: return
     controllers.sheetDetent = previousDetent
     controllers.detentBeforeWeather = null
-}
-
-private fun reconcilePhotoViewerDetent(controllers: ShellNavControllers, top: Any?) {
-    if (top is HikePhotoViewerRoute || top is CommunityPhotoViewerRoute) {
-        if (controllers.detentBeforePhotoViewer == null) {
-            controllers.detentBeforePhotoViewer = controllers.sheetDetent
-            controllers.sheetDetent = SheetDetent.EXPANDED
-            controllers.isPhotoViewerExpanded = true
-        }
-    } else {
-        val beforePhoto = controllers.detentBeforePhotoViewer
-        if (beforePhoto != null) {
-            if (controllers.sheetDetent == SheetDetent.EXPANDED) {
-                controllers.sheetDetent = beforePhoto
-            }
-            controllers.detentBeforePhotoViewer = null
-        }
-        controllers.isPhotoViewerExpanded = true
-    }
 }
 
 internal fun ShellNavControllers.openSettings(exitSearch: () -> Unit) {

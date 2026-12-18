@@ -202,6 +202,24 @@
         <item quantity="many">%1$s b.</item>
         <item quantity="other">%1$s b.</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Zbývající stoupání</string>
+    <string name="trail_widget_metric_descent">Klesání</string>
+    <string name="trail_widget_metric_elapsed">Uplynulo</string>
+    <string name="trail_widget_metric_high_point">Nejvyšší bod</string>
+    <string name="trail_widget_metric_low_point">Nejnižší bod</string>
+    <string name="trail_widget_metric_points">Body stopy</string>
+    <string name="trail_stats_left">Zbývá %1$s</string>
+    <string name="trail_stats_arrival">příchod kolem %1$s</string>
+    <string name="trail_stats_ascent_left">Zbývá %1$s stoupání</string>
+    <string name="trail_stats_climbed">Nastoupáno %1$s</string>
+    <string name="trail_stats_heights">Min. %1$s · max. %2$s</string>
+    <string name="trail_stats_heights_now">Nyní %1$s · max. %2$s</string>
+    <string name="trail_stats_length">Délka %1$s</string>
+    <string name="trail_stats_finished">Ukončeno</string>
+    <string name="trail_stats_paused">Pozastaveno</string>
+    <string name="trail_stats_percent_hiked">Ujito %1$s %%</string>
+    <string name="trail_stats_percent_complete">Dokončeno %1$s %%</string>
+    <string name="trail_stats_started">Začátek v %1$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>
@@ -232,4 +250,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Krajinný pokryv ©</string>
     <string name="map_credit_hiking_routes_prefix">Turistické trasy ©</string>
+    <string name="photo_viewer_zoom_in">Přiblížit</string>
+    <string name="photo_viewer_zoom_out">Oddálit</string>
+    <string name="photo_viewer_next">Další fotka</string>
+    <string name="photo_viewer_previous">Předchozí fotka</string>
+    <string name="photo_viewer_hide_controls">Skrýt ovládání</string>
+    <string name="photo_viewer_show_controls">Zobrazit ovládání</string>
+    <string name="photo_caption_from_commons">Z Wikimedia Commons</string>
+    <string name="photo_caption_by">Autor fotky: %1$s</string>
+    <string name="photo_caption_by_license">Autor fotky: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Fotka · %1$s</string>
+    <string name="photo_viewer_position">Fotka %1$d z %2$d</string>
+    <string name="photo_viewer_position_credit">Fotka %1$d z %2$d, %3$s</string>
 </resources>

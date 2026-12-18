@@ -86,10 +86,7 @@
         <item quantity="one">%1$d fotoğraf</item>
         <item quantity="other">%1$d fotoğraf</item>
     </plurals>
-    <string name="community_photo_viewer_title_with_author">%1$d / %2$d · %3$s</string>
     <string name="community_photo_viewer_title_plain">%1$d / %2$d</string>
-    <string name="community_photo_previous">Önceki fotoğraf</string>
-    <string name="community_photo_next">Sonraki fotoğraf</string>
     <string name="community_photo_show_on_map">Haritada Göster</string>
     <string name="community_photo_share">Paylaş</string>
     <string name="community_photo_unavailable">Bu fotoğraf görüntülenemiyor.</string>

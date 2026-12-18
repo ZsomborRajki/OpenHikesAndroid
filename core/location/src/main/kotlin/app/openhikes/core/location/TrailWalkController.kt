@@ -153,12 +153,17 @@ data class TrailWalkSessionState(
 
 /**
  * Fine per-fix trail-following progress read only by narrow leaf composables and map overlays.
+ *
+ * [ascentLeftMeters] is the climb [secondsLeft] is timed from: what the line still climbs between
+ * the last match and the end the walk is going for. Zero with no climb ahead, and `null` before a
+ * first match and on a route with no heights.
  */
 data class TrailWalkProgressState(
     val hikeId: HikeId? = null,
     val coveredFraction: Double = 0.0,
     val metersLeft: Double = 0.0,
     val secondsLeft: Double? = null,
+    val ascentLeftMeters: Double? = null,
     val timeLeftMark: WalkTimeLeftMark? = null,
     val lastMatchedDistanceMeters: Double? = null,
     val isOnRoute: Boolean = true,

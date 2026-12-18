@@ -1,8 +1,10 @@
 package app.openhikes.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.service.quicksettings.TileService
+import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.updateAll
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -16,6 +18,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.TrailWidgetPins
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
+import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.quicksettings.HikeRecordingTileService
 import dagger.Binds
 import dagger.Module
@@ -24,9 +27,11 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +41,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * In-process monotonic refresh signal observed inside active [TrailGlanceWidget] sessions so
+ * In-process monotonic refresh signal observed inside active [TrailGlanceWidget] and
+ * [TrailStatsGlanceWidget] sessions so
  * time-based refreshes (such as 3-hour weather expiry) and explicit update triggers re-evaluate
  * widget policy even while Jetpack Glance reuses an existing session without rerunning `provideGlance`.
  */
@@ -67,9 +73,7 @@ internal class GlanceWidgetUpdateDispatcher @Inject constructor(
     override fun requestTrailWidgetUpdate() {
         refreshSignal.bump()
         applicationScope.launch(ioDispatcher) {
-            runCatching {
-                TrailGlanceWidget().updateAll(context)
-            }
+            updateEveryTrailWidget(context)
         }
     }
 
@@ -77,6 +81,20 @@ internal class GlanceWidgetUpdateDispatcher @Inject constructor(
         if (snapshotStore.loadRecording() != null) return false
         requestTrailWidgetUpdate()
         return true
+    }
+
+    /** Only the Trail Stats widget leads with the clock, and only one on a home screen is redrawn. */
+    override fun requestRecordingClockRedraw() {
+        applicationScope.launch(ioDispatcher) {
+            val placed = runCatching {
+                AppWidgetManager.getInstance(context)
+                    .getAppWidgetIds(ComponentName(context, TrailStatsWidgetReceiver::class.java))
+                    .isNotEmpty()
+            }.getOrDefault(false)
+            if (!placed) return@launch
+            refreshSignal.bump()
+            runCatching { TrailStatsGlanceWidget().updateAll(context) }
+        }
     }
 
     override fun requestQuickSettingsTileUpdate() {
@@ -115,8 +133,57 @@ internal class GlanceWidgetUpdateDispatcher @Inject constructor(
 }
 
 /**
- * One-shot WorkManager worker scheduled at a weather reading's 3-hour expiry boundary so placed
- * home screen widgets drop stale temperatures on time, including inside active Glance sessions.
+ * When each placed trail widget is next drawn again with nothing new written: at the moment its
+ * entry says what it draws changes by itself ([TrailWidgetEntry.nextRefreshAtEpochMillis]), such
+ * as a walk's arrival passing or a walk that has stopped writing ceasing to read as live. Both the
+ * Trail and the Trail Stats widgets ask for it from their shared session, after every drawing.
+ *
+ * One WorkManager job per widget, so a widget pinned to one trail never pushes back another's. A
+ * later moment than the one already waiting is left alone: the earlier redraw comes first and asks
+ * again. Like the weather expiry, it is a [TrailWidgetExpiryWorker], and it survives the process
+ * dying (not a force stop, which cancels every job).
+ */
+@Singleton
+internal class TrailWidgetRedrawScheduler @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val clock: OpenHikesClock
+) {
+    private val waiting = ConcurrentHashMap<Int, Long>()
+
+    fun scheduleRedraw(appWidgetId: Int, atEpochMillis: Long) {
+        val now = clock.nowEpochMillis()
+        val pending = waiting[appWidgetId]
+        if (pending != null && pending in now..atEpochMillis) return
+        val scheduled = runCatching {
+            val request = OneTimeWorkRequestBuilder<TrailWidgetExpiryWorker>()
+                .setInitialDelay((atEpochMillis - now).coerceAtLeast(MINIMUM_DELAY_MILLIS), TimeUnit.MILLISECONDS)
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(workName(appWidgetId), ExistingWorkPolicy.REPLACE, request)
+        }
+        if (scheduled.isSuccess) waiting[appWidgetId] = atEpochMillis
+    }
+
+    /** Forgets widgets taken off the home screen. */
+    fun cancel(appWidgetIds: IntArray) {
+        for (appWidgetId in appWidgetIds) {
+            waiting.remove(appWidgetId)
+            runCatching { WorkManager.getInstance(context).cancelUniqueWork(workName(appWidgetId)) }
+        }
+    }
+
+    private fun workName(appWidgetId: Int) = "$REDRAW_WORK_PREFIX$appWidgetId"
+
+    private companion object {
+        const val REDRAW_WORK_PREFIX = "openhikes_widget_redraw_"
+        const val MINIMUM_DELAY_MILLIS = 1_000L
+    }
+}
+
+/**
+ * One-shot WorkManager worker redrawing every placed trail widget: at a weather reading's 3-hour
+ * expiry boundary, so placed home screen widgets drop stale temperatures on time, and at the moment
+ * [TrailWidgetRedrawScheduler] asks for, including inside active Glance sessions.
  */
 @HiltWorker
 class TrailWidgetExpiryWorker @AssistedInject constructor(
@@ -126,8 +193,27 @@ class TrailWidgetExpiryWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
         refreshSignal.bump()
-        runCatching { TrailGlanceWidget().updateAll(applicationContext) }
+        updateEveryTrailWidget(applicationContext)
         return Result.success()
+    }
+}
+
+/**
+ * Redraws every placed Trail and Trail Stats widget. They show one subject between them, so a
+ * change to it redraws both, and one that fails to redraw does not keep the other from it.
+ */
+internal suspend fun updateEveryTrailWidget(
+    context: Context,
+    update: suspend (GlanceAppWidget) -> Unit = { widget -> widget.updateAll(context) }
+) {
+    for (widget in listOf(TrailGlanceWidget(), TrailStatsGlanceWidget())) {
+        try {
+            update(widget)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Drawn at its next update; the other widget is drawn now regardless.
+        }
     }
 }
 

@@ -202,6 +202,24 @@
         <item quantity="many">%1$s точек</item>
         <item quantity="other">%1$s точки</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Осталось подъема</string>
+    <string name="trail_widget_metric_descent">Спуск</string>
+    <string name="trail_widget_metric_elapsed">Прошло</string>
+    <string name="trail_widget_metric_high_point">Высшая точка</string>
+    <string name="trail_widget_metric_low_point">Низшая точка</string>
+    <string name="trail_widget_metric_points">Точки трека</string>
+    <string name="trail_stats_left">Осталось %1$s</string>
+    <string name="trail_stats_arrival">прибытие около %1$s</string>
+    <string name="trail_stats_ascent_left">Осталось %1$s подъема</string>
+    <string name="trail_stats_climbed">Набрано %1$s</string>
+    <string name="trail_stats_heights">Мин. %1$s · макс. %2$s</string>
+    <string name="trail_stats_heights_now">Сейчас %1$s · макс. %2$s</string>
+    <string name="trail_stats_length">Длина %1$s</string>
+    <string name="trail_stats_finished">Завершено</string>
+    <string name="trail_stats_paused">На паузе</string>
+    <string name="trail_stats_percent_hiked">Пройдено %1$s %%</string>
+    <string name="trail_stats_percent_complete">Завершено %1$s %%</string>
+    <string name="trail_stats_started">Начато в %1$s</string>
     <string name="storage_size_bytes">%1$s Б</string>
     <string name="storage_size_kilobytes">%1$s КБ</string>
     <string name="storage_size_megabytes">%1$s МБ</string>
@@ -232,4 +250,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Земной покров ©</string>
     <string name="map_credit_hiking_routes_prefix">Пешие маршруты ©</string>
+    <string name="photo_viewer_zoom_in">Увеличить</string>
+    <string name="photo_viewer_zoom_out">Уменьшить</string>
+    <string name="photo_viewer_next">Следующее фото</string>
+    <string name="photo_viewer_previous">Предыдущее фото</string>
+    <string name="photo_viewer_hide_controls">Скрыть элементы управления</string>
+    <string name="photo_viewer_show_controls">Показать элементы управления</string>
+    <string name="photo_caption_from_commons">Из Wikimedia Commons</string>
+    <string name="photo_caption_by">Автор фото: %1$s</string>
+    <string name="photo_caption_by_license">Автор фото: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Фото · %1$s</string>
+    <string name="photo_viewer_position">Фото %1$d из %2$d</string>
+    <string name="photo_viewer_position_credit">Фото %1$d из %2$d, %3$s</string>
 </resources>

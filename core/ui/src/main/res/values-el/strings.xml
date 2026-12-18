@@ -200,6 +200,24 @@
         <item quantity="one">%1$s σημ.</item>
         <item quantity="other">%1$s σημ.</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Υπόλοιπη ανάβαση</string>
+    <string name="trail_widget_metric_descent">Κατάβαση</string>
+    <string name="trail_widget_metric_elapsed">Διάρκεια</string>
+    <string name="trail_widget_metric_high_point">Υψηλότερο σημείο</string>
+    <string name="trail_widget_metric_low_point">Χαμηλότερο σημείο</string>
+    <string name="trail_widget_metric_points">Σημεία ίχνους</string>
+    <string name="trail_stats_left">%1$s ακόμη</string>
+    <string name="trail_stats_arrival">άφιξη περίπου %1$s</string>
+    <string name="trail_stats_ascent_left">%1$s ανάβαση ακόμη</string>
+    <string name="trail_stats_climbed">Ανάβαση %1$s</string>
+    <string name="trail_stats_heights">Ελάχ. %1$s · μέγ. %2$s</string>
+    <string name="trail_stats_heights_now">Τώρα %1$s · μέγ. %2$s</string>
+    <string name="trail_stats_length">Μήκος %1$s</string>
+    <string name="trail_stats_finished">Ολοκληρώθηκε</string>
+    <string name="trail_stats_paused">Σε παύση</string>
+    <string name="trail_stats_percent_hiked">Διανύθηκε το %1$s τοις εκατό</string>
+    <string name="trail_stats_percent_complete">Ολοκληρώθηκε κατά %1$s τοις εκατό</string>
+    <string name="trail_stats_started">Ξεκίνησε στις %1$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>
@@ -224,4 +242,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Κάλυψη γης ©</string>
     <string name="map_credit_hiking_routes_prefix">Πεζοπορικές διαδρομές ©</string>
+    <string name="photo_viewer_zoom_in">Μεγέθυνση</string>
+    <string name="photo_viewer_zoom_out">Σμίκρυνση</string>
+    <string name="photo_viewer_next">Επόμενη φωτογραφία</string>
+    <string name="photo_viewer_previous">Προηγούμενη φωτογραφία</string>
+    <string name="photo_viewer_hide_controls">Απόκρυψη χειριστηρίων</string>
+    <string name="photo_viewer_show_controls">Εμφάνιση χειριστηρίων</string>
+    <string name="photo_caption_from_commons">Από τα Wikimedia Commons</string>
+    <string name="photo_caption_by">Φωτογραφία: %1$s</string>
+    <string name="photo_caption_by_license">Φωτογραφία: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Φωτογραφία · %1$s</string>
+    <string name="photo_viewer_position">Φωτογραφία %1$d από %2$d</string>
+    <string name="photo_viewer_position_credit">Φωτογραφία %1$d από %2$d, %3$s</string>
 </resources>
