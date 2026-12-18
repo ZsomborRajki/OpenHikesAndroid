@@ -115,9 +115,9 @@ data class TrailMatcherTransition(
  * dead end and back only when no path without one fits.
  *
  * [wideMinimumMeters]..[wideMaximumMeters] is where the walked distance lies if the measure is
- * wrong by more than it states: for a step count, by twice its stated error. A leg settled on a
- * path other than the one GPS alone would draw must rule out GPS's path across this wider range
- * too; inside it, the leg is left for review ([TrailMatcherLegs]).
+ * wrong by more than it states: for a step count, by twice its stated error. Evidence for a leg
+ * GPS alone settles acts only when it rules GPS's path out across this wider range; otherwise it
+ * is dropped and GPS alone's save stands ([TrailMatcherLegs.evidenceThatActs]).
  */
 data class GapDistanceEvidence(
     val distanceMeters: Double,

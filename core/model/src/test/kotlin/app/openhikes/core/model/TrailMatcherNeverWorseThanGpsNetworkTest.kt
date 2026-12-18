@@ -12,7 +12,9 @@ import org.junit.Test
  * With more than two ways a count can settle a path nobody walked where GPS alone settled
  * another path nobody walked: one wrong line for another, which is no worse than GPS alone. What
  * must hold for every count wrong by up to twice its stated error is the guarantee itself: never
- * a confident path nobody walked where GPS alone drew the walked one or asked.
+ * a confident path nobody walked where GPS alone drew the walked one or asked. And where GPS alone
+ * settles every gap on a path inside its count's wide range, the save is GPS alone's to the last
+ * point.
  */
 class TrailMatcherNeverWorseThanGpsNetworkTest {
     private fun at(eastMeters: Double, northMeters: Double) = GeoCoordinate(
@@ -80,20 +82,34 @@ class TrailMatcherNeverWorseThanGpsNetworkTest {
     )
 
     private fun assertNeverWorseThanGpsAlone(walk: Walk) {
-        val gpsAlone = drew(TrailMatcher.match(walk.points, walk.graph), walk.gapLengths.keys, walk.marks)
+        val gpsAloneResult = TrailMatcher.match(walk.points, walk.graph)
+        val gpsAlone = drew(gpsAloneResult, walk.gapLengths.keys, walk.marks)
         for (relativeError in RELATIVE_ERRORS) {
             for (eighths in -16..16) {
                 val countError = eighths * relativeError / 8
                 val evidence = walk.gapLengths.mapValues { (_, meters) -> evidence(meters, relativeError, countError) }
-                val drawn =
-                    drew(TrailMatcher.match(walk.points, walk.graph, evidence), walk.gapLengths.keys, walk.marks)
+                val result = TrailMatcher.match(walk.points, walk.graph, evidence)
+                val drawn = drew(result, walk.gapLengths.keys, walk.marks)
                 val worse = drawn != null && drawn != walk.walked && (gpsAlone == null || gpsAlone == walk.walked)
-                assertWithMessage(
-                    "${walk.name}, walked ${walk.walked}, GPS alone drew $gpsAlone, drew $drawn, " +
-                        "stated error $relativeError, count off $countError"
-                ).that(worse).isFalse()
+                val case = "${walk.name}, walked ${walk.walked}, GPS alone drew $gpsAlone, drew $drawn, " +
+                    "stated error $relativeError, count off $countError"
+                assertWithMessage(case).that(worse).isFalse()
+                if (gpsAloneResult.ambiguousLegCount == 0 &&
+                    evidence.all { (leg, range) -> keepsGps(gpsAloneResult, leg, range) }
+                ) {
+                    assertWithMessage("$case: no count can rule GPS alone out")
+                        .that(GapEvidenceFixtures.fingerprint(result))
+                        .isEqualTo(GapEvidenceFixtures.fingerprint(gpsAloneResult))
+                }
             }
         }
+    }
+
+    /** Whether GPS alone settles the leg ending at point [leg] on a path inside [evidence]'s wide range. */
+    private fun keepsGps(gpsAlone: TrailMatchResult, leg: Int, evidence: GapDistanceEvidence): Boolean {
+        val matched = gpsAlone.legs[leg - 1]
+        val meters = RouteGeometry.lengthMeters(matched.defaultPoints.map { it.coordinate })
+        return matched.isBridged && meters in evidence.wideMinimumMeters..evidence.wideMaximumMeters
     }
 
     private fun offset(branchMeters: Double, spanMeters: Double): Double =

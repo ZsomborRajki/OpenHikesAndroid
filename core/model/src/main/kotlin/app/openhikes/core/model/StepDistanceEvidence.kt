@@ -19,27 +19,36 @@ package app.openhikes.core.model
  * w is inside it whenever d is within r of w either way. A count that is only bounded between
  * readings widens the range further.
  *
- * ## Past the stated error
+ * ## Past the stated error, and GPS alone
  *
  * The stated error is an estimate, not a measured bound: a gap steeper than the stretches its
- * stride came from, or a rest inside it, can push a count past it, and both are ordinary. So the
- * design fails toward review, not toward a confident answer. A count is given a second, wide range
- * at [OVERTURN_ERROR_FACTOR] times its error, and a leg the count settles on a path other than the
- * one GPS alone would draw must rule GPS's path out across that range too; inside it, the leg is
- * left for review with both offered. A count that agrees with GPS alone is held only to its stated
- * range, and can only turn GPS's save into a review. So for a count wrong by up to twice its
- * stated error, a leg is never saved on a confident path nobody walked where GPS alone would have
- * been right or asked (tested in `TrailMatcherNeverWorseThanGpsTest` and
- * `TrailMatcherNeverWorseThanGpsNetworkTest`). That is why no stated error may reach half:
- * [StrideCalibrator.MAXIMUM_RELATIVE_ERROR] is 40%, whose wide range already runs from d / 1.8 to
- * 5 d. At a two-way fork that leaves GPS alone's path, the one walked, or a review; with more ways,
- * a count can trade GPS alone's wrong path for another wrong one. Past twice its error a count can
- * overturn a path GPS alone got right.
+ * stride came from, or a rest inside it, can push a count past it, and both are ordinary. So a
+ * count is given a second, wide range at [OVERTURN_ERROR_FACTOR] times its error, and where GPS
+ * alone settles a leg, the count acts on it only when GPS's path falls outside that wide range
+ * ([TrailMatcherLegs.evidenceThatActs]). Otherwise the count is dropped and the leg is matched
+ * exactly as GPS alone matches it: a count that agrees with GPS, or cannot rule it out, changes
+ * nothing, and never turns a save GPS alone settles into one to review. Where GPS alone leaves a
+ * leg open, the count settles it only when no other path fits its stated range, nor any rival its
+ * wide range ([TrailMatcherRivals.rivalOfSettledLeg]).
  *
- * The price is how little a count settles. At the 30% floor an exact count overturns GPS only
- * where the walked path is more than 1.6 times GPS's, and agreeing with GPS it settles only where
- * no other path is within a factor of 1.3 / 0.7: the clearly longer way round a lake, or a long
- * out-and-back to a viewpoint. Closer paths stay for the hiker's review.
+ * Two guarantees follow, both asserted by `TrailMatcherNeverWorseThanGpsTest` (a two-way fork and
+ * dead-end spurs) and `TrailMatcherNeverWorseThanGpsNetworkTest` (three ways across one gap,
+ * forks in a row, a gap beside a pause):
+ *
+ * - For a count wrong by up to twice its stated error, a leg is never saved on a confident path
+ *   nobody walked where GPS alone was right or asked. With more than two ways, a count can trade
+ *   GPS alone's wrong path for another wrong one. Past twice its error nothing holds: a count that
+ *   high can overturn a path GPS alone got right.
+ * - Whatever the count, the saved line is GPS alone's unless the count settled a leg GPS alone left
+ *   open or overturned one whose path it ruled out across its wide range.
+ *
+ * That is why no stated error may reach half: [StrideCalibrator.MAXIMUM_RELATIVE_ERROR] is 40%,
+ * whose wide range already runs from d / 1.8 to 5 d.
+ *
+ * The price is how little a count does. At the 30% floor an exact count overturns GPS only where
+ * the walked path is more than 1.6 times GPS's, and settles an open leg only where no other path
+ * is within a factor of 1.3 / 0.7: the clearly longer way round a lake, or a long out-and-back to
+ * a viewpoint. Closer paths stay as GPS alone draws them.
  */
 object StepDistanceEvidence {
     /** Credible distances keyed by the index of each leg's end point, for [TrailMatcher.match]. */

@@ -486,12 +486,14 @@ decision diverges them:
   minutes of the leg and within 25% of its walking cadence (rests left out), and
   the range's relative error (30–40%) from how much those blocks vary and how
   few they are. A gap steeper than every block it is calibrated on gives no
-  evidence. The
-  matcher only settles a branch no other path fits; a branch other than the one
-  GPS alone would draw must also rule GPS's out at twice the stated error, so a
-  count wrong past its estimate ends in review, never in a confident branch
-  nobody walked where GPS alone was right or would have asked. The whole answer
-  is bounded by `DISTANCE_EVIDENCE_BUDGET_MILLIS`.
+  evidence. Where GPS alone settles a leg, the count acts only when it rules
+  GPS's path out at twice its stated error; otherwise the leg is saved exactly
+  as GPS alone saves it, so a count never turns a settled save into a review.
+  Where GPS alone leaves a leg open, the count settles it only when no other
+  path fits. A count wrong by up to twice its estimate never leaves a confident
+  path nobody walked where GPS alone was right or would have asked
+  (`TrailMatcherLegs.evidenceThatActs`). The whole answer is bounded by
+  `DISTANCE_EVIDENCE_BUDGET_MILLIS`.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.

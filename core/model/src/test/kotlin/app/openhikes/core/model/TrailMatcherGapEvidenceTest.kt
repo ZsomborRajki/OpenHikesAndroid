@@ -12,10 +12,12 @@ import org.junit.Test
  * Step counts off by up to 30% either way across a sparse leg, through the matcher: across a fork
  * whose branches differ by 2 to 50%, and past dead-end spurs from 10 to 200 m.
  *
- * The matcher may leave a leg for the hiker to review, but never confidently draws the branch not
- * walked, or a walk to a dead end and back nobody made. A clearly different pair of branches is
- * still settled, and a recording without evidence, or with an exact distance, matches as it did
- * before evidence carried an error.
+ * The matcher may leave a leg for the hiker to review, or keep the branch GPS alone draws, but
+ * never confidently draws a branch not walked that GPS alone would not, or a walk to a dead end
+ * and back nobody made. A count that cannot rule out GPS alone's branch leaves the save exactly
+ * as GPS alone makes it. A clearly different pair of branches is still settled, and a recording
+ * without evidence, or with an exact distance, matches as it did before evidence carried an
+ * error.
  */
 class TrailMatcherGapEvidenceTest {
     private val calibration = StrideCalibration(STRIDE_METERS)
@@ -51,7 +53,7 @@ class TrailMatcherGapEvidenceTest {
     }
 
     @Test
-    fun aCountOffByUpToThirtyPercentNeverSettlesTheBranchNotWalked() {
+    fun aCountOffByUpToThirtyPercentNeverSettlesABranchNotWalkedThatGpsAloneWouldNot() {
         var settled = 0
         for (fraction in BRANCH_DIFFERENCES) {
             for (walked in Branch.entries) {
@@ -60,27 +62,46 @@ class TrailMatcherGapEvidenceTest {
                     SHORTER_BRANCH_METERS * (1 + fraction),
                     walked
                 )
+                val gpsAlone = fork.drew(fork.match(countError = null))
                 for (countError in COUNT_ERRORS) {
                     val result = fork.match(countError)
                     val case = "branches ${(fraction * 100).toInt()}% apart, walked $walked, count off $countError"
 
-                    assertWithMessage(case).that(result.legs).hasSize(1)
-                    val drawn = fork.drew(result)
-                    if (drawn == null) {
-                        assertWithMessage(case).that(result.ambiguousLegCount).isEqualTo(1)
-                        assertWithMessage(case).that(result.ambiguities.single().alternatives.size).isAtLeast(2)
-                    } else {
-                        assertWithMessage(case).that(drawn).isEqualTo(walked)
-                        settled += 1
-                    }
+                    if (assertWalkedGpsAlonesOrReviewed(fork, gpsAlone, result, case)) settled += 1
                 }
             }
         }
         assertThat(settled).isGreaterThan(0)
     }
 
+    /**
+     * That [result] drew the branch walked or [gpsAlone]'s, or left the fork for review with two
+     * choices; whether it corrected a branch GPS alone got wrong.
+     */
+    private fun assertWalkedGpsAlonesOrReviewed(
+        fork: GapEvidenceFixtures.Fork,
+        gpsAlone: Branch?,
+        result: TrailMatchResult,
+        case: String
+    ): Boolean {
+        assertWithMessage(case).that(result.legs).hasSize(1)
+        val drawn = fork.drew(result)
+        if (drawn == null) {
+            assertWithMessage(case).that(result.ambiguousLegCount).isEqualTo(1)
+            assertWithMessage(case).that(result.ambiguities.single().alternatives.size).isAtLeast(2)
+        } else {
+            assertWithMessage(case).that(drawn == fork.walked || drawn == gpsAlone).isTrue()
+        }
+        return drawn == fork.walked && gpsAlone != fork.walked
+    }
+
+    /**
+     * Branches within an accurate count's error: GPS alone leaves those up to 15% apart for review,
+     * and so does the count; those 20% apart GPS alone settles on the shorter, and the count, unable
+     * to rule it out, leaves that save exactly as it is rather than turning it into a review.
+     */
     @Test
-    fun branchesWithinTheCountsErrorStayForReviewEvenWithAnAccurateCount() {
+    fun branchesWithinTheCountsErrorKeepWhatGpsAloneDoesEvenWithAnAccurateCount() {
         for (fraction in listOf(0.02, 0.05, 0.1, 0.2)) {
             for (walked in Branch.entries) {
                 val fork = GapEvidenceFixtures.fork(
@@ -88,10 +109,16 @@ class TrailMatcherGapEvidenceTest {
                     SHORTER_BRANCH_METERS * (1 + fraction),
                     walked
                 )
+                val gpsAlone = fork.match(countError = null)
                 val result = fork.match(countError = 0.0)
+                val case = "branches $fraction apart, walked $walked"
 
-                assertWithMessage("branches $fraction apart, walked $walked").that(result.ambiguousLegCount)
-                    .isEqualTo(1)
+                if (fork.drew(gpsAlone) == null) {
+                    assertWithMessage(case).that(result.ambiguousLegCount).isEqualTo(1)
+                } else {
+                    assertWithMessage(case).that(GapEvidenceFixtures.fingerprint(result))
+                        .isEqualTo(GapEvidenceFixtures.fingerprint(gpsAlone))
+                }
             }
         }
     }
@@ -114,21 +141,23 @@ class TrailMatcherGapEvidenceTest {
     }
 
     /**
-     * An accurate count over branches half again as long settles the shorter one, as GPS alone
-     * does, but leaves the longer for review: a count that overturns GPS must rule GPS's branch
-     * out even were it off by twice its stated error, and 1.5 is inside 1.6. Branches 75% apart
-     * are far enough.
+     * An accurate count over branches half again as long leaves GPS alone's save of the shorter
+     * one exactly as it is, whichever was walked: a count that overturns GPS must rule GPS's
+     * branch out even were it off by twice its stated error, and 1.5 is inside 1.6. Branches 75%
+     * apart are far enough.
      */
     @Test
     fun anAccurateCountOverturnsGpsOnlyWhereTwiceItsErrorWouldStillRuleGpsOut() {
         val halfAgain = { walked: Branch ->
             GapEvidenceFixtures.fork(SHORTER_BRANCH_METERS, 1.5 * SHORTER_BRANCH_METERS, walked)
         }
-        assertThat(halfAgain(Branch.WEST).let { it.drew(it.match(countError = 0.0)) }).isEqualTo(Branch.WEST)
-        val longWalked = halfAgain(Branch.EAST)
-        val reviewed = longWalked.match(countError = 0.0)
-        assertThat(longWalked.drew(reviewed)).isNull()
-        assertThat(reviewed.ambiguities.single().alternatives).hasSize(2)
+        for (walked in Branch.entries) {
+            val fork = halfAgain(walked)
+            val result = fork.match(countError = 0.0)
+            assertWithMessage("walked $walked").that(fork.drew(result)).isEqualTo(Branch.WEST)
+            assertWithMessage("walked $walked").that(GapEvidenceFixtures.fingerprint(result))
+                .isEqualTo(GapEvidenceFixtures.fingerprint(fork.match(countError = null)))
+        }
 
         for (walked in Branch.entries) {
             val fork = GapEvidenceFixtures.fork(SHORTER_BRANCH_METERS, 1.75 * SHORTER_BRANCH_METERS, walked)

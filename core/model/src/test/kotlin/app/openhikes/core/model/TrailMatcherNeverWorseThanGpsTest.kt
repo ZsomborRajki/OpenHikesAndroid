@@ -7,15 +7,18 @@ import org.junit.Test
 
 /**
  * A step count wrong by more than the error it states never leaves a save worse off than GPS
- * alone.
+ * alone, and a count that cannot rule GPS alone out leaves its save exactly as GPS alone makes it.
  *
  * The stated error is an estimate, and the errors that push a count past it are the ordinary ones:
  * a gap steeper than the stretches its stride was measured on, or a rest inside it. So for every
  * count wrong by up to twice its stated error, either way, the saved leg is the branch GPS alone
  * would have saved, or the branch walked, or left for review; never a confident branch nobody
- * walked where GPS alone would have drawn the right one or asked. Across forks 2% to 150% apart and
- * past dead-end spurs, at every stated error a calibration can give. Three ways across one gap,
- * forks in a row and a gap beside a pause are in [TrailMatcherNeverWorseThanGpsNetworkTest].
+ * walked where GPS alone would have drawn the right one or asked. And whatever the count, where
+ * GPS alone settles the leg on a path inside the count's wide range, the save is GPS alone's to
+ * the last point: evidence may settle a leg GPS alone leaves open, or overturn a path it rules
+ * out, and nothing else. Across forks 2% to 150% apart and past dead-end spurs, at every stated
+ * error a calibration can give. Three ways across one gap, forks in a row and a gap beside a pause
+ * are in [TrailMatcherNeverWorseThanGpsNetworkTest].
  */
 class TrailMatcherNeverWorseThanGpsTest {
     private fun evidence(walkedMeters: Double, relativeError: Double, countError: Double): GapDistanceEvidence {
@@ -30,6 +33,25 @@ class TrailMatcherNeverWorseThanGpsTest {
     private fun errorsUpToTwice(relativeError: Double): List<Double> = (-16..16).map { it * relativeError / 8 }
 
     private fun TrailMatchResult.isSettled(): Boolean = ambiguousLegCount == 0 && legs.first().isBridged
+
+    /**
+     * That [result] is [gpsAlone] to the last point wherever GPS alone settled the gap on a path
+     * inside [evidence]'s wide range: the count could not rule GPS out, so it changes nothing.
+     */
+    private fun assertKeepsGpsAlonesSave(
+        gpsAlone: TrailMatchResult,
+        evidence: GapDistanceEvidence,
+        result: TrailMatchResult,
+        case: String
+    ) {
+        if (!gpsAlone.isSettled()) return
+        val gpsMeters = RouteGeometry.lengthMeters(gpsAlone.legs.first().defaultPoints.map { it.coordinate })
+        if (gpsMeters in evidence.wideMinimumMeters..evidence.wideMaximumMeters) {
+            assertWithMessage("$case: GPS alone's path of $gpsMeters m is inside the wide range")
+                .that(GapEvidenceFixtures.fingerprint(result))
+                .isEqualTo(GapEvidenceFixtures.fingerprint(gpsAlone))
+        }
+    }
 
     private fun TrailMatchResult.passesNear(coordinate: GeoCoordinate): Boolean =
         points.any { RouteGeometry.distanceMeters(it.coordinate, coordinate) < 1.0 }
@@ -46,19 +68,17 @@ class TrailMatcherNeverWorseThanGpsTest {
         for (fraction in BRANCH_DIFFERENCES) {
             for (walked in Branch.entries) {
                 val fork = GapEvidenceFixtures.fork(SHORTER_METERS, SHORTER_METERS * (1 + fraction), walked)
-                val gpsAlone = fork.drew(TrailMatcher.match(fork.points, fork.graph))
+                val gpsAloneResult = TrailMatcher.match(fork.points, fork.graph)
+                val gpsAlone = fork.drew(gpsAloneResult)
                 for (relativeError in RELATIVE_ERRORS) {
                     for (countError in errorsUpToTwice(relativeError)) {
-                        val result = TrailMatcher.match(
-                            fork.points,
-                            fork.graph,
-                            mapOf(1 to evidence(fork.walkedMeters, relativeError, countError))
-                        )
+                        val evidence = evidence(fork.walkedMeters, relativeError, countError)
+                        val result = TrailMatcher.match(fork.points, fork.graph, mapOf(1 to evidence))
                         val drawn = fork.drew(result)
-                        assertWithMessage(
-                            "branches ${(fraction * 100).toInt()}% apart, walked $walked, GPS alone drew $gpsAlone, " +
-                                "stated error $relativeError, count off $countError"
-                        ).that(drawn == null || drawn == walked || drawn == gpsAlone).isTrue()
+                        val case = "branches ${(fraction * 100).toInt()}% apart, walked $walked, " +
+                            "GPS alone drew $gpsAlone, stated error $relativeError, count off $countError"
+                        assertWithMessage(case).that(drawn == null || drawn == walked || drawn == gpsAlone).isTrue()
+                        assertKeepsGpsAlonesSave(gpsAloneResult, evidence, result, case)
                     }
                 }
             }
@@ -85,19 +105,17 @@ class TrailMatcherNeverWorseThanGpsTest {
             for (walkedTheSpur in listOf(false, true)) {
                 val spur = GapEvidenceFixtures.spur(spurMeters, walkedTheSpur)
                 val walked = if (walkedTheSpur) SpurWalk.UP_THE_SPUR else SpurWalk.STRAIGHT_ON
-                val gpsAlone = spur.drew(TrailMatcher.match(spur.points, spur.graph))
+                val gpsAloneResult = TrailMatcher.match(spur.points, spur.graph)
+                val gpsAlone = spur.drew(gpsAloneResult)
                 for (relativeError in RELATIVE_ERRORS) {
                     for (countError in errorsUpToTwice(relativeError)) {
-                        val result = TrailMatcher.match(
-                            spur.points,
-                            spur.graph,
-                            mapOf(1 to evidence(spur.walkedMeters, relativeError, countError))
-                        )
+                        val evidence = evidence(spur.walkedMeters, relativeError, countError)
+                        val result = TrailMatcher.match(spur.points, spur.graph, mapOf(1 to evidence))
                         val drawn = spur.drew(result)
-                        assertWithMessage(
-                            "spur $spurMeters m, walked $walked, GPS alone drew $gpsAlone, " +
-                                "stated error $relativeError, count off $countError"
-                        ).that(drawn == null || drawn == walked || drawn == gpsAlone).isTrue()
+                        val case = "spur $spurMeters m, walked $walked, GPS alone drew $gpsAlone, " +
+                            "stated error $relativeError, count off $countError"
+                        assertWithMessage(case).that(drawn == null || drawn == walked || drawn == gpsAlone).isTrue()
+                        assertKeepsGpsAlonesSave(gpsAloneResult, evidence, result, case)
                     }
                 }
             }

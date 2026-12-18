@@ -103,6 +103,32 @@ internal object TrailMatcherLegs {
         return List(coordinates.size) { idx -> TrailMatcherInterpolation.pointAt(idx, context) }
     }
 
+    /**
+     * The part of [gapDistances] that may change the match: evidence for a leg GPS alone leaves
+     * open (unsettled, or not drawn at all), and evidence that rules out the path GPS alone
+     * settles a leg on across its wide range ([GapDistanceEvidence.widened]), give or take the
+     * fixes' accuracy. Evidence for a leg GPS alone settles on a path inside that range is
+     * dropped, so the leg is matched exactly as GPS alone matches it: agreeing with GPS adds
+     * nothing, and a count that cannot rule GPS out never turns its save into a review. See
+     * [StepDistanceEvidence] for the guarantee this gives.
+     */
+    fun evidenceThatActs(
+        points: List<RecordingPoint>,
+        gpsAlone: TrailMatcher.ViterbiSelection,
+        gapDistances: Map<Int, GapDistanceEvidence>,
+        index: TrailGraphIndex,
+        candidates: List<List<TrailMatcherCandidate>>
+    ): Map<Int, GapDistanceEvidence> {
+        val context = LegContext(points, index, candidates, lazyOf(gpsAlone))
+        return gapDistances.filter { (pointIndex, evidence) ->
+            if (pointIndex !in 1 until points.size) return@filter false
+            val leg = matchLeg(context, pointIndex, gpsAlone, null, LegStats())
+            val settled = leg.transition?.takeIf { leg.isConfident } ?: return@filter true
+            val wide = TrailMatcher.transitionParameters(points[pointIndex - 1], points[pointIndex], evidence.widened())
+            !fitsWithinFixes(settled.distanceMeters, wide)
+        }
+    }
+
     /** What every leg of one match is matched against. */
     private class LegContext(
         val points: List<RecordingPoint>,
@@ -156,20 +182,6 @@ internal object TrailMatcherLegs {
         } else {
             MatchLeg(transition = null, isConfident = false, isGap = gap)
         }
-    }
-
-    private fun connectablePair(
-        points: List<RecordingPoint>,
-        previousIndex: Int,
-        pointIndex: Int,
-        selection: TrailMatcher.ViterbiSelection
-    ): Pair<TrailMatcherCandidate, TrailMatcherCandidate>? {
-        val previous = selection.selected[previousIndex]
-        val current = selection.selected[pointIndex]
-        val sameBlock = selection.blockIds[previousIndex] >= 0 &&
-            selection.blockIds[previousIndex] == selection.blockIds[pointIndex]
-        val valid = sameBlock && !points[pointIndex].hasFlag(RecordingPointFlags.RESUMED)
-        return if (valid && previous != null && current != null) previous to current else null
     }
 
     private fun isConfidentLeg(
@@ -383,4 +395,19 @@ internal object TrailMatcherLegs {
                 else -> null
             }
     }
+}
+
+/** The fixes' selected candidates across a leg, when one block joins them and no pause parts them. */
+private fun connectablePair(
+    points: List<RecordingPoint>,
+    previousIndex: Int,
+    pointIndex: Int,
+    selection: TrailMatcher.ViterbiSelection
+): Pair<TrailMatcherCandidate, TrailMatcherCandidate>? {
+    val previous = selection.selected[previousIndex]
+    val current = selection.selected[pointIndex]
+    val sameBlock = selection.blockIds[previousIndex] >= 0 &&
+        selection.blockIds[previousIndex] == selection.blockIds[pointIndex]
+    val valid = sameBlock && !points[pointIndex].hasFlag(RecordingPointFlags.RESUMED)
+    return if (valid && previous != null && current != null) previous to current else null
 }

@@ -62,21 +62,24 @@ object TrailMatcher {
         if (points.size <= 1 || graph.isEmpty) return emptyMatchResult(points)
         val index = TrailGraphIndex(graph, TrailGraphIndex.Network.TRAILS)
         val candidates = points.map { point -> TrailMatcherRouting.candidates(index, point) }
-        val selection = TrailMatcherViterbi.viterbiAndBacktrack(points, candidates, gapDistances, index)
-        // What GPS alone would select, for evidence that settles a leg on another path; asked for
-        // only then, so a recording without such a leg pays nothing for it.
-        val gpsAlone = lazy(LazyThreadSafetyMode.NONE) {
-            if (gapDistances.isEmpty()) {
-                selection
-            } else {
-                TrailMatcherViterbi.viterbiAndBacktrack(points, candidates, emptyMap(), index)
-            }
+        val gpsAlone = TrailMatcherViterbi.viterbiAndBacktrack(points, candidates, emptyMap(), index)
+        // Evidence acts only on a leg GPS alone leaves open, or settles on a path the evidence
+        // rules out across its wide range; elsewhere GPS alone's save stands untouched.
+        val acting = if (gapDistances.isEmpty()) {
+            gapDistances
+        } else {
+            TrailMatcherLegs.evidenceThatActs(points, gpsAlone, gapDistances, index, candidates)
+        }
+        val selection = if (acting.isEmpty()) {
+            gpsAlone
+        } else {
+            TrailMatcherViterbi.viterbiAndBacktrack(points, candidates, acting, index)
         }
         return TrailMatcherLegs.assemble(
             points = points,
             selection = selection,
-            gpsAlone = gpsAlone,
-            gapDistances = gapDistances,
+            gpsAlone = lazyOf(gpsAlone),
+            gapDistances = acting,
             index = index,
             candidates = candidates
         )

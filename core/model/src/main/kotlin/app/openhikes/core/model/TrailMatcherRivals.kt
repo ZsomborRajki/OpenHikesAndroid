@@ -69,15 +69,16 @@ internal object TrailMatcherRivals {
     /**
      * Another way across a leg settled from ranged [evidence] that leaves it for review, or `null`.
      *
-     * First, any path that fits the evidence as well ([rivalWithinEvidence]). Then, since a count
-     * can be wrong by more than it states (a gap steeper than its calibration, a rest inside it),
-     * evidence is asked for more when it overturns GPS than when it agrees with it. A leg settled
-     * where GPS alone would settle it too stands. One settled elsewhere must rule GPS's way out
-     * across the evidence's wide range, or both stay for review: so a count off by up to twice its
-     * stated error can turn a save GPS alone gets right into a review, but never into a confident
-     * branch nobody walked. Where GPS alone would have asked, or drawn nothing, every rival is
-     * checked across the wide range. [gpsAlone] gives GPS alone's confident way across the leg, or
-     * `null`; it is only asked for a leg that reaches this point.
+     * Evidence reaches a leg only where GPS alone leaves it open, or settles it on a path the
+     * evidence rules out across its wide range ([TrailMatcherLegs.evidenceThatActs]); elsewhere GPS
+     * alone's save stands and this is never asked. First, any path that fits the evidence as well
+     * ([rivalWithinEvidence]). Then, since a count can be wrong by more than it states (a gap
+     * steeper than its calibration, a rest inside it), where GPS alone would have asked, or drawn
+     * nothing, every rival is checked across the wide range. A leg GPS alone settled elsewhere has
+     * had GPS's way ruled out already; it is checked again here, against the chosen line's own
+     * ends, so it is offered beside the chosen path should it still fit. [gpsAlone] gives GPS
+     * alone's confident way across the leg, or `null`; it is only asked for a leg that reaches this
+     * point.
      */
     fun rivalOfSettledLeg(
         index: TrailGraphIndex,
@@ -93,7 +94,7 @@ internal object TrailMatcherRivals {
         return when {
             gpsWay == null -> rivalWithinEvidence(index, leg, wide, chosen)
             !differ(gpsWay.coordinates, chosen.coordinates) -> null
-            else -> gpsWay.asAlternative().takeIf { fits(gpsWay.distanceMeters, wide) }
+            else -> gpsWay.asAlternative().takeIf { fitsWithinFixes(gpsWay.distanceMeters, wide) }
         }
     }
 
@@ -112,7 +113,7 @@ internal object TrailMatcherRivals {
             .flatMap { start -> plausibleEnds.asSequence().map { end -> start to end } }
             .flatMap { (start, end) -> TrailMatcherRouting.options(index, start, end, parameters).asSequence() }
             .firstOrNull { rival ->
-                fits(rival.distanceMeters, parameters) && differ(rival.coordinates, chosen.coordinates)
+                fitsWithinFixes(rival.distanceMeters, parameters) && differ(rival.coordinates, chosen.coordinates)
             }
     }
 
@@ -160,7 +161,7 @@ internal object TrailMatcherRivals {
     } else {
         index.adjacency[junction].orEmpty().asSequence()
             .mapNotNull { first -> DeadEnd.along(index, junction, first, (reachOf(parameters) - through) / 2) }
-            .filter { fits(through + 2 * it.meters, parameters) }
+            .filter { fitsWithinFixes(through + 2 * it.meters, parameters) }
     }
 
     /** Shortest distances from a candidate to every node within [limit], and the way to each. */
@@ -222,10 +223,10 @@ private fun differ(rival: List<GeoCoordinate>, chosen: List<GeoCoordinate>): Boo
  * accuracy, since where each fix really was moves the walk's ends. A rival only ever leaves a leg
  * for review, so it gets the benefit of the doubt.
  */
-private fun fits(meters: Double, parameters: TrailMatcherTransitionParameters): Boolean =
+internal fun fitsWithinFixes(meters: Double, parameters: TrailMatcherTransitionParameters): Boolean =
     parameters.distanceError(meters) <= parameters.startEndpointTolerance + parameters.endEndpointTolerance
 
-/** The longest walk a rival may be, by [fits]. */
+/** The longest walk a rival may be, by [fitsWithinFixes]. */
 private fun reachOf(parameters: TrailMatcherTransitionParameters): Double =
     parameters.expectedMaximum + parameters.startEndpointTolerance + parameters.endEndpointTolerance
 

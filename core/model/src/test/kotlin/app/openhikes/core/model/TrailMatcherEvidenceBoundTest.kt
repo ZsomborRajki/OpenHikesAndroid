@@ -10,18 +10,20 @@ import org.junit.Test
  * Step counts wrong by as much as the error their own calibration states, through the matcher.
  *
  * A recording's calibration gives its counts a relative error r, from the 30% floor up to the 40%
- * past which a count is no evidence at all ([StrideCalibrator]). Whatever r, a
- * count off by all of it either way, or by half, never settles the branch the hiker did not walk,
- * nor draws a walk to a dead end and back nobody made: across forks whose branches are 2, 5, 15
- * and 40% apart, and past spurs whose walk there and back is shorter than the count's error in
- * metres and longer. Options the count cannot tell apart stay for the hiker to review.
+ * past which a count is no evidence at all ([StrideCalibrator]). Whatever r, a count off by all of
+ * it either way, or by half, never settles a branch the hiker did not walk that GPS alone would
+ * not, nor draws a walk to a dead end and back nobody made: across forks whose branches are 2, 5,
+ * 15 and 40% apart, and past spurs whose walk there and back is shorter than the count's error in
+ * metres and longer. A fork GPS alone leaves open, which the count cannot settle either, stays for
+ * the hiker to review with the walked branch among the choices.
  *
- * A count must still settle what it honestly can, or reading it does nothing: at the floor, with
- * the count within 10% (good counters on even ground), branches 86% apart or more are always
- * settled to the one walked, 60% apart more than half the time, 40% apart about a tenth of it,
- * and closer pairs never. A count that overturns what GPS alone would draw must rule GPS's branch
- * out even at twice its stated error ([TrailMatcherNeverWorseThanGpsTest]), which is what keeps
- * the middle rows low.
+ * A count must still correct what it honestly can, or reading it does nothing. GPS alone settles
+ * branches 25% apart or more on the shorter one, whichever was walked; at the floor, with the
+ * count within 10% (good counters on even ground), a count corrects that save for a hiker who
+ * walked the longer branch always at 86% apart or more, at least a fifth of the time at 60%, and
+ * never at 40% or closer, since overturning GPS alone needs GPS's branch ruled out even at twice
+ * the stated error ([TrailMatcherNeverWorseThanGpsTest]). A save GPS alone gets right is never
+ * changed.
  */
 class TrailMatcherEvidenceBoundTest {
     /** The range a count [countError] off the steps that cover [walkedMeters] gives at [relativeError]. */
@@ -55,25 +57,30 @@ class TrailMatcherEvidenceBoundTest {
             for (fraction in BRANCH_DIFFERENCES) {
                 for (walked in Branch.entries) {
                     val fork = GapEvidenceFixtures.fork(SHORTER_METERS, SHORTER_METERS * (1 + fraction), walked)
+                    val gpsAlone = fork.drew(TrailMatcher.match(fork.points, fork.graph))
                     for (countError in boundErrors(relativeError)) {
                         val case = "error ±$relativeError, branches ${(fraction * 100).toInt()}% apart, " +
                             "walked $walked, count off $countError"
-                        assertSettledRightOrKeptForReview(fork, fork.match(relativeError, countError), case)
+                        assertSettledRightOrKeptForReview(fork, gpsAlone, fork.match(relativeError, countError), case)
                     }
                 }
             }
         }
     }
 
-    /** Settled to the branch walked, or left for review with that branch among the hiker's choices. */
+    /**
+     * Settled to the branch walked or to [gpsAlone]'s, or left for review with the walked branch
+     * among the hiker's choices.
+     */
     private fun assertSettledRightOrKeptForReview(
         fork: GapEvidenceFixtures.Fork,
+        gpsAlone: Branch?,
         result: TrailMatchResult,
         case: String
     ) {
         val drawn = fork.drew(result)
         if (drawn != null) {
-            assertWithMessage(case).that(drawn).isEqualTo(fork.walked)
+            assertWithMessage(case).that(drawn == fork.walked || drawn == gpsAlone).isTrue()
             return
         }
         assertWithMessage(case).that(result.ambiguousLegCount).isEqualTo(1)
@@ -128,33 +135,40 @@ class TrailMatcherEvidenceBoundTest {
     }
 
     @Test
-    fun atRealisticCountErrorsACountSettlesTheBranchesItCanTellApart() {
+    fun atRealisticCountErrorsACountCorrectsTheForksItCanTellApart() {
         val floor = StrideCalibrator.MINIMUM_RELATIVE_ERROR
         val realistic = (0..20).map { -0.1 + 0.01 * it }
-        fun settledShare(fraction: Double): Double {
-            var settled = 0
-            var cases = 0
+
+        /** The share of GPS alone's wrong saves the count corrects; GPS alone's right saves never change. */
+        fun correctedShare(fraction: Double): Double {
+            var corrected = 0
+            var wrong = 0
             for (walked in Branch.entries) {
                 val fork = GapEvidenceFixtures.fork(SHORTER_METERS, SHORTER_METERS * (1 + fraction), walked)
+                val gpsAlone = fork.drew(TrailMatcher.match(fork.points, fork.graph))
                 for (countError in realistic) {
                     val drawn = fork.drew(fork.match(floor, countError))
-                    assertWithMessage("branches $fraction apart, walked $walked, count off $countError")
-                        .that(drawn == null || drawn == walked)
-                        .isTrue()
-                    cases += 1
-                    if (drawn != null) settled += 1
+                    val case = "branches $fraction apart, walked $walked, count off $countError"
+                    when (gpsAlone) {
+                        walked -> assertWithMessage(case).that(drawn).isEqualTo(walked)
+                        null -> assertWithMessage(case).that(drawn).isNull()
+                        else -> {
+                            assertWithMessage(case).that(drawn == walked || drawn == gpsAlone).isTrue()
+                            wrong += 1
+                            if (drawn == walked) corrected += 1
+                        }
+                    }
                 }
             }
-            return settled.toDouble() / cases
+            return if (wrong == 0) 0.0 else corrected.toDouble() / wrong
         }
 
-        for (fraction in listOf(0.02, 0.05, 0.15, 0.25)) {
-            assertWithMessage("branches $fraction apart").that(settledShare(fraction)).isEqualTo(0.0)
+        for (fraction in listOf(0.02, 0.05, 0.15, 0.25, 0.4)) {
+            assertWithMessage("branches $fraction apart").that(correctedShare(fraction)).isEqualTo(0.0)
         }
-        assertThat(settledShare(0.4)).isAtLeast(0.05)
-        assertThat(settledShare(0.6)).isAtLeast(0.5)
-        assertThat(settledShare(0.86)).isEqualTo(1.0)
-        assertThat(settledShare(1.0)).isEqualTo(1.0)
+        assertThat(correctedShare(0.6)).isAtLeast(0.2)
+        assertThat(correctedShare(0.86)).isEqualTo(1.0)
+        assertThat(correctedShare(1.0)).isEqualTo(1.0)
     }
 
     /** A count off by the whole of [relativeError] either way, by half of it, and not at all. */
