@@ -49,13 +49,21 @@ import org.maplibre.spatialk.geojson.Position
 private val DroppedPinColor = Color(0xFFD32F2F)
 private const val ALTERNATIVE_WIDTH_DP = 6.0f
 private const val ALTERNATIVE_OPACITY = 0.42f
-private const val LEG_BORDER_WIDTH_DP = 6.5f
-private const val LEG_STROKE_WIDTH_DP = 4.0f
+internal const val TRAIL_DRAFT_LEG_BORDER_WIDTH_DP = 6.5f
+internal const val TRAIL_DRAFT_LEG_BORDER_OPACITY = 0.9f
+internal const val TRAIL_DRAFT_LEG_STROKE_WIDTH_DP = 4.0f
 private const val PREVIEW_STROKE_WIDTH_DP = 3.0f
 private const val SHORT_DASH_ON = 0.9
 private const val SHORT_DASH_OFF = 2.0
 private const val LONG_DASH_ON = 2.5
 private const val LONG_DASH_OFF = 1.6
+
+/** A leg still being routed: short ticks, in multiples of the leg's stroke width. */
+internal val TRAIL_DRAFT_ROUTING_DASHES: List<Double> = listOf(SHORT_DASH_ON, SHORT_DASH_OFF)
+
+/** A leg that was routed and came back straight: long dashes, in multiples of the stroke width. */
+internal val TRAIL_DRAFT_DEGRADED_DASHES: List<Double> = listOf(LONG_DASH_ON, LONG_DASH_OFF)
+
 private val BubbleMinHeight = 36.dp
 private val BubblePaddingHorizontal = 10.dp
 private val BubblePaddingVertical = 6.dp
@@ -68,9 +76,16 @@ internal data class TrailDraftLineBuckets(
     val preview: List<GeoCoordinate> = emptyList()
 )
 
+/**
+ * Draws the trail being drawn: its legs outlined as [outline] says, black over a map drawn light and
+ * white over one drawn dark, its alternatives and the leg being previewed.
+ */
 @Composable
 @MaplibreComposable
-internal fun TrailDraftOverlayLayers(trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>) {
+internal fun TrailDraftOverlayLayers(
+    trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
+    outline: MapLineOutline
+) {
     val overlay by trailDraftOverlayState.collectAsStateWithLifecycle()
     val current = overlay ?: return
     val buckets = remember(current) { partitionDraftLines(current) }
@@ -84,7 +99,7 @@ internal fun TrailDraftOverlayLayers(trailDraftOverlayState: StateFlow<MapTrailD
             opacity = ALTERNATIVE_OPACITY
         )
     }
-    TrailDraftPrimaryLineLayers(current = current, buckets = buckets)
+    TrailDraftPrimaryLineLayers(current = current, buckets = buckets, outline = outline)
     if (buckets.preview.isNotEmpty()) {
         DraftLineLayer(
             id = "trail-draft-preview",
@@ -98,15 +113,20 @@ internal fun TrailDraftOverlayLayers(trailDraftOverlayState: StateFlow<MapTrailD
 
 @Composable
 @MaplibreComposable
-private fun TrailDraftPrimaryLineLayers(current: MapTrailDraftOverlay, buckets: TrailDraftLineBuckets) {
-    val allMain = remember(buckets) { buckets.solid + buckets.routing + buckets.degraded }
-    if (allMain.isNotEmpty()) {
+private fun TrailDraftPrimaryLineLayers(
+    current: MapTrailDraftOverlay,
+    buckets: TrailDraftLineBuckets,
+    outline: MapLineOutline
+) {
+    val casings = remember(buckets, outline) { buildTrailDraftCasingPlans(buckets, outline) }
+    for (casing in casings) {
         DraftLineLayer(
-            id = "trail-draft-casing",
-            segments = allMain,
-            color = TrailDraftBorderColor,
-            widthDp = LEG_BORDER_WIDTH_DP,
-            opacity = 0.9f
+            id = casing.id,
+            segments = casing.segments,
+            color = casing.color,
+            widthDp = casing.widthDp,
+            opacity = casing.opacity,
+            dashPattern = casing.dashPattern
         )
     }
     val showShading = current.draggedPinIndex == null &&
@@ -123,7 +143,7 @@ private fun TrailDraftPrimaryLineLayers(current: MapTrailDraftOverlay, buckets: 
                 id = "trail-draft-solid",
                 segments = buckets.solid,
                 color = TrailDraftAccentColor,
-                widthDp = LEG_STROKE_WIDTH_DP
+                widthDp = TRAIL_DRAFT_LEG_STROKE_WIDTH_DP
             )
         }
     }
@@ -132,8 +152,8 @@ private fun TrailDraftPrimaryLineLayers(current: MapTrailDraftOverlay, buckets: 
             id = "trail-draft-routing",
             segments = buckets.routing,
             color = TrailDraftAccentColor,
-            widthDp = LEG_STROKE_WIDTH_DP,
-            dashPattern = listOf(SHORT_DASH_ON, SHORT_DASH_OFF)
+            widthDp = TRAIL_DRAFT_LEG_STROKE_WIDTH_DP,
+            dashPattern = TRAIL_DRAFT_ROUTING_DASHES
         )
     }
     if (buckets.degraded.isNotEmpty()) {
@@ -141,8 +161,8 @@ private fun TrailDraftPrimaryLineLayers(current: MapTrailDraftOverlay, buckets: 
             id = "trail-draft-degraded",
             segments = buckets.degraded,
             color = TrailDraftAccentColor,
-            widthDp = LEG_STROKE_WIDTH_DP,
-            dashPattern = listOf(LONG_DASH_ON, LONG_DASH_OFF)
+            widthDp = TRAIL_DRAFT_LEG_STROKE_WIDTH_DP,
+            dashPattern = TRAIL_DRAFT_DEGRADED_DASHES
         )
     }
 }
@@ -167,10 +187,53 @@ private fun TrailDraftShadedLayer(
         id = "trail-draft-solid",
         source = shadedSource,
         color = feature[SHADE_COLOR_PROPERTY].convertToColor(const(TrailDraftAccentColor)),
-        width = const(LEG_STROKE_WIDTH_DP.dp),
+        width = const(TRAIL_DRAFT_LEG_STROKE_WIDTH_DP.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round)
     )
+}
+
+/** One outline drawn under the trail being drawn's legs: settled, being routed, or come back straight. */
+internal data class TrailDraftCasingPlan(
+    val id: String,
+    val segments: List<List<GeoCoordinate>>,
+    val color: Color,
+    val widthDp: Float,
+    val opacity: Float,
+    val dashPattern: List<Double>?
+)
+
+/**
+ * The outlines under the trail being drawn's legs, in the color [outline] gives them: one solid
+ * under the settled legs, and one under each kind of provisional leg dashed in phase with it, as the
+ * iOS app outlines a dashed line. MapLibre measures a dash in widths of its own line, so the
+ * casing's pattern is the leg's scaled to the wider casing: the same lengths on the ground, and,
+ * with round caps on both, every dash outlined round its ends. A leg being routed keeps open gaps
+ * between its ticks; a leg that came back straight has gaps narrower than its outline, which close
+ * under it as they do on iOS, so its long dashes are split by the outline's color. One solid casing
+ * under every leg drew a continuous line through all of those gaps, which once it turned black over
+ * a light map made a leg still being routed read as settled, with only its green center dashed.
+ */
+internal fun buildTrailDraftCasingPlans(
+    buckets: TrailDraftLineBuckets,
+    outline: MapLineOutline
+): List<TrailDraftCasingPlan> {
+    val toCasingWidths = TRAIL_DRAFT_LEG_STROKE_WIDTH_DP.toDouble() / TRAIL_DRAFT_LEG_BORDER_WIDTH_DP
+    return listOf(
+        Triple("trail-draft-casing", buckets.solid, null),
+        Triple("trail-draft-routing-casing", buckets.routing, TRAIL_DRAFT_ROUTING_DASHES),
+        Triple("trail-draft-degraded-casing", buckets.degraded, TRAIL_DRAFT_DEGRADED_DASHES)
+    ).filter { (_, segments, _) -> segments.isNotEmpty() }
+        .map { (id, segments, legDashes) ->
+            TrailDraftCasingPlan(
+                id = id,
+                segments = segments,
+                color = outline.color,
+                widthDp = TRAIL_DRAFT_LEG_BORDER_WIDTH_DP,
+                opacity = TRAIL_DRAFT_LEG_BORDER_OPACITY,
+                dashPattern = legDashes?.map { it * toCasingWidths }
+            )
+        }
 }
 
 internal fun partitionDraftLines(overlay: MapTrailDraftOverlay): TrailDraftLineBuckets {
@@ -445,7 +508,7 @@ private fun MapOverlayScope.DraftDroppedPinMarker(coordinate: GeoCoordinate, onC
             Surface(
                 color = DroppedPinColor,
                 shape = CircleShape,
-                border = BorderStroke(TrailDraftPinBorderWidth, TrailDraftBorderColor),
+                border = BorderStroke(TrailDraftPinBorderWidth, TrailDraftPinBorderColor),
                 shadowElevation = TrailDraftPinShadowElevation,
                 modifier = Modifier.size(TrailDraftPinVisualDiameter)
             ) {}

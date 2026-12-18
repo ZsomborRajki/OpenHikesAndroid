@@ -68,6 +68,16 @@ class LibraryArchiveSanitizerTest {
     }
 
     @Test
+    fun keepsABorderNobodyPickedApartFromAPickedBlack() {
+        fun bordered(borderHex: String) = baseHike().copy(style = ArchivedRouteStyle(borderHex = borderHex))
+        val unpicked = sanitize(bordered(RouteBorder.NONE_HEX), limits)!!
+        val pickedBlack = sanitize(bordered(RouteBorder.BLACK_HEX), limits)!!
+
+        assertThat(unpicked.style.borderHex).isEqualTo(RouteBorder.NONE_HEX)
+        assertThat(pickedBlack.style.borderHex).isEqualTo(RouteBorder.BLACK_HEX)
+    }
+
+    @Test
     fun refusesUnsafeIdsAndHikesCarryingMoreThanTheLimits() {
         val point = ArchivedRoutePoint(47.0, 8.0)
         val place = ArchivedPlace(id = "p", latitude = 47.0, longitude = 8.0)
