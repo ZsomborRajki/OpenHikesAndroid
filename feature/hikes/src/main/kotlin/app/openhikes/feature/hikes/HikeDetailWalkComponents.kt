@@ -1,6 +1,5 @@
 package app.openhikes.feature.hikes
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,8 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -62,6 +59,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.ui.components.TrailCoverageRing
 import app.openhikes.core.ui.components.WalkEndConfirmationDialog
 import app.openhikes.core.ui.components.WalkEndRefusedDialog
 import app.openhikes.core.ui.components.WalkStartRefusedDialog
@@ -80,11 +78,7 @@ private val WalkToggleIconSpacing = 6.dp
 private val WalkRowMinHeight = 64.dp
 private val PhaseDotSize = 10.dp
 private val ProgressHeight = 8.dp
-private val CoverageRingSize = 40.dp
-private val CoverageRingStroke = 4.dp
 private const val WALK_CLOCK_TICK_MILLIS = 1_000L
-private const val FULL_SWEEP_DEGREES = 360f
-private const val RING_START_DEGREES = -90f
 
 /**
  * Top bar walk toggle button (`Start Hike` -> `Pause Hike` -> `Resume Hike`).
@@ -468,8 +462,6 @@ internal fun WalkHistoryEmptyCard(modifier: Modifier = Modifier) {
 @Composable
 internal fun WalkHistoryRow(walk: HikeWalk, tintHex: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val accent = parseHexColorOrDefault(tintHex, MaterialTheme.colorScheme.primary).toOpaque()
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val fraction = walk.coveredFraction.toFloat().coerceIn(0f, 1f)
     val subtitle = stringResource(
         R.string.walk_row_hiked_subtitle,
         HikeMetricsFormatter.formatPercent(walk.coveredFraction),
@@ -493,7 +485,7 @@ internal fun WalkHistoryRow(walk: HikeWalk, tintHex: String, onClick: () -> Unit
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            WalkCoverageRing(fraction = fraction, accent = accent, trackColor = trackColor)
+            TrailCoverageRing(fraction = walk.coveredFraction, tint = accent)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -519,27 +511,6 @@ internal fun WalkHistoryRow(walk: HikeWalk, tintHex: String, onClick: () -> Unit
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    }
-}
-
-@Composable
-private fun WalkCoverageRing(fraction: Float, accent: Color, trackColor: Color) {
-    Canvas(modifier = Modifier.size(CoverageRingSize)) {
-        val stroke = Stroke(width = CoverageRingStroke.toPx(), cap = StrokeCap.Round)
-        drawArc(
-            color = trackColor,
-            startAngle = RING_START_DEGREES,
-            sweepAngle = FULL_SWEEP_DEGREES,
-            useCenter = false,
-            style = stroke
-        )
-        drawArc(
-            color = accent,
-            startAngle = RING_START_DEGREES,
-            sweepAngle = FULL_SWEEP_DEGREES * fraction,
-            useCenter = false,
-            style = stroke
-        )
     }
 }
 

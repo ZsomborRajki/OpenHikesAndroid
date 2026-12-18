@@ -49,6 +49,14 @@ interface HikeDao {
 
     @Query(
         """
+        SELECT id, title, custom_name, date_epoch_millis, distance_meters, imported_from_listing_id
+        FROM hikes WHERE is_recording = 0 ORDER BY id ASC
+        """
+    )
+    fun observeLibraryHikeKeys(): Flow<List<LibraryHikeKeyRow>>
+
+    @Query(
+        """
         SELECT h.id AS hike_id,
                c.chunk_index AS chunk_index,
                c.chunk_blob AS chunk_blob,

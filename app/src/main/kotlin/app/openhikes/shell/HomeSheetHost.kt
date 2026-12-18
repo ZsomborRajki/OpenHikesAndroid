@@ -337,6 +337,7 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
             onOpenSettings = scope.onOpenSettings,
             onOpenTotals = scope.onOpenTotals,
             onOpenHike = scope.onOpenHike,
+            onOpenWalk = scope.onOpenWalk,
             onHikeDeleted = scope.onHikeDeleted,
             showSearchHeader = false,
             modifier = modifier

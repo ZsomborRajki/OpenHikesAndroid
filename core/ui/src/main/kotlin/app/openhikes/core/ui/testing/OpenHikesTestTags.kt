@@ -81,6 +81,12 @@ object OpenHikesTestTags {
     const val HIKE_ORDER_DONE_BUTTON = "hike-order-done-button"
     const val HIKE_ORDER_REORDER_ACTION = "hike-order-reorder-action"
     const val LIBRARY_TOTALS_BUTTON = "library-totals-button"
+    const val LIBRARY_HISTORY_BUTTON = "library-history-button"
+    const val LIBRARY_HISTORY_LIST = "library-history-list"
+    const val LIBRARY_HISTORY_LOADING = "library-history-loading"
+    const val LIBRARY_HISTORY_EMPTY = "library-history-empty"
+    const val LIBRARY_HISTORY_ERROR = "library-history-error"
+    const val LIBRARY_HISTORY_RETRY = "library-history-retry"
     const val LIBRARY_TOTALS_SCREEN = "library-totals-screen"
     const val LIBRARY_TOTALS_BACK = "library-totals-back"
     const val LIBRARY_TOTALS_RETRY = "library-totals-retry"
@@ -628,6 +634,14 @@ object OpenHikesTestTags {
     fun hikeRowMoveUp(hikeId: String): String = "hike-row-move-up-$hikeId"
 
     fun hikeRowMoveDown(hikeId: String): String = "hike-row-move-down-$hikeId"
+
+    /** A row of the library's History, named by its entry's key (`walk:{id}` or `hike:{id}`). */
+    fun libraryHistoryRow(entryKey: String): String = "library-history-row-$entryKey"
+
+    fun libraryHistoryRowLine(entryKey: String): String = "library-history-row-line-$entryKey"
+
+    /** A month's header in the library's History, named by its key (`month:{yyyy-MM}`). */
+    fun libraryHistoryMonth(monthKey: String): String = "library-history-$monthKey"
 
     fun hikeSortOption(rawValue: String): String = "hike-sort-$rawValue"
 
