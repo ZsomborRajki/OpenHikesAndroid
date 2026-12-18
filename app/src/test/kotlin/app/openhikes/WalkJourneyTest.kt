@@ -33,6 +33,7 @@ import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeJunctionVoice
@@ -90,6 +91,9 @@ class WalkJourneyTest {
 
     @Inject
     lateinit var junctionVoice: FakeJunctionVoice
+
+    @Inject
+    lateinit var reviewPrompt: FakeAppReviewPrompt
 
     @Inject
     @RecordingJournalDir
@@ -192,6 +196,8 @@ class WalkJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_COMPLETION)
                 .assertIsDisplayed()
                 .assertContentDescriptionContains("percent", substring = true)
+            // Ended a few hundred meters in, so the trail was not finished: no rating prompt.
+            assertThat(reviewPrompt.asked).isEmpty()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHOW_ON_MAP)
                 .assertIsDisplayed()
@@ -260,6 +266,7 @@ class WalkJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_CONTROLS).assertDoesNotExist()
             assertThat(trailWalkController.sessionState.value.isWalkActive).isFalse()
+            assertThat(reviewPrompt.asked).isEmpty()
         }
     }
 

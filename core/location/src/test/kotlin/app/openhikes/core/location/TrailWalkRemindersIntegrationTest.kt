@@ -20,6 +20,7 @@ import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherDaylight
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -235,6 +236,7 @@ class TrailWalkRemindersIntegrationTest {
                 override fun speak(prompt: JunctionSpeechPrompt) = Unit
                 override fun stopSpeaking() = Unit
             },
+            appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope
         )
         return controller to reminderController

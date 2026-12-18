@@ -37,6 +37,7 @@ import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailPointSource
@@ -696,6 +697,7 @@ class HikeDetailViewModelTest {
     ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
+        appReviewPrompt = FakeAppReviewPrompt(),
         hikeRepository = repo,
         userSettingsRepository = userSettingsRepository,
         offlineCountryRepository = offlineCountryRepository,
