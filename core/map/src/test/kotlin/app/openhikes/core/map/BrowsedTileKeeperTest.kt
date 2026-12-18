@@ -163,6 +163,32 @@ class BrowsedTileKeeperTest {
     }
 
     @Test
+    fun withNoSignalAZoom15TileOfADownloadedCountryIsCutToItsOwnSquare() = runTest {
+        val country = TileAddress(nearTile.zoomLevel, nearTile.x.toInt(), nearTile.y.toInt())
+        val map = map(
+            tempFolder.newFolder("kept"),
+            online = false,
+            switchOn = true,
+            selected = hike,
+            country = mapOf(country to TILE_BYTES)
+        )
+        val southEast = TileCoordinate(15, nearTile.x * 2 + 1, nearTile.y * 2 + 1)
+
+        val cut = MapboxVectorTile.decode(map.provider.loadTile(southEast))
+
+        // The country's land covers its whole tile; the child gets its own square of it, plus a
+        // buffer, not the parent's far side scaled past the grid MapLibre holds geometry in.
+        val land = MvtGeometryCodec.decodePolygons(cut.layers.getValue("earth").features.single().geometry)
+        assertThat(land.single().outer.toSet()).containsExactly(
+            MvtPoint(-256, -256),
+            MvtPoint(4_096, -256),
+            MvtPoint(4_096, 4_096),
+            MvtPoint(-256, 4_096)
+        )
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    @Test
     fun withNoSignalAndNothingKeptATileIsStillUnavailable() = runTest {
         val map = map(tempFolder.newFolder("kept"), online = false, switchOn = true, selected = hike)
 
