@@ -2,9 +2,6 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.runtime.Composer
-import androidx.compose.runtime.CompositionTracer
-import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.hasTestTag
@@ -31,6 +28,7 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
@@ -94,6 +92,8 @@ class WalkTimeLeftJourneyTest {
     private val fakeMap: FakeTrailMapRenderer
         get() = trailMapRenderer as FakeTrailMapRenderer
 
+    private var shellRuns: ComposableRunWatch? = null
+
     @Before
     fun setUp() {
         hiltRule.inject()
@@ -101,7 +101,7 @@ class WalkTimeLeftJourneyTest {
 
     @After
     fun tearDown() = runBlocking {
-        ShellCompositionCounter.uninstall()
+        shellRuns?.close()
         trailWalkController.endWalk()
         recordingController.discard()
         journalDir.deleteRecursively()
@@ -139,7 +139,7 @@ class WalkTimeLeftJourneyTest {
             val cameraBefore = fakeMap.lastCameraState.value
             composeRule.waitForIdle()
             val rendersBefore = fakeMap.renderCount.value
-            val shellCompositions = ShellCompositionCounter.install()
+            val shell = ComposableRunWatch.open(SHELL_PACKAGE).also { watch -> shellRuns = watch }
             walkAlong(profile, distancesMeters = listOf(260.0, 360.0))
             val moved = awaitTimeLeftAt(profile, hike, walkedToMeters = 360.0) { position ->
                 position + (profile.totalDistanceMeters - position) / 2
@@ -147,8 +147,8 @@ class WalkTimeLeftJourneyTest {
             assertThat(moved.coordinate).isNotEqualTo(first.coordinate)
             // The fixes moved the figure without composing the shell or the map around it again.
             composeRule.waitForIdle()
-            ShellCompositionCounter.uninstall()
-            assertThat(shellCompositions).isEmpty()
+            shell.close()
+            assertThat(shell.runs).isEmpty()
             assertThat(fakeMap.renderCount.value).isEqualTo(rendersBefore)
             assertThat(fakeMap.handledCommands.value).hasSize(commandsBefore)
             assertThat(fakeMap.lastCameraState.value).isEqualTo(cameraBefore)
@@ -299,31 +299,7 @@ class WalkTimeLeftJourneyTest {
     private companion object {
         const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
         const val SECONDS_PER_MINUTE = 60.0
+        const val SHELL_PACKAGE = "app.openhikes.shell."
         const val MATCH_TOLERANCE_METERS = 15.0
     }
-}
-
-/**
- * Notes every composable of the shell (`app.openhikes.shell`) that runs while installed, by the
- * markers the Compose compiler puts at the start of each composable function.
- */
-@OptIn(InternalComposeTracingApi::class)
-private object ShellCompositionCounter : CompositionTracer {
-    private val composed = java.util.Collections.synchronizedList(mutableListOf<String>())
-
-    fun install(): List<String> {
-        composed.clear()
-        Composer.setTracer(this)
-        return composed
-    }
-
-    fun uninstall() = Composer.setTracer(null)
-
-    override fun isTraceInProgress(): Boolean = true
-
-    override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
-        if (info.startsWith("app.openhikes.shell.")) composed += info
-    }
-
-    override fun traceEventEnd() = Unit
 }

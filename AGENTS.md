@@ -76,7 +76,10 @@ Supporting reference docs:
 - **Recomposition isolation on hot paths.** High-frequency state (GPS fixes,
   recording timer ticks, chart scrub position, camera bounds) must be read only
   in leaf composables or deferred to layout/draw phases — never hoisted into
-  root screen recompositions.
+  root screen recompositions. The optional recomposition trace
+  (`-Popenhikes.recompositionTrace`, see
+  [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md#recomposition-trace))
+  shows which composables a test statement made run and why.
 - **Deterministic test seams.** Tests never touch the network, real GPS, wall
   clock, or singletons. Every external dependency sits behind an injectable seam
   in `:core:*` with fakes in `:core:testing` (pure JVM) or
@@ -130,6 +133,8 @@ beta/experimental Jetpack APIs directly.
     - `openhikes.jvm.library` (pure Kotlin JVM — zero Android coupling)
     - `openhikes.hilt` (KSP-backed Hilt — never KAPT)
     - `openhikes.lint` (Ktlint + type-resolved Detekt 2.0 + Android/Compose lint)
+    - `openhikes.recomposition.trace` (the report tasks of the optional
+      recomposition trace; `:core:testing` alone applies it)
 - **Language & compiler:**
   - **Kotlin 2.3+** with `alias(libs.plugins.compose.compiler)`, Strong Skipping
     Mode enabled, and `allWarningsAsErrors = true` on all project modules.
@@ -416,6 +421,10 @@ strategy and static analysis details.)*
 ./gradlew pixelPhoneApi36DebugAndroidTest
 ./gradlew allDevicesDebugAndroidTest
 
+# Optional, never part of the gate: which composables each statement of the chosen
+# Robolectric tests made run, and why → build/recomposition-trace/report.md
+./gradlew :app:testDebugUnitTest --tests "*.WalkTimeLeftJourneyTest" -Popenhikes.recompositionTrace
+
 # Full local & CI verification gate before opening a PR
 ./gradlew ktlintCheck detektAll lintDebug test testDebugUnitTest testDebugScreenshotTestDefaultTestSuite assembleDebug assembleDebugAndroidTest
 ```
@@ -454,7 +463,7 @@ Each fact lives in exactly one place:
 |---|---|
 | `AGENTS.md` (this file) | Enforceable rules, toolchain floor, module boundaries, contracts, verification commands, and settled decisions. |
 | `docs/architecture.md` | Annotated module layout, storage/backup rules detail, shared iOS archive formats, MapLibre/network/Live Updates mechanics, M3E component guide. |
-| `docs/testing-and-roadmap.md` | 3-tier test pyramid details, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, the closed Phase 0–24 bootstrap roadmap. |
+| `docs/testing-and-roadmap.md` | 3-tier test pyramid details, how to run and read the recomposition trace, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, the closed Phase 0–24 bootstrap roadmap. |
 | `README.md` | What OpenHikes for Android is, setup prerequisites, and high-level layout (no engineering rationale). |
 | `CONTRIBUTING.md` | Short path to a first contribution; points here for rules. |
 | `docs/privacy-policy.md`, `docs/terms.md` | The Android app’s record of its privacy policy and terms (what it sends, stores, and asks permission for), updated in the pull request of each change that alters it. A hiker is given the published pages the app links to, not these files: openhikes.app, from the OpenHikesWeb repository, one page per document for both apps in each app language, updated from these files. |

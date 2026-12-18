@@ -69,6 +69,66 @@ Play services or boots a watch image.
 
 ---
 
+## Recomposition trace
+
+An optional tool for the *Recomposition isolation on hot paths* rule, and the
+Android counterpart of the iOS repository’s `Scripts/render-trace.sh`. It is
+never part of the gate: without its property nothing is installed, no task is
+added to a build, and tests run as they always do.
+
+```sh
+# Any Robolectric selection; report in build/recomposition-trace/report.md
+./gradlew :app:testDebugUnitTest --tests "*.WalkTimeLeftJourneyTest" -Popenhikes.recompositionTrace
+
+# Another folder, compared against earlier runs (one recompositions.tsv each)
+./gradlew :app:testDebugUnitTest --tests "*JourneyTest" \
+  -Popenhikes.recompositionTrace=build/trace-branch \
+  -Popenhikes.recompositionTrace.baseline=build/trace-main-1/recompositions.tsv,build/trace-main-2/recompositions.tsv
+```
+
+- **What it records:** for each statement of each test, every `app.openhikes`
+  composable whose body ran, how often, and why: it was newly composed, state
+  it reads itself changed (named by the type the state holds, since a state has
+  no name), or a composable above it ran again and could not skip it. A
+  composable Compose skipped is not listed. No test changes: the recorder is
+  started by a Robolectric plugin in `:core:testing-android`
+  (`RecompositionTraceRecorder`), and finds the statement on the composing
+  thread’s stack.
+- **Where it works:** Robolectric tests of modules with
+  `:core:testing-android` on their test classpath, which is `:app`, every
+  `:feature:*`, and `:core:data`. It sees composition only. Work deferred to
+  layout or draw (`Modifier.offset { }`, `Modifier.graphicsLayer { }`) is what
+  the rule asks for and does not show.
+- **Reading `report.md`:** it leads with the comparison when baselines were
+  given, then *Hot spots* (a composable whose own state changed three times or
+  more in one statement, in one place on screen), then every test, statement by
+  statement. A count is a question, not a verdict. A leaf that shows a ticking
+  value should run once a tick; the root of a screen should not run because a
+  GPS fix arrived. Look for a composable that runs in a statement that has
+  nothing to do with it, or once per fix, frame, or keystroke.
+  `recompositions.tsv` has the same counts for a spreadsheet or a later
+  comparison.
+- **Comparing a change:** trace `main` twice and the branch once, and pass
+  both `main` files as baselines. Two runs of the same code do not count the
+  same: a journey does real work on background threads between the frames of
+  Compose’s test clock, so whether two updates land in one frame or two, and
+  how many frames an animation gets, differs from run to run. Over every `:app`
+  journey, runs of the same code agreed on which composables recompose in a
+  test for 98.7% of them and on how often for about 78%, and the largest
+  difference for one composable in one test was 12 runs. A machine at load 19
+  and at load 56 gave the same figures, so it is the tests’ own thread
+  scheduling, not how busy the machine is. Two baselines measure that noise,
+  and only a count that lies farther outside both than they lie from each other
+  is listed. A change smaller than the noise cannot be told from it: pin one
+  with a test instead.
+- **Pinning what it finds:** a fix earns a test that fails without it.
+  `ComposableRunWatch` (`:core:testing-android`) notes the composables under a
+  package that run while it is open, for an assertion that a change left part
+  of the screen alone (`WalkTimeLeftJourneyTest`). It shares the one tracer a
+  process has with the recorder, so a test never sets its own.
+
+---
+
 ## Porting use cases from iOS `OpenHikesUITests`
 
 - **One vertical slice at a time:** Write Tier 1 domain tests and Tier 2 Compose
