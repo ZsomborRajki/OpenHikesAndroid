@@ -86,7 +86,8 @@ class HikeDetailMapChromeViewModelTest {
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             applicationScope = TestScope(mainDispatcherRule.testDispatcher),
-            watchTrailSender = FakeWatchTrailSender()
+            watchTrailSender = FakeWatchTrailSender(),
+            appReviewPrompt = FakeAppReviewPrompt()
         )
 
     private fun sampleDetailHike(): Hike = Hike(

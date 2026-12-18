@@ -20,8 +20,6 @@
         <item quantity="other">Пройдено %1$d процента, осталось %2$s</item>
     </plurals>
     <string name="walk_summary_uncovered">Не пройдено %1$s тропы</string>
-    <string name="walk_summary_section_stats">Сведения о походе</string>
-    <string name="walk_summary_stat_active_time">Активное время</string>
     <string name="walk_summary_stat_furthest_point">Самая дальняя точка</string>
     <string name="walk_summary_stat_trail_distance">Длина тропы</string>
     <string name="walk_summary_stat_trail_ascent">Подъем на тропе</string>
@@ -30,6 +28,10 @@
     <string name="walk_summary_show_on_map">Показать на карте</string>
     <string name="walk_summary_share_description">Поделиться карточкой похода</string>
     <string name="walk_summary_trail_changed">После похода эта тропа изменилась, поэтому пройденные отрезки больше нельзя нарисовать вдоль нее.</string>
+    <string name="walk_summary_section_details">Подробности</string>
+    <string name="walk_summary_section_photos">Фото</string>
+    <string name="walk_summary_find_photos">Найти фото этого похода</string>
+    <string name="walk_summary_commons_attribution">Фото из Викисклада, у каждого своя лицензия. Откройте снимок, чтобы узнать автора.</string>
     <string name="walk_share_close_description">Закрыть</string>
     <string name="walk_share_choose_from_library">Выбрать из медиатеки</string>
     <string name="walk_share_photo_tile_description">Фото %1$d</string>
