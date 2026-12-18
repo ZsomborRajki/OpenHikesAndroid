@@ -37,8 +37,10 @@ data class UserSettings(
     val trailPhotosShown: Boolean = DEFAULT_TRAIL_PHOTOS_SHOWN,
     /**
      * Whether OpenHikes has asked for the physical activity permission Auto-Pause's motion
-     * sensors need. The recording screen asks once, when a recording runs with Auto-Pause on;
-     * after that only the Motion Sensors row in Settings asks again.
+     * sensors need. The recording screen offers it once, when a recording runs with Auto-Pause
+     * on, and either answer (Not Now too, which never puts Android's prompt up) sets this; after
+     * that only the Motion Sensors row in Settings asks again. It says the hiker was asked, not
+     * that Android's prompt went up.
      */
     val motionAccessAsked: Boolean = false
 ) {

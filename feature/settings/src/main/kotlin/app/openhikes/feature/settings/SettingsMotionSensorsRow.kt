@@ -44,23 +44,30 @@ private val RowVerticalPadding = 12.dp
 private val IconSize = 20.dp
 
 /**
- * What a tap on the Motion Sensors row does: while Android still shows its prompt, explain in the
- * app what is read and why ([MotionSensorsDisclosureDialog]) and put the prompt up only if the
- * hiker continues; otherwise open OpenHikes's page in system settings. Android stops showing the
- * prompt after the hiker declines twice, and access once given is withdrawn there too.
+ * What a tap on the Motion Sensors row does: until OpenHikes may read the step counter, explain in
+ * the app what is read and why ([MotionSensorsDisclosureDialog]) and put Android's prompt up only if
+ * the hiker continues; once it may, open OpenHikes's page in system settings, where access is
+ * withdrawn. See [MotionSensorsAsk] for when the prompt falls back to that page.
  */
 @Composable
 internal fun rememberMotionSensorsClick(uiState: SettingsUiState, viewModel: SettingsViewModel): () -> Unit {
     val context = LocalContext.current
     val activity = LocalActivity.current
     var disclosing by rememberSaveable { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    var promptMayNotShow by rememberSaveable { mutableStateOf(false) }
+    val rationale = { activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION) == true }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onMotionAccessAnswered()
+        if (MotionSensorsAsk.opensSystemSettingsAfterPrompt(granted, promptMayNotShow, rationale())) {
+            openAppSystemSettings(context)
+        }
+        promptMayNotShow = false
     }
     if (disclosing) {
         MotionSensorsDisclosureDialog(
             onContinue = {
                 disclosing = false
+                promptMayNotShow = MotionSensorsAsk.promptMayNotShow(uiState.settings.motionAccessAsked, rationale())
                 viewModel.onMotionAccessAsked()
                 permission.launch(Manifest.permission.ACTIVITY_RECOGNITION)
             },
@@ -69,14 +76,45 @@ internal fun rememberMotionSensorsClick(uiState: SettingsUiState, viewModel: Set
         )
     }
     return {
-        val promptShows = !uiState.settings.motionAccessAsked ||
-            activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION) == true
-        if (!uiState.motionSensors.isGranted && promptShows) {
-            disclosing = true
-        } else {
-            openAppSystemSettings(context)
+        when (MotionSensorsAsk.onTap(uiState.motionSensors.isGranted)) {
+            MotionSensorsAsk.Tap.DISCLOSE -> disclosing = true
+            MotionSensorsAsk.Tap.OPEN_SYSTEM_SETTINGS -> openAppSystemSettings(context)
         }
     }
+}
+
+/**
+ * When the Motion Sensors row asks and when it sends the hiker to system settings.
+ *
+ * Android stops showing its prompt after the hiker declines it twice, and nothing tells the app
+ * whether the prompt was never shown or has stopped showing: both read as no rationale. OpenHikes's
+ * own record that it asked ([app.openhikes.core.model.UserSettings.motionAccessAsked]) is set by
+ * Not Now on the recording screen too, without Android's prompt ever going up, so it cannot decide
+ * on its own whether the prompt will show. So the row always explains and asks while access is
+ * missing, and only an ask that comes straight back refused, where the prompt may not have shown,
+ * opens system settings, where access can still be given.
+ */
+internal object MotionSensorsAsk {
+    enum class Tap {
+        DISCLOSE,
+        OPEN_SYSTEM_SETTINGS
+    }
+
+    fun onTap(isGranted: Boolean): Tap = if (isGranted) Tap.OPEN_SYSTEM_SETTINGS else Tap.DISCLOSE
+
+    /**
+     * Before the ask: Android may refuse without showing its prompt, because OpenHikes asked before
+     * and Android gives no rationale (the hiker declined twice, or never saw the prompt at all).
+     */
+    fun promptMayNotShow(askedBefore: Boolean, rationaleBefore: Boolean): Boolean = askedBefore && !rationaleBefore
+
+    /**
+     * After the ask: refused, with the prompt possibly not shown and still no rationale, so the
+     * hiker can only allow access in system settings. A first decline leaves a rationale, and a
+     * decline after one did is the hiker's own second answer, so neither opens anything.
+     */
+    fun opensSystemSettingsAfterPrompt(granted: Boolean, promptMayNotShow: Boolean, rationaleAfter: Boolean): Boolean =
+        !granted && promptMayNotShow && !rationaleAfter
 }
 
 private fun openAppSystemSettings(context: Context) {
