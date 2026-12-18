@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Kész</string>
     <string name="hikes_reorder_hint">A nyilakkal rendezheti a könyvtárát.</string>
     <string name="hikes_totals_button">Összesítés</string>
+    <string name="hikes_history_button">Előzmények</string>
+    <string name="hikes_history_empty_title">Még nincsenek túrák</string>
+    <string name="hikes_history_error_title">Nem sikerült betölteni az előzményeit</string>
+    <string name="hikes_history_row_hiked">Bejárva: %1$s</string>
     <string name="library_totals_title">Összesítés</string>
     <string name="library_totals_all_time">Teljes időszak</string>
     <string name="library_totals_records">Rekordok</string>

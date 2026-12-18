@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Bitti</string>
     <string name="hikes_reorder_hint">Kitaplığınızı düzenlemek için okları kullanın.</string>
     <string name="hikes_totals_button">Toplamlar</string>
+    <string name="hikes_history_button">Geçmiş</string>
+    <string name="hikes_history_empty_title">Henüz yürüyüş yok</string>
+    <string name="hikes_history_error_title">Geçmişiniz Yüklenemedi</string>
+    <string name="hikes_history_row_hiked">%1$s yüründü</string>
     <string name="library_totals_title">Toplamlar</string>
     <string name="library_totals_all_time">Tüm Zamanlar</string>
     <string name="library_totals_records">Rekorlar</string>
