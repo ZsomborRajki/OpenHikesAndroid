@@ -10,7 +10,7 @@ import org.junit.Test
  * Step counts wrong by as much as the error their own calibration states, through the matcher.
  *
  * A recording's calibration gives its counts a relative error r, from the 30% floor up to the 50%
- * past which a count is no evidence at all ([StepDistanceEvidence.calibrationOf]). Whatever r, a
+ * past which a count is no evidence at all ([StrideCalibrator]). Whatever r, a
  * count off by all of it either way, or by half, never settles the branch the hiker did not walk,
  * nor draws a walk to a dead end and back nobody made: across forks whose branches are 2, 5, 15
  * and 40% apart, and past spurs whose walk there and back is shorter than the count's error in
@@ -26,7 +26,7 @@ class TrailMatcherEvidenceBoundTest {
         val steps = (walkedMeters / STRIDE_METERS * (1 + countError)).roundToLong()
         return StepDistanceEvidence.evidence(
             StepCountSpan(steps, steps),
-            StepDistanceEvidence.StrideCalibration(STRIDE_METERS, relativeError)
+            StrideCalibration(STRIDE_METERS, relativeError)
         )
     }
 
@@ -126,7 +126,7 @@ class TrailMatcherEvidenceBoundTest {
 
     @Test
     fun atRealisticCountErrorsACountSettlesTheBranchesItCanTellApart() {
-        val floor = StepDistanceEvidence.MINIMUM_RELATIVE_ERROR
+        val floor = StrideCalibrator.MINIMUM_RELATIVE_ERROR
         val realistic = (0..20).map { -0.1 + 0.01 * it }
         fun settledShare(fraction: Double): Double {
             var settled = 0
@@ -162,9 +162,9 @@ class TrailMatcherEvidenceBoundTest {
         const val SHORTER_METERS = 230.0
         const val DRAWN_TOLERANCE_METERS = 5.0
         val RELATIVE_ERRORS = listOf(
-            StepDistanceEvidence.MINIMUM_RELATIVE_ERROR,
+            StrideCalibrator.MINIMUM_RELATIVE_ERROR,
             0.4,
-            StepDistanceEvidence.MAXIMUM_RELATIVE_ERROR
+            StrideCalibrator.MAXIMUM_RELATIVE_ERROR
         )
         val BRANCH_DIFFERENCES = listOf(0.02, 0.05, 0.15, 0.4, 1.0)
         val SPURS = listOf(10.0, 25.0, 100.0, 200.0)

@@ -18,7 +18,7 @@ import org.junit.Test
  * before evidence carried an error.
  */
 class TrailMatcherGapEvidenceTest {
-    private val calibration = StepDistanceEvidence.StrideCalibration(STRIDE_METERS)
+    private val calibration = StrideCalibration(STRIDE_METERS)
 
     /** The range [StepDistanceEvidence] gives a count [countError] off the steps that cover [walkedMeters]. */
     private fun stepEvidence(walkedMeters: Double, countError: Double): GapDistanceEvidence {
