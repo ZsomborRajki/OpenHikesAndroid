@@ -19,10 +19,12 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.AppReviewMoment
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
@@ -72,6 +74,9 @@ class MapActivityCapsuleJourneyTest {
 
     @Inject
     lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var reviewPrompt: FakeAppReviewPrompt
 
     @Inject
     @RecordingJournalDir
@@ -178,6 +183,9 @@ class MapActivityCapsuleJourneyTest {
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE) and hasText("Alpine Crest")
             ).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS).assertDoesNotExist()
+            // The capsule's save reaches the store's rating prompt through the app's own graph.
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { reviewPrompt.asked.isNotEmpty() }
+            assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
         }
     }
 
@@ -299,6 +307,8 @@ class MapActivityCapsuleJourneyTest {
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS).assertDoesNotExist()
             assertThat(profile.totalDistanceMeters).isGreaterThan(150.0)
+            // Ended partway along its trail, so no rating is asked for.
+            assertThat(reviewPrompt.asked).isEmpty()
         }
     }
 

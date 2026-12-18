@@ -17,8 +17,10 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.model.AppReviewMoment
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
@@ -64,6 +66,9 @@ class RecordingJourneyTest {
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var reviewPrompt: FakeAppReviewPrompt
 
     @Inject
     @RecordingJournalDir
@@ -152,6 +157,7 @@ class RecordingJourneyTest {
                 WAIT_TIMEOUT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_DIALOG).assertDoesNotExist()
+            assertThat(reviewPrompt.asked).isEmpty()
         }
     }
 
@@ -196,6 +202,9 @@ class RecordingJourneyTest {
             composeRule.onNode(
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE) and hasText(expectedTitle)
             ).assertIsDisplayed()
+            // A recording saved from the name question is one of the store rating prompt's moments.
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { reviewPrompt.asked.isNotEmpty() }
+            assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
         }
     }
 
@@ -214,6 +223,8 @@ class RecordingJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_RETRY_SAVE).performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            // A save that only went through on Retry Save never asks for a rating.
+            assertThat(reviewPrompt.asked).isEmpty()
         }
     }
 
