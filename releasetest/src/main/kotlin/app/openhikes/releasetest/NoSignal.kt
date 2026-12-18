@@ -25,7 +25,9 @@ class NoSignal(instrumentation: Instrumentation) : AutoCloseable {
         val offline = device.wait(Condition<UiDevice, Boolean> { connectivity.activeNetwork == null }, TIMEOUT_MILLIS)
         check(offline == true) {
             val network = connectivity.activeNetwork
-            val said = replies.filterValues(String::isNotEmpty).entries.joinToString { (command, reply) -> "$command: $reply" }
+            val said = replies.filterValues(String::isNotEmpty).entries.joinToString { (command, reply) ->
+                "$command: $reply"
+            }
             "The device kept a network after going offline: ${connectivity.getNetworkCapabilities(network)}" +
                 if (said.isEmpty()) "" else "; the shell said $said"
         }
