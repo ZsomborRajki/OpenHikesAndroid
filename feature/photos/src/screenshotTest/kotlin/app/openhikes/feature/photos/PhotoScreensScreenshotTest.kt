@@ -1,8 +1,15 @@
 package app.openhikes.feature.photos
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.graphics.createBitmap
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -13,6 +20,7 @@ import app.openhikes.core.model.PhotoLibraryAsset
 import app.openhikes.core.model.PhotoMatchEvidence
 import app.openhikes.core.model.PhotoUnavailableReason
 import com.android.tools.screenshot.PreviewTest
+import java.time.ZoneId
 
 private val PreviewHikeId = HikeId("preview-hike")
 
@@ -89,6 +97,68 @@ fun PhotoViewerUnavailableDarkPreview() {
             )
         }
     }
+}
+
+@PreviewTest
+@Preview(name = "Photo Viewer Loaded Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PhotoViewerLoadedDarkPreview() {
+    LoadedPhotoViewerPreview(currentPhoto = SampleSecondPhoto)
+}
+
+@PreviewTest
+@Preview(name = "Photo Viewer Loaded Landscape Dark", showBackground = true, widthDp = 800, heightDp = 400)
+@Composable
+fun PhotoViewerLoadedLandscapeDarkPreview() {
+    LoadedPhotoViewerPreview(currentPhoto = SampleAnchoredPhoto)
+}
+
+/** The hiker's own photo is dated under the hike's title; a Commons copy links its source and license. */
+@Composable
+private fun LoadedPhotoViewerPreview(currentPhoto: HikePhoto) {
+    val picture = remember { previewLakePicture() }
+    OpenHikesTheme(darkTheme = true, dynamicColor = false) {
+        Surface {
+            HikePhotoViewerScreen(
+                uiState = HikePhotoViewerUiState(
+                    hikeTitle = "Thumsee Loop",
+                    photos = listOf(SampleAnchoredPhoto, SampleSecondPhoto),
+                    currentPhotoId = currentPhoto.id,
+                    shareablePhotoIds = setOf(SampleAnchoredPhoto.id, SampleSecondPhoto.id)
+                ),
+                loadPageContent = { PhotoPageContent.Loading },
+                onAction = {},
+                onBack = {},
+                onOpenUrl = {},
+                zoneId = ZoneId.of("UTC"),
+                decodedPhotos = mapOf(SampleAnchoredPhoto.id to picture, SampleSecondPhoto.id to picture)
+            )
+        }
+    }
+}
+
+/**
+ * A lake below two peaks, drawn opaque in level-edged bands only, so the golden renders the same
+ * on every machine.
+ */
+private fun previewLakePicture(): ImageBitmap {
+    val bitmap = createBitmap(1200, 800, Bitmap.Config.RGB_565)
+    val canvas = Canvas(bitmap)
+    val paint = Paint()
+    fun band(color: Long, left: Int, top: Int, right: Int, bottom: Int) {
+        paint.color = color.toInt()
+        canvas.drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), paint)
+    }
+    band(0xFF8FC3E6, 0, 0, 1200, 520)
+    band(0xFFF6D57A, 960, 80, 1040, 160)
+    band(0xFF6B7B8C, 80, 300, 620, 520)
+    band(0xFF7D8D9E, 200, 220, 500, 300)
+    band(0xFFF2F4F6, 290, 160, 410, 220)
+    band(0xFF55657A, 560, 340, 1140, 520)
+    band(0xFF65758A, 700, 260, 1000, 340)
+    band(0xFF2E6A8A, 0, 520, 1200, 640)
+    band(0xFF3F7A33, 0, 640, 1200, 800)
+    return bitmap.asImageBitmap()
 }
 
 @PreviewTest

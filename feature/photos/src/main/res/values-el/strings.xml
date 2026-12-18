@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photos_nav_back">Πίσω</string>
     <string name="photos_viewer_fallback_title">Φωτογραφία</string>
     <string name="photos_viewer_position_title">%1$d από %2$d</string>
     <string name="photos_action_show_on_map">Εμφάνιση του σημείου όπου τραβήχτηκε αυτή η φωτογραφία</string>
     <string name="photos_action_share">Κοινή χρήση φωτογραφίας</string>
     <string name="photos_action_delete">Διαγραφή φωτογραφίας</string>
-    <string name="photos_action_previous">Προηγούμενη φωτογραφία</string>
-    <string name="photos_action_next">Επόμενη φωτογραφία</string>
     <string name="photos_action_try_again">Νέα δοκιμή</string>
     <string name="photos_action_remove">Αφαίρεση φωτογραφίας</string>
     <string name="photos_action_close">Κλείσιμο</string>
@@ -15,12 +12,6 @@
     <string name="photos_delete_dialog_title">Διαγραφή αυτής της φωτογραφίας;</string>
     <string name="photos_delete_dialog_message">Η φωτογραφία αφαιρείται από αυτήν την πεζοπορία. Κάθε αντίγραφο που φυλάσσεται στο OpenHikes σε αυτήν τη συσκευή διαγράφεται οριστικά.</string>
     <string name="photos_delete_dialog_confirm">Διαγραφή φωτογραφίας</string>
-    <string name="photos_credit_by">Φωτογραφία: %1$s</string>
-    <string name="photos_credit_by_license">Φωτογραφία: %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Φωτογραφία · %1$s</string>
-    <string name="photos_license_dialog_title">Προέλευση φωτογραφίας</string>
-    <string name="photos_license_view_commons">Προβολή στα Wikimedia Commons</string>
-    <string name="photos_license_about">Σχετικά με την άδεια %1$s</string>
     <string name="photos_unavailable_place_only_title">Δεν υπάρχει φωτογραφία στο αρχείο</string>
     <string name="photos_unavailable_place_only_body">Αυτό προήλθε από αρχείο GPX, το οποίο καταγράφει πού τραβήχτηκε μια φωτογραφία αλλά όχι την ίδια τη φωτογραφία. Η θέση της είναι στον χάρτη.</string>
     <string name="photos_unavailable_not_on_device_title">Δεν υπάρχει σε αυτήν τη συσκευή</string>
