@@ -314,25 +314,37 @@ decision diverges them:
     a one-tap destructive Stop from the lock screen.
 - **Background Trail Tracking (`BackgroundTrailTracker`, `:core:location`):**
   Off by default. Turning the Settings switch on shows the Play-required
-  disclosure, then Android's two-step grant (precise location while in use,
-  then *Allow all the time* in the app's settings page). The trail last opened
-  with *Follow This Trail* on is armed as a `TrailArrivalFence` (walked pieces,
-  simplified to at most 1,000 points) in `armed_trail.pb`. `TrailArming` and
-  `TrailArrivalDecision` (`:core:model`) hold every rule; Android sits behind
-  `TrailArrivalWatch`, `ArmedTrailStore`, and `BackgroundLocationAccessSource`
-  (fakes in `:core:testing`). `AndroidTrailArrivalWatch` asks the platform
+  disclosure, then asks for each grant still missing: precise location while
+  in use, notifications, then *Allow all the time* in the app's settings page.
+  The trail last opened with *Follow This Trail* on is armed as a
+  `TrailArrivalFence` (walked pieces, never bridging a pause, at most 1,000
+  points, or no fence at all) in `armed_trail.pb`. `TrailArming`,
+  `TrailArrivalDecision`, and `ArrivalConfirmation` (`:core:model`) hold every
+  rule; Android sits behind `TrailArrivalWatch`, `ArmedTrailStore`,
+  `BackgroundLocationAccessSource`, and `BackgroundAllowancesSource` (fakes in
+  `:core:testing`). `AndroidTrailArrivalWatch` asks the platform
   `LocationManager` (fused provider when present, never Play services) for
   balanced-power updates delivered to the non-exported `TrailArrivalReceiver`
   through a `PendingIntent`. Android throttles them to a few an hour for a
-  closed app, and each delivery carries a short allowance to start a
-  foreground service, which is what lets an arrival (within 150 m of the line,
-  on foot, nothing recording) start the walk through
-  `TrailWalkController.startOnArrival` in the `location` service. When Android
-  refuses the service anyway, `TrailArrivalNotifier` posts a *You’re at* notice
-  that opens the trail. `BackgroundTrailTrackingRestartReceiver` re-arms after
+  closed app, and a restricted battery may stop them; Settings promises no
+  start time. A delivery at the line is not a walk: once the hiker has been
+  seen away from the trail since it was armed (`ArmedTrail.seenAway`), it
+  starts `TrailWalkController.confirmArrival` in the `location` service, which
+  says *Near the trail* and watches GPS for up to 15 minutes. Only the same
+  evidence the in-app auto-start needs (`PendingWalkStart`: two steps and
+  100 m along the line, on foot) turns it into the walk, in the service
+  already running; otherwise it gives up and leaves nothing, and the next
+  arrival needs the hiker seen away again. A walk started this way reads
+  junctions only from the phone until the app is opened. Starting the service
+  from a closed app rests on AOSP's location-delivery allowlist
+  (`LocationProviderManager`), which is not documented for apps and which a
+  phone maker could change; see `BackgroundTrailTracker`'s KDoc. When Android
+  refuses the service, `TrailArrivalNotifier` posts a *You’re at* notice that
+  opens the trail. `BackgroundTrailTrackingRestartReceiver` re-arms after
   `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`; every process start re-arms too.
   A walk starting on the trail, Follow turned off, the hike deleted, or the
-  switch turned off clears the arming and stops the updates.
+  switch turned off clears the arming and stops the updates; notifications or
+  location taken back keep the arming and stop the updates.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.

@@ -8,6 +8,8 @@
     <string name="recording_notification_state_paused">En pause</string>
     <string name="recording_notification_state_saving">Enregistrement de la randonnée…</string>
     <string name="recording_notification_state_following">Suivi du sentier</string>
+    <string name="following_notification_state_near_trail">Près du sentier</string>
+    <string name="following_notification_near_trail_text">Le suivi commence dès que vous partez.</string>
     <string name="recording_notification_chip_paused">En pause</string>
     <string name="recording_notification_chip_saving">Sauvegarde en cours</string>
     <string name="recording_notification_action_pause">Pause</string>

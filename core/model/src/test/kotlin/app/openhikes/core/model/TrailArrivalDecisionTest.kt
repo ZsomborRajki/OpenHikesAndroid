@@ -11,7 +11,10 @@ class TrailArrivalDecisionTest {
         dateEpochMillis = 0L,
         route = (0..9).map { RouteCoordinate(latitude = 47.0 + it * 0.001, longitude = 11.0) }
     )
-    private val armed = requireNotNull(ArmedTrail.of(hike, nowEpochMillis = 0L))
+    private val armedAtTrail = requireNotNull(ArmedTrail.of(hike, nowEpochMillis = 0L))
+
+    /** Armed, and seen away from the trail since: being at the line now is an arrival. */
+    private val armed = armedAtTrail.copy(seenAway = true)
 
     /** About 75 m east of the line's fourth point: at the trail. */
     private val atTrail = fix(latitude = 47.003, longitude = 11.001)
@@ -53,15 +56,57 @@ class TrailArrivalDecisionTest {
     )
 
     @Test
-    fun arrivingAtTheArmedTrailStartsItsWalk() {
-        assertThat(decision().outcome).isEqualTo(TrailArrivalOutcome.StartWalk(hike.id))
+    fun arrivingAtTheArmedTrailOnlyStartsConfirmingThatTheHikerSetsOff() {
+        assertThat(decision().outcome).isEqualTo(TrailArrivalOutcome.ConfirmArrival(hike.id))
     }
 
     @Test
     fun arrivingAtTheTrailsStartCountsAsArriving() {
         val atStart = fix(latitude = 46.9995, longitude = 11.0)
 
-        assertThat(decision(fix = atStart).outcome).isEqualTo(TrailArrivalOutcome.StartWalk(hike.id))
+        assertThat(decision(fix = atStart).outcome).isEqualTo(TrailArrivalOutcome.ConfirmArrival(hike.id))
+    }
+
+    @Test
+    fun aTrailArmedWhereTheHikerStandsIsNoArrivalUntilTheyHaveBeenAway() {
+        // The hike a recording just saved, or a walked trail reopened at the car park: armed at the line.
+        assertThat(decision(armedTrail = armedAtTrail, hikeState = null).outcome)
+            .isEqualTo(TrailArrivalOutcome.KeepWatching(TrailArrivalReason.NOT_SEEN_AWAY))
+    }
+
+    @Test
+    fun aFixWellAwayFromTheTrailIsRememberedAsAway() {
+        assertThat(decision(fix = awayFromTrail, armedTrail = armedAtTrail, hikeState = null).outcome)
+            .isEqualTo(TrailArrivalOutcome.SeenAway)
+    }
+
+    @Test
+    fun aCoarseFixCountsAsAwayOnlyWhenItsWholeAccuracyIsFarFromTheTrail() {
+        // About 7.6 km from the line, give or take 1.5 km: surely away, though too coarse to place an arrival.
+        val farCellFix = fix(latitude = 47.003, longitude = 11.1, accuracyMeters = 1_500.0, speedMps = null)
+        // About 760 m away, give or take 1.5 km: it could be at the trail.
+        val nearCellFix = fix(latitude = 47.003, longitude = 11.01, accuracyMeters = 1_500.0, speedMps = null)
+
+        assertThat(decision(fix = farCellFix, armedTrail = armedAtTrail).outcome)
+            .isEqualTo(TrailArrivalOutcome.SeenAway)
+        assertThat(decision(fix = nearCellFix, armedTrail = armedAtTrail).outcome)
+            .isEqualTo(TrailArrivalOutcome.KeepWatching(TrailArrivalReason.UNUSABLE_FIX))
+    }
+
+    @Test
+    fun aFixJustOutsideTheFenceIsNeitherAnArrivalNorAway() {
+        // About 230 m east of the line: past the 150 m fence, short of the 300 m that shows the hiker left.
+        val atTheEdge = fix(latitude = 47.003, longitude = 11.003)
+
+        assertThat(decision(fix = atTheEdge, armedTrail = armedAtTrail).outcome)
+            .isEqualTo(TrailArrivalOutcome.KeepWatching(TrailArrivalReason.NOT_AT_TRAIL))
+    }
+
+    @Test
+    fun aFixWithNoSpeedAtTheLineStartsNoWalkOnlyAConfirmation() {
+        val wifiFix = fix(latitude = 47.003, longitude = 11.001, accuracyMeters = 60.0, speedMps = null)
+
+        assertThat(decision(fix = wifiFix).outcome).isEqualTo(TrailArrivalOutcome.ConfirmArrival(hike.id))
     }
 
     @Test
@@ -93,6 +138,20 @@ class TrailArrivalDecisionTest {
             .isEqualTo(TrailArrivalOutcome.Suspend)
         assertThat(decision(access = BackgroundLocationAccess.NONE).outcome)
             .isEqualTo(TrailArrivalOutcome.Suspend)
+    }
+
+    @Test
+    fun notificationsTurnedOffSuspendWatchingButKeepTheTrail() {
+        val outcome = TrailArrivalDecision(
+            isSwitchOn = true,
+            access = BackgroundLocationAccess.ALL_THE_TIME,
+            armed = armed,
+            fix = atTrail,
+            nowEpochMillis = NOW,
+            allowances = BackgroundAllowances(notifications = false, batteryUnrestricted = true)
+        ).outcome
+
+        assertThat(outcome).isEqualTo(TrailArrivalOutcome.Suspend)
     }
 
     @Test

@@ -1,0 +1,109 @@
+package app.openhikes.core.model
+
+/**
+ * What an arrival at the armed trail, noticed while OpenHikes was closed, waits for before a walk
+ * starts: the hiker setting off along it, on the same evidence the trail's open screen asks for.
+ *
+ * ## The same rule as in the app
+ *
+ * A background delivery is one fix, often from Wi-Fi or a cell tower, with no speed, minutes old:
+ * it can say the hiker is near the line, never that they are walking it. So an arrival only starts
+ * this confirmation. The phone's GPS then runs, in the `location` foreground service with a
+ * notification that says the hiker is near the trail and following starts when they set off, and
+ * each fix is fed to the [PendingWalkStart] the open screen uses: the walk starts once fixes have
+ * moved outward along the route [PendingWalkStart.CONFIRMING_METERS] in
+ * [PendingWalkStart.CONFIRMING_STEPS] steps, and starts at the moment the hiker set off.
+ *
+ * On top of that rule, which trusts a screen the hiker is looking at, three things the closed app
+ * cannot see for itself:
+ * - **On foot.** A fix with no speed says nothing about walking and is passed over; one faster than
+ *   anybody walks ([MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS]) clears the progress, so a road
+ *   beside the trail confirms nothing.
+ * - **After the arrival.** A fix taken before the confirmation began is passed over: a cached fix
+ *   from the drive is not a step along the trail.
+ * - **For a short while.** After [GIVE_UP_AFTER_MILLIS] it gives up, whatever the fixes say, and
+ *   leaves nothing behind: no walk, no saved progress, no notification. The hiker who arrived to
+ *   look at the view, or who lives beside the trailhead, pays at most that much GPS, once, until a
+ *   fix sees them away from the trail again ([TrailArming.arrived]).
+ */
+data class ArrivalConfirmation(
+    val hikeId: HikeId,
+    val routeDistanceMeters: Double,
+    val endsApartMeters: Double,
+    val routeRevision: String,
+    val beganAtEpochMillis: Long,
+    val pending: PendingWalkStart? = null
+) {
+    val givesUpAtEpochMillis: Long
+        get() = beganAtEpochMillis + GIVE_UP_AFTER_MILLIS
+
+    fun hasGivenUp(nowEpochMillis: Long): Boolean = nowEpochMillis >= givesUpAtEpochMillis
+
+    /**
+     * One fix, taken at [atEpochMillis]: [distanceAlongMeters] along the route where it matched,
+     * or `null` off the trail, with its [speedMps] and [accuracyMeters].
+     */
+    fun observed(
+        distanceAlongMeters: Double?,
+        speedMps: Double?,
+        accuracyMeters: Double,
+        atEpochMillis: Long,
+        nowEpochMillis: Long
+    ): Step {
+        val onFoot = speedMps?.takeIf { it.isFinite() && it >= 0.0 }
+        return when {
+            hasGivenUp(nowEpochMillis) -> Step.GaveUp
+            atEpochMillis < beganAtEpochMillis || onFoot == null -> Step.Waiting(this)
+            distanceAlongMeters == null || onFoot > MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS ->
+                Step.Waiting(copy(pending = null))
+            else -> advanced(distanceAlongMeters, accuracyMeters, atEpochMillis)
+        }
+    }
+
+    private fun advanced(distanceAlongMeters: Double, accuracyMeters: Double, atEpochMillis: Long): Step {
+        val next = pending?.withRecordedMatch(distanceAlongMeters, atEpochMillis)
+            ?: PendingWalkStart.start(
+                hikeId = hikeId.value,
+                routeDistanceMeters = routeDistanceMeters,
+                endsApartMeters = endsApartMeters,
+                routeRevision = routeRevision,
+                distanceMeters = distanceAlongMeters,
+                atEpochMillis = atEpochMillis
+            )
+        return if (next.isConfirmed) {
+            val record = next.confirmedRecord
+            Step.Confirmed(record.copy(coverage = record.coverage.withRecordedMatch(distanceAlongMeters, accuracyMeters)))
+        } else {
+            Step.Waiting(copy(pending = next))
+        }
+    }
+
+    /** Where one fix leaves the confirmation. */
+    sealed interface Step {
+        /** Still waiting for the hiker to set off; [confirmation] carries the progress so far. */
+        data class Waiting(val confirmation: ArrivalConfirmation) : Step
+
+        /** The hiker set off along the trail: start [record]'s walk. */
+        data class Confirmed(val record: TrailWalkRecord) : Step
+
+        /** The time is up: no walk, and nothing kept. */
+        data object GaveUp : Step
+    }
+
+    companion object {
+        /**
+         * Fifteen minutes: time to lace up at the car park and set off, short enough that a false
+         * arrival costs a quarter hour of GPS once.
+         */
+        const val GIVE_UP_AFTER_MILLIS = 15L * 60L * 1000L
+
+        fun begin(hikeId: HikeId, profile: RouteProfile, routeRevision: String, nowEpochMillis: Long) =
+            ArrivalConfirmation(
+                hikeId = hikeId,
+                routeDistanceMeters = profile.totalDistanceMeters,
+                endsApartMeters = PendingWalkStart.endsApartMeters(profile),
+                routeRevision = routeRevision,
+                beganAtEpochMillis = nowEpochMillis
+            )
+    }
+}

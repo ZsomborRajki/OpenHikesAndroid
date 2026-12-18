@@ -2,8 +2,10 @@ package app.openhikes.di
 
 import app.openhikes.core.location.TrailArrivalNotifier
 import app.openhikes.core.location.di.BackgroundTrailTrackingHardwareModule
+import app.openhikes.core.model.BackgroundAllowancesSource
 import app.openhikes.core.model.BackgroundLocationAccessSource
 import app.openhikes.core.model.TrailArrivalWatch
+import app.openhikes.core.testing.FakeBackgroundAllowancesSource
 import app.openhikes.core.testing.FakeBackgroundLocationAccessSource
 import app.openhikes.core.testing.FakeTrailArrivalWatch
 import app.openhikes.core.testing.android.FakeTrailArrivalNotifier
@@ -41,6 +43,14 @@ object AndroidTestBackgroundTrailTrackingModule {
     fun provideBackgroundLocationAccessSource(
         fake: FakeBackgroundLocationAccessSource
     ): BackgroundLocationAccessSource = fake
+
+    @Provides
+    @Singleton
+    fun provideFakeBackgroundAllowancesSource(): FakeBackgroundAllowancesSource = FakeBackgroundAllowancesSource()
+
+    @Provides
+    @Singleton
+    fun provideBackgroundAllowancesSource(fake: FakeBackgroundAllowancesSource): BackgroundAllowancesSource = fake
 
     @Provides
     @Singleton

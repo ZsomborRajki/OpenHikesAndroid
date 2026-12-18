@@ -28,6 +28,8 @@ import kotlinx.coroutines.launch
 /**
  * Location [Service] keeping active GPS trail recording and background trail following alive
  * across background transitions while hosting the ongoing Android 16.0-safe Live Update notification.
+ * It also runs, with an ordinary ongoing notification, while an arrival at the armed trail noticed
+ * with the app closed waits for the hiker to set off, and goes when that gives up.
  */
 @AndroidEntryPoint
 class RecordingForegroundService : Service() {
@@ -92,7 +94,20 @@ class RecordingForegroundService : Service() {
     private fun handleStart() {
         val state = recordingController.state.value
         val walkSession = trailWalkController.sessionState.value
-        val notification = if (!state.isActive && walkSession.isWalkActive) {
+        val arriving = walkSession.arrivingTrail
+        val notification = if (!state.isActive && !walkSession.isWalkActive && arriving != null) {
+            // An arrival noticed with the app closed: near the trail, following starts when the hiker sets off.
+            notificationController.buildInitialFollowingForegroundNotification(
+                LiveUpdatePayload(
+                    kind = LiveUpdateKind.FOLLOWING,
+                    sessionId = "walk-${arriving.hikeId.value}",
+                    title = arriving.title,
+                    runState = LiveUpdateRunState.NEAR_TRAIL,
+                    distanceMeters = 0.0,
+                    hikeId = arriving.hikeId.value
+                )
+            )
+        } else if (!state.isActive && walkSession.isWalkActive) {
             val walkProgress = trailWalkController.progressState.value
             val hikeId = walkSession.walkedHikeId?.value
             notificationController.buildInitialFollowingForegroundNotification(
@@ -166,7 +181,7 @@ class RecordingForegroundService : Service() {
                 recordingController.state,
                 trailWalkController.sessionState
             ) { recState, walkState ->
-                recState.isActive || walkState.isWalkActive
+                recState.isActive || walkState.isWalkActive || walkState.isConfirmingArrival
             }.collect { anyActive ->
                 if (!anyActive) {
                     stopForegroundService()

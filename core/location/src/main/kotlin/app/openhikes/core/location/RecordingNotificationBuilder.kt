@@ -53,7 +53,8 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(createOpenAppIntent(payload))
             .setShortCriticalText(chipText)
-            .setRequestPromotedOngoing(requestPromoted)
+            // Waiting at the trail is no activity yet: it stays an ordinary ongoing notification.
+            .setRequestPromotedOngoing(requestPromoted && payload.runState != LiveUpdateRunState.NEAR_TRAIL)
             .setStyle(buildProgressStyle(payload))
 
         applyChronometer(builder, payload)
@@ -94,7 +95,8 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
                     createServiceActionIntent(RecordingForegroundService.ACTION_RESUME, REQUEST_CODE_RESUME)
                 ).build()
             )
-            LiveUpdateRunState.SAVING -> Unit
+            LiveUpdateRunState.SAVING,
+            LiveUpdateRunState.NEAR_TRAIL -> Unit
         }
     }
 
@@ -126,10 +128,14 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         LiveUpdateRunState.PAUSED -> context.getString(R.string.recording_notification_state_paused)
         LiveUpdateRunState.SAVING -> context.getString(R.string.recording_notification_state_saving)
         LiveUpdateRunState.FOLLOWING -> context.getString(R.string.recording_notification_state_following)
+        LiveUpdateRunState.NEAR_TRAIL -> context.getString(R.string.following_notification_state_near_trail)
     }
 
     private fun buildMetricsLine(payload: LiveUpdatePayload, distanceText: String, distanceUnit: DistanceUnit): String {
         val status = statusText(payload.runState)
+        if (payload.runState == LiveUpdateRunState.NEAR_TRAIL) {
+            return context.getString(R.string.following_notification_near_trail_text)
+        }
         if (payload.kind == LiveUpdateKind.FOLLOWING) {
             val remaining = payload.remainingSeconds
             return if (remaining != null && remaining > 0.0) {
@@ -163,6 +169,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         LiveUpdateRunState.SAVING -> context.getString(R.string.recording_notification_chip_saving)
         LiveUpdateRunState.RECORDING -> distanceText
         LiveUpdateRunState.FOLLOWING -> payload.progressPercent?.let { "$it%" } ?: distanceText
+        LiveUpdateRunState.NEAR_TRAIL -> context.getString(R.string.following_notification_state_near_trail)
     }
 
     private fun createOpenAppIntent(payload: LiveUpdatePayload): PendingIntent {

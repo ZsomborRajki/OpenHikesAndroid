@@ -248,17 +248,23 @@ class SettingsViewModel @Inject constructor(
 
     /**
      * *Background Trail Tracking* is off until the hiker turns it on here. Turning it on with
-     * location already allowed all the time just turns it on. Otherwise it first explains what
-     * location all the time is for, as Google Play requires before Android's own prompt, and asks
-     * nothing until the hiker continues. Turning it off forgets the armed trail at once.
+     * location already allowed all the time just turns it on, asking for notifications first when
+     * they are off: a walk started with the app closed has to be seen. Without location all the
+     * time it first explains what that is for, as Google Play requires before Android's own
+     * prompt, and asks nothing until the hiker continues. Turning it off forgets the armed trail
+     * at once.
      */
     fun onBackgroundTrailTrackingChange(enabled: Boolean) {
-        if (enabled && backgroundTrailTracking.arming.value.access != BackgroundLocationAccess.ALL_THE_TIME) {
+        val arming = backgroundTrailTracking.arming.value
+        if (enabled && arming.access != BackgroundLocationAccess.ALL_THE_TIME) {
             backgroundDisclosureState.value = true
             return
         }
         backgroundDisclosureState.value = false
         persistBackgroundTrailTracking(enabled)
+        if (enabled && !arming.allowances.notifications) {
+            backgroundLocationPromptState.value = BackgroundLocationPrompt(id = errorIdGenerator.incrementAndGet())
+        }
     }
 
     /**

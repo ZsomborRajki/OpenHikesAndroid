@@ -8,6 +8,8 @@
     <string name="recording_notification_state_paused">Pozastaveno</string>
     <string name="recording_notification_state_saving">Ukládání túry…</string>
     <string name="recording_notification_state_following">Sledování trasy</string>
+    <string name="following_notification_state_near_trail">U trasy</string>
+    <string name="following_notification_near_trail_text">Sledování začne, až vyrazíte.</string>
     <string name="recording_notification_chip_paused">Pozastaveno</string>
     <string name="recording_notification_chip_saving">Ukládání</string>
     <string name="recording_notification_action_pause">Pozastavit</string>

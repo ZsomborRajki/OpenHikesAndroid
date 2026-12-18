@@ -67,10 +67,11 @@ data class BackgroundTrackingSetting(
 )
 
 /**
- * Android's location prompts for *Background Trail Tracking*, launched once by [SettingsRoute] and
- * reported back through `SettingsViewModel.onBackgroundLocationPromptHandled`. The route asks for
- * location while in use first when OpenHikes has no precise grant yet, then for all the time:
- * Android grants the second only on top of the first.
+ * Android's prompts for *Background Trail Tracking*, launched once by [SettingsRoute] and reported
+ * back through `SettingsViewModel.onBackgroundLocationPromptHandled`. The route asks for each one
+ * OpenHikes does not hold yet, in this order: location while in use (Android grants all the time
+ * only on top of it), notifications (a walk started with the app closed must be seen), then
+ * location all the time, which Android answers by opening its settings.
  */
 @Immutable
 data class BackgroundLocationPrompt(val id: Long)

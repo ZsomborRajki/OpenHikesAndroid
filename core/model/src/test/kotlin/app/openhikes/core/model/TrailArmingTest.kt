@@ -154,4 +154,71 @@ class TrailArmingTest {
             .isNull()
         assertThat(spent.opened(loop, nowEpochMillis = 7L, freshVisit = true).armed?.hikeId).isEqualTo(loop.id)
     }
+
+    @Test
+    fun aTrailIsArmedAsNotSeenAwayUntilAFixPlacesTheHikerElsewhere() {
+        val armed = on.opened(loop, nowEpochMillis = 5L)
+
+        assertThat(armed.armed?.seenAway).isFalse()
+        assertThat(armed.seenAway().armed?.seenAway).isTrue()
+    }
+
+    @Test
+    fun anArrivalMakesTheTrailNotSeenAwayAgainSoAParkedHikerSetsOffOneConfirmation() {
+        val away = on.opened(loop, nowEpochMillis = 5L).seenAway()
+
+        val arrived = away.arrived()
+
+        assertThat(arrived.armed?.seenAway).isFalse()
+        assertThat(arrived.armed?.hikeId).isEqualTo(loop.id)
+        assertThat(arrived.watches).isTrue()
+    }
+
+    @Test
+    fun aWalkedTrailReopenedAtTheCarParkIsArmedAsNotSeenAway() {
+        // A walk spent the arming, which had been seen away; reopening the trail where the walk ended arms it afresh.
+        val walked = on.opened(loop, nowEpochMillis = 5L).seenAway().walkStarted(loop.id)
+
+        val reopened = walked.opened(loop, nowEpochMillis = 9L, freshVisit = true)
+
+        assertThat(reopened.armed?.seenAway).isFalse()
+    }
+
+    @Test
+    fun reopeningTheArmedTrailOrEditingItsLineKeepsWhetherItWasSeenAway() {
+        val away = on.opened(loop, nowEpochMillis = 5L).seenAway()
+        val moved = loop.copy(route = loop.route.map { it.copy(longitude = it.longitude + 0.0005) })
+
+        assertThat(away.opened(loop, nowEpochMillis = 9L).armed?.seenAway).isTrue()
+        assertThat(away.armedHikeChanged(loop.id, moved, nowEpochMillis = 10L).armed?.seenAway).isTrue()
+    }
+
+    @Test
+    fun withNotificationsOffNothingIsWatchedAndSettingsSaysWhy() {
+        val armed = on.opened(loop, nowEpochMillis = 5L)
+            .withAccess(BackgroundLocationAccess.ALL_THE_TIME, BackgroundAllowances(notifications = false, batteryUnrestricted = true))
+
+        assertThat(armed.watches).isFalse()
+        assertThat(armed.status).isEqualTo(BackgroundTrailTrackingStatus.NEEDS_NOTIFICATIONS)
+        assertThat(armed.armed?.hikeId).isEqualTo(loop.id)
+    }
+
+    @Test
+    fun withBatteryUseRestrictedSettingsSaysSoRatherThanWatching() {
+        val armed = on.opened(loop, nowEpochMillis = 5L)
+            .withAccess(BackgroundLocationAccess.ALL_THE_TIME, BackgroundAllowances(notifications = true, batteryUnrestricted = false))
+
+        assertThat(armed.status).isEqualTo(BackgroundTrailTrackingStatus.BATTERY_RESTRICTED)
+        assertThat(armed.watches).isTrue()
+    }
+
+    @Test
+    fun locationIsTheFirstThingSettingsAsksFor() {
+        val nothingAllowed = on.withAccess(
+            BackgroundLocationAccess.WHILE_IN_USE,
+            BackgroundAllowances(notifications = false, batteryUnrestricted = false)
+        )
+
+        assertThat(nothingAllowed.status).isEqualTo(BackgroundTrailTrackingStatus.NEEDS_LOCATION_ALL_THE_TIME)
+    }
 }

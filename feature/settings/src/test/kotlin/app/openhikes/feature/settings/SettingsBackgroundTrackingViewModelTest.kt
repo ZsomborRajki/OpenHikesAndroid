@@ -2,6 +2,7 @@ package app.openhikes.feature.settings
 
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.ArmedTrail
+import app.openhikes.core.model.BackgroundAllowances
 import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.Hike
@@ -90,6 +91,41 @@ class SettingsBackgroundTrackingViewModelTest {
         assertThat(viewModel.uiState.value.backgroundTracking.showsDisclosure).isFalse()
         assertThat(viewModel.uiState.value.backgroundLocationPrompt).isNull()
         assertThat(repository.currentSettings.backgroundTrailTrackingEnabled).isTrue()
+    }
+
+    @Test
+    fun withLocationAllowedButNotificationsOffTurningItOnAsksForNotifications() = runTest {
+        tracking.setArming(
+            TrailArming(
+                access = BackgroundLocationAccess.ALL_THE_TIME,
+                allowances = BackgroundAllowances(notifications = false, batteryUnrestricted = true)
+            )
+        )
+        val viewModel = observedViewModel()
+
+        viewModel.onBackgroundTrailTrackingChange(true)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.backgroundTracking.showsDisclosure).isFalse()
+        assertThat(viewModel.uiState.value.backgroundLocationPrompt).isNotNull()
+        assertThat(repository.currentSettings.backgroundTrailTrackingEnabled).isTrue()
+    }
+
+    @Test
+    fun theRowSaysNotificationsAreOffRatherThanClaimingToWatch() = runTest {
+        val viewModel = observedViewModel()
+
+        tracking.setArming(
+            TrailArming(
+                isSwitchOn = true,
+                access = BackgroundLocationAccess.ALL_THE_TIME,
+                allowances = BackgroundAllowances(notifications = false, batteryUnrestricted = true)
+            )
+        )
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.backgroundTracking.status)
+            .isEqualTo(BackgroundTrailTrackingStatus.NEEDS_NOTIFICATIONS)
     }
 
     @Test

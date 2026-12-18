@@ -30,6 +30,7 @@ private fun ArmedTrail.toPreferences(): ArmedTrailPreferences = armedTrailPrefer
     title = this@toPreferences.title
     routeRevision = this@toPreferences.routeRevision
     armedAtEpochMillis = this@toPreferences.armedAtEpochMillis
+    seenAway = this@toPreferences.seenAway
     pieces += fence.pieces.map { piece ->
         armedTrailPiece {
             latitudes += piece.map { it.latitude }
@@ -48,7 +49,8 @@ private fun ArmedTrailPreferences.toArmedTrailOrNull(): ArmedTrail? {
             title = title,
             routeRevision = routeRevision,
             fence = TrailArrivalFence(it),
-            armedAtEpochMillis = armedAtEpochMillis
+            armedAtEpochMillis = armedAtEpochMillis,
+            seenAway = seenAway
         )
     }
 }

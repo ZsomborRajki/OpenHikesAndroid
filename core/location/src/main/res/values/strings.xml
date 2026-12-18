@@ -8,6 +8,8 @@
     <string name="recording_notification_state_paused">Paused</string>
     <string name="recording_notification_state_saving">Saving hike…</string>
     <string name="recording_notification_state_following">Following trail</string>
+    <string name="following_notification_state_near_trail">Near the trail</string>
+    <string name="following_notification_near_trail_text">Following starts when you set off.</string>
     <string name="recording_notification_chip_paused">Paused</string>
     <string name="recording_notification_chip_gps" translatable="false">GPS</string>
     <string name="recording_notification_chip_saving">Saving</string>

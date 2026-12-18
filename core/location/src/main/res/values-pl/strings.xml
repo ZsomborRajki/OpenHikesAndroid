@@ -8,6 +8,8 @@
     <string name="recording_notification_state_paused">Wstrzymano</string>
     <string name="recording_notification_state_saving">Zapisywanie wędrówki…</string>
     <string name="recording_notification_state_following">Na szlaku</string>
+    <string name="following_notification_state_near_trail">Przy szlaku</string>
+    <string name="following_notification_near_trail_text">Śledzenie zacznie się, gdy ruszysz.</string>
     <string name="recording_notification_chip_paused">Wstrzymano</string>
     <string name="recording_notification_chip_saving">Zapisywanie</string>
     <string name="recording_notification_action_pause">Wstrzymaj</string>

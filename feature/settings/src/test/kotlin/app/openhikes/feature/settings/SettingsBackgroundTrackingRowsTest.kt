@@ -26,6 +26,7 @@ class SettingsBackgroundTrackingRowsTest {
 
     private var changedTo: Boolean? = null
     private var openedAppSettings = 0
+    private var openedNotificationSettings = 0
     private var continued = 0
     private var dismissed = 0
 
@@ -73,6 +74,47 @@ class SettingsBackgroundTrackingRowsTest {
     }
 
     @Test
+    fun withNotificationsOffItSaysItCantRunAndOpensAndroidsNotificationSettings() {
+        show(
+            isOn = true,
+            setting = BackgroundTrackingSetting(
+                status = BackgroundTrailTrackingStatus.NEEDS_NOTIFICATIONS,
+                watchedTrailTitle = "Ridge Walk"
+            )
+        )
+
+        composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.STATUS)
+            .performScrollTo()
+            .assertTextEquals("OpenHikes isn’t allowed to show notifications, so this can’t run.")
+        composeRule.onNodeWithText("Watching for Ridge Walk").assertDoesNotExist()
+        composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.OPEN_SETTINGS)
+            .performScrollTo()
+            .performClick()
+        assertThat(openedNotificationSettings).isEqualTo(1)
+        assertThat(openedAppSettings).isEqualTo(0)
+    }
+
+    @Test
+    fun withBatteryUseRestrictedItWarnsInsteadOfClaimingToWatch() {
+        show(
+            isOn = true,
+            setting = BackgroundTrackingSetting(
+                status = BackgroundTrailTrackingStatus.BATTERY_RESTRICTED,
+                watchedTrailTitle = "Ridge Walk"
+            )
+        )
+
+        composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.STATUS)
+            .performScrollTo()
+            .assertTextEquals("Battery use for OpenHikes is restricted, so this may not work while OpenHikes is closed.")
+        composeRule.onNodeWithText("Watching for Ridge Walk").assertDoesNotExist()
+        composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.OPEN_SETTINGS)
+            .performScrollTo()
+            .performClick()
+        assertThat(openedAppSettings).isEqualTo(1)
+    }
+
+    @Test
     fun whileWatchingItNamesTheTrailAndOffersNoSettings() {
         show(
             isOn = true,
@@ -95,11 +137,12 @@ class SettingsBackgroundTrackingRowsTest {
         composeRule.onNodeWithTag(BackgroundTrailTrackingTestTags.DISCLOSURE).assertIsDisplayed()
         composeRule.onNodeWithText("Use Your Location When the App Is Closed?").assertIsDisplayed()
         composeRule.onNodeWithText(
-            "OpenHikes collects location data to start following the trail you last opened when you reach it, " +
-                "even when the app is closed or not in use. The locations it checks stay on this phone."
+            "OpenHikes collects location data to notice when you reach the trail you last opened and to start " +
+                "following it once you set off, even when the app is closed or not in use. " +
+                "The locations it checks stay on this phone."
         ).assertIsDisplayed()
         composeRule.onNodeWithText(
-            "To turn it on, allow location when Android asks, " +
+            "To turn it on, allow location and notifications when Android asks, " +
                 "then choose “Allow all the time” in the settings it opens."
         ).assertIsDisplayed()
 
@@ -132,7 +175,8 @@ class SettingsBackgroundTrackingRowsTest {
                         onChange = { changedTo = it },
                         onDisclosureContinue = { continued += 1 },
                         onDisclosureDismiss = { dismissed += 1 },
-                        onOpenAppSettings = { openedAppSettings += 1 }
+                        onOpenAppSettings = { openedAppSettings += 1 },
+                        onOpenNotificationSettings = { openedNotificationSettings += 1 }
                     )
                 )
             }

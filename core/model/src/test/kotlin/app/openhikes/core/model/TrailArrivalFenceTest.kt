@@ -47,6 +47,40 @@ class TrailArrivalFenceTest {
         assertThat(fence.reaches(route[12_345].coordinate)).isTrue()
     }
 
+    @Test
+    fun switchbacksWiderThanTheFinerTolerancesStillKeepThePromisedBudget() {
+        // 2 000 points zigzagging about 100 m sideways, 10 m further north each time.
+        val route = (0 until 2_000).map { index ->
+            RouteCoordinate(latitude = 47.0 + index * 0.00009, longitude = 11.0 + (index % 2) * 0.0013)
+        }
+        val fence = requireNotNull(TrailArrivalFence.of(route))
+
+        assertThat(fence.pointCount).isAtMost(TrailArrivalFence.POINT_BUDGET)
+        assertThat(fence.reaches(route[1_001].coordinate)).isTrue()
+    }
+
+    @Test
+    fun thinningForTheBudgetNeverBridgesAPause() {
+        // The same switchbacks in two halves 2.2 km apart, joined by a paused drive.
+        val first = (0 until 1_000).map { index ->
+            RouteCoordinate(latitude = 47.0 + index * 0.00009, longitude = 11.0 + (index % 2) * 0.0013)
+        }
+        val second = (0 until 1_000).map { index ->
+            RouteCoordinate(
+                latitude = 47.0 + index * 0.00009,
+                longitude = 11.03 + (index % 2) * 0.0013,
+                boundary = if (index == 0) RouteBoundary.PAUSED else null
+            )
+        }
+        val fence = requireNotNull(TrailArrivalFence.of(first + second))
+
+        assertThat(fence.pointCount).isAtMost(TrailArrivalFence.POINT_BUDGET)
+        assertThat(fence.pieces).hasSize(2)
+        assertThat(fence.pieces[0].all { it.longitude < 11.01 }).isTrue()
+        assertThat(fence.pieces[1].all { it.longitude > 11.02 }).isTrue()
+        assertThat(fence.reaches(GeoCoordinate(latitude = 47.045, longitude = 11.015))).isFalse()
+    }
+
     private fun northward(longitude: Double, count: Int): List<RouteCoordinate> =
         (0 until count).map { RouteCoordinate(latitude = 47.0 + it * 0.001, longitude = longitude) }
 }

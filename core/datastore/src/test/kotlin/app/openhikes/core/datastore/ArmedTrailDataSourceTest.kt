@@ -57,6 +57,17 @@ class ArmedTrailDataSourceTest {
     }
 
     @Test
+    fun whetherTheHikerWasSeenAwaySurvivesTheProcess() = runTest {
+        val file = tempFolder.newFile("armed_seen_away.pb")
+        val writerScope = CoroutineScope(coroutineContext + Job())
+        ArmedTrailDataSource(createDataStore(writerScope, file)).write(armed.copy(seenAway = true))
+        writerScope.cancel()
+
+        val reloaded = ArmedTrailDataSource(createDataStore(backgroundScope, file))
+        assertThat(reloaded.read()?.seenAway).isTrue()
+    }
+
+    @Test
     fun storedCoordinatesThatCannotBeATrailReadAsNothingArmed() = runTest {
         val dataStore = createDataStore(backgroundScope, tempFolder.newFile("armed_broken.pb"))
         dataStore.updateData {

@@ -25,6 +25,15 @@ import kotlin.math.min
  * smallest of [TOLERANCES_METERS] that keeps at most [POINT_BUDGET] points, so what is kept on
  * the phone stays small however long the recording; every dropped point lies within that
  * tolerance of the kept line, which is all the error the distance carries.
+ *
+ * ## A promise, not a target
+ *
+ * The privacy policy says the copy kept holds at most [POINT_BUDGET] points, so no tolerance that
+ * keeps more is ever stored. A line with switchbacks wider than a fine tolerance is simplified
+ * coarser, up to [TOLERANCES_METERS]' last; that only makes an arrival start a confirmation from a
+ * little farther away, which matches fixes against the hike's real line. A route no tolerance
+ * brings within the budget (hundreds of pause breaks, each piece keeping its two ends) gets no
+ * fence and is not armed.
  */
 data class TrailArrivalFence(val pieces: List<List<GeoCoordinate>>) {
     /** Meters from [coordinate] to the nearest point of any piece; infinite for an empty fence. */
@@ -45,25 +54,24 @@ data class TrailArrivalFence(val pieces: List<List<GeoCoordinate>>) {
     companion object {
         const val ARRIVAL_METERS = OffTrailPolicy.OFF_TRAIL_METERS
         const val POINT_BUDGET = 1_000
-        val TOLERANCES_METERS: List<Double> = listOf(5.0, 10.0, 20.0, 40.0)
+        val TOLERANCES_METERS: List<Double> = listOf(5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 320.0, 640.0)
 
         /**
-         * The fence around [route], or `null` when it has no walked piece of two points or more:
-         * nothing anybody could arrive at.
+         * The fence around [route], or `null` when it has no walked piece of two points or more
+         * (nothing anybody could arrive at), or when no tolerance keeps it within [POINT_BUDGET].
          */
         fun of(route: List<RouteCoordinate>): TrailArrivalFence? {
             val runs = route.toTrailRuns()
             if (runs.walkedRuns.isEmpty()) return null
             val coordinates = route.map { it.coordinate }
-            val kept = TOLERANCES_METERS.asSequence()
-                .map { tolerance -> WatchTrailPackaging.keptIndices(coordinates, runs, tolerance) }
-                .firstOrNull { it.size <= POINT_BUDGET }
-                ?: WatchTrailPackaging.keptIndices(coordinates, runs, TOLERANCES_METERS.last())
-            val keptSet = kept.toSet()
-            val pieces = runs.walkedRuns.map { piece ->
-                piece.filter { it in keptSet }.map { coordinates[it] }
-            }
-            return TrailArrivalFence(pieces)
+            return TOLERANCES_METERS.asSequence()
+                .map { tolerance ->
+                    val kept = WatchTrailPackaging.keptIndices(coordinates, runs, tolerance).toSet()
+                    TrailArrivalFence(
+                        runs.walkedRuns.map { piece -> piece.filter { it in kept }.map { coordinates[it] } }
+                    )
+                }
+                .firstOrNull { it.pointCount <= POINT_BUDGET }
         }
 
         private fun distanceToPiece(coordinate: GeoCoordinate, piece: List<GeoCoordinate>): Double = when (piece.size) {

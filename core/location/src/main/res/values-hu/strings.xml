@@ -8,6 +8,8 @@
     <string name="recording_notification_state_paused">Szüneteltetve</string>
     <string name="recording_notification_state_saving">Túra mentése…</string>
     <string name="recording_notification_state_following">Útvonal követése</string>
+    <string name="following_notification_state_near_trail">Az útvonal közelében</string>
+    <string name="following_notification_near_trail_text">A követés akkor indul, amikor elindul.</string>
     <string name="recording_notification_chip_paused">Szüneteltetve</string>
     <string name="recording_notification_chip_saving">Mentés</string>
     <string name="recording_notification_action_pause">Szüneteltetés</string>

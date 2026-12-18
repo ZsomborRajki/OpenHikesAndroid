@@ -46,14 +46,17 @@ private val StatusTouchTargetMinSize = 48.dp
  * *Background Trail Tracking*: the switch, and under it a line saying what it is doing. The switch
  * shows the hiker's choice; when Android doesn't let it run, the line says why, in a row that
  * stays (a grant can be withdrawn in Android's settings with the switch on, and nothing taps to
- * raise an alert then), with the way to Android's settings under it.
+ * raise an alert then), with the way to the Android settings page that puts it right under it.
+ * Like iOS's own Background App Refresh warning, a restricted battery is said too, rather than
+ * claiming to watch; nothing here promises how soon an arrival is noticed, which Android decides.
  */
 @Composable
 internal fun BackgroundTrailTrackingRows(
     isOn: Boolean,
     setting: BackgroundTrackingSetting,
     onCheckedChange: (Boolean) -> Unit,
-    onOpenAppSettings: () -> Unit
+    onOpenAppSettings: () -> Unit,
+    onOpenNotificationSettings: () -> Unit = onOpenAppSettings
 ) {
     SettingsSwitchRow(
         title = stringResource(R.string.settings_background_tracking_title),
@@ -71,6 +74,14 @@ internal fun BackgroundTrailTrackingRows(
         )
         BackgroundTrailTrackingStatus.NEEDS_PRECISE_LOCATION -> AccessWarning(
             text = stringResource(R.string.settings_background_tracking_needs_precise),
+            onOpenAppSettings = onOpenAppSettings
+        )
+        BackgroundTrailTrackingStatus.NEEDS_NOTIFICATIONS -> AccessWarning(
+            text = stringResource(R.string.settings_background_tracking_needs_notifications),
+            onOpenAppSettings = onOpenNotificationSettings
+        )
+        BackgroundTrailTrackingStatus.BATTERY_RESTRICTED -> AccessWarning(
+            text = stringResource(R.string.settings_background_tracking_battery_restricted),
             onOpenAppSettings = onOpenAppSettings
         )
         BackgroundTrailTrackingStatus.WAITING_FOR_TRAIL ->
@@ -180,10 +191,12 @@ internal fun BackgroundTrackingDisclosureDialog(optionLabel: String, onContinue:
 }
 
 /**
- * Android's two location prompts, in the order it grants them: location while in use (skipped
- * when OpenHikes already has it precisely), then all the time, which Android answers by opening
- * its own settings page for OpenHikes. A declined step ends the run; the switch's row then says
- * what is missing.
+ * Android's prompts, each only when OpenHikes does not hold it yet, in an order that reads as one
+ * request: location while in use (Android grants all the time only on top of it), notifications
+ * (without them a walk started with the app closed would run unseen, so nothing is watched for),
+ * and last location all the time, which Android answers by opening its own settings page. Precise
+ * location declined ends the run; any other step declined lets the next one ask. The switch's row
+ * then says what is missing.
  */
 @Composable
 internal fun BackgroundLocationPrompts(
@@ -195,18 +208,30 @@ internal fun BackgroundLocationPrompts(
     val allTheTime = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         onAnswered()
     }
-    val whileInUse = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        onAnswered()
-        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
+    val askAllTheTime = {
+        if (!context.holds(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
             allTheTime.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         }
     }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        onAnswered()
+        askAllTheTime()
+    }
+    val askNotificationsThenAllTheTime = {
+        if (context.holds(Manifest.permission.POST_NOTIFICATIONS)) {
+            askAllTheTime()
+        } else {
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    val whileInUse = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        onAnswered()
+        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true) askNotificationsThenAllTheTime()
+    }
     LaunchedEffect(prompt) {
         if (prompt == null) return@LaunchedEffect
-        val hasPrecise = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (hasPrecise) {
-            allTheTime.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        if (context.holds(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            askNotificationsThenAllTheTime()
         } else {
             whileInUse.launch(
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -216,16 +241,27 @@ internal fun BackgroundLocationPrompts(
     }
 }
 
+private fun Context.holds(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
 private fun openAppSettings(context: Context) {
-    val intent = Intent(
-        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        Uri.fromParts("package", context.packageName, null)
+    context.openSettingsPage(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
     )
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+}
+
+/** Android's notification settings for OpenHikes, where the app and each of its channels are allowed. */
+private fun openNotificationSettings(context: Context) {
+    context.openSettingsPage(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    )
+}
+
+private fun Context.openSettingsPage(intent: Intent) {
     try {
-        context.startActivity(intent)
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
-        // A phone without an app details page leaves nothing to open; the row keeps saying why.
+        // A phone without that page leaves nothing to open; the row keeps saying why.
     }
 }
 
@@ -246,7 +282,8 @@ internal fun rememberBackgroundTrackingActions(
             onChange = onChange,
             onDisclosureContinue = onDisclosureContinue,
             onDisclosureDismiss = onDisclosureDismiss,
-            onOpenAppSettings = { openAppSettings(context) }
+            onOpenAppSettings = { openAppSettings(context) },
+            onOpenNotificationSettings = { openNotificationSettings(context) }
         )
     }
 }
@@ -259,5 +296,6 @@ data class BackgroundTrackingActions(
     val onChange: (Boolean) -> Unit = {},
     val onDisclosureContinue: () -> Unit = {},
     val onDisclosureDismiss: () -> Unit = {},
-    val onOpenAppSettings: () -> Unit = {}
+    val onOpenAppSettings: () -> Unit = {},
+    val onOpenNotificationSettings: () -> Unit = {}
 )

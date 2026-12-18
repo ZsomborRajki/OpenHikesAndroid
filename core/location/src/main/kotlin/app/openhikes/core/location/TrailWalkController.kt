@@ -28,15 +28,21 @@ data class TrailWalkStartNotice(val hikeId: HikeId, val title: String)
  */
 data class OpenedTrail(val hike: Hike, val visit: Long)
 
-/** What a walk asked for by an arrival at the armed trail, with OpenHikes closed, came to. */
-enum class TrailArrivalStart {
-    /** Following, in the location foreground service. */
-    STARTED,
+/**
+ * The armed trail the hiker arrived at while OpenHikes was closed, whose walk waits for them to set
+ * off along it ([app.openhikes.core.model.ArrivalConfirmation]). Its notification says so.
+ */
+data class ArrivingTrail(val hikeId: HikeId, val title: String)
 
-    /** Nothing started: a walk or recording already under way, the trail gone, or its checkpoint unsaved. */
+/** What an arrival at the armed trail, noticed with OpenHikes closed, came to. */
+enum class TrailArrivalStart {
+    /** Waiting, in the location foreground service, for the hiker to set off; no walk yet. */
+    CONFIRMING,
+
+    /** Nothing started: a walk, recording, or another arrival already under way, or the trail can't be followed. */
     NOT_STARTED,
 
-    /** Android refused the foreground service, so the walk could not follow the hiker. */
+    /** Android refused the foreground service, so the arrival could not be followed up. */
     SERVICE_REFUSED
 }
 
@@ -116,10 +122,16 @@ data class TrailWalkSessionState(
      * The last walk change the engine confirmed for the phone to feel: a start, pause or resume
      * that took effect, an End's outcome, a walk that reached its end, or a refused change.
      */
-    val hapticCue: ActivityHapticCue? = null
+    val hapticCue: ActivityHapticCue? = null,
+    /** An arrival at the armed trail waiting for the hiker to set off; never set while a walk is. */
+    val arrivingTrail: ArrivingTrail? = null
 ) {
     val isWalkActive: Boolean
         get() = walkedHikeId != null && phase != null
+
+    /** Whether the location service runs for an arrival that has not become a walk yet. */
+    val isConfirmingArrival: Boolean
+        get() = arrivingTrail != null
 
     val isFollowing: Boolean
         get() = walkedHikeId != null && phase == TrailWalkPhase.FOLLOWING
@@ -179,12 +191,16 @@ interface TrailWalkController {
         get() = NO_OPENED_TRAIL
 
     /**
-     * Starts following [hikeId] because the hiker arrived at it while OpenHikes was closed: a walk
-     * saved before the process ended is restored first, and the start then follows the same rules
-     * as one the trail's open screen makes (no recording or walk under way, *Follow This Trail* on,
-     * precise location), with the same start notice.
+     * The hiker arrived at [hike], the armed trail, while OpenHikes was closed. A walk saved before
+     * the process ended is restored first; then, under the rules the trail's open screen starts a
+     * walk by (no recording or walk under way, *Follow This Trail* on, precise location), the
+     * location foreground service is asked for at once, inside the few seconds Android allows a
+     * location delivery to start one, showing that the hiker is near the trail. No walk starts
+     * here: GPS fixes then confirm the hiker setting off along it, the way they do on the open
+     * screen, or the confirmation gives up after a short while and leaves nothing behind
+     * ([app.openhikes.core.model.ArrivalConfirmation]).
      */
-    suspend fun startOnArrival(hikeId: HikeId): TrailArrivalStart = TrailArrivalStart.NOT_STARTED
+    suspend fun confirmArrival(hike: Hike): TrailArrivalStart = TrailArrivalStart.NOT_STARTED
 
     fun detachForegroundHike(hikeId: HikeId)
 

@@ -8,6 +8,8 @@
     <string name="recording_notification_state_paused">Σε παύση</string>
     <string name="recording_notification_state_saving">Αποθήκευση πεζοπορίας…</string>
     <string name="recording_notification_state_following">Ακολουθεί μονοπάτι</string>
+    <string name="following_notification_state_near_trail">Κοντά στο μονοπάτι</string>
+    <string name="following_notification_near_trail_text">Η παρακολούθηση ξεκινά μόλις ξεκινήσετε να περπατάτε.</string>
     <string name="recording_notification_chip_paused">Σε παύση</string>
     <string name="recording_notification_chip_saving">Αποθήκευση</string>
     <string name="recording_notification_action_pause">Παύση</string>

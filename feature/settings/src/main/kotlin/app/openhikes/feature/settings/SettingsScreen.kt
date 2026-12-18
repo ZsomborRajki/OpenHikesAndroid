@@ -434,7 +434,8 @@ private fun SettingsRecordingSection(
             isOn = settings.backgroundTrailTrackingEnabled,
             setting = uiState.backgroundTracking,
             onCheckedChange = backgroundTracking.onChange,
-            onOpenAppSettings = backgroundTracking.onOpenAppSettings
+            onOpenAppSettings = backgroundTracking.onOpenAppSettings,
+            onOpenNotificationSettings = backgroundTracking.onOpenNotificationSettings
         )
         SectionDivider()
         SettingsSwitchRow(

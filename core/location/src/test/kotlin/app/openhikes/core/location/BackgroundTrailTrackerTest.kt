@@ -4,20 +4,30 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.ArmedTrail
+import app.openhikes.core.model.ArrivalConfirmation
+import app.openhikes.core.model.AssembledTrailGraph
+import app.openhikes.core.model.BackgroundAllowances
 import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TileAddress
+import app.openhikes.core.model.TrailGraph
+import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeArmedTrailStore
+import app.openhikes.core.testing.FakeBackgroundAllowancesSource
 import app.openhikes.core.testing.FakeBackgroundLocationAccessSource
 import app.openhikes.core.testing.FakeTrailArrivalWatch
+import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -25,6 +35,8 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -35,9 +47,10 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * *Background Trail Tracking* end to end on the JVM: the trail a screen opened is armed, stored,
- * and watched for, and a fix delivered while the app is closed starts the real walk engine's walk
- * in the foreground service, or stands down, as [app.openhikes.core.model.TrailArrivalDecision]
- * says. No real location, clock, or notification is touched.
+ * and watched for; a fix delivered while the app is closed starts, in the real walk engine's
+ * foreground service, a confirmation that the hiker sets off, which GPS fixes then turn into a
+ * walk or which gives up, or stands down, as [app.openhikes.core.model.TrailArrivalDecision] and
+ * [ArrivalConfirmation] say. No real location, clock, network, or notification is touched.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -52,7 +65,9 @@ class BackgroundTrailTrackerTest {
     private lateinit var store: FakeArmedTrailStore
     private lateinit var watch: FakeTrailArrivalWatch
     private lateinit var access: FakeBackgroundLocationAccessSource
+    private lateinit var allowances: FakeBackgroundAllowancesSource
     private lateinit var notifier: RecordingArrivalNotifier
+    private lateinit var locationFeed: LocalFakeLocationFeed
 
     @Before
     fun setUp() {
@@ -74,7 +89,9 @@ class BackgroundTrailTrackerTest {
         store = FakeArmedTrailStore()
         watch = FakeTrailArrivalWatch()
         access = FakeBackgroundLocationAccessSource(BackgroundLocationAccess.ALL_THE_TIME)
+        allowances = FakeBackgroundAllowancesSource()
         notifier = RecordingArrivalNotifier()
+        locationFeed = LocalFakeLocationFeed()
     }
 
     @Test
@@ -99,23 +116,150 @@ class BackgroundTrailTrackerTest {
         assertThat(tracker.arming.value.status).isEqualTo(BackgroundTrailTrackingStatus.WATCHING)
         assertThat(store.stored?.hikeId).isEqualTo(hike.id)
         assertThat(store.stored?.title).isEqualTo(hike.displayTitle)
+        assertThat(store.stored?.seenAway).isFalse()
         assertThat(watch.isWatching).isTrue()
     }
 
     @Test
-    fun arrivingStartsFollowingInTheForegroundServiceAndSpendsTheArming() = runTest {
+    fun aFixAwayFromTheTrailIsRememberedAsAwayAndKeepsWatching() = runTest {
+        val (controller, tracker) = createTracker()
+        controller.attachForegroundHike(hike, profile)
+
+        tracker.onBackgroundFix(fixAt(FAR_FROM_TRAIL, speedMps = null, accuracyMeters = 900.0))
+
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(store.stored?.seenAway).isTrue()
+        assertThat(watch.isWatching).isTrue()
+    }
+
+    @Test
+    fun arrivingStartsNoWalkOnlyTheServiceSayingTheHikerIsNearTheTrail() = runTest {
         val (controller, tracker) = createArmedTracker()
 
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3], speedMps = null, accuracyMeters = 80.0))
+
+        val session = controller.sessionState.value
+        assertThat(session.isWalkActive).isFalse()
+        assertThat(session.arrivingTrail).isEqualTo(ArrivingTrail(hike.id, hike.displayTitle))
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+        assertThat(locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.Precise)
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        // The arming stays, watching, but this arrival is spent until the hiker is seen away again.
+        assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
+        assertThat(store.stored?.seenAway).isFalse()
+        assertThat(watch.isWatching).isTrue()
+    }
+
+    @Test
+    fun settingOffAlongTheTrailStartsTheWalkInTheServiceAlreadyRunning() = runTest {
+        val (controller, tracker) = createArmedTracker()
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+
+        walkAlong(300.0, 400.0, 500.0, 600.0)
 
         val session = controller.sessionState.value
         assertThat(session.walkedHikeId).isEqualTo(hike.id)
         assertThat(session.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(session.arrivingTrail).isNull()
         assertThat(session.startNotice?.hikeId).isEqualTo(hike.id)
+        // Android is not asked a second time from the background: the walk took over the arrival's service.
         assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(0)
         assertThat(tracker.arming.value.armed).isNull()
         assertThat(store.stored).isNull()
         assertThat(watch.isWatching).isFalse()
+    }
+
+    @Test
+    fun aFalseArrivalGivesUpAfterTheTimeLimitAndLeavesNothingBehind() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        // Standing at the car park: fixes, but no step along the trail.
+        walkAlong(300.0, 310.0, 295.0)
+
+        testScheduler.advanceTimeBy(ArrivalConfirmation.GIVE_UP_AFTER_MILLIS + 1L)
+
+        val session = controller.sessionState.value
+        assertThat(session.arrivingTrail).isNull()
+        assertThat(session.isWalkActive).isFalse()
+        assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
+    }
+
+    @Test
+    fun aHikerParkedBesideTheTrailSetsOffOneConfirmationUntilTheyLeave() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        testScheduler.advanceTimeBy(ArrivalConfirmation.GIVE_UP_AFTER_MILLIS + 1L)
+
+        // Still parked there: one delivery after another at the line.
+        repeat(3) {
+            clock.advanceBy(Duration.ofMinutes(20))
+            tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        }
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+
+        // They drive away and come back another day: that is a new arrival.
+        tracker.onBackgroundFix(fixAt(FAR_FROM_TRAIL))
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(2)
+        assertThat(controller.sessionState.value.arrivingTrail?.hikeId).isEqualTo(hike.id)
+    }
+
+    @Test
+    fun aTrailheadBesideHomeArmedAtHomeIsNoArrival() = runTest {
+        // Armed in the app at home, within the fence, and no fix has seen the hiker anywhere else.
+        val (controller, tracker) = createTracker()
+        controller.attachForegroundHike(hike, profile)
+        controller.detachForegroundHike(hike.id)
+
+        repeat(3) {
+            clock.advanceBy(Duration.ofMinutes(20))
+            tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[0], speedMps = null, accuracyMeters = 40.0))
+        }
+
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+        assertThat(watch.isWatching).isTrue()
+    }
+
+    @Test
+    fun theHikeARecordingJustSavedIsNotFollowedFromWhereTheHikerStands() = runTest {
+        // Saving a recording opens the saved hike's screen, which arms it; the hiker is standing on its line.
+        val recorded = hike.copy(id = HikeId("just-recorded"))
+        hikeRepository.replaceHikes(listOf(hike, recorded))
+        val (controller, tracker) = createTracker()
+        controller.attachForegroundHike(recorded, profile)
+        controller.detachForegroundHike(recorded.id)
+        assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(recorded.id)
+
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS.last(), speedMps = null, accuracyMeters = 30.0))
+
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+    }
+
+    @Test
+    fun aWalkedTrailReopenedAtTheCarParkAfterTheProcessEndedIsNoArrival() = runTest {
+        val (firstController, _) = createArmedTracker()
+        firstController.attachForegroundHike(hike, profile)
+        assertThat(firstController.startByHand(hike.id)).isTrue()
+        firstController.endWalk(null)
+        // The process ends; a new one starts, and the hiker reopens the trail at the car park.
+        val startsBefore = serviceBridge.ensureStartedCount
+        val (controller, tracker) = createTracker()
+        controller.attachForegroundHike(hike, profile)
+        controller.detachForegroundHike(hike.id)
+
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[0], speedMps = null, accuracyMeters = 80.0))
+
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(startsBefore)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
     }
 
     @Test
@@ -130,30 +274,41 @@ class BackgroundTrailTrackerTest {
     }
 
     @Test
-    fun arrivingTwiceStartsOneWalk() = runTest {
+    fun arrivingTwiceSetsOffOneConfirmation() = runTest {
         val (controller, tracker) = createArmedTracker()
 
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
-        val firstWalkStart = controller.sessionState.value.walkStartedAtEpochMillis
         clock.advanceBy(Duration.ofMinutes(1))
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[4]))
 
         assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
-        assertThat(controller.sessionState.value.walkStartedAtEpochMillis).isEqualTo(firstWalkStart)
-        assertThat(watch.isWatching).isFalse()
+        assertThat(controller.sessionState.value.arrivingTrail?.hikeId).isEqualTo(hike.id)
     }
 
     @Test
-    fun arrivingWhileARecordingRunsStartsNoWalkAndStandsDown() = runTest {
+    fun arrivingWhileARecordingRunsStartsNothingAndStandsDown() = runTest {
         val (controller, tracker) = createArmedTracker()
         recordingController.start()
 
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
 
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
         assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
         assertThat(tracker.arming.value.armed).isNull()
         assertThat(watch.isWatching).isFalse()
+    }
+
+    @Test
+    fun aRecordingStartedWhileWaitingForTheHikerToSetOffEndsTheWait() = runTest {
+        val (controller, tracker) = createArmedTracker()
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+
+        recordingController.start()
+
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
     }
 
     @Test
@@ -167,6 +322,33 @@ class BackgroundTrailTrackerTest {
         assertThat(tracker.arming.value.status).isEqualTo(BackgroundTrailTrackingStatus.NEEDS_LOCATION_ALL_THE_TIME)
         assertThat(watch.watchCount).isEqualTo(0)
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
+    }
+
+    @Test
+    fun withNotificationsOffNothingIsWatchedAndADeliveryStartsNothing() = runTest {
+        val (controller, tracker) = createArmedTracker()
+
+        allowances.allowances = BackgroundAllowances(notifications = false, batteryUnrestricted = true)
+        tracker.refreshAccess()
+        assertThat(tracker.arming.value.status).isEqualTo(BackgroundTrailTrackingStatus.NEEDS_NOTIFICATIONS)
+        assertThat(watch.isWatching).isFalse()
+
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+
+        allowances.allowances = BackgroundAllowances.ALL
+        tracker.refreshAccess()
+        assertThat(tracker.arming.value.status).isEqualTo(BackgroundTrailTrackingStatus.WATCHING)
+        assertThat(watch.isWatching).isTrue()
+    }
+
+    @Test
+    fun withBatteryUseRestrictedSettingsDoesNotClaimToBeWatching() = runTest {
+        allowances.allowances = BackgroundAllowances(notifications = true, batteryUnrestricted = false)
+        val (_, tracker) = createArmedTracker()
+
+        assertThat(tracker.arming.value.status).isEqualTo(BackgroundTrailTrackingStatus.BATTERY_RESTRICTED)
     }
 
     @Test
@@ -198,7 +380,7 @@ class BackgroundTrailTrackerTest {
     }
 
     @Test
-    fun afterARebootTheStoredTrailIsWatchedAgainAndItsArrivalStartsTheWalk() = runTest {
+    fun afterARebootTheStoredTrailIsWatchedAgainAndItsArrivalIsConfirmed() = runTest {
         createArmedTracker()
         // The phone restarts: the process and Android's location request are both gone.
         watch.forgetRegistration()
@@ -209,7 +391,7 @@ class BackgroundTrailTrackerTest {
         assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
 
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
-        assertThat(controller.sessionState.value.walkedHikeId).isEqualTo(hike.id)
+        assertThat(controller.sessionState.value.arrivingTrail?.hikeId).isEqualTo(hike.id)
     }
 
     @Test
@@ -225,13 +407,14 @@ class BackgroundTrailTrackerTest {
 
     @Test
     fun aHikeDeletedWhileTheAppWasClosedStandsDownAtItsArrival() = runTest {
-        store = FakeArmedTrailStore(requireNotNull(ArmedTrail.of(hike, START_TIME_MILLIS)))
+        store = FakeArmedTrailStore(requireNotNull(ArmedTrail.of(hike, START_TIME_MILLIS)).copy(seenAway = true))
         hikeRepository.replaceHikes(emptyList())
         val (controller, tracker) = createTracker()
 
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
 
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
         assertThat(store.stored).isNull()
         assertThat(watch.isWatching).isFalse()
     }
@@ -246,6 +429,7 @@ class BackgroundTrailTrackerTest {
 
         tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
     }
 
     @Test
@@ -280,19 +464,82 @@ class BackgroundTrailTrackerTest {
 
         assertThat(notifier.notified.map { it.hikeId }).containsExactly(hike.id)
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.sessionState.value.arrivingTrail).isNull()
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
         assertThat(tracker.arming.value.armed).isNull()
         assertThat(watch.isWatching).isFalse()
     }
 
-    private fun TestScope.createArmedTracker(): Pair<DefaultTrailWalkController, BackgroundTrailTracker> {
-        val created = createTracker()
+    @Test
+    fun aWalkStartedOnArrivalReadsItsJunctionsOnlyFromThePhoneUntilTheAppIsOpened() = runTest {
+        settings = LocalFakeUserSettingsRepository(
+            UserSettings(backgroundTrailTrackingEnabled = true, junctionWarningsEnabled = true)
+        )
+        var networkReads = 0
+        val graphs = FakeTrailGraphProvider(
+            graph = TrailGraph.Empty,
+            assembledOverride = {
+                // Any read that may reach the network.
+                networkReads += 1
+                AssembledTrailGraph(graph = null, isComplete = false)
+            }
+        )
+        val (controller, tracker) = createArmedTracker(
+            junctionProvider = DefaultTrailJunctionProvider(
+                graphProvider = graphs,
+                offlineArchives = NoOfflineArchives,
+                defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
+            )
+        )
+        tracker.onBackgroundFix(fixAt(TestFixtures.TRAIL_POINTS[3]))
+
+        walkAlong(300.0, 400.0, 500.0, 600.0)
+        assertThat(controller.sessionState.value.isFollowing).isTrue()
+        assertThat(graphs.cachedGraphOnlyCalls).isEqualTo(1)
+        assertThat(networkReads).isEqualTo(0)
+
+        controller.onAppForegrounded()
+        assertThat(networkReads).isEqualTo(1)
+    }
+
+    /** GPS fixes [alongMeters] along the trail, half a minute apart, on foot. */
+    private suspend fun TestScope.walkAlong(vararg alongMeters: Double) {
+        for (meters in alongMeters) {
+            clock.advanceBy(Duration.ofSeconds(30))
+            val point = requireNotNull(profile.coordinateAt(meters))
+            locationFeed.emitFix(
+                LocationFix(
+                    latitude = point.latitude,
+                    longitude = point.longitude,
+                    timestampEpochMillis = clock.now().toEpochMilli() - 1_000L,
+                    horizontalAccuracyMeters = 6.0,
+                    speedMps = 1.3
+                )
+            )
+            testScheduler.runCurrent()
+        }
+    }
+
+    /**
+     * A tracker armed for the hike in the app, and then told by a first delivery that the hiker is
+     * elsewhere: the trail was armed from home, so being at it later is an arrival.
+     */
+    private suspend fun TestScope.createArmedTracker(
+        junctionProvider: TrailJunctionProvider = NoJunctions
+    ): Pair<DefaultTrailWalkController, BackgroundTrailTracker> {
+        val created = createTracker(junctionProvider)
         created.first.attachForegroundHike(hike, profile)
         created.first.detachForegroundHike(hike.id)
+        created.second.onBackgroundFix(fixAt(FAR_FROM_TRAIL))
         assertThat(watch.isWatching).isTrue()
+        assertThat(store.stored?.seenAway).isTrue()
         return created
     }
 
-    private fun TestScope.createTracker(): Pair<DefaultTrailWalkController, BackgroundTrailTracker> {
+    private fun TestScope.createTracker(
+        junctionProvider: TrailJunctionProvider = NoJunctions
+    ): Pair<DefaultTrailWalkController, BackgroundTrailTracker> {
         val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
         val context = ApplicationProvider.getApplicationContext<Context>()
         val reminderController = DefaultHikeReminderController(
@@ -308,7 +555,7 @@ class BackgroundTrailTrackerTest {
             hikeRepository = hikeRepository,
             userSettingsRepository = settings,
             weatherRepository = LocalFakeWeatherRepository(),
-            locationFeed = LocalFakeLocationFeed(),
+            locationFeed = locationFeed,
             recordingController = recordingController,
             notificationController = LiveUpdateNotificationController(
                 builder = RecordingNotificationBuilder(context),
@@ -317,12 +564,7 @@ class BackgroundTrailTrackerTest {
             ),
             serviceBridge = serviceBridge,
             hikeReminderController = reminderController,
-            junctionProvider = object : TrailJunctionProvider {
-                override suspend fun junctionsAlong(
-                    profile: RouteProfile,
-                    earlier: List<app.openhikes.core.model.TrailJunction>
-                ): TrailJunctionRead = TrailJunctionRead(emptyList())
-            },
+            junctionProvider = junctionProvider,
             junctionVoice = SilentJunctionVoice(),
             applicationScope = scope
         )
@@ -334,6 +576,7 @@ class BackgroundTrailTrackerTest {
             store = store,
             watch = watch,
             accessSource = access,
+            allowancesSource = allowances,
             notifier = notifier,
             clock = clock,
             applicationScope = scope
@@ -342,13 +585,28 @@ class BackgroundTrailTrackerTest {
         return controller to tracker
     }
 
-    private fun fixAt(coordinate: GeoCoordinate) = LocationFix(
+    /** A background delivery: a little old, as they are, and by default carrying a walking speed. */
+    private fun fixAt(coordinate: GeoCoordinate, speedMps: Double? = 1.3, accuracyMeters: Double = 15.0) = LocationFix(
         latitude = coordinate.latitude,
         longitude = coordinate.longitude,
         timestampEpochMillis = clock.now().toEpochMilli() - FIX_AGE_MILLIS,
-        horizontalAccuracyMeters = 15.0,
-        speedMps = 1.3
+        horizontalAccuracyMeters = accuracyMeters,
+        speedMps = speedMps
     )
+
+    private object NoJunctions : TrailJunctionProvider {
+        override suspend fun junctionsAlong(profile: RouteProfile, earlier: List<TrailJunction>): TrailJunctionRead =
+            TrailJunctionRead(emptyList())
+    }
+
+    private object NoOfflineArchives : OfflineTileArchiveSource {
+        override val archiveRevision: StateFlow<Long> = MutableStateFlow(0L)
+        override val maximumBasemapZoom: StateFlow<Int> = MutableStateFlow(0)
+        override val maximumExtrasZoom: StateFlow<Int> = MutableStateFlow(0)
+        override fun readBasemapTile(address: TileAddress): ByteArray? = null
+        override fun readExtrasTile(address: TileAddress): ByteArray? = null
+        override fun containsTile(address: TileAddress): Boolean = false
+    }
 
     private class RecordingArrivalNotifier : TrailArrivalNotifier {
         val notified = mutableListOf<ArmedTrail>()

@@ -46,6 +46,16 @@ fun SettingsBackgroundTrackingApproximateLargeFontPreview() {
     )
 }
 
+@PreviewTest
+@Preview(name = "Background Tracking Needs Notifications Dark", showBackground = true, widthDp = 411)
+@Composable
+fun SettingsBackgroundTrackingNeedsNotificationsDarkPreview() {
+    BackgroundTrackingPreviewSurface(
+        darkTheme = true,
+        setting = BackgroundTrackingSetting(status = BackgroundTrailTrackingStatus.NEEDS_NOTIFICATIONS)
+    )
+}
+
 @Composable
 private fun BackgroundTrackingPreviewSurface(darkTheme: Boolean, setting: BackgroundTrackingSetting) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {

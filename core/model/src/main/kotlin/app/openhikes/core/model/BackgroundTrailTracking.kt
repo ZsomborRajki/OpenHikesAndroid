@@ -35,13 +35,19 @@ enum class BackgroundLocationAccess {
  *
  * @property routeRevision the line the fence was drawn from, as `TrailWalkRecord.routeRevision`
  *   names it, so an edited route is noticed before a walk starts on the line it replaced.
+ * @property seenAway whether a fix has placed the hiker away from the trail since it was armed, or
+ *   since the last arrival. Only then can being at the line be an arrival: a trail armed while the
+ *   hiker stands on it (the hike a recording just saved, a walked trail reopened at the car park, a
+ *   trailhead beside home) is where they already are, not where they arrived. One flag, never a
+ *   position: nothing says where the hiker was.
  */
 data class ArmedTrail(
     val hikeId: HikeId,
     val title: String,
     val routeRevision: String,
     val fence: TrailArrivalFence,
-    val armedAtEpochMillis: Long
+    val armedAtEpochMillis: Long,
+    val seenAway: Boolean = false
 ) {
     companion object {
         /**
@@ -77,11 +83,40 @@ enum class BackgroundTrailTrackingStatus {
     /** On and allowed all the time, but only approximately. */
     NEEDS_PRECISE_LOCATION,
 
+    /**
+     * On and allowed, but OpenHikes may not show notifications: a walk started with the app closed
+     * would run unseen, so nothing is watched for.
+     */
+    NEEDS_NOTIFICATIONS,
+
+    /**
+     * On and allowed, but the hiker restricted OpenHikes's battery use, under which Android may
+     * deliver no location and refuse to start the walk while the app is closed.
+     */
+    BATTERY_RESTRICTED,
+
     /** On and allowed, with no trail armed yet: opening one with *Follow This Trail* on arms it. */
     WAITING_FOR_TRAIL,
 
     /** On, allowed, and armed: the phone is watching for the hiker to arrive. */
     WATCHING
+}
+
+/**
+ * What else Android has to allow, beyond location, for a walk started with OpenHikes closed to be
+ * seen and to start.
+ *
+ * @property notifications OpenHikes may post notifications and the channels a walk and its arrival
+ *   notice use are not blocked. Without them a walk's foreground notification is hidden from the
+ *   notification drawer, and a walk nobody can see must never start by itself.
+ * @property batteryUnrestricted the hiker has not restricted OpenHikes's battery use. Restricted,
+ *   Android may deliver no location in the background and refuse the foreground service; nothing
+ *   is stopped for it, but Settings says so rather than claiming to watch.
+ */
+data class BackgroundAllowances(val notifications: Boolean, val batteryUnrestricted: Boolean) {
+    companion object {
+        val ALL = BackgroundAllowances(notifications = true, batteryUnrestricted = true)
+    }
 }
 
 /**
@@ -101,16 +136,29 @@ enum class BackgroundTrailTrackingStatus {
  * A walk starting along the armed trail, however it starts, spends the arming ([spentHikeId]): a
  * hiker who has walked a trail near home must not find a second walk starting every time they
  * pass it. A screen still open on that trail does not arm it again; opening it afresh does.
+ *
+ * ## Arrived, not already there
+ *
+ * Being at the line counts only once the hiker has been seen away from it ([ArmedTrail.seenAway]):
+ * a trail is armed afresh as not seen away, and every arrival makes it not seen away again, so a
+ * hiker parked beside the trail sets off at most one bounded confirmation until they have left.
+ *
+ * @property allowances read from Android with [access]; [BackgroundAllowances.ALL] until then.
  */
 data class TrailArming(
     val isSwitchOn: Boolean = false,
     val access: BackgroundLocationAccess = BackgroundLocationAccess.NONE,
     val armed: ArmedTrail? = null,
-    val spentHikeId: HikeId? = null
+    val spentHikeId: HikeId? = null,
+    val allowances: BackgroundAllowances = BackgroundAllowances.ALL
 ) {
+    /** Whether Android lets a walk start, and be seen, with OpenHikes closed. */
+    val canWatch: Boolean
+        get() = access.canWatch && allowances.notifications
+
     /** Whether the phone should be asked to deliver location while OpenHikes is closed. */
     val watches: Boolean
-        get() = isSwitchOn && access.canWatch && armed != null
+        get() = isSwitchOn && canWatch && armed != null
 
     val status: BackgroundTrailTrackingStatus
         get() = when {
@@ -118,6 +166,8 @@ data class TrailArming(
             access == BackgroundLocationAccess.ALL_THE_TIME_APPROXIMATE ->
                 BackgroundTrailTrackingStatus.NEEDS_PRECISE_LOCATION
             !access.canWatch -> BackgroundTrailTrackingStatus.NEEDS_LOCATION_ALL_THE_TIME
+            !allowances.notifications -> BackgroundTrailTrackingStatus.NEEDS_NOTIFICATIONS
+            !allowances.batteryUnrestricted -> BackgroundTrailTrackingStatus.BATTERY_RESTRICTED
             armed == null -> BackgroundTrailTrackingStatus.WAITING_FOR_TRAIL
             else -> BackgroundTrailTrackingStatus.WATCHING
         }
@@ -129,7 +179,21 @@ data class TrailArming(
         else -> TrailArming(access = access)
     }
 
-    fun withAccess(access: BackgroundLocationAccess): TrailArming = copy(access = access)
+    fun withAccess(
+        access: BackgroundLocationAccess,
+        allowances: BackgroundAllowances = this.allowances
+    ): TrailArming = copy(access = access, allowances = allowances)
+
+    /** A fix placed the hiker away from the armed trail: the next time they are at it, they arrived. */
+    fun seenAway(): TrailArming = armed?.takeUnless { it.seenAway }?.let { copy(armed = it.copy(seenAway = true)) }
+        ?: this
+
+    /**
+     * An arrival set off a confirmation: until the hiker is seen away again, being at the line is
+     * no arrival, whether the confirmation starts a walk or gives up.
+     */
+    fun arrived(): TrailArming = armed?.takeIf { it.seenAway }?.let { copy(armed = it.copy(seenAway = false)) }
+        ?: this
 
     /**
      * The hiker opened [hike]'s screen, afresh when [freshVisit], or the open screen's hike changed.
@@ -156,7 +220,7 @@ data class TrailArming(
         return when {
             hike == null || hike.isRecording || !hike.autoFollowEnabled -> copy(armed = null)
             TrailWalkRecord.routeRevision(hike.route) != current.routeRevision ->
-                copy(armed = ArmedTrail.of(hike, nowEpochMillis))
+                copy(armed = ArmedTrail.of(hike, nowEpochMillis)?.copy(seenAway = current.seenAway))
             hike.displayTitle != current.title -> copy(armed = current.copy(title = hike.displayTitle))
             else -> this
         }
@@ -196,4 +260,9 @@ interface TrailArrivalWatch {
 /** Reads the location access Android grants right now. */
 fun interface BackgroundLocationAccessSource {
     fun current(): BackgroundLocationAccess
+}
+
+/** Reads what Android allows besides location ([BackgroundAllowances]) right now. */
+fun interface BackgroundAllowancesSource {
+    fun current(): BackgroundAllowances
 }

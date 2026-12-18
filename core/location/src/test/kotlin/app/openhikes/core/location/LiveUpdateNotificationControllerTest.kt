@@ -187,6 +187,26 @@ class LiveUpdateNotificationControllerTest {
     }
 
     @Test
+    fun nearTheTrailSaysFollowingStartsWhenYouSetOffWithNoControlsAndNoPromotion() {
+        val near = controller.buildInitialFollowingForegroundNotification(
+            LiveUpdatePayload(
+                kind = LiveUpdateKind.FOLLOWING,
+                sessionId = "walk-h1",
+                title = "Thumsee Loop",
+                runState = LiveUpdateRunState.NEAR_TRAIL,
+                distanceMeters = 0.0,
+                hikeId = "h1"
+            )
+        )
+
+        assertThat(near.extras.getCharSequence(Notification.EXTRA_TITLE).toString()).isEqualTo("Thumsee Loop")
+        assertThat(near.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            .isEqualTo("Following starts when you set off.")
+        assertThat(near.extras.getBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING)).isFalse()
+        assertThat(NotificationCompat.getActionCount(near)).isEqualTo(0)
+    }
+
+    @Test
     fun disablingLiveUpdatesOrUnavailablePromotionKeepsRegularOngoingNotificationWithMetrics() {
         controller.onRecordingUpdate(
             LiveUpdatePayload(
