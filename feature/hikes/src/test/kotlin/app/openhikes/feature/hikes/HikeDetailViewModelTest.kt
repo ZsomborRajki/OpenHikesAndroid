@@ -243,9 +243,7 @@ class HikeDetailViewModelTest {
         val hike = sampleDetailHike()
         val keylessViewModel = createViewModel(
             hike = hike,
-            userSettingsRepository = FakeUserSettingsRepository(
-                initialSettings = UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)
-            ),
+            userSettingsRepository = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)),
             mapProviderKeys = MapProviderKeys.Empty
         )
         keylessViewModel.uiState.test {
@@ -256,9 +254,7 @@ class HikeDetailViewModelTest {
 
         val keyedViewModel = createViewModel(
             hike = hike,
-            userSettingsRepository = FakeUserSettingsRepository(
-                initialSettings = UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)
-            ),
+            userSettingsRepository = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)),
             mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key"),
             proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
         )
@@ -275,9 +271,7 @@ class HikeDetailViewModelTest {
         )) {
             val variantViewModel = createViewModel(
                 hike = hike,
-                userSettingsRepository = FakeUserSettingsRepository(
-                    initialSettings = UserSettings(mapStyleId = styleId)
-                ),
+                userSettingsRepository = FakeUserSettingsRepository(UserSettings(mapStyleId = styleId)),
                 proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
             )
             variantViewModel.uiState.test {
