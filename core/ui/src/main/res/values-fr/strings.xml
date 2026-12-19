@@ -216,6 +216,7 @@
     <string name="trail_stats_length">%1$s de long</string>
     <string name="trail_stats_finished">Terminé</string>
     <string name="trail_stats_paused">En pause</string>
+    <string name="trail_stats_recording">Enregistrement de randonnée</string>
     <string name="trail_stats_percent_hiked">%1$s pour cent parcourus</string>
     <string name="trail_stats_percent_complete">%1$s pour cent effectués</string>
     <string name="trail_stats_started">Début à %1$s</string>

@@ -94,6 +94,7 @@ class HttpCommonsPhotoSource @Inject constructor(
 ) : CommonsPhotoSource {
     private val downloadGate = Semaphore(PARALLEL_DOWNLOADS)
     private val json = Json { ignoreUnknownKeys = true }
+    private val metaCache = CacheDirectory(metaCacheDir, META_EXT, clock)
 
     override suspend fun photosAlongRoute(
         route: List<RouteCoordinate>,
@@ -442,6 +443,7 @@ class HttpCommonsPhotoSource @Inject constructor(
     }
 
     private fun readMetaCache(pageIds: List<Int>): Map<Int, CachedMetaEntry> {
+        metaCache.open()
         if (!metaCacheDir.isDirectory) return emptyMap()
         val now = clock.nowEpochMillis()
         val found = HashMap<Int, CachedMetaEntry>(pageIds.size)
@@ -462,51 +464,17 @@ class HttpCommonsPhotoSource @Inject constructor(
 
     private fun writeMetaCache(result: CommonsImageInfoResult, byId: Map<Int, CommonsPhotoFile>) {
         if (result.answeredPageIds.isEmpty()) return
-        runCatching {
-            if (!metaCacheDir.exists()) metaCacheDir.mkdirs()
-            val now = clock.nowEpochMillis()
-            for (pageId in result.answeredPageIds) {
-                val target = safeMetaFile(pageId) ?: continue
-                val record = CachedMetaRecord.from(byId[pageId])
-                writeAtomically(target, json.encodeToString(record).encodeToByteArray(), now)
-            }
-            trimMetaCache()
+        for (pageId in result.answeredPageIds) {
+            val name = metaName(pageId) ?: continue
+            val record = runCatching { json.encodeToString(CachedMetaRecord.from(byId[pageId])) }.getOrNull()
+            if (record != null) metaCache.write(name, record.encodeToByteArray())
         }
+        metaCache.trim(MAX_META_CACHE_FILES)
     }
 
-    private fun writeAtomically(target: File, bytes: ByteArray, timestampMillis: Long) {
-        var tempFile: File? = null
-        runCatching {
-            val uniqueTmp = Files.createTempFile(metaCacheDir.toPath(), "${target.name}.", ".tmp").toFile()
-            tempFile = uniqueTmp
-            FileOutputStream(uniqueTmp).use { out ->
-                out.write(bytes)
-                out.flush()
-            }
-            uniqueTmp.setLastModified(timestampMillis)
-            try {
-                Files.move(
-                    uniqueTmp.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(uniqueTmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-            tempFile = null
-        }.onFailure { tempFile?.delete() }
-    }
+    private fun safeMetaFile(pageId: Int): File? = metaName(pageId)?.let(metaCache::file)
 
-    private fun trimMetaCache() {
-        val files = metaCacheDir.listFiles { f -> f.isFile && f.name.endsWith(META_EXT) } ?: return
-        if (files.size <= MAX_META_CACHE_FILES) return
-        files.sortedBy { it.lastModified() }
-            .take(files.size - MAX_META_CACHE_FILES)
-            .forEach { it.delete() }
-    }
-
-    private fun safeMetaFile(pageId: Int): File? = if (pageId > 0) File(metaCacheDir, "page_$pageId$META_EXT") else null
+    private fun metaName(pageId: Int): String? = if (pageId > 0) "page_$pageId" else null
 
     private fun canIssueNetworkRequest(): Boolean =
         tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed && !gate.isCoolingDown()

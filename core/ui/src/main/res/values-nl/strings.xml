@@ -215,6 +215,7 @@
     <string name="trail_stats_length">%1$s lang</string>
     <string name="trail_stats_finished">Beëindigd</string>
     <string name="trail_stats_paused">Gepauzeerd</string>
+    <string name="trail_stats_recording">Opname van wandeling</string>
     <string name="trail_stats_percent_hiked">%1$s procent gewandeld</string>
     <string name="trail_stats_percent_complete">%1$s procent voltooid</string>
     <string name="trail_stats_started">Gestart om %1$s</string>

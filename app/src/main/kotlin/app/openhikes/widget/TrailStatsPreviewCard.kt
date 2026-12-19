@@ -81,19 +81,22 @@ internal fun TrailStatsPreviewCard(
             return@Surface
         }
         val fontScale = LocalConfiguration.current.fontScale
-        val layout = remember(size, fontScale, subject) {
-            TrailStatsLayout.of(size.width.value, size.height.value, fontScale, subject.presentation, PaintTextMeasure)
+        val temperature = entry.weather?.let { TrailWidgetFormatter.temperatureNarrow(it, distanceUnit) }
+        val layout = remember(size, fontScale, subject, temperature) {
+            TrailStatsLayout.of(
+                size.width.value,
+                size.height.value,
+                fontScale,
+                subject.presentation,
+                PaintTextMeasure,
+                temperature
+            )
         }
         val spoken = subject.presentation.accessibilityDescription(
             showing = if (layout.isLarge) TrailStatsPresentation.Detail.GRID else TrailStatsPresentation.Detail.LINES,
             weatherSpoken = entry.weather?.let { TrailWidgetFormatter.temperatureSpoken(it, distanceUnit) }
         )
-        val panel = PreviewPanel(
-            subject = subject,
-            layout = layout,
-            temperature = entry.weather?.let { TrailWidgetFormatter.temperatureNarrow(it, distanceUnit) },
-            ground = ground
-        )
+        val panel = PreviewPanel(subject = subject, layout = layout, temperature = temperature, ground = ground)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -404,7 +407,8 @@ private fun PreviewPanelBox(panel: PreviewPanel) {
             widthPx = widthPx,
             heightPx = heightPx,
             lineWidthPx = TrailStatsLayout.PANEL_LINE_WIDTH_DP * density,
-            insetPx = TrailStatsLayout.PANEL_INSET_DP * density
+            insetPx = TrailStatsLayout.PANEL_INSET_DP * density,
+            topPx = layout.panelLineTopDp * density
         )
         TrailStatsBitmapRenderer.flatten(
             groundArgb = panel.ground.toArgb(),
@@ -422,10 +426,11 @@ private fun PreviewPanelBox(panel: PreviewPanel) {
             modifier = Modifier.fillMaxSize()
         )
         val temperature = panel.temperature
-        if (temperature != null) {
+        val weatherSp = layout.weatherSp
+        if (temperature != null && weatherSp != null) {
             PreviewText(
                 text = temperature,
-                sizeSp = TrailStatsLayout.WEATHER_SP,
+                sizeSp = weatherSp,
                 color = MaterialTheme.colorScheme.onSurface,
                 weight = FontWeight.Medium,
                 modifier = Modifier

@@ -216,6 +216,7 @@
     <string name="trail_stats_length">Duljina: %1$s</string>
     <string name="trail_stats_finished">Završeno</string>
     <string name="trail_stats_paused">Pauzirano</string>
+    <string name="trail_stats_recording">Snimanje ture</string>
     <string name="trail_stats_percent_hiked">Prijeđeno %1$s posto</string>
     <string name="trail_stats_percent_complete">Dovršeno %1$s posto</string>
     <string name="trail_stats_started">Započeto u %1$s</string>
