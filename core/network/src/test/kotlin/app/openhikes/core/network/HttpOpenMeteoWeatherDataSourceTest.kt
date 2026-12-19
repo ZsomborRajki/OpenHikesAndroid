@@ -9,13 +9,21 @@ import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherConditionCode
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertThrows
@@ -148,6 +156,43 @@ class HttpOpenMeteoWeatherDataSourceTest {
         assertThat(minimal.temperatureCelsius).isWithin(1e-6).of(12.4)
         assertThat(minimal.conditionCode).isNull()
         assertThat(minimal.icon).isNull()
+    }
+
+    @Test
+    fun cancellingForecastRequestBeforeHeadersAndMidBodyCancelsOkHttpCall() = runBlocking {
+        StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
+            for (stalled in listOf(
+                StalledHttpServer.stallBeforeHeaders(),
+                StalledHttpServer.stallMidBody("{\"current\":{".encodeToByteArray(), totalLength = 256)
+            )) {
+                stalled.use {
+                    val canceled = AtomicBoolean(false)
+                    val source = HttpOpenMeteoWeatherDataSource(
+                        httpClient = OkHttpClient.Builder()
+                            .readTimeout(60, TimeUnit.SECONDS)
+                            .eventListener(
+                                object : EventListener() {
+                                    override fun canceled(call: Call) {
+                                        canceled.set(true)
+                                    }
+                                }
+                            )
+                            .build(),
+                        tileNetworkPolicy = FakePolicy(online = true),
+                        endpointUrl = stalled.url("/v1/forecast"),
+                        ioDispatcher = ioDispatcher
+                    )
+                    val job = async(ioDispatcher) { source.fetchReading(GeoCoordinate(47.674, 13.019)) }
+                    assertThat(stalled.started.await(5, TimeUnit.SECONDS)).isTrue()
+                    job.cancel()
+                    val failure = withTimeout(5_000L) {
+                        runCatching { job.await() }.exceptionOrNull()
+                    }
+                    assertThat(failure).isInstanceOf(CancellationException::class.java)
+                    assertThat(canceled.get()).isTrue()
+                }
+            }
+        }
     }
 
     private class FakePolicy(private val online: Boolean) : TileNetworkPolicy {

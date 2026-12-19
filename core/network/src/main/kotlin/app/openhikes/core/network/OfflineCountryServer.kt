@@ -15,7 +15,6 @@ import java.net.HttpURLConnection
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -67,7 +66,7 @@ internal class HttpOfflineCountryServer @Inject constructor(
     override suspend fun fetchManifest(): OfflineCountryManifest = withContext(ioDispatcher) {
         val url = "${serverBaseUrl.trimEnd('/')}/$COUNTRIES_MANIFEST_PATH"
         val request = Request.Builder().url(url).get().build()
-        manifestClient.newCall(request).execute().use { response ->
+        manifestClient.executeCancellably(request) { response ->
             if (response.code != HttpURLConnection.HTTP_OK) {
                 throw IOException("Unexpected country manifest status ${response.code}")
             }
@@ -115,32 +114,25 @@ internal class HttpOfflineCountryServer @Inject constructor(
 
         val request = buildDownloadRequest(url, resumeOffset, sliceBytes)
         val call = downloadClient.newCall(request)
-        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
-            if (cause != null) call.cancel()
-        }
-        val status = try {
-            call.execute().use { response ->
-                var keepConnection = false
-                try {
-                    val plan = resolveOfflineTransferPlan(response, transferRequest)
-                    val outcome = streamResponseToFile(
-                        StreamTransferContext(
-                            response = response,
-                            file = file,
-                            partialFile = partialFile,
-                            plan = plan,
-                            shouldContinue = shouldContinue,
-                            onProgress = onProgress
-                        )
+        val status = call.executeCancellably { response ->
+            var keepConnection = false
+            try {
+                val plan = resolveOfflineTransferPlan(response, transferRequest)
+                val outcome = streamResponseToFile(
+                    StreamTransferContext(
+                        response = response,
+                        file = file,
+                        partialFile = partialFile,
+                        plan = plan,
+                        shouldContinue = shouldContinue,
+                        onProgress = onProgress
                     )
-                    keepConnection = outcome.consumedWholeBody(response)
-                    outcome.status
-                } finally {
-                    if (!keepConnection) call.cancel()
-                }
+                )
+                keepConnection = outcome.consumedWholeBody(response)
+                outcome.status
+            } finally {
+                if (!keepConnection) call.cancel()
             }
-        } finally {
-            cancelHandle?.dispose()
         }
         if (status == OfflineFileTransferStatus.COMPLETE) {
             promotePartialFile(partialFile, destinationFile)

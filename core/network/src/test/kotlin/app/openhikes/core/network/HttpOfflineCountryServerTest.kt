@@ -7,9 +7,16 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -503,6 +510,93 @@ class HttpOfflineCountryServerTest {
         assertThat(partial.readBytes()).isEqualTo(payload.copyOfRange(0, 32))
         // A drained body would have returned its socket to the pool; a canceled one never does.
         assertThat(exchangeIndexes).containsExactly(0, 0, 0, 1).inOrder()
+    }
+
+    @Test
+    fun cancellingDownloadBeforeHeadersCancelsOkHttpCallAndPreservesExistingPartial() = runBlocking {
+        val fullPayload = ByteArray(128) { it.toByte() }
+        val existingPrefix = fullPayload.copyOfRange(0, 16)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part").apply { writeBytes(existingPrefix) }
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+        val canceled = AtomicBoolean(false)
+
+        StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
+            StalledHttpServer.stallBeforeHeaders().use { stalled ->
+                val okHttp = OkHttpClient.Builder()
+                    .readTimeout(60, TimeUnit.SECONDS)
+                    .eventListener(
+                        object : EventListener() {
+                            override fun canceled(call: Call) {
+                                canceled.set(true)
+                            }
+                        }
+                    )
+                    .build()
+                val countryServer = HttpOfflineCountryServer(
+                    manifestClient = okHttp,
+                    downloadClient = okHttp,
+                    serverBaseUrl = stalled.baseUrl,
+                    ioDispatcher = ioDispatcher
+                )
+                val job = async(ioDispatcher) {
+                    countryServer.downloadFile(sampleFile(fullPayload), partial, destination) {}
+                }
+                assertThat(stalled.started.await(5, TimeUnit.SECONDS)).isTrue()
+                job.cancel()
+                val failure = withTimeout(5_000L) {
+                    runCatching { job.await() }.exceptionOrNull()
+                }
+                assertThat(failure).isInstanceOf(CancellationException::class.java)
+                assertThat(canceled.get()).isTrue()
+                assertThat(partial.readBytes()).isEqualTo(existingPrefix)
+                assertThat(destination.exists()).isFalse()
+            }
+        }
+    }
+
+    @Test
+    fun cancellingDownloadMidwayThroughBodyCancelsOkHttpCallAndPreservesWrittenPartial() = runBlocking {
+        val fullPayload = ByteArray(128) { it.toByte() }
+        val firstChunk = fullPayload.copyOfRange(0, 32)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part")
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+        val firstChunkWritten = CountDownLatch(1)
+        val canceled = AtomicBoolean(false)
+
+        StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
+            StalledHttpServer.stallMidBody(firstChunk, fullPayload.size).use { stalled ->
+                val okHttp = OkHttpClient.Builder()
+                    .readTimeout(60, TimeUnit.SECONDS)
+                    .eventListener(
+                        object : EventListener() {
+                            override fun canceled(call: Call) {
+                                canceled.set(true)
+                            }
+                        }
+                    )
+                    .build()
+                val countryServer = HttpOfflineCountryServer(
+                    manifestClient = okHttp,
+                    downloadClient = okHttp,
+                    serverBaseUrl = stalled.baseUrl,
+                    ioDispatcher = ioDispatcher
+                )
+                val job = async(ioDispatcher) {
+                    countryServer.downloadFile(sampleFile(fullPayload), partial, destination) { written ->
+                        if (written >= firstChunk.size.toLong()) firstChunkWritten.countDown()
+                    }
+                }
+                assertThat(firstChunkWritten.await(5, TimeUnit.SECONDS)).isTrue()
+                job.cancel()
+                val failure = withTimeout(5_000L) {
+                    runCatching { job.await() }.exceptionOrNull()
+                }
+                assertThat(failure).isInstanceOf(CancellationException::class.java)
+                assertThat(canceled.get()).isTrue()
+                assertThat(partial.readBytes()).isEqualTo(firstChunk)
+                assertThat(destination.exists()).isFalse()
+            }
+        }
     }
 
     private fun invalidRangedResponses(fullPayload: ByteArray, slicePayload: ByteArray): List<MockResponse> = listOf(
