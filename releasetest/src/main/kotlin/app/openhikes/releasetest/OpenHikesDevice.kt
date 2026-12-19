@@ -162,17 +162,18 @@ class OpenHikesDevice(
      * at least one new GPS point is recorded after resuming.
      */
     fun pauseAndResumeRecording() {
-        val pointsBeforePause = recordedPoints()
         tapTag(AppTestTags.RECORDING_PAUSE_BUTTON)
         awaitTag(AppTestTags.RECORDING_RESUME_BUTTON)
         awaitTag(AppTestTags.RECORDING_DISCARD_BUTTON)
         await("Pause button to disappear while paused") {
             !device.hasObject(By.res(AppTestTags.RECORDING_PAUSE_BUTTON))
         }
+        // Sampled once Pause shows, so a fix that landed before the pause cannot pass for one after Resume.
+        val pointsWhilePaused = recordedPoints()
         tapTag(AppTestTags.RECORDING_RESUME_BUTTON)
         awaitTag(AppTestTags.RECORDING_PAUSE_BUTTON)
         await("recording to collect a point after resuming", RECORDING_TIMEOUT_MILLIS) {
-            recordedPoints() > pointsBeforePause
+            recordedPoints() > pointsWhilePaused
         }
     }
 
@@ -204,9 +205,14 @@ class OpenHikesDevice(
         device.unfreezeRotation()
     }
 
-    /** Leaves the hike's details for the home sheet's My Hikes. */
+    /**
+     * Leaves the hike's details with Back and checks it lands on the home sheet's My Hikes: the
+     * details are gone, not merely joined by the Record button that also shows beside them.
+     */
     fun closeHikeDetails() {
         device.pressBack()
+        await("Back to close the hike's details") { !device.hasObject(By.res(AppTestTags.HIKE_DETAIL_SCREEN)) }
+        awaitTag(AppTestTags.HIKE_LIBRARY_TITLE)
         awaitTag(AppTestTags.RECORD_BUTTON)
     }
 

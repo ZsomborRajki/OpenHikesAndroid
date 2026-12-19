@@ -26,24 +26,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A job-level `if` cannot read `matrix`, so the dispatch input picks the matrix rows here.
+  select-devices:
+    name: select devices
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Build the device matrix from the dispatch input
+        id: select
+        env:
+          SELECTED: ${{ inputs.devices }}
+        run: |
+          all='[
+            {"device":"pixelPhoneApi35","api":"35","page-size":"4KB"},
+            {"device":"pixelPhoneApi36","api":"36","page-size":"16KB"},
+            {"device":"pixelPhoneApi37","api":"37","page-size":"16KB"}
+          ]'
+          case "${SELECTED:-all}" in
+            all) rows="$all" ;;
+            pixelPhoneApi35|pixelPhoneApi36|pixelPhoneApi37)
+              rows=$(jq -c --arg d "$SELECTED" '[.[] | select(.device == $d)]' <<< "$all") ;;
+            *) echo "::error::Unknown device selection: $SELECTED"; exit 1 ;;
+          esac
+          rows=$(jq -c . <<< "$rows")
+          test "$(jq length <<< "$rows")" -gt 0
+          echo "matrix={\"include\":$rows}" >> "$GITHUB_OUTPUT"
+
   minified-journey:
     name: release-journey (${{ matrix.device }})
+    needs: select-devices
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - device: pixelPhoneApi35
-            api: '35'
-            page-size: 4KB
-          - device: pixelPhoneApi36
-            api: '36'
-            page-size: 16KB
-          - device: pixelPhoneApi37
-            api: '37'
-            page-size: 16KB
-    if: ${{ inputs.devices == 'all' || inputs.devices == '' || inputs.devices == matrix.device }}
+      matrix: ${{ fromJSON(needs.select-devices.outputs.matrix) }}
     env:
       DEVICE: ${{ matrix.device }}
       API_LEVEL: ${{ matrix.api }}
@@ -157,7 +175,8 @@ jobs:
             --page-size "$PAGE_SIZE" \
             --revision "$GITHUB_SHA" \
             --results-dir "releasetest/build/outputs/androidTest-results/managedDevice/benchmarkrelease/${DEVICE}" \
-            --setup-status "${{ steps.setup.outputs.status || 'failed' }}"
+            --setup-status "${{ steps.setup.outputs.status || 'failed' }}" \
+            --gradle-outcome "${{ steps.journey.outcome || 'skipped' }}"
 
       - name: Upload test reports and device logs
         if: ${{ !cancelled() }}

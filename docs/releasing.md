@@ -37,8 +37,9 @@ On a `v*` tag:
    native libraries (`PAGE_ALIGNMENT_16K` in `BundleConfig`, 64-bit ELF
    `PT_LOAD` alignment of at least `2**14` pointing to the exact ABI and library
    on regression, and `zipalign -c -P 16 -v 4` on locally generated installable
-   APK splits including `arm64-v8a` in a private temp directory, with
-   native-free bundles explicitly skipped), and one upload key, the one in
+   APK splits in a private temp directory, whose entries must carry every
+   64-bit library the bundle has; the phone's must carry `arm64-v8a`
+   libraries, and native-free watch bundles are explicitly skipped), and one upload key, the one in
    `UPLOAD_CERTIFICATE_SHA256`, signing both. Its summary lists the
    permissions that need a Play Console declaration (issue #301);
 5. keeps both R8 mappings and the version numbers as a workflow artifact for 90
@@ -338,6 +339,10 @@ Set variables with `gh variable set <name> --env google-play --body '<value>'`.
    ```sh
    gh workflow run release-boundary-check.yml
    ```
+
+   Each device's job fails unless its Gradle run succeeded and both named
+   journeys (the offline recording journey and the served-network journey) ran
+   and passed; its summary gives the API, page size, revision, and result.
 
    Or locally on managed devices:
 

@@ -57,6 +57,45 @@ def make_bundle_zip(path, entries):
     return path
 
 
+def make_apk_bytes(entries):
+    """An APK as bundletool writes it: a zip whose entries are the given names."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as apk:
+        apk.writestr("AndroidManifest.xml", b"\x03\x00")
+        for name in entries:
+            apk.writestr(name, b"\x7fELF")
+    return buffer.getvalue()
+
+
+def fake_bundletool(apks, seen_commands=None, zipalign_ok=True):
+    """A run() stand-in: bundletool writes [apks] ({name: entries}), and zipalign answers [zipalign_ok]."""
+
+    def fake_run(command):
+        if seen_commands is not None:
+            seen_commands.append(command)
+        if "dump" in command and "config" in command:
+            payload = {"optimizations": {"uncompressNativeLibraries": {"enabled": True, "alignment": "PAGE_ALIGNMENT_16K"}}}
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
+        if "build-apks" in command:
+            out_index = command.index("--output") + 1
+            with zipfile.ZipFile(command[out_index], "w") as archive:
+                for name, entries in apks.items():
+                    archive.writestr(f"splits/{name}", make_apk_bytes(entries))
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if command[0] == "/fake/zipalign":
+            if zipalign_ok:
+                return subprocess.CompletedProcess(command, 0, stdout="Verification succesful\n", stderr="")
+            return subprocess.CompletedProcess(
+                command,
+                1,
+                stdout="    4096 lib/arm64-v8a/libmaplibre.so (BAD - 4096)\nVerification FAILED\n",
+                stderr="",
+            )
+        raise AssertionError(f"Unexpected command: {command}")
+
+    return fake_run
+
+
 class Check16KbAlignmentTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -135,29 +174,26 @@ class Check16KbAlignmentTest(unittest.TestCase):
             },
         )
         seen_commands = []
-
-        def fake_run(command):
-            seen_commands.append(command)
-            if "dump" in command and "config" in command:
-                payload = {"optimizations": {"uncompressNativeLibraries": {"enabled": True, "alignment": "PAGE_ALIGNMENT_16K"}}}
-                return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
-            if "build-apks" in command:
-                out_index = command.index("--output") + 1
-                with zipfile.ZipFile(command[out_index], "w") as apks:
-                    apks.writestr("splits/base-master.apk", b"PK\x03\x04")
-                    apks.writestr("splits/base-arm64_v8a.apk", b"PK\x03\x04")
-                    apks.writestr("splits/base-x86_64.apk", b"PK\x03\x04")
-                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
-            if command[0] == "/fake/zipalign":
-                return subprocess.CompletedProcess(command, 0, stdout="Verification succesful\n", stderr="")
-            raise AssertionError(f"Unexpected command: {command}")
+        fake_run = fake_bundletool(
+            {
+                "base-master.apk": [],
+                "base-arm64_v8a.apk": ["lib/arm64-v8a/libmaplibre.so"],
+                "base-x86_64.apk": ["lib/x86_64/libmaplibre.so"],
+            },
+            seen_commands,
+        )
 
         report = check_bundles.Report()
         with mock.patch.object(check_bundles, "run", side_effect=fake_run):
             with zipfile.ZipFile(bundle_path) as archive:
                 with redirect_stdout(io.StringIO()):
                     check_bundles.check_16kb_page_alignment(
-                        report, "bundletool.jar", bundle_path, archive, zipalign_bin="/fake/zipalign"
+                        report,
+                        "bundletool.jar",
+                        bundle_path,
+                        archive,
+                        zipalign_bin="/fake/zipalign",
+                        required_abis=("arm64-v8a",),
                     )
 
         self.assertEqual(report.failures, [])
@@ -168,32 +204,80 @@ class Check16KbAlignmentTest(unittest.TestCase):
             self.assertTrue(cmd[6].endswith(".apk"))
             self.assertFalse(cmd[6].endswith(".aab"))
 
+    def test_phone_bundle_without_arm64_libraries_fails_even_when_aligned(self):
+        bundle_path = make_bundle_zip(
+            self.directory / "app-release.aab",
+            {"base/lib/x86_64/libmaplibre.so": make_elf64([16384])},
+        )
+        fake_run = fake_bundletool({"base-x86_64.apk": ["lib/x86_64/libmaplibre.so"]})
+
+        report = check_bundles.Report()
+        with mock.patch.object(check_bundles, "run", side_effect=fake_run):
+            with zipfile.ZipFile(bundle_path) as archive:
+                with redirect_stdout(io.StringIO()):
+                    check_bundles.check_16kb_page_alignment(
+                        report,
+                        "bundletool.jar",
+                        bundle_path,
+                        archive,
+                        zipalign_bin="/fake/zipalign",
+                        required_abis=("arm64-v8a",),
+                    )
+
+        self.assertEqual(len(report.failures), 1)
+        self.assertIn("no native libraries for arm64-v8a", report.failures[0])
+
+    def test_phone_bundle_without_any_native_library_fails(self):
+        bundle_path = make_bundle_zip(self.directory / "app-release.aab", {"base/dex/classes.dex": b"dex\n039\x00"})
+        report = check_bundles.Report()
+        with zipfile.ZipFile(bundle_path) as archive:
+            with redirect_stdout(io.StringIO()):
+                check_bundles.check_16kb_page_alignment(
+                    report, "bundletool.jar", bundle_path, archive, required_abis=("arm64-v8a",)
+                )
+
+        self.assertEqual(len(report.failures), 1)
+        self.assertIn("arm64-v8a", report.failures[0])
+
+    def test_split_named_for_arm64_without_its_libraries_fails(self):
+        bundle_path = make_bundle_zip(
+            self.directory / "app-release.aab",
+            {"base/lib/arm64-v8a/libmaplibre.so": make_elf64([16384])},
+        )
+        fake_run = fake_bundletool({"base-arm64_v8a.apk": []})
+
+        report = check_bundles.Report()
+        with mock.patch.object(check_bundles, "run", side_effect=fake_run):
+            with zipfile.ZipFile(bundle_path) as archive:
+                with redirect_stdout(io.StringIO()):
+                    check_bundles.check_16kb_page_alignment(
+                        report,
+                        "bundletool.jar",
+                        bundle_path,
+                        archive,
+                        zipalign_bin="/fake/zipalign",
+                        required_abis=("arm64-v8a",),
+                    )
+
+        self.assertEqual(len(report.failures), 1)
+        self.assertIn("arm64-v8a: libmaplibre.so", report.failures[0])
+
     def test_zipalign_failure_names_the_failing_split_apk(self):
         bundle_path = make_bundle_zip(
             self.directory / "app-release.aab",
             {"base/lib/arm64-v8a/libmaplibre.so": make_elf64([16384])},
         )
-
-        def fake_run(command):
-            if "build-apks" in command:
-                out_index = command.index("--output") + 1
-                with zipfile.ZipFile(command[out_index], "w") as apks:
-                    apks.writestr("splits/base-arm64_v8a.apk", b"PK\x03\x04")
-                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
-            if command[0] == "/fake/zipalign":
-                return subprocess.CompletedProcess(
-                    command,
-                    1,
-                    stdout="    4096 lib/arm64-v8a/libmaplibre.so (BAD - 4096)\nVerification FAILED\n",
-                    stderr="",
-                )
-            raise AssertionError(f"Unexpected command: {command}")
+        fake_run = fake_bundletool({"base-arm64_v8a.apk": ["lib/arm64-v8a/libmaplibre.so"]}, zipalign_ok=False)
 
         report = check_bundles.Report()
         with mock.patch.object(check_bundles, "run", side_effect=fake_run):
             with redirect_stdout(io.StringIO()):
                 check_bundles.check_apk_splits_zipalign(
-                    report, "bundletool.jar", bundle_path, ["arm64-v8a"], zipalign_bin="/fake/zipalign"
+                    report,
+                    "bundletool.jar",
+                    bundle_path,
+                    {"arm64-v8a": {"libmaplibre.so"}},
+                    zipalign_bin="/fake/zipalign",
                 )
 
         self.assertEqual(len(report.failures), 1)

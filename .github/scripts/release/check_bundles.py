@@ -54,6 +54,8 @@ MAPPING_IN_BUNDLE = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguar
 # 16 KB page-size alignment constants (https://developer.android.com/guide/practices/page-sizes#elf-alignment)
 MIN_PAGE_ALIGNMENT = 1 << 14  # 16384 bytes (2**14)
 SIXTY_FOUR_BIT_ABIS = frozenset({"arm64-v8a", "x86_64", "riscv64"})
+# The phone draws its map with native code, and testers' phones are arm64: its bundle must carry them.
+REQUIRED_NATIVE_ABIS = {"phone": ("arm64-v8a",)}
 ELF_MAGIC = b"\x7fELF"
 ELFCLASS64 = 2
 ELFDATA2LSB = 1
@@ -314,11 +316,24 @@ def find_zipalign(explicit_path=None):
     return shutil.which("zipalign")
 
 
-def check_apk_splits_zipalign(report, bundletool, bundle, abis, zipalign_bin=None):
-    """Generates local installable APK splits in a private temp dir and runs zipalign -c -P 16 -v 4."""
+def apk_native_libraries(apk_path):
+    """Returns {abi: {library_name}} for every lib/<abi>/*.so entry inside a generated APK."""
+    found = {}
+    with zipfile.ZipFile(apk_path) as apk:
+        for name in apk.namelist():
+            parts = name.split("/")
+            if len(parts) == 3 and parts[0] == "lib" and parts[2].endswith(".so"):
+                found.setdefault(parts[1], set()).add(parts[2])
+    return found
+
+
+def check_apk_splits_zipalign(report, bundletool, bundle, expected_libraries, zipalign_bin=None):
+    """Generates local installable APK splits in a private temp dir, checks they carry every 64-bit
+    library of [expected_libraries] ({abi: {library_name}}), and runs zipalign -c -P 16 -v 4 on them."""
     zipalign = find_zipalign(zipalign_bin)
     if not report.check(zipalign is not None, "zipalign available for 16 KB APK split check", "zipalign not found"):
         return
+    abis = sorted(expected_libraries)
 
     with tempfile.TemporaryDirectory(prefix="openhikes-16kb-splits-") as tmp_dir:
         apks_archive = Path(tmp_dir) / "splits.apks"
@@ -350,16 +365,27 @@ def check_apk_splits_zipalign(report, bundletool, bundle, abis, zipalign_bin=Non
                     target.write_bytes(apks_zip.read(member))
                     apk_paths.append(target)
 
-        split_names = [path.name for path in apk_paths]
-        missing_abi_splits = [
-            abi
-            for abi in abis
-            if not any(abi.replace("-", "_") in name for name in split_names)
+        # The APKs' own entries, not their file names, show which ABI's libraries a tester receives.
+        in_apks = {}
+        unreadable = []
+        for apk_path in apk_paths:
+            try:
+                for abi, names in apk_native_libraries(apk_path).items():
+                    in_apks.setdefault(abi, set()).update(names)
+            except zipfile.BadZipFile:
+                unreadable.append(apk_path.name)
+        missing = [
+            f"{abi}: {', '.join(sorted(libs - in_apks.get(abi, set())))}"
+            for abi, libs in sorted(expected_libraries.items())
+            if libs - in_apks.get(abi, set())
         ]
+        problems = [f"unreadable APK(s): {', '.join(unreadable)}"] if unreadable else []
+        if missing:
+            problems.append("APK splits lack the bundle's libraries for " + "; ".join(missing))
         report.check(
-            bool(apk_paths) and not missing_abi_splits,
-            f"generated {len(apk_paths)} installable APK split(s) covering {', '.join(abis)}",
-            f"missing split APK(s) for ABI(s): {', '.join(missing_abi_splits)}" if missing_abi_splits else "no APKs",
+            bool(apk_paths) and not problems,
+            f"generated {len(apk_paths)} installable APK split(s) carrying the bundle's libraries for {', '.join(abis)}",
+            "; ".join(problems) or "no APKs",
         )
 
         failed_splits = []
@@ -381,11 +407,19 @@ def check_apk_splits_zipalign(report, bundletool, bundle, abis, zipalign_bin=Non
         )
 
 
-def check_16kb_page_alignment(report, bundletool, bundle, archive, zipalign_bin=None):
-    """Verifies 16 KB page-size alignment for bundles with native code; explicitly skips native-free ones."""
+def check_16kb_page_alignment(report, bundletool, bundle, archive, zipalign_bin=None, required_abis=()):
+    """Verifies 16 KB page-size alignment for bundles with native code; explicitly skips native-free
+    ones unless [required_abis] says the bundle must carry libraries for those ABIs."""
     libraries = native_libraries_in_bundle(archive)
     if not libraries:
-        report.lines.append("- 16 KB page alignment: skipped (bundle carries no native libraries)")
+        if required_abis:
+            report.check(
+                False,
+                "16 KB page alignment",
+                f"bundle carries no native libraries, but it must ship {', '.join(required_abis)}",
+            )
+        else:
+            report.lines.append("- 16 KB page alignment: skipped (bundle carries no native libraries)")
         return
 
     config_result = run(["java", "-jar", str(bundletool), "dump", "config", "--bundle", str(bundle)])
@@ -397,8 +431,19 @@ def check_16kb_page_alignment(report, bundletool, bundle, archive, zipalign_bin=
         check_aab_alignment_config(report, json.loads(config_result.stdout))
 
     checked_abis = check_elf_alignment_in_bundle(report, archive, libraries)
+    missing_required = [abi for abi in required_abis if abi not in checked_abis]
+    if required_abis:
+        report.check(
+            not missing_required,
+            f"carries native libraries for {', '.join(required_abis)}",
+            f"no native libraries for {', '.join(missing_required)}: testers' phones would get none",
+        )
     if checked_abis:
-        check_apk_splits_zipalign(report, bundletool, bundle, checked_abis, zipalign_bin=zipalign_bin)
+        expected = {}
+        for abi, lib_name, _ in libraries:
+            if abi in checked_abis:
+                expected.setdefault(abi, set()).add(lib_name)
+        check_apk_splits_zipalign(report, bundletool, bundle, expected, zipalign_bin=zipalign_bin)
 
 
 def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map_keys=(), zipalign_bin=None):
@@ -469,7 +514,14 @@ def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map
         else:
             report.check(mapping.is_file(), f"`{mapping}` exists", "no file")
         check_map_keys(report, archive, form_factor, map_keys)
-        check_16kb_page_alignment(report, bundletool, bundle, archive, zipalign_bin=zipalign_bin)
+        check_16kb_page_alignment(
+            report,
+            bundletool,
+            bundle,
+            archive,
+            zipalign_bin=zipalign_bin,
+            required_abis=REQUIRED_NATIVE_ABIS.get(form_factor, ()),
+        )
 
     verification = run(["jarsigner", "-verify", str(bundle)])
     output = verification.stdout + verification.stderr

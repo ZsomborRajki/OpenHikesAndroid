@@ -3,10 +3,11 @@
 
     verify_release_journey_results.py --device pixelPhoneApi35 --api 35 --page-size 4KB \
         --revision <sha> --results-dir releasetest/build/outputs/androidTest-results/managedDevice/benchmarkrelease/pixelPhoneApi35 \
-        [--setup-status ok|image-unavailable|failed]
+        [--setup-status ok|image-unavailable|failed] [--gradle-outcome success|failure|cancelled|skipped]
 
-Exits non-zero if any required journey class did not execute, was skipped, or failed, or if the
-managed-device image was unavailable. Writes a Markdown table to stdout and `$GITHUB_STEP_SUMMARY`.
+Exits non-zero if the Gradle run did not succeed, if any required journey case (class and method)
+did not execute, was skipped, or failed, or if the managed-device image was unavailable. Writes a
+Markdown table to stdout and `$GITHUB_STEP_SUMMARY`.
 """
 
 import argparse
@@ -15,19 +16,20 @@ import sys
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-REQUIRED_CLASSES = (
-    "app.openhikes.releasetest.MinifiedReleaseJourneyTest",
-    "app.openhikes.releasetest.MinifiedReleaseNetworkJourneyTest",
+# The exact journeys the boundary lane promises: renaming or replacing either must update this list.
+REQUIRED_CASES = (
+    ("app.openhikes.releasetest.MinifiedReleaseJourneyTest", "recordsAHikeKeepsItThroughARelaunchAndShowsItOnAWidget"),
+    ("app.openhikes.releasetest.MinifiedReleaseNetworkJourneyTest", "drawsAServedTileAndShowsAServedForecast"),
 )
 
 
-def summarize_results(results_dir, required_classes=REQUIRED_CLASSES):
-    """Parses JUnit XML files under results_dir and verifies all required classes executed."""
+def summarize_results(results_dir, required_cases=REQUIRED_CASES):
+    """Parses JUnit XML files under results_dir and verifies every required case executed."""
     files = sorted(Path(results_dir).glob("TEST-*.xml")) if Path(results_dir).is_dir() else []
     tests = 0
     skipped = 0
     failures = []
-    executed_classes = set()
+    executed_cases = set()
 
     for path in files:
         for case in ElementTree.parse(path).getroot().iter("testcase"):
@@ -36,7 +38,7 @@ def summarize_results(results_dir, required_classes=REQUIRED_CLASSES):
             if case.find("skipped") is not None:
                 skipped += 1
                 continue
-            executed_classes.add(classname)
+            executed_cases.add((classname, case.get("name", "")))
             problem = case.find("failure")
             if problem is None:
                 problem = case.find("error")
@@ -49,7 +51,7 @@ def summarize_results(results_dir, required_classes=REQUIRED_CLASSES):
 
     executed = tests - skipped
     passed = executed - len(failures)
-    missing_classes = [cls for cls in required_classes if cls not in executed_classes]
+    missing_cases = [f"{cls}.{method}" for cls, method in required_cases if (cls, method) not in executed_cases]
     return {
         "files": len(files),
         "tests": tests,
@@ -57,11 +59,11 @@ def summarize_results(results_dir, required_classes=REQUIRED_CLASSES):
         "executed": executed,
         "passed": passed,
         "failures": failures,
-        "missing_classes": missing_classes,
+        "missing_cases": missing_cases,
     }
 
 
-def build_report(device, api, page_size, revision, summary, setup_status="ok"):
+def build_report(device, api, page_size, revision, summary, setup_status="ok", gradle_outcome="success"):
     """Formats a per-device Markdown report and returns (passed: bool, markdown: str)."""
     lines = [f"### Minified release journey on `{device}` (API {api}, {page_size})", ""]
     if setup_status == "image-unavailable":
@@ -91,11 +93,12 @@ def build_report(device, api, page_size, revision, summary, setup_status="ok"):
         return False, "\n".join(lines)
 
     ok = (
-        summary["files"] > 0
+        gradle_outcome == "success"
+        and summary["files"] > 0
         and summary["executed"] > 0
         and summary["skipped"] == 0
         and not summary["failures"]
-        and not summary["missing_classes"]
+        and not summary["missing_cases"]
     )
     status = "PASSED" if ok else "FAILED"
     lines += [
@@ -106,9 +109,11 @@ def build_report(device, api, page_size, revision, summary, setup_status="ok"):
     ]
     if summary["files"] == 0:
         lines += ["", "No managed-device result files were written."]
-    if summary["missing_classes"]:
-        lines += ["", "Selected journey class(es) did not execute:", ""] + [
-            f"- `{cls}`" for cls in summary["missing_classes"]
+    if gradle_outcome != "success":
+        lines += ["", f"The Gradle journey run ended with `{gradle_outcome}`, not success."]
+    if summary["missing_cases"]:
+        lines += ["", "Selected journey case(s) did not execute:", ""] + [
+            f"- `{case}`" for case in summary["missing_cases"]
         ]
     if summary["failures"]:
         lines += ["", "Failed cases:", ""] + [f"- `{name}`: {msg}" for name, msg in summary["failures"]]
@@ -124,6 +129,7 @@ def main():
     parser.add_argument("--revision", required=True)
     parser.add_argument("--results-dir", required=True, type=Path)
     parser.add_argument("--setup-status", choices=("ok", "image-unavailable", "failed"), default="ok")
+    parser.add_argument("--gradle-outcome", required=True, choices=("success", "failure", "cancelled", "skipped"))
     args = parser.parse_args()
 
     summary = summarize_results(args.results_dir)
@@ -134,6 +140,7 @@ def main():
         revision=args.revision,
         summary=summary,
         setup_status=args.setup_status,
+        gradle_outcome=args.gradle_outcome,
     )
     print(markdown)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
