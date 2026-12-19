@@ -14,7 +14,8 @@ import androidx.wear.protolayout.types.layoutString
 
 /**
  * Draws [content] as a Material 3 tile: the title, the walk's clock or a short sentence, its
- * distance and trail, and one edge button.
+ * distance and, where the whole line fits this screen ([TileDetailLine]), its trail, and one edge
+ * button.
  *
  * @param openApp opens the watch app; the whole tile does this outside its button.
  * @param primary the button's own action, or `null` to make it open the app too.
@@ -36,10 +37,10 @@ internal fun MaterialScope.phoneRecordingTileLayout(
         )
         val detail = content.detail?.let {
             text(
-                text = it.layoutString,
+                text = TileDetailLine.text(it, content.trail, TileScreen.of(deviceConfiguration)).layoutString,
                 typography = Typography.BODY_SMALL,
                 color = colorScheme.primary,
-                maxLines = DETAIL_MAX_LINES
+                maxLines = TileDetailLine.MAX_LINES
             )
         }
         LayoutElementBuilders.Column.Builder()
@@ -60,4 +61,3 @@ internal fun MaterialScope.phoneRecordingTileLayout(
 )
 
 private const val HEADLINE_MAX_LINES = 3
-private const val DETAIL_MAX_LINES = 2

@@ -6,6 +6,7 @@ import androidx.wear.protolayout.material3.materialScope
 import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.tiles.tile
 import androidx.wear.tiles.tooling.preview.TilePreviewData
+import androidx.wear.tooling.preview.devices.WearDevices
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecordingState
@@ -13,6 +14,7 @@ import app.openhikes.wear.WatchScreenshotFixtures
 import app.openhikes.wear.WatchTilePreviews
 import app.openhikes.wear.record.WatchRecordingState
 import com.android.tools.screenshot.PreviewTest
+import androidx.wear.tiles.tooling.preview.Preview as TilePreview
 
 /*
  * The tile is ProtoLayout, so these are tile previews, not composables: the screenshot engine
@@ -43,6 +45,23 @@ fun watchRecordingTileRecordingPreview(context: Context): TilePreviewData =
 @WatchTilePreviews
 fun watchRecordingTilePausedPreview(context: Context): TilePreviewData =
     watchRecordingTilePreview(context, WatchScreenshotFixtures.watchWalk(isPaused = true))
+
+/**
+ * The longest name the tile shows on a small watch at the default font size, by its estimate
+ * (`TileDetailLine`): the whole line in two lines.
+ */
+@PreviewTest
+@TilePreview(name = "Small Round", device = WearDevices.SMALL_ROUND)
+fun watchRecordingTileNameJustFitsPreview(context: Context): TilePreviewData =
+    watchRecordingTilePreview(context, WatchScreenshotFixtures.watchWalk(trailName = WatchScreenshotFixtures.RIDGE_NAME))
+
+/** One letter more, and the tile shows the distance alone rather than a name it would cut. */
+@PreviewTest
+@TilePreview(name = "Small Round", device = WearDevices.SMALL_ROUND)
+fun watchRecordingTileNameJustDoesNotFitPreview(context: Context): TilePreviewData = watchRecordingTilePreview(
+    context,
+    WatchScreenshotFixtures.watchWalk(trailName = WatchScreenshotFixtures.RIDGE_NAME + "s")
+)
 
 @PreviewTest
 @WatchTilePreviews

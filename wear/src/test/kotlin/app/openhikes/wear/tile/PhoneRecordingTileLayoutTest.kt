@@ -20,17 +20,24 @@ import org.robolectric.annotation.Config
 class PhoneRecordingTileLayoutTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private val device = DeviceParametersBuilders.DeviceParameters.Builder()
-        .setScreenWidthDp(WATCH_DP)
-        .setScreenHeightDp(WATCH_DP)
+    private val device = watch(WATCH_DP, fontScale = 1f)
+
+    private fun watch(dp: Int, fontScale: Float) = DeviceParametersBuilders.DeviceParameters.Builder()
+        .setScreenWidthDp(dp)
+        .setScreenHeightDp(dp)
         .setScreenDensity(2f)
+        .setFontScale(fontScale)
         .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
         .build()
 
-    private fun render(content: PhoneRecordingTileContent, primaryId: String?): String {
+    private fun render(
+        content: PhoneRecordingTileContent,
+        primaryId: String?,
+        on: DeviceParametersBuilders.DeviceParameters = device
+    ): String {
         val openApp = clickable(id = "open")
         val primary = primaryId?.let { clickable(action = loadAction(), id = it) }
-        val element = materialScope(context, device, allowDynamicTheme = false) {
+        val element = materialScope(context, on, allowDynamicTheme = false) {
             phoneRecordingTileLayout(content = content, openApp = openApp, primary = primary)
         }
         return LayoutElementBuilders.Layout.fromLayoutElement(element).toByteArray().decodeToString()
@@ -42,7 +49,8 @@ class PhoneRecordingTileLayoutTest {
             PhoneRecordingTileContent(
                 title = "On your phone",
                 headline = "1 h 06 min",
-                detail = "5.4 km · Rinnkendlsteig",
+                detail = "5.4 km",
+                trail = "Rinnkendlsteig",
                 primaryAction = WatchRecordingAction.PAUSE,
                 primaryLabel = "Pause",
                 primaryDescription = "Pause recording on your phone",
@@ -56,6 +64,27 @@ class PhoneRecordingTileLayoutTest {
         assertThat(layout).contains("5.4 km · Rinnkendlsteig")
         assertThat(layout).contains("Pause recording on your phone")
         assertThat(layout).contains("pause:token")
+    }
+
+    @Test
+    fun aTrailsNameShowsOnlyWhereTheWholeLineFits() {
+        val content = PhoneRecordingTileContent(
+            title = "On watch",
+            headline = "1 h 02 min",
+            detail = "5.2 km",
+            trail = "Kienbergklamm to Thumsee",
+            primaryAction = WatchRecordingAction.PAUSE,
+            primaryLabel = "Pause",
+            primaryDescription = "Pause recording on this watch",
+            isClockRunning = true
+        )
+
+        val roomy = render(content, primaryId = "pause:token", on = watch(SMALL_WATCH_DP, fontScale = 1f))
+        val cramped = render(content, primaryId = "pause:token", on = watch(SMALL_WATCH_DP, LARGEST_FONT_SCALE))
+
+        assertThat(roomy).contains("5.2 km · Kienbergklamm to Thumsee")
+        assertThat(cramped).contains("5.2 km")
+        assertThat(cramped).doesNotContain("Kienbergklamm")
     }
 
     @Test
@@ -80,5 +109,7 @@ class PhoneRecordingTileLayoutTest {
 
     private companion object {
         const val WATCH_DP = 227
+        const val SMALL_WATCH_DP = 192
+        const val LARGEST_FONT_SCALE = 1.24f
     }
 }

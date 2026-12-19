@@ -13,6 +13,8 @@ import androidx.compose.ui.text.style.Hyphens
  * The text is always the whole name, however it wraps, so TalkBack reads it whole.
  *
  * Compose leaves text unhyphenated unless its style asks otherwise; a name says so outright, so no
- * later theme or typography brings hyphens back to it.
+ * later theme or typography brings hyphens back to it. The tile draws a name through ProtoLayout,
+ * which asks for no hyphenation, and only where every word of its line fits whole
+ * (`TileDetailLine`).
  */
 internal fun TextStyle.forTrailName(): TextStyle = copy(hyphens = Hyphens.None)
