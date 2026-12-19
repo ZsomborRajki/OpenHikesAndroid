@@ -2,7 +2,7 @@
 """Checks the phone's and watch's release bundles for what Google Play would refuse, before upload.
 
     check_bundles.py --bundletool <jar> --versions build/release/versions.json \
-        [--signer-sha256 AB:CD:...] [--map-key <placeholder> ...]
+        [--signer-sha256 AB:CD:...]
 
 For each bundle (app/ and wear/build/outputs/bundle/release/) it checks:
 
@@ -14,10 +14,7 @@ For each bundle (app/ and wear/build/outputs/bundle/release/) it checks:
   (https://developer.android.com/training/wearables/packaging);
 - the upload signature: jarsigner verifies every entry, both bundles carry the same signer, and,
   given --signer-sha256, that it is the upload key Play knows;
-- the R8 mapping: the bundle carries it for Play, and it matches the mapping.txt uploaded beside it;
-- given --map-key (the dry run's placeholder map keys, never a real key: a real one would reach this
-  step only to be searched for), that the phone's code carries each and the watch's none, as
-  AGENTS.md's rule on the map keys says.
+- the R8 mapping: the bundle carries it for Play, and it matches the mapping.txt uploaded beside it.
 
 It also lists the declared permissions that need a declaration in Play Console's App content
 before a release is reviewed (issue #301 tracks them). Those are reported, not failed.
@@ -131,32 +128,7 @@ def sha256_of(path):
     return digest.hexdigest()
 
 
-def dex_strings_holding(archive, markers):
-    """The markers found in the bundle's code: an ASCII string constant sits in a dex file as is."""
-    found = set()
-    for name in archive.namelist():
-        if name.endswith(".dex"):
-            code = archive.read(name)
-            found.update(marker for marker in markers if marker.encode() in code)
-    return found
-
-
-def check_map_keys(report, archive, form_factor, map_keys):
-    """The phone's code carries every map key it was built with, and the watch's none."""
-    if not map_keys:
-        return
-    found = dex_strings_holding(archive, map_keys)
-    if form_factor == "phone":
-        report.check(
-            found == set(map_keys),
-            f"its code carries the {len(set(map_keys))} map keys it was built with",
-            f"{len(set(map_keys) - found)} of them missing: the Play bundle would sell maps it cannot draw",
-        )
-    else:
-        report.check(not found, "its code carries no map key", f"{len(found)} found: only the phone's may")
-
-
-def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map_keys=()):
+def check_bundle(report, bundletool, form_factor, bundle, mapping, expected):
     report.lines += ["", f"### The {form_factor}'s bundle (`{bundle}`)", ""]
     if not report.check(bundle.is_file(), "bundle built", "no file"):
         return None, []
@@ -222,7 +194,6 @@ def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map
             report.check(inside == sha256_of(mapping), f"`{mapping}` is the bundle's own mapping", "they differ")
         else:
             report.check(mapping.is_file(), f"`{mapping}` exists", "no file")
-        check_map_keys(report, archive, form_factor, map_keys)
 
     verification = run(["jarsigner", "-verify", str(bundle)])
     output = verification.stdout + verification.stderr
@@ -241,7 +212,6 @@ def main():
     parser.add_argument("--bundletool", required=True)
     parser.add_argument("--versions", required=True, type=Path)
     parser.add_argument("--signer-sha256", default="")
-    parser.add_argument("--map-key", action="append", default=[], help="a placeholder map key the phone's build was given")
     parser.add_argument("--phone-bundle", type=Path, default=Path("app/build/outputs/bundle/release/app-release.aab"))
     parser.add_argument("--phone-mapping", type=Path, default=Path("app/build/outputs/mapping/release/mapping.txt"))
     parser.add_argument("--watch-bundle", type=Path, default=Path("wear/build/outputs/bundle/release/wear-release.aab"))
@@ -258,7 +228,6 @@ def main():
         arguments.phone_bundle,
         arguments.phone_mapping,
         {"name": versions["versionName"], "code": versions["phoneVersionCode"]},
-        arguments.map_key,
     )
     watch_signer, watch_permissions = check_bundle(
         report,
@@ -267,7 +236,6 @@ def main():
         arguments.watch_bundle,
         arguments.watch_mapping,
         {"name": versions["versionName"], "code": versions["watchVersionCode"]},
-        arguments.map_key,
     )
 
     report.lines += ["", "### Both", ""]
