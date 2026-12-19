@@ -30,6 +30,22 @@ class RetiredDataStoreFilesTest {
     }
 
     @Test
+    fun theScratchCopyOfAWriteCutShortIsDeletedToo() = runTest {
+        val noBackup = tempFolder.newFolder("no_backup")
+        val stores = File(noBackup, "datastore").apply { mkdirs() }
+        // DataStore writes `<file>.tmp` and renames it over the file; a process killed between the
+        // two leaves the scratch copy behind, with or without the file itself.
+        val scratch = File(stores, "pro_entitlement.pb.tmp").apply { writeBytes(byteArrayOf(8, 1)) }
+        val otherScratch = File(stores, "map_viewpoint.pb.tmp").apply { writeBytes(byteArrayOf(1)) }
+
+        retiredFiles(noBackup).start()
+        testScheduler.runCurrent()
+
+        assertThat(scratch.exists()).isFalse()
+        assertThat(otherScratch.exists()).isTrue()
+    }
+
+    @Test
     fun aDeviceThatNeverHadTheFileIsLeftAsItIs() = runTest {
         val noBackup = tempFolder.newFolder("no_backup")
 

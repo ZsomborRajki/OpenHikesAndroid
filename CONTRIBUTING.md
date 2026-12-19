@@ -8,8 +8,8 @@ verification commands live in [AGENTS.md](AGENTS.md).
 
 Read the docs that own the area you’re touching:
 
-- [README.md](README.md) — prerequisites and the first no-key debug build and
-  install steps.
+- [README.md](README.md) — prerequisites and the first debug build and install
+  steps.
 - [AGENTS.md](AGENTS.md) — enforceable house rules, module dependency
   boundaries, accessibility and UDF contracts, verification commands, and
   settled decisions.
@@ -32,9 +32,8 @@ Open work, bugs, and undecided product questions live in
 ## Your first pull request
 
 1. **Branch off `main` and verify a clean build.** Follow
-   [Build and install](README.md#build-and-install) to confirm the no-key debug
-   build succeeds locally. Never commit `local.properties`, `secrets.properties`,
-   or API keys.
+   [Build and install](README.md#build-and-install) to confirm the debug build
+   succeeds locally. Never commit `local.properties` or any credential.
 2. **Stay inside the module boundaries and contracts.** Follow
    [House rules](AGENTS.md#house-rules) and
    [Module dependency rules](AGENTS.md#module-dependency-rules): keep

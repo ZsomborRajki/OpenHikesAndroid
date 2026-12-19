@@ -94,9 +94,7 @@ data class MapStyle(
  *
  * Mirrors iOS OpenHikes's `TileProvider` catalog while adapting native map styles to MapLibre
  * Compose on Android: the OpenHikes vector maps (offline-capable, the light one the default) in four
- * palettes, OpenFreeMap vector, and classic OpenStreetMap raster, every one free. The iOS app's
- * commercial raster maps (Stadia Maps and Thunderforest) and its paid OpenHikes Pro are not offered
- * on Android, by the owner's decision.
+ * palettes, OpenFreeMap vector, and classic OpenStreetMap raster.
  */
 object MapStyleCatalog {
     private const val OPENHIKES_MAX_ZOOM = 15

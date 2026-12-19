@@ -17,7 +17,9 @@ import kotlinx.coroutines.launch
  * this device and this one no longer reads, so nothing of them stays behind.
  *
  * - `pro_entitlement.pb`: Google Play's last answer about OpenHikes Pro, the subscription earlier
- *   Android versions sold, which the app no longer offers.
+ *   Android versions sold, which the app no longer offers, and `pro_entitlement.pb.tmp`, the
+ *   scratch copy DataStore writes beside it and renames over it, left behind by a process killed
+ *   between the two.
  *
  * It deletes only these named files and reads nothing, the hike library least of all, so a launch
  * whose library could not be opened deletes the same and no more. A file already gone costs nothing.
@@ -43,6 +45,6 @@ class RetiredDataStoreFiles internal constructor(
     }
 
     private companion object {
-        val RETIRED_FILE_NAMES = listOf("pro_entitlement.pb")
+        val RETIRED_FILE_NAMES = listOf("pro_entitlement.pb", "pro_entitlement.pb.tmp")
     }
 }

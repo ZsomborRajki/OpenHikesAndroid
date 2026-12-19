@@ -1,10 +1,5 @@
 package app.openhikes.core.model
 
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.ln
-import kotlin.math.tan
-
 /**
  * The fixed numbers of *Auto-Save Tiles*: keeping the map tiles a hiker views near the selected
  * hike, so the map around it still draws with no signal.
@@ -62,21 +57,8 @@ data class KeptTileKey(val source: KeptTileSource, val z: Int, val x: Int, val y
     val isValid: Boolean
         get() = z in 0..MAX_ZOOM && x >= 0 && y >= 0 && x < (1 shl z) && y < (1 shl z)
 
-    companion object {
-        private const val MAX_ZOOM = 24
-        private const val MAX_MERCATOR_LATITUDE = 85.05112878
-        private const val HALF_TURN_DEGREES = 180.0
-        private const val FULL_TURN_DEGREES = 360.0
-
-        /** The tile of [source] at zoom [z] that [coordinate] lies in. */
-        fun containing(source: KeptTileSource, z: Int, coordinate: GeoCoordinate): KeptTileKey {
-            val n = 1 shl z
-            val latitude = coordinate.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE)
-            val radians = latitude * PI / HALF_TURN_DEGREES
-            val x = ((coordinate.longitude + HALF_TURN_DEGREES) / FULL_TURN_DEGREES * n).toInt()
-            val y = ((1.0 - ln(tan(radians) + 1.0 / cos(radians)) / PI) / 2.0 * n).toInt()
-            return KeptTileKey(source, z, x.coerceIn(0, n - 1), y.coerceIn(0, n - 1))
-        }
+    private companion object {
+        const val MAX_ZOOM = 24
     }
 }
 

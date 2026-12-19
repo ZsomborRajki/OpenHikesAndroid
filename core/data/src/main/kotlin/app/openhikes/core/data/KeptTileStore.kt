@@ -36,12 +36,6 @@ interface KeptTileStore {
     suspend fun read(key: KeptTileKey): ByteArray?
 
     /**
-     * Whether some hike keeps [key], answered from memory without waiting: `false` until [load] has
-     * finished. For deciding, on the thread that loads a tile, whether the tile is kept already.
-     */
-    fun isKept(key: KeptTileKey): Boolean
-
-    /**
      * Claims [key] for [hikeId]. When no hike keeps the tile yet its [bytes] are written first;
      * without them the outcome is [KeepTileOutcome.NEEDS_BYTES] and nothing changes.
      */

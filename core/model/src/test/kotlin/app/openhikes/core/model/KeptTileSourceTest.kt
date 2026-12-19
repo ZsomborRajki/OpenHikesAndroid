@@ -28,16 +28,6 @@ class KeptTileSourceTest {
     }
 
     @Test
-    fun theTileContainingAPlaceIsTheSlippyMapTile() {
-        val zermatt = GeoCoordinate(latitude = 46.02, longitude = 7.75)
-
-        assertThat(KeptTileKey.containing(KeptTileSource.OPENHIKES_BASEMAP, 15, zermatt))
-            .isEqualTo(KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 15, x = 17_089, y = 11_654))
-        assertThat(KeptTileKey.containing(KeptTileSource.OPENHIKES_BASEMAP, 0, zermatt))
-            .isEqualTo(KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 0, x = 0, y = 0))
-    }
-
-    @Test
     fun storageNamesRoundTrip() {
         KeptTileSource.entries.forEach { source ->
             assertThat(KeptTileSource.forStorageName(source.storageName)).isEqualTo(source)

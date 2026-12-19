@@ -58,21 +58,21 @@ tiles, and #398’s removal of OpenHikes Pro and the Stadia Maps and Thunderfore
 
 ### 2.1 Owner decisions
 
-Each decision is sorted by the first release it can hold up, and carries a recommendation. The
-record is written so that any of them can change without rewriting it.
+Each decision is sorted by the first release it can hold up. Each carries a recommendation except
+trader status, which this record leaves to the owner and only sets out the facts for. The record is
+written so that any of them can change without rewriting it.
 
 **Before the first internal-testing release.** Google says internal tests “might not be subject to
 standard Play policy or security reviews”, but the Console can still refuse a release whose
 sensitive-permission declarations are missing.
 
-1. **Trader status (EEA and UK)** (step 2 below). Google does not decide it for the developer:
-   “Google cannot evaluate your business activities or provide legal determinations of your trader
-   status”, and it recommends a legal professional when unsure. Since #398 the app sells nothing
-   and shows no ads, so Google’s profit-seeking sign (paid apps, in-app purchases, ad-sponsored
-   apps) no longer applies; its other signs (a high or consistent number of transactions, running
-   app publishing as a business, a legal status such as a D-U-N-S number) are the owner’s to weigh,
-   and the page says nothing about a free app with none of them. No recommendation: the owner
-   decides, with advice if unsure (step 2 has what each answer means).
+1. **Trader status (EEA and UK)** (step 2 below). The declaration is the owner’s: Google says it
+   “cannot evaluate your business activities or provide legal determinations of your trader
+   status”, and recommends “consulting with a legal professional” when unsure. Step 2 sets out
+   what Google’s page says, including its hobby and non-commercial sentence and the non-EEA/UK
+   option, and what each answer means. The fact on the app’s side: since #398 it is free, with no
+   paid app, in-app purchase or ads, the examples Google gives of its profit-seeking sign. No
+   recommendation either way.
 2. **Precise location declaration** (section 5.12.1). Mandatory from January 27, 2027.
    Recommendation: complete it with the first upload, covering recording on the phone and on the
    watch.
@@ -127,19 +127,33 @@ IDs, keys, tester addresses, or personal contact details.
    A personal account created after November 13, 2023 has an extra step before production: a closed
    test that at least 12 testers stay opted in to for 14 days in a row, then *Apply for production*.
 2. **Owner — trader status (EEA and UK).** New accounts declare this when they are created, and
-   existing accounts must declare it by February 1, 2027. Google’s page defines a trader as
-   “any natural or legal person acting for purposes relating to their trade, business, craft or
-   profession”, gives a non-exhaustive list of signs (remuneration such as “paid apps, in-app
-   purchases, ad-sponsored apps”, a high or consistent number of transactions, publishing run as a
-   business, a legal status such as a D-U-N-S number), and leaves the answer to the developer, who
-   is “solely legally responsible” for it. A trader self-certifies that what it offers complies with
-   the law, and gives each app’s terms of service link (`https://openhikes.app/terms/`). From March
-   1, 2027, Google shows a trader’s contact details to users everywhere: for a personal account
-   that is a trader, “a phone number and address will now be displayed”, and for an organization,
-   its D-U-N-S number. Declaring non-trader means Google tells EEA and UK users that
-   consumer-protection rights do not apply; Google may ask a developer to confirm the status when
-   it sees signs of trading, and warns that falsely claiming to be a non-trader “may result in
-   global removal”.
+   existing accounts must declare it by February 1, 2027, “regardless of where apps are targeted or
+   distributed”; a developer that does not distribute in the EEA or the UK “can declare as a
+   non-trader”. Google’s page defines a trader as “any natural or legal person acting for purposes
+   relating to their trade, business, craft or profession”, and says: “If you are acting outside
+   of these purposes (such as a personal hobby or other non-commercial activity), you are unlikely
+   to be a trader.” It gives a “non-exhaustive list of criteria”:
+   remuneration on a regular or commercial basis (“paid apps, in-app purchases, ad-sponsored
+   apps”), a high or consistent number, amount or frequency of transactions, managing app
+   development and publishing as a business, and a legal status such as a D-U-N-S number. Google
+   “cannot evaluate your business activities or provide legal determinations of your trader
+   status”, and the developer is “solely legally responsible” for the declaration being accurate.
+   - **Trader.** The developer self-certifies that it offers only products or services that comply
+     with applicable laws, and gives each app’s terms of service link
+     (`https://openhikes.app/terms/`). A personal account must give a contact phone number to be
+     shown on Google Play, and “your address will also be publicly displayed”. From March 1, 2027,
+     users everywhere see the developer’s contact details (for an individual account, “a phone
+     number and address”), its D-U-N-S number in the *App support* section, and the terms link;
+     users in the EEA and UK also see the developer’s name in place of Google in *Offered by*, and
+     the self-certification.
+   - **Non-trader.** Google tells users in the EEA and UK that consumer-protection rights do not
+     apply to contracts with the developer. If Google detects activity that suggests trading, it may
+     ask the developer to confirm or update the status, and apps may be removed if there is no
+     answer in time. Falsely claiming or creating the impression of not being a trader “may result
+     in global removal”.
+
+   The declaration can be changed at any time in Play Console, for example if the app begins or
+   stops commercial activity.
 3. **No payments profile.** Nothing is sold, so none is needed.
 4. **Owner — create the app, the upload key, and the first internal-testing releases of both
    bundles,** as [`docs/releasing.md`](releasing.md#one-time-setup) (*One-time setup*) says; it

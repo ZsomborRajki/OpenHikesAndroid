@@ -55,7 +55,7 @@ class FileKeptTileStore(
     private val mutex = Mutex()
     private val claims = KeptTileClaims(tileCap)
 
-    /** Every kept tile and its size; read without the lock by [isKept], so concurrent. */
+    /** Every kept tile and its size. */
     private val sizes = ConcurrentHashMap<KeptTileKey, Long>()
     private val released: MutableSet<HikeId> = ConcurrentHashMap.newKeySet()
     private val fences = ConcurrentHashMap<HikeId, KeptTileCorridor>()
@@ -85,8 +85,6 @@ class FileKeptTileStore(
             null
         }
     }
-
-    override fun isKept(key: KeptTileKey): Boolean = sizes.containsKey(key)
 
     override suspend fun keep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?): KeepTileOutcome = when {
         !key.isValid || !key.source.keeps(key.z) -> KeepTileOutcome.NOT_KEPT_AT_THIS_ZOOM

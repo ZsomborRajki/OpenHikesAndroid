@@ -75,7 +75,10 @@ Supporting reference docs:
   Google Play ([docs/releasing.md](docs/releasing.md)): each app's
   `bundleRelease` runs on its own in its own step, without a daemon or the
   build cache, and the upload key reaches those two steps alone, never verify,
-  instrumented, or benchmark jobs. Never commit secrets, and never embed a
+  instrumented, or benchmark jobs. Because the upload key signs the bundles,
+  the upload to Google Play is a separate, later step that holds no key. The
+  build never prints the upload key, its passwords, or its keystore's path
+  (`UploadSigningTest`). Never commit secrets, and never embed a
   private or unrestricted provider credential into a distributed APK —
   distributed builds may include only credentials the provider supports for
   public mobile clients with appropriate restrictions. A clean checkout with no
