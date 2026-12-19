@@ -68,6 +68,41 @@ class ErrorDialogDecisionTest {
     }
 
     @Test
+    fun theAppNamedInAnotherLanguagesWordOrderOrByItsProcessFailsTheJourney() {
+        // A right-to-left language puts the label after the words, wrapped in direction marks.
+        assertThat(decide(notResponding("⁨OpenHikes⁩ אינה מגיבה")))
+            .isInstanceOf(ErrorDialogVerdict.Fail::class.java)
+        // A process Android has no label for is named by itself.
+        assertThat(decide(keepsStopping("$APP_PACKAGE has stopped")))
+            .isInstanceOf(ErrorDialogVerdict.Fail::class.java)
+    }
+
+    @Test
+    fun anotherAppWhoseLabelHoldsTheAppsCannotBeToldApartAndFailsTheJourney() {
+        assertThat(decide(notResponding("OpenHikes Companion isn't responding")))
+            .isInstanceOf(ErrorDialogVerdict.Fail::class.java)
+    }
+
+    @Test
+    fun aTitleCutShortFailsTheJourney() {
+        assertThat(decide(notResponding("Open… isn't responding"))).isInstanceOf(ErrorDialogVerdict.Fail::class.java)
+        assertThat(decide(notResponding("Open... isn't responding"))).isInstanceOf(ErrorDialogVerdict.Fail::class.java)
+    }
+
+    @Test
+    fun twoErrorDialogsAtOnceFailTheJourneyAsATapCouldLandOnTheAppsOwn() {
+        // Both have a Wait of the same id; the first title read need not be the dialog tapped.
+        val systemUiAndApp = notResponding("System UI isn't responding") + notResponding("OpenHikes isn't responding")
+        val systemUiAndLauncher = notResponding("System UI isn't responding") + keepsStopping("Launcher keeps stopping")
+
+        assertThat(decide(systemUiAndApp)).isInstanceOf(ErrorDialogVerdict.Fail::class.java)
+        assertThat(decide(systemUiAndLauncher)).isInstanceOf(ErrorDialogVerdict.Fail::class.java)
+        // Another dialog of the system's beside the error dialog: whose is which cannot be told.
+        assertThat(decide(notResponding("System UI isn't responding") + title("Allow USB debugging?")))
+            .isInstanceOf(ErrorDialogVerdict.Fail::class.java)
+    }
+
+    @Test
     fun anErrorDialogWithNoButtonThatClosesItFailsTheJourney() {
         val nodes = listOf(title("Launcher isn't responding"), WindowNode("android:id/aerr_report", "Send feedback"))
 

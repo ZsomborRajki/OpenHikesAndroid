@@ -24,7 +24,9 @@ data class WindowNode(val resourceId: String?, val text: String?)
  * when the title holds the app's label (or, for a process with none, its package name).
  *
  * A dialog whose title cannot be read could be the app's, so it fails the journey rather than be
- * dismissed.
+ * dismissed: one with no title, a title cut short (an ellipsis can hide the label), or two error
+ * dialogs at once, whose buttons share their ids, so a tap meant for another app's Wait could land
+ * on the app's own.
  */
 object ErrorDialogDecision {
     const val SYSTEM_PACKAGE = "android"
@@ -45,10 +47,17 @@ object ErrorDialogDecision {
         }
         val isNotResponding = WAIT_ID in ids
         val kind = if (isNotResponding) "isn't responding" else "keeps stopping"
-        val title = nodes.firstOrNull { node -> node.resourceId == TITLE_ID }?.text?.takeIf { it.isNotBlank() }
+        val titles = nodes.filter { node -> node.resourceId == TITLE_ID }.map { node -> node.text.orEmpty() }
+        val isStacked = titles.size > 1 || nodes.count { node -> node.resourceId == CLOSE_ID } > 1
+        val title = titles.singleOrNull()?.takeIf { it.isNotBlank() && !it.looksCutShort() }
         return when {
+            isStacked -> ErrorDialogVerdict.Fail(
+                "Android showed more than one dialog at once (${titles.joinToString { "\"$it\"" }}), " +
+                    "so a dismissal could land on $appPackage's"
+            )
             title == null -> ErrorDialogVerdict.Fail(
-                "Android showed an error dialog (\"$kind\") whose title could not be read, so it may be $appPackage's"
+                "Android showed an error dialog (\"$kind\") whose title could not be read " +
+                    "(${titles.joinToString { "\"$it\"" }}), so it may be $appPackage's"
             )
             appLabel in title || appPackage in title -> ErrorDialogVerdict.Fail(
                 "$appPackage $kind: Android showed \"$title\""
@@ -58,4 +67,6 @@ object ErrorDialogDecision {
             else -> ErrorDialogVerdict.Fail("Android showed \"$title\" with no button that closes it")
         }
     }
+
+    private fun String.looksCutShort(): Boolean = contains('…') || contains("...")
 }

@@ -155,7 +155,8 @@ run time, and only in that build. One journey therefore launches it.
   Wait (or Close, for one that keeps stopping) and logged under the
   `ReleaseJourney` tag, and a step that fails later counts the dismissals in its
   message. The app's own dialog, told by its label in the title, fails the
-  journey at once, as does one whose title cannot be read. The decision
+  journey at once, as does one whose title cannot be read or is cut short, and
+  two dialogs at once, whose buttons share their ids. The decision
   (`ErrorDialogDecision`) is plain Kotlin in `releasetest/src/journeyRules`,
   which `:core:map`'s unit tests compile, as `:releasetest` runs none of its
   own, and `ErrorDialogDecisionTest` checks it there.

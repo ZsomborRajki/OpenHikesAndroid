@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Condition
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
@@ -40,8 +41,20 @@ class ErrorDialogs(
         timeoutMillis
     )
 
-    /** Dismisses another app's error dialog when one is up; fails when it is the app's own. */
+    /**
+     * Dismisses another app's error dialog when one is up; fails when it is the app's own. A dialog
+     * that goes while it is read or tapped is looked at again at the next poll, rather than failing
+     * the step with a stale node.
+     */
     private fun handle() {
+        try {
+            decideAndAct()
+        } catch (_: StaleObjectException) {
+            Log.i(LOG_TAG, "An error dialog went while it was read; looking again")
+        }
+    }
+
+    private fun decideAndAct() {
         val nodes = device.findObjects(DIALOG_NODES)
         if (nodes.isEmpty()) return
         val verdict = ErrorDialogDecision.decide(
@@ -67,10 +80,11 @@ class ErrorDialogs(
 
     private fun dismiss(verdict: ErrorDialogVerdict.Dismiss) {
         // The dialog can go on its own between the look and the tap.
-        device.findObject(By.res(verdict.buttonId))?.click()
+        val button = By.pkg(ErrorDialogDecision.SYSTEM_PACKAGE).res(verdict.buttonId)
+        device.findObject(button)?.click()
         dismissed += verdict.title
         Log.w(LOG_TAG, "Dismissed \"${verdict.title}\" with ${verdict.buttonId} (${dismissed.size} so far)")
-        device.wait(Until.gone(By.res(verdict.buttonId)), GONE_TIMEOUT_MILLIS)
+        device.wait(Until.gone(button), GONE_TIMEOUT_MILLIS)
     }
 
     private companion object {
