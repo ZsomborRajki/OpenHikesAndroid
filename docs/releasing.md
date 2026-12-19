@@ -15,12 +15,15 @@ and `UploadSigning`.
 
 On a `v*` tag:
 
-1. the `version` job works out the version numbers
-   (`./gradlew releaseVersions`), failing on a malformed tag before anything
-   builds or any secret is in reach, and shows them in its summary;
+1. the `version` job, with no secret in reach, fails unless the tag's commit is
+   on `main` (an annotated or a plain tag, on `main`'s tip or an older commit
+   of it), and works out the version numbers (`./gradlew releaseVersions`),
+   failing on a malformed tag. Its summary shows what an approval would ship:
+   the tag, the commit (linked, where its checks show), its subject and date,
+   how many commits behind `main`'s tip it is, and the version numbers;
 2. the `release` job, in the `google-play` environment, waits for the
-   environment's approval, then checks it holds every secret and variable
-   below;
+   environment's approval, checks it is building the commit the `version` job
+   showed, and checks the environment holds every secret and variable below;
 3. it builds `:app:bundleRelease` on its own with the map keys and the upload key,
    then `:wear:bundleRelease` with the upload key alone;
 4. checks both bundles for what Play would refuse
@@ -36,37 +39,88 @@ On a `v*` tag:
    and the phone's bundle carries the map keys. Play keeps every bundle it is
    given (Test and release, App bundle explorer);
 6. signs in to Google Cloud as the Play service account through Workload
-   Identity Federation, with no stored key, and in one edit uploads both
-   bundles with their mappings, releases the phone's to internal testing (API
-   track `qa`) and the watch's to the Wear OS internal testing track
-   (`wear:qa`), and commits. Any failure deletes the edit, so testers get both
-   apps or neither. It refuses to release a version code at or below what a
-   track already holds, so a re-run of an older release cannot roll testers
-   back.
+   Identity Federation, with no stored key, for a 15-minute access token, and
+   in one edit uploads both bundles with their mappings, releases the phone's
+   to internal testing (API track `qa`) and the watch's to the Wear OS internal
+   testing track (`wear:qa`), and commits. It refuses to release a version
+   code at or below what a track already holds, so a re-run of an older
+   release cannot roll testers back. Reads and uploads are retried on Play's
+   429 and 5xx answers and on a dropped connection; the commit never is.
 
-Run by hand or on a pull request that touches the release path, the `dry-run`
-job does steps 1, 3 and 4 with a throwaway upload key made in the job and
-placeholder map keys, keeps its bundles and mappings for a week as
-`dry-run-<run>-not-for-play`, tests the upload script against a fake Play
-(`test_upload_to_play.py`), and checks that a release built with no upload key
-comes out unsigned. It needs no secret and uploads nothing. **Never upload a
-dry run's bundle**: Play would take its throwaway key as the app's upload key.
+The upload step ends in one of three states, named at the start of its error
+and in the run's summary:
+
+- **not committed:** anything failed before the commit, or Play refused the
+  commit outright (a 4xx answer). The edit is deleted, testers got nothing, and
+  re-running is safe once the cause is fixed.
+- **committed:** Play accepted the commit. If its answer was lost (a dropped
+  connection, a timeout, a 5xx, a page that is not JSON), the uploader reads
+  the tracks afterwards and reports committed only when they hold this run's
+  version codes; the step then passes with a warning. If they hold neither,
+  the commit did not land and it says re-running is safe.
+- **unknown:** the commit's answer was lost and the tracks could not be read
+  either. The release may be live. Before re-running or pushing a new tag, look
+  in Play Console, Test and release, Testing, Internal testing (and the same
+  page with the Wear OS form factor chosen) for the two version codes the
+  error names: if they are there, the release is out; if not, re-running is
+  safe.
+
+Run by hand or on a pull request that touches the release path (the workflow,
+its scripts, `build-logic/`, the root and the two apps' Gradle files, Gradle's
+properties, catalog and wrapper, `app/proguard-rules.pro`, and the main
+manifests outside `releasetest/`), the `dry-run` job does steps 1, 3 and 4
+with a throwaway upload key made in the job and placeholder map keys, keeps its
+bundles and mappings for a week as `dry-run-<run>-not-for-play`, and tests the
+upload script against a fake Play (`test_upload_to_play.py`). It skips the
+check that the tag is on `main`, needs no secret, uploads nothing, and takes
+about a quarter of an hour, most of it the phone's minified bundle. That a
+release built with no upload key comes out unsigned is checked by `ci.yml`, on
+the release apps it already builds. **Never upload a dry run's bundle**: Play
+would take its throwaway key as the app's upload key.
+
+### What an approval trusts
+
+GitHub grants `id-token: write` to a whole job, not a step. So any step of the
+`release` job can ask GitHub for the OIDC token that Google's Workload Identity
+provider accepts, and exchange it for an access token of the Play service
+account: the checkout and setup actions, both Gradle builds (every plugin, KSP
+processor and dependency they run), bundletool, the bundle checks, the
+artifact upload, the sign-in, and the uploader. Such a token can do what the
+service account may (release to OpenHikes's testing tracks, never production)
+while the job runs. The sign-in comes after every build, so the 15-minute token
+it mints reaches only the upload step, and `build-bundle.sh` hides the token
+request variables from Gradle, which stops a tool from using them unasked. That
+is no boundary: a process in a build step can read them from its parent.
+
+This is accepted because those build steps already hold the upload key and the
+map keys and make the bundles that are uploaded: a build that wanted to put
+something else in front of testers can already put it in the bundle, and the
+upload key is the larger secret. Building in one job and uploading from
+another, without `id-token`, would need the signed bundles handed across; on a
+public repository artifacts are public and the phone's bundle carries the map
+keys, so the hand-off would have to be encrypted with a key derived from a
+secret, more moving parts on a path that cannot be tried without Play. So an
+approval trusts the commit the `version` job shows, and everything its build
+resolves, with both the upload key and the Play testing tracks.
 
 ## Version numbers
 
 - **Tag:** `v<major>.<minor>.<patch>`, optionally with a lower-case suffix
   after a hyphen: `v1.2.3`, `v1.2.3-beta.1`, `v1.2.3-2`. No leading zeros, at
-  most 40 characters. The version name is the tag without its `v`. Any other
-  `v*` tag fails the run before it builds; delete it and push one of that shape.
+  most 40 characters, on a commit of `main`. The version name is the tag
+  without its `v`. Any other `v*` tag fails the run before it builds; delete
+  it and push one of that shape.
 - **Codes:** the phone's version code is the workflow's run number, and the
   watch's is 1,000,000,000 above it (run 57: phone 57, watch 1000000057).
   Play wants every artifact under `app.openhikes` to have its own code, across
   form factors. Dry runs and pull-request runs use up run numbers too, so codes
   skip; they only have to rise.
 - **Re-running** a run keeps its run number and so its codes. It succeeds only
-  if the failed attempt never committed its edit; otherwise Play refuses the
-  codes as used, and nothing changes. To release again, push a new tag (a
-  suffix such as `v1.2.3-2` keeps the version).
+  if the failed attempt never committed its edit. If one did, the re-run's
+  first bundle upload is refused with Play's "version code that has already
+  been used", and nothing changes: that message is the sign the release is
+  already out. To release again, push a new tag (a suffix such as `v1.2.3-2`
+  keeps the version).
 - **Every other build** (local, pull request, the tests) is version
   `0.0.0-dev`, phone code 1, watch code 1000000001, unsigned.
 - **Renaming `release.yml`** restarts its run numbers at 1, below codes Play
@@ -119,19 +173,42 @@ signing); the app's signing key, which Play holds, never changes.
 4. **Test and release, Advanced settings, Form factors:** add **Wear OS**, use
    a dedicated release track for it
    ([form factor tracks](https://support.google.com/googleplay/android-developer/answer/13295490)),
-   and create its internal testing release with
+   and create and roll out its internal testing release with
    `wear/build/outputs/bundle/release/wear-release.aab`.
-5. Answer what Play asks under Policy, App content before review (issue #301
-   holds the declarations; the workflow's summary lists the permissions that
-   need them).
+5. Finish the app's setup before the first tag: every task under the
+   Dashboard's **Set up your app** (App content's declarations, including
+   those the workflow's summary lists for the permissions, issue #301; the
+   main store listing; the store settings), until Play Console stops showing
+   the app as a draft. Until then, Play takes only draft releases through the
+   API and refuses the workflow's `completed` ones with "Only releases with
+   status draft may be created on draft app". Google's API reference does not
+   document that refusal; tools that use the API report it (for example
+   [Codemagic](https://docs.codemagic.io/troubleshooting/common-google-play-errors/)
+   and [FlutterFlow](https://docs.flutterflow.io/google-play-draft-release-error),
+   read 2026-12-19). If you want releases before the setup is done, set
+   `PLAY_RELEASE_STATUS` to `draft` (below) and roll each out by hand.
 
 ### 3. Let the workflow reach Play
 
-In Google Cloud (any project you own; `gcloud` signed in as you):
+**These commands have never been run.** They follow Google's pages as read on
+2026-12-19: [Workload Identity Federation with deployment
+pipelines](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
+("You must have an attribute mapping for all attribute condition fields", and
+the numeric `repository_id` and `repository_owner_id`, which "can't be reused",
+over names), [Workload Identity
+Federation](https://docs.cloud.google.com/iam/docs/workload-identity-federation)
+(principal identifiers use the project number), and
+[google-github-actions/auth](https://github.com/google-github-actions/auth)
+(the provider and `roles/iam.workloadIdentityUser` binding for impersonating a
+service account with `token_format: access_token`). Replace each `<…>` with
+your own value; in Google Cloud (any project you own; `gcloud` signed in as
+you):
 
 ```sh
-PROJECT_ID=<your project>
-REPO=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+PROJECT_ID=<your project id>
+REPO=<owner>/<repository>   # gh repo view --json nameWithOwner --jq .nameWithOwner
+REPO_ID=<repository id>     # gh api "repos/$REPO" --jq .id
+OWNER_ID=<owner id>         # gh api "repos/$REPO" --jq .owner.id
 SA=play-release@$PROJECT_ID.iam.gserviceaccount.com
 gcloud services enable androidpublisher.googleapis.com iamcredentials.googleapis.com \
   sts.googleapis.com --project "$PROJECT_ID"
@@ -141,11 +218,12 @@ gcloud iam workload-identity-pools create github --project "$PROJECT_ID" \
   --location global --display-name "GitHub Actions"
 gcloud iam workload-identity-pools providers create-oidc openhikes-android \
   --project "$PROJECT_ID" --location global --workload-identity-pool github \
-  --issuer-uri https://token.actions.githubusercontent.com \
-  --attribute-mapping "google.subject=assertion.sub,attribute.repository=assertion.repository" \
-  --attribute-condition "assertion.repository == '$REPO' && assertion.environment == 'google-play' && assertion.ref.startsWith('refs/tags/v')"
+  --display-name "OpenHikes Android releases" \
+  --issuer-uri "https://token.actions.githubusercontent.com" \
+  --attribute-mapping "google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.repository_owner_id=assertion.repository_owner_id,attribute.environment=assertion.environment,attribute.ref=assertion.ref" \
+  --attribute-condition "assertion.repository_id == '$REPO_ID' && assertion.repository_owner_id == '$OWNER_ID' && assertion.environment == 'google-play' && assertion.ref.startsWith('refs/tags/v')"
 POOL=$(gcloud iam workload-identity-pools describe github --project "$PROJECT_ID" \
-  --location global --format 'value(name)')
+  --location global --format 'value(name)')   # projects/<number>/locations/global/workloadIdentityPools/github
 gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$PROJECT_ID" \
   --role roles/iam.workloadIdentityUser \
   --member "principal://iam.googleapis.com/$POOL/subject/repo:$REPO:environment:google-play"
@@ -154,65 +232,130 @@ gcloud iam workload-identity-pools providers describe openhikes-android \
   --format 'value(name)'   # this is PLAY_WORKLOAD_IDENTITY_PROVIDER
 ```
 
-Only a job of this repository in the `google-play` environment, run for a `v*`
-tag, can act as the service account, and the account has no key to leak. Then
-in Play Console, **Users and permissions, Invite new users:** the service
-account's email, with app permissions for OpenHikes only: **View app
-information (read-only)** and **Release apps to testing tracks**.
+The provider accepts a GitHub token only from this repository and its owner,
+by their numeric ids, for a job in the `google-play` environment run for a
+`v*` tag. The binding lets exactly one subject act as the service account, a
+job of this repository in that environment, and the account has no key to
+leak and no role in the Google Cloud project. Then in Play Console, **Users
+and permissions, Invite new users:** the service account's email, with app
+permissions for OpenHikes only: **View app information (read-only)** and
+**Release apps to testing tracks**.
 
-### 4. Make the `google-play` environment
+### 4. Make the `google-play` environment and protect the release tags
 
-Create it before the first tag (a run creates a missing one without
-protection), with you as required reviewer and `v*` tags as the only refs that
-may deploy to it:
+Two repository settings make a release need you, not just a push. Neither
+exists until you add it; the workflow does not set them.
 
-```sh
-gh api -X PUT "repos/$REPO/environments/google-play" --input - <<EOF
-{"reviewers":[{"type":"User","id":$(gh api user --jq .id)}],
- "deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
-EOF
-gh api -X POST "repos/$REPO/environments/google-play/deployment-branch-policies" -f name='v*' -f type=tag
-```
+1. **The `google-play` environment, with you as its required reviewer and
+   `v*` tags as the only refs that may deploy to it.** Create it before the
+   first tag (a run creates a missing one without protection):
 
-Then its secrets (each `gh secret set` without `--body` asks for the value) and
-variables:
+   ```sh
+   gh api -X PUT "repos/$REPO/environments/google-play" --input - <<EOF
+   {"reviewers":[{"type":"User","id":$(gh api user --jq .id)}],
+    "deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
+   EOF
+   gh api -X POST "repos/$REPO/environments/google-play/deployment-branch-policies" -f name='v*' -f type=tag
+   ```
+
+2. **A tag ruleset for `v*`**, so only you can create, move or delete a
+   release tag (never run; the fields are those of GitHub's
+   [rulesets API](https://docs.github.com/en/rest/repos/rules), read
+   2026-12-19):
+
+   ```sh
+   gh api -X POST "repos/$REPO/rulesets" --input - <<EOF
+   {"name":"Release tags","target":"tag","enforcement":"active",
+    "conditions":{"ref_name":{"include":["refs/tags/v*"],"exclude":[]}},
+    "rules":[{"type":"creation"},{"type":"deletion"},
+             {"type":"update","parameters":{"update_allows_fetch_and_merge":false}}],
+    "bypass_actors":[{"actor_type":"User","actor_id":$(gh api user --jq .id),"bypass_mode":"always"}]}
+   EOF
+   ```
+
+   Everyone and everything else with write access (a collaborator, an app, a
+   workflow's token) is stopped.
+   Tools that push with your own credentials are you to GitHub, so for them the
+   gates are the `version` job's check that the tag is on `main`, and your
+   approval after reading its summary. For a stricter gate, leave
+   `bypass_actors` empty and switch the ruleset to `disabled` for the minute
+   you push a release tag.
+
+Then the environment's secrets (each `gh secret set` without `--body` asks for
+the value) and variables. Only what must stay private is a secret: GitHub masks
+a secret's value wherever it appears in a log, so a plain word stored as one
+(an alias such as `upload`) would turn every "upload" in the release's log into
+`***`.
 
 | Name | Kind | What |
 |---|---|---|
 | `UPLOAD_KEYSTORE_BASE64` | secret | `base64 < openhikes-upload.p12 \| tr -d '\n' \| gh secret set UPLOAD_KEYSTORE_BASE64 --env google-play` |
 | `UPLOAD_KEYSTORE_PASSWORD` | secret | The keystore's password. |
-| `UPLOAD_KEY_ALIAS` | secret | `upload` |
 | `UPLOAD_KEY_PASSWORD` | secret, optional | Only for a JKS keystore whose key has a password of its own; a PKCS12 keystore has one. |
 | `STADIA_API_KEY`, `THUNDERFOREST_API_KEY` | secret | The map keys OpenHikes Pro sells (the same as the iOS `testflight` environment's). |
+| `UPLOAD_KEY_ALIAS` | variable | `upload`, the alias from step 1. |
 | `UPLOAD_CERTIFICATE_SHA256` | variable | The fingerprint from step 1, `AB:CD:…`, as Play Console shows it under App signing, Upload key certificate. |
 | `PLAY_WORKLOAD_IDENTITY_PROVIDER` | variable | The provider name printed in step 3, `projects/<number>/locations/global/workloadIdentityPools/github/providers/openhikes-android`. |
 | `PLAY_SERVICE_ACCOUNT` | variable | `play-release@<project>.iam.gserviceaccount.com` |
+| `PLAY_RELEASE_STATUS` | variable, optional | Unset means `completed`: testers get each release. `draft` only while Play treats the app as a draft (step 2.5). |
+| `PLAY_CHANGES_NOT_SENT_FOR_REVIEW` | variable, optional | Unset means `false`. `true` only while Play asks for it (below). |
 
 Set variables with `gh variable set <name> --env google-play --body '<value>'`.
 
 ## Cutting a release
 
-1. Check that `ci.yml` is green on the commit you ship (the release workflow
-   runs no tests).
+1. Check that `ci.yml` is green on the commit of `main` you ship (the release
+   workflow runs no tests).
 2. Tag it and push the tag:
 
    ```sh
    git tag v1.2.3 <commit> && git push origin v1.2.3
    ```
 
-3. Approve the `google-play` deployment on the run. When it finishes, both
-   apps are on internal testing (Play may take a while to process them); the
-   run's summary shows the version numbers and the bundle checks.
+3. Open the run and read the `version` job's summary: the commit, its subject
+   and date, how far behind `main` it is, and the version numbers. Approve the
+   `google-play` deployment only if that is what you meant to ship. When it
+   finishes, both apps are on internal testing (Play may take a while to
+   process them); the run's summary shows the bundle checks and the upload's
+   outcome.
 
-To try the whole path without uploading anything, run the dry run:
+To try the build and the checks without uploading anything, run the dry run:
 `gh workflow run release.yml -f tag=v1.2.3`.
+
+## When Play refuses a release
+
+The upload step's error names Play's message and what to do. Two refusals need
+a setting rather than a fix:
+
+- **"Only releases with status draft may be created on draft app"**: the app's
+  setup in Play Console is not finished (step 2.5). Finish it, or set
+  `PLAY_RELEASE_STATUS` to `draft`: each release then lands as a draft on the
+  two internal testing tracks, beside the release testers already have, and
+  you roll it out in Play Console. Delete the variable once the app is out of
+  draft.
+- **A commit refused until `changesNotSentForReview` is set**: Play will not
+  send the edit's changes for review by itself, as after a rejection. The
+  [commit reference](https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit)
+  (read 2026-12-19) says the flag makes sure the changes "won't be reviewed
+  until they are explicitly sent for review from within the Google Play
+  Console UI". Set `PLAY_CHANGES_NOT_SENT_FOR_REVIEW` to `true`, re-run, then
+  send the changes for review from Play Console's Publishing overview. Once
+  Play answers that "The query parameter changesNotSentForReview must not be
+  set", delete the variable.
+
+Either refusal leaves nothing committed, so re-running the same run after
+changing the variable is safe.
 
 ## What has never run
 
-Nothing in the `release` job after the version numbers has run against the real
+Nothing in the `release` job after the `version` job has run against the real
 Play Console or Google Cloud: the environment check, signing with the real
 upload key, the comparison with `UPLOAD_CERTIFICATE_SHA256`, Workload Identity
-Federation, and the upload itself. The dry run exercises the same build and
-check scripts, and `test_upload_to_play.py` the upload's calls against a fake.
-The first tag is their first real run; if a Play call fails, its message is in
-the step's log and the edit is deleted.
+Federation (the step 3 commands included), and the upload itself, with its
+retries, its check of the tracks after a lost commit, and the draft and
+review settings. The `version` job's check that a tag is on `main` and its
+summary have run only by hand against a copy of the repository, and the tag
+ruleset command in step 4 has never run. The dry run exercises the same build
+and check scripts, and `test_upload_to_play.py` the upload's calls, its three
+outcomes, and Play's known refusals against a fake. The first tag is their
+first real run.

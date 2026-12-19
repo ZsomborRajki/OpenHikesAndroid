@@ -565,7 +565,7 @@ Each fact lives in exactly one place:
 | `AGENTS.md` (this file) | Enforceable rules, toolchain floor, module boundaries, contracts, verification commands, and settled decisions. |
 | `docs/architecture.md` | Annotated module layout, storage/backup rules detail, shared iOS archive formats, MapLibre/network/Live Updates mechanics, M3E component guide. |
 | `docs/testing-and-roadmap.md` | 3-tier test pyramid details, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, the closed Phase 0–24 bootstrap roadmap. |
-| `docs/releasing.md` | How a release reaches Google Play: what the release workflow does and checks, version numbers, the owner's one-time Play Console, Google Cloud and GitHub setup with the secrets and variables it reads, and cutting a release. |
+| `docs/releasing.md` | How a release reaches Google Play: what the release workflow does and checks, what an approval trusts, version numbers, the owner's one-time Play Console, Google Cloud and GitHub setup with the secrets and variables it reads, cutting a release, and what to do when Play refuses one. |
 | `README.md` | What OpenHikes for Android is, setup prerequisites, and high-level layout (no engineering rationale). |
 | `CONTRIBUTING.md` | Short path to a first contribution; points here for rules. |
 | `docs/privacy-policy.md`, `docs/terms.md` | The Android app’s record of its privacy policy and terms (what it sends, stores, and asks permission for), updated in the pull request of each change that alters it. A hiker is given the published pages the app links to, not these files: openhikes.app, from the OpenHikesWeb repository, one page per document for both apps in each app language, updated from these files. |
