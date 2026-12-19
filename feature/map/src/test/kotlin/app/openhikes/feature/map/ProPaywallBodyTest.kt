@@ -110,6 +110,21 @@ class ProPaywallBodyTest {
     }
 
     @Test
+    fun aListThatFitsKeepsThePinnedOfferRightUnderItsEnd() {
+        // A build without map keys sells two maps: the whole list fits over the offer on a tall phone.
+        setPaywall(PHONE_411_SHEET, providerKeys = MapProviderKeys())
+
+        assertWhollyOnScreen(OpenHikesTestTags.PRO_PAYWALL_PRIVACY)
+        assertListAboveOffer(OpenHikesTestTags.PRO_PAYWALL_PRICE, listGoesOn = false)
+        // Under the list's last line and its bottom spacing, not across the sheet's empty room.
+        assertThat(
+            bounds(OpenHikesTestTags.PRO_PAYWALL_PRICE).top - bounds(OpenHikesTestTags.PRO_PAYWALL_PRIVACY).bottom
+        )
+            .isAtMost(LIST_END_TO_PRICE)
+        OFFER.forEach(::assertWhollyOnScreen)
+    }
+
+    @Test
     fun inTheShortestLandscapePanelTheOfferLeadsAndTheFeaturesFollowIt() {
         setPaywall(SHORT_LANDSCAPE_PANEL)
 
@@ -364,10 +379,11 @@ class ProPaywallBodyTest {
         assertListAboveOffer(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
     }
 
-    /** [tag] sits under the scrolling list rather than in it. */
-    private fun assertListAboveOffer(tag: String) {
+    /** [tag] sits under the scrolling list rather than in it, with the divider while [listGoesOn]. */
+    private fun assertListAboveOffer(tag: String, listGoesOn: Boolean = true) {
         assertThat(bounds(OpenHikesTestTags.PRO_PAYWALL_LIST).bottom).isAtMost(bounds(tag).top)
-        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_MORE_BELOW).assertIsDisplayed()
+        val divider = composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_MORE_BELOW)
+        if (listGoesOn) divider.assertIsDisplayed() else divider.assertDoesNotExist()
     }
 
     /** The offer starts the body, above the list, with no divider: it scrolls with the list. */
@@ -469,6 +485,7 @@ class ProPaywallBodyTest {
     private fun setPaywall(
         size: DpSize,
         fontScale: Float = 1f,
+        providerKeys: MapProviderKeys = keys,
         status: ProStatus = forSale,
         isRestoring: Boolean = false,
         restoreOutcome: ProRestoreOutcome? = null,
@@ -476,7 +493,7 @@ class ProPaywallBodyTest {
         onTryAgain: () -> Unit = {}
     ) {
         uiState = ProPaywallUiState(
-            proStyles = MapStyleCatalog.proStyles(keys),
+            proStyles = MapStyleCatalog.proStyles(providerKeys),
             status = status,
             isRestoring = isRestoring,
             restoreOutcome = restoreOutcome
@@ -506,6 +523,9 @@ class ProPaywallBodyTest {
     private companion object {
         const val HOST_TAG = "paywall-host"
 
+        /** The list's bottom spacing, the divider and the offer's top padding, with some slack. */
+        val LIST_END_TO_PRICE = 40.dp
+
         /** The price and everything Google Play asks to be said beside it, and the action. */
         val OFFER = listOf(
             OpenHikesTestTags.PRO_PAYWALL_PRICE,
@@ -525,6 +545,9 @@ class ProPaywallBodyTest {
          * navigation bar.
          */
         val PHONE_360_SHEET = DpSize(360.dp, 668.dp)
+
+        /** The expanded sheet's room on a 411×891dp phone, measured the same way. */
+        val PHONE_411_SHEET = DpSize(411.dp, 779.dp)
 
         /**
          * The side panel on an 800×400dp landscape phone: 42% of the width, and the height less a

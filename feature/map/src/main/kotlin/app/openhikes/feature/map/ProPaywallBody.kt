@@ -46,8 +46,9 @@ private val OfferBottomPadding = 12.dp
  * when it changes.
  *
  * - **Pinned:** the list scrolls above the offer, which sits at the bottom of the sheet or side
- *   panel. A divider over the offer says the list goes on under it, as Material's scrolling dialogs
- *   do, and goes once the list is at its end. TalkBack reads the list, then the offer.
+ *   panel, or right under the list's end where the whole list fits above it. A divider over the
+ *   offer says the list goes on under it, as Material's scrolling dialogs do, and goes once the
+ *   list is at its end. TalkBack reads the list, then the offer.
  * - **Offer first:** where the offer and a strip of list at least [minListHeight] tall do not both
  *   fit, the offer leads and everything scrolls together: the price and Subscribe are the first
  *   thing on screen, with what they buy under them. A strip that showed less than a whole feature
@@ -130,9 +131,13 @@ private fun offerPlacement(roomToExpand: () -> Int, minListHeight: Dp) =
         val pinnedOffer = divider + offerPlaceable.height + OfferBottomPadding.roundToPx()
         if (pinnedOffer + minListHeight.roundToPx() <= room + roomToExpand()) {
             // At a lower detent the list shrinks; if the offer itself no longer fits, the body
-            // scrolls to it.
-            val listHeight = (room - pinnedOffer).coerceAtLeast(0)
-            val listPlaceable = listMeasurables.single().measure(Constraints.fixed(width, listHeight))
+            // scrolls to it. A list shorter than its room (a tablet's panel, a build that sells
+            // fewer maps) keeps the offer right under its end rather than across empty space.
+            val listRoom = (room - pinnedOffer).coerceAtLeast(0)
+            val listPlaceable = listMeasurables.single().measure(
+                Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = listRoom)
+            )
+            val listHeight = listPlaceable.height
             val edge = dividerMeasurables.single().measure(Constraints.fixed(width, divider))
             layout(width, maxOf(room, listHeight + pinnedOffer)) {
                 listPlaceable.place(0, 0)

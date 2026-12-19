@@ -368,18 +368,8 @@ private fun PaywallOffer(
                 textAlign = TextAlign.Center
             )
         }
-        // Google Play asks for whether a subscription is required to use the app beside the price,
-        // with no action needed to read it; scrolling the list to its subheader would be one.
         // Without Google Play the message already says it.
-        if (uiState.message != ProPaywallMessage.NO_GOOGLE_PLAY) {
-            Text(
-                text = stringResource(R.string.pro_paywall_stays_free),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.testTag(OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE)
-            )
-        }
+        if (uiState.message != ProPaywallMessage.NO_GOOGLE_PLAY) PaywallStaysFree()
         if (uiState.showsSubscribe) {
             Button(
                 onClick = onSubscribe,
@@ -394,6 +384,21 @@ private fun PaywallOffer(
             }
         }
     }
+}
+
+/**
+ * Google Play asks for whether a subscription is required to use the app beside the price, with no
+ * action needed to read it; scrolling the list to its subheader would be one.
+ */
+@Composable
+private fun PaywallStaysFree() {
+    Text(
+        text = stringResource(R.string.pro_paywall_stays_free),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.testTag(OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE)
+    )
 }
 
 @Composable
