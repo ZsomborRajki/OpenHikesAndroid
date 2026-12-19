@@ -7,12 +7,15 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.After
@@ -439,6 +442,69 @@ class HttpOfflineCountryServerTest {
         assertThat(destination.exists()).isFalse()
     }
 
+    @Test
+    fun unreadBodiesAreCanceledInsteadOfDrainedWhileFullyReadBodiesKeepTheConnection() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val payload = ByteArray(1024 * 1024) { (it % 253).toByte() }
+        val exchangeIndexes = mutableListOf<Int>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                exchangeIndexes.add(request.exchangeIndex)
+                return when (request.headers["Range"]) {
+                    "bytes=0-15" -> MockResponse.Builder().code(206)
+                        .addHeader("Content-Range", "bytes 0-${payload.size - 1}/${payload.size}")
+                        .body(Buffer().write(payload)).build()
+
+                    "bytes=16-31" -> MockResponse.Builder().code(200)
+                        .body(Buffer().write(payload)).build()
+
+                    else -> MockResponse.Builder().code(206)
+                        .addHeader("Content-Range", "bytes 16-31/${payload.size}")
+                        .body(Buffer().write(payload.copyOfRange(16, 32))).build()
+                }
+            }
+        }
+        val canceledCalls = AtomicInteger()
+        val countryServer = createCountryServer(
+            dispatcher,
+            OkHttpClient.Builder()
+                .eventListener(
+                    object : EventListener() {
+                        override fun canceled(call: Call) {
+                            canceledCalls.incrementAndGet()
+                        }
+                    }
+                )
+                .build()
+        )
+        val file = sampleFile(payload)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part")
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+
+        val oversizedSlice = countryServer.downloadFile(file, partial, destination, maxBytesToTransfer = 16L) {}
+        assertThat(oversizedSlice).isEqualTo(OfflineFileTransferStatus.PARTIAL_SLICE)
+        assertThat(canceledCalls.get()).isEqualTo(1)
+
+        val ignoredRange = runCatching {
+            countryServer.downloadFile(file, partial, destination, maxBytesToTransfer = 16L) {}
+        }.exceptionOrNull()
+        assertThat(ignoredRange).isInstanceOf(IOException::class.java)
+        assertThat(canceledCalls.get()).isEqualTo(2)
+
+        val exactSlices = List(2) {
+            partial.writeBytes(payload.copyOfRange(0, 16))
+            countryServer.downloadFile(file, partial, destination, maxBytesToTransfer = 32L) {}
+        }
+        assertThat(exactSlices).containsExactly(
+            OfflineFileTransferStatus.PARTIAL_SLICE,
+            OfflineFileTransferStatus.PARTIAL_SLICE
+        )
+        assertThat(canceledCalls.get()).isEqualTo(2)
+        assertThat(partial.readBytes()).isEqualTo(payload.copyOfRange(0, 32))
+        // A drained body would have returned its socket to the pool; a canceled one never does.
+        assertThat(exchangeIndexes).containsExactly(0, 0, 0, 1).inOrder()
+    }
+
     private fun invalidRangedResponses(fullPayload: ByteArray, slicePayload: ByteArray): List<MockResponse> = listOf(
         MockResponse.Builder().code(206).body(Buffer().write(slicePayload)).build(),
         MockResponse.Builder().code(206)
@@ -480,15 +546,15 @@ class HttpOfflineCountryServerTest {
         override fun dispatch(request: RecordedRequest): MockResponse = response
     }
 
-    private fun createCountryServer(dispatcher: kotlinx.coroutines.CoroutineDispatcher): HttpOfflineCountryServer {
-        val okHttp = OkHttpClient()
-        return HttpOfflineCountryServer(
-            manifestClient = okHttp,
-            downloadClient = okHttp,
-            serverBaseUrl = server.url("/").toString(),
-            ioDispatcher = dispatcher
-        )
-    }
+    private fun createCountryServer(
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        okHttp: OkHttpClient = OkHttpClient()
+    ): HttpOfflineCountryServer = HttpOfflineCountryServer(
+        manifestClient = okHttp,
+        downloadClient = okHttp,
+        serverBaseUrl = server.url("/").toString(),
+        ioDispatcher = dispatcher
+    )
 
     private fun sampleFile(payload: ByteArray): OfflineCountryFile = OfflineCountryFile(
         role = OfflineFileRole.BASEMAP,

@@ -120,17 +120,24 @@ internal class HttpOfflineCountryServer @Inject constructor(
         }
         val status = try {
             call.execute().use { response ->
-                val plan = resolveOfflineTransferPlan(response, transferRequest)
-                streamResponseToFile(
-                    StreamTransferContext(
-                        response = response,
-                        file = file,
-                        partialFile = partialFile,
-                        plan = plan,
-                        shouldContinue = shouldContinue,
-                        onProgress = onProgress
+                var keepConnection = false
+                try {
+                    val plan = resolveOfflineTransferPlan(response, transferRequest)
+                    val outcome = streamResponseToFile(
+                        StreamTransferContext(
+                            response = response,
+                            file = file,
+                            partialFile = partialFile,
+                            plan = plan,
+                            shouldContinue = shouldContinue,
+                            onProgress = onProgress
+                        )
                     )
-                )
+                    keepConnection = outcome.consumedWholeBody(response)
+                    outcome.status
+                } finally {
+                    if (!keepConnection) call.cancel()
+                }
             }
         } finally {
             cancelHandle?.dispose()
@@ -163,10 +170,10 @@ internal class HttpOfflineCountryServer @Inject constructor(
         val onProgress: (Long) -> Unit
     )
 
-    private suspend fun streamResponseToFile(ctx: StreamTransferContext): OfflineFileTransferStatus {
+    private suspend fun streamResponseToFile(ctx: StreamTransferContext): StreamTransferOutcome {
         ctx.onProgress(ctx.plan.initialWritten)
         val outcome = copyStreamToPartial(ctx)
-        return when {
+        val status = when {
             outcome.interrupted -> OfflineFileTransferStatus.INTERRUPTED
             outcome.bytesThisCall < ctx.plan.bytesLimit -> throw IOException(
                 "Unexpected EOF after ${outcome.bytesThisCall} of ${ctx.plan.bytesLimit} bytes " +
@@ -176,21 +183,41 @@ internal class HttpOfflineCountryServer @Inject constructor(
             outcome.totalWritten == ctx.file.byteCount -> OfflineFileTransferStatus.COMPLETE
             else -> OfflineFileTransferStatus.PARTIAL_SLICE
         }
+        return StreamTransferOutcome(status, outcome)
     }
 
-    private data class StreamCopyOutcome(val totalWritten: Long, val bytesThisCall: Long, val interrupted: Boolean)
-
-    private suspend fun copyStreamToPartial(ctx: StreamTransferContext): StreamCopyOutcome =
-        ctx.response.body.byteStream().use { input ->
-            var output: FileOutputStream? = null
-            try {
-                copyLoop(input, ctx) {
-                    output ?: FileOutputStream(ctx.partialFile, ctx.plan.append).also { output = it }
-                }
-            } finally {
-                output?.use { it.flush() }
-            }
+    /**
+     * Closing an HTTP/1.1 response that still has unread body bytes makes OkHttp drain them so the
+     * connection can be reused, which would spend a hiker's data on bytes this transfer refused
+     * (an ignored `Range`, an invalid `206`) or deliberately left unread (a `206` larger than the
+     * slice, an interrupted transfer). Only a body read to its declared end keeps the connection;
+     * every other response cancels its call first so closing it drops the socket instead.
+     */
+    private class StreamTransferOutcome(val status: OfflineFileTransferStatus, private val copy: StreamCopyOutcome) {
+        fun consumedWholeBody(response: Response): Boolean {
+            val declaredLength = response.body.contentLength()
+            return copy.reachedEof || (declaredLength >= 0L && copy.bytesThisCall == declaredLength)
         }
+    }
+
+    private data class StreamCopyOutcome(
+        val totalWritten: Long,
+        val bytesThisCall: Long,
+        val interrupted: Boolean,
+        val reachedEof: Boolean
+    )
+
+    // The body is closed with the response, after downloadFile has decided whether to cancel the call.
+    private suspend fun copyStreamToPartial(ctx: StreamTransferContext): StreamCopyOutcome {
+        var output: FileOutputStream? = null
+        try {
+            return copyLoop(ctx.response.body.byteStream(), ctx) {
+                output ?: FileOutputStream(ctx.partialFile, ctx.plan.append).also { output = it }
+            }
+        } finally {
+            output?.use { it.flush() }
+        }
+    }
 
     private suspend fun copyLoop(
         input: InputStream,
@@ -223,7 +250,8 @@ internal class HttpOfflineCountryServer @Inject constructor(
         return StreamCopyOutcome(
             totalWritten = totalWritten,
             bytesThisCall = bytesThisCall,
-            interrupted = interrupted
+            interrupted = interrupted,
+            reachedEof = reachedEof
         )
     }
 
