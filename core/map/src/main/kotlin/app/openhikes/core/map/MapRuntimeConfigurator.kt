@@ -13,6 +13,8 @@ import javax.inject.Singleton
 import kotlinx.io.files.Path
 import org.maplibre.compose.map.DefaultMapRuntime
 import org.maplibre.compose.resource.MapRequestInterceptor
+import org.maplibre.compose.resource.MapResourceError
+import org.maplibre.compose.resource.MapResourceKind
 import org.maplibre.compose.resource.MapResourceLoad
 import org.maplibre.compose.resource.MapResourceLoadRequest
 import org.maplibre.compose.resource.MapResourceProvider
@@ -43,15 +45,26 @@ internal fun openHikesMapRequestHeaders(url: String, userAgent: String): Map<Str
 
 /**
  * MapLibre takes one in-process [MapResourceProvider]: this one answers the terrain's
- * `openhikes-relief://` tiles from [relief] and the OpenHikes styles' glyphs from [glyphs].
+ * `openhikes-relief://` tiles from [relief], the OpenHikes styles' glyphs from [glyphs], and the
+ * raster tiles of the maps *Auto-Save Tiles* keeps from [rasterTiles], while it has them to keep or
+ * to answer from.
  */
 internal class OpenHikesMapResourceProvider(
     private val relief: OpenHikesReliefResourceProvider,
-    private val glyphs: OpenHikesGlyphResourceProvider
+    private val glyphs: OpenHikesGlyphResourceProvider,
+    private val rasterTiles: KeptRasterTiles? = null
 ) : MapResourceProvider {
-    override fun accepts(request: MapResourceRequest): Boolean = acceptsUrl(request.url)
+    override fun accepts(request: MapResourceRequest): Boolean =
+        acceptsUrl(request.url) || (request.kind == MapResourceKind.Tile && rasterTiles?.accepts(request.url) == true)
 
-    override suspend fun load(request: MapResourceLoadRequest): MapResourceLoad = loadUrl(request.url)
+    override suspend fun load(request: MapResourceLoadRequest): MapResourceLoad {
+        val raster = rasterTiles
+        return if (!acceptsUrl(request.url) && raster != null && request.kind == MapResourceKind.Tile) {
+            raster.load(request.toRasterTileRequest()).toMapResourceLoad()
+        } else {
+            loadUrl(request.url)
+        }
+    }
 
     fun acceptsUrl(url: String): Boolean = relief.acceptsUrl(url) || OpenHikesGlyphs.accepts(url)
 
@@ -74,7 +87,8 @@ class MapRuntimeConfigurator @Inject internal constructor(
     @ApplicationContext private val context: Context,
     private val buildInfo: AppBuildInfo,
     private val reliefResourceProvider: OpenHikesReliefResourceProvider,
-    private val glyphResourceProvider: OpenHikesGlyphResourceProvider
+    private val glyphResourceProvider: OpenHikesGlyphResourceProvider,
+    private val keptRasterTiles: KeptRasterTiles
 ) {
     private val configured = AtomicBoolean(false)
 
@@ -90,9 +104,41 @@ class MapRuntimeConfigurator @Inject internal constructor(
                 )
                 resourceProvider = OpenHikesMapResourceProvider(
                     relief = reliefResourceProvider,
-                    glyphs = glyphResourceProvider
+                    glyphs = glyphResourceProvider,
+                    rasterTiles = keptRasterTiles
                 )
             }
         }
     }
+}
+
+private fun MapResourceLoadRequest.toRasterTileRequest(): RasterTileRequest = RasterTileRequest(
+    url = url,
+    priorEtag = priorEtag,
+    priorModified = priorModified,
+    priorExpires = priorExpires,
+    priorData = priorData
+)
+
+private fun RasterTileLoad.toMapResourceLoad(): MapResourceLoad = when (this) {
+    is RasterTileLoad.Bytes -> MapResourceLoad.Bytes(
+        bytes = bytes,
+        etag = etag,
+        mustRevalidate = mustRevalidate,
+        modified = modified,
+        expires = expires
+    )
+
+    is RasterTileLoad.NotModified -> MapResourceLoad.NotModified(modified = modified, expires = expires)
+    is RasterTileLoad.Failed -> MapResourceLoad.Failed(
+        reason = when (reason) {
+            RasterTileLoad.Reason.NOT_FOUND -> MapResourceError.NotFound
+            RasterTileLoad.Reason.SERVER -> MapResourceError.Server
+            RasterTileLoad.Reason.CONNECTION -> MapResourceError.Connection
+            RasterTileLoad.Reason.RATE_LIMIT -> MapResourceError.RateLimit
+            RasterTileLoad.Reason.OTHER -> MapResourceError.Other
+        },
+        message = message,
+        retryAfter = retryAfter
+    )
 }
