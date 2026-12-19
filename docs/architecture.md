@@ -493,7 +493,28 @@ decision diverges them:
   more). `MapHttpResources` is the one seam to delete once the app runs a
   MapLibre release whose runtime takes the app's `User-Agent`
   (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose
-  0.22.0); its KDoc lists what goes and what stays.
+  0.22.0); its KDoc lists what goes and what stays, refused maps among them.
+- **Refused maps:** a map whose server refuses it (an account or key it no
+  longer accepts, a blocked client, a rate limit that does not lift) draws
+  nothing new, which looked the same as no signal. `MapHttpFetcher` tells
+  every status a server answers to `MapTileRefusalWatch`, which names the
+  catalog map by its tile address (never by key) and decides when it is
+  refused: four tiles refused 401/403 with none served in between (a style or
+  TileJSON counts as four), or 429s going on for 30 s with nothing served, so a
+  burst while panning says nothing; a lost connection, a timeout, a 5xx, a 404
+  outside coverage, a request never sent offline or under Data Saver, a
+  refused revalidation of a copy MapLibre already drew (the ambient cache
+  keeps drawing it), sprites and glyphs never count, and a served tile ends
+  it. `RefusedMapPolicy` (`:core:model`) then has `MapBasemapCoordinator` show
+  `MapBasemapNotice.TilesRefused` for the map drawn, only when no offline
+  notice is showing: *This map can’t load right now* with *Switch Map*, which
+  opens Map Modes (never closes it). It is told once each time the map is put
+  on screen: it goes when a tile comes through or another map is drawn and
+  does not come back while that map stays on screen; closing it keeps it
+  closed for that map this session. Nothing drawn or stored changes:
+  `MapStyleCatalog.renderable` still decides the map. The OpenHikes maps'
+  tiles come from OpenHikes's own server through `VectorTileNetworkClient`,
+  not MapLibre's requests, and are not watched.
 - **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands

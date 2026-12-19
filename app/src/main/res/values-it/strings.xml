@@ -117,5 +117,7 @@
     <string name="map_basemap_offer_action">Usa la mappa scaricata</string>
     <string name="map_basemap_unreadable_title">Impossibile aprire le mappe scaricate</string>
     <string name="map_basemap_unreadable_action">Apri Mappe offline</string>
+    <string name="map_basemap_refused_title">Al momento questa mappa non si carica</string>
+    <string name="map_basemap_refused_action">Cambia mappa</string>
     <string name="map_basemap_notice_dismiss_description">Chiudi l’avviso della mappa</string>
 </resources>

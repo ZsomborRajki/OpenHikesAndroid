@@ -16,6 +16,7 @@ import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
+import app.openhikes.core.testing.android.FakeMapTileRefusals
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -216,6 +217,7 @@ class MapModesProViewModelTest {
             keptTiles = FakeKeptTileStore(),
             mapProviderKeys = keys,
             proEntitlementRepository = pro,
+            tileRefusals = FakeMapTileRefusals(),
             scope = backgroundScope,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         ),

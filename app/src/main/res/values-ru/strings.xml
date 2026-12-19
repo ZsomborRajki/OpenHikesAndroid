@@ -117,5 +117,7 @@
     <string name="map_basemap_offer_action">Использовать загруженную карту</string>
     <string name="map_basemap_unreadable_title">Не удаётся открыть загруженные карты</string>
     <string name="map_basemap_unreadable_action">Открыть «Офлайн-карты»</string>
+    <string name="map_basemap_refused_title">Эту карту сейчас не загрузить</string>
+    <string name="map_basemap_refused_action">Сменить карту</string>
     <string name="map_basemap_notice_dismiss_description">Закрыть уведомление карты</string>
 </resources>

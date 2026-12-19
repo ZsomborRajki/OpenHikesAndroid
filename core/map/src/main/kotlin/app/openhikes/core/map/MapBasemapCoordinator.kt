@@ -17,6 +17,7 @@ import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.OfflineBasemapPolicy
+import app.openhikes.core.model.RefusedMapPolicy
 import app.openhikes.core.model.UserSettings
 import java.io.IOException
 import javax.inject.Inject
@@ -63,6 +64,10 @@ import kotlinx.coroutines.flow.withIndex
  * So offline it counts as drawing only while a kept tile of it lies under the camera's center at
  * about the zoom shown; elsewhere it is a cold miss like any style never drawn, and the downloaded
  * map is offered as ever. That is looked up in memory, once the camera has come to rest.
+ *
+ * Online, the map drawn can still fail to load when its server refuses its tiles ([tileRefusals]
+ * says which maps; see [MapTileRefusalWatch]). That gets a notice of its own, offering Map Modes,
+ * when no offline notice is showing ([RefusedMapPolicy]); what is drawn does not change.
  */
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -75,6 +80,7 @@ class MapBasemapCoordinator @Inject constructor(
     private val keptTiles: KeptTileStore,
     private val mapProviderKeys: MapProviderKeys,
     proEntitlementRepository: ProEntitlementRepository,
+    tileRefusals: MapTileRefusals,
     @ApplicationScope scope: CoroutineScope,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
@@ -121,6 +127,12 @@ class MapBasemapCoordinator @Inject constructor(
                 coverageNow.map { covered ->
                     OfflineBasemapPolicy.decide(chosenStyle, allowsRemoteRequests, covered, session, keptInView)
                 }
+            }
+        }
+        .distinctUntilChanged()
+        .let { offline ->
+            combine(offline, tileRefusals.refusedStyleIds, sessionState) { decision, refused, session ->
+                RefusedMapPolicy.decide(decision, refused, session)
             }
         }
         .distinctUntilChanged()

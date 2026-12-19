@@ -41,6 +41,7 @@ import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
+import app.openhikes.core.testing.android.FakeMapTileRefusals
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
@@ -373,6 +374,137 @@ class MapShellBasemapTest {
         assertThat(shell.basemapNotice.value).isNull()
     }
 
+    @Test
+    fun aMapWhoseServerRefusesItIsExplainedWithTheSwitchAndNothingDrawnChanges() = runTest {
+        val refusals = FakeMapTileRefusals()
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.OSM_RASTER))
+        val camera = MapCameraTracker()
+        val network = FakeMapNetworkPolicy()
+        val shell = shellViewModel(
+            settings,
+            camera = camera,
+            coordinator = basemapCoordinator(
+                settings,
+                FakeOfflineCountryRepository(),
+                network,
+                camera,
+                refusals = refusals
+            )
+        )
+        val notices = mutableListOf<MapBasemapNotice?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            shell.basemapNotice.collect { notices += it }
+        }
+        collectChrome(shell, FRANKFURT)
+        assertThat(shell.basemapNotice.value).isNull()
+
+        refusals.refuse(MapStyleId.OSM_RASTER)
+        settle()
+        assertThat(shell.basemapNotice.value).isEqualTo(MapBasemapNotice.TilesRefused(MapStyleId.OSM_RASTER))
+        assertThat(shell.chromeUiState.value.overlayState.mapStyleId).isEqualTo(MapStyleId.OSM_RASTER)
+        assertThat(settings.currentSettings.mapStyleId).isEqualTo(MapStyleId.OSM_RASTER)
+
+        // The connection flickering while it is refused neither repeats the notice nor takes it away.
+        network.allowsInteractiveMapRequests.value = false
+        settle()
+        network.allowsInteractiveMapRequests.value = true
+        settle()
+        advanceTimeBy(MapBasemapCoordinator.RETURN_HOLD_MILLIS + 1)
+        runCurrent()
+        assertThat(notices.filterNotNull()).hasSize(1)
+
+        // Its tiles come through: the notice goes by itself.
+        refusals.serve(MapStyleId.OSM_RASTER)
+        settle()
+        assertThat(shell.basemapNotice.value).isNull()
+        assertThat(notices.filterNotNull()).hasSize(1)
+    }
+
+    @Test
+    fun aRefusedMapThatIsNotTheOneDrawnIsNeverExplained() = runTest {
+        val refusals = FakeMapTileRefusals()
+        refusals.refuse(MapStyleId.STADIA_OUTDOORS)
+        // A locked Pro choice: the free map is drawn, the choice kept, and the free map loads.
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS))
+        val camera = MapCameraTracker()
+        val shell = shellViewModel(
+            settings,
+            camera = camera,
+            coordinator = basemapCoordinator(
+                settings,
+                FakeOfflineCountryRepository(),
+                FakeMapNetworkPolicy(),
+                camera,
+                keys = BOTH_KEYS,
+                refusals = refusals
+            ),
+            keys = BOTH_KEYS
+        )
+        collectChrome(shell, FRANKFURT)
+
+        assertThat(shell.chromeUiState.value.overlayState.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
+        assertThat(shell.basemapNotice.value).isNull()
+    }
+
+    @Test
+    fun theOfflineOfferGoesBeforeARefusal() = runTest {
+        val refusals = FakeMapTileRefusals()
+        refusals.refuse(MapStyleId.OSM_RASTER)
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.OSM_RASTER))
+        val camera = MapCameraTracker()
+        val network = FakeMapNetworkPolicy(allowsRequests = false)
+        val offline = FakeOfflineCountryRepository(installedGermany)
+        val shell = shellViewModel(
+            settings,
+            offline,
+            network,
+            camera,
+            coordinator = basemapCoordinator(settings, offline, network, camera, refusals = refusals)
+        )
+        collectChrome(shell, FRANKFURT)
+
+        assertThat(shell.basemapNotice.value).isEqualTo(MapBasemapNotice.OfferDownloadedMap(MapStyleId.OSM_RASTER))
+    }
+
+    @Test
+    fun aClosedRefusalNoticeStaysClosedForThatMapThisSession() = runTest {
+        val refusals = FakeMapTileRefusals()
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.OSM_RASTER))
+        val camera = MapCameraTracker()
+        val shell = shellViewModel(
+            settings,
+            camera = camera,
+            coordinator = basemapCoordinator(
+                settings,
+                FakeOfflineCountryRepository(),
+                FakeMapNetworkPolicy(),
+                camera,
+                refusals = refusals
+            )
+        )
+        collectChrome(shell, FRANKFURT)
+        refusals.refuse(MapStyleId.OSM_RASTER)
+        settle()
+        val notice = checkNotNull(shell.basemapNotice.value)
+
+        shell.onDismissBasemapNotice(notice)
+        settle()
+        assertThat(shell.basemapNotice.value).isNull()
+
+        // Its tiles come through and are refused again: closed is closed.
+        refusals.serve(MapStyleId.OSM_RASTER)
+        settle()
+        refusals.refuse(MapStyleId.OSM_RASTER)
+        settle()
+        assertThat(shell.basemapNotice.value).isNull()
+
+        // Another refused map is still explained.
+        refusals.refuse(MapStyleId.OPENFREEMAP)
+        settings.setMapStyleId(MapStyleId.OPENFREEMAP)
+        settle()
+        assertThat(shell.basemapNotice.value).isEqualTo(MapBasemapNotice.TilesRefused(MapStyleId.OPENFREEMAP))
+    }
+
     // The coordinator shares its decision from the background scope, which advanceUntilIdle leaves alone.
     // Coverage waits for the camera to rest, on the same virtual clock.
     private fun TestScope.settle() {
@@ -397,7 +529,8 @@ class MapShellBasemapTest {
         camera: MapCameraTracker,
         pro: FakeProEntitlementRepository = FakeProEntitlementRepository(),
         keys: MapProviderKeys = MapProviderKeys.Empty,
-        keptTiles: FakeKeptTileStore = FakeKeptTileStore()
+        keptTiles: FakeKeptTileStore = FakeKeptTileStore(),
+        refusals: FakeMapTileRefusals = FakeMapTileRefusals()
     ): MapBasemapCoordinator = MapBasemapCoordinator(
         userSettingsRepository = settings,
         offlineCountryRepository = offline,
@@ -406,6 +539,7 @@ class MapShellBasemapTest {
         mapProviderKeys = keys,
         proEntitlementRepository = pro,
         keptTiles = keptTiles,
+        tileRefusals = refusals,
         scope = backgroundScope,
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
