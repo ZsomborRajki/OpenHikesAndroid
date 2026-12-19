@@ -237,15 +237,27 @@ object WeatherFocus {
      * within [TRAIL_FOLLOW_RADIUS_METERS], `Place` never) and displacement from the active
      * weather anchor meets [minimumDisplacementMeters] (preventing stationary GPS jitter from
      * arming 60-second refreshes). When no subject is anchored yet, any fix is accepted.
+     *
+     * Hops each shorter than the threshold never re-anchor, so warnings checked at one point and
+     * carried to a nearby anchor could keep standing for a hiker who has since walked well beyond
+     * both. The subject also follows the hiker out of the area [shownWarningsCheck] covers when it
+     * still covers the anchor, so those warnings read as not checked there and a (throttled)
+     * movement refresh is owed.
      */
     fun hikerMoved(
         current: WeatherFocusState,
         coordinate: GeoCoordinate,
-        minimumDisplacementMeters: Double = MOVEMENT_THRESHOLD_METERS
+        minimumDisplacementMeters: Double = MOVEMENT_THRESHOLD_METERS,
+        shownWarningsCheck: WeatherAlertOrigin? = null
     ): Pair<WeatherFocusState, Boolean> {
         val nextSubject = subjectFollowing(current, coordinate)
         val previous = current.subject
+        val leftCheckedArea = previous != null &&
+            shownWarningsCheck != null &&
+            shownWarningsCheck.covers(previous.coordinate) &&
+            !shownWarningsCheck.covers(coordinate)
         val displacedEnough = previous == null ||
+            leftCheckedArea ||
             RouteGeometry.distanceMeters(previous.coordinate, coordinate) >= minimumDisplacementMeters
         return if (nextSubject == null || nextSubject == previous || !displacedEnough) {
             current to false

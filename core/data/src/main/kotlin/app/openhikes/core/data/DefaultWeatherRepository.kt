@@ -320,7 +320,11 @@ class DefaultWeatherRepository internal constructor(
                 }
             }
             is WeatherCommand.HikerMoved -> {
-                val (next, changed) = WeatherFocus.hikerMoved(focusState, command.coordinate)
+                val (next, changed) = WeatherFocus.hikerMoved(
+                    current = focusState,
+                    coordinate = command.coordinate,
+                    shownWarningsCheck = focusState.subject?.let { cache[it.key]?.effectiveAlertOrigin }
+                )
                 if (changed) {
                     focusState = next
                     evaluateCurrentSubject(WeatherRequestReason.MOVEMENT, loopScope)

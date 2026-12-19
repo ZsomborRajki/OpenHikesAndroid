@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.weather.WeatherReadingCodec
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceForecastState
@@ -49,6 +50,8 @@ class DefaultWeatherRepositoryWarningsTest {
     private val alongTrail = GeoCoordinate(40.06, -105.27) // ~5 km north of boulder (within 25 km trail radius)
     private val relocatedTrail = GeoCoordinate(40.12, -105.27) // ~6.7 km north of alongTrail
     private val jitterNearBoulder = GeoCoordinate(40.0151, -105.27) // ~11 m from boulder (< 500 m)
+    private val hopFromBoulder = GeoCoordinate(40.0186, -105.27) // ~400 m north of boulder
+    private val secondHopFromBoulder = GeoCoordinate(40.0222, -105.27) // ~400 m on, ~800 m from boulder
     private val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
     private val walkedHike = HikeId("walked")
     private val otherHike = HikeId("other")
@@ -604,6 +607,104 @@ class DefaultWeatherRepositoryWarningsTest {
         assertThat(repo.shownAlerts()).isNull()
         assertThat(repo.shownSnapshot()?.alertOrigin).isNull()
         assertThat(store.stored?.snapshot?.alerts).isNull()
+        assertThat(notifier.delivered).hasSize(1)
+    }
+
+    @Test
+    fun aWarningCarriedToAnotherPointByAnEarlierVersionIsReadAsNotChecked() = runTest {
+        // Earlier versions stored a fresh forecast at B together with A's standing warning, carried
+        // over by cache key alone and with no record of where it was checked.
+        val now = clock.nowEpochMillis()
+        val alertAtA = storm(id = "storm-a", endsAtEpochMillis = now + Duration.ofHours(1).toMillis())
+        val written = StoredWeatherReading(
+            snapshot = WeatherTestFixtures.snapshot(
+                nowEpochMillis = now - Duration.ofMinutes(5).toMillis(),
+                temperatureCelsius = 20.0,
+                alerts = WeatherAlerts.Active(listOf(alertAtA))
+            ),
+            subject = WeatherSubject.Me(denver)
+        )
+        val legacyPayload = WeatherReadingCodec.encode(written).replace(Regex(""","alertOrigin":\{[^}]*\}"""), "")
+        assertThat(legacyPayload).doesNotContain("alertOrigin")
+        store.stored = WeatherReadingCodec.decode(legacyPayload)
+        assertThat(store.stored?.snapshot?.temperatureCelsius).isEqualTo(20.0)
+
+        val warningsGate = CompletableDeferred<WeatherAlerts>()
+        forecast.provider = {
+            WeatherTestFixtures.snapshot(
+                nowEpochMillis = clock.nowEpochMillis(),
+                temperatureCelsius = 21.0,
+                alerts = WeatherAlerts.Unavailable
+            )
+        }
+        warnings.provider = { warningsGate.await() }
+
+        val repo = repository(backgroundScope)
+        repo.updateAlertSession(WeatherAlertSession.Recording)
+        repo.pinToHiker(denver)
+        runCurrent()
+
+        repo.assertUncheckedBadge(WeatherSubject.Me(denver), 21.0)
+        assertUncheckedStored(WeatherSubject.Me(denver), 21.0)
+        assertThat(notifier.attempts).isEmpty()
+
+        warningsGate.completeExceptionally(IOException("warning service unavailable"))
+        runCurrent()
+        repo.assertUncheckedBadge(WeatherSubject.Me(denver), 21.0)
+        assertUncheckedStored(WeatherSubject.Me(denver), 21.0)
+        assertThat(notifier.attempts).isEmpty()
+    }
+
+    @Test
+    fun shortHopsPastTheCheckedAreaDropItsWarningAndOweAThrottledRefresh() = runTest {
+        val alertAtA = storm(
+            id = "storm-a",
+            endsAtEpochMillis = clock.nowEpochMillis() + Duration.ofHours(6).toMillis()
+        )
+        warnings.answer(WeatherAlerts.Active(listOf(alertAtA)))
+        val checkedAtA = clock.nowEpochMillis()
+
+        val repo = repository(backgroundScope)
+        repo.updateAlertSession(WeatherAlertSession.Recording)
+        repo.pinToHiker(boulder)
+        runCurrent()
+        assertThat(repo.shownAlerts()).isEqualTo(WeatherAlerts.Active(listOf(alertAtA)))
+        assertThat(notifier.delivered.map { it.id }).containsExactly("storm-a")
+
+        // Re-anchored 400 m away with a failed check: A's check still covers B, so its warning stands.
+        clock.advanceBy(Duration.ofMinutes(2))
+        warnings.failWith()
+        repo.focusOnHiker(hopFromBoulder)
+        runCurrent()
+        assertThat(forecast.requestedCoordinates).containsExactly(boulder, hopFromBoulder).inOrder()
+        assertThat(repo.shownAlerts()).isEqualTo(WeatherAlerts.Active(listOf(alertAtA)))
+        assertThat(repo.shownSnapshot()?.alertOrigin).isEqualTo(WeatherAlertOrigin(boulder, checkedAtA))
+        assertThat(store.stored?.subject).isEqualTo(WeatherSubject.Me(hopFromBoulder))
+        assertThat(store.stored?.snapshot?.alertOrigin).isEqualTo(WeatherAlertOrigin(boulder, checkedAtA))
+
+        // Another 400 m on is under the movement threshold from B but 800 m from where A was checked:
+        // the warning no longer reads as checked there, and no request goes out inside the floor.
+        clock.advanceBy(Duration.ofSeconds(10))
+        advanceTimeBy(10_000L)
+        repo.hikerMoved(secondHopFromBoulder)
+        runCurrent()
+        assertThat(forecast.requestedCoordinates).containsExactly(boulder, hopFromBoulder).inOrder()
+        repo.assertUncheckedBadge(WeatherSubject.Me(secondHopFromBoulder), 12.0)
+        assertThat(notifier.delivered).hasSize(1)
+
+        // Later fixes nearby neither re-anchor nor request again.
+        repo.hikerMoved(GeoCoordinate(40.0223, -105.27))
+        runCurrent()
+        assertThat(forecast.requestedCoordinates).hasSize(2)
+
+        // Once the floor passes, the owed refresh lands at C; its failed check stays unchecked.
+        clock.advanceBy(Duration.ofSeconds(55))
+        advanceTimeBy(55_000L)
+        runCurrent()
+        assertThat(forecast.requestedCoordinates)
+            .containsExactly(boulder, hopFromBoulder, secondHopFromBoulder).inOrder()
+        repo.assertUncheckedBadge(WeatherSubject.Me(secondHopFromBoulder), 12.0)
+        assertUncheckedStored(WeatherSubject.Me(secondHopFromBoulder), 12.0)
         assertThat(notifier.delivered).hasSize(1)
     }
 }
