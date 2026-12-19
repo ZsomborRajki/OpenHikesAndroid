@@ -1,7 +1,6 @@
 package app.openhikes.core.data
 
 import android.database.SQLException
-import android.database.sqlite.SQLiteConstraintException
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.photos.HikeArchiveLimits
@@ -10,6 +9,7 @@ import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.common.photos.PhotoCreditWording
 import app.openhikes.core.common.photos.PreparedHikeArchive
+import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
@@ -44,12 +44,13 @@ import kotlinx.coroutines.withContext
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 internal class HikePhotoImportStore(
+    database: OpenHikesDatabase,
     private val hikeDao: HikeDao,
     private val trailPointDao: TrailPointDao,
     private val hikeWalkDao: HikeWalkDao,
     private val hikePhotoDao: HikePhotoDao,
     private val photoStore: HikePhotoStore,
-    private val photoLibraryMirror: PhotoLibraryMirror,
+    photoLibraryMirror: PhotoLibraryMirror,
     private val photoFileIo: PhotoFileIo,
     private val cameraCaptureTempStore: CameraCaptureTempStore,
     private val clock: OpenHikesClock,
@@ -61,6 +62,13 @@ internal class HikePhotoImportStore(
     private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() }
 ) {
     private val shareFiles = shareCache.hikes
+    private val mirroredCameraPhotoLinker = MirroredCameraPhotoLinker(
+        database = database,
+        trailPointDao = trailPointDao,
+        hikePhotoDao = hikePhotoDao,
+        photoStore = photoStore,
+        photoLibraryMirror = photoLibraryMirror
+    )
 
     suspend fun addCameraPhoto(
         hikeId: HikeId,
@@ -73,7 +81,7 @@ internal class HikePhotoImportStore(
         if (shouldFailFirstSave()) {
             Result.failure(IOException("Simulated photo save failure"))
         } else {
-            runPhotoCatching {
+            val committed = runPhotoCatching {
                 val resolvedTime = resolveCameraCaptureTimestamp(rawBytes, capturedAtEpochMillis)
                 val photoId = UUID.randomUUID().toString()
                 val writeResult = photoStore.writeCameraJpeg(photoId, rawBytes)
@@ -81,19 +89,21 @@ internal class HikePhotoImportStore(
                 if (writtenFile == null) {
                     Result.failure(writeResult.exceptionOrNull() ?: IOException("Unable to store photo"))
                 } else {
-                    val committed = commitCameraPhotoRow(
+                    commitCameraPhotoRow(
                         hikeId = hikeId,
                         photoId = photoId,
                         capturedAtEpochMillis = resolvedTime,
                         coordinate = coordinate,
                         placeId = placeId,
                         writtenFile = writtenFile
-                    )
-                    committed.onSuccess { saved ->
-                        if (saveToSystemLibrary) {
-                            mirrorCapturedPhotoBestEffort(saved, writtenFile)
-                        }
-                    }
+                    ).map { saved -> saved to writtenFile }
+                }
+            }
+            committed.map { (saved, writtenFile) ->
+                if (saveToSystemLibrary) {
+                    mirroredCameraPhotoLinker.mirrorAndLinkBestEffort(saved, writtenFile) ?: saved
+                } else {
+                    saved
                 }
             }
         }
@@ -541,33 +551,6 @@ internal class HikePhotoImportStore(
     } catch (error: SQLException) {
         photoStore.deleteFiles(candidate)
         Result.failure(error)
-    }
-
-    private suspend fun mirrorCapturedPhotoBestEffort(photo: HikePhoto, writtenFile: File) {
-        val bytes = runCatching { writtenFile.readBytes() }.getOrNull() ?: return
-        val mirroredAssetId = photoLibraryMirror.saveCameraPhoto(
-            jpegBytes = bytes,
-            capturedAtEpochMillis = photo.capturedAtEpochMillis,
-            coordinate = photo.coordinate
-        ).getOrNull()?.takeIf { it.isNotBlank() } ?: return
-        try {
-            linkOrDeduplicateMirroredAsset(photo, mirroredAssetId)
-        } catch (_: SQLiteConstraintException) {
-            runCatching { linkOrDeduplicateMirroredAsset(photo, mirroredAssetId) }
-        }
-    }
-
-    private suspend fun linkOrDeduplicateMirroredAsset(photo: HikePhoto, mirroredAssetId: String) {
-        val concurrentDuplicate = hikePhotoDao.findByHikeAndAssetId(photo.hikeId.value, mirroredAssetId)
-        if (concurrentDuplicate != null && concurrentDuplicate.id != photo.id) {
-            val mergedPlaceId = photo.placeId ?: concurrentDuplicate.placeId
-            hikePhotoDao.updatePlaceId(photo.hikeId.value, photo.id, mergedPlaceId)
-            hikePhotoDao.deleteById(photo.hikeId.value, concurrentDuplicate.id)
-            hikePhotoDao.linkAssetIdentifier(photo.hikeId.value, photo.id, mirroredAssetId)
-            photoStore.deleteFiles(concurrentDuplicate.toDomain())
-        } else {
-            hikePhotoDao.linkAssetIdentifier(photo.hikeId.value, photo.id, mirroredAssetId)
-        }
     }
 
     private suspend fun findExistingByAsset(

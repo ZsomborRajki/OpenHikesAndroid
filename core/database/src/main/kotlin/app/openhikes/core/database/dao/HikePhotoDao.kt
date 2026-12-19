@@ -50,11 +50,26 @@ interface HikePhotoDao {
     @Query(
         """
         UPDATE hike_photos
-        SET asset_local_identifier = :assetLocalIdentifier
+        SET asset_local_identifier = :assetLocalIdentifier,
+            place_id = :placeId,
+            latitude = :latitude,
+            longitude = :longitude,
+            match_evidence_id = :matchEvidenceId,
+            sent_to_community_at_epoch_millis = :sentToCommunityAtEpochMillis
         WHERE hike_id = :hikeId AND id = :photoId
         """
     )
-    suspend fun linkAssetIdentifier(hikeId: String, photoId: String, assetLocalIdentifier: String): Int
+    @Suppress("LongParameterList")
+    suspend fun linkMirroredAsset(
+        hikeId: String,
+        photoId: String,
+        assetLocalIdentifier: String,
+        placeId: String?,
+        latitude: Double?,
+        longitude: Double?,
+        matchEvidenceId: String?,
+        sentToCommunityAtEpochMillis: Long?
+    ): Int
 
     @Query("DELETE FROM hike_photos WHERE hike_id = :hikeId AND id = :photoId")
     suspend fun deleteById(hikeId: String, photoId: String): Int
