@@ -81,14 +81,12 @@ class TrackJournal(
             runIo {
                 closeHandleQuietly()
                 directory.mkdirs()
-                if (journalFile.exists()) journalFile.delete()
-                if (metadataFile.exists()) metadataFile.delete()
-
-                writeAtomicFile(journalFile, TrackJournalCodec.encodeHeader(sessionId, startedAtEpochMillis))
-                val newHandle = handleFactory.open(journalFile)
-                fileHandle = newHandle
-                committedByteCount = newHandle.seekToEnd()
-                hasTornTail = false
+                if (journalFile.exists() && !journalFile.delete()) {
+                    throw TrackJournalException.Io("Failed to delete previous track journal file")
+                }
+                if (metadataFile.exists() && !metadataFile.delete()) {
+                    throw TrackJournalException.Io("Failed to delete previous journal metadata file")
+                }
 
                 val nowMillis = clock.now().toEpochMilli()
                 val newMetadata = TrackJournalMetadata(
@@ -99,13 +97,32 @@ class TrackJournal(
                     pausedIntervals = emptyList(),
                     title = title
                 )
-                metadata = newMetadata
-                pending.clear()
-                pending.addAll(carryingPoints)
-                lastFlushAtMillis = nowMillis
-                cancelScheduledFlush()
-                writeMetadata(newMetadata)
-                flushInternal()
+                var committed = false
+                try {
+                    // Stage metadata as starting first so a crash before both files are committed
+                    // leaves a proven interrupted brand-new start rather than an ambiguous lone file.
+                    writeMetadata(newMetadata.copy(isStarting = true))
+                    val initialBytes = if (carryingPoints.isEmpty()) {
+                        TrackJournalCodec.encodeHeader(sessionId, startedAtEpochMillis)
+                    } else {
+                        TrackJournalCodec.encodeHeader(sessionId, startedAtEpochMillis) +
+                            TrackJournalCodec.encodePoints(carryingPoints)
+                    }
+                    writeAtomicFile(journalFile, initialBytes)
+                    val newHandle = handleFactory.open(journalFile)
+                    fileHandle = newHandle
+                    committedByteCount = newHandle.seekToEnd()
+                    hasTornTail = false
+
+                    metadata = newMetadata
+                    pending.clear()
+                    lastFlushAtMillis = nowMillis
+                    cancelScheduledFlush()
+                    writeMetadata(newMetadata)
+                    committed = true
+                } finally {
+                    if (!committed) cleanupAbortedStart()
+                }
             }
         }
     }
@@ -213,25 +230,35 @@ class TrackJournal(
         }
     }
 
-    /** Whether a session is on disk, without reading it: one under way, or one cut off and not yet recovered. */
+    /** Whether any journal file is on disk, without reading it. */
     suspend fun hasSession(): Boolean = mutex.withLock {
-        withContext(ioDispatcher) { journalFile.exists() && metadataFile.exists() }
+        withContext(ioDispatcher) { journalFile.exists() || metadataFile.exists() }
     }
 
     /**
      * Whether the journal holds a session that is not yet in the hike library: one under way, one
-     * stopped and waiting to be saved, or one that can no longer be read, which counts as unsaved.
-     * Only a session marked saved ([markSaved]) is not: it is a leftover whose deletion failed.
+     * stopped and waiting to be saved, or an incomplete or unreadable pair, which counts as unsaved.
+     * Only a positively absent pair, or a remnant whose metadata proves it was saved, intentionally
+     * discarded, or an interrupted brand-new start ([TrackJournalMetadata.isSettled]), is not.
      */
     suspend fun holdsUnsavedSession(): Boolean = mutex.withLock {
         withContext(ioDispatcher) { holdsUnsavedSessionInternal() }
     }
 
-    private fun holdsUnsavedSessionInternal(): Boolean = journalFile.exists() &&
-        metadataFile.exists() &&
-        runCatching {
+    private fun readMetadataOrNull(): TrackJournalMetadata? {
+        if (!metadataFile.exists()) return null
+        return runCatching {
             json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
-        }.getOrNull()?.savedAtEpochMillis == null
+        }.getOrNull()
+    }
+
+    private fun holdsUnsavedSessionInternal(): Boolean {
+        val hasJournal = journalFile.exists()
+        val hasMetadata = metadataFile.exists()
+        if (!hasJournal && !hasMetadata) return false
+        val onDiskMeta = readMetadataOrNull()
+        return onDiskMeta == null || !onDiskMeta.isSettled
+    }
 
     /**
      * Marks the session [sessionId] on disk as saved into the hike library, atomically, before the
@@ -258,24 +285,44 @@ class TrackJournal(
                 if (fileHandle != null) {
                     flushInternal()
                 }
-                if (!journalFile.exists() || !metadataFile.exists()) return@runIo null
+                val hasJournal = journalFile.exists()
+                val hasMetadata = metadataFile.exists()
+                if (!hasJournal && !hasMetadata) return@runIo null
+                if (!hasMetadata) {
+                    throw TrackJournalException.Io("Missing journal metadata file")
+                }
                 val loadedMeta = json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
-                val journalBytes = journalFile.readBytes()
-                val header = TrackJournalCodec.decodeHeader(journalBytes)
-                if (!TrackJournalCodec.headerMatchesMetadata(
-                        header,
-                        loadedMeta.sessionId,
-                        loadedMeta.startedAtEpochMillis
-                    )
-                ) {
-                    throw TrackJournalException.InvalidHeader("Journal header does not match metadata")
+                if (loadedMeta.isSettled) {
+                    val points = if (hasJournal) {
+                        runCatching { decodeValidatedPoints(loadedMeta) }.getOrDefault(emptyList())
+                    } else {
+                        emptyList()
+                    }
+                    return@runIo TrackJournalSession(metadata = loadedMeta, points = points)
+                }
+                if (!hasJournal) {
+                    throw TrackJournalException.Io("Missing track journal file")
                 }
                 TrackJournalSession(
                     metadata = loadedMeta,
-                    points = TrackJournalCodec.decodeRecords(journalBytes)
+                    points = decodeValidatedPoints(loadedMeta)
                 )
             }
         }
+    }
+
+    private fun decodeValidatedPoints(loadedMeta: TrackJournalMetadata): List<RecordingPoint> {
+        val journalBytes = journalFile.readBytes()
+        val header = TrackJournalCodec.decodeHeader(journalBytes)
+        if (!TrackJournalCodec.headerMatchesMetadata(
+                header,
+                loadedMeta.sessionId,
+                loadedMeta.startedAtEpochMillis
+            )
+        ) {
+            throw TrackJournalException.InvalidHeader("Journal header does not match metadata")
+        }
+        return TrackJournalCodec.decodeRecords(journalBytes)
     }
 
     suspend fun reopenForAppending() = mutex.withLock {
@@ -471,12 +518,32 @@ class TrackJournal(
     private fun discardInternal() {
         cancelScheduledFlush()
         closeHandle()
+        markMetadataDiscardedBestEffort()
         if (journalFile.exists() && !journalFile.delete()) {
             throw TrackJournalException.Io("Failed to delete track journal file")
         }
         if (metadataFile.exists() && !metadataFile.delete()) {
             throw TrackJournalException.Io("Failed to delete journal metadata file")
         }
+        pending.clear()
+        metadata = null
+        lastFlushAtMillis = null
+        committedByteCount = 0L
+        hasTornTail = false
+    }
+
+    private fun markMetadataDiscardedBestEffort() {
+        val onDisk = readMetadataOrNull() ?: return
+        if (onDisk.isSettled) return
+        runCatching {
+            writeMetadata(onDisk.copy(discardedAtEpochMillis = clock.now().toEpochMilli()))
+        }
+    }
+
+    private fun cleanupAbortedStart() {
+        closeHandleQuietly()
+        runCatching { if (journalFile.exists()) journalFile.delete() }
+        runCatching { if (metadataFile.exists()) metadataFile.delete() }
         pending.clear()
         metadata = null
         lastFlushAtMillis = null

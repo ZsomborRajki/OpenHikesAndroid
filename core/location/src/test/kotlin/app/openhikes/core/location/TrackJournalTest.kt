@@ -315,6 +315,131 @@ class TrackJournalTest {
         assertThat(checkNotNull(journal.loadSession()).metadata.sessionId).isEqualTo("next")
     }
 
+    @Test
+    fun loneTrackFileWithoutMetadataIsUnsavedRefusesReplacementAndRecoversWhenRestored() = runTest {
+        val dir = tempFolder.newFolder("journal-missing-metadata")
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val first = TrackJournal(dir, clock, dispatcher)
+        val sessionA = UUID.randomUUID().toString()
+        val points = (0L until 5L).map { pointAt(offsetSeconds = it * 10L) }
+        first.start(sessionId = sessionA, startedAtEpochMillis = clock.now().toEpochMilli(), carryingPoints = points)
+        first.close()
+
+        val savedTrackBytes = first.journalFile.readBytes()
+        val savedMetadataBytes = first.metadataFile.readBytes()
+        assertThat(first.metadataFile.delete()).isTrue()
+
+        val reopened = TrackJournal(dir, clock, dispatcher)
+        assertThat(reopened.holdsUnsavedSession()).isTrue()
+        assertThrows(TrackJournalException.Io::class.java) {
+            kotlinx.coroutines.runBlocking { reopened.loadSession() }
+        }
+        assertThrows(TrackJournalException.Io::class.java) {
+            kotlinx.coroutines.runBlocking {
+                reopened.start(sessionId = "session-b", startedAtEpochMillis = clock.now().toEpochMilli())
+            }
+        }
+        assertThat(reopened.journalFile.readBytes()).isEqualTo(savedTrackBytes)
+        assertThat(reopened.metadataFile.exists()).isFalse()
+
+        // Restoring the missing metadata recovers session A intact.
+        reopened.metadataFile.writeBytes(savedMetadataBytes)
+        val loaded = checkNotNull(reopened.loadSession())
+        assertThat(loaded.metadata.sessionId).isEqualTo(sessionA)
+        assertThat(loaded.points).hasSize(5)
+
+        // Removing metadata again and explicitly discarding clears the way for a fresh start.
+        assertThat(reopened.metadataFile.delete()).isTrue()
+        reopened.discard()
+        assertThat(reopened.holdsUnsavedSession()).isFalse()
+        assertThat(reopened.loadSession()).isNull()
+        reopened.start(sessionId = "session-b", startedAtEpochMillis = clock.now().toEpochMilli())
+        assertThat(checkNotNull(reopened.loadSession()).metadata.sessionId).isEqualTo("session-b")
+    }
+
+    @Test
+    fun loneUnsavedMetadataWithoutTrackFileIsUnsavedRefusesReplacementAndRecoversWhenRestored() = runTest {
+        val dir = tempFolder.newFolder("journal-missing-track")
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val first = TrackJournal(dir, clock, dispatcher)
+        val sessionA = UUID.randomUUID().toString()
+        val points = (0L until 5L).map { pointAt(offsetSeconds = it * 10L) }
+        first.start(sessionId = sessionA, startedAtEpochMillis = clock.now().toEpochMilli(), carryingPoints = points)
+        first.close()
+
+        val savedTrackBytes = first.journalFile.readBytes()
+        val savedMetadataBytes = first.metadataFile.readBytes()
+        assertThat(first.journalFile.delete()).isTrue()
+
+        val reopened = TrackJournal(dir, clock, dispatcher)
+        assertThat(reopened.holdsUnsavedSession()).isTrue()
+        assertThrows(TrackJournalException.Io::class.java) {
+            kotlinx.coroutines.runBlocking { reopened.loadSession() }
+        }
+        assertThrows(TrackJournalException.Io::class.java) {
+            kotlinx.coroutines.runBlocking {
+                reopened.start(sessionId = "session-b", startedAtEpochMillis = clock.now().toEpochMilli())
+            }
+        }
+        assertThat(reopened.metadataFile.readBytes()).isEqualTo(savedMetadataBytes)
+        assertThat(reopened.journalFile.exists()).isFalse()
+
+        // Restoring the missing track file recovers session A intact.
+        reopened.journalFile.writeBytes(savedTrackBytes)
+        val loaded = checkNotNull(reopened.loadSession())
+        assertThat(loaded.metadata.sessionId).isEqualTo(sessionA)
+        assertThat(loaded.points).hasSize(5)
+
+        // Removing track file again and explicitly discarding clears the way for a fresh start.
+        assertThat(reopened.journalFile.delete()).isTrue()
+        reopened.discard()
+        assertThat(reopened.holdsUnsavedSession()).isFalse()
+        assertThat(reopened.loadSession()).isNull()
+        reopened.start(sessionId = "session-b", startedAtEpochMillis = clock.now().toEpochMilli())
+        assertThat(checkNotNull(reopened.loadSession()).metadata.sessionId).isEqualTo("session-b")
+    }
+
+    @Test
+    fun emptyDirectoryAndSettledRemnantsAndInterruptedStartAllowCleanupAndFreshStart() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val emptyJournal = newJournal(dispatcher)
+        assertThat(emptyJournal.hasSession()).isFalse()
+        assertThat(emptyJournal.holdsUnsavedSession()).isFalse()
+        assertThat(emptyJournal.loadSession()).isNull()
+
+        // Proven saved remnant with only metadata surviving after track deletion.
+        val savedDir = tempFolder.newFolder("journal-saved-remnant")
+        val savedJournal = TrackJournal(savedDir, clock, dispatcher)
+        val savedId = UUID.randomUUID().toString()
+        savedJournal.start(sessionId = savedId, startedAtEpochMillis = clock.now().toEpochMilli())
+        savedJournal.close()
+        savedJournal.markSaved(savedId)
+        assertThat(savedJournal.journalFile.delete()).isTrue()
+        assertThat(savedJournal.holdsUnsavedSession()).isFalse()
+        assertThat(checkNotNull(savedJournal.loadSession()).metadata.isSettled).isTrue()
+        savedJournal.start(sessionId = "after-saved", startedAtEpochMillis = clock.now().toEpochMilli())
+        assertThat(checkNotNull(savedJournal.loadSession()).metadata.sessionId).isEqualTo("after-saved")
+
+        // Interrupted brand-new start whose handle open throws cleans up and leaves directory empty.
+        val failingOpenDir = tempFolder.newFolder("journal-failed-start")
+        val failingJournal = TrackJournal(
+            directory = failingOpenDir,
+            clock = clock,
+            ioDispatcher = dispatcher,
+            handleFactory = TrackJournalHandleFactory { throw IOException("Injected open failure") }
+        )
+        assertThrows(TrackJournalException.Io::class.java) {
+            kotlinx.coroutines.runBlocking {
+                failingJournal.start(sessionId = "aborted", startedAtEpochMillis = clock.now().toEpochMilli())
+            }
+        }
+        val cleanReader = TrackJournal(failingOpenDir, clock, dispatcher)
+        assertThat(cleanReader.holdsUnsavedSession()).isFalse()
+        assertThat(cleanReader.loadSession()).isNull()
+        assertThat(cleanReader.journalFile.exists()).isFalse()
+        assertThat(cleanReader.metadataFile.exists()).isFalse()
+    }
+
     private fun newJournal(dispatcher: kotlinx.coroutines.CoroutineDispatcher): TrackJournal = TrackJournal(
         directory = tempFolder.newFolder(),
         clock = clock,

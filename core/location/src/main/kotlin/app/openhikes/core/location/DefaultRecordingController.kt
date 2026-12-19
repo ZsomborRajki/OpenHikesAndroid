@@ -324,8 +324,6 @@ internal class DefaultRecordingController @Inject constructor(
                     runtime.completedSaveFlow.value = null
                     runtime.takeSeedForStart(carrying)
                     runtime.startRequested = true
-                }
-                if (runtime.startRequested && runtime.stateFlow.value.sessionId == null) {
                     lifecycleSupport.activateSessionIfPossible()
                 }
             } else if (

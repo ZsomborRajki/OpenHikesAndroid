@@ -608,6 +608,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
             assembly = prepared.assembly,
             notOnFoot = prepared.notOnFoot
         ).takeUnless { it.isEmpty }
+        val existing = getHike(hikeId)
         val finalized = Hike(
             id = hikeId,
             title = title,
@@ -620,7 +621,9 @@ internal class LocalFakeHikeRepository : HikeRepository {
             linePattern = RouteLinePattern.Default,
             routeBorderHex = RouteBorder.NONE_HEX,
             route = prepared.route,
-            routeEdit = initialEdit
+            routeEdit = initialEdit,
+            places = existing?.places.orEmpty(),
+            photos = existing?.photos.orEmpty()
         )
         return if (failure != null) {
             Result.failure(failure)

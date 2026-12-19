@@ -320,6 +320,239 @@ class DefaultRecordingControllerKeptJournalTest {
         }
     }
 
+    @Test
+    fun eachMissingJournalFilePreservesRemainingFileAndDraftWithPhotoUntilRestored() = runTest {
+        for (missingFileName in listOf(TrackJournal.METADATA_FILE_NAME, TrackJournal.JOURNAL_FILE_NAME)) {
+            val journalDir = tempFolder.newFolder("incomplete-$missingFileName")
+            val clock = TestClock()
+            val library = LocalFakeHikeRepository()
+            val sessionId = recordActiveWalkWithPhoto(journalDir, clock, library)
+            val fullFiles = journalFiles(journalDir)
+
+            assertThat(File(journalDir, missingFileName).delete()).isTrue()
+            val incompleteFiles = journalFilesMap(journalDir)
+            assertThat(incompleteFiles).hasSize(1)
+
+            for (storage in listOf(TEMPORARY_LIBRARY, LibraryStorage.Durable)) {
+                assertIncompleteJournalBlockedAcrossStarts(
+                    journalDir = journalDir,
+                    storage = storage,
+                    clock = clock,
+                    library = library,
+                    sessionId = sessionId,
+                    expectedFiles = incompleteFiles,
+                    context = "$missingFileName / $storage"
+                )
+            }
+
+            fullFiles.writeTo(journalDir)
+            val recovered = launchRecordingEngine(dispatcher(), journalDir, LibraryStorage.Durable, clock, library)
+            try {
+                recovered.controller.recoverOpenSession(automaticallyResume = true)
+                assertThat(recovered.controller.state.value.keptRecording).isNull()
+                assertThat(recovered.controller.state.value.sessionId).isEqualTo(sessionId)
+                assertThat(recovered.controller.state.value.isActive).isTrue()
+
+                val saved = recovered.controller.stop(
+                    customName = HIKE_NAME,
+                    offeredTitle = "Morning Hike"
+                ).getOrThrow()
+                assertThat(saved.id).isEqualTo(HikeId(sessionId))
+                assertThat(saved.photos).hasSize(1)
+                assertThat(library.lastFinalizedPrepared?.route).hasSize(WALK_POINTS)
+            } finally {
+                recovered.end()
+            }
+        }
+    }
+
+    @Test
+    fun explicitDiscardOfIncompleteJournalCleansUpDraftAndAllowsFreshStart() = runTest {
+        for (missingFileName in listOf(TrackJournal.METADATA_FILE_NAME, TrackJournal.JOURNAL_FILE_NAME)) {
+            val journalDir = tempFolder.newFolder("discard-incomplete-$missingFileName")
+            val clock = TestClock()
+            val library = LocalFakeHikeRepository()
+            val sessionId = recordActiveWalkWithPhoto(journalDir, clock, library)
+
+            assertThat(File(journalDir, missingFileName).delete()).isTrue()
+
+            val relaunched = launchRecordingEngine(dispatcher(), journalDir, LibraryStorage.Durable, clock, library)
+            try {
+                relaunched.controller.recoverOpenSession(automaticallyResume = true)
+                assertThat(relaunched.controller.state.value.keptRecording)
+                    .isEqualTo(KeptRecording(sessionId = null, waitsFor = KeptRecordingWait.SAVE_RETRY))
+                assertThat(library.getHike(HikeId(sessionId))?.photos).hasSize(1)
+
+                assertThat(relaunched.controller.discardKeptRecording(expectedSessionId = null)).isTrue()
+                assertThat(relaunched.controller.state.value.keptRecording).isNull()
+                assertThat(journalDir.listFiles().orEmpty().filter { it.isFile }).isEmpty()
+                assertThat(relaunched.controller.hasUnsettledRecording()).isFalse()
+                assertThat(library.getHike(HikeId(sessionId))).isNull()
+
+                relaunched.controller.start()
+                val started = relaunched.controller.state.value
+                assertThat(started.isActive).isTrue()
+                assertThat(started.sessionId).isNotEqualTo(sessionId)
+            } finally {
+                relaunched.end()
+            }
+        }
+    }
+
+    @Test
+    fun trulyEmptyJournalSweepsOwnedOrphanedDraftAndAllowsStart() = runTest {
+        val journalDir = tempFolder.newFolder("truly-empty")
+        val clock = TestClock()
+        val library = LocalFakeHikeRepository()
+        val orphanId = HikeId("00000000-0000-0000-0000-000000000099")
+        library.createOrClaimRecordingDraft(orphanId, clock.now().toEpochMilli(), "Orphan").getOrThrow()
+        library.addCameraPhoto(
+            hikeId = orphanId,
+            rawBytes = byteArrayOf(7, 8, 9),
+            capturedAtEpochMillis = clock.now().toEpochMilli(),
+            coordinate = null,
+            placeId = null,
+            saveToSystemLibrary = false
+        ).getOrThrow()
+
+        val launch = launchRecordingEngine(dispatcher(), journalDir, LibraryStorage.Durable, clock, library)
+        try {
+            assertThat(launch.controller.hasUnsettledRecording()).isFalse()
+            launch.controller.recoverOpenSession(automaticallyResume = true)
+
+            assertThat(launch.controller.state.value.keptRecording).isNull()
+            assertThat(library.getHike(orphanId)).isNull()
+
+            launch.controller.start()
+            assertThat(launch.controller.state.value.isActive).isTrue()
+        } finally {
+            launch.end()
+        }
+    }
+
+    @Test
+    fun provenSavedAndDiscardedAndStartingMetadataRemnantsDoNotResurrect() = runTest {
+        val clock = TestClock()
+        val library = LocalFakeHikeRepository()
+
+        val savedDir = tempFolder.newFolder("saved-meta-only")
+        val savedJournal = TrackJournal(savedDir, clock, dispatcher())
+        savedJournal.start(sessionId = "saved-1", startedAtEpochMillis = clock.now().toEpochMilli())
+        savedJournal.close()
+        savedJournal.markSaved("saved-1")
+        assertThat(savedJournal.journalFile.delete()).isTrue()
+        assertSettledRemnantCleansUpWithoutResurrecting(savedDir, clock, library)
+
+        val discardedDir = tempFolder.newFolder("discarded-meta-only")
+        val discardedId = "discarded-1"
+        library.createOrClaimRecordingDraft(HikeId(discardedId), clock.now().toEpochMilli(), "Discarded").getOrThrow()
+        writeMetadataJson(discardedDir, discardedId, clock.now().toEpochMilli(), "\"discardedAtEpochMillis\": 1")
+        assertSettledRemnantCleansUpWithoutResurrecting(discardedDir, clock, library)
+        assertThat(library.getHike(HikeId(discardedId))).isNull()
+
+        val startingDir = tempFolder.newFolder("starting-meta-only")
+        writeMetadataJson(startingDir, "starting-1", clock.now().toEpochMilli(), "\"isStarting\": true")
+        assertSettledRemnantCleansUpWithoutResurrecting(startingDir, clock, library, verifyFreshStart = true)
+    }
+
+    private suspend fun TestScope.recordActiveWalkWithPhoto(
+        journalDir: File,
+        clock: TestClock,
+        library: LocalFakeHikeRepository
+    ): String {
+        val first = launchRecordingEngine(dispatcher(), journalDir, LibraryStorage.Durable, clock, library)
+        return try {
+            first.walkWithAPause()
+            val activeId = checkNotNull(first.controller.state.value.sessionId)
+            first.controller.flushJournal()
+            library.addCameraPhoto(
+                hikeId = HikeId(activeId),
+                rawBytes = byteArrayOf(1, 2, 3),
+                capturedAtEpochMillis = clock.now().toEpochMilli(),
+                coordinate = null,
+                placeId = null,
+                saveToSystemLibrary = false
+            ).getOrThrow()
+            activeId
+        } finally {
+            first.end()
+        }
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun TestScope.assertIncompleteJournalBlockedAcrossStarts(
+        journalDir: File,
+        storage: LibraryStorage,
+        clock: TestClock,
+        library: LocalFakeHikeRepository,
+        sessionId: String,
+        expectedFiles: Map<String, List<Byte>>,
+        context: String
+    ) {
+        val relaunched = launchRecordingEngine(dispatcher(), journalDir, storage, clock, library)
+        try {
+            val coordinator = QuickSettingsRecordingCoordinator(
+                recordingController = relaunched.controller,
+                trailWalkController = NoWalk(),
+                launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)
+            )
+            assertWithMessage(context).that(relaunched.controller.hasUnsettledRecording()).isTrue()
+            assertThat(coordinator.foregroundStartHandoff()).isEqualTo(RecordingStartHandoff.SHOW_RECORDING)
+            relaunched.controller.start()
+            relaunched.controller.onPermissionResult(grantedFine = true)
+            assertThat(coordinator.toggleRecording()).isEqualTo(QuickSettingsToggleOutcome.NeedsForegroundStart)
+            assertThat(coordinator.foregroundStartHandoff()).isEqualTo(RecordingStartHandoff.SHOW_RECORDING)
+
+            val state = relaunched.controller.state.value
+            assertThat(state.phase).isEqualTo(RecordingPhase.IDLE)
+            assertThat(state.sessionId).isNull()
+            assertThat(state.keptRecording)
+                .isEqualTo(KeptRecording(sessionId = null, waitsFor = KeptRecordingWait.SAVE_RETRY))
+            assertThat(relaunched.serviceBridge.ensureStartedCount).isEqualTo(0)
+            assertThat(journalFilesMap(journalDir)).isEqualTo(expectedFiles)
+            val draft = checkNotNull(library.getHike(HikeId(sessionId)))
+            assertThat(draft.isRecording).isTrue()
+            assertThat(draft.photos).hasSize(1)
+        } finally {
+            relaunched.end()
+        }
+    }
+
+    private suspend fun TestScope.assertSettledRemnantCleansUpWithoutResurrecting(
+        journalDir: File,
+        clock: TestClock,
+        library: LocalFakeHikeRepository,
+        verifyFreshStart: Boolean = false
+    ) {
+        val launch = launchRecordingEngine(dispatcher(), journalDir, LibraryStorage.Durable, clock, library)
+        try {
+            assertThat(launch.controller.hasUnsettledRecording()).isFalse()
+            launch.controller.recoverOpenSession(automaticallyResume = true)
+            assertThat(launch.controller.state.value.keptRecording).isNull()
+            assertThat(journalDir.listFiles().orEmpty().filter { it.isFile }).isEmpty()
+            assertThat(library.hikes.first()).isEmpty()
+            if (verifyFreshStart) {
+                launch.controller.start()
+                assertThat(launch.controller.state.value.isActive).isTrue()
+            }
+        } finally {
+            launch.end()
+        }
+    }
+
+    private fun writeMetadataJson(dir: File, sessionId: String, nowMillis: Long, extraField: String) {
+        File(dir, TrackJournal.METADATA_FILE_NAME).writeText(
+            """
+            {
+              "sessionId": "$sessionId",
+              "startedAtEpochMillis": $nowMillis,
+              "lastUpdatedAtEpochMillis": $nowMillis,
+              $extraField
+            }
+            """.trimIndent()
+        )
+    }
+
     /** A hike recorded and stopped on a launch that could not open the library, as its journal holds it. */
     private suspend fun TestScope.keepAHike(): KeptJournal {
         val journalDir = tempFolder.newFolder()
@@ -357,10 +590,12 @@ class DefaultRecordingControllerKeptJournalTest {
     private fun TestScope.dispatcher() = UnconfinedTestDispatcher(testScheduler)
 
     /** Every file the journal keeps, with its bytes, so a test sees any change at all. */
-    private fun journalFiles(directory: File): Map<String, List<Byte>> = directory.walkTopDown()
+    private fun journalFiles(directory: File): Map<String, List<Byte>> = journalFilesMap(directory)
+        .also { files -> assertThat(files).containsKey(TrackJournal.JOURNAL_FILE_NAME) }
+
+    private fun journalFilesMap(directory: File): Map<String, List<Byte>> = directory.walkTopDown()
         .filter { it.isFile }
         .associate { it.relativeTo(directory).path to it.readBytes().toList() }
-        .also { files -> assertThat(files).containsKey(TrackJournal.JOURNAL_FILE_NAME) }
 
     private fun Map<String, List<Byte>>.writeTo(directory: File) = forEach { (path, bytes) ->
         File(directory, path).apply { parentFile?.mkdirs() }.writeBytes(bytes.toByteArray())
