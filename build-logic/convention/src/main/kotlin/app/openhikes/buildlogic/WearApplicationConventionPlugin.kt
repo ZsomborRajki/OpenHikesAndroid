@@ -23,6 +23,8 @@ class WearApplicationConventionPlugin : Plugin<Project> {
                 configureKotlinAndroid(this)
                 defaultConfig.targetSdk = libs.findVersion("targetSdk").get().requiredVersion.toInt()
                 buildFeatures.compose = true
+                configureReleaseVersion(this, FormFactor.WATCH)
+                configureUploadSigning(this)
             }
 
             val bom = libs.findLibrary("androidx-compose-bom").get()
