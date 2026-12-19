@@ -46,7 +46,10 @@ object WatchScreenshotFixtures {
         )
 
     /** The same walk recorded on the watch alone, its clock read at [NOW_EPOCH_MILLIS]. */
-    fun watchWalk(isPaused: Boolean = false): WatchRecordingState.Active = WatchRecordingState.Active(
+    fun watchWalk(
+        isPaused: Boolean = false,
+        trailName: String = "Kienbergklamm to Thumsee"
+    ): WatchRecordingState.Active = WatchRecordingState.Active(
         walkId = "walk-1",
         clock = WatchWalkClock(
             activeMillisAtAnchor = 3_754_000L,
@@ -55,7 +58,7 @@ object WatchScreenshotFixtures {
         ),
         distanceMeters = 5_230.0,
         distanceUnit = DistanceUnit.METRIC,
-        trailName = "Kienbergklamm to Thumsee",
+        trailName = trailName,
         hasFix = true
     )
 
@@ -63,8 +66,13 @@ object WatchScreenshotFixtures {
 
     val loopTrail: WatchTrail = trail(hikeId = "thumsee-loop", title = "Thumsee Loop", lengthMeters = 4_830.0)
 
-    val ridgeTrail: WatchTrail =
-        trail(hikeId = "kienberg-ridge", title = "Kienbergklamm and Ristfeuchthorn ridge", lengthMeters = 11_400.0)
+    /** A long trail name. */
+    const val RIDGE_NAME = "Kienbergklamm and Ristfeuchthorn ridge"
+
+    /** The longest name the tile's estimate shows beside 5.2 km on a small watch at the default font size. */
+    const val LONGEST_TILE_NAME = "Kienbergklamm and Ristfeuchthorn hut"
+
+    val ridgeTrail: WatchTrail = trail(hikeId = "kienberg-ridge", title = RIDGE_NAME, lengthMeters = 11_400.0)
 
     /** Following [trail] a quarter of the way along, with a fork to keep left at 140 m ahead. */
     fun following(trail: WatchTrail = loopTrail, cue: ShownJunctionCue? = null): TrailFollowState = TrailFollowState(

@@ -8,7 +8,14 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push to a pull request replaces its run under way. On main, a run
+  # that has started finishes: merges land faster than CI runs, and when each
+  # cancelled the one before, most commits on main got no result and no run
+  # saved the Gradle cache, which only main writes, so pull requests restored
+  # one several merges old and downloaded what it lacked from Maven Central,
+  # which answered 429. A run still waiting to start is replaced by a newer
+  # push, so at most one main run is in progress and one waits.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -55,6 +62,10 @@ jobs:
       # heap than D8, so the minified apps build in a stage of their own.
       - name: Build the minified release apps
         run: ./gradlew :app:assembleRelease :wear:assembleRelease --stacktrace
+
+      # This job holds no upload key, so both came out unsigned: only release.yml signs.
+      - name: Check the release apps built with no upload key are unsigned
+        run: .github/scripts/release/check-unsigned-release.sh
 
       # This step takes five to seven minutes. :core:data's tests have hung in it
       # on this runner and never on a developer's machine, so past 15 minutes the
@@ -126,6 +137,23 @@ jobs:
           if failed:
               sys.exit(1)
           EOF
+
+      # Only this job, on main, saves the Gradle cache that every job
+      # restores, and before saving it setup-gradle deletes every file the
+      # job's builds did not read. A pull request then downloads from Maven
+      # Central, which has answered 429, whatever main's run did not read:
+      # - protoc, which the proto tasks resolve only when they run, so a main
+      #   run that takes them from the build cache drops it;
+      # - the release journey's tested-app dependencies, which only the
+      #   instrumented phone job's device task resolves, and verify never.
+      # Reading both here keeps them in. It runs last, so if a download
+      # fails here it cannot skip the tests above.
+      - name: Keep what other jobs resolve in the Gradle cache main saves
+        if: github.ref == 'refs/heads/main'
+        run: >-
+          ./gradlew :core:datastore:generateDebugProto --rerun
+          :releasetest:dependencies --configuration benchmarkReleaseTestedApks
+          --stacktrace
 
       - name: Upload verification reports on failure
         if: failure()
@@ -277,6 +305,14 @@ jobs:
           free -m
 
       - name: Run instrumented journeys and accessibility checks
+        # One worker runs the modules' device tasks one after another. In
+        # parallel, each waits for the runner's one device slot, and gives up
+        # after 600 seconds ("Could not acquire device lock") when the other
+        # module's journeys take longer than that, as :app's tablet ones can.
+        # The APKs are built in the step above, so only the device tasks wait.
+        # --continue still runs a module's journeys after another's failed.
+        # The device's whole log is kept beside the emulator's: the per-test
+        # logcat ends where a test's process dies and says nothing of why.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
@@ -284,7 +320,10 @@ jobs:
           for module in "${modules[@]}"; do
             tasks+=("${module}:${DEVICE}DebugAndroidTest")
           done
-          ./gradlew "${tasks[@]}" "${flags[@]}" --stacktrace
+          .github/scripts/record-device-logcat.sh build/emulator-logs/device-logcat-debug.txt > /dev/null 2>&1 &
+          recorder=$!
+          trap 'kill "$recorder" 2> /dev/null || true' EXIT
+          ./gradlew "${tasks[@]}" "${flags[@]}" --max-workers=1 --continue --stacktrace
 
       - name: Run the minified release journey
         id: release-journey
@@ -295,6 +334,9 @@ jobs:
           # The debug journeys' emulator can still be shutting down; make sure
           # it is gone so two 6 GB emulators never share the runner.
           .github/scripts/stop-lingering-emulator.sh
+          .github/scripts/record-device-logcat.sh build/emulator-logs/device-logcat-release.txt > /dev/null 2>&1 &
+          recorder=$!
+          trap 'kill "$recorder" 2> /dev/null || true' EXIT
           ./gradlew ":releasetest:${DEVICE}BenchmarkReleaseAndroidTest" "${flags[@]}" --stacktrace
 
       - name: Verify instrumented tests executed
