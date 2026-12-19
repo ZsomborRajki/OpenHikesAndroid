@@ -97,6 +97,22 @@ class TileDetailLineTest {
         assertThat(TileDetailLine.shownName("Thumsee\u00A0Loop")).isEqualTo("Thumsee\u00A0Loop")
     }
 
+    /** The joiners inside an emoji sequence hold it together: only breaks are taken out. */
+    @Test
+    fun anEmojiSequenceOrAFlagStaysWhole() {
+        val family = "👨‍👩‍👧"
+        val flag = "🇦🇹"
+        val name = "Thumsee $family $flag"
+
+        assertThat(TileDetailLine.shownName(name)).isEqualTo(name)
+        assertThat(TileDetailLine.text(DISTANCE, name, LARGE)).isEqualTo("5.2 km · $name")
+    }
+
+    @Test
+    fun aDirectionMarkLeavesTheNameOut() {
+        assertThat(TileDetailLine.text(DISTANCE, "‏Thumsee Loop", LARGE)).isEqualTo(DISTANCE)
+    }
+
     @Test
     fun aDecomposedAccentShowsComposed() {
         assertThat(TileDetailLine.shownName("Ho\u0308llental")).isEqualTo("Höllental")
