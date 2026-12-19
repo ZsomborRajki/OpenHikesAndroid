@@ -120,13 +120,14 @@ interface OfflineCountryRepository {
         )
 
     /**
-     * Reconciles the outcome of a sliced worker's continuation enqueue against the live attempt
-     * identified by [attemptId]. Stale results after cancellation, retry, or a newer build never
-     * resurrect or overwrite the current download.
+     * Submits a sliced worker's continuation through [enqueue] only while [attemptId] is still the
+     * live download, ordered against cancellation, retry and newer builds. Returns `null` when the
+     * attempt is stale and nothing was submitted; a failed submission leaves the download failed,
+     * with its partial files, for the hiker to retry.
      */
-    suspend fun finishContinuationEnqueue(
+    suspend fun continueScheduledDownload(
         countryId: String,
         attemptId: Long?,
-        enqueueResult: OfflineDownloadEnqueueResult
-    ) = Unit
+        enqueue: suspend () -> OfflineDownloadEnqueueResult
+    ): OfflineDownloadEnqueueResult? = enqueue()
 }

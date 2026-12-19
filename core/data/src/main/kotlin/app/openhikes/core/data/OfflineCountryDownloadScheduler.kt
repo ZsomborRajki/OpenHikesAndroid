@@ -28,6 +28,9 @@ enum class OfflineDownloadEnqueueResult {
 
 /**
  * Current state of a country's unique WorkManager download chain.
+ *
+ * [UNKNOWN] means the lookup itself failed: the chain may still be healthy, so it is neither
+ * active nor confirmed gone, and the caller asks again later.
  */
 enum class OfflineDownloadWorkState {
     RUNNING,
@@ -35,10 +38,14 @@ enum class OfflineDownloadWorkState {
     BLOCKED,
     FAILED,
     CANCELLED,
-    MISSING;
+    MISSING,
+    UNKNOWN;
 
     val isActive: Boolean
         get() = this == RUNNING || this == ENQUEUED || this == BLOCKED
+
+    val isConfirmedGone: Boolean
+        get() = this == FAILED || this == CANCELLED || this == MISSING
 }
 
 /**
@@ -85,7 +92,7 @@ internal class WorkManagerOfflineCountryDownloadScheduler @Inject constructor(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
-        OfflineDownloadWorkState.MISSING
+        OfflineDownloadWorkState.UNKNOWN
     }
 
     override suspend fun cancel(countryId: String) {
@@ -143,3 +150,16 @@ internal fun List<WorkInfo>.toOfflineDownloadWorkState(): OfflineDownloadWorkSta
     any { it.state == WorkInfo.State.CANCELLED } -> OfflineDownloadWorkState.CANCELLED
     else -> OfflineDownloadWorkState.MISSING
 }
+
+/**
+ * Asks [OfflineCountryDownloadScheduler.workState], reading a lookup that throws as
+ * [OfflineDownloadWorkState.UNKNOWN] rather than as work that is gone.
+ */
+internal suspend fun OfflineCountryDownloadScheduler.lookupWorkState(countryId: String): OfflineDownloadWorkState =
+    try {
+        workState(countryId)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+        OfflineDownloadWorkState.UNKNOWN
+    }

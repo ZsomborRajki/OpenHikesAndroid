@@ -58,7 +58,9 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             attemptId: Long,
             transform: (OfflineCountryDownload) -> OfflineCountryDownload
         )
-        fun failDownload(
+
+        /** Records a terminal failure for [attemptId] in `pending.json` before showing it. */
+        suspend fun failDownload(
             countryId: String,
             attemptId: Long,
             failure: OfflineDownloadFailure,
@@ -460,7 +462,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         }
     }
 
-    private fun failConnectionOrCancelled(
+    private suspend fun failConnectionOrCancelled(
         countryId: String,
         progress: TransferProgress,
         callbacks: Callbacks

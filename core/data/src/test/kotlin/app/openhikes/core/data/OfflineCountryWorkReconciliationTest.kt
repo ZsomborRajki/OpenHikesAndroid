@@ -31,8 +31,10 @@ import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -194,6 +197,7 @@ class OfflineCountryWorkReconciliationTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun delayedInitialEnqueueGuardsStaleResultsAgainstCancellationAndNewerBuild() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -213,37 +217,233 @@ class OfflineCountryWorkReconciliationTest {
             val (entered1, release1) = gateInitialEnqueue(harness.scheduler)
             val startJob1 = async { harness.repository.downloadCountry("AT") }
             entered1.await()
-            harness.repository.cancelDownload("AT")
+            val cancelJob1 = async { harness.repository.cancelDownload("AT") }
+            runCurrent()
             release1.complete(OfflineDownloadEnqueueResult.FAILED)
             startJob1.await()
+            cancelJob1.await()
             assertThat(harness.repository.state.value.downloads).isEmpty()
 
-            // Case 2: Cancel while initial enqueue is delayed, then enqueue succeeds late -> cancels orphaned work.
+            // Case 2: Cancel while initial enqueue is delayed waits for it, then cancels the work it queued.
             val (entered2, release2) = gateInitialEnqueue(harness.scheduler)
             val startJob2 = async { harness.repository.downloadCountry("AT") }
             entered2.await()
-            harness.repository.cancelDownload("AT")
+            val cancelJob2 = async { harness.repository.cancelDownload("AT") }
+            runCurrent()
             val cancelsBeforeLateEnqueue = harness.scheduler.cancelledIds.size
             release2.complete(OfflineDownloadEnqueueResult.ENQUEUED)
             startJob2.await()
+            cancelJob2.await()
             assertThat(harness.repository.state.value.downloads).isEmpty()
             assertThat(harness.scheduler.cancelledIds.size).isEqualTo(cancelsBeforeLateEnqueue + 1)
+            assertThat(harness.scheduler.operations.takeLast(2)).containsExactly("enqueue AT", "cancel AT").inOrder()
             assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.CANCELLED)
 
             // Case 3: Cancel v1 and start v2 while v1's enqueue is delayed, then v1's enqueue fails -> v2 stays intact.
             val (entered3, release3) = gateInitialEnqueue(harness.scheduler)
             val v1Job = async { harness.repository.downloadCountry("AT") }
             entered3.await()
-            harness.repository.cancelDownload("AT")
             server.manifest = OfflineCountryManifest(1, listOf(v2Country))
             harness.repository.refreshCatalog()
+            val cancelJob3 = async { harness.repository.cancelDownload("AT") }
+            runCurrent()
             harness.scheduler.onEnqueue = null
-            harness.repository.downloadCountry("AT")
+            val v2Job = async { harness.repository.downloadCountry("AT") }
+            runCurrent()
             release3.complete(OfflineDownloadEnqueueResult.FAILED)
             v1Job.await()
+            cancelJob3.await()
+            v2Job.await()
             val live = harness.repository.state.value.downloads["AT"]
             assertThat(live?.country?.build).isEqualTo("20261201")
             assertThat(live?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
+            assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.ENQUEUED)
+        } finally {
+            harness.archives.close()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun lateSuccessfulEnqueueOfCancelledBuildNeitherReplacesNorCancelsNewerBuild() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val v1Archive = buildArchive("v1-bytes".encodeToByteArray())
+        val v2Tile = "v2-bytes".encodeToByteArray()
+        val v2Archive = buildArchive(v2Tile)
+        val v1Country = buildCountry("AT", "20261117", v1Archive)
+        val v2Country = buildCountry("AT", "20261201", v2Archive)
+        val server = FakeCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(v1Country)),
+            payloads = mapOf("AT-20261117.pmtiles" to v1Archive, "AT-20261201.pmtiles" to v2Archive)
+        )
+        val harness = createHarness(server, dispatcher)
+        try {
+            harness.repository.refreshCatalog()
+            val (entered, release) = gateInitialEnqueue(harness.scheduler)
+            val v1Job = async { harness.repository.downloadCountry("AT") }
+            entered.await()
+            server.manifest = OfflineCountryManifest(1, listOf(v2Country))
+            harness.repository.refreshCatalog()
+            val cancelJob = async { harness.repository.cancelDownload("AT") }
+            runCurrent()
+            harness.scheduler.onEnqueue = null
+            val v2Job = async { harness.repository.downloadCountry("AT") }
+            runCurrent()
+
+            // v1's request lands late but successfully: the cancel and v2's request follow it, in order.
+            release.complete(OfflineDownloadEnqueueResult.ENQUEUED)
+            v1Job.await()
+            cancelJob.await()
+            v2Job.await()
+            assertThat(harness.scheduler.operations)
+                .containsExactly("enqueue AT", "cancel AT", "enqueue AT")
+                .inOrder()
+            assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.ENQUEUED)
+            val live = harness.repository.state.value.downloads["AT"]
+            assertThat(live?.country?.build).isEqualTo("20261201")
+            assertThat(live?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
+
+            assertThat(
+                harness.repository.runScheduledDownload("AT")
+            ).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(server.transferCount).isEqualTo(1)
+            assertThat(harness.repository.state.value.installed["AT"]?.country?.build).isEqualTo("20261201")
+            assertThat(harness.archives.readBasemapTile(TileAddress(14, 8_770, 5_710))).isEqualTo(v2Tile)
+        } finally {
+            harness.archives.close()
+        }
+    }
+
+    @Test
+    fun failedWorkLookupKeepsQueuedDownloadUntilWorkManagerAnswers() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val tileBytes = "austria-lookup-failure".encodeToByteArray()
+        val archive = buildArchive(tileBytes)
+        val austria = buildCountry("AT", "20261117", archive)
+        val germanyArchive = buildArchive("germany-lookup-failure".encodeToByteArray())
+        val germany = buildCountry("DE", "20261117", germanyArchive)
+        val server = FakeCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(austria, germany)),
+            payloads = mapOf(
+                austria.files.single().fileName to archive,
+                germany.files.single().fileName to germanyArchive
+            )
+        )
+        val harness = createHarness(server, dispatcher)
+        try {
+            harness.repository.refreshCatalog()
+            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+            harness.repository.downloadCountry("AT")
+            harness.repository.downloadCountry("DE")
+            // DE's request is gone from WorkManager; AT's is still queued for Wi-Fi.
+            harness.scheduler.workStates.remove("DE")
+
+            // Every lookup fails while the reclaimed process relaunches: neither is called failed.
+            harness.scheduler.failingLookups = Int.MAX_VALUE
+            val reopened = harness.newRepository()
+            reopened.start()
+            for (countryId in listOf("AT", "DE")) {
+                assertThat(reopened.state.value.downloads[countryId]?.phase)
+                    .isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
+                assertThat(reopened.state.value.downloads[countryId]?.failure).isNull()
+            }
+
+            // Once WorkManager answers, the missing request fails for a retry; the queued one keeps waiting.
+            harness.scheduler.failingLookups = 0
+            reopened.refreshCatalog()
+            assertThat(reopened.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
+            assertThat(reopened.state.value.downloads["DE"]?.phase).isEqualTo(OfflineDownloadPhase.FAILED)
+            assertThat(reopened.state.value.downloads["DE"]?.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
+
+            // The original request runs when Wi-Fi returns and installs exactly once, without a new request.
+            harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
+            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(server.transferCount).isEqualTo(1)
+            assertThat(harness.scheduler.enqueuedIds).containsExactly("AT", "DE")
+            assertThat(reopened.state.value.installed.keys).containsExactly("AT")
+            assertThat(harness.archives.readBasemapTile(TileAddress(14, 8_770, 5_710))).isEqualTo(tileBytes)
+        } finally {
+            harness.archives.close()
+        }
+    }
+
+    @Test
+    fun failedWorkLookupAtLaunchLetsTheOriginalRequestRunAndInstallOnce() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val tileBytes = "austria-first-lookup-throws".encodeToByteArray()
+        val archive = buildArchive(tileBytes)
+        val austria = buildCountry("AT", "20261117", archive)
+        val server = FakeCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(austria)),
+            payloads = mapOf(austria.files.single().fileName to archive)
+        )
+        val harness = createHarness(server, dispatcher)
+        try {
+            harness.repository.refreshCatalog()
+            harness.repository.downloadCountry("AT")
+
+            // Only the launch lookup throws; the original request then wakes before anything asks again.
+            harness.scheduler.failingLookups = 1
+            val reopened = harness.newRepository()
+            reopened.ensurePrepared()
+            assertThat(reopened.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
+            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            reopened.start()
+            assertThat(server.transferCount).isEqualTo(1)
+            assertThat(harness.scheduler.enqueuedIds).containsExactly("AT")
+            assertThat(reopened.state.value.installed.keys).containsExactly("AT")
+            assertThat(reopened.state.value.downloads).isEmpty()
+        } finally {
+            harness.archives.close()
+        }
+    }
+
+    @Test
+    fun terminalTransferFailureSurvivesProcessDeathWithoutTransferringAgainUntilRetry() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val tileBytes = "austria-terminal-failure".encodeToByteArray()
+        val archive = buildArchive(tileBytes)
+        val sliceBudget = 40L
+        val austria = buildCountry("AT", "20261117", archive)
+        val file = austria.files.single()
+        val server = FakeCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(austria)),
+            payloads = mapOf(file.fileName to archive)
+        )
+        val harness = createHarness(server, dispatcher)
+        try {
+            harness.executor.maxAttemptBytes = sliceBudget
+            harness.repository.refreshCatalog()
+            harness.repository.downloadCountry("AT")
+            assertThat(harness.repository.runScheduledDownload("AT"))
+                .isEqualTo(OfflineDownloadExecutionResult.CONTINUE_SLICE)
+
+            // The next slice hits an unusable range response, a terminal failure.
+            server.failNextTransfer = true
+            assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+            assertThat(harness.repository.state.value.downloads["AT"]?.failure)
+                .isEqualTo(OfflineDownloadFailure.CONNECTION)
+            val transfersAtFailure = server.transferCount
+
+            // The process is reclaimed before WorkManager records the result, so it re-runs the request.
+            harness.scheduler.workStates["AT"] = OfflineDownloadWorkState.ENQUEUED
+            val reopened = harness.newRepository()
+            reopened.start()
+            val restored = reopened.state.value.downloads["AT"]
+            assertThat(restored?.phase).isEqualTo(OfflineDownloadPhase.FAILED)
+            assertThat(restored?.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
+            assertThat(restored?.writtenBytes).isEqualTo(sliceBudget)
+            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+            assertThat(server.transferCount).isEqualTo(transfersAtFailure)
+            val partialFile = harness.store.partialFileFor(file)
+            assertThat(partialFile.length()).isEqualTo(sliceBudget)
+
+            // Only the hiker's retry transfers again, from the kept partial bytes.
+            harness.executor.maxAttemptBytes = OfflineCountryDownloadExecutor.DEFAULT_MAX_ATTEMPT_BYTES
+            reopened.retryDownload("AT")
+            assertThat(reopened.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+            assertThat(server.recordedStartOffsets.last()).isEqualTo(sliceBudget)
+            assertThat(reopened.state.value.installed.keys).containsExactly("AT")
         } finally {
             harness.archives.close()
         }
@@ -382,6 +582,7 @@ class OfflineCountryWorkReconciliationTest {
         private val payloads: Map<String, ByteArray>
     ) : OfflineCountryServer {
         val recordedStartOffsets = mutableListOf<Long>()
+        var failNextTransfer = false
         var transferCount = 0
             private set
 
@@ -403,6 +604,10 @@ class OfflineCountryWorkReconciliationTest {
             partialFile.parentFile?.mkdirs()
             val existing = if (partialFile.isFile) partialFile.length().toInt().coerceAtMost(bytes.size) else 0
             recordedStartOffsets.add(existing.toLong())
+            if (failNextTransfer) {
+                failNextTransfer = false
+                throw IOException("Rejected unusable range response for ${file.fileName}")
+            }
             val budget = maxBytesToTransfer?.toInt()?.coerceAtLeast(1) ?: (bytes.size - existing)
             val targetEnd = (existing + budget).coerceAtMost(bytes.size)
             if (!shouldContinue()) return OfflineFileTransferStatus.INTERRUPTED
@@ -422,12 +627,15 @@ class OfflineCountryWorkReconciliationTest {
     private class FakeScheduler : OfflineCountryDownloadScheduler {
         val enqueuedIds = mutableListOf<String>()
         val cancelledIds = mutableListOf<String>()
+        val operations = mutableListOf<String>()
         val workStates = mutableMapOf<String, OfflineDownloadWorkState>()
         var nextEnqueueResult: OfflineDownloadEnqueueResult = OfflineDownloadEnqueueResult.ENQUEUED
         var onEnqueue: (suspend (String) -> OfflineDownloadEnqueueResult)? = null
+        var failingLookups = 0
 
         override suspend fun enqueue(countryId: String): OfflineDownloadEnqueueResult {
             enqueuedIds.add(countryId)
+            operations.add("enqueue $countryId")
             val result = onEnqueue?.invoke(countryId) ?: nextEnqueueResult
             if (result == OfflineDownloadEnqueueResult.ENQUEUED) {
                 workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
@@ -436,15 +644,22 @@ class OfflineCountryWorkReconciliationTest {
         }
 
         override suspend fun enqueueContinuation(countryId: String): OfflineDownloadEnqueueResult {
+            operations.add("continue $countryId")
             workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
             return OfflineDownloadEnqueueResult.ENQUEUED
         }
 
-        override suspend fun workState(countryId: String): OfflineDownloadWorkState =
-            workStates[countryId] ?: OfflineDownloadWorkState.MISSING
+        override suspend fun workState(countryId: String): OfflineDownloadWorkState {
+            if (failingLookups > 0) {
+                failingLookups--
+                error("WorkManager database unavailable")
+            }
+            return workStates[countryId] ?: OfflineDownloadWorkState.MISSING
+        }
 
         override suspend fun cancel(countryId: String) {
             cancelledIds.add(countryId)
+            operations.add("cancel $countryId")
             workStates[countryId] = OfflineDownloadWorkState.CANCELLED
         }
     }

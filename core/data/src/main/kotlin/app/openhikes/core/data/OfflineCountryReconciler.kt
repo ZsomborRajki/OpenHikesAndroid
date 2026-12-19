@@ -43,7 +43,9 @@ internal class OfflineCountryReconciler @Inject constructor(
         val cachedOffered: List<OfflineCountry> = emptyList(),
         val pending: List<PendingCountryDownload> = emptyList(),
         val recoveredDownloads: Map<String, OfflineCountryDownload> = emptyMap(),
-        val readyToFinishIds: List<String> = emptyList()
+        val readyToFinishIds: List<String> = emptyList(),
+        /** Downloads kept waiting because their WorkManager lookup failed; asked again later. */
+        val unconfirmedWorkIds: Set<String> = emptySet()
     )
 
     sealed interface InstallOutcome {
@@ -150,7 +152,12 @@ internal class OfflineCountryReconciler @Inject constructor(
             PendingCountryDownload(
                 country = it.country,
                 roles = it.roles,
-                pausedConserving = it.phase == OfflineDownloadPhase.PAUSED_CONSERVING
+                pausedConserving = it.phase == OfflineDownloadPhase.PAUSED_CONSERVING,
+                failure = if (it.phase == OfflineDownloadPhase.FAILED) {
+                    it.failure ?: OfflineDownloadFailure.CONNECTION
+                } else {
+                    null
+                }
             )
         }
         return withContext(ioDispatcher) {
@@ -209,11 +216,15 @@ internal class OfflineCountryReconciler @Inject constructor(
 
         val recoveredDownloads = LinkedHashMap<String, OfflineCountryDownload>()
         val readyToFinishIds = ArrayList<String>()
+        val unconfirmedWorkIds = LinkedHashSet<String>()
         for (item in pending) {
-            val (download, isReady) = recoverPendingItem(item, scheduler, tileNetworkPolicy)
-            recoveredDownloads[item.country.id] = download
-            if (isReady) {
+            val recovered = recoverPendingItem(item, scheduler, tileNetworkPolicy)
+            recoveredDownloads[item.country.id] = recovered.download
+            if (recovered.isReady) {
                 readyToFinishIds.add(item.country.id)
+            }
+            if (recovered.workState == OfflineDownloadWorkState.UNKNOWN) {
+                unconfirmedWorkIds.add(item.country.id)
             }
         }
         store.sweep(keeping = records, pending = pending)
@@ -224,7 +235,8 @@ internal class OfflineCountryReconciler @Inject constructor(
             cachedOffered = cachedOffered,
             pending = pending,
             recoveredDownloads = recoveredDownloads,
-            readyToFinishIds = readyToFinishIds
+            readyToFinishIds = readyToFinishIds,
+            unconfirmedWorkIds = unconfirmedWorkIds
         )
     }
 
@@ -296,11 +308,24 @@ internal class OfflineCountryReconciler @Inject constructor(
             }
     }
 
+    private data class RecoveredItem(
+        val download: OfflineCountryDownload,
+        val isReady: Boolean,
+        val workState: OfflineDownloadWorkState?
+    )
+
+    /**
+     * Fully staged files stay eligible for verification whatever WorkManager says, and a failure
+     * already recorded stays failed. Otherwise the country's unique work decides: a chain still
+     * queued, blocked or running keeps waiting, downloading or paused for power, work confirmed
+     * failed, cancelled or missing is a connection failure the hiker retries, and a lookup that
+     * failed keeps the row waiting until it can be asked again.
+     */
     private suspend fun recoverPendingItem(
         item: PendingCountryDownload,
         scheduler: OfflineCountryDownloadScheduler,
         tileNetworkPolicy: TileNetworkPolicy
-    ): Pair<OfflineCountryDownload, Boolean> {
+    ): RecoveredItem {
         val files = item.files
         val staged = files.filter { file ->
             val disk = store.stagedFileFor(file)
@@ -316,12 +341,17 @@ internal class OfflineCountryReconciler @Inject constructor(
             }
         }
         val isStaged = files.isNotEmpty() && files.all { it.role in staged }
-        val phase = if (isStaged) {
-            OfflineDownloadPhase.CHECKING
+        val workState = if (isStaged || item.failure != null) {
+            null
         } else {
-            resolvePendingPhase(
+            scheduler.lookupWorkState(item.country.id)
+        }
+        val phase = when {
+            isStaged -> OfflineDownloadPhase.CHECKING
+            workState == null -> OfflineDownloadPhase.FAILED
+            else -> resolvePendingPhase(
                 item = item,
-                workState = scheduler.workState(item.country.id),
+                workState = workState,
                 networkDecision = tileNetworkPolicy.decide(TileNetworkPurpose.SPECULATIVE)
             )
         }
@@ -329,13 +359,17 @@ internal class OfflineCountryReconciler @Inject constructor(
             country = item.country,
             roles = item.roles,
             phase = phase,
-            failure = if (phase == OfflineDownloadPhase.FAILED) OfflineDownloadFailure.CONNECTION else null,
+            failure = if (phase == OfflineDownloadPhase.FAILED) {
+                item.failure ?: OfflineDownloadFailure.CONNECTION
+            } else {
+                null
+            },
             writtenBytes = written,
             totalBytes = files.sumOf { it.byteCount },
             stagedRoles = staged,
             inFlightRoles = emptySet()
         )
-        return download to isStaged
+        return RecoveredItem(download = download, isReady = isStaged, workState = workState)
     }
 
     companion object {
@@ -349,7 +383,7 @@ private fun resolvePendingPhase(
     workState: OfflineDownloadWorkState,
     networkDecision: TileNetworkDecision
 ): OfflineDownloadPhase = when {
-    !workState.isActive -> OfflineDownloadPhase.FAILED
+    workState.isConfirmedGone -> OfflineDownloadPhase.FAILED
     item.pausedConserving -> OfflineDownloadPhase.PAUSED_CONSERVING
     workState == OfflineDownloadWorkState.RUNNING -> OfflineDownloadPhase.DOWNLOADING
     networkDecision is TileNetworkDecision.Allowed -> OfflineDownloadPhase.DOWNLOADING

@@ -31,17 +31,13 @@ class OfflineCountryDownloadWorker @AssistedInject constructor(
         }
     }
 
-    private suspend fun continueSlice(countryId: String, attemptId: Long?): Result {
-        val live = offlineCountryRepository.state.value.downloads[countryId]
-        if (attemptId != null && (live == null || live.attemptId != attemptId)) {
-            return Result.success()
+    private suspend fun continueSlice(countryId: String, attemptId: Long?): Result = when (
+        offlineCountryRepository.continueScheduledDownload(countryId, attemptId) {
+            scheduler.enqueueContinuation(countryId)
         }
-        val enqueueResult = scheduler.enqueueContinuation(countryId)
-        offlineCountryRepository.finishContinuationEnqueue(countryId, attemptId, enqueueResult)
-        return when (enqueueResult) {
-            OfflineDownloadEnqueueResult.ENQUEUED -> Result.success()
-            OfflineDownloadEnqueueResult.FAILED -> Result.failure()
-        }
+    ) {
+        OfflineDownloadEnqueueResult.FAILED -> Result.failure()
+        OfflineDownloadEnqueueResult.ENQUEUED, null -> Result.success()
     }
 
     companion object {

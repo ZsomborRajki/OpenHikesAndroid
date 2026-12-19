@@ -46,6 +46,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +54,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Rule
@@ -375,6 +378,7 @@ class OfflineCountryDownloadWorkerTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun delayedContinuationEnqueueHonorsCancellationAndNewerBuild() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -397,40 +401,63 @@ class OfflineCountryDownloadWorkerTest {
             harness.repository.refreshCatalog()
             harness.repository.downloadCountry("AT")
 
-            // Part 1: Cancellation while continuation enqueue is delayed wins even if enqueue succeeds late.
-            val (enteredCancel, releaseCancel) = gateContinuationEnqueue(harness.scheduler)
-            val workerJob = async { buildWorker(context, "AT", harness.repository, harness.scheduler).doWork() }
-            enteredCancel.await()
-            harness.repository.cancelDownload("AT")
-            val cancelsBeforeLateResolve = harness.scheduler.cancelledIds.size
-            releaseCancel.complete(OfflineDownloadEnqueueResult.ENQUEUED)
-            assertThat(workerJob.await()).isEqualTo(ListenableWorker.Result.success())
+            // Part 1: Cancellation while the continuation is delayed waits for it, then cancels the chain.
+            val cancelsBefore = harness.scheduler.cancelledIds.size
+            assertThat(cancelDuringDelayedContinuation(context, harness, OfflineDownloadEnqueueResult.ENQUEUED))
+                .isEqualTo(ListenableWorker.Result.success())
             assertThat(harness.repository.state.value.downloads).isEmpty()
-            assertThat(harness.scheduler.cancelledIds.size).isEqualTo(cancelsBeforeLateResolve + 1)
+            assertThat(harness.scheduler.cancelledIds.size).isEqualTo(cancelsBefore + 1)
             assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.CANCELLED)
 
-            // Part 2: Failed delayed continuation for v1 never clobbers a newer build v2 started meanwhile.
+            // Part 2: A delayed continuation that fails while cancellation waits leaves nothing behind.
             harness.scheduler.onEnqueueContinuation = null
             harness.repository.downloadCountry("AT")
-            val (enteredNewerBuild, releaseNewerBuild) = gateContinuationEnqueue(harness.scheduler)
-            val staleWorkerJob = async { buildWorker(context, "AT", harness.repository, harness.scheduler).doWork() }
-            enteredNewerBuild.await()
+            assertThat(cancelDuringDelayedContinuation(context, harness, OfflineDownloadEnqueueResult.FAILED))
+                .isEqualTo(ListenableWorker.Result.failure())
+            assertThat(harness.repository.state.value.downloads).isEmpty()
+
+            // Part 3: A v1 worker continuing after v2 started submits nothing and leaves v2's chain alone.
+            harness.scheduler.onEnqueueContinuation = null
+            harness.repository.downloadCountry("AT")
+            val v1AttemptId = harness.repository.state.value.downloads.getValue("AT").attemptId
             harness.repository.cancelDownload("AT")
             server.manifest = OfflineCountryManifest(1, listOf(v2Country))
             harness.repository.refreshCatalog()
-            harness.scheduler.onEnqueueContinuation = null
             harness.repository.downloadCountry("AT")
-            releaseNewerBuild.complete(OfflineDownloadEnqueueResult.FAILED)
-            assertThat(staleWorkerJob.await()).isEqualTo(ListenableWorker.Result.failure())
+            harness.scheduler.continuedIds.clear()
+            val stale = harness.repository.continueScheduledDownload("AT", v1AttemptId) {
+                harness.scheduler.enqueueContinuation("AT")
+            }
+            assertThat(stale).isNull()
+            assertThat(harness.scheduler.continuedIds).isEmpty()
             val live = harness.repository.state.value.downloads["AT"]
             assertThat(live?.country?.build).isEqualTo("20261201")
             assertThat(live?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
+            assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.ENQUEUED)
 
             driveWorkerUntilIdle(context, "AT", harness)
             assertThat(harness.repository.state.value.installed["AT"]?.country?.build).isEqualTo("20261201")
         } finally {
             harness.archives.close()
         }
+    }
+
+    /** Cancels AT while its worker's continuation is delayed, then lets it resolve as [outcome]. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun TestScope.cancelDuringDelayedContinuation(
+        context: Context,
+        harness: WorkerHarness,
+        outcome: OfflineDownloadEnqueueResult
+    ): ListenableWorker.Result {
+        val (entered, release) = gateContinuationEnqueue(harness.scheduler)
+        val workerJob = async { buildWorker(context, "AT", harness.repository, harness.scheduler).doWork() }
+        entered.await()
+        val cancelJob = async { harness.repository.cancelDownload("AT") }
+        runCurrent()
+        release.complete(outcome)
+        val result = workerJob.await()
+        cancelJob.await()
+        return result
     }
 
     private fun gateContinuationEnqueue(
