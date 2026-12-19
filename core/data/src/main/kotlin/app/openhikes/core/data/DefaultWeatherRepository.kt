@@ -9,6 +9,7 @@ import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WalkDaylight
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertWatch
 import app.openhikes.core.model.WeatherBadgeState
@@ -82,29 +83,6 @@ class DefaultWeatherRepository internal constructor(
         widgetWeatherPublisher = widgetWeatherPublisher
     )
 
-    private data class KnownPlace(val source: WeatherSubject, val description: WeatherPlaceDescription)
-
-    private sealed interface WeatherCommand {
-        data class PinToHiker(val coordinate: GeoCoordinate?) : WeatherCommand
-        data object UnpinFromHiker : WeatherCommand
-        data class Focus(val subject: WeatherSubject) : WeatherCommand
-        data class DefaultToHiker(val coordinate: GeoCoordinate) : WeatherCommand
-        data class HikerMoved(val coordinate: GeoCoordinate) : WeatherCommand
-        data class FocusOnHiker(val coordinate: GeoCoordinate) : WeatherCommand
-        data class UpdateSession(val session: WeatherAlertSession) : WeatherCommand
-        data object RefreshNow : WeatherCommand
-        data object ExpiryDue : WeatherCommand
-        data class Answered(val subject: WeatherSubject, val result: Result<WeatherSnapshot>) : WeatherCommand
-        data class WarningsFollowed(val subject: WeatherSubject, val reading: WeatherSnapshot) : WeatherCommand
-        data class ResolvePlace(val completion: CompletableDeferred<Unit>) : WeatherCommand
-        data class PlaceResolved(
-            val key: String,
-            val source: WeatherSubject,
-            val description: WeatherPlaceDescription?
-        ) : WeatherCommand
-        data class RetractAlertPass(val key: String, val passId: String) : WeatherCommand
-    }
-
     private val started = AtomicBoolean(false)
     private val commands = Channel<WeatherCommand>(Channel.UNLIMITED)
     private val pendingSaves = Channel<StoredWeatherReading>(Channel.CONFLATED)
@@ -120,7 +98,7 @@ class DefaultWeatherRepository internal constructor(
     private val cache = LinkedHashMap<String, StoredWeatherReading>()
     private val places = LinkedHashMap<String, KnownPlace>()
     private val alertWatches = LinkedHashMap<String, WeatherAlertWatch>()
-    private val askingKeys = HashSet<String>()
+    private val inFlightSubjects = HashMap<String, WeatherSubject>()
     private var alertSession: WeatherAlertSession = WeatherAlertSession.Browsing
 
     // Town lookups out now, by the reading source they are about; a lookup of the same place joins.
@@ -231,7 +209,7 @@ class DefaultWeatherRepository internal constructor(
 
     override fun placeForecast(place: WeatherSubject.Place): Flow<PlaceForecastState> = flow {
         val cached = cacheSnapshot.lastOrNull { it.subject.key == place.key }
-        val initialBadgeState = cached?.let { WeatherBadgeState.Reading(it.snapshot, place) }
+        val initialBadgeState = cached?.let { WeatherBadgeState.Reading(it.snapshotFor(place), place) }
             ?: WeatherBadgeState.Loading(place)
         emit(PlaceForecastState(badgeState = initialBadgeState, refreshStatus = WeatherRefreshStatus.REFRESHING))
         var forecastFirst = false
@@ -243,7 +221,7 @@ class DefaultWeatherRepository internal constructor(
                 readingSource.fetchReading(place.coordinate) { forecast ->
                     // Shown at once; its warnings follow (see WeatherReadingSource.fetchReading).
                     forecastFirst = true
-                    val early = forecast.keepingStandingAlertsOf(cached?.snapshot, clock.nowEpochMillis())
+                    val early = forecast.keepingStandingAlertsOf(cached, place.coordinate, clock.nowEpochMillis())
                     start()
                     commands.trySend(WeatherCommand.Answered(place, Result.success(early)))
                     try {
@@ -257,7 +235,7 @@ class DefaultWeatherRepository internal constructor(
                         collectorFailed = true
                         throw failure
                     }
-                }.keepingStandingAlertsOf(cached?.snapshot, clock.nowEpochMillis())
+                }
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -265,34 +243,19 @@ class DefaultWeatherRepository internal constructor(
             if (collectorFailed) throw error
             Result.failure(error)
         }
+        val finalResult = result.map { raw ->
+            raw.keepingStandingAlertsOf(cached, place.coordinate, clock.nowEpochMillis())
+        }
         // The reading joins the shared cache through the command loop, which publishes it only if
         // the place is already what the badge shows.
         start()
-        val answered = result.getOrNull()
-        if (forecastFirst && answered != null) {
-            commands.trySend(WeatherCommand.WarningsFollowed(place, answered))
+        val rawAnswered = result.getOrNull()
+        if (forecastFirst && rawAnswered != null) {
+            commands.trySend(WeatherCommand.WarningsFollowed(place, rawAnswered))
         } else {
-            commands.trySend(WeatherCommand.Answered(place, result))
+            commands.trySend(WeatherCommand.Answered(place, finalResult))
         }
-        result.fold(
-            onSuccess = { snapshot ->
-                emit(
-                    PlaceForecastState(
-                        badgeState = WeatherBadgeState.Reading(snapshot, place),
-                        refreshStatus = WeatherRefreshStatus.IDLE
-                    )
-                )
-            },
-            onFailure = { _ ->
-                emit(
-                    PlaceForecastState(
-                        badgeState = cached?.let { reading -> WeatherBadgeState.Reading(reading.snapshot, place) }
-                            ?: WeatherBadgeState.Unavailable(place),
-                        refreshStatus = WeatherRefreshStatus.FAILED
-                    )
-                )
-            }
-        )
+        emit(finalPlaceForecastState(place, cached, finalResult))
     }
 
     override suspend fun describePlace(place: WeatherSubject.Place): WeatherPlaceDescription? {
@@ -435,10 +398,12 @@ class DefaultWeatherRepository internal constructor(
             return
         }
         val key = subject.key
-        val isAsking = key in askingKeys
+        val inFlight = inFlightSubjects[key]
+        val isAsking = inFlight != null
+        val effectiveReason = effectiveRequestReason(reason, subject, inFlight)
         val willRequest = requestState.shouldRequest(
             key = key,
-            reason = reason,
+            reason = effectiveReason,
             nowEpochMillis = clock.nowEpochMillis(),
             policy = policy,
             isAsking = isAsking
@@ -452,12 +417,30 @@ class DefaultWeatherRepository internal constructor(
         rearmDueTimer(loopScope)
     }
 
+    /**
+     * Focusing a materially different coordinate under an existing cache key (`Me` or `Trail`)
+     * behaves like movement (60-second floor rather than 15-minute freshness) so stale warnings and
+     * forecasts for the old point are refreshed without firing on every GPS fix.
+     */
+    private fun effectiveRequestReason(
+        reason: WeatherRequestReason,
+        subject: WeatherSubject,
+        inFlight: WeatherSubject?
+    ): WeatherRequestReason {
+        val anchor = inFlight ?: cache[subject.key]?.subject
+        return if (reason == WeatherRequestReason.FOCUS && anchor != null && !anchor.isSameWeatherLocationAs(subject)) {
+            WeatherRequestReason.MOVEMENT
+        } else {
+            reason
+        }
+    }
+
     private fun publishForFocus(subject: WeatherSubject, willRequest: Boolean) {
         val cached = cache[subject.key]
         when {
             cached != null -> {
                 rememberReading(cached.snapshot, cached.subject, keepingInFront = subject.key)
-                publish(WeatherBadgeState.Reading(cached.snapshot, subject))
+                publish(WeatherBadgeState.Reading(cached.snapshotFor(subject), subject))
             }
             willRequest -> publish(WeatherBadgeState.Loading(subject))
             else -> publish(WeatherBadgeState.Unavailable(subject))
@@ -465,7 +448,7 @@ class DefaultWeatherRepository internal constructor(
     }
 
     private fun launchFetch(subject: WeatherSubject, loopScope: CoroutineScope) {
-        askingKeys.add(subject.key)
+        inFlightSubjects[subject.key] = subject
         loopScope.launch {
             var forecastFirst = false
             val result = try {
@@ -492,24 +475,31 @@ class DefaultWeatherRepository internal constructor(
 
     private fun handleAnswered(subject: WeatherSubject, result: Result<WeatherSnapshot>, loopScope: CoroutineScope) {
         val key = subject.key
-        askingKeys.remove(key)
+        inFlightSubjects.remove(key, subject)
         val now = clock.nowEpochMillis()
         val inFront = focusState.subject
 
         result.onSuccess { answered ->
-            val snapshot = answered.keepingStandingAlertsOf(cache[key]?.snapshot, now)
+            val snapshot = answered.keepingStandingAlertsOf(
+                previous = cache[key],
+                coordinate = subject.coordinate,
+                asOfEpochMillis = now
+            )
+            val stored = StoredWeatherReading(snapshot = snapshot, subject = subject)
             requestState.recordSuccess(key = key, nowEpochMillis = now, keepingInFront = inFront?.key)
             rememberReading(snapshot, subject, keepingInFront = inFront?.key)
             if (inFront?.key == key) {
-                publish(WeatherBadgeState.Reading(snapshot, inFront))
-                pendingSaves.trySend(StoredWeatherReading(snapshot = snapshot, subject = subject))
+                publish(WeatherBadgeState.Reading(stored.snapshotFor(inFront), inFront))
+                if (subject.isSameWeatherLocationAs(inFront)) {
+                    pendingSaves.trySend(stored)
+                }
             }
         }.onFailure {
             requestState.recordFailure(key = key, nowEpochMillis = now, policy = policy, keepingInFront = inFront?.key)
             if (inFront?.key == key) {
                 val cached = cache[key]
                 if (cached != null) {
-                    publish(WeatherBadgeState.Reading(cached.snapshot, inFront))
+                    publish(WeatherBadgeState.Reading(cached.snapshotFor(inFront), inFront))
                 } else {
                     publish(WeatherBadgeState.Unavailable(inFront))
                 }
@@ -523,8 +513,8 @@ class DefaultWeatherRepository internal constructor(
     /**
      * Fills in the warnings of a forecast already shown without them, if that forecast is still the
      * one cached for its subject; a newer reading has already replaced it otherwise. A warning check
-     * that failed changes nothing: the forecast shown keeps the warnings still standing, or reads as
-     * not checked.
+     * that failed changes nothing: the forecast shown keeps the warnings still standing for that
+     * location, or reads as not checked.
      */
     private fun handleWarningsFollowed(subject: WeatherSubject, reading: WeatherSnapshot, loopScope: CoroutineScope) {
         val alerts = reading.alerts ?: return
@@ -532,12 +522,19 @@ class DefaultWeatherRepository internal constructor(
         val cached = cache[key]?.takeIf {
             it.subject == subject && it.snapshot.capturedAtEpochMillis == reading.capturedAtEpochMillis
         } ?: return
-        val snapshot = cached.snapshot.copy(alerts = alerts)
+        val origin = reading.alertOrigin ?: WeatherAlertOrigin(
+            coordinate = subject.coordinate,
+            checkedAtEpochMillis = reading.capturedAtEpochMillis
+        )
+        val snapshot = cached.snapshot.copy(alerts = alerts, alertOrigin = origin)
         val inFront = focusState.subject
+        val stored = StoredWeatherReading(snapshot = snapshot, subject = subject)
         rememberReading(snapshot, subject, keepingInFront = inFront?.key)
         if (inFront?.key == key) {
-            publish(WeatherBadgeState.Reading(snapshot, inFront))
-            pendingSaves.trySend(StoredWeatherReading(snapshot = snapshot, subject = subject))
+            publish(WeatherBadgeState.Reading(stored.snapshotFor(inFront), inFront))
+            if (subject.isSameWeatherLocationAs(inFront)) {
+                pendingSaves.trySend(stored)
+            }
         }
         announceStandingAlerts(loopScope)
     }
@@ -546,7 +543,7 @@ class DefaultWeatherRepository internal constructor(
         val key = focusState.subject?.key
         val status = when {
             key == null -> WeatherRefreshStatus.IDLE
-            key in askingKeys -> WeatherRefreshStatus.REFRESHING
+            key in inFlightSubjects -> WeatherRefreshStatus.REFRESHING
             requestState.hasPendingFailure(key) -> WeatherRefreshStatus.FAILED
             else -> WeatherRefreshStatus.IDLE
         }
@@ -624,12 +621,17 @@ class DefaultWeatherRepository internal constructor(
 
     private fun announceStandingAlerts(loopScope: CoroutineScope) {
         val current = badgeStateFlow.value as? WeatherBadgeState.Reading
+        val focused = focusState.subject
         val now = clock.nowEpochMillis()
         val alerts = current?.snapshot?.standingAlertsAt(now)
+        val origin = current?.snapshot?.alertOrigin
         val eligible = current != null &&
+            current.subject == focused &&
             alerts != null &&
+            origin != null &&
             alertSession.covers(current.subject) &&
-            !current.snapshot.isStale(now, policy)
+            origin.covers(current.subject.coordinate) &&
+            !current.snapshot.areAlertsStale(now, policy)
         if (!eligible) return
 
         val key = current.subject.key
@@ -659,7 +661,7 @@ class DefaultWeatherRepository internal constructor(
     private fun rearmDueTimer(loopScope: CoroutineScope) {
         dueJob?.cancel()
         dueJob = null
-        val key = focusState.subject?.key?.takeIf { it !in askingKeys }
+        val key = focusState.subject?.key?.takeIf { it !in inFlightSubjects }
         val dueAt = key?.let { requestState.nextEligibleEpochMillis(it, policy) } ?: return
         val delayMillis = (dueAt - clock.nowEpochMillis()).coerceAtLeast(0L)
         dueJob = loopScope.launch {
@@ -713,3 +715,43 @@ class DefaultWeatherRepository internal constructor(
         private val DEFAULT_UI_TEST_COORDINATE = GeoCoordinate(latitude = 47.674, longitude = 13.019)
     }
 }
+
+private data class KnownPlace(val source: WeatherSubject, val description: WeatherPlaceDescription)
+
+private sealed interface WeatherCommand {
+    data class PinToHiker(val coordinate: GeoCoordinate?) : WeatherCommand
+    data object UnpinFromHiker : WeatherCommand
+    data class Focus(val subject: WeatherSubject) : WeatherCommand
+    data class DefaultToHiker(val coordinate: GeoCoordinate) : WeatherCommand
+    data class HikerMoved(val coordinate: GeoCoordinate) : WeatherCommand
+    data class FocusOnHiker(val coordinate: GeoCoordinate) : WeatherCommand
+    data class UpdateSession(val session: WeatherAlertSession) : WeatherCommand
+    data object RefreshNow : WeatherCommand
+    data object ExpiryDue : WeatherCommand
+    data class Answered(val subject: WeatherSubject, val result: Result<WeatherSnapshot>) : WeatherCommand
+    data class WarningsFollowed(val subject: WeatherSubject, val reading: WeatherSnapshot) : WeatherCommand
+    data class ResolvePlace(val completion: CompletableDeferred<Unit>) : WeatherCommand
+    data class PlaceResolved(val key: String, val source: WeatherSubject, val description: WeatherPlaceDescription?) :
+        WeatherCommand
+    data class RetractAlertPass(val key: String, val passId: String) : WeatherCommand
+}
+
+private fun finalPlaceForecastState(
+    place: WeatherSubject.Place,
+    cached: StoredWeatherReading?,
+    result: Result<WeatherSnapshot>
+): PlaceForecastState = result.fold(
+    onSuccess = { snapshot ->
+        PlaceForecastState(
+            badgeState = WeatherBadgeState.Reading(snapshot, place),
+            refreshStatus = WeatherRefreshStatus.IDLE
+        )
+    },
+    onFailure = {
+        PlaceForecastState(
+            badgeState = cached?.let { reading -> WeatherBadgeState.Reading(reading.snapshotFor(place), place) }
+                ?: WeatherBadgeState.Unavailable(place),
+            refreshStatus = WeatherRefreshStatus.FAILED
+        )
+    }
+)

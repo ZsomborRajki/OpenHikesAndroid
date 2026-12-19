@@ -11,6 +11,13 @@ sealed interface WeatherSubject {
     fun moved(to: GeoCoordinate): WeatherSubject
 
     /**
+     * Whether this subject and [other] describe the same weather location (same cache key and
+     * within [WeatherFocus.MOVEMENT_THRESHOLD_METERS]).
+     */
+    fun isSameWeatherLocationAs(other: WeatherSubject): Boolean = key == other.key &&
+        RouteGeometry.distanceMeters(coordinate, other.coordinate) < WeatherFocus.MOVEMENT_THRESHOLD_METERS
+
+    /**
      * Whether a reading requested for this subject describes the sky over a walk on [hikeId].
      */
     fun isAboutWalk(hikeId: HikeId, walkCoordinate: GeoCoordinate?): Boolean = when (this) {
@@ -135,7 +142,36 @@ data class PlaceForecastState(
  * Snapshot paired with the original subject it was fetched for so moving focus never relocates
  * a cached forecast's coordinates.
  */
-data class StoredWeatherReading(val snapshot: WeatherSnapshot, val subject: WeatherSubject)
+data class StoredWeatherReading(val snapshot: WeatherSnapshot, val subject: WeatherSubject) {
+    /**
+     * Where and when [snapshot]'s warnings were checked, falling back to [subject]'s coordinate
+     * and [snapshot]'s capture time when [WeatherSnapshot.alertOrigin] was not set explicitly.
+     */
+    val effectiveAlertOrigin: WeatherAlertOrigin?
+        get() = if (snapshot.alerts == null) {
+            null
+        } else {
+            snapshot.alertOrigin ?: WeatherAlertOrigin(
+                coordinate = subject.coordinate,
+                checkedAtEpochMillis = snapshot.capturedAtEpochMillis
+            )
+        }
+
+    /**
+     * [snapshot] as it may be shown for [target]: keeps warnings (with explicit [WeatherAlertOrigin])
+     * only when the warning check still covers [target]'s coordinates, and clears them to `null`
+     * ("not checked") otherwise so a cached reading for another point never displays or announces
+     * its warnings for [target].
+     */
+    fun snapshotFor(target: WeatherSubject): WeatherSnapshot {
+        val origin = effectiveAlertOrigin ?: return snapshot.withoutAlerts()
+        return if (origin.covers(target.coordinate)) {
+            if (snapshot.alertOrigin == origin) snapshot else snapshot.copy(alertOrigin = origin)
+        } else {
+            snapshot.withoutAlerts()
+        }
+    }
+}
 
 /**
  * Reverse-geocoded city and IANA time zone for the forecast detail sheet header and clock.

@@ -3,6 +3,7 @@ package app.openhikes.core.common.weather
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredWeatherReading
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
@@ -246,5 +247,36 @@ class WeatherReadingCodecTest {
         assertThat(WeatherReadingCodec.decode(nonFiniteTemp)).isNull()
         assertThat(WeatherReadingCodec.decode(unknownIcon)).isNull()
         assertThat(WeatherReadingCodec.decode(partialUv)).isNull()
+    }
+
+    @Test
+    fun roundTripsExplicitAlertOriginAndRejectsMalformedOrigin() {
+        val origin = WeatherAlertOrigin(
+            coordinate = GeoCoordinate(40.015, -105.27),
+            checkedAtEpochMillis = 1_749_992_800_000L
+        )
+        val subject = WeatherSubject.Me(GeoCoordinate(40.016, -105.27))
+        val withOrigin = StoredWeatherReading(sampleSnapshot.copy(alertOrigin = origin), subject)
+
+        val encoded = WeatherReadingCodec.encode(withOrigin)
+        assertThat(WeatherReadingCodec.decode(encoded)).isEqualTo(withOrigin)
+
+        // Legacy readings written before alertOrigin still decode and fall back via effectiveAlertOrigin.
+        val withoutOriginField = WeatherReadingCodec.encode(StoredWeatherReading(sampleSnapshot, subject))
+        val decodedLegacy = WeatherReadingCodec.decode(withoutOriginField)
+        assertThat(decodedLegacy?.snapshot?.alertOrigin).isNull()
+        assertThat(decodedLegacy?.effectiveAlertOrigin).isEqualTo(
+            WeatherAlertOrigin(subject.coordinate, sampleSnapshot.capturedAtEpochMillis)
+        )
+
+        // An unchecked snapshot never persists or restores a dangling alertOrigin.
+        val unchecked = StoredWeatherReading(sampleSnapshot.copy(alerts = null, alertOrigin = origin), subject)
+        assertThat(WeatherReadingCodec.decode(WeatherReadingCodec.encode(unchecked))?.snapshot?.alertOrigin).isNull()
+
+        // Malformed alertOrigin payloads are rejected cleanly.
+        val zeroCheckedAt = encoded.replace("1749992800000", "0")
+        val badLatitude = encoded.replace("40.015", "190.0")
+        assertThat(WeatherReadingCodec.decode(zeroCheckedAt)).isNull()
+        assertThat(WeatherReadingCodec.decode(badLatitude)).isNull()
     }
 }
