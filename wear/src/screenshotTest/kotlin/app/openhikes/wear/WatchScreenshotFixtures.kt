@@ -40,7 +40,8 @@ object WatchScreenshotFixtures {
                 distanceUnit = DistanceUnit.METRIC,
                 trailName = "Kienbergklamm to Thumsee",
                 isAutoPaused = isAutoPaused,
-                updatedAtEpochMillis = 1L
+                updatedAtEpochMillis = 1L,
+                recordingToken = "session-1"
             ),
             atMonotonicMillis = NOW_MONOTONIC_MILLIS
         )

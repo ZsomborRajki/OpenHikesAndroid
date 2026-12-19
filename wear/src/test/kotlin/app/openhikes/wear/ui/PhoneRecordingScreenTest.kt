@@ -235,6 +235,41 @@ class PhoneRecordingScreenTest {
     }
 
     @Test
+    fun recreationAfterAnUnseenLossOfTheSameRecordingDropsTheQuestion() {
+        val harness = PhoneRecordingWireHarness()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_A)
+        harness.mount(composeRule)
+
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        harness.recreate(composeRule) {
+            harness.repository.phoneReachabilityChanged(isReachable = false)
+            harness.advanceTime(1_000L)
+            harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_A)
+        }
+
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        assertThat(harness.outgoingCommands()).isEmpty()
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.STOP_CONFIRM).performClick()
+        val sent = harness.outgoingCommands().single()
+        assertThat(sent.action).isEqualTo(WatchRecordingAction.STOP)
+        assertThat(sent.recordingToken).isEqualTo(SESSION_A)
+    }
+
+    @Test
+    fun aReadingThatNamesNoRecordingOffersNoButtonsAndSendsNothing() {
+        val harness = PhoneRecordingWireHarness()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, token = null)
+        harness.mount(composeRule)
+
+        composeRule.onNodeWithTag(WatchTestTags.PRIMARY_BUTTON).assertIsNotEnabled().performClick()
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).assertIsNotEnabled().performClick()
+
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        assertThat(harness.outgoingCommands()).isEmpty()
+    }
+
+    @Test
     fun aWaitingPressDisablesEveryButton() {
         val state = held(WatchPhoneRecordingState.RECORDING)
         val (wait, _) = checkNotNull(state.wait.press(WatchRecordingAction.PAUSE, id = "p", recordingToken = SESSION_A))

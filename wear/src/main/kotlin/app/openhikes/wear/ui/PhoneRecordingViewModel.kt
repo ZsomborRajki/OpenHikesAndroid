@@ -28,7 +28,8 @@ class PhoneRecordingViewModel @Inject constructor(private val repository: PhoneR
         }
     }
 
-    fun press(action: WatchRecordingAction, recordingToken: String?) {
+    /** Sends [action] for the recording named by [recordingToken], the one on screen when pressed. */
+    fun press(action: WatchRecordingAction, recordingToken: String) {
         repository.press(action, recordingToken)
     }
 

@@ -102,6 +102,25 @@ class PhoneRecordingViewModelTest {
     }
 
     @Test
+    fun aLossTheScreenNeverSawDismissesTheQuestionWhenTheSameRecordingReturns() {
+        val harness = PhoneRecordingWireHarness()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_A)
+        var displayed by mutableStateOf(harness.repository.state.value)
+        mountFrozen(harness) { displayed }
+
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
+
+        harness.repository.phoneReachabilityChanged(isReachable = false)
+        harness.advanceTime(1_000L)
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_A)
+        displayed = harness.repository.state.value
+
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        assertThat(harness.outgoingCommands()).isEmpty()
+    }
+
+    @Test
     fun rapidDoubleConfirmSendsOnlyOneStopForA() {
         val harness = PhoneRecordingWireHarness()
         harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_A)
