@@ -27,12 +27,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-<<<<<<< HEAD
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-=======
->>>>>>> f8cc7e9
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.data.AndroidHikeTitleWords
