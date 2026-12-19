@@ -15,8 +15,10 @@ object WeatherAlertPolicy {
  * interrupts the hiker once instead of on every poll, while allowing failed posts to retract.
  *
  * Authorities reissue a standing warning under a new identifier when they update it. An update
- * naming an announced warning in [WeatherAlertSummary.replacesIds] is the same news unless it is
- * graded worse, in which case the upgrade interrupts again.
+ * naming an earlier remembered warning in [WeatherAlertSummary.replacesIds] is compared against
+ * the most recently recorded referenced issue in the chain: repeated or reduced grades stay quiet
+ * and record the update's own severity so a later upgrade back to severe or extreme interrupts
+ * once.
  */
 class WeatherAlertWatch {
     private data class Mark(val alertId: String, val severity: WeatherAlertSeverity, val passId: String)
@@ -58,22 +60,30 @@ class WeatherAlertWatch {
         .sortedByDescending { it.severity.rank }
 
     /**
-     * Marks a reissue of an announced warning at the same grade or milder as announced too, so it
-     * stays quiet on later polls and its own updates chain on from it.
+     * Marks a reissue of a remembered warning at the same grade or milder under its own severity
+     * so it stays quiet on later polls and a subsequent upgrade is compared against this issue's
+     * grade rather than an earlier, higher one in the chain.
      */
     private fun carryOver(alerts: WeatherAlerts) {
         for (alert in alerts.summaries.filter { alert -> announced.none { it.alertId == alert.id } }) {
-            val parent = announced.lastOrNull { it.alertId in alert.replacesIds }
-            if (parent != null && alert.severity.rank <= parent.severity.rank) {
-                announced.add(parent.copy(alertId = alert.id))
+            val superseded = supersededMark(alert)
+            if (superseded != null && alert.severity.rank <= superseded.severity.rank) {
+                announced.add(superseded.copy(alertId = alert.id, severity = alert.severity))
             }
         }
     }
 
-    private fun isAlreadySaid(alert: WeatherAlertSummary): Boolean = announced.any { mark ->
-        mark.alertId == alert.id ||
-            (mark.alertId in alert.replacesIds && alert.severity.rank <= mark.severity.rank)
-    }
+    private fun isAlreadySaid(alert: WeatherAlertSummary): Boolean = announced.any { it.alertId == alert.id } ||
+        supersededMark(alert)?.let { alert.severity.rank <= it.severity.rank } == true
+
+    /**
+     * Resolves which remembered issue [alert] supersedes when [WeatherAlertSummary.replacesIds]
+     * names one or more earlier issues: the most recently recorded matching mark wins, so an
+     * authority listing the full reference history compares against the latest seen grade in the
+     * chain rather than an older ancestor.
+     */
+    private fun supersededMark(alert: WeatherAlertSummary): Mark? =
+        announced.lastOrNull { it.alertId in alert.replacesIds }
 
     fun reset() {
         announced.clear()
