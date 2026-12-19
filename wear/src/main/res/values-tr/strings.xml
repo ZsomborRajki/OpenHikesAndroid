@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Telefondaki yürüyüş</string>
-    <string name="tile_description">Telefonunuzun kaydettiği yürüyüşü gösterir, duraklatır veya devam ettirir.</string>
+    <string name="tile_label">Yürüyüş kaydı</string>
+    <string name="tile_description">Bu saatin ya da telefonunuzun kaydettiği yürüyüşü gösterir ve duraklatır ya da sürdürür.</string>
     <string name="tile_open">Aç</string>
-    <string name="tile_recording_title">Kayıt</string>
-    <string name="tile_paused_title">Duraklatıldı</string>
+    <string name="tile_recording_title">Telefonda</string>
+    <string name="tile_paused_title">Telefon: mola</string>
+    <string name="tile_watch_recording_title">Saatte</string>
+    <string name="tile_watch_paused_title">Saat: mola</string>
     <string name="phone_recording_title">Telefonunuzda</string>
     <string name="phone_paused_title">Telefonda duraklatıldı</string>
     <string name="phone_checking">Telefon kontrol ediliyor…</string>
@@ -13,6 +15,7 @@
     <string name="phone_out_of_reach_body">Yürüyüşünü burada görmek için telefonunuzu yaklaştırın.</string>
     <string name="phone_not_recording_title">Telefonda yürüyüş yok</string>
     <string name="phone_not_recording_body">Telefonunuzda OpenHikes’ta kayda başlayın, burada görünecek.</string>
+    <string name="phone_hike_label">Telefondaki yürüyüş</string>
     <string name="time_hiking">Yürüyüş süresi</string>
     <string name="trail_last_on">Son olarak: %1$s</string>
     <string name="paused_by_hand_note">Duraklatıldı. Şimdi kat ettiğiniz yol yürüyüşe dahil değil.</string>
@@ -80,4 +83,46 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s sonra kavşakta keskin sağa dönün</string>
     <string name="junction_cue_go_straight_at_junction">Kavşakta düz devam edin</string>
     <string name="junction_cue_go_straight_at_junction_in">%1$s sonra kavşakta düz devam edin</string>
+
+    <string name="watch_recording_title">Bu saatte kayıt yapılıyor</string>
+    <string name="watch_paused_title">Bu saatte duraklatıldı</string>
+    <string name="watch_action_pause_description">Saatteki kaydı duraklat</string>
+    <string name="watch_action_resume_description">Saatteki kaydı sürdür</string>
+    <string name="watch_action_stop_description">Saatteki kaydı durdur</string>
+    <string name="watch_stop_confirm_body">Telefonunuz yeniden kapsama alanına girdiğinde ona gider.</string>
+    <string name="watch_channel_name">Bu saatteki yürüyüş</string>
+    <string name="watch_channel_description">Uygulamadan uzaktayken bu saatin kaydettiği yürüyüşü gösterir.</string>
+    <string name="record_home_label">Yürüyüş kaydet</string>
+    <string name="record_on_this_watch">Bu saatte</string>
+    <string name="record_start">Yürüyüşü başlat</string>
+    <string name="record_starting">Başlatılıyor…</string>
+    <string name="record_note">Telefonunuzla ya da onsuz, bu saatte kayıt yapar. Yürüyüş, telefonunuz yeniden kapsama alanına girdiğinde ona gider.</string>
+    <string name="record_refusal_phone_recording">Telefonunuz bir yürüyüş kaydediyor. Bu saatte kayıt yapmak için onu telefonda durdurun.</string>
+    <string name="record_refusal_checking_phone">Telefonunuzun kayıt yapıp yapmadığı hâlâ denetleniyor. Biraz sonra yeniden deneyin.</string>
+    <string name="record_refusal_needs_location">OpenHikes’ın bir yürüyüş kaydedebilmesi için konumunuz gerekir.</string>
+    <string name="record_refusal_storage">Bu saatin saklama alanı doldu. Biraz yer açın, sonra yeniden deneyin.</string>
+    <string name="record_refusal_service">Bu saat kaydı başlatamadı. Yeniden deneyin.</string>
+    <string name="record_paused_service">Ekran kapalıyken bu saat kayda devam edemediği için duraklatıldı. Devam etmek için kaydı sürdürün.</string>
+    <string name="record_storage_full">Bu saatin saklama alanı doldu, bu yüzden yeni konumlar kaydedilmiyor.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d yürüyüş telefonunuzu bekliyor</item>
+        <item quantity="other">%1$d yürüyüş telefonunuzu bekliyor</item>
+    </plurals>
+    <string name="record_rejected">Telefonunuz bu saatten bir yürüyüşü alamadı, bu yüzden yürüyüş burada kalıyor. Telefonunuzda OpenHikes’ı güncelleyin, sonra yeniden deneyin.</string>
+    <string name="record_kept_title">Yürüyüş saklandı</string>
+    <string name="record_kept_waiting">Telefonunuz bekleniyor. Kendiliğinden aktarılacak.</string>
+    <string name="record_kept_sent">Telefonunuza gönderildi.</string>
+    <string name="record_done">Bitti</string>
+    <string name="record_too_short">Bu yürüyüş, saklanamayacak kadar kısaydı.</string>
+    <string name="record_unsaved_title">Yürüyüş kaydedilmedi</string>
+    <string name="record_try_again">Yeniden dene</string>
+    <string name="record_discard">Yürüyüşü sil</string>
+    <string name="record_discard_confirm_title">Bu yürüyüş silinsin mi?</string>
+    <string name="record_discard_confirm_body">Hiçbir yere kaydedilmedi, bu yüzden kurtarılamaz.</string>
+    <string name="record_discard_failed">Bu saat yürüyüşü silemedi. Daha sonra yeniden deneyin.</string>
+    <string name="record_interrupted_title">Yürüyüş kesintiye uğradı</string>
+    <string name="record_interrupted_body">Kayıt şu saatte durdu: %1$s. Ondan önceki her şey saklandı.</string>
+    <string name="record_continue">Sürdür</string>
+    <string name="record_save">Yürüyüşü kaydet</string>
+    <string name="record_unreadable_body">Bu saat, kesintiye uğrayan yürüyüşü şu anda okuyamıyor. Yeniden deneyin ya da yeni bir yürüyüş kaydetmek için onu silin.</string>
 </resources>

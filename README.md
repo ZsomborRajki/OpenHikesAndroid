@@ -47,9 +47,9 @@ hike library private on your device.
 - **Wear OS companion:** See the hike your phone is recording on a paired
   watch, in the watch app, a tile, and an ongoing activity, and pause, resume,
   or stop it from your wrist. Send a hike’s trail to the watch and follow it
-  there with the watch’s own location and a tap before each junction.
-  Recording on the watch alone isn’t available yet
-  ([#93](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/93)).
+  there with the watch’s own location and a tap before each junction. Or
+  record a hike on the watch alone, with or without the phone: it reaches
+  your phone’s library once the phone is back in reach.
 - **Adaptive layout:** Map-first shell with a persistent bottom sheet on phones
   and a docked side panel on landscape windows, foldables, and tablets.
 - **Sixteen translations:** Besides English, the app speaks German, French,
@@ -145,8 +145,13 @@ To check the link:
    it was sent once the watch confirms; the trail appears under **Trails from
    your phone** on the watch, where **Follow** shows what’s left and taps
    your wrist before each junction.
+5. With nothing recording on the phone, tap **Record a hike** on the watch,
+   then **Start hike**, walk a little, and stop it. The watch says the hike
+   is kept, then sent once the phone has stored it; it appears in the
+   phone’s library as **Watch Hike** with its date.
 
-The watch can’t start a hike; start it on the phone. See
+The watch can’t start the phone’s hike, and it won’t start its own while the
+phone records. See
 [`docs/architecture.md`](docs/architecture.md#wear-os-companion-wear) for how
 the link works.
 

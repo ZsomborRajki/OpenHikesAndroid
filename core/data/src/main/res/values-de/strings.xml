@@ -12,4 +12,5 @@
     <string name="hike_title_file_track">%1$s, Track %2$d</string>
     <string name="hike_title_imported">Importierte Wanderung</string>
     <string name="hike_title_restored">Wiederhergestellte Wanderung</string>
+    <string name="hike_title_watch_hike">Wanderung mit der Uhr, %1$s</string>
 </resources>

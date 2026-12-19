@@ -382,6 +382,9 @@ contracts across every slice:
   a notification that says so, the walk starts on the same evidence as the
   in-app auto-start, and a walk started with the app closed reads nothing over
   the network.
+  A recording or a follow on the phone or the watch, in its `location`
+  foreground service started from a tap with the app on screen, is
+  while-in-use location, not background location, and asks for no more.
 - **One recording, one owner:** the device that started a recording owns it.
   The watch mirrors and drives a phone recording only through the paths the
   Quick Settings tile uses (`RecordingController` pause/resume against the
@@ -389,7 +392,11 @@ contracts across every slice:
   exported phone component; a phone recording outranks the watch's. Community,
   photos, weather, and offline maps stay off the watch; a trail sent to it
   carries only its simplified line, pause breaks, and junction turns, and
-  following it there records nothing.
+  following it there records nothing. A hike the watch records alone stays on
+  the watch until the phone answers that it stored it, and reaches the
+  library only through `WatchWalkReceiver`, keyed by the watch's walk id and
+  the digest of the version sent, so a resend is never a second hike and a
+  different version is never lost, changing no recording on the phone.
 - **Exported links only show or ask:** `openhikes://` links on the exported
   `MainActivity` (widgets, recent-hike shortcuts, Assistant capabilities) never
   start, stop, or discard a recording by themselves. Commands that act arrive
