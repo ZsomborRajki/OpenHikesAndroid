@@ -243,6 +243,7 @@ fun TrailDetailScreen(
     trail: WatchTrail,
     isFollowing: Boolean,
     needsPermission: Boolean,
+    serviceRefused: Boolean,
     onFollow: () -> Unit,
     onOpenFollow: () -> Unit,
     onRemove: () -> Unit,
@@ -261,19 +262,19 @@ fun TrailDetailScreen(
             item { TrailTitleHeader(trail.title) }
             item { Text(WatchFigureFormatter.distance(resources, trail.lengthMeters, trail.distanceUnit)) }
             if (needsPermission) {
-                item {
-                    Text(
-                        text = stringResource(R.string.follow_permission_needed),
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .watchListTextPadding()
-                            .testTag(WatchTestTags.PERMISSION_NOTE)
-                            .semantics { liveRegion = LiveRegionMode.Polite }
-                    )
-                }
+                item { TrailDetailNote(R.string.follow_permission_needed, WatchTestTags.PERMISSION_NOTE) }
             }
-            item { FollowButton(isFollowing, needsPermission, if (isFollowing) onOpenFollow else onFollow) }
+            if (serviceRefused && !needsPermission && !isFollowing) {
+                item { TrailDetailNote(R.string.follow_refusal_service, WatchTestTags.FOLLOW_REFUSAL) }
+            }
+            item {
+                FollowButton(
+                    isFollowing = isFollowing,
+                    needsPermission = needsPermission,
+                    serviceRefused = serviceRefused,
+                    onClick = if (isFollowing) onOpenFollow else onFollow
+                )
+            }
             if (!isFollowing) {
                 item {
                     OutlinedButton(
@@ -298,6 +299,19 @@ fun TrailDetailScreen(
 }
 
 @Composable
+private fun TrailDetailNote(textRes: Int, tag: String) {
+    Text(
+        text = stringResource(textRes),
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .watchListTextPadding()
+            .testTag(tag)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+    )
+}
+
+@Composable
 private fun RemoveTrailDialog(visible: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         visible = visible,
@@ -314,10 +328,11 @@ private fun RemoveTrailDialog(visible: Boolean, onDismiss: () -> Unit, onConfirm
 }
 
 @Composable
-private fun FollowButton(isFollowing: Boolean, needsPermission: Boolean, onClick: () -> Unit) {
+private fun FollowButton(isFollowing: Boolean, needsPermission: Boolean, serviceRefused: Boolean, onClick: () -> Unit) {
     val label = when {
         isFollowing -> R.string.following_label
         needsPermission -> R.string.follow_permission_allow
+        serviceRefused -> R.string.record_try_again
         else -> R.string.follow_action
     }
     Button(
