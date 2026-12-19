@@ -12,6 +12,8 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.record.WatchWalkClock
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.util.Locale
@@ -22,8 +24,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The tile's title slot is one line, and a title wider than it ends in an ellipsis. Measures every
- * title the tile shows, in every language the app ships, against that slot on a small (192 dp)
- * round watch, at the default font size and the largest.
+ * title the tile shows, for the phone's hike and the watch's own, in every language the app ships,
+ * against that slot on a small (192 dp) round watch, at the default font size and the largest.
  *
  * The slot and the type are ProtoLayout Material 3's: the title slot spans the screen less 14.5%
  * on each side, in Title Small (14 sp, weight 500, width 110, tracking 0.4 sp). The measure is
@@ -54,17 +56,18 @@ class PhoneRecordingTileTitleFitTest {
 
     @Test
     fun everyTitleFitsOneLineOnASmallWatchInEveryLanguage() {
-        for (tag in SHIPPED_LOCALES) {
-            for (fontScale in listOf(DEFAULT_FONT_SCALE, LARGEST_FONT_SCALE)) {
+        val misfits = SHIPPED_LOCALES.flatMap { tag ->
+            listOf(DEFAULT_FONT_SCALE, LARGEST_FONT_SCALE).flatMap { fontScale ->
                 val resources = configured(Locale.forLanguageTag(tag), fontScale).resources
-                for (state in STATES) {
-                    val title = PhoneRecordingTileContent.from(resources, state, nowMonotonicMillis = 0L).title
-                    assertWithMessage("“$title” in $tag at font scale $fontScale")
-                        .that(fitsTheSlot(title, fontScale))
-                        .isTrue()
-                }
+                val phone = STATES.map { PhoneRecordingTileContent.from(resources, it, nowMonotonicMillis = 0L) }
+                val watch = WATCH_WALKS.map { PhoneRecordingTileContent.fromWatch(resources, it, nowEpochMillis = 0L) }
+                (phone + watch).map { it.title }
+                    .filterNot { fitsTheSlot(it, fontScale) }
+                    .map { "“$it” in $tag at font scale $fontScale" }
             }
         }
+
+        assertThat(misfits).isEmpty()
     }
 
     private fun fitsTheSlot(title: String, fontScale: Float): Boolean = width(title, fontScale) <= slotWidth()
@@ -127,5 +130,17 @@ class PhoneRecordingTileTitleFitTest {
             WatchPhoneLinkState().checking().silent(),
             WatchPhoneLinkState()
         )
+
+        /** The watch's own walk, recording and paused. */
+        val WATCH_WALKS = listOf(false, true).map { paused ->
+            WatchRecordingState.Active(
+                walkId = "walk-1",
+                clock = WatchWalkClock(60_000L, 0L, isRunning = !paused),
+                distanceMeters = 100.0,
+                distanceUnit = DistanceUnit.METRIC,
+                trailName = null,
+                hasFix = true
+            )
+        }
     }
 }

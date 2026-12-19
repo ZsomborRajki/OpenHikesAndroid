@@ -21,6 +21,8 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WatchRecorder
+import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.ui.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -39,8 +41,8 @@ import kotlinx.coroutines.launch
  * coming and junctions are still tapped with the wrist down.
  *
  * Not exported; started only by [TrailFollowController] from the app on screen. Its notification
- * carries the follow's ongoing activity on the watch face, unless the phone is recording: a phone
- * recording outranks the follow there, so its own ongoing activity is the one shown.
+ * carries the follow's ongoing activity on the watch face, unless the phone or the watch is
+ * recording: a recording outranks the follow there, so its own ongoing activity is the one shown.
  */
 @AndroidEntryPoint
 class TrailFollowService : Service() {
@@ -49,6 +51,9 @@ class TrailFollowService : Service() {
 
     @Inject
     lateinit var phone: PhoneRecordingRepository
+
+    @Inject
+    lateinit var recorder: WatchRecorder
 
     @Inject
     @MainDispatcher
@@ -89,7 +94,11 @@ class TrailFollowService : Service() {
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
-            state?.let { notification(it, phoneRecords = false) } ?: endingNotification(),
+            state?.let {
+                val recordingOutranks = phone.state.value.display is WatchPhoneRecordingDisplay.Active ||
+                    recorder.state.value is WatchRecordingState.Active
+                notification(it, recordingOutranks)
+            } ?: endingNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         )
         true
@@ -106,8 +115,10 @@ class TrailFollowService : Service() {
     }
 
     private suspend fun keepNotificationCurrent() {
-        combine(controller.state, phone.state) { follow, phoneLink ->
-            follow?.let { it to (phoneLink.display is WatchPhoneRecordingDisplay.Active) }
+        combine(controller.state, phone.state, recorder.state) { follow, phoneLink, watch ->
+            follow?.let {
+                it to (phoneLink.display is WatchPhoneRecordingDisplay.Active || watch is WatchRecordingState.Active)
+            }
         }
             .distinctUntilChanged { old, new -> old?.let { notificationKey(it) } == new?.let { notificationKey(it) } }
             .collect { current ->
@@ -135,8 +146,8 @@ class TrailFollowService : Service() {
 
     /** Redrawn only when its words change, not on every fix. */
     private fun notificationKey(current: Pair<TrailFollowState, Boolean>): Any {
-        val (state, phoneRecords) = current
-        return listOf(state.title, distanceLeft(state), state.reading.isOnTrail, phoneRecords)
+        val (state, recordingOutranks) = current
+        return listOf(state.title, distanceLeft(state), state.reading.isOnTrail, recordingOutranks)
     }
 
     private fun distanceLeft(state: TrailFollowState): String = getString(
@@ -156,7 +167,7 @@ class TrailFollowService : Service() {
             .build()
     }
 
-    private fun notification(state: TrailFollowState, phoneRecords: Boolean): Notification {
+    private fun notification(state: TrailFollowState, recordingOutranks: Boolean): Notification {
         ensureChannel(this)
         val openFollow = PendingIntent.getActivity(
             this,
@@ -178,7 +189,7 @@ class TrailFollowService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openFollow)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        if (!phoneRecords) {
+        if (!recordingOutranks) {
             OngoingActivity.Builder(this, NOTIFICATION_ID, builder)
                 .setStaticIcon(R.drawable.ic_hiking_24)
                 .setTouchIntent(openFollow)

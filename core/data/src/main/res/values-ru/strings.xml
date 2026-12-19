@@ -12,4 +12,5 @@
     <string name="hike_title_file_track">%1$s, трек %2$d</string>
     <string name="hike_title_imported">Импортированный поход</string>
     <string name="hike_title_restored">Восстановленный поход</string>
+    <string name="hike_title_watch_hike">Поход с часов, %1$s</string>
 </resources>

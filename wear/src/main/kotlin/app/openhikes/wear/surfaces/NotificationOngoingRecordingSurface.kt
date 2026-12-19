@@ -24,10 +24,11 @@ import javax.inject.Singleton
  * Shows the phone's hike as a Wear OS ongoing activity: an ongoing notification whose stopwatch
  * the system runs from the reading's anchor, so a quiet walk costs no updates.
  *
- * A plain ongoing notification rather than a foreground service's: the watch records nothing and
- * holds no sensor, so there is nothing to keep alive. The notification is local to the watch (it is
- * never bridged back to the phone that already shows its own Live Update) and times out with the
- * reading, so a phone that stopped talking never leaves a stopwatch on the wrist.
+ * A plain ongoing notification rather than a foreground service's: the watch records nothing of the
+ * phone's hike and holds no sensor for it, so there is nothing to keep alive. The notification is
+ * local to the watch (it is never bridged back to the phone that already shows its own Live Update)
+ * and times out with the reading, so a phone that stopped talking never leaves a stopwatch on the
+ * wrist.
  */
 @Singleton
 class NotificationOngoingRecordingSurface @Inject constructor(@ApplicationContext private val context: Context) :
