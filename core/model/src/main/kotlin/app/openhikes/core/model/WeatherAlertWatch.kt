@@ -14,79 +14,109 @@ object WeatherAlertPolicy {
  * Deduplicates severe-weather alert notifications per subject so an alert standing for hours
  * interrupts the hiker once instead of on every poll, while allowing failed posts to retract.
  *
- * Authorities reissue a standing warning under a new identifier when they update it. An update
- * naming an earlier remembered warning in [WeatherAlertSummary.replacesIds] is compared against
- * the most recently recorded referenced issue in the chain: repeated or reduced grades stay quiet
- * and record the update's own severity so a later upgrade back to severe or extreme interrupts
- * once.
+ * Every observed issue, whatever its grade, is remembered with the grade the hiker's view of it is
+ * settled at. Authorities reissue a standing warning under a new identifier when they update it,
+ * naming earlier issues in [WeatherAlertSummary.replacesIds]. An update is compared with the
+ * settled grade of the most recently first-observed issue it names, so an authority listing the
+ * whole chain is compared with the latest grade, never an older ancestor's. Repeated or reduced
+ * grades stay quiet and settle at the update's own grade, so a later upgrade reaching severe or
+ * extreme interrupts once. An announcement is provisional until its pass is delivered: retracting
+ * the pass puts the announced issue, and any quiet reissue that relied on it, back at the grade
+ * settled before. Memory holds the [WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT] most recently
+ * observed issues.
  */
 class WeatherAlertWatch {
-    private data class Mark(val alertId: String, val severity: WeatherAlertSeverity, val passId: String)
+    /**
+     * [settled] is the grade already conveyed, or not worth conveying, for this issue. While
+     * [pendingPass] is undelivered, [fallback] is what [settled] reverts to if that pass retracts.
+     */
+    private data class Entry(
+        val settled: WeatherAlertSeverity?,
+        val firstSeen: Long,
+        val pendingPass: String? = null,
+        val fallback: WeatherAlertSeverity? = null
+    )
 
-    private val announced = ArrayList<Mark>()
+    private val entries = LinkedHashMap<String, Entry>()
+    private var observations = 0L
 
     val hasAnnounced: Boolean
-        get() = announced.isNotEmpty()
+        get() = entries.values.any { it.settled.isInterrupting() }
 
     /**
-     * Records newly qualifying severe alerts under [passId] and returns them worst-first.
+     * Records the alerts under [passId] and returns the newly reportable severe ones worst-first.
      */
     fun observed(alerts: WeatherAlerts, passId: String = UUID.randomUUID().toString()): List<WeatherAlertSummary> {
-        carryOver(alerts)
-        val worthSaying = unannounced(alerts)
-        for (alert in worthSaying) {
-            announced.add(Mark(alertId = alert.id, severity = alert.severity, passId = passId))
-        }
-        val excess = announced.size - WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT
+        val worthSaying = observe(alerts, passId, entries)
+        val excess = entries.size - WeatherAlertPolicy.REMEMBERED_ALERT_LIMIT
         if (excess > 0) {
-            repeat(excess) { announced.removeAt(0) }
+            entries.keys.take(excess).forEach(entries::remove)
         }
         return worthSaying
     }
 
     /**
-     * Retracts only the marks recorded by [passId] when posting a notification fails.
+     * Retracts only the announcements recorded by [passId] when posting a notification fails.
      */
     fun retract(passId: String) {
-        announced.removeAll { it.passId == passId }
+        for (remembered in entries.entries) {
+            val entry = remembered.value
+            if (entry.pendingPass == passId) {
+                remembered.setValue(entry.copy(settled = entry.fallback, pendingPass = null, fallback = null))
+            }
+        }
     }
 
     /**
      * Returns severe alerts not yet announced, ordered worst-first, without mutating state.
      */
-    fun unannounced(alerts: WeatherAlerts): List<WeatherAlertSummary> = alerts.summaries
-        .filter { it.severity.rank >= WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank }
-        .filterNot(::isAlreadySaid)
-        .sortedByDescending { it.severity.rank }
-
-    /**
-     * Marks a reissue of a remembered warning at the same grade or milder under its own severity
-     * so it stays quiet on later polls and a subsequent upgrade is compared against this issue's
-     * grade rather than an earlier, higher one in the chain.
-     */
-    private fun carryOver(alerts: WeatherAlerts) {
-        for (alert in alerts.summaries.filter { alert -> announced.none { it.alertId == alert.id } }) {
-            val superseded = supersededMark(alert)
-            if (superseded != null && alert.severity.rank <= superseded.severity.rank) {
-                announced.add(superseded.copy(alertId = alert.id, severity = alert.severity))
-            }
-        }
+    fun unannounced(alerts: WeatherAlerts): List<WeatherAlertSummary> {
+        val counted = observations
+        return observe(alerts, passId = null, into = LinkedHashMap(entries)).also { observations = counted }
     }
 
-    private fun isAlreadySaid(alert: WeatherAlertSummary): Boolean = announced.any { it.alertId == alert.id } ||
-        supersededMark(alert)?.let { alert.severity.rank <= it.severity.rank } == true
+    private fun observe(
+        alerts: WeatherAlerts,
+        passId: String?,
+        into: LinkedHashMap<String, Entry>
+    ): List<WeatherAlertSummary> {
+        val worthSaying = ArrayList<WeatherAlertSummary>()
+        for (alert in alerts.summaries) {
+            val own = into.remove(alert.id)
+            val basis = own ?: supersededEntry(alert, into)
+            val settled = basis?.settled
+            val firstSeen = own?.firstSeen ?: observations++
+            val severity = alert.severity
+            into[alert.id] = when {
+                !severity.isInterrupting() -> Entry(severity, firstSeen)
 
-    /**
-     * Resolves which remembered issue [alert] supersedes when [WeatherAlertSummary.replacesIds]
-     * names one or more earlier issues: the most recently recorded matching mark wins, so an
-     * authority listing the full reference history compares against the latest seen grade in the
-     * chain rather than an older ancestor.
-     */
-    private fun supersededMark(alert: WeatherAlertSummary): Mark? =
-        announced.lastOrNull { it.alertId in alert.replacesIds }
+                settled == null || severity.rank > settled.rank -> {
+                    worthSaying.add(alert)
+                    Entry(severity, firstSeen, pendingPass = passId, fallback = settled)
+                }
+
+                else -> Entry(
+                    settled = severity,
+                    firstSeen = firstSeen,
+                    pendingPass = basis.pendingPass,
+                    fallback = basis.fallback?.let { if (it.rank <= severity.rank) it else severity }
+                )
+            }
+        }
+        return worthSaying.sortedByDescending { it.severity.rank }
+    }
+
+    /** The most recently first-observed remembered issue [alert] names as superseded, if any. */
+    private fun supersededEntry(alert: WeatherAlertSummary, from: Map<String, Entry>): Entry? = alert.replacesIds
+        .filter { it != alert.id }
+        .mapNotNull(from::get)
+        .maxByOrNull { it.firstSeen }
+
+    private fun WeatherAlertSeverity?.isInterrupting(): Boolean =
+        this != null && rank >= WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank
 
     fun reset() {
-        announced.clear()
+        entries.clear()
     }
 }
 

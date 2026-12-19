@@ -155,6 +155,54 @@ class DefaultWeatherRepositoryWarningEscalationTest {
         assertThat(notifier.delivered).hasSize(2)
     }
 
+    @Test
+    fun nwsSevereAfterARefusedUpgradeAndAModerateUpdateInterruptsOnce() = runTest {
+        val repo = repository(backgroundScope)
+        repo.updateAlertSession(WeatherAlertSession.Walking(walkedHike))
+
+        warnings.answer(NwsAlertsDecoder.decode(nwsWarningBody("gale-a", "Severe"), boulder))
+        repo.focusOnTrail(walkedHike, "Flatirons", listOf(boulder))
+        runCurrent()
+
+        notifier.permitted = false
+        warnings.answer(NwsAlertsDecoder.decode(nwsWarningBody("gale-b", "Extreme", listOf("gale-a")), boulder))
+        poll(repo)
+
+        warnings.answer(NwsAlertsDecoder.decode(nwsWarningBody("gale-c", "Moderate", listOf("gale-b")), boulder))
+        poll(repo)
+        notifier.permitted = true
+
+        val latest = NwsAlertsDecoder.decode(
+            nwsWarningBody("gale-d", "Severe", listOf("gale-a", "gale-b", "gale-c")),
+            boulder
+        )
+        warnings.answer(latest)
+        poll(repo)
+        poll(repo)
+        assertThat(notifier.attempts.map { it.id }).contains("gale-b")
+        assertThat(notifier.delivered.map { it.id }).containsExactly("gale-a", "gale-d").inOrder()
+    }
+
+    @Test
+    fun nwsSevereAfterMinorThenModerateUpdatesInterruptsOnce() = runTest {
+        val repo = repository(backgroundScope)
+        repo.updateAlertSession(WeatherAlertSession.Walking(walkedHike))
+
+        warnings.answer(NwsAlertsDecoder.decode(nwsWarningBody("hail-a", "Severe"), boulder))
+        repo.focusOnTrail(walkedHike, "Flatirons", listOf(boulder))
+        runCurrent()
+        warnings.answer(NwsAlertsDecoder.decode(nwsWarningBody("hail-b", "Minor", listOf("hail-a")), boulder))
+        poll(repo)
+        warnings.answer(NwsAlertsDecoder.decode(nwsWarningBody("hail-c", "Moderate", listOf("hail-b")), boulder))
+        poll(repo)
+        warnings.answer(
+            NwsAlertsDecoder.decode(nwsWarningBody("hail-d", "Severe", listOf("hail-a", "hail-c")), boulder)
+        )
+        poll(repo)
+        poll(repo)
+        assertThat(notifier.delivered.map { it.id }).containsExactly("hail-a", "hail-d").inOrder()
+    }
+
     private fun nwsWarningBody(id: String, severity: String, references: List<String> = emptyList()): String {
         val refsJson = references.joinToString(",") { ref -> """{"identifier":"$ref"}""" }
         val messageType = if (references.isEmpty()) "Alert" else "Update"

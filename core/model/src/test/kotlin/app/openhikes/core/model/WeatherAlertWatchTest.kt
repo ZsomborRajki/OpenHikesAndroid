@@ -163,6 +163,41 @@ class WeatherAlertWatchTest {
     }
 
     @Test
+    fun updateComparesWithTheLatestObservedGradeEvenWhenItWasNeverAnnounced() {
+        val watch = WeatherAlertWatch()
+        val a = severe.copy(id = "a")
+        val b = minor.copy(id = "b", replacesIds = listOf("a"))
+        val c = moderate.copy(id = "c", replacesIds = listOf("b"))
+        val d = severe.copy(id = "d", replacesIds = listOf("a", "c"))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(a)), passId = "p1").map { it.id }).containsExactly("a")
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(b)), passId = "p2")).isEmpty()
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(c)), passId = "p3")).isEmpty()
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(d)), passId = "p4").map { it.id }).containsExactly("d")
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(d)), passId = "p5")).isEmpty()
+    }
+
+    @Test
+    fun aRefusedUpgradeFallsBackToTheGradeSettledBeforeIt() {
+        val watch = WeatherAlertWatch()
+        val a = severe.copy(id = "a")
+        val b = extreme.copy(id = "b", replacesIds = listOf("a"))
+        watch.observed(WeatherAlerts.Active(listOf(a)), passId = "p1")
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(b)), passId = "p2").map { it.id }).containsExactly("b")
+        watch.retract("p2")
+
+        // A same-grade reissue of the refused upgrade is still news; the hiker only heard severe.
+        val bReissue = extreme.copy(id = "b2", replacesIds = listOf("b"))
+        assertThat(watch.unannounced(WeatherAlerts.Active(listOf(bReissue))).map { it.id }).containsExactly("b2")
+
+        // A moderate update and then severe again, naming the whole chain, interrupts once.
+        val c = moderate.copy(id = "c", replacesIds = listOf("b"))
+        val d = severe.copy(id = "d", replacesIds = listOf("a", "b", "c"))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(c)), passId = "p3")).isEmpty()
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(d)), passId = "p4").map { it.id }).containsExactly("d")
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(d)), passId = "p5")).isEmpty()
+    }
+
+    @Test
     fun rememberedMarksStayBoundedAcrossQuietReissues() {
         val watch = WeatherAlertWatch()
         val first = severe.copy(id = "alert-0")
