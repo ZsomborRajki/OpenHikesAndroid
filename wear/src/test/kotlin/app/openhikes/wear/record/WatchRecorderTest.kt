@@ -14,6 +14,7 @@ import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingSession
 import app.openhikes.core.model.WatchWalkAnswer
+import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
 import app.openhikes.core.testing.TestClock
@@ -54,7 +55,7 @@ class WatchRecorderTest {
 
     private fun TestScope.recorder(load: Boolean = true, walkLink: WearableMessageLink = link): WatchRecorder {
         val io = UnconfinedTestDispatcher(testScheduler)
-        sender = WatchWalkSender(walkLink, outbox, 1L, io, backgroundScope)
+        sender = WatchWalkSender(walkLink, outbox, FakeWatchWalkRetryScheduler(), 1L, io, backgroundScope)
         phone = PhoneRecordingRepository(link, clock, backgroundScope)
         trails = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, backgroundScope)
         follow = TrailFollowController(
@@ -636,9 +637,10 @@ class WatchRecorderTest {
         assertThat(relaunched.state.value).isEqualTo(WatchRecordingState.Idle())
         assertThat(phone.offered).isEmpty()
 
-        // Once it goes, the walk does.
+        // Once it goes, the walk does, at the next ask.
         journal.failRemove = false
         val again = recorder(walkLink = phone)
+        sender.send()
         runCurrent()
         assertThat(again.state.value).isEqualTo(WatchRecordingState.Idle())
         assertThat(journal.bytes).isNull()

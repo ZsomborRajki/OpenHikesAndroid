@@ -4,17 +4,26 @@ import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.WatchQueueHold
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkAnswer
+import app.openhikes.core.model.WatchWalkBackgroundRetry
+import app.openhikes.core.model.WatchWalkRetryPolicy
+import app.openhikes.core.model.WatchWalkRetrySituation
 import app.openhikes.core.model.WatchWalkTransfer
+import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
 import app.openhikes.core.testing.WatchWalkFixtures
 import com.google.common.truth.Truth.assertThat
 import java.util.Random
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -23,6 +32,7 @@ import org.junit.Test
 class WatchWalkSenderTest {
     private val outbox = InMemoryWatchWalkOutbox()
     private val phone = PhoneDouble()
+    private lateinit var retries: FakeWatchWalkRetryScheduler
     private lateinit var sender: WatchWalkSender
 
     /**
@@ -80,16 +90,26 @@ class WatchWalkSenderTest {
         }
     }
 
-    private fun TestScope.started(watchVersion: Long = WATCH_VERSION): WatchWalkSender = WatchWalkSender(
+    /** A new process of the watch's app; the retry, like WorkManager, outlives the last one. */
+    private fun TestScope.started(
+        watchVersion: Long = WATCH_VERSION,
+        scope: CoroutineScope = backgroundScope
+    ): WatchWalkSender = WatchWalkSender(
         link = phone,
         outbox = outbox,
+        retryScheduler = retryScheduler(),
         appVersion = watchVersion,
         ioDispatcher = UnconfinedTestDispatcher(testScheduler),
-        scope = backgroundScope
+        scope = scope
     ).also {
         sender = it
         // The recorder has read its journal and records nothing.
         it.hold(WatchQueueHold.None)
+    }
+
+    private fun TestScope.retryScheduler(): FakeWatchWalkRetryScheduler {
+        if (!::retries.isInitialized) retries = FakeWatchWalkRetryScheduler { currentTime }
+        return retries
     }
 
     @Test
@@ -320,8 +340,14 @@ class WatchWalkSenderTest {
     @Test
     fun nothingGoesUntilTheRecorderHasReadItsJournalAndThenARoundRunsByItself() = runTest {
         outbox.put(WatchWalkFixtures.walk())
-        val sender =
-            WatchWalkSender(phone, outbox, WATCH_VERSION, UnconfinedTestDispatcher(testScheduler), backgroundScope)
+        val sender = WatchWalkSender(
+            phone,
+            outbox,
+            retryScheduler(),
+            WATCH_VERSION,
+            UnconfinedTestDispatcher(testScheduler),
+            backgroundScope
+        )
         this@WatchWalkSenderTest.sender = sender
 
         sender.send()
@@ -352,6 +378,180 @@ class WatchWalkSenderTest {
         assertThat(outbox.walkIds).isEmpty()
     }
 
+    @Test
+    fun theAppsProcessStartingIsNotByItselfAnAskSoItSendsNothing() = runTest {
+        outbox.put(WatchWalkFixtures.walk())
+
+        // WorkManager, the tile, or a push from the phone started the process; the recorder read its
+        // journal and let every walk go.
+        val sender = started()
+        advanceTimeBy(3_600_000L)
+        assertThat(phone.paths).isEmpty()
+
+        sender.send()
+        runCurrent()
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun anAskArmsTheBackgroundRetryBeforeItsFirstMessageAndARoundThatDeliversLetsItGo() = runTest {
+        outbox.put(WatchWalkFixtures.walk())
+        phone.answers = false
+        val sender = started()
+
+        sender.send()
+        runCurrent()
+        // Armed while the first message waits for its answer: a process ended now is retried too.
+        assertThat(retries.isArmed).isTrue()
+        assertThat(phone.paths).containsExactly(WatchLinkPaths.WALK_OFFER)
+
+        phone.answers = true
+        advanceTimeBy(WatchWalkRetryPolicy.delayMillis(1) + ANSWER_WAIT_MILLIS)
+
+        assertThat(outbox.walkIds).isEmpty()
+        assertThat(retries.isArmed).isFalse()
+        assertThat(retries.timesArmed).isEqualTo(1)
+    }
+
+    @Test
+    fun withNoPhoneInReachNothingIsArmedForItsComingBackIsAnAskOfItsOwn() = runTest {
+        outbox.put(WatchWalkFixtures.walk())
+        phone.nearby = false
+        val sender = started()
+
+        sender.send()
+        advanceTimeBy(3_600_000L)
+        assertThat(retries.timesArmed).isEqualTo(0)
+
+        phone.nearby = true
+        sender.peerReachabilityChanged(WatchLinkPaths.PHONE_CAPABILITY, isNearbyReachable = true)
+        runCurrent()
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun aWalkWhoseSendFailedIsRetriedOnceTheWatchsProcessHasDied() = runTest {
+        outbox.put(WatchWalkFixtures.walk())
+        phone.verdict = { unavailable(it) }
+        val firstProcess = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
+        started(scope = firstProcess).send()
+        runCurrent()
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+        assertThat(retries.isArmed).isTrue()
+
+        // The system ends the process, and its own retries with it; the phone can store again.
+        firstProcess.cancel()
+        phone.verdict = null
+        val offers = phone.paths.size
+        advanceTimeBy(WatchWalkBackgroundRetry.delayBeforeMillis(1) - 1)
+        assertThat(retries.isDue).isFalse()
+        assertThat(phone.paths).hasSize(offers)
+
+        advanceTimeBy(1)
+        assertThat(retries.isDue).isTrue()
+        // WorkManager starts a process for the attempt, which sends nothing until the attempt runs.
+        val retrying = started()
+        runCurrent()
+        assertThat(phone.paths).hasSize(offers)
+        val situation = retrying.retryInBackground { false }
+        retries.attempted(WatchWalkBackgroundRetry.triesAgain(1, situation))
+
+        assertThat(situation).isEqualTo(WatchWalkRetrySituation.DELIVERED)
+        assertThat(outbox.walkIds).isEmpty()
+        assertThat(phone.stored.keys).containsExactly("walk-1")
+        assertThat(retries.isArmed).isFalse()
+    }
+
+    @Test
+    fun anAttemptAsksAboutRecordingsOnlyOnceAWalkWaitsAndAPhoneIsInReachAndThenSendsNothing() = runTest {
+        val sender = started()
+        var asked = 0
+        val recording: suspend () -> Boolean = {
+            asked += 1
+            true
+        }
+
+        assertThat(sender.retryInBackground(recording)).isEqualTo(WatchWalkRetrySituation.NOTHING_TO_OFFER)
+        outbox.put(WatchWalkFixtures.walk())
+        phone.nearby = false
+        assertThat(sender.retryInBackground(recording)).isEqualTo(WatchWalkRetrySituation.PHONE_OUT_OF_REACH)
+        assertThat(asked).isEqualTo(0)
+
+        phone.nearby = true
+        assertThat(sender.retryInBackground(recording)).isEqualTo(WatchWalkRetrySituation.RECORDING)
+        runCurrent()
+        assertThat(asked).isEqualTo(1)
+        assertThat(phone.paths).isEmpty()
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+
+        assertThat(sender.retryInBackground { false }).isEqualTo(WatchWalkRetrySituation.DELIVERED)
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun aWalkTheRecorderHoldsIsNothingToOfferAndGoesOnceTheHoldLetsGo() = runTest {
+        outbox.put(WatchWalkFixtures.walk())
+        val sender = started()
+        sender.hold(WatchQueueHold.Walk("walk-1"))
+
+        assertThat(sender.retryInBackground { false }).isEqualTo(WatchWalkRetrySituation.NOTHING_TO_OFFER)
+
+        sender.hold(WatchQueueHold.None)
+        runCurrent()
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun theAttemptsAreBoundedAndNeitherTheyNorTheProcesssOwnRetriesArmAnother() = runTest {
+        outbox.put(WatchWalkFixtures.walk())
+        phone.verdict = { unavailable(it) }
+        val sender = started()
+        sender.send()
+        runCurrent()
+
+        var attempt = 0
+        while (retries.isArmed) {
+            attempt += 1
+            val situation = sender.retryInBackground { false }
+            assertThat(situation).isEqualTo(WatchWalkRetrySituation.LEFT_UNSENT)
+            retries.attempted(WatchWalkBackgroundRetry.triesAgain(attempt, situation))
+        }
+        assertThat(retries.attemptsRun).isEqualTo(WatchWalkBackgroundRetry.MAX_ATTEMPTS)
+
+        // The process lives on, and its own retries with it: they arm nothing, and nothing is lost.
+        advanceTimeBy(4 * 3_600_000L)
+        assertThat(retries.timesArmed).isEqualTo(1)
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+
+        // The next ask buys attempts of its own.
+        sender.send()
+        runCurrent()
+        assertThat(retries.timesArmed).isEqualTo(2)
+    }
+
+    @Test
+    fun aRoundThatDeliversWhileAnAttemptRunsLeavesTheRetryToTheAttemptsOwnOutcome() = runTest {
+        outbox.put(WatchWalkFixtures.walk())
+        phone.verdict = { unavailable(it) }
+        val sender = started()
+        sender.send()
+        runCurrent()
+        phone.verdict = null
+
+        val situation = sender.retryInBackground {
+            // An ask arrives while the attempt checks: its round delivers, and lets go of nothing.
+            sender.send()
+            false
+        }
+
+        assertThat(situation).isEqualTo(WatchWalkRetrySituation.DELIVERED)
+        assertThat(retries.disarms).isEqualTo(0)
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    private fun unavailable(walk: WatchWalk): WatchWalkAnswer =
+        WatchWalkAnswer.Unavailable(walk.id, WatchWalkCodec.digest(WatchWalkCodec.encode(walk)))
+
     /** Thousands of fixes whose figures do not repeat, so the walk is several chunks even gzipped. */
     private fun longWalk(): WatchWalk {
         val random = Random(SEED)
@@ -373,5 +573,8 @@ class WatchWalkSenderTest {
         const val WATCH_VERSION = 3L
         const val LONG_WALK_POINTS = 6_000
         const val SEED = 93L
+
+        /** How long the watch waits for an answer before it counts a message lost, and a moment. */
+        const val ANSWER_WAIT_MILLIS = 21_000L
     }
 }

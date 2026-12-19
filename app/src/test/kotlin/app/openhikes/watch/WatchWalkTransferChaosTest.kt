@@ -16,7 +16,9 @@ import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingPreparationResult
 import app.openhikes.core.model.WatchQueueHold
 import app.openhikes.core.model.WatchWalk
+import app.openhikes.core.model.WatchWalkBackgroundRetry
 import app.openhikes.core.testing.EnglishHikeTitleWords
+import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
 import app.openhikes.core.testing.WatchWalkFixtures
 import app.openhikes.core.testing.android.FakeHikeRepository
@@ -32,11 +34,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -48,12 +52,18 @@ import org.junit.rules.TemporaryFolder
  * link that loses, repeats, reorders, and delays messages, drops out of reach, and kills either
  * side at any step: the watch between any two of its messages, the phone the same way and also
  * just before and just after its database commits a hike. Their disks (the watch's outbox, the
- * phone's inbox folder and library) outlive every kill.
+ * phone's inbox folder and library) outlive every kill, and so does the watch's background retry,
+ * as WorkManager keeps it.
+ *
+ * A killed watch stays down until something starts its app again, as on a real watch: a message
+ * from the phone or the phone coming back in reach (the Data Layer wakes its listener), an attempt
+ * of the background retry coming due, or the hiker opening the app, which is the only one of these
+ * that is an ask by itself.
  *
  * For each seed, at every step: the watch has deleted only walks the phone stored, the phone holds
- * at most one hike for each walk, and every hike it holds is the whole walk. Then the chaos stops,
- * and within the watch's retry back-off every walk has crossed: exactly one hike each, nothing
- * left on the watch.
+ * at most one hike for each walk, every hike it holds is the whole walk, and the background retry
+ * has run no more than its attempts. Then the chaos stops, and within the watch's retry back-off
+ * every walk has crossed: exactly one hike each, nothing left on the watch.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WatchWalkTransferChaosTest {
@@ -68,6 +78,11 @@ class WatchWalkTransferChaosTest {
     @Test
     fun aPhoneLaunchThatCannotStoreLeavesEveryWalkOnTheWatchUntilOneCan() {
         Run(seed = 0L, folder.newFolder("temporary")).overATemporaryLaunch()
+    }
+
+    @Test
+    fun aWalkWhoseSendFailedCrossesOnTheBackgroundRetryAfterTheWatchsProcessDied() {
+        Run(seed = 0L, folder.newFolder("killed")).overAWatchKilledAfterAFailedSend()
     }
 
     private class InFlight(val toPhone: Boolean, val message: WearableMessage)
@@ -100,10 +115,17 @@ class WatchWalkTransferChaosTest {
         private var crashAfterSave = false
         private var saveFails = false
 
+        private lateinit var test: TestScope
         private lateinit var watchProcess: Process
         private lateinit var phoneProcess: Process
         private lateinit var sender: WatchWalkSender
         private lateinit var receiver: WatchWalkReceiver
+
+        /** The watch's background retry, as WorkManager keeps it through the watch's kills. */
+        private lateinit var retries: FakeWatchWalkRetryScheduler
+
+        /** The attempt of the background retry running in the watch's process, if one is. */
+        private var attempt: Job? = null
 
         /** What the phone's library holds for a walk stored whole, from a clean save of it. */
         private val expected: Map<String, HikeSummary> = walks.associate { walk ->
@@ -166,32 +188,78 @@ class WatchWalkTransferChaosTest {
             return true
         }
 
+        /** Carries a message; one for a watch that is down starts its app first, as the Data Layer does. */
         private fun deliver(item: InFlight) {
             if (item.toPhone) {
                 if (phoneProcess.isAlive) receiver.receive(item.message)
-            } else if (watchProcess.isAlive) {
+            } else {
+                wakeWatch()
                 sender.receive(item.message)
             }
         }
 
-        private fun TestScope.process(): Process = Process(
+        private fun process(): Process = Process(
             CoroutineScope(
-                StandardTestDispatcher(testScheduler) + Job() + CoroutineExceptionHandler { _, _ -> }
+                StandardTestDispatcher(test.testScheduler) + Job() + CoroutineExceptionHandler { _, _ -> }
             )
         )
 
-        /** The watch's app starts: it offers what it keeps once its recorder has read its journal. */
-        private fun TestScope.startWatch() {
+        /** The run begins at the test's start, its clock the one the retry is due by. */
+        private fun TestScope.begin() {
+            test = this
+            retries = FakeWatchWalkRetryScheduler { currentTime }
+            walks.forEach(outbox::put)
+        }
+
+        /**
+         * The watch's app starts, its recorder having read its journal. Only the hiker opening it
+         * ([asked]) asks for a round: a start for the phone's message or the retry sends nothing by itself.
+         */
+        private fun startWatch(asked: Boolean) {
             watchProcess = process()
+            attempt = null
             sender = WatchWalkSender(
                 link = watchLink,
                 outbox = outbox,
+                retryScheduler = retries,
                 appVersion = 1L,
-                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+                ioDispatcher = UnconfinedTestDispatcher(test.testScheduler),
                 scope = watchProcess.scope
             )
             sender.hold(WatchQueueHold.None)
-            sender.send()
+            if (asked) sender.send()
+        }
+
+        /** Starts the watch's app if it is down, for something other than the hiker. */
+        private fun wakeWatch() {
+            if (!watchProcess.isAlive) startWatch(asked = false)
+        }
+
+        /** The hiker opens the watch's app, or brings it to the front. */
+        private fun openWatchApp() {
+            if (watchProcess.isAlive) sender.send() else startWatch(asked = true)
+        }
+
+        /** The phone comes back in reach: Play services wakes the watch's listener and tells it. */
+        private fun phoneBackInReach() {
+            inReach = true
+            wakeWatch()
+            sender.peerReachabilityChanged(WatchLinkPaths.PHONE_CAPABILITY, true)
+        }
+
+        /**
+         * An attempt of the background retry that has come due runs, in a process started for it if
+         * the watch is down, as its worker does; the phone records nothing here. One cut short by a
+         * kill runs again, as WorkManager runs a worker whose process died.
+         */
+        private fun runDueAttempt() {
+            if (!retries.isDue || attempt?.isActive == true) return
+            wakeWatch()
+            val number = retries.attemptsRun + 1
+            attempt = watchProcess.scope.launch {
+                val situation = sender.retryInBackground { false }
+                retries.attempted(WatchWalkBackgroundRetry.triesAgain(number, situation))
+            }
         }
 
         /**
@@ -220,10 +288,10 @@ class WatchWalkTransferChaosTest {
         }
 
         fun go() = runTest {
-            walks.forEach(outbox::put)
+            begin()
             try {
                 startPhone()
-                startWatch()
+                startWatch(asked = true)
                 repeat(CHAOS_STEPS) { step ->
                     stir()
                     advanceTimeBy(1L + random.nextInt(MAX_STEP_MILLIS))
@@ -249,10 +317,10 @@ class WatchWalkTransferChaosTest {
          */
         fun overATemporaryLaunch() = runTest {
             chaos = false
-            walks.forEach(outbox::put)
+            begin()
             try {
                 startPhone(opened = false)
-                startWatch()
+                startWatch(asked = true)
                 settle()
                 check("on a temporary launch")
                 assertWithMessage("walks kept on the watch").that(outbox.walkIds).containsExactlyElementsIn(
@@ -261,6 +329,10 @@ class WatchWalkTransferChaosTest {
                     }
                 )
                 assertWithMessage("hikes stored").that(library.hikes.first()).isEmpty()
+                // The background retry spent its attempts, and ended: the walks wait for the next ask.
+                assertWithMessage("background attempts").that(retries.attemptsRun)
+                    .isEqualTo(WatchWalkBackgroundRetry.MAX_ATTEMPTS)
+                assertWithMessage("the background retry armed").that(retries.isArmed).isFalse()
 
                 phoneProcess.scope.cancel()
                 startPhone(opened = true)
@@ -275,11 +347,55 @@ class WatchWalkTransferChaosTest {
             }
         }
 
-        /** Lets the watch's retries run, up to its longest back-off and beyond, until nothing waits. */
+        /**
+         * No chaos: the hiker opens the watch's app, it offers its walks, and the phone, whose save
+         * fails now, answers that it cannot store them. The watch's process dies before its own retry
+         * and stays down, with the phone in reach and silent: nothing else asks. The background
+         * retry starts it again and the walks cross, at its first attempt.
+         */
+        fun overAWatchKilledAfterAFailedSend() = runTest {
+            chaos = false
+            begin()
+            try {
+                startPhone()
+                saveFails = true
+                startWatch(asked = true)
+                runCurrent()
+                assertWithMessage("the background retry armed").that(retries.isArmed).isTrue()
+                assertWithMessage("hikes stored").that(library.hikes.first()).isEmpty()
+
+                watchProcess.scope.cancel()
+                saveFails = false
+                advanceTimeBy(WatchWalkBackgroundRetry.FIRST_DELAY_MILLIS - 1L)
+                runDueAttempt()
+                runCurrent()
+                assertWithMessage("the watch started before its retry").that(watchProcess.isAlive).isFalse()
+                assertWithMessage("hikes stored before the retry").that(library.hikes.first()).isEmpty()
+
+                advanceTimeBy(1L)
+                runDueAttempt()
+                runCurrent()
+                check("after the background retry")
+                assertWithMessage("walks left on the watch").that(outbox.walkIds).isEmpty()
+                walks.forEach { walk ->
+                    assertWithMessage("hikes of ${walk.id}").that(hikesOf(walk)).hasSize(1)
+                }
+                assertWithMessage("background attempts").that(retries.attemptsRun).isEqualTo(1)
+                assertWithMessage("the background retry armed").that(retries.isArmed).isFalse()
+            } finally {
+                endProcesses()
+            }
+        }
+
+        /**
+         * Lets the watch's retries run, its process's own and the background one's, up to their
+         * longest back-off and beyond, until nothing waits.
+         */
         private fun TestScope.settle() {
             var waited = 0L
             while (outbox.walkIds.isNotEmpty() && waited < CALM_LIMIT_MILLIS) {
                 advanceTimeBy(CALM_STEP_MILLIS)
+                runDueAttempt()
                 runCurrent()
                 waited += CALM_STEP_MILLIS
             }
@@ -290,16 +406,20 @@ class WatchWalkTransferChaosTest {
             if (::phoneProcess.isInitialized) phoneProcess.scope.cancel()
         }
 
-        /** One step's mischief: messages carried in any order, some lost or repeated, kills. */
+        /**
+         * One step's mischief: messages carried in any order, some lost or repeated, kills, and the
+         * hiker now and then opening the watch's app. A killed watch stays down until woken.
+         */
         private fun TestScope.stir() {
             if (!phoneProcess.isAlive) startPhone()
             crashBeforeSave = random.nextInt(PERCENT) < CRASH_PERCENT
             crashAfterSave = !crashBeforeSave && random.nextInt(PERCENT) < CRASH_PERCENT
             saveFails = random.nextInt(PERCENT) < CRASH_PERCENT
             if (random.nextInt(PERCENT) < REACH_PERCENT) {
-                inReach = !inReach
-                if (inReach) sender.peerReachabilityChanged(WatchLinkPaths.PHONE_CAPABILITY, true)
+                if (inReach) inReach = false else phoneBackInReach()
             }
+            if (random.nextInt(PERCENT) < OPEN_PERCENT) openWatchApp()
+            runDueAttempt()
             val carried = inFlight.toList().shuffled(random)
             inFlight.clear()
             carried.forEach { item ->
@@ -314,35 +434,35 @@ class WatchWalkTransferChaosTest {
                     else -> deliver(item)
                 }
             }
-            if (random.nextInt(PERCENT) < KILL_PERCENT) {
-                watchProcess.scope.cancel()
-                startWatch()
-            }
+            if (random.nextInt(PERCENT) < KILL_PERCENT) watchProcess.scope.cancel()
             if (random.nextInt(PERCENT) < KILL_PERCENT) {
                 phoneProcess.scope.cancel()
                 startPhone()
             }
         }
 
-        /** The chaos stops: both sides up and in reach, every message carried at once. */
+        /**
+         * The chaos stops: the phone in reach, every message carried at once, and the phone's app
+         * starting on a launch that can store, as the next one after a stand-in is, which asks the
+         * watch for its walks and so wakes it if it is down.
+         */
         private fun TestScope.calm() {
             chaos = false
             crashBeforeSave = false
             crashAfterSave = false
             saveFails = false
             inFlight.clear()
-            inReach = true
-            // A launch that can store, as the next one after a stand-in is.
+            if (!inReach) phoneBackInReach()
             phoneProcess.scope.cancel()
             startPhone()
-            if (!watchProcess.isAlive) startWatch()
-            sender.peerReachabilityChanged(WatchLinkPaths.PHONE_CAPABILITY, true)
         }
 
         private suspend fun hikesOf(walk: WatchWalk): List<HikeSummary> =
             library.hikes.first().filter { it.id.value.startsWith("${walk.id}-") }
 
         private suspend fun check(moment: String) {
+            assertWithMessage("$moment: background attempts").that(retries.attemptsRun)
+                .isAtMost(WatchWalkBackgroundRetry.MAX_ATTEMPTS)
             walks.forEach { walk ->
                 val hikes = hikesOf(walk)
                 assertWithMessage("$moment: hikes of ${walk.id}").that(hikes.size).isAtMost(1)
@@ -375,6 +495,7 @@ class WatchWalkTransferChaosTest {
         const val KILL_PERCENT = 3
         const val CRASH_PERCENT = 4
         const val REACH_PERCENT = 4
+        const val OPEN_PERCENT = 2
         const val TEMPORARY_PERCENT = 20
 
         /** The watch's back-off reaches its longest wait, 30 minutes, within a couple of hours. */

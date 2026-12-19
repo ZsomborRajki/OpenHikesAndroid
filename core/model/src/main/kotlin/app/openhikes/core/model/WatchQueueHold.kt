@@ -16,9 +16,10 @@ package app.openhikes.core.model
  *
  * ## Everything, until the journal is read
  *
- * A start offers its walks as soon as the phone is in reach, and until the journal has been read
- * nothing says which walk it names. So every walk waits for that read, and a round runs again once
- * the hold lets go ([releases]): a phone that stayed in reach sends no change that would start one.
+ * An ask for a round can come as the app starts (the phone in reach, or asking), and until the
+ * journal has been read nothing says which walk it names. So every walk waits for that read, and a
+ * round that had to leave a walk behind runs again once the hold lets go ([releases]): a phone that
+ * stayed in reach sends no change that would start one.
  */
 sealed interface WatchQueueHold {
     /** Whether a round must leave the walk [walkId] where it is, unsent. */
