@@ -51,31 +51,11 @@ class MapAttributionTest {
     }
 
     @Test
-    fun rasterAndCommercialStylesCarryRequiredCreditsAndOptionalHikingRoutes() {
+    fun theRasterStyleCarriesItsRequiredCreditAndOptionalHikingRoutes() {
         assertThat(MapAttribution.forStyle(MapStyleId.OSM_RASTER, showsHikingRoutes = false).compactText)
             .isEqualTo("© OpenStreetMap")
         assertThat(MapAttribution.forStyle(MapStyleId.OSM_RASTER, showsHikingRoutes = true).compactText)
             .isEqualTo("© OpenStreetMap, Waymarked Trails")
-
-        assertThat(
-            MapAttribution.forStyle(MapStyleId.STADIA_OUTDOORS, showsHikingRoutes = false).credits.map {
-                it.compactTitle
-            }
-        )
-            .containsExactly("Stadia Maps", "OpenMapTiles", "OpenStreetMap")
-            .inOrder()
-        assertThat(
-            MapAttribution.forStyle(MapStyleId.STAMEN_TERRAIN, showsHikingRoutes = false).credits.map {
-                it.compactTitle
-            }
-        )
-            .containsExactly("Stadia Maps", "Stamen Design", "OpenMapTiles", "OpenStreetMap")
-            .inOrder()
-        assertThat(
-            MapAttribution.forStyle(MapStyleId.THUNDERFOREST_OUTDOORS, showsHikingRoutes = false).credits.map {
-                it.compactTitle
-            }
-        ).containsExactly("Thunderforest", "OpenStreetMap").inOrder()
     }
 
     @Test
@@ -98,12 +78,10 @@ class MapAttributionTest {
     }
 
     @Test
-    fun mapModesAttributionMergesSelectedUsableCardsAndSampleRouteCreditsWithoutDuplicates() {
-        val usable = MapStyleCatalog.usableStyles(MapProviderKeys.Empty)
+    fun mapModesAttributionMergesSelectedCardsAndSampleRouteCreditsWithoutDuplicates() {
         val attribution = MapAttribution.forMapModes(
             selected = MapStyleCatalog.openHikes,
-            showsHikingRoutes = false,
-            picturedStyles = usable
+            showsHikingRoutes = false
         )
 
         assertThat(attribution.credits.map { it.compactTitle }).containsExactly(

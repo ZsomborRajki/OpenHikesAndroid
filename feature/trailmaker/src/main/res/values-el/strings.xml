@@ -106,4 +106,15 @@
         <item quantity="one">%1$d φωτογραφία</item>
         <item quantity="other">%1$d φωτογραφίες</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Δεν ήταν δυνατή η φόρτωση του αποθηκευμένου σχεδίου.</string>
+    <string name="trail_restore_failure_read_message">Το προηγούμενο σχέδιο δεν μπόρεσε να διαβαστεί και έμεινε ανέπαφο. Δοκιμάστε ξανά ή ξεκινήστε ένα νέο μονοπάτι για να το αντικαταστήσετε.</string>
+    <string name="trail_restore_failure_malformed_title">Δεν ήταν δυνατό το άνοιγμα του αποθηκευμένου σχεδίου.</string>
+    <string name="trail_restore_failure_malformed_message">Το αποθηκευμένο σχέδιο σε αυτήν τη συσκευή δεν μπόρεσε να διαβαστεί και έμεινε ανέπαφο. Ξεκινήστε ένα νέο μονοπάτι για να το αντικαταστήσετε ή κλείστε τον επεξεργαστή.</string>
+    <string name="trail_restore_failure_start_fresh">Έναρξη νέου μονοπατιού</string>
+    <string name="trail_restore_failure_close">Κλείσιμο</string>
+    <string name="trail_restore_failure_start_fresh_failed">Το παλιό σχέδιο δεν μπόρεσε να διαγραφεί, οπότε δεν άλλαξε τίποτα. Δοκιμάστε ξανά ή κλείστε τον επεξεργαστή.</string>
+    <string name="trail_temporary_storage_notice">Αυτή η εκκίνηση χρησιμοποιεί προσωρινό χώρο αποθήκευσης, οπότε αυτό το σχέδιο δεν μπορεί να αποθηκευτεί ούτε να διατηρηθεί για αργότερα.</string>
+    <string name="trail_temporary_close_dialog_message">Αυτή η εκκίνηση χρησιμοποιεί προσωρινό χώρο αποθήκευσης, οπότε αυτό το σχέδιο δεν μπορεί να διατηρηθεί για αργότερα.</string>
+    <string name="trail_temporary_keep_title">Αυτό το σχέδιο δεν μπορεί να διατηρηθεί για αργότερα.</string>
+    <string name="trail_temporary_keep_message">Το OpenHikes χρησιμοποιεί προσωρινό χώρο αποθήκευσης σε αυτήν την εκκίνηση, οπότε τα σχέδια δεν μπορούν να διατηρηθούν ή να αποθηκευτούν. Οι υπάρχουσες πεζοπορίες και τα σχέδιά σας έμειναν ανέπαφα.</string>
 </resources>

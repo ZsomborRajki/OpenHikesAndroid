@@ -3,10 +3,7 @@ package app.openhikes.core.map
 import androidx.compose.ui.graphics.toArgb
 import app.openhikes.core.model.HikingRoutesStyle
 import app.openhikes.core.model.MapChrome
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
-import app.openhikes.core.model.MapStyleId
-import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.ReliefShading
 import app.openhikes.core.model.RouteNetworkSet
 import app.openhikes.core.model.RouteStroke
@@ -39,26 +36,18 @@ class HikingRoutesDarkMapContrastTest {
         }
     }
 
-    /** A style the map cannot draw for this hiker draws the free light map, and its routes as there. */
+    /** Each dark style draws dark, and its routes cased for it, whatever the phone's theme. */
     @Test
-    fun aDarkStyleLockedBehindProCasesNothingSinceTheFreeLightMapIsDrawnInItsPlace() {
-        fun backdropFor(styleId: String, entitlement: ProEntitlement) = resolveMapStylePlan(
-            overlayState = MapOverlayState(mapStyleId = styleId),
-            allowRemoteRequests = true,
-            loadedRemoteStyleIds = emptySet(),
-            entitlement = entitlement,
-            mapProviderKeys = MapProviderKeys.Empty
-        ).backdrop
-
+    fun aDarkStyleDrawsDarkWhateverThePhonesTheme() {
         for (styleId in DARK_STYLE_IDS) {
-            assertThat(backdropFor(styleId, ProEntitlement.ENTITLED).chrome).isEqualTo(MapChrome.DARK)
-            val locked = backdropFor(styleId, ProEntitlement.NOT_ENTITLED)
-            assertThat(locked).isEqualTo(mapBackdropFor(MapStyleCatalog.default))
-            assertThat(locked.chrome.resolveDarkTheme(systemDarkTheme = true)).isFalse()
+            val backdrop = resolveMapStylePlan(
+                overlayState = MapOverlayState(mapStyleId = styleId),
+                allowRemoteRequests = true,
+                loadedRemoteStyleIds = emptySet()
+            ).backdrop
+            assertThat(backdrop.chrome).isEqualTo(MapChrome.DARK)
+            assertThat(backdrop.chrome.resolveDarkTheme(systemDarkTheme = false)).isTrue()
         }
-        // The keyed Pro styles draw light pages, and without their key the free light map.
-        val keyless = backdropFor(MapStyleId.STADIA_OUTDOORS, ProEntitlement.ENTITLED)
-        assertThat(keyless).isEqualTo(mapBackdropFor(MapStyleCatalog.default))
     }
 
     @Test

@@ -1,10 +1,14 @@
 package app.openhikes.core.data
 
+import android.database.sqlite.SQLiteDiskIOException
 import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.common.storage.LibraryUnavailableException
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.dao.TrailDraftDao
 import app.openhikes.core.database.entity.TrailDraftEntity
@@ -32,12 +36,14 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.After
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,6 +66,7 @@ class TrailDraftAndRoutingRepositoryTest {
         repository = OfflineFirstTrailDraftRepository(
             trailDraftDao = localDb.trailDraftDao(),
             trailStopRecentDao = localDb.trailStopRecentDao(),
+            libraryStorage = LibraryStorage.Durable,
             clock = clock,
             ioDispatcher = UnconfinedTestDispatcher()
         )
@@ -72,7 +79,7 @@ class TrailDraftAndRoutingRepositoryTest {
 
     @Test
     fun draftRoundTripsAndClearsCleanly() = runTest {
-        assertThat(repository.loadDraft()).isEqualTo(StoredTrailDraft.Empty)
+        assertThat(repository.loadDraft()).isEqualTo(TrailDraftLoadResult.Empty)
 
         val draft = StoredTrailDraft(
             waypoints = listOf(
@@ -84,10 +91,10 @@ class TrailDraftAndRoutingRepositoryTest {
             startIsOpen = false
         )
         repository.saveDraft(draft)
-        assertThat(repository.loadDraft()).isEqualTo(draft)
+        assertThat(repository.loadDraft()).isEqualTo(TrailDraftLoadResult.Loaded(draft))
 
         repository.clearDraft()
-        assertThat(repository.loadDraft()).isEqualTo(StoredTrailDraft.Empty)
+        assertThat(repository.loadDraft()).isEqualTo(TrailDraftLoadResult.Empty)
     }
 
     @Test
@@ -100,7 +107,7 @@ class TrailDraftAndRoutingRepositoryTest {
             )
         )
 
-        val restored = repository.loadDraft()
+        val restored = (repository.loadDraft() as TrailDraftLoadResult.Loaded).draft
         assertThat(restored.waypoints.map { it.id }).containsExactly("a")
         assertThat(restored.travelMode).isEqualTo(TrailTravelMode.HIKING)
         // Saved before stops carried a height: none is known, so the namer asks for one again.
@@ -121,7 +128,7 @@ class TrailDraftAndRoutingRepositoryTest {
             )
 
             // Read as it was kept; Trail Maker opens it in Walking (see TrailTravelMode.offeredMode).
-            val restored = repository.loadDraft()
+            val restored = (repository.loadDraft() as TrailDraftLoadResult.Loaded).draft
             assertThat(restored.waypoints.map { it.id }).containsExactly("a", "b").inOrder()
             assertThat(restored.travelMode).isEqualTo(hidden)
         }
@@ -144,6 +151,7 @@ class TrailDraftAndRoutingRepositoryTest {
         val refusing = OfflineFirstTrailDraftRepository(
             trailDraftDao = fullDisk,
             trailStopRecentDao = localDb.trailStopRecentDao(),
+            libraryStorage = LibraryStorage.Durable,
             clock = clock,
             ioDispatcher = UnconfinedTestDispatcher(testScheduler)
         )
@@ -157,9 +165,147 @@ class TrailDraftAndRoutingRepositoryTest {
         assertThat(refusing.saveDraft(draft).exceptionOrNull()).isInstanceOf(SQLiteFullException::class.java)
         assertThat(refusing.saveDraft(StoredTrailDraft.Empty).isFailure).isTrue()
         assertThat(refusing.clearDraft().exceptionOrNull()).isInstanceOf(SQLiteFullException::class.java)
-        assertThat(refusing.loadDraft().waypoints.map { it.id }).containsExactly("a")
+        val loaded = refusing.loadDraft() as TrailDraftLoadResult.Loaded
+        assertThat(loaded.draft.waypoints.map { it.id }).containsExactly("a")
         assertThat(repository.saveDraft(draft).isSuccess).isTrue()
         assertThat(repository.clearDraft().isSuccess).isTrue()
+    }
+
+    @Test
+    fun loadDraftDistinguishesEmptyReadFailureAndMalformedWithoutOverwriting() = runTest {
+        assertThat(repository.loadDraft()).isEqualTo(TrailDraftLoadResult.Empty)
+
+        val drawingA = StoredTrailDraft(
+            waypoints = listOf(
+                TrailWaypoint(id = "a", latitude = 47.718, longitude = 12.831, name = "Trailhead"),
+                TrailWaypoint(id = "b", latitude = 47.719, longitude = 12.832, name = "Ridge")
+            )
+        )
+        assertThat(repository.saveDraft(drawingA).isSuccess).isTrue()
+
+        var failNextRead = true
+        val flakyDao = object : TrailDraftDao {
+            override suspend fun getDraft(): TrailDraftEntity? {
+                if (failNextRead) {
+                    failNextRead = false
+                    throw SQLiteDiskIOException("transient read error")
+                }
+                return localDb.trailDraftDao().getDraft()
+            }
+
+            override suspend fun upsert(entity: TrailDraftEntity) = localDb.trailDraftDao().upsert(entity)
+
+            override suspend fun clear() = localDb.trailDraftDao().clear()
+        }
+        val flakyRepo = OfflineFirstTrailDraftRepository(
+            trailDraftDao = flakyDao,
+            trailStopRecentDao = localDb.trailStopRecentDao(),
+            libraryStorage = LibraryStorage.Durable,
+            clock = clock,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val failedRead = flakyRepo.loadDraft()
+        assertThat(failedRead).isInstanceOf(TrailDraftLoadResult.ReadFailed::class.java)
+        assertThat(flakyRepo.loadDraft()).isEqualTo(TrailDraftLoadResult.Loaded(drawingA))
+
+        val malformedJson = "{not valid json"
+        localDb.trailDraftDao().upsert(
+            TrailDraftEntity(
+                id = TrailDraftEntity.SINGLETON_ID,
+                draftJson = malformedJson,
+                updatedAtEpochMillis = 1L
+            )
+        )
+        val malformed = repository.loadDraft()
+        assertThat(malformed).isInstanceOf(TrailDraftLoadResult.Malformed::class.java)
+        // Malformed bytes stay untouched until an explicit clear.
+        assertThat(localDb.trailDraftDao().getDraft()?.draftJson).isEqualTo(malformedJson)
+
+        assertThat(repository.clearDraft().isSuccess).isTrue()
+        assertThat(repository.loadDraft()).isEqualTo(TrailDraftLoadResult.Empty)
+    }
+
+    @Test
+    fun aStoredRowWithNothingRecognizableIsMalformedNotEmpty() = runTest {
+        val unrecognized = """{"unexpectedStops":[{"id":"x","lat":47.7,"lon":12.8}]}"""
+        localDb.trailDraftDao().upsert(
+            TrailDraftEntity(id = TrailDraftEntity.SINGLETON_ID, draftJson = unrecognized, updatedAtEpochMillis = 1L)
+        )
+
+        assertThat(repository.loadDraft()).isInstanceOf(TrailDraftLoadResult.Malformed::class.java)
+        assertThat(localDb.trailDraftDao().getDraft()?.draftJson).isEqualTo(unrecognized)
+    }
+
+    @Test
+    fun draftOperationsPropagateCoroutineCancellation() = runTest {
+        val cancellingDao = object : TrailDraftDao {
+            override suspend fun getDraft(): TrailDraftEntity? = throw CancellationException("cancelled read")
+
+            override suspend fun upsert(entity: TrailDraftEntity) = throw CancellationException("cancelled write")
+
+            override suspend fun clear() = throw CancellationException("cancelled clear")
+        }
+        val cancellingRepo = OfflineFirstTrailDraftRepository(
+            trailDraftDao = cancellingDao,
+            trailStopRecentDao = localDb.trailStopRecentDao(),
+            libraryStorage = LibraryStorage.Durable,
+            clock = clock,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val draft = StoredTrailDraft(
+            waypoints = listOf(TrailWaypoint(id = "a", latitude = 47.718, longitude = 12.831))
+        )
+
+        try {
+            cancellingRepo.loadDraft()
+            fail("Expected CancellationException from loadDraft")
+        } catch (_: CancellationException) {
+            // Expected.
+        }
+        try {
+            cancellingRepo.saveDraft(draft)
+            fail("Expected CancellationException from saveDraft")
+        } catch (_: CancellationException) {
+            // Expected.
+        }
+        try {
+            cancellingRepo.clearDraft()
+            fail("Expected CancellationException from clearDraft")
+        } catch (_: CancellationException) {
+            // Expected.
+        }
+    }
+
+    @Test
+    fun temporaryLaunchRefusesDraftReadsWritesAndClearsEvenWhenDaoWouldAcceptThem() = runTest {
+        val existing = TrailDraftEntity(
+            id = TrailDraftEntity.SINGLETON_ID,
+            draftJson = """{"waypoints":[{"id":"kept","latitude":47.718,"longitude":12.831}]}""",
+            updatedAtEpochMillis = 10L
+        )
+        localDb.trailDraftDao().upsert(existing)
+
+        val temporaryRepo = OfflineFirstTrailDraftRepository(
+            trailDraftDao = localDb.trailDraftDao(),
+            trailStopRecentDao = localDb.trailStopRecentDao(),
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY },
+            clock = clock,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val newDraft = StoredTrailDraft(
+            waypoints = listOf(
+                TrailWaypoint(id = "new", latitude = 47.720, longitude = 12.840, name = "Temp Stop")
+            )
+        )
+
+        assertThat(temporaryRepo.loadDraft()).isEqualTo(TrailDraftLoadResult.TemporaryStorage)
+        assertThat(temporaryRepo.saveDraft(newDraft).exceptionOrNull())
+            .isInstanceOf(LibraryUnavailableException::class.java)
+        assertThat(temporaryRepo.clearDraft().exceptionOrNull())
+            .isInstanceOf(LibraryUnavailableException::class.java)
+        // Even though the in-memory Room DAO would accept writes/clears, it was never touched.
+        assertThat(localDb.trailDraftDao().getDraft()).isEqualTo(existing)
     }
 
     @Test

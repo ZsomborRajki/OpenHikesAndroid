@@ -2,7 +2,6 @@ package app.openhikes.feature.settings
 
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
-import app.openhikes.core.ui.navigation.ProPaywallRoute
 import app.openhikes.core.ui.navigation.SettingsRoute
 import dagger.Module
 import dagger.Provides
@@ -22,8 +21,7 @@ object SettingsNavigationModule {
         entry<SettingsRoute> {
             SettingsRoute(
                 onClose = { navigator.pop() },
-                onOpenOfflineMaps = { navigator.navigate(OfflineMapsRoute(overMap = false)) },
-                onOpenPaywall = { navigator.navigate(ProPaywallRoute) }
+                onOpenOfflineMaps = { navigator.navigate(OfflineMapsRoute(overMap = false)) }
             )
         }
     }

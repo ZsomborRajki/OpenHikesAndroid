@@ -163,7 +163,9 @@ data class TrackJournalMetadata(
      * before the session is committed: a process death in that window is cleaned up rather than
      * treated as an incomplete recording.
      */
-    val isStarting: Boolean = false
+    val isStarting: Boolean = false,
+    /** File offset of the next fix after a torn record was removed during recovery. */
+    val tornTailBreakOffset: Long? = null
 ) {
     /**
      * Whether this metadata proves the journal no longer holds an unsaved recording (already saved,

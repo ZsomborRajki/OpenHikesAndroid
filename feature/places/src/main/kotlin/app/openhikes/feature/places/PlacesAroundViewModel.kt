@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.PlaceSymbolFilterSaves
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapCameraCommand
@@ -84,6 +85,7 @@ data class PlacesAroundUiState(
     val outage: PlaceSearchOutage? = null,
     val reach: TrailPlaceReach = TrailPlaceReach.AROUND,
     val shownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet(),
+    val failedFilterSymbols: Set<TrailPlaceSymbol> = emptySet(),
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val listing: TrailPlaceAroundListing = TrailPlaceAroundListing(),
     val selectedCard: SelectedAroundCard? = null,
@@ -96,7 +98,7 @@ data class PlacesAroundUiState(
 class PlacesAroundViewModel @AssistedInject constructor(
     @Assisted rawHikeId: String,
     private val hikeRepository: HikeRepository,
-    private val userSettingsRepository: UserSettingsRepository,
+    userSettingsRepository: UserSettingsRepository,
     private val trailPointSource: TrailPointSource,
     private val wikidataPlaceLookup: WikidataPlaceLookup,
     private val mapClaimCoordinator: MapClaimCoordinator,
@@ -118,6 +120,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
     private val wikidataState = MutableStateFlow<WikidataPlace?>(null)
     private val showSaveRefusalState = MutableStateFlow(false)
     private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
+    private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
     private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
         override fun onTapPlacePin(placeId: String) = onSelectPlace(placeId)
         override fun onTapCandidatePin(placeId: String) = onSelectPlace(placeId)
@@ -159,13 +162,21 @@ class PlacesAroundViewModel @AssistedInject constructor(
         }
         .flowOn(defaultDispatcher)
 
+    private val filterSavesFlow = combine(
+        filterSaves.shownValues,
+        filterSaves.failedSymbols
+    ) { shownValues, failedSymbols ->
+        AroundFilterSavesBundle(shownValues, failedSymbols)
+    }
+
     private val selectionBundleFlow = combine(
         selectedIdState,
         wikidataState,
         showSaveRefusalState,
-        pendingLongPressState
-    ) { selectedId, wikidata, refusal, longPress ->
-        SelectionBundle(selectedId, wikidata, refusal, longPress)
+        pendingLongPressState,
+        filterSavesFlow
+    ) { selectedId, wikidata, refusal, longPress, filterState ->
+        SelectionBundle(selectedId, wikidata, refusal, longPress, filterState)
     }
 
     val uiState: StateFlow<PlacesAroundUiState> = combine(
@@ -202,7 +213,11 @@ class PlacesAroundViewModel @AssistedInject constructor(
             phase = search.phase,
             outage = search.outage,
             reach = search.reach,
-            shownSymbols = settings.shownSearchPlaceSymbols,
+            shownSymbols = filterSaves.resolveShownSymbols(
+                storedShown = settings.shownSearchPlaceSymbols,
+                shownMap = sel.filterSaves.shownValues
+            ),
+            failedFilterSymbols = sel.filterSaves.failedSymbols,
             distanceUnit = settings.distanceUnit,
             listing = listing,
             selectedCard = selectedCard,
@@ -245,9 +260,15 @@ class PlacesAroundViewModel @AssistedInject constructor(
     }
 
     fun onToggleSymbol(symbol: TrailPlaceSymbol, visible: Boolean) {
-        viewModelScope.launch {
-            userSettingsRepository.setPlaceSymbolVisible(symbol, visible)
-        }
+        filterSaves.toggle(symbol, visible)
+    }
+
+    fun onRetryFilterSave() {
+        filterSaves.retryFailed()
+    }
+
+    fun onDismissFilterSaveError() {
+        filterSaves.dismissFailures()
     }
 
     fun onRetrySearch() {
@@ -364,6 +385,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
                 hikeRepository.observeHike(hikeId),
                 settingsFlow.map { it.shownSearchPlaceSymbols }.distinctUntilChanged()
             ) { hike, shown -> hike to shown }.collect { (hike, shown) ->
+                filterSaves.onStored(shown)
                 latestHike = hike
                 latestShownSymbols = shown
                 widenAreaSearch(shown)
@@ -581,11 +603,17 @@ class PlacesAroundViewModel @AssistedInject constructor(
         val isSearchingArea: Boolean = false
     )
 
+    private data class AroundFilterSavesBundle(
+        val shownValues: Map<TrailPlaceSymbol, Boolean> = emptyMap(),
+        val failedSymbols: Set<TrailPlaceSymbol> = emptySet()
+    )
+
     private data class SelectionBundle(
         val selectedId: String?,
         val wikidata: WikidataPlace?,
         val showSaveRefusal: Boolean,
-        val longPressCoordinate: GeoCoordinate?
+        val longPressCoordinate: GeoCoordinate?,
+        val filterSaves: AroundFilterSavesBundle = AroundFilterSavesBundle()
     )
 
     private companion object {

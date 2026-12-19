@@ -25,7 +25,6 @@ import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -530,7 +529,6 @@ class SettingsViewModelTest {
         mapCacheRepository = mapCacheRepository,
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
         healthConnectGateway = healthConnectGateway,
-        proEntitlementRepository = FakeProEntitlementRepository(),
         motionSensorAccess = motionSensorAccess,
         backgroundTrailTracking = FakeBackgroundTrailTracking(),
         keptTileStore = keptTileStore

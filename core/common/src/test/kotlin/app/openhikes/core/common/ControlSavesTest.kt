@@ -1,6 +1,7 @@
 package app.openhikes.core.common
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -113,6 +114,36 @@ class ControlSavesTest {
 
         assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true, false).inOrder()
         assertThat(saves.failedControls.first()).containsExactly(Control.FOLLOW)
+    }
+
+    @Test
+    fun aCancelledWriteGoesBackToWhatIsStoredWithoutAFailure() = runTest {
+        val saves = controlSaves()
+        val shown = recordShown(saves)
+        saves.onStored(Control.FOLLOW, false)
+
+        saves.save(Control.FOLLOW, true)
+        advanceUntilIdle()
+        write.completeExceptionally(CancellationException("write cancelled"))
+        advanceUntilIdle()
+
+        assertThat(shown.map { it[Control.FOLLOW] }).containsExactly(false, true, false).inOrder()
+        assertThat(saves.failedControls.first()).isEmpty()
+    }
+
+    @Test
+    fun dismissingTheFailureOfAnotherValueKeepsIt() = runTest {
+        val saves = controlSaves()
+        saves.onStored(Control.FOLLOW, false)
+        saves.save(Control.FOLLOW, true)
+        write.complete(ControlSaveOutcome.FAILED)
+        advanceUntilIdle()
+
+        saves.dismissFailure(Control.FOLLOW, enabled = false)
+        assertThat(saves.failedControls.first()).containsExactly(Control.FOLLOW)
+
+        saves.dismissFailure(Control.FOLLOW, enabled = true)
+        assertThat(saves.failedControls.first()).isEmpty()
     }
 
     @Test

@@ -18,16 +18,22 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.PhotoAssetIdentity
+import app.openhikes.core.common.photos.PhotoByteBudget
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PhotoLibraryAsset
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -100,12 +106,27 @@ object SeededPhotoGenerator {
  * deterministic UI tests (`LaunchConfig.stubPhotoLibraryCount`).
  */
 @Singleton
-internal class AndroidPhotoLibrarySource @Inject constructor(
-    @ApplicationContext private val context: Context,
+internal class AndroidPhotoLibrarySource(
+    private val context: Context,
     private val launchConfigHolder: LaunchConfigHolder,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    private val ioDispatcher: CoroutineDispatcher,
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val maxImageBytes: Int = PhotoByteBudget.MAX_PHOTO_BYTES
 ) : PhotoLibrarySource {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        launchConfigHolder: LaunchConfigHolder,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    ) : this(
+        context = context,
+        launchConfigHolder = launchConfigHolder,
+        ioDispatcher = ioDispatcher,
+        defaultDispatcher = defaultDispatcher,
+        maxImageBytes = PhotoByteBudget.MAX_PHOTO_BYTES
+    )
+
     private val stubBytesCache = ConcurrentHashMap<String, ByteArray>()
 
     override suspend fun currentAccess(): PhotoLibraryAccess {
@@ -142,9 +163,21 @@ internal class AndroidPhotoLibrarySource @Inject constructor(
             } else {
                 contentUri
             }
-            runCatching {
-                context.contentResolver.openInputStream(resolvedUri)?.use { it.readBytes() }
-            }.getOrNull()
+            try {
+                context.contentResolver.openInputStream(resolvedUri)?.use { stream ->
+                    PhotoByteBudget.readBoundedStreamCancellable(stream = stream, maxBytes = maxImageBytes)
+                }?.takeIf { it.isNotEmpty() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: IllegalStateException) {
+                null
+            }
         }
     }
 
@@ -184,7 +217,7 @@ internal class AndroidPhotoLibrarySource @Inject constructor(
         return if (encoded) output.toByteArray() else null
     }
 
-    private fun queryMediaStoreAssets(window: LongRange): List<PhotoLibraryAsset> {
+    private suspend fun queryMediaStoreAssets(window: LongRange): List<PhotoLibraryAsset> {
         if (querySystemPermissionAccess() == PhotoLibraryAccess.DENIED) return emptyList()
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
@@ -204,7 +237,7 @@ internal class AndroidPhotoLibrarySource @Inject constructor(
             endSeconds.toString()
         )
         val results = ArrayList<PhotoLibraryAsset>()
-        runCatching {
+        try {
             context.contentResolver.query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 projection,
@@ -212,43 +245,103 @@ internal class AndroidPhotoLibrarySource @Inject constructor(
                 selectionArgs,
                 "${MediaStore.Images.Media.DATE_TAKEN} ASC"
             )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-                val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
-                val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(idCol)
-                    val taken = if (cursor.isNull(takenCol)) 0L else cursor.getLong(takenCol)
-                    val createdMillis = if (taken > 0L) taken else cursor.getLong(addedCol) * MILLIS_PER_SECOND
-                    val identity = PhotoAssetIdentity.mediaStoreImage(id)
-                    if (createdMillis in window && identity != null) {
-                        val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
-                        val coordinate = readCoordinateFromUri(uri)
-                        results.add(
-                            PhotoLibraryAsset(
-                                localIdentifier = identity,
-                                createdAtEpochMillis = createdMillis,
-                                coordinate = coordinate
-                            )
-                        )
-                    }
-                }
+                collectMediaStoreAssets(cursor, window, results)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: SecurityException) {
+            // Rows collected before the cursor failed stay found.
+        } catch (_: IllegalArgumentException) {
+        } catch (_: IllegalStateException) {
         }
         return results
     }
 
-    private fun readCoordinateFromUri(uri: Uri): GeoCoordinate? {
+    private suspend fun collectMediaStoreAssets(
+        cursor: android.database.Cursor,
+        window: LongRange,
+        results: MutableList<PhotoLibraryAsset>
+    ) {
+        val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+        val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
+        val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+        while (cursor.moveToNext()) {
+            currentCoroutineContext().ensureActive()
+            val id = cursor.getLong(idCol)
+            val taken = if (cursor.isNull(takenCol)) 0L else cursor.getLong(takenCol)
+            val createdMillis = if (taken > 0L) taken else cursor.getLong(addedCol) * MILLIS_PER_SECOND
+            val identity = PhotoAssetIdentity.mediaStoreImage(id)
+            if (createdMillis in window && identity != null) {
+                val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
+                results.add(
+                    PhotoLibraryAsset(
+                        localIdentifier = identity,
+                        createdAtEpochMillis = createdMillis,
+                        coordinate = readCoordinateFromUri(uri)
+                    )
+                )
+            }
+        }
+    }
+
+    private suspend fun readCoordinateFromUri(uri: Uri): GeoCoordinate? {
         val targetUri = if (hasMediaLocationPermission()) {
             runCatching { MediaStore.setRequireOriginal(uri) }.getOrDefault(uri)
         } else {
             uri
         }
-        return runCatching {
-            context.contentResolver.openInputStream(targetUri)?.use { stream ->
-                val bytes = stream.readBytes()
-                PhotoMetadataCodec.readMetadata(bytes).coordinate
+        return try {
+            when (val descriptorResult = readCoordinateViaDescriptor(targetUri)) {
+                is DescriptorExifResult.Read -> descriptorResult.coordinate
+                DescriptorExifResult.Unavailable -> readCoordinateViaStream(targetUri)
             }
-        }.getOrNull()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    }
+
+    private suspend fun readCoordinateViaDescriptor(targetUri: Uri): DescriptorExifResult {
+        val pfd = try {
+            context.contentResolver.openFileDescriptor(targetUri, "r")
+        } catch (_: FileNotFoundException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
+        } ?: return DescriptorExifResult.Unavailable
+        return pfd.use { descriptor ->
+            val fd = descriptor.fileDescriptor
+            if (fd != null && fd.valid()) {
+                try {
+                    PhotoByteBudget.closeOnCancellation(descriptor) {
+                        DescriptorExifResult.Read(PhotoMetadataCodec.readMetadata(fd).coordinate)
+                    }
+                } catch (_: NullPointerException) {
+                    DescriptorExifResult.Unavailable
+                }
+            } else {
+                DescriptorExifResult.Unavailable
+            }
+        }
+    }
+
+    private suspend fun readCoordinateViaStream(targetUri: Uri): GeoCoordinate? =
+        context.contentResolver.openInputStream(targetUri)?.use { stream ->
+            PhotoByteBudget.closeOnCancellation(stream) {
+                PhotoMetadataCodec.readMetadata(stream).coordinate
+            }
+        }
+
+    private sealed interface DescriptorExifResult {
+        data class Read(val coordinate: GeoCoordinate?) : DescriptorExifResult
+        data object Unavailable : DescriptorExifResult
     }
 
     private fun buildStubAssets(count: Int, window: LongRange): List<PhotoLibraryAsset> {

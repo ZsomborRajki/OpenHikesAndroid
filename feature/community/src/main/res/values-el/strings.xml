@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Φόρτωση διαδρομής…</string>
     <string name="community_preview_failure_title">Αδυναμία φόρτωσης αυτού του μονοπατιού</string>
     <string name="community_preview_failure_body">Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.</string>
+    <string name="community_preview_rate_limited_body">Περιμένετε λίγο και δοκιμάστε ξανά.</string>
     <string name="community_preview_elevation_credit">Υψόμετρο από: %1$s.</string>
     <string name="community_preview_stats_distance">Απόσταση</string>
     <string name="community_preview_stats_gain">Υψομετρικό κέρδος</string>

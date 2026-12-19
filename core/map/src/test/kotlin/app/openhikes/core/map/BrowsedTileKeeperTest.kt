@@ -13,7 +13,6 @@ import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.KeptTileSource
-import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.TileNetworkConditions
@@ -337,21 +336,10 @@ class BrowsedTileKeeperTest {
         assertThat(map.store.read(keyOf(farTile))).isEqualTo(TILE_BYTES)
     }
 
-    @Test
-    fun rasterMapsWithKeptTilesAreReportedSoTheyDrawOffline() = runTest {
-        val root = tempFolder.newFolder("kept")
-        val map = map(root, online = true, switchOn = true, selected = hike)
-        map.store.keep(hike, KeptTileKey(KeptTileSource.THUNDERFOREST_OUTDOORS, 15, 1, 1), TILE_BYTES)
-        runCurrent()
-
-        assertThat(map.keptStyles.value).containsExactly(MapStyleId.THUNDERFOREST_OUTDOORS)
-    }
-
     private class KeepingMap(
         val provider: OpenHikesBasemapTileProvider,
         val keeper: BrowsedTileKeeper,
-        val store: FileKeptTileStore,
-        val keptStyles: MutableStateFlow<Set<String>>
+        val store: FileKeptTileStore
     )
 
     @Suppress("LongParameterList")
@@ -380,13 +368,11 @@ class BrowsedTileKeeperTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val policy = stubPolicy(online)
         val store = FileKeptTileStore(root = root, ioDispatcher = dispatcher, freeBytes = { Long.MAX_VALUE })
-        val keptStyles = MutableStateFlow<Set<String>>(emptySet())
         val keeper = BrowsedTileKeeper(
             store = store,
             switchSetting = MutableStateFlow(switchOn),
             selectedHikeId = selected,
             routeOf = { id -> if (id in otherRoutes) MutableStateFlow(otherRoutes[id]) else route },
-            onKeptStylesChanged = { keptStyles.value = it },
             isLibraryDurable = { durable },
             scope = backgroundScope,
             defaultDispatcher = dispatcher
@@ -409,7 +395,7 @@ class BrowsedTileKeeperTest {
             ioDispatcher = dispatcher
         )
         val provider = OpenHikesBasemapTileProvider(stubCountry(country), networkClient, policy, keeper)
-        return KeepingMap(provider, keeper, store, keptStyles)
+        return KeepingMap(provider, keeper, store)
     }
 
     private fun stubCountry(tiles: Map<TileAddress, ByteArray>): OfflineTileArchiveSource =

@@ -202,12 +202,15 @@ class HttpOverpassCuratedTrailDataSourceTest {
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
                 TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !allowsNetwork)
         }
-        return HttpOverpassCuratedTrailDataSource(
+        val client = OverpassClient(
             httpClient = OkHttpClient(),
             tileNetworkPolicy = policy,
             retryDeadline = retryDeadline,
+            endpointUrl = server.url("/api/interpreter").toString()
+        )
+        return HttpOverpassCuratedTrailDataSource(
+            overpassClient = client,
             clock = clock,
-            endpointUrl = server.url("/api/interpreter").toString(),
             cacheDir = File(tempDir, "overpass_cache"),
             ioDispatcher = ioDispatcher
         )

@@ -108,4 +108,15 @@
         <item quantity="many">%1$d zdjęć</item>
         <item quantity="other">%1$d zdjęcia</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Nie udało się wczytać zapisanego szkicu.</string>
+    <string name="trail_restore_failure_read_message">Nie udało się odczytać poprzedniego szkicu, więc pozostał nietknięty. Spróbuj ponownie lub zacznij nowy szlak, aby go zastąpić.</string>
+    <string name="trail_restore_failure_malformed_title">Nie udało się otworzyć zapisanego szkicu.</string>
+    <string name="trail_restore_failure_malformed_message">Nie udało się odczytać szkicu zapisanego na tym urządzeniu i pozostał nietknięty. Zacznij nowy szlak, aby go zastąpić, lub zamknij kreator.</string>
+    <string name="trail_restore_failure_start_fresh">Zacznij nowy szlak</string>
+    <string name="trail_restore_failure_close">Zamknij</string>
+    <string name="trail_restore_failure_start_fresh_failed">Nie udało się wyczyścić starego szkicu, więc nic nie zostało zmienione. Spróbuj ponownie lub zamknij kreator.</string>
+    <string name="trail_temporary_storage_notice">To uruchomienie korzysta z pamięci tymczasowej, więc tego szkicu nie można zapisać ani zachować na później.</string>
+    <string name="trail_temporary_close_dialog_message">To uruchomienie korzysta z pamięci tymczasowej, więc tego szkicu nie można zachować na później.</string>
+    <string name="trail_temporary_keep_title">Tego szkicu nie można zachować na później.</string>
+    <string name="trail_temporary_keep_message">OpenHikes korzysta w tym uruchomieniu z pamięci tymczasowej, więc szkiców nie można zachowywać ani zapisywać. Istniejące wędrówki i szkice pozostały nietknięte.</string>
 </resources>

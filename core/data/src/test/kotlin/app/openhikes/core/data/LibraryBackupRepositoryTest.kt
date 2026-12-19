@@ -1,17 +1,12 @@
 package app.openhikes.core.data
 
 import android.content.Context
-import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.common.LaunchConfig
-import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.backup.LibraryArchiveCodec
 import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.backup.LibraryArchiveManifest
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
-import app.openhikes.core.database.OpenHikesDatabase
-import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.entity.HikeOriginalRouteChunkEntity
 import app.openhikes.core.database.entity.HikePhotoEntity
@@ -34,18 +29,10 @@ import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPoint
-import app.openhikes.core.testing.FakeCommonsPhotoSource
-import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileNotFoundException
-import java.io.FilterOutputStream
-import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -62,6 +49,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+
+private typealias Phone = BackupTestPhone
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -459,7 +448,8 @@ class LibraryBackupRepositoryTest {
             dao.getHikeById(large.value)!!.copy(
                 dateEpochMillis = 1_779_500_000_000L,
                 routePointCount = current.size,
-                routeEditJson = encodeRouteEdit(edit)
+                routeEditJson = encodeRouteEdit(edit),
+                rawRoutePointCount = raw.size
             ),
             RouteBlobCodec.encodeChunked(current).mapIndexed { i, blob -> HikeRouteChunkEntity(large.value, i, blob) }
         )
@@ -651,7 +641,9 @@ class LibraryBackupRepositoryTest {
             trimStartMeters = 10.0,
             trimEndMeters = 3_000.0
         )
-        dao.updateHike(dao.getHikeById(hikeId)!!.copy(routeEditJson = encodeRouteEdit(edit)))
+        dao.updateHike(
+            dao.getHikeById(hikeId)!!.copy(routeEditJson = encodeRouteEdit(edit), rawRoutePointCount = raw.size)
+        )
         dao.updateTrailBreakdowns(
             hikeId,
             encodeBreakdownMeters(mapOf("paved" to 1_200.0, "gravel" to 800.0)),
@@ -665,26 +657,6 @@ class LibraryBackupRepositoryTest {
             TrailPoint(id = id, hikeId = hikeId, coordinate = NEAR_THUMSEE, name = name, osm = osm)
         )
             .getOrThrow()
-    }
-
-    private suspend fun assertSamePortableRows(source: Phone, fresh: Phone, hikeId: String) {
-        val sourceDao = source.db.hikeDao()
-        val freshDao = fresh.db.hikeDao()
-        fun decode(chunks: List<ByteArray>) = RouteBlobCodec.decodeChunks(chunks)
-        assertThat(decode(freshDao.getRouteChunks(hikeId).map { it.chunkBlob }))
-            .isEqualTo(decode(sourceDao.getRouteChunks(hikeId).map { it.chunkBlob }))
-        assertThat(decode(freshDao.getOriginalRouteChunks(hikeId).map { it.chunkBlob }))
-            .isEqualTo(decode(sourceDao.getOriginalRouteChunks(hikeId).map { it.chunkBlob }))
-        assertThat(decode(freshDao.getRawRouteChunks(hikeId).map { it.chunkBlob }))
-            .isEqualTo(decode(sourceDao.getRawRouteChunks(hikeId).map { it.chunkBlob }))
-        assertThat(
-            fresh.db.trailPointDao().getByHikeId(hikeId)
-        ).isEqualTo(source.db.trailPointDao().getByHikeId(hikeId))
-        assertThat(fresh.db.hikeWalkDao().getByHikeId(hikeId)).isEqualTo(source.db.hikeWalkDao().getByHikeId(hikeId))
-        assertThat(fresh.db.hikePhotoDao().getByHikeId(hikeId))
-            .isEqualTo(source.db.hikePhotoDao().getByHikeId(hikeId).map { it.copy(assetLocalIdentifier = null) })
-        assertThat(fresh.db.hikePhotoDao().getPendingCommonsPhotos(hikeId))
-            .isEqualTo(source.db.hikePhotoDao().getPendingCommonsPhotos(hikeId))
     }
 
     private suspend fun importFixture(repository: OfflineFirstHikeRepository, bytes: ByteArray, name: String): HikeId =
@@ -707,129 +679,6 @@ class LibraryBackupRepositoryTest {
                 write(input.readAllBytes())
                 closeEntry()
             }
-        }
-    }
-
-    /** One simulated install: its own portable and local databases and photo folder. */
-    private class Phone(
-        context: Context,
-        dispatcher: CoroutineDispatcher,
-        fileIo: LibraryArchiveFileIo,
-        applicationScope: CoroutineScope,
-        libraryStorage: LibraryStorage
-    ) {
-        val db: OpenHikesDatabase = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        val localDb: OpenHikesLocalDatabase = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java)
-            .allowMainThreadQueries()
-            .build()
-        val photosDir: File
-        val photoStore: HikePhotoStore
-        private val clock = TestClock(1_780_000_000_000L)
-
-        init {
-            val (dir, store) = createTestPhotoStore(dispatcher, context)
-            photosDir = dir
-            photoStore = store
-        }
-
-        val repository = OfflineFirstHikeRepository(
-            context = context,
-            database = db,
-            hikeDao = db.hikeDao(),
-            trailPointDao = db.trailPointDao(),
-            hikePhotoDao = db.hikePhotoDao(),
-            hikeWalkDao = db.hikeWalkDao(),
-            hikeLocalStateDao = localDb.hikeLocalStateDao(),
-            photoStore = photoStore,
-            photoLibraryMirror = TestPhotoLibraryMirror(),
-            photoFileIo = TestPhotoFileIo(),
-            commonsPhotoSource = FakeCommonsPhotoSource(),
-            communityStagingManager = createTestStagingManager(dispatcher),
-            gpxFileSource = object : GpxFileSource {
-                override suspend fun read(uriString: String): GpxFilePayload? = null
-            },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
-            },
-            bundledGpxFixtureSource = object : BundledGpxFixtureSource {
-                override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
-            },
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            clock = clock,
-            ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher
-        )
-
-        val backup = DefaultLibraryBackupRepository(
-            context = context,
-            database = db,
-            hikeDao = db.hikeDao(),
-            trailPointDao = db.trailPointDao(),
-            hikeWalkDao = db.hikeWalkDao(),
-            hikePhotoDao = db.hikePhotoDao(),
-            hikeLocalStateDao = localDb.hikeLocalStateDao(),
-            photoStore = photoStore,
-            fileIo = fileIo,
-            clock = clock,
-            applicationScope = applicationScope,
-            ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher,
-            libraryStorage = libraryStorage
-        )
-
-        fun close() {
-            db.close()
-            localDb.close()
-            photosDir.deleteRecursively()
-        }
-    }
-
-    /** Documents picked in the system file picker, held in memory; a write persists what it wrote so far. */
-    private class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
-        val documents = LinkedHashMap<String, ByteArray>()
-        val deleted = mutableListOf<String>()
-        val opened = mutableListOf<String>()
-        var failWritesAfterBytes: Int? = null
-
-        override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T {
-            opened.add(uriString)
-            val sink = ByteArrayOutputStream()
-            try {
-                return block(FailingOutputStream(sink, failWritesAfterBytes))
-            } finally {
-                documents[uriString] = sink.toByteArray()
-            }
-        }
-
-        override suspend fun <T> read(uriString: String, block: suspend (InputStream) -> T): T {
-            val bytes = documents[uriString] ?: throw FileNotFoundException(uriString)
-            return block(ByteArrayInputStream(bytes))
-        }
-
-        override suspend fun delete(uriString: String) {
-            deleted.add(uriString)
-            documents.remove(uriString)
-        }
-
-        override suspend fun deleteIfEmpty(uriString: String) {
-            if (documents[uriString]?.isEmpty() == true) delete(uriString)
-        }
-    }
-
-    private class FailingOutputStream(output: OutputStream, private val failAfterBytes: Int?) :
-        FilterOutputStream(output) {
-        private var written = 0
-
-        override fun write(b: Int) {
-            written += 1
-            if (failAfterBytes != null && written > failAfterBytes) throw IOException("Disk full")
-            out.write(b)
-        }
-
-        override fun write(b: ByteArray, off: Int, len: Int) {
-            for (index in off until off + len) write(b[index].toInt())
         }
     }
 

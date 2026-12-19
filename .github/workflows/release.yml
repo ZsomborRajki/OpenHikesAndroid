@@ -13,7 +13,7 @@ name: Release
 #   owner's approval, builds that same commit, checks, and uploads.
 # - Run by hand (`gh workflow run release.yml`, optionally `-f tag=v1.2.3`), or on a pull request
 #   that touches the release path, it is a dry run (the `dry-run` job): the same scripts with a
-#   throwaway upload key made in the job and placeholder map keys, no secret, and no upload. Its
+#   throwaway upload key made in the job, no secret, and no upload. Its
 #   bundles are kept for a week, named not-for-play: Play would take the throwaway key as the app's
 #   upload key, so never upload one. That a release built without the upload key stays unsigned is
 #   checked by ci.yml, on the release apps it already builds.
@@ -72,10 +72,6 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag || 'v0.0.0-dryrun' }}
       RELEASE_RUN_NUMBER: ${{ github.run_number }}
       PYTHONDONTWRITEBYTECODE: '1'
-      # Stand-ins for the map keys, one for each, so the bundle check can find both in the phone's
-      # code and neither in the watch's.
-      DRY_RUN_STADIA_API_KEY: dry-run-stadia-placeholder-not-a-key
-      DRY_RUN_THUNDERFOREST_API_KEY: dry-run-thunderforest-placeholder-not-a-key
 
     steps:
       - name: Check out repository
@@ -116,9 +112,6 @@ jobs:
         run: .github/scripts/release/make-throwaway-upload-key.sh "$RUNNER_TEMP/throwaway-upload-key"
 
       - name: Build the phone's bundle
-        env:
-          STADIA_API_KEY: ${{ env.DRY_RUN_STADIA_API_KEY }}
-          THUNDERFOREST_API_KEY: ${{ env.DRY_RUN_THUNDERFOREST_API_KEY }}
         run: .github/scripts/release/build-bundle.sh app --stacktrace
 
       - name: Build the watch's bundle
@@ -128,8 +121,7 @@ jobs:
         run: |
           bundletool=$(.github/scripts/release/fetch-bundletool.sh "$RUNNER_TEMP/bundletool")
           python3 .github/scripts/release/check_bundles.py --bundletool "$bundletool" \
-            --versions build/release/versions.json --signer-sha256 "$EXPECTED_UPLOAD_CERT_SHA256" \
-            --map-key "$DRY_RUN_STADIA_API_KEY" --map-key "$DRY_RUN_THUNDERFOREST_API_KEY"
+            --versions build/release/versions.json --signer-sha256 "$EXPECTED_UPLOAD_CERT_SHA256"
 
       - name: Keep the dry run's bundles and R8 mappings
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -286,8 +278,6 @@ jobs:
       # Only whether each is set reaches this step, never a value.
       - name: Check the google-play environment holds everything a release reads
         env:
-          HAS_STADIA_API_KEY: ${{ secrets.STADIA_API_KEY != '' }}
-          HAS_THUNDERFOREST_API_KEY: ${{ secrets.THUNDERFOREST_API_KEY != '' }}
           HAS_UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 != '' }}
           HAS_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD != '' }}
           HAS_UPLOAD_KEY_ALIAS: ${{ vars.UPLOAD_KEY_ALIAS != '' }}
@@ -296,8 +286,8 @@ jobs:
           HAS_PLAY_SERVICE_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT != '' }}
         run: |
           missing=0
-          for name in STADIA_API_KEY THUNDERFOREST_API_KEY UPLOAD_KEYSTORE_BASE64 UPLOAD_KEYSTORE_PASSWORD \
-            UPLOAD_KEY_ALIAS UPLOAD_CERTIFICATE_SHA256 PLAY_WORKLOAD_IDENTITY_PROVIDER PLAY_SERVICE_ACCOUNT; do
+          for name in UPLOAD_KEYSTORE_BASE64 UPLOAD_KEYSTORE_PASSWORD UPLOAD_KEY_ALIAS UPLOAD_CERTIFICATE_SHA256 \
+            PLAY_WORKLOAD_IDENTITY_PROVIDER PLAY_SERVICE_ACCOUNT; do
             has="HAS_$name"
             if [[ "${!has}" != true ]]; then
               echo "::error::The google-play environment has no $name. docs/releasing.md says how to set it."
@@ -311,12 +301,10 @@ jobs:
           ./gradlew --no-daemon releaseVersions \
             "-Popenhikes.release.tag=$RELEASE_TAG" "-Popenhikes.release.runNumber=$RELEASE_RUN_NUMBER"
 
-      # The map keys reach this step alone: `:app:bundleRelease` on its own, as app/build.gradle.kts
-      # requires.
+      # The upload key reaches the two build steps alone, each running one app's `bundleRelease`
+      # on its own (build-bundle.sh).
       - name: Build the phone's bundle
         env:
-          STADIA_API_KEY: ${{ secrets.STADIA_API_KEY }}
-          THUNDERFOREST_API_KEY: ${{ secrets.THUNDERFOREST_API_KEY }}
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
           UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
           UPLOAD_KEY_ALIAS: ${{ vars.UPLOAD_KEY_ALIAS }}
@@ -340,8 +328,8 @@ jobs:
             --versions build/release/versions.json --signer-sha256 "$UPLOAD_CERTIFICATE_SHA256"
 
       # The mappings, for retracing a stack trace by hand. Not the bundles: this repository is
-      # public, so its artifacts are too, and the phone's bundle carries the map keys. Play keeps
-      # every bundle it is given (App bundle explorer).
+      # public, so its artifacts are too, and Play keeps every bundle it is given (App bundle
+      # explorer).
       - name: Keep the R8 mappings and version numbers
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

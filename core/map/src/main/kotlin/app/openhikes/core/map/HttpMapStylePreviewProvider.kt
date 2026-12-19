@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.createBitmap
 import app.openhikes.core.common.IoDispatcher
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TilePreviewFrame
@@ -30,22 +29,18 @@ import okhttp3.Request
 
 /**
  * Production [MapStylePreviewProvider] fetching and compositing 2×2 raster tile blocks for
- * Map Modes style cards via [okHttpClient], respecting [tileNetworkPolicy] and [mapProviderKeys].
+ * Map Modes style cards via [okHttpClient], respecting [tileNetworkPolicy].
  *
  * Requires all four tiles of a [TilePreviewFrame] so a card never renders a broken partial grid,
  * and caches finished composites in memory keyed by `(styleId, z, x, y)` so reopening Map Modes
- * reuses previews without re-billing commercial tile providers. A source that may not be cached on
- * disk ([TilePreviewSource.RasterTiles.cachedOnDisk], Stadia's) is fetched through a copy of
- * [okHttpClient] without its HTTP cache, so none of its tiles is ever written there or read from it.
+ * reuses previews without asking the tile server again.
  */
 @Singleton
 internal class HttpMapStylePreviewProvider @Inject constructor(
     @PreviewTileOkHttpClient private val okHttpClient: OkHttpClient,
     private val tileNetworkPolicy: TileNetworkPolicy,
-    private val mapProviderKeys: MapProviderKeys,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : MapStylePreviewProvider {
-    private val uncachedClient: OkHttpClient by lazy { okHttpClient.newBuilder().cache(null).build() }
     private val cacheLock = Any()
     private val finishedCache = object : LinkedHashMap<String, ImageBitmap>(CACHE_CAPACITY, CACHE_LOAD_FACTOR, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean =
@@ -53,7 +48,7 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
     }
 
     override suspend fun loadPreview(style: MapStyle, frame: TilePreviewFrame): ImageBitmap? {
-        val source = TilePreviewSource.from(style, mapProviderKeys) as? TilePreviewSource.RasterTiles
+        val source = TilePreviewSource.from(style) as? TilePreviewSource.RasterTiles
             ?: return null
         val compositeKey = "${source.styleId}/${frame.z}/${frame.x}/${frame.y}"
         val cached = synchronized(cacheLock) { finishedCache[compositeKey] }
@@ -77,10 +72,9 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
         source: TilePreviewSource.RasterTiles,
         frame: TilePreviewFrame
     ): ImageBitmap? = withContext(ioDispatcher) {
-        val client = if (source.cachedOnDisk) okHttpClient else uncachedClient
         val loaded = coroutineScope {
             frame.tiles.map { tile ->
-                async { tile to fetchTileBitmap(client, source.urlFor(tile)) }
+                async { tile to fetchTileBitmap(source.urlFor(tile)) }
             }.awaitAll()
         }
         if (loaded.any { it.second == null }) {
@@ -94,9 +88,9 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
         }
     }
 
-    private fun fetchTileBitmap(client: OkHttpClient, url: String): Bitmap? = try {
+    private fun fetchTileBitmap(url: String): Bitmap? = try {
         val request = Request.Builder().url(url).get().build()
-        client.newCall(request).execute().use { response ->
+        okHttpClient.newCall(request).execute().use { response ->
             val bytes = if (response.isSuccessful) response.body.bytes() else ByteArray(0)
             if (bytes.isNotEmpty()) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
         }
