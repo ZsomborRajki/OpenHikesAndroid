@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -403,10 +404,14 @@ class PlacesAroundViewModel @AssistedInject constructor(
         }
     }
 
+    /**
+     * Takes the pending share and clears it in the same step, so a route recreated before
+     * [uiState] catches up finds nothing to open and never starts a second chooser.
+     */
+    fun claimShare(): PendingPlaceShare? = shareState.getAndUpdate { it.copy(pending = null) }.pending
+
     fun onShareSheetResult(opened: Boolean) {
-        shareState.update { current ->
-            current.copy(pending = null, hasFailed = current.hasFailed || !opened)
-        }
+        if (!opened) shareState.update { it.copy(hasFailed = true) }
     }
 
     fun onDismissShareFailure() {

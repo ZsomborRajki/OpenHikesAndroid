@@ -91,9 +91,9 @@ fun HikePlaceDetailRoute(
     }
 
     LaunchedEffect(uiState.pendingShare) {
-        val pending = uiState.pendingShare ?: return@LaunchedEffect
-        val opened = openShareSheet(context, pending)
-        viewModel.onShareSheetResult(opened)
+        if (uiState.pendingShare == null) return@LaunchedEffect
+        val pending = viewModel.claimShare() ?: return@LaunchedEffect
+        viewModel.onShareSheetResult(openShareSheet(context, pending))
     }
 
     HikePlaceDetailScreen(

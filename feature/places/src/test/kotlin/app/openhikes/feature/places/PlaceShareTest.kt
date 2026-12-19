@@ -3,6 +3,7 @@ package app.openhikes.feature.places
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -13,31 +14,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
-import app.openhikes.core.map.MapCameraState
-import app.openhikes.core.map.MapCameraTracker
-import app.openhikes.core.map.MapClaimCoordinator
-import app.openhikes.core.map.PhotoCaptureController
-import app.openhikes.core.map.TrailPhotosOverlayState
-import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.RouteCoordinate
-import app.openhikes.core.model.TrailPlaceOsm
-import app.openhikes.core.model.TrailPlaceSymbol
-import app.openhikes.core.model.TrailPoint
-import app.openhikes.core.testing.FakeTrailPointSource
-import app.openhikes.core.testing.FakeWikidataPlaceSource
 import app.openhikes.core.testing.MainDispatcherRule
-import app.openhikes.core.testing.android.EnglishPhotoPinWords
-import app.openhikes.core.testing.android.FakeHikeRepository
-import app.openhikes.core.testing.android.FakeRecordingController
-import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -55,6 +39,10 @@ class PlaceShareTest {
 
     @get:Rule
     val composeRule = createComposeRule(effectContext = mainDispatcherRule.testDispatcher)
+
+    private val shared = mutableListOf<PendingPlaceShare>()
+    private var nextOpenResult = false
+    private var hostKey by mutableStateOf(0)
 
     @Test
     fun sharePlaceBuildsExpectedSubjectCoordinatesAndUrlsAndHandlesChooserFailures() {
@@ -104,68 +92,21 @@ class PlaceShareTest {
     fun hikePlaceDetailShareFailureAllowsRetryWithoutLosingPlaceAndRecreationDoesNotReopenChooser() =
         runTest(mainDispatcherRule.testDispatcher) {
             val hikeId = HikeId("h-detail")
-            val osmPlace = TrailPoint(
-                id = "p-osm",
-                hikeId = hikeId,
-                coordinate = GeoCoordinate(47.7210, 12.8300),
-                name = "Thumsee Spring",
-                symbol = TrailPlaceSymbol.WATER.rawValue,
-                osm = TrailPlaceOsm("node", 123456L)
-            )
-            val hike = Hike(
-                id = hikeId,
-                title = "Thumsee Loop",
-                distanceMeters = 1_000.0,
-                dateEpochMillis = 10_000L,
-                route = listOf(RouteCoordinate(47.7184, 12.8317), RouteCoordinate(47.7220, 12.8290)),
-                places = listOf(osmPlace)
-            )
-            val viewModel = HikePlaceDetailViewModel(
-                rawHikeId = hikeId.value,
-                photoPinWords = EnglishPhotoPinWords,
-                placeId = osmPlace.id,
-                hikeRepository = FakeHikeRepository(listOf(hike)),
-                userSettingsRepository = FakeUserSettingsRepository(),
-                wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
-                mapClaimCoordinator = MapClaimCoordinator(),
-                trailPlacesOverlayState = TrailPlacesOverlayState(),
-                trailPhotosOverlayState = TrailPhotosOverlayState(),
-                photoCaptureController = PhotoCaptureController(),
-                defaultDispatcher = mainDispatcherRule.testDispatcher
-            )
-
-            var nextOpenResult = false
-            val shared = mutableListOf<PendingPlaceShare>()
-            var hostKey by mutableStateOf(0)
-
-            composeRule.setContent {
-                OpenHikesTheme(dynamicColor = false) {
-                    key(hostKey) {
-                        HikePlaceDetailRoute(
-                            hikeId = hikeId,
-                            placeId = osmPlace.id,
-                            onBack = {},
-                            onOpenPlace = {},
-                            onCollapseSheet = {},
-                            viewModel = viewModel,
-                            openShareSheet = { _, share ->
-                                shared += share
-                                nextOpenResult
-                            }
-                        )
-                    }
-                }
+            val osmPlace = sharedOsmPlace(hikeId)
+            val viewModel = hikePlaceDetailViewModel(hikeId, osmPlace, mainDispatcherRule.testDispatcher)
+            host {
+                HikePlaceDetailRoute(
+                    hikeId = hikeId,
+                    placeId = osmPlace.id,
+                    onBack = {},
+                    onOpenPlace = {},
+                    onCollapseSheet = {},
+                    viewModel = viewModel,
+                    openShareSheet = { _, share -> record(share) }
+                )
             }
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
 
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_SHARE).performClick()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-
+            tapShare(OpenHikesTestTags.HIKE_PLACE_SHARE)
             assertThat(shared).hasSize(1)
             assertThat(shared[0].title).isEqualTo("Thumsee Spring")
             assertThat(shared[0].osmUrl).isEqualTo("https://www.openstreetmap.org/node/123456")
@@ -173,34 +114,21 @@ class PlaceShareTest {
             assertThat(viewModel.uiState.value.row?.place?.id).isEqualTo(osmPlace.id)
             composeRule.onNodeWithTag(OpenHikesTestTags.PLACE_SHARE_ERROR_DIALOG).assertIsDisplayed()
 
-            hostKey = 1
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
+            recreate()
             assertThat(shared).hasSize(1)
             composeRule.onNodeWithTag(OpenHikesTestTags.PLACE_SHARE_ERROR_DIALOG).assertIsDisplayed()
 
-            composeRule.onNodeWithText("Close").performClick()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
+            dismissError()
             composeRule.onNodeWithTag(OpenHikesTestTags.PLACE_SHARE_ERROR_DIALOG).assertDoesNotExist()
 
             nextOpenResult = true
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_SHARE).performClick()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-
+            tapShare(OpenHikesTestTags.HIKE_PLACE_SHARE)
             assertThat(shared).hasSize(2)
             assertThat(viewModel.uiState.value.pendingShare).isNull()
             assertThat(viewModel.uiState.value.showShareFailure).isFalse()
             composeRule.onNodeWithTag(OpenHikesTestTags.PLACE_SHARE_ERROR_DIALOG).assertDoesNotExist()
 
-            hostKey = 2
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
+            recreate()
             assertThat(shared).hasSize(2)
         }
 
@@ -208,97 +136,24 @@ class PlaceShareTest {
     fun placesAroundCardShareFailureAndRetryPreserveSelectedCardWithoutReopeningOnRecreation() =
         runTest(mainDispatcherRule.testDispatcher) {
             val hikeId = HikeId("h-around")
-            val hike = Hike(
-                id = hikeId,
-                title = "Thumsee Loop",
-                distanceMeters = 2_000.0,
-                dateEpochMillis = 10_000L,
-                route = listOf(
-                    RouteCoordinate(47.71842, 12.831774),
-                    RouteCoordinate(47.719219, 12.830877),
-                    RouteCoordinate(47.724008, 12.829098),
-                    RouteCoordinate(47.71842, 12.831774)
+            val viewModel = placesAroundViewModel(hikeId, mainDispatcherRule.testDispatcher)
+            host {
+                PlacesAroundRoute(
+                    hikeId = hikeId,
+                    onBack = {},
+                    onAddOwnPlace = {},
+                    viewModel = viewModel,
+                    openShareSheet = { _, share -> record(share) }
                 )
-            )
-            val viewModel = PlacesAroundViewModel(
-                rawHikeId = hikeId.value,
-                hikeRepository = FakeHikeRepository(listOf(hike)),
-                userSettingsRepository = FakeUserSettingsRepository(),
-                trailPointSource = FakeTrailPointSource(),
-                wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
-                mapClaimCoordinator = MapClaimCoordinator(),
-                mapCameraTracker = MapCameraTracker(),
-                trailPlacesOverlayState = TrailPlacesOverlayState(),
-                photoCaptureController = PhotoCaptureController(),
-                defaultDispatcher = mainDispatcherRule.testDispatcher
-            )
-
-            var nextOpenResult = false
-            val shared = mutableListOf<PendingPlaceShare>()
-            var hostKey by mutableStateOf(0)
-
-            composeRule.setContent {
-                OpenHikesTheme(dynamicColor = false) {
-                    key(hostKey) {
-                        PlacesAroundRoute(
-                            hikeId = hikeId,
-                            onBack = {},
-                            onAddOwnPlace = {},
-                            viewModel = viewModel,
-                            openShareSheet = { _, share ->
-                                shared += share
-                                nextOpenResult
-                            }
-                        )
-                    }
-                }
             }
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
+            viewModel.onSelectPlace(viewModel.uiState.value.listing.onTrail.first().id)
+            settle()
 
-            val firstPlaceId = viewModel.uiState.value.listing.onTrail.first().id
-            viewModel.onSelectPlace(firstPlaceId)
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-
-            composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD_SHARE).performClick()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-
-            assertThat(shared).hasSize(1)
-            assertThat(viewModel.uiState.value.pendingShare).isNull()
-            assertThat(viewModel.uiState.value.selectedCard).isNotNull()
-            composeRule.onNodeWithTag(OpenHikesTestTags.PLACE_SHARE_ERROR_DIALOG).assertIsDisplayed()
-
-            hostKey = 1
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-            assertThat(shared).hasSize(1)
-
-            composeRule.onNodeWithText("Close").performClick()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-
-            nextOpenResult = true
-            composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD_SHARE).performClick()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-
-            assertThat(shared).hasSize(2)
-            assertThat(viewModel.uiState.value.showShareFailure).isFalse()
-            assertThat(viewModel.uiState.value.selectedCard).isNotNull()
-
-            hostKey = 2
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-            assertThat(shared).hasSize(2)
+            failThenRetryCardShare(
+                pendingShare = { viewModel.uiState.value.pendingShare },
+                showShareFailure = { viewModel.uiState.value.showShareFailure },
+                hasSelectedCard = { viewModel.uiState.value.selectedCard != null }
+            )
         }
 
     @Test
@@ -306,85 +161,92 @@ class PlaceShareTest {
         runTest(mainDispatcherRule.testDispatcher) {
             val hikeId = HikeId("rec-nearby")
             val here = GeoCoordinate(47.7188, 12.8311)
-            val cameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 15.0)) }
-            val viewModel = PlacesNearbyViewModel(
-                rawHikeId = hikeId.value,
-                initialLatitude = here.latitude,
-                initialLongitude = here.longitude,
-                hikeRepository = FakeHikeRepository(
-                    listOf(Hike(id = hikeId, title = "Morning Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
-                ),
-                userSettingsRepository = FakeUserSettingsRepository(),
-                recordingController = FakeRecordingController(),
-                trailPointSource = FakeTrailPointSource(),
-                wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
-                mapClaimCoordinator = MapClaimCoordinator(),
-                mapCameraTracker = cameraTracker,
-                trailPlacesOverlayState = TrailPlacesOverlayState(),
-                photoCaptureController = PhotoCaptureController()
-            )
-
-            var nextOpenResult = false
-            val shared = mutableListOf<PendingPlaceShare>()
-            var hostKey by mutableStateOf(0)
-
-            composeRule.setContent {
-                OpenHikesTheme(dynamicColor = false) {
-                    key(hostKey) {
-                        PlacesNearbyRoute(
-                            hikeId = hikeId,
-                            initialLatitude = here.latitude,
-                            initialLongitude = here.longitude,
-                            onBack = {},
-                            onAddOwnPlace = {},
-                            viewModel = viewModel,
-                            openShareSheet = { _, share ->
-                                shared += share
-                                nextOpenResult
-                            }
-                        )
-                    }
-                }
+            val viewModel = placesNearbyViewModel(hikeId, here)
+            host {
+                PlacesNearbyRoute(
+                    hikeId = hikeId,
+                    initialLatitude = here.latitude,
+                    initialLongitude = here.longitude,
+                    onBack = {},
+                    onAddOwnPlace = {},
+                    viewModel = viewModel,
+                    openShareSheet = { _, share -> record(share) }
+                )
             }
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
+            viewModel.onSelectPlace(viewModel.uiState.value.entries.first().id)
+            settle()
 
-            val firstPlaceId = viewModel.uiState.value.entries.first().id
-            viewModel.onSelectPlace(firstPlaceId)
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-
-            composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD_SHARE).performClick()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-
-            assertThat(shared).hasSize(1)
-            assertThat(viewModel.uiState.value.pendingShare).isNull()
-            assertThat(viewModel.uiState.value.selectedCard).isNotNull()
-            composeRule.onNodeWithTag(OpenHikesTestTags.PLACE_SHARE_ERROR_DIALOG).assertIsDisplayed()
-
-            composeRule.onNodeWithText("Close").performClick()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-
-            nextOpenResult = true
-            composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_CARD_SHARE).performClick()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-
-            assertThat(shared).hasSize(2)
-            assertThat(viewModel.uiState.value.showShareFailure).isFalse()
-            assertThat(viewModel.uiState.value.selectedCard).isNotNull()
-
-            hostKey = 1
-            composeRule.waitForIdle()
-            advanceUntilIdle()
-            composeRule.waitForIdle()
-            assertThat(shared).hasSize(2)
+            failThenRetryCardShare(
+                pendingShare = { viewModel.uiState.value.pendingShare },
+                showShareFailure = { viewModel.uiState.value.showShareFailure },
+                hasSelectedCard = { viewModel.uiState.value.selectedCard != null }
+            )
         }
+
+    /** A card's share that could not start keeps the card for a retry, and no recreation reopens it. */
+    private fun TestScope.failThenRetryCardShare(
+        pendingShare: () -> PendingPlaceShare?,
+        showShareFailure: () -> Boolean,
+        hasSelectedCard: () -> Boolean
+    ) {
+        tapShare(OpenHikesTestTags.PLACES_AROUND_CARD_SHARE)
+        assertThat(shared).hasSize(1)
+        assertThat(pendingShare()).isNull()
+        assertThat(hasSelectedCard()).isTrue()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PLACE_SHARE_ERROR_DIALOG).assertIsDisplayed()
+
+        recreate()
+        assertThat(shared).hasSize(1)
+        dismissError()
+
+        nextOpenResult = true
+        tapShare(OpenHikesTestTags.PLACES_AROUND_CARD_SHARE)
+        assertThat(shared).hasSize(2)
+        assertThat(showShareFailure()).isFalse()
+        assertThat(hasSelectedCard()).isTrue()
+
+        recreate()
+        assertThat(shared).hasSize(2)
+    }
+
+    private fun record(share: PendingPlaceShare): Boolean {
+        shared += share
+        return nextOpenResult
+    }
+
+    private fun TestScope.host(route: @Composable () -> Unit) {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                key(hostKey) { route() }
+            }
+        }
+        settle()
+    }
+
+    private fun TestScope.tapShare(tag: String) {
+        composeRule.onNodeWithTag(tag).performClick()
+        settle()
+    }
+
+    private fun TestScope.recreate() {
+        hostKey += 1
+        settle()
+    }
+
+    private fun TestScope.dismissError() {
+        composeRule.onNodeWithText("Close").performClick()
+        settle()
+    }
+
+    private fun TestScope.settle() {
+        repeat(SETTLE_ROUNDS) {
+            composeRule.waitForIdle()
+            advanceUntilIdle()
+        }
+        composeRule.waitForIdle()
+    }
+
+    private companion object {
+        const val SETTLE_ROUNDS = 2
+    }
 }

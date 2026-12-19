@@ -104,11 +104,11 @@ fun WalkShareRoute(
 
     val shareChooserTitle = stringResource(R.string.walk_share_chooser_title)
     LaunchedEffect(uiState.pendingSharePhoto) {
-        val prepared = uiState.pendingSharePhoto ?: return@LaunchedEffect
-        val opened = openShareSheet(context, prepared, shareChooserTitle)
-        viewModel.onAction(
-            if (opened) WalkShareAction.ConsumeSharePhoto else WalkShareAction.ShareSheetFailed
-        )
+        if (uiState.pendingSharePhoto == null) return@LaunchedEffect
+        val prepared = viewModel.claimSharePhoto() ?: return@LaunchedEffect
+        if (!openShareSheet(context, prepared, shareChooserTitle)) {
+            viewModel.onAction(WalkShareAction.ShareSheetFailed)
+        }
     }
 
     LaunchedEffect(uiState.announcementEvent?.token) {

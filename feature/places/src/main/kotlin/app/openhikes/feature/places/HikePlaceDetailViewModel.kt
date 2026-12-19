@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -313,10 +314,14 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
         }
     }
 
+    /**
+     * Takes the pending share and clears it in the same step, so a route recreated before
+     * [uiState] catches up finds nothing to open and never starts a second chooser.
+     */
+    fun claimShare(): PendingPlaceShare? = editorState.getAndUpdate { it.copy(pendingShare = null) }.pendingShare
+
     fun onShareSheetResult(opened: Boolean) {
-        editorState.update { current ->
-            current.copy(pendingShare = null, showShareFailure = current.showShareFailure || !opened)
-        }
+        if (!opened) editorState.update { it.copy(showShareFailure = true) }
     }
 
     fun onDismissShareFailure() {

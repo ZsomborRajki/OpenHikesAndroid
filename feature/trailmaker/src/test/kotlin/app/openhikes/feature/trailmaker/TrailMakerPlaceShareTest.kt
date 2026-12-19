@@ -39,6 +39,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -59,70 +60,16 @@ class TrailMakerPlaceShareTest {
     @get:Rule
     val composeRule = createComposeRule(effectContext = testDispatcher)
 
+    private val launchedIntents = mutableListOf<Intent>()
+    private var failureToThrow: Throwable? = null
+    private var hostKey by mutableStateOf(0)
+
     @Test
     fun placeShareFailureAllowsRetryWithoutLosingCardChecksIntentPayloadAndRecreationDoesNotReopenChooser() =
         runTest(testDispatcher) {
-            val waypoint = TrailWaypoint.at(
-                coordinate = GeoCoordinate(47.7210, 12.8300),
-                name = "Thumsee Spring",
-                id = "wp-1"
-            )
-            val appScope = CoroutineScope(SupervisorJob() + testDispatcher)
-            val overlayState = TrailDraftOverlayState()
-            val viewModel = TrailMakerViewModel(
-                trailDraftRepository = FakeTrailDraftRepository(
-                    initialDraft = StoredTrailDraft(waypoints = listOf(waypoint))
-                ),
-                hikeRepository = FakeHikeRepository(),
-                userSettingsRepository = FakeUserSettingsRepository(),
-                firstRunTipsRepository = FakeFirstRunTipsRepository(),
-                trailLegRouter = FakeTrailLegRouter(),
-                trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-                trailGraphCoverage = FakeTrailGraphCoverage(),
-                routeElevationSource = FakeRouteElevationSource(isAvailable = false),
-                stopPlaceSearchSource = FakeStopPlaceSearchSource(),
-                trailStopGround = FakeTrailStopGround(),
-                stopWords = EnglishTrailStopWords,
-                locationFeed = FakeLocationFeed(),
-                clock = TestClock(1_780_000_000_000L),
-                mapClaimCoordinator = MapClaimCoordinator(),
-                trailDraftOverlayState = overlayState,
-                draftWriteCoordinator = TrailDraftWriteCoordinator(appScope),
-                placeSources = dormantPlaceSources(),
-                defaultDispatcher = testDispatcher
-            )
-            advanceUntilIdle()
-            overlayState.interactionHandler?.onTapStopPin(waypoint.id)
-            advanceUntilIdle()
-
-            val launchedIntents = mutableListOf<Intent>()
-            var failureToThrow: Throwable? = ActivityNotFoundException("no chooser")
-            var hostKey by mutableStateOf(0)
-
-            composeRule.setContent {
-                OpenHikesTheme(dynamicColor = false) {
-                    key(hostKey) {
-                        TrailMakerRoute(
-                            onBack = {},
-                            onSaved = {},
-                            viewModel = viewModel,
-                            openPlaceShareSheet = { context: Context, title: String, body: String, chooserTitle ->
-                                PhotoShareSheet.openText(
-                                    context = context,
-                                    text = body,
-                                    chooserTitle = chooserTitle,
-                                    subject = title,
-                                    startActivity = { intent ->
-                                        failureToThrow?.let { throw it }
-                                        launchedIntents += intent
-                                    }
-                                )
-                            }
-                        )
-                    }
-                }
-            }
-            composeRule.waitForIdle()
+            val viewModel = trailMakerWithPlaceCard()
+            failureToThrow = ActivityNotFoundException("no chooser")
+            host(viewModel)
 
             // First attempt: missing chooser shows error dialog without losing the place card.
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_SHARE).performClick()
@@ -158,18 +105,7 @@ class TrailMakerPlaceShareTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_SHARE).performClick()
             composeRule.waitForIdle()
 
-            assertThat(launchedIntents).hasSize(1)
-            val chooser = launchedIntents.single()
-            assertThat(chooser.action).isEqualTo(Intent.ACTION_CHOOSER)
-            val send = checkNotNull(chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
-            assertThat(send.action).isEqualTo(Intent.ACTION_SEND)
-            assertThat(send.type).isEqualTo("text/plain")
-            assertThat(send.getStringExtra(Intent.EXTRA_SUBJECT)).isEqualTo("Thumsee Spring")
-            val body = checkNotNull(send.getStringExtra(Intent.EXTRA_TEXT))
-            assertThat(body).contains("Thumsee Spring")
-            assertThat(body).contains("47.72100")
-            assertThat(body).contains("12.83000")
-            assertThat(body).contains("https://www.openstreetmap.org/")
+            assertPlaceShareChooser(launchedIntents.single())
             assertThat(viewModel.uiState.value.pendingPlaceShare).isNull()
             assertThat(viewModel.uiState.value.showPlaceShareFailure).isFalse()
             assertThat(viewModel.uiState.value.placeCard?.title).isEqualTo("Thumsee Spring")
@@ -180,4 +116,80 @@ class TrailMakerPlaceShareTest {
             composeRule.waitForIdle()
             assertThat(launchedIntents).hasSize(1)
         }
+
+    private fun assertPlaceShareChooser(chooser: Intent) {
+        assertThat(chooser.action).isEqualTo(Intent.ACTION_CHOOSER)
+        val send = checkNotNull(chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
+        assertThat(send.action).isEqualTo(Intent.ACTION_SEND)
+        assertThat(send.type).isEqualTo("text/plain")
+        assertThat(send.getStringExtra(Intent.EXTRA_SUBJECT)).isEqualTo("Thumsee Spring")
+        val body = checkNotNull(send.getStringExtra(Intent.EXTRA_TEXT))
+        assertThat(body).contains("Thumsee Spring")
+        assertThat(body).contains("47.72100")
+        assertThat(body).contains("12.83000")
+        assertThat(body).contains("https://www.openstreetmap.org/")
+    }
+
+    private fun host(viewModel: TrailMakerViewModel) {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                key(hostKey) {
+                    TrailMakerRoute(
+                        onBack = {},
+                        onSaved = {},
+                        viewModel = viewModel,
+                        openPlaceShareSheet = { context: Context, title: String, body: String, chooserTitle ->
+                            PhotoShareSheet.openText(
+                                context = context,
+                                text = body,
+                                chooserTitle = chooserTitle,
+                                subject = title,
+                                startActivity = { intent ->
+                                    failureToThrow?.let { throw it }
+                                    launchedIntents += intent
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun TestScope.trailMakerWithPlaceCard(): TrailMakerViewModel {
+        val waypoint = TrailWaypoint.at(
+            coordinate = GeoCoordinate(47.7210, 12.8300),
+            name = "Thumsee Spring",
+            id = "wp-1"
+        )
+        val appScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        val overlayState = TrailDraftOverlayState()
+        val viewModel = TrailMakerViewModel(
+            trailDraftRepository = FakeTrailDraftRepository(
+                initialDraft = StoredTrailDraft(waypoints = listOf(waypoint))
+            ),
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            trailLegRouter = FakeTrailLegRouter(),
+            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+            trailGraphCoverage = FakeTrailGraphCoverage(),
+            routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+            stopPlaceSearchSource = FakeStopPlaceSearchSource(),
+            trailStopGround = FakeTrailStopGround(),
+            stopWords = EnglishTrailStopWords,
+            locationFeed = FakeLocationFeed(),
+            clock = TestClock(1_780_000_000_000L),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailDraftOverlayState = overlayState,
+            draftWriteCoordinator = TrailDraftWriteCoordinator(appScope),
+            placeSources = dormantPlaceSources(),
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+        overlayState.interactionHandler?.onTapStopPin(waypoint.id)
+        advanceUntilIdle()
+        return viewModel
+    }
 }
