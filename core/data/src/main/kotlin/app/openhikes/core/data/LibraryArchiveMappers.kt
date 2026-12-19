@@ -93,6 +93,7 @@ internal fun LibraryHikeSnapshot.toArchivedHikeOrNull(photoFiles: Map<String, St
         author = hike.author,
         keywords = hike.keywords,
         importedFromListingId = hike.importedFromListingId,
+        commonsPhotosAsked = hike.commonsPhotosAsked,
         routeEdit = routeEdit?.let(LibraryArchiveCodec::encodeRouteEdit),
         surfaceMetersByCategory = decodeBreakdownMeters(hike.surfaceMetersJson),
         difficultyMetersByGrade = decodeBreakdownMeters(hike.difficultyMetersJson),
@@ -308,7 +309,8 @@ private fun ArchivedHike.toHikeEntity(routePointCount: Int): HikeEntity = HikeEn
     surfaceMetersJson = encodeBreakdownMeters(surfaceMetersByCategory),
     difficultyMetersJson = encodeBreakdownMeters(difficultyMetersByGrade),
     importedFromListingId = importedFromListingId,
-    rawRoutePointCount = rawRoute.size
+    rawRoutePointCount = rawRoute.size,
+    commonsPhotosAsked = commonsPhotosAsked
 )
 
 private inline fun <T> encodeRoute(route: List<RouteCoordinate>, chunk: (Int, ByteArray) -> T): List<T> =

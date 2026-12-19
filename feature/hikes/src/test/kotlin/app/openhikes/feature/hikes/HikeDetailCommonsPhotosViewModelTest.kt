@@ -95,6 +95,33 @@ class HikeDetailCommonsPhotosViewModelTest {
     }
 
     @Test
+    fun answeredZeroPhotoHikeAndSwitchOffPreventCommonsQuestions() = runTest {
+        val answeredEmpty = sampleDetailHike().copy(id = HikeId("answered-empty"), commonsPhotosAsked = true)
+        val answeredSearch = FakeHikeCommonsPhotoSearch()
+        val answeredViewModel = createViewModel(hike = answeredEmpty, commonsPhotoSearch = answeredSearch)
+        answeredViewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(answeredSearch.questions).isEmpty()
+            assertThat(expectMostRecentItem().isSearchingCommonsPhotos).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        val disabledSettings = FakeUserSettingsRepository().apply { setCommonsPhotosEnabled(false) }
+        val disabledSearch = FakeHikeCommonsPhotoSearch()
+        val disabledViewModel = createViewModel(
+            hike = sampleDetailHike().copy(id = HikeId("unanswered-off"), commonsPhotosAsked = false),
+            userSettingsRepository = disabledSettings,
+            commonsPhotoSearch = disabledSearch
+        )
+        disabledViewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(disabledSearch.questions).isEmpty()
+            assertThat(expectMostRecentItem().isSearchingCommonsPhotos).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun staysSilentWhileCommonsPhotosDisabledUntilHikerOptsIn() = runTest {
         val hike = sampleDetailHike()
         val settings = FakeUserSettingsRepository(UserSettings(commonsPhotosEnabled = false))
