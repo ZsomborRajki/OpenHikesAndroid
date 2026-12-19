@@ -55,15 +55,17 @@ internal class DefaultHikeCommonsPhotoSearch @Inject constructor(
         get() = launchConfigHolder.current.value.let { !it.isUiTesting || it.seedsHikeCommonsPhotos }
 
     override suspend fun search(hikeId: HikeId, route: List<RouteCoordinate>, keeps: () -> Boolean): Boolean {
+        // Asked before reaching Wikimedia and again as each write commits: the hiker's switch, as
+        // stored, is the say.
+        val permits: suspend () -> Boolean = {
+            keeps() && consent.isGranted()
+        }
+        if (!permits()) return false
         val lineRevision = withContext(defaultDispatcher) { HikeCommonsPhotos.lineRevision(route) }
         val directory = withContext(ioDispatcher) { stagingManager.createVisitDirectory(STAGING_PREFIX) }
         // The Commons pages dealt with so far: a photo is copied once at most, and one the hiker
         // deletes after it landed is not copied again from the final answer.
         val handled = HashSet<String>()
-        // Asked as each write commits, not only before: the hiker's switch, as stored, is the say.
-        val permits: suspend () -> Boolean = {
-            keeps() && consent.isGranted()
-        }
         val add: suspend (CommonsTrailPhoto) -> Unit = { photo ->
             if (keeps() && handled.add(photo.id)) store.addPhoto(hikeId, lineRevision, photo, permits)
         }

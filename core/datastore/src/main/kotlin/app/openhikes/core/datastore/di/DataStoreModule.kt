@@ -58,9 +58,7 @@ object DataStoreModule {
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
         @ApplicationScope applicationScope: CoroutineScope,
         launchConfigHolder: LaunchConfigHolder
-    ): DataStore<UserPreferences> = DataStoreFactory.create(
-        serializer = UserPreferencesSerializer,
-        corruptionHandler = ReplaceFileCorruptionHandler { UserPreferences.getDefaultInstance() },
+    ): DataStore<UserPreferences> = createUserPreferencesDataStore(
         scope = CoroutineScope(applicationScope.coroutineContext + ioDispatcher),
         produceFile = {
             if (launchConfigHolder.current.value.useIsolatedDataStore) {
@@ -70,6 +68,26 @@ object DataStoreModule {
             }
         }
     )
+
+    /**
+     * Production corruption handler for [UserPreferences]: replaces malformed bytes on disk with
+     * [UserPreferencesSerializer.unreadableRecoveryValue] so automatic Wikimedia Commons searches
+     * remain off after repair until the hiker opts back in.
+     */
+    fun userPreferencesCorruptionHandler(): ReplaceFileCorruptionHandler<UserPreferences> =
+        ReplaceFileCorruptionHandler { UserPreferencesSerializer.unreadableRecoveryValue }
+
+    /**
+     * Creates a [UserPreferences] [DataStore] using the production serializer and corruption
+     * handler.
+     */
+    fun createUserPreferencesDataStore(scope: CoroutineScope, produceFile: () -> File): DataStore<UserPreferences> =
+        DataStoreFactory.create(
+            serializer = UserPreferencesSerializer,
+            corruptionHandler = userPreferencesCorruptionHandler(),
+            scope = scope,
+            produceFile = produceFile
+        )
 
     @Provides
     @Singleton
