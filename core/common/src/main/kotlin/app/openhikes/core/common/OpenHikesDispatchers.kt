@@ -49,3 +49,11 @@ class DefaultOpenHikesDispatchers(
     override val default: CoroutineDispatcher = Dispatchers.Default,
     override val main: CoroutineDispatcher = Dispatchers.Main
 ) : OpenHikesDispatchers
+
+/**
+ * Qualifier for the running app's version code, which the watch and the phone tell each other so a
+ * walk one version could not take is offered again to another.
+ */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class AppVersionCode

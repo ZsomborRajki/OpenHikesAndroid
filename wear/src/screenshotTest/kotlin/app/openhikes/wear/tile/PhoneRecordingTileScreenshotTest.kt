@@ -6,10 +6,12 @@ import androidx.wear.protolayout.material3.materialScope
 import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.tiles.tile
 import androidx.wear.tiles.tooling.preview.TilePreviewData
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.wear.WatchScreenshotFixtures
 import app.openhikes.wear.WatchTilePreviews
+import app.openhikes.wear.record.WatchRecordingState
 import com.android.tools.screenshot.PreviewTest
 
 /*
@@ -32,6 +34,33 @@ fun phoneRecordingTilePausedPreview(context: Context): TilePreviewData =
 fun phoneRecordingTileOutOfReachPreview(context: Context): TilePreviewData =
     phoneRecordingTilePreview(context, WatchScreenshotFixtures.phoneOutOfReach)
 
+@PreviewTest
+@WatchTilePreviews
+fun watchRecordingTileRecordingPreview(context: Context): TilePreviewData =
+    watchRecordingTilePreview(context, WatchScreenshotFixtures.watchWalk())
+
+@PreviewTest
+@WatchTilePreviews
+fun watchRecordingTilePausedPreview(context: Context): TilePreviewData =
+    watchRecordingTilePreview(context, WatchScreenshotFixtures.watchWalk(isPaused = true))
+
+@PreviewTest
+@WatchTilePreviews
+fun watchInterruptedTilePreview(context: Context): TilePreviewData = TilePreviewData { request ->
+    val content = PhoneRecordingTileContent.waitingOnHiker(
+        resources = context.resources,
+        watch = WatchRecordingState.Interrupted(
+            distanceMeters = 5_230.0,
+            distanceUnit = DistanceUnit.METRIC,
+            stoppedAtEpochMillis = WatchScreenshotFixtures.NOW_EPOCH_MILLIS
+        )
+    )
+    val layout = materialScope(context, request.deviceConfiguration, defaultColorScheme = PineTileColorScheme) {
+        phoneRecordingTileLayout(content = content, openApp = clickable(id = "open"), primary = null)
+    }
+    tile(timeline = Timeline.fromLayoutElement(layout))
+}
+
 /**
  * The tile as [PhoneRecordingTileService] builds it for [state], in the service's Material 3 scope:
  * dynamic colors allowed, which a preview has none of, so it shows the pine palette.
@@ -41,6 +70,23 @@ private fun phoneRecordingTilePreview(context: Context, state: WatchPhoneLinkSta
         resources = context.resources,
         state = state,
         nowMonotonicMillis = WatchScreenshotFixtures.NOW_MONOTONIC_MILLIS
+    )
+    val layout = materialScope(context, request.deviceConfiguration, defaultColorScheme = PineTileColorScheme) {
+        phoneRecordingTileLayout(
+            content = content,
+            openApp = clickable(id = "open"),
+            primary = content.primaryAction?.let { clickable(id = "primary") }
+        )
+    }
+    tile(timeline = Timeline.fromLayoutElement(layout))
+}
+
+/** The tile showing the watch's own walk, which outranks anything the phone records. */
+private fun watchRecordingTilePreview(context: Context, walk: WatchRecordingState.Active) = TilePreviewData { request ->
+    val content = PhoneRecordingTileContent.fromWatch(
+        resources = context.resources,
+        active = walk,
+        nowEpochMillis = WatchScreenshotFixtures.NOW_EPOCH_MILLIS
     )
     val layout = materialScope(context, request.deviceConfiguration, defaultColorScheme = PineTileColorScheme) {
         phoneRecordingTileLayout(

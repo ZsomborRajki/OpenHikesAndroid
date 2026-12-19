@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.openhikes.core.model.DistanceUnit
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import java.time.ZoneOffset
 import java.util.Locale
 import org.junit.After
 import org.junit.Test
@@ -66,6 +67,20 @@ class WatchFigureFormatterTest {
         val bare = Configuration().apply { setLocales(LocaleList.getEmptyLocaleList()) }
 
         assertThat(bare.figureLocale).isEqualTo(Locale.GERMANY)
+    }
+
+    /** When an interrupted walk last recorded: the time alone that day, the date too after it. */
+    @Test
+    fun aTimeOfDayCarriesTheDateOnlyOnceTheDayHasChanged() {
+        val stoppedAt = 1_781_511_000_000L // 2026-06-15 08:10 UTC
+        val laterThatDay = stoppedAt + 7_200_000L
+        val nextMorning = stoppedAt + 86_400_000L
+
+        val sameDay = WatchFigureFormatter.timeOfDay(stoppedAt, laterThatDay, ZoneOffset.UTC, Locale.GERMANY)
+        val nextDay = WatchFigureFormatter.timeOfDay(stoppedAt, nextMorning, ZoneOffset.UTC, Locale.GERMANY)
+
+        assertThat(sameDay).isEqualTo("08:10")
+        assertThat(nextDay).isEqualTo("15.06.26, 08:10")
     }
 
     private fun resources(locale: Locale): Resources {

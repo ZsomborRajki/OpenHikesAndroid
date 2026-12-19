@@ -39,8 +39,10 @@ interface WearableMessageLink {
  * and changes in whether a peer that declares a capability is nearby.
  *
  * `:core:wearable` hands these over from Play services' listener service, so an app module never
- * touches Play services itself. An app registers one into a Hilt set; an app that registers none
- * (the phone, which listens through [WearableMessageLink.messages] while it runs) handles nothing.
+ * touches Play services itself. An app registers one into a Hilt set and declares the listener
+ * service for the paths it must hear while not running. The phone registers one for the walks
+ * recorded on the watch alone, and hears the link's other messages through
+ * [WearableMessageLink.messages] while it runs.
  */
 interface WearableLinkReceiver {
     fun receive(message: WearableMessage)
