@@ -3,6 +3,7 @@ package app.openhikes.core.common.weather
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredWeatherReading
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
@@ -68,7 +69,14 @@ private fun StoredWeatherReading.toPayload(): StoredReadingPayload {
         hourly = snapshot.hourly.map { it.toPayload() },
         days = snapshot.days.map { it.toPayload() },
         daylight = snapshot.daylight?.toPayload(),
-        alerts = snapshot.alerts?.toPayload()
+        alerts = snapshot.alerts?.toPayload(),
+        alertOrigin = effectiveAlertOrigin?.let { origin ->
+            AlertOriginPayload(
+                latitude = origin.coordinate.latitude,
+                longitude = origin.coordinate.longitude,
+                checkedAtEpochMillis = origin.checkedAtEpochMillis
+            )
+        }
     )
 }
 
@@ -148,6 +156,11 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
     } else {
         payload.alerts.toDomainOrNull()?.let(::DecodedOptional)
     }
+    val decodedAlertOrigin = if (payload.alertOrigin == null) {
+        DecodedOptional(null)
+    } else {
+        payload.alertOrigin.toDomainOrNull()?.let(::DecodedOptional)
+    }
     val hasCoreFields = payload.temperatureCelsius.isFinite() && payload.capturedAtEpochMillis > 0L
     val allValid = hasCoreFields &&
         icon != null &&
@@ -156,7 +169,8 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
         decodedHours != null &&
         decodedDays != null &&
         decodedSubject != null &&
-        decodedAlerts != null
+        decodedAlerts != null &&
+        decodedAlertOrigin != null
     return if (allValid) {
         StoredWeatherReading(
             snapshot = WeatherSnapshot(
@@ -177,8 +191,9 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
                         lowTemperatureCelsius = it.lowCelsius
                     )
                 },
-                alerts = decodedAlerts.value,
-                forecastTimeZoneId = payload.forecastTimeZoneId
+                alerts = decodedAlerts.value.takeUnless { payload.hasUnverifiableWarnings },
+                forecastTimeZoneId = payload.forecastTimeZoneId,
+                alertOrigin = decodedAlertOrigin.value.takeIf { decodedAlerts.value != null }
             ),
             subject = decodedSubject
         )
@@ -307,6 +322,10 @@ private fun AlertsPayload.toDomainOrNull(): WeatherAlerts? = when {
     }
 }
 
+private fun AlertOriginPayload.toDomainOrNull(): WeatherAlertOrigin? = takeIf { checkedAtEpochMillis > 0L }
+    ?.let { runCatching { GeoCoordinate(latitude, longitude) }.getOrNull() }
+    ?.let { WeatherAlertOrigin(coordinate = it, checkedAtEpochMillis = checkedAtEpochMillis) }
+
 @Serializable
 private data class StoredReadingPayload(
     val iconKey: String? = null,
@@ -324,8 +343,21 @@ private data class StoredReadingPayload(
     val hourly: List<HourPayload>,
     val days: List<DayPayload>,
     val daylight: DaylightPayload? = null,
-    val alerts: AlertsPayload? = null
-)
+    val alerts: AlertsPayload? = null,
+    val alertOrigin: AlertOriginPayload? = null
+) {
+    /**
+     * Payloads written before warnings carried an origin may hold a fresh forecast for one point
+     * with standing warnings carried over from a check elsewhere, so active warnings without an
+     * origin are read as not checked. An all-clear or "not watched" was never carried over: it is
+     * always the reading's own check.
+     */
+    val hasUnverifiableWarnings: Boolean
+        get() = alertOrigin == null && alerts?.isWatched == true && alerts.summaries.isNotEmpty()
+}
+
+@Serializable
+private data class AlertOriginPayload(val latitude: Double, val longitude: Double, val checkedAtEpochMillis: Long)
 
 @Serializable
 private data class ConditionsPayload(
