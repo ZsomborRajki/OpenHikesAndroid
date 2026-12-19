@@ -200,8 +200,10 @@ class MainActivity : ComponentActivity() {
                 recordingEntryCoordinator.requestStopPrompt()
                 openRecordingRequestCount += 1
             }
-            // The recording screen shows the failed save with Retry Save and Discard.
-            QuickSettingsCommand.OPEN_SAVE_RETRY -> openRecordingRequestCount += 1
+            // The recording screen shows the failed save with Retry Save and Discard, or the
+            // recording kept for a launch that can save it.
+            QuickSettingsCommand.OPEN_SAVE_RETRY,
+            QuickSettingsCommand.SHOW_KEPT_RECORDING -> openRecordingRequestCount += 1
             QuickSettingsCommand.WALK_END_CONFLICT -> openWalkConflictRequestCount += 1
             QuickSettingsCommand.OPEN_TRAIL_MAKER -> openTrailMakerRequestCount += 1
         }

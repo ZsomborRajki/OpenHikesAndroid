@@ -258,6 +258,12 @@ sealed interface ActivityEnding {
     /** A recording was saved into [hikeId] and should open its Hike Detail screen. */
     data class RecordingSaved(val hikeId: HikeId) : ActivityEnding
 
+    /**
+     * A recording stopped on a launch that could not open the hike library and was kept on the
+     * device to be saved later. There is no hike to open yet: the Recording screen says so.
+     */
+    data object RecordingKept : ActivityEnding
+
     /** A recording draft was discarded; its draft-scoped screens and Recording screen should close. */
     data class RecordingDiscarded(val hikeId: HikeId?) : ActivityEnding
 

@@ -88,7 +88,7 @@ internal fun RecordingHeaderBar(
         contextActions = sheetActions,
         subtitle = {
             Text(
-                text = phaseLabel(session.phase, session.isAutoPaused),
+                text = phaseLabel(session),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
@@ -97,10 +97,14 @@ internal fun RecordingHeaderBar(
             )
         }
     ) {
-        RecordingPointBadge(
-            statsFlow = statsFlow,
-            modifier = Modifier.padding(end = SheetHeaderFilledActionEndPadding)
-        )
+        // A kept recording's points are in its journal, not in the live count, which starts again at
+        // zero: a badge reading "0 points" beside it would say the kept hike is empty.
+        if (session.keptRecording == null) {
+            RecordingPointBadge(
+                statsFlow = statsFlow,
+                modifier = Modifier.padding(end = SheetHeaderFilledActionEndPadding)
+            )
+        }
     }
 }
 
@@ -321,22 +325,18 @@ internal fun RecordingConditionsNotice(session: RecordingSessionState) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun RecordingControlsBar(session: RecordingSessionState, onAction: (RecordingAction) -> Unit) {
+internal fun RecordingControlsBar(
+    session: RecordingSessionState,
+    keptCard: KeptRecordingCardState,
+    distanceUnit: DistanceUnit,
+    onAction: (RecordingAction) -> Unit
+) {
+    val kept = session.keptRecording
     when (session.phase) {
-        RecordingPhase.IDLE -> Button(
-            onClick = { onAction(RecordingAction.Start) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = TouchTargetMin)
-                .testTag(OpenHikesTestTags.RECORDING_START_BUTTON)
-        ) {
-            Icon(
-                painter = androidx.compose.ui.res.painterResource(OpenHikesIcons.Record),
-                contentDescription = null,
-                modifier = Modifier.size(IconSize)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.recording_action_start))
+        RecordingPhase.IDLE -> if (kept != null) {
+            RecordingKeptCard(kept = kept, cardState = keptCard, distanceUnit = distanceUnit, onAction = onAction)
+        } else {
+            RecordingStartButton(onAction = onAction)
         }
         RecordingPhase.WAITING_FOR_FIX,
         RecordingPhase.RECORDING -> RecordingActiveControlsRow(onAction = onAction)
@@ -344,6 +344,25 @@ internal fun RecordingControlsBar(session: RecordingSessionState, onAction: (Rec
         RecordingPhase.SAVING,
         RecordingPhase.RECOVERING -> LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         RecordingPhase.FAILED -> Unit
+    }
+}
+
+@Composable
+private fun RecordingStartButton(onAction: (RecordingAction) -> Unit) {
+    Button(
+        onClick = { onAction(RecordingAction.Start) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = TouchTargetMin)
+            .testTag(OpenHikesTestTags.RECORDING_START_BUTTON)
+    ) {
+        Icon(
+            painter = androidx.compose.ui.res.painterResource(OpenHikesIcons.Record),
+            contentDescription = null,
+            modifier = Modifier.size(IconSize)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(stringResource(R.string.recording_action_start))
     }
 }
 
@@ -441,12 +460,17 @@ private fun RecordingPausedControlsColumn(onAction: (RecordingAction) -> Unit) {
 }
 
 @Composable
-private fun phaseLabel(phase: RecordingPhase, isAutoPaused: Boolean): String = when (phase) {
-    RecordingPhase.IDLE -> stringResource(R.string.recording_phase_idle)
+private fun phaseLabel(session: RecordingSessionState): String = when (session.phase) {
+    // Nothing can be recorded until the kept hike is saved, so this screen is not ready to record.
+    RecordingPhase.IDLE -> if (session.keptRecording != null) {
+        stringResource(R.string.recording_kept_title)
+    } else {
+        stringResource(R.string.recording_phase_idle)
+    }
     RecordingPhase.RECOVERING -> stringResource(R.string.recording_phase_recovering)
     RecordingPhase.WAITING_FOR_FIX -> stringResource(R.string.recording_phase_waiting_for_fix)
     RecordingPhase.RECORDING -> stringResource(R.string.recording_phase_recording)
-    RecordingPhase.PAUSED -> if (isAutoPaused) {
+    RecordingPhase.PAUSED -> if (session.isAutoPaused) {
         stringResource(R.string.recording_phase_auto_paused)
     } else {
         stringResource(R.string.recording_phase_paused)

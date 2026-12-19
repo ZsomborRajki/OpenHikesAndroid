@@ -2,6 +2,9 @@ package app.openhikes.shell
 
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.location.KeptRecording
+import app.openhikes.core.location.KeptRecordingWait
+import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.CommunityOverlayState
@@ -477,6 +480,46 @@ class MapShellViewModelWalkSwitchTest {
         assertThat(walkController.handOffCalls).isEqualTo(1)
     }
 
+    @Test
+    fun aKeptHikeOpensTheRecordingScreenWithoutEndingTheWalkFromEitherEntryPoint() = runTest {
+        val walkController = FakeTrailWalkController()
+        val recordingController = FakeRecordingController()
+        recordingController.setSessionState(
+            RecordingSessionState(
+                keptRecording = KeptRecording(sessionId = "kept", waitsFor = KeptRecordingWait.SAVE_RETRY)
+            )
+        )
+        val shellVm = createViewModel(walkController, recordingController)
+        walkController.startByHand(trailA)
+        val walkKey = checkNotNull(walkController.sessionState.value.activeWalkKey)
+
+        // The map's Record: no question about ending the walk, only the recording screen and its card.
+        shellVm.onRequestEndWalkForRecording()
+        advanceUntilIdle()
+        assertThat(shellVm.endWalkForRecordingPrompt.value.isAsking).isFalse()
+        val request = checkNotNull(shellVm.proceedToRecordingRequest.value)
+        assertThat(request.seed).isNull()
+        shellVm.onConsumeProceedToRecordingRequest(request.token)
+
+        // A question asked before the hike was kept is answered the same way.
+        val carried = mutableListOf<RecordingSeed?>()
+        shellVm.onConfirmEndWalkForRecording(expectedWalk = walkKey) { carried += it }
+        advanceUntilIdle()
+        assertThat(carried).containsExactly(null)
+
+        // Record Instead hands nothing over and leaves the walk going.
+        walkController.nextHandOffSeed = RecordingSeed(startedAtEpochMillis = 1_000L, points = emptyList())
+        walkController.emitOffTrailQuestion(trailA, "Ridge Loop")
+        advanceUntilIdle()
+        shellVm.onRecordInsteadFromOffTrail { carried += it }
+        advanceUntilIdle()
+        assertThat(carried).containsExactly(null, null).inOrder()
+
+        assertThat(walkController.handOffCalls).isEqualTo(0)
+        assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(walkKey)
+        assertThat(walkController.sessionState.value.isWalkActive).isTrue()
+    }
+
     private fun sampleWalk(hikeId: HikeId, walkId: String): HikeWalk = HikeWalk(
         id = walkId,
         hikeId = hikeId,
@@ -490,13 +533,16 @@ class MapShellViewModelWalkSwitchTest {
         endReason = TrailWalkEndReason.ENDED
     )
 
-    private fun createViewModel(walkController: FakeTrailWalkController): MapShellViewModel = MapShellViewModel(
+    private fun createViewModel(
+        walkController: FakeTrailWalkController,
+        recordingController: FakeRecordingController = FakeRecordingController()
+    ): MapShellViewModel = MapShellViewModel(
         userSettingsRepository = FakeUserSettingsRepository(),
         hikeRepository = FakeHikeRepository(),
         offlineCountryRepository = FakeOfflineCountryRepository(),
         firstRunTipsRepository = FakeFirstRunTipsRepository(),
         mapClaimCoordinator = MapClaimCoordinator(),
-        recordingController = FakeRecordingController(),
+        recordingController = recordingController,
         trailWalkController = walkController,
         routeHighlightState = RouteHighlightState(),
         walkOverlayState = WalkOverlayState(),

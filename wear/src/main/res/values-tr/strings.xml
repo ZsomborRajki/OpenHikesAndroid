@@ -35,6 +35,7 @@
     <string name="refusal_finish_on_phone">Bu yürüyüşü telefonunuzda bitirin.</string>
     <string name="refusal_phone_unreachable">Telefonunuza ulaşılamadı. Yeniden deneyin.</string>
     <string name="refusal_recording_changed">O yürüyüş telefonunuzda sona erdi.</string>
+    <string name="refusal_kept_unsaved">Telefonunuz kayıtlı yürüyüşlerini açamadı; bu yürüyüşü daha sonra kaydetmek üzere sakladı.</string>
     <string name="refusal_stale_button">O düğme güncel değildi. Yürüyüşü kontrol edip yeniden deneyin.</string>
     <string name="refusal_dismiss">Kapat</string>
     <string name="ongoing_channel_name">Telefondaki yürüyüş</string>

@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">Trilhas Salvas Indisponíveis</string>
     <string name="library_storage_temporary_body">O OpenHikes não conseguiu abrir as trilhas salvas. Esta abertura está usando armazenamento temporário, então as alterações não sobreviverão a uma nova abertura. Os dados existentes não foram alterados.</string>
+    <string name="library_storage_temporary_recording">Uma exceção: uma trilha que você gravar agora fica neste aparelho e será adicionada sozinha às trilhas salvas quando o OpenHikes puder abri-las de novo. Só uma trilha pode aguardar assim, então não é possível gravar outra até que ela seja salva ou você a descarte.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Buscar Nesta Área</string>
     <string name="map_search_area_searching">Buscando…</string>

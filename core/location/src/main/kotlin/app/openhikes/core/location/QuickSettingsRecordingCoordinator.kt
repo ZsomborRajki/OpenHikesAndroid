@@ -90,7 +90,9 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         settleColdRecoveryIfNeeded(automaticallyResume = true)
         val state = recordingController.state.value
         return when {
-            state.isActive -> RecordingStartHandoff.SHOW_RECORDING
+            // A stopped recording kept for a launch that can save it holds the journal a new one
+            // would replace: the recording screen says so.
+            state.isActive || state.keptRecording != null -> RecordingStartHandoff.SHOW_RECORDING
             trailWalkController.sessionState.value.isWalkActive -> RecordingStartHandoff.CONFIRM_WALK_END
             else -> RecordingStartHandoff.START
         }
@@ -169,10 +171,10 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
     ).fold(
         onSuccess = { hike -> QuickSettingsToggleOutcome.StoppedSaved(hike.id) },
         onFailure = { error ->
-            if (needsSaveRetry(sessionId)) {
-                QuickSettingsToggleOutcome.NeedsSaveRetry
-            } else {
-                QuickSettingsToggleOutcome.Failed(error.message ?: "Unable to save hike")
+            when {
+                error is RecordingKeptException -> QuickSettingsToggleOutcome.StoppedKept
+                needsSaveRetry(sessionId) -> QuickSettingsToggleOutcome.NeedsSaveRetry
+                else -> QuickSettingsToggleOutcome.Failed(error.message ?: "Unable to save hike")
             }
         }
     )

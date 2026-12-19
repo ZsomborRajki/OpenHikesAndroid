@@ -41,6 +41,7 @@
     <string name="refusal_finish_on_phone">Finish this hike on your phone.</string>
     <string name="refusal_phone_unreachable">Couldn’t reach your phone. Try again.</string>
     <string name="refusal_recording_changed">That hike has ended on your phone.</string>
+    <string name="refusal_kept_unsaved">Your phone couldn’t open its saved hikes, so it kept this hike to save later.</string>
     <string name="refusal_stale_button">That button was out of date. Check the hike and try again.</string>
     <string name="refusal_dismiss">Dismiss</string>
 

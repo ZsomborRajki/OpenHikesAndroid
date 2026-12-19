@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">Spremljene ture nisu dostupne</string>
     <string name="library_storage_temporary_body">OpenHikes nije mogao otvoriti spremljene ture. Ovo pokretanje koristi privremenu pohranu, pa promjene neće preživjeti ponovno pokretanje. Postojeći podaci ostali su netaknuti.</string>
+    <string name="library_storage_temporary_recording">Jedna iznimka: tura koju sada snimite ostaje na ovom uređaju i sama će biti dodana spremljenim turama kad ih OpenHikes ponovno uspije otvoriti. Ovako može čekati samo jedna tura, pa drugu ne možete snimiti dok ona ne bude spremljena ili je ne odbacite.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Pretraži ovo područje</string>
     <string name="map_search_area_searching">Traženje…</string>

@@ -32,6 +32,15 @@ internal fun RecordingDialogs(uiState: RecordingUiState, onAction: (RecordingAct
         )
     }
 
+    val kept = uiState.session.keptRecording
+    if (kept != null && uiState.keptCard.showDiscardDialog) {
+        KeptRecordingDiscardDialog(
+            kept = kept,
+            onConfirm = { onAction(RecordingAction.ConfirmDiscardKeptRecording) },
+            onDismiss = { onAction(RecordingAction.DismissDiscardKeptRecording) }
+        )
+    }
+
     if (uiState.showMotionAccessDisclosure) {
         MotionSensorsDisclosureDialog(
             onContinue = { onAction(RecordingAction.MotionAccessContinue) },

@@ -35,6 +35,7 @@
     <string name="refusal_finish_on_phone">Завершіть цей похід на телефоні.</string>
     <string name="refusal_phone_unreachable">Не вдалося зв’язатися з телефоном. Спробуйте ще раз.</string>
     <string name="refusal_recording_changed">Цей похід завершено на телефоні.</string>
+    <string name="refusal_kept_unsaved">Телефону не вдалося відкрити збережені походи, тож він залишив цей похід, щоб зберегти його пізніше.</string>
     <string name="refusal_stale_button">Ця кнопка застаріла. Перевірте похід і спробуйте ще раз.</string>
     <string name="refusal_dismiss">Закрити</string>
     <string name="ongoing_channel_name">Похід на телефоні</string>

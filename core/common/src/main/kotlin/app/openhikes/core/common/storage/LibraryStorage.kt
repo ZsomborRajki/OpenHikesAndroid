@@ -17,8 +17,8 @@ package app.openhikes.core.common.storage
  * - the photo store, which keeps a temporary launch's photos in a folder of its own: some photo IDs
  *   are derived or kept rather than new, so a stand-in hike's photo can share its file name with a
  *   kept one, and writing or deleting it would reach the kept file;
- * - the recording engine: a recording is neither recovered nor started, so the journal of one under
- *   way stays on disk, unsaved and unfinished, until a launch whose library is durable saves it;
+ * - the recording engine, which records into its journal alone, sweeps no draft, and keeps a
+ *   stopped recording in the journal, untouched, until a launch whose library is durable saves it;
  * - Health Connect, which is neither filed with nor written to from the stand-in;
  * - the Trail widget's selected and pinned snapshots, which are neither pruned nor replaced;
  * - the launcher's recent-hike shortcuts, which are neither reordered, removed, nor disabled;
@@ -42,8 +42,11 @@ package app.openhikes.core.common.storage
  * The other way round, a hike added on a temporary launch would be shown as saved and be gone at
  * the next one. The hike repository the app binds refuses every way a hike comes in (a GPX file or
  * hike archive, a shared link, a community trail, Trail Maker, a walk recorded on a paired watch)
- * and says so, the recording engine refuses to record, and a restore refuses as above. Settings,
- * offline maps, and other state kept outside the library's databases are real and stay.
+ * and says so, and a restore refuses as above. A recording is the one hike that still comes in:
+ * the recording engine keeps it in its own journal, outside the databases, makes no draft in the
+ * stand-in, and on Stop says the hike is kept rather than saved, until a launch whose library is
+ * durable saves it as that launch would have. Settings, offline maps, and other state kept outside
+ * the library's databases are real and stay.
  *
  * ## Adding a consumer
  *

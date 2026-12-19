@@ -16,6 +16,7 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
@@ -31,6 +32,7 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWeatherRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -102,9 +104,41 @@ class MapShellTemporaryLibraryTest {
         assertThat(tips.state.value.audience.isNewHiker).isTrue()
     }
 
+    /**
+     * The recording on such a launch becomes a hike only when a later launch saves it, so the map
+     * has no hike to add a place to meanwhile.
+     */
+    @Test
+    fun aRecordingOnATemporaryLaunchIsNoHikeToAddPlacesTo() = runTest {
+        val recording = FakeRecordingController().apply { keepsStopsUnsaved = true }
+        val shell = shellViewModel(FakeHikeRepository(), recording = recording) { LibraryStorageState.TEMPORARY }
+        val collector = backgroundScope.launch { shell.activeRecordingHikeId.collect {} }
+
+        recording.start()
+        advanceUntilIdle()
+
+        assertThat(recording.state.value.isActive).isTrue()
+        assertThat(shell.activeRecordingHikeId.value).isNull()
+        collector.cancel()
+    }
+
+    @Test
+    fun aRecordingOnALaunchThatOpenedTheLibraryIsTheHikePlacesJoin() = runTest {
+        val recording = FakeRecordingController()
+        val shell = shellViewModel(FakeHikeRepository(), recording = recording) { LibraryStorageState.DURABLE }
+        val collector = backgroundScope.launch { shell.activeRecordingHikeId.collect {} }
+
+        recording.start()
+        advanceUntilIdle()
+
+        assertThat(shell.activeRecordingHikeId.value).isEqualTo(recording.state.value.sessionId?.let(::HikeId))
+        collector.cancel()
+    }
+
     private fun shellViewModel(
         hikes: FakeHikeRepository,
         firstRunTips: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
+        recording: FakeRecordingController = FakeRecordingController(),
         libraryStorage: LibraryStorage
     ) = MapShellViewModel(
         userSettingsRepository = FakeUserSettingsRepository(),
@@ -112,7 +146,7 @@ class MapShellTemporaryLibraryTest {
         offlineCountryRepository = FakeOfflineCountryRepository(),
         firstRunTipsRepository = firstRunTips,
         mapClaimCoordinator = MapClaimCoordinator(),
-        recordingController = FakeRecordingController(),
+        recordingController = recording,
         trailWalkController = FakeTrailWalkController(),
         routeHighlightState = RouteHighlightState(),
         walkOverlayState = WalkOverlayState(),

@@ -429,15 +429,18 @@ class MapShellViewModel internal constructor(
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = null
     )
+
+    /**
+     * The hike the recording under way becomes, which places are added to. A recording on a launch
+     * that could not open the library has none until a later launch saves it.
+     */
     val activeRecordingHikeId: StateFlow<HikeId?> = recordingController.state
-        .map { session -> session.sessionId?.takeIf { session.isActive }?.let(::HikeId) }
+        .map(::recordingHikeId)
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = recordingController.state.value.sessionId
-                ?.takeIf { recordingController.state.value.isActive }
-                ?.let(::HikeId)
+            initialValue = recordingHikeId(recordingController.state.value)
         )
     val walkSession: StateFlow<TrailWalkSessionState> = trailWalkController.sessionState
 
@@ -1462,3 +1465,6 @@ private fun WalkTimeLeftMark.toMapWalkTimeLeft(): MapWalkTimeLeft = MapWalkTimeL
     coordinate = coordinate,
     minutesLeft = WalkTimeLeft.minutesLeft(remainingSeconds)
 )
+
+private fun recordingHikeId(session: RecordingSessionState): HikeId? =
+    session.sessionId?.takeIf { session.isActive && !session.libraryUnavailable }?.let(::HikeId)
