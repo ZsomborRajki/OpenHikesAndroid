@@ -11,7 +11,7 @@ import org.junit.Test
  * part of the gate: it runs only with `OPENHIKES_MEASURE_PHOTO_PLAN=1` in the environment and
  * prints its numbers. The deterministic build-count tests in `:core:data` guard the behavior.
  */
-class TempAllocationMeasureTest {
+class HikePhotoSearchPlanAllocationTest {
     @Test
     fun measureAllocations() {
         assumeTrue(System.getenv("OPENHIKES_MEASURE_PHOTO_PLAN") == "1")
