@@ -24,6 +24,7 @@ class WearApplicationConventionPlugin : Plugin<Project> {
                 defaultConfig.targetSdk = libs.findVersion("targetSdk").get().requiredVersion.toInt()
                 buildFeatures.compose = true
             }
+            configureGooglePlayRecordTests()
 
             val bom = libs.findLibrary("androidx-compose-bom").get()
             dependencies {

@@ -15,6 +15,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 defaultConfig.targetSdk = libs.findVersion("targetSdk").get().requiredVersion.toInt()
                 configureGradleManagedDevices(this)
             }
+            configureGooglePlayRecordTests()
         }
     }
 }
