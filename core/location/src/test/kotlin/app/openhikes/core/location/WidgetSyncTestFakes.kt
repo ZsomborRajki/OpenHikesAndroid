@@ -65,6 +65,9 @@ internal class SyncWidgetDispatcher(private val store: WidgetSnapshotStore) : Wi
     var tileUpdates = 0
     var clockRedraws = 0
 
+    /** Whether a trail widget is on the home screen. */
+    var widgetPlaced = true
+
     override fun requestTrailWidgetUpdate() {
         trailUpdates += 1
     }
@@ -79,6 +82,7 @@ internal class SyncWidgetDispatcher(private val store: WidgetSnapshotStore) : Wi
     override fun requestRecordingClockRedraw() {
         clockRedraws += 1
     }
+    override suspend fun isTrailWidgetPlaced(): Boolean = widgetPlaced
     override fun requestQuickSettingsTileUpdate() {
         tileUpdates += 1
     }

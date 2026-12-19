@@ -35,14 +35,23 @@ import kotlinx.coroutines.withContext
  * **When a snapshot is written.** At once for what changes what the widgets say: a new session or
  * phase (Start, Pause, Resume, Stop), the first fix, and the line's second point, which gives the
  * widget a line to draw and a distance. After that, while the recording captures fixes, at each
- * minute the clock turns ([MinuteTicks]) that has new figures to show: so a widget on a screen
- * being looked at is at most a minute behind the recording, and the widgets are drawn no more often
- * than the Trail Stats widget's clock already is. Android sends the minute only while the screen is
- * on, and at once when it comes on, so a phone in a pocket writes nothing and draws nothing, and
- * the widget is caught up as the hiker looks at it. A minute with nothing new only redraws the
- * clock.
+ * minute the clock turns ([MinuteTicks]) that has new figures to show, when a Trail or Trail Stats
+ * widget is placed: so a widget being looked at is at most a minute behind the recording. Each such
+ * write draws both widgets: the Trail Stats widget, which is drawn each minute for its clock
+ * anyway, and the Trail widget, which a recording otherwise draws only at those moments. With no
+ * widget placed nothing is written by the minute, since only the widgets read the figures (the
+ * Quick Settings tile reads only whether a recording captures fixes, written with each phase); a
+ * widget placed later writes the latest figures as it is first drawn ([catchUpForWidget]).
  *
- * Should the minutes not arrive, a new fix still writes a snapshot once
+ * **With the screen off.** Android's minute is an alarm that does not wake the device: while the
+ * screen is off it is held back, with the device's other such alarms, until an alarm that wakes
+ * the device goes off or for up to two minutes (fifteen once the screen has been off five minutes, an hour
+ * once it has been off thirty), so in a pocket the widgets are written and drawn only every few
+ * minutes. When the screen comes on, Android sends the minute at once, so the widget is written
+ * and drawn as the hiker wakes the phone: it can show figures from before the screen came on only
+ * for the moment the drawing takes, never until the next minute.
+ *
+ * Should the minutes not arrive at all, a new fix still writes a snapshot once
  * [TrailWidgetPolicy.RECORDING_SNAPSHOT_BACKSTOP_MILLIS] has passed since the last.
  *
  * **The clock turns with the minute.** The Trail Stats widget leads a recording with its clock in
@@ -107,6 +116,8 @@ class RecordingWidgetSync @Inject constructor(
         if (state.phase == RecordingPhase.SAVING || state.phase == RecordingPhase.RECOVERING) {
             lastSessionId = sessionId
             lastPhase = state.phase
+            // The recording stopped capturing: a minute waiting on the lock has nothing to write.
+            latestInput = null
             if (phaseChanged) {
                 updateDispatcher.requestQuickSettingsTileUpdate()
             }
@@ -134,27 +145,42 @@ class RecordingWidgetSync @Inject constructor(
 
     /**
      * A new minute while the recording captures fixes: writes the latest figures when they differ
-     * from the ones written, which draws both widgets, or else only redraws the Trail Stats
-     * widget's clock.
+     * from the ones written and a trail widget is placed, which draws both widgets, or else only
+     * redraws the Trail Stats widget's clock.
      */
     internal suspend fun onMinuteTick() {
-        val wrote = publishMutex.withLock {
-            // Every new session or phase was written as it came, so the latest input is of the
-            // session and phase the widgets already show.
-            val input = latestInput ?: return@withLock false
-            val sessionId = input.state.sessionId ?: return@withLock false
-            val publishing = input.state.isCapturingFixes && hasNewFigures(input)
-            if (publishing) {
-                publishRecordingSnapshot(
-                    input = input,
-                    sessionId = sessionId,
-                    nowEpochMillis = clock.nowEpochMillis(),
-                    phaseChanged = false
-                )
-            }
-            publishing
+        if (!writeLatestFigures(onlyForPlacedWidget = true)) updateDispatcher.requestRecordingClockRedraw()
+    }
+
+    /**
+     * A trail widget starting to draw: writes the latest figures of a recording capturing fixes if
+     * they are newer than the ones written, so a widget placed while no other was, and the minute
+     * wrote nothing, shows the walk as it is rather than as it was at the last phase change.
+     */
+    suspend fun catchUpForWidget() {
+        writeLatestFigures(onlyForPlacedWidget = false)
+    }
+
+    private suspend fun writeLatestFigures(onlyForPlacedWidget: Boolean): Boolean = publishMutex.withLock {
+        val input = latestInput ?: return@withLock false
+        val state = input.state
+        val sessionId = state.sessionId ?: return@withLock false
+        // Only figures of the session and phase last written: a minute that waited on the lock
+        // while the recording moved on (Stop saving it, a recovery) never writes the phase it left.
+        val current = sessionId == lastSessionId && state.phase == lastPhase
+        val publishing = current &&
+            state.isCapturingFixes &&
+            hasNewFigures(input) &&
+            (!onlyForPlacedWidget || updateDispatcher.isTrailWidgetPlaced())
+        if (publishing) {
+            publishRecordingSnapshot(
+                input = input,
+                sessionId = sessionId,
+                nowEpochMillis = clock.nowEpochMillis(),
+                phaseChanged = false
+            )
         }
-        if (!wrote) updateDispatcher.requestRecordingClockRedraw()
+        publishing
     }
 
     private fun hasNewFigures(input: RecordingSyncInput): Boolean = input.stats.pointCount != lastPublishedPointCount ||

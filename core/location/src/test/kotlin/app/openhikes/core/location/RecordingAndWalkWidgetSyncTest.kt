@@ -20,6 +20,7 @@ import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -87,6 +88,83 @@ class RecordingAndWalkWidgetSyncTest {
         assertThat(store.loadRecording()).isNull()
         assertThat(dispatcher.trailUpdates).isEqualTo(5)
         assertThat(dispatcher.tileUpdates).isEqualTo(3)
+    }
+
+    @Test
+    fun aMinuteThatWaitedWhileStopSavesTheRecordingWritesNothing() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val sync = recordingSync(clock, store, dispatcher)
+        val recording = RecordingSessionState(
+            phase = RecordingPhase.RECORDING,
+            sessionId = "rec-1",
+            sessionStartedAtEpochMillis = clock.nowEpochMillis()
+        )
+        val p1 = RouteCoordinate(47.63, 12.86)
+        val p2 = RouteCoordinate(47.631, 12.861)
+        val p3 = RouteCoordinate(47.632, 12.862)
+        sync.handleUpdate(recordingInput(recording, distance = 130.0, points = 2, trace = listOf(p1, p2)))
+        // A fix after the last write, not yet written when Stop is pressed.
+        sync.handleUpdate(recordingInput(recording, distance = 260.0, points = 3, trace = listOf(p1, p2, p3)))
+        val written = checkNotNull(store.loadRecording())
+        assertThat(written.pointCount).isEqualTo(2)
+        val updates = dispatcher.trailUpdates
+
+        // Stop: the recording is being saved. The minute that waited for it writes nothing.
+        sync.handleUpdate(recordingInput(recording.copy(phase = RecordingPhase.SAVING), points = 3))
+        sync.onMinuteTick()
+        assertThat(store.loadRecording()).isEqualTo(written)
+        assertThat(dispatcher.trailUpdates).isEqualTo(updates)
+
+        // Saved: the widgets no longer show a recording, and a later minute brings none back.
+        sync.handleUpdate(recordingInput(RecordingSessionState(phase = RecordingPhase.IDLE)))
+        assertThat(store.loadRecording()).isNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(updates + 1)
+        sync.onMinuteTick()
+        assertThat(store.loadRecording()).isNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(updates + 1)
+    }
+
+    @Test
+    fun withNoTrailWidgetPlacedTheMinuteWritesNothingAndAWidgetPlacedThenCatchesUp() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store).apply { widgetPlaced = false }
+        val sync = recordingSync(clock, store, dispatcher)
+        val recording = RecordingSessionState(
+            phase = RecordingPhase.RECORDING,
+            sessionId = "rec-1",
+            sessionStartedAtEpochMillis = clock.nowEpochMillis()
+        )
+        val p1 = RouteCoordinate(47.63, 12.86)
+        val p2 = RouteCoordinate(47.631, 12.861)
+        val p3 = RouteCoordinate(47.632, 12.862)
+        val p4 = RouteCoordinate(47.633, 12.863)
+        // What changes what the widgets say is written whether or not one is placed.
+        sync.handleUpdate(recordingInput(recording, distance = 130.0, points = 2, trace = listOf(p1, p2)))
+        assertThat(store.loadRecording()?.pointCount).isEqualTo(2)
+        val updates = dispatcher.trailUpdates
+
+        sync.handleUpdate(recordingInput(recording, distance = 260.0, points = 3, trace = listOf(p1, p2, p3)))
+        sync.onMinuteTick()
+        assertThat(store.loadRecording()?.pointCount).isEqualTo(2)
+        assertThat(dispatcher.trailUpdates).isEqualTo(updates)
+
+        // A widget placed now is drawn from the walk as it is, not as it was a minute ago.
+        dispatcher.widgetPlaced = true
+        sync.catchUpForWidget()
+        assertThat(store.loadRecording()?.pointCount).isEqualTo(3)
+        assertThat(store.loadRecording()?.polyline).hasSize(3)
+        assertThat(dispatcher.trailUpdates).isEqualTo(updates + 1)
+        sync.catchUpForWidget()
+        assertThat(dispatcher.trailUpdates).isEqualTo(updates + 1)
+
+        // From then on, the minute keeps it up.
+        sync.handleUpdate(recordingInput(recording, distance = 390.0, points = 4, trace = listOf(p1, p2, p3, p4)))
+        sync.onMinuteTick()
+        assertThat(store.loadRecording()?.pointCount).isEqualTo(4)
+        assertThat(dispatcher.trailUpdates).isEqualTo(updates + 2)
     }
 
     @Test
@@ -350,6 +428,20 @@ class RecordingAndWalkWidgetSyncTest {
         assertThat(store.loadPinnedTrail(trailA.id)?.walk?.coveredFraction).isWithin(1e-6).of(0.4)
         assertThat(dispatcher.trailUpdates).isEqualTo(1)
     }
+
+    private fun TestScope.recordingSync(
+        clock: TestClock,
+        store: SyncWidgetStore,
+        dispatcher: SyncWidgetDispatcher
+    ): RecordingWidgetSync = RecordingWidgetSync(
+        recordingController = LocalFakeRecordingController(),
+        snapshotStore = store,
+        updateDispatcher = dispatcher,
+        clock = clock,
+        minuteTicks = SyncMinuteTicks(),
+        defaultDispatcher = StandardTestDispatcher(testScheduler),
+        applicationScope = backgroundScope
+    )
 
     private fun recordingInput(
         state: RecordingSessionState,
