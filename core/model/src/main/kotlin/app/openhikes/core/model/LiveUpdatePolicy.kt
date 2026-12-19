@@ -38,7 +38,12 @@ enum class LiveUpdateRunState {
 sealed interface LiveUpdateActionTarget {
     data class Recording(val sessionId: String) : LiveUpdateActionTarget
 
-    data class Walk(val hikeId: HikeId, val startedAtEpochMillis: Long) : LiveUpdateActionTarget {
+    /**
+     * A trail walk, pinned by its durable [walkId] as well as its trail and start time: two walks of
+     * one trail can share a start time once the clock is set back.
+     */
+    data class Walk(val hikeId: HikeId, val startedAtEpochMillis: Long, val walkId: String) :
+        LiveUpdateActionTarget {
         val walkKey: AskedWalkKey
             get() = AskedWalkKey(hikeId, startedAtEpochMillis)
     }

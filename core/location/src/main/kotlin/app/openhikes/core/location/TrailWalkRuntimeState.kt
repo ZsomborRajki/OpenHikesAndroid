@@ -150,6 +150,7 @@ internal class TrailWalkRuntimeState(
             walkedHikeTitle = walkedHike?.displayTitle.orEmpty(),
             phase = record?.phase,
             walkStartedAtEpochMillis = record?.startedAtEpochMillis,
+            walkId = record?.durableWalkId,
             startNotice = startNotice,
             offTrailQuestion = offTrailQuestion,
             lastEndedWalk = lastEndedWalk,
@@ -296,7 +297,7 @@ internal class TrailWalkRuntimeState(
         }
         val payload = LiveUpdatePayload(
             kind = LiveUpdateKind.FOLLOWING,
-            sessionId = "walk-${record.hikeId}-${record.startedAtEpochMillis}",
+            sessionId = record.durableWalkId,
             title = walkedHike?.displayTitle.orEmpty(),
             runState = runState,
             distanceMeters = progress.metersLeft,
@@ -309,7 +310,11 @@ internal class TrailWalkRuntimeState(
             progressPercent = (record.coveredFraction * PERCENT_SCALE).roundToInt().coerceIn(0, MAX_PERCENT),
             remainingSeconds = progress.secondsLeft,
             hikeId = record.hikeId,
-            actionTarget = LiveUpdateActionTarget.Walk(HikeId(record.hikeId), record.startedAtEpochMillis)
+            actionTarget = LiveUpdateActionTarget.Walk(
+                hikeId = HikeId(record.hikeId),
+                startedAtEpochMillis = record.startedAtEpochMillis,
+                walkId = record.durableWalkId
+            )
         )
         notificationController.onFollowingUpdate(payload)
     }

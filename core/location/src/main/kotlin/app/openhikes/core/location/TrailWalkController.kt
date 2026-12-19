@@ -108,6 +108,8 @@ data class TrailWalkSessionState(
     val walkedHikeTitle: String = "",
     val phase: TrailWalkPhase? = null,
     val walkStartedAtEpochMillis: Long? = null,
+    /** The durable id of the walk under way ([app.openhikes.core.model.TrailWalkRecord.durableWalkId]). */
+    val walkId: String? = null,
     val startNotice: TrailWalkStartNotice? = null,
     val offTrailQuestion: OffTrailQuestion? = null,
     val lastEndedWalk: HikeWalk? = null,
@@ -235,6 +237,17 @@ interface TrailWalkController {
     suspend fun resume(): Boolean
 
     suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange
+
+    /**
+     * Pauses [expectedWalk] only while the walk under way is that walk with the durable id
+     * [expectedWalkId], checked under the engine lock: a notification action names one exact walk.
+     */
+    suspend fun pause(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
+        TrailWalkPhaseChange.STALE
+
+    /** Resumes only the exact walk [expectedWalk] with the durable id [expectedWalkId]; see [pause]. */
+    suspend fun resume(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
+        TrailWalkPhaseChange.STALE
 
     suspend fun endWalk(expectedWalk: AskedWalkKey? = null): TrailWalkEnd
 

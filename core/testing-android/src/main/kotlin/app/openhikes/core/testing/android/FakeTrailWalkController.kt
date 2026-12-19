@@ -202,6 +202,12 @@ class FakeTrailWalkController(
         }
     }
 
+    override suspend fun pause(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
+        if (sessionFlow.value.walkId != expectedWalkId) TrailWalkPhaseChange.STALE else pause(expectedWalk)
+
+    override suspend fun resume(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
+        if (sessionFlow.value.walkId != expectedWalkId) TrailWalkPhaseChange.STALE else resume(expectedWalk)
+
     override suspend fun endWalk(expectedWalk: AskedWalkKey?): TrailWalkEnd {
         endWalkGate?.await()
         if (expectedWalk != null && sessionFlow.value.activeWalkKey != expectedWalk) {
