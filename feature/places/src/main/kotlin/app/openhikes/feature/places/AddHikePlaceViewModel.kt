@@ -186,7 +186,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 val staged = stagedPlacePhotoStore.stageCameraBytes(bytes)
                 when {
                     staged == null -> failed = true
-                    isCleared -> stagedPlacePhotoStore.delete(staged.id)
+                    isCleared -> stagedPlacePhotoStore.releaseInBackground(listOf(staged.id))
                     else -> {
                         ownedStagedIds.add(staged.id)
                         uiStateFlow.update { current ->
@@ -240,7 +240,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                     when {
                         staged == null -> unreadable++
                         isCleared -> {
-                            stagedPlacePhotoStore.delete(staged.id)
+                            stagedPlacePhotoStore.releaseInBackground(listOf(staged.id))
                             break
                         }
                         else -> appendOrReleaseStagedPick(staged)
@@ -256,7 +256,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         }
     }
 
-    private suspend fun appendOrReleaseStagedPick(staged: StagedPhotoFile) {
+    private fun appendOrReleaseStagedPick(staged: StagedPhotoFile) {
         var appended = false
         uiStateFlow.update { current ->
             val alreadyStaged = staged.assetLocalIdentifier != null &&
@@ -280,18 +280,23 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         if (appended) {
             ownedStagedIds.add(staged.id)
         } else {
-            stagedPlacePhotoStore.delete(staged.id)
+            stagedPlacePhotoStore.releaseInBackground(listOf(staged.id))
         }
     }
 
+    /**
+     * Drops [stagedId] from the draft and deletes its original through the store's application-owned
+     * cleanup, so leaving the screen right after cannot strand the file. Refused while *Add* is
+     * attaching photos: that pass works from the photos it started with and would read a deleted one.
+     */
     fun onRemoveStagedPhoto(stagedId: String) {
+        val current = uiStateFlow.value
+        if (current.isSaving || current.stagedPhotos.none { it.id == stagedId }) return
         ownedStagedIds.remove(stagedId)
-        uiStateFlow.update { current ->
-            current.copy(stagedPhotos = current.stagedPhotos.filterNot { it.id == stagedId })
+        uiStateFlow.update { state ->
+            state.copy(stagedPhotos = state.stagedPhotos.filterNot { it.id == stagedId })
         }
-        viewModelScope.launch {
-            stagedPlacePhotoStore.delete(stagedId)
-        }
+        stagedPlacePhotoStore.releaseInBackground(listOf(stagedId))
     }
 
     private fun refreshStagingBusy() {
@@ -449,7 +454,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
             }
             if (result.isSuccess) {
                 ownedStagedIds.remove(item.id)
-                stagedPlacePhotoStore.delete(item.id)
+                stagedPlacePhotoStore.releaseInBackground(listOf(item.id))
             } else {
                 failed.add(item)
             }

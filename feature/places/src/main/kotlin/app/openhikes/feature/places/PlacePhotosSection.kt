@@ -143,7 +143,8 @@ internal fun StagedPlacePhotosSection(
     onTakePhoto: () -> Unit,
     onAddPhotos: () -> Unit,
     onRemoveStagedPhoto: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canRemove: Boolean = true
 ) {
     PlaceSectionCard(
         title = stringResource(R.string.places_section_photos),
@@ -172,6 +173,7 @@ internal fun StagedPlacePhotosSection(
                     items(items = stagedPhotos, key = { it.id }) { staged ->
                         StagedPhotoTile(
                             staged = staged,
+                            canRemove = canRemove,
                             onRemove = { onRemoveStagedPhoto(staged.id) }
                         )
                     }
@@ -238,7 +240,7 @@ private fun PlacePhotoActionButtonsRow(
 
 @Suppress("InjectDispatcher")
 @Composable
-private fun StagedPhotoTile(staged: StagedPlacePhoto, onRemove: () -> Unit) {
+private fun StagedPhotoTile(staged: StagedPlacePhoto, canRemove: Boolean, onRemove: () -> Unit) {
     val previewBytes = staged.previewBytes
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = staged.id, key2 = previewBytes) {
         value = if (previewBytes == null) {
@@ -273,6 +275,7 @@ private fun StagedPhotoTile(staged: StagedPlacePhoto, onRemove: () -> Unit) {
         }
         IconButton(
             onClick = onRemove,
+            enabled = canRemove,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(2.dp)

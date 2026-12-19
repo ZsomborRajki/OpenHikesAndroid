@@ -67,9 +67,7 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -110,13 +108,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         rootDir = File(context.cacheDir, CameraCaptureTempStore.DIRECTORY_NAME),
         clock = clock,
         ioDispatcher = ioDispatcher
-    ),
-    stagedPlacePhotoStore: StagedPlacePhotoStore = DiskStagedPlacePhotoStore(
-        rootDir = File(context.noBackupFilesDir, StagedPlacePhotoStore.DIRECTORY_NAME),
-        photoFileIo = photoFileIo,
-        cleanupScope = CoroutineScope(SupervisorJob() + ioDispatcher),
-        ioDispatcher = ioDispatcher,
-        defaultDispatcher = defaultDispatcher
     ),
     shareCache: ShareCache = ShareCache(context, clock, ioDispatcher, sweepScheduler = {})
 ) : HikeRepository {
@@ -229,7 +220,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         photoLibraryMirror = photoLibraryMirror,
         photoFileIo = photoFileIo,
         cameraCaptureTempStore = cameraCaptureTempStore,
-        stagedPlacePhotoStore = stagedPlacePhotoStore,
         clock = clock,
         shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,

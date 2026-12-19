@@ -4,6 +4,8 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.data.DiskStagedPlacePhotoStore
+import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.CommunityOverlayState
 import app.openhikes.core.map.MapCameraTracker
@@ -27,17 +29,20 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakePhotoFileIo
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWeatherRepository
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -53,6 +58,9 @@ import org.robolectric.annotation.Config
 class MapShellTemporaryLibraryTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     @Test
     fun aTemporaryLibraryIsSaidUntilDismissedAndSweepsNoPhotos() = runTest {
@@ -79,6 +87,26 @@ class MapShellTemporaryLibraryTest {
 
         assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
         assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(1)
+    }
+
+    /** Add Place drafts a dead process left behind are no library state, so they go either way. */
+    @Test
+    fun aTemporaryLibraryStillSweepsAddPlaceDraftsADeadProcessLeft() = runTest {
+        val stagingDir = tempFolder.newFolder("staged_place_photos")
+        val leftover = File(stagingDir, "staged-dead-process.img").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val stagedStore = DiskStagedPlacePhotoStore(
+            rootDir = stagingDir,
+            photoFileIo = FakePhotoFileIo(),
+            cleanupScope = backgroundScope,
+            ioDispatcher = mainDispatcherRule.testDispatcher
+        )
+        val hikes = FakeHikeRepository()
+
+        shellViewModel(hikes, stagedPlacePhotoStore = stagedStore) { LibraryStorageState.TEMPORARY }
+        advanceUntilIdle()
+
+        assertThat(leftover.exists()).isFalse()
+        assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(0)
     }
 
     @Test
@@ -140,6 +168,7 @@ class MapShellTemporaryLibraryTest {
         hikes: FakeHikeRepository,
         firstRunTips: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
         recording: FakeRecordingController = FakeRecordingController(),
+        stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
         libraryStorage: LibraryStorage
     ) = MapShellViewModel(
         userSettingsRepository = FakeUserSettingsRepository(),
@@ -168,6 +197,7 @@ class MapShellTemporaryLibraryTest {
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         appReviewPrompt = FakeAppReviewPrompt(),
-        libraryStorage = libraryStorage
+        libraryStorage = libraryStorage,
+        stagedPlacePhotoStore = stagedPlacePhotoStore
     )
 }

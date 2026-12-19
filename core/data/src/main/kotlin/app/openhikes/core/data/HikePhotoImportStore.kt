@@ -52,7 +52,6 @@ internal class HikePhotoImportStore(
     private val photoLibraryMirror: PhotoLibraryMirror,
     private val photoFileIo: PhotoFileIo,
     private val cameraCaptureTempStore: CameraCaptureTempStore,
-    private val stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
     private val clock: OpenHikesClock,
     private val shouldFailFirstSave: () -> Boolean,
     private val ioDispatcher: CoroutineDispatcher,
@@ -327,7 +326,6 @@ internal class HikePhotoImportStore(
             )
             shareCache.sweepExpired()
             cameraCaptureTempStore.sweepAbandoned()
-            stagedPlacePhotoStore?.sweepAbandoned()
             Result.success(reclaimed)
         }
     }
