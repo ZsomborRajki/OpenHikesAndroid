@@ -83,6 +83,10 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     private val trailsById = ConcurrentHashMap<Long, CuratedTrail>()
     private val areaSearchGeneration = AtomicLong(0L)
 
+    // Serializes each generation check with the write it guards, so a superseded search that passed
+    // its check can never land after the newer search's answer.
+    private val areaPublicationLock = Any()
+
     @Volatile
     private var lastAreaTrails: List<CuratedTrail> = emptyList()
 
@@ -90,7 +94,7 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     private var lastArea: CommunitySearchArea? = null
 
     override suspend fun trails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome {
-        val generation = areaSearchGeneration.incrementAndGet()
+        val generation = synchronized(areaPublicationLock) { areaSearchGeneration.incrementAndGet() }
         if (lastArea != area) forgetLastAreaTrails(generation)
         return when {
             limit <= 0 -> {
@@ -126,9 +130,33 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     override suspend fun trail(relationId: Long): CuratedTrailLookup = when {
         relationId <= 0L -> CuratedTrailLookup.NotFound
         else -> trailsById[relationId]?.takeIf { it.hasRoute }?.let(CuratedTrailLookup::Found)
-            ?: overpassSource.fetchTrail(relationId).also { lookup ->
-                lookup.trailOrNull?.takeIf { it.hasRoute }?.let { trailsById[it.relationId] = it }
+            ?: resolveTrail(relationId)
+    }
+
+    private suspend fun resolveTrail(relationId: Long): CuratedTrailLookup {
+        val lookup = overpassSource.fetchTrail(relationId)
+        val found = lookup.trailOrNull
+        return when {
+            found != null && found.hasRoute -> {
+                trailsById[found.relationId] = found
+                lookup
             }
+            lookup is CuratedTrailLookup.Failed -> lookup
+            else -> {
+                // Overpass answered and confirmed nothing drawable: stop offering the listed-only row.
+                forgetListedOnly(relationId)
+                CuratedTrailLookup.NotFound
+            }
+        }
+    }
+
+    private fun forgetListedOnly(relationId: Long) {
+        synchronized(areaPublicationLock) {
+            val current = lastAreaTrails
+            if (current.any { it.relationId == relationId && !it.hasRoute }) {
+                lastAreaTrails = current.filterNot { it.relationId == relationId && !it.hasRoute }
+            }
+        }
     }
 
     override suspend fun trailsMatching(
@@ -310,7 +338,19 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
                 merged.add(trail)
             }
         }
-        return merged.take(limit)
+        if (merged.size <= limit) return merged
+        // A full page gives drawable rows priority over listed-only ones, so a refused second pass
+        // never pushes downloaded routes off the map; kept rows stay in their merged order.
+        val drawableKept = minOf(merged.count { it.hasRoute }, limit)
+        var drawableLeft = drawableKept
+        var listedOnlyLeft = limit - drawableKept
+        return merged.filter { trail ->
+            if (trail.hasRoute) {
+                (drawableLeft > 0).also { kept -> if (kept) drawableLeft-- }
+            } else {
+                (listedOnlyLeft > 0).also { kept -> if (kept) listedOnlyLeft-- }
+            }
+        }
     }
 
     private suspend fun fallbackOrFail(
@@ -345,9 +385,11 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     }
 
     private fun rememberAreaTrails(area: CommunitySearchArea, trails: List<CuratedTrail>, generation: Long) {
-        if (areaSearchGeneration.get() == generation) {
-            lastArea = area
-            lastAreaTrails = trails
+        synchronized(areaPublicationLock) {
+            if (areaSearchGeneration.get() == generation) {
+                lastArea = area
+                lastAreaTrails = trails
+            }
         }
         for (trail in trails) {
             if (trail.hasRoute) {
@@ -357,9 +399,11 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     }
 
     private fun forgetLastAreaTrails(generation: Long) {
-        if (areaSearchGeneration.get() == generation) {
-            lastArea = null
-            lastAreaTrails = emptyList()
+        synchronized(areaPublicationLock) {
+            if (areaSearchGeneration.get() == generation) {
+                lastArea = null
+                lastAreaTrails = emptyList()
+            }
         }
     }
 

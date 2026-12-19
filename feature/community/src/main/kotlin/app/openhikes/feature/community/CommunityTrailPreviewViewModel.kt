@@ -394,9 +394,10 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         }
         loadJob = viewModelScope.launch {
             val cached = sessionStore.listingById(listingId)
-            val (resolved, failureOutage) = resolveListingForPreview(cached)
+            val (resolved, failureOutage, isConfirmedAbsent) = resolveListingForPreview(cached)
             currentCoroutineContext().ensureActive()
             if (resolved == null || resolved.route.size < 2) {
+                if (isConfirmedAbsent) sessionStore.dropListedOnlyListing(listingId)
                 contentState.update {
                     it.copy(phase = CommunityPreviewPhase.FAILED, failureOutage = failureOutage, listing = cached)
                 }
@@ -436,18 +437,30 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         }
     }
 
-    private suspend fun resolveListingForPreview(
-        cached: CommunityListing?
-    ): Pair<CommunityListing?, CuratedTrailOutage?> {
-        if (cached != null && cached.route.size >= 2) return cached to null
+    private suspend fun resolveListingForPreview(cached: CommunityListing?): PreviewResolution {
+        if (cached != null && cached.route.size >= 2) return PreviewResolution(cached, null, false)
         val relationId = cached?.relationId ?: CommunityIdentity.relationId(listingId)
         val lookup = relationId?.let { id ->
             runCatching { curatedTrailSource.trail(id) }
                 .onFailure { error -> if (error is CancellationException) throw error }
                 .getOrElse { CuratedTrailLookup.Failed(CuratedTrailOutage.UNAVAILABLE) }
         }
-        return lookup?.trailOrNull?.toListing() to (lookup as? CuratedTrailLookup.Failed)?.outage
+        val listing = lookup?.trailOrNull?.toListing()
+        return PreviewResolution(
+            listing = listing,
+            failureOutage = (lookup as? CuratedTrailLookup.Failed)?.outage,
+            // Only an answer from Overpass confirming no drawable line drops the listed-only row;
+            // a refusal or interruption keeps it offered for a later retry.
+            isConfirmedAbsent = lookup == CuratedTrailLookup.NotFound ||
+                (lookup is CuratedTrailLookup.Found && (listing?.route?.size ?: 0) < 2)
+        )
     }
+
+    private data class PreviewResolution(
+        val listing: CommunityListing?,
+        val failureOutage: CuratedTrailOutage?,
+        val isConfirmedAbsent: Boolean
+    )
 
     private fun startElevationEnrichment(listing: CommunityListing) {
         if (listing.hasMeasuredElevation || listing.route.any { it.elevationMeters != null }) return

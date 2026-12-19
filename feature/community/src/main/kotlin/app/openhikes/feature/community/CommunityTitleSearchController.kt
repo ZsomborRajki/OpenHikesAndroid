@@ -140,6 +140,16 @@ class CommunityTitleSearchController(
     fun listingById(listingId: String): CommunityListing? =
         matchingListingsFlow.value.firstOrNull { it.id == listingId }
 
+    /** Removes a listed-only match whose relation Overpass confirmed has no drawable line. */
+    fun dropListedOnly(listingId: String) {
+        synchronized(stateLock) {
+            val current = matchingListingsFlow.value
+            if (current.any { it.id == listingId && !it.hasRoute }) {
+                matchingListingsFlow.value = current.filterNot { it.id == listingId && !it.hasRoute }
+            }
+        }
+    }
+
     private fun invalidateLockedIfChanged(normalized: String): Job? = if (normalized == currentTitleQuery) {
         null
     } else {

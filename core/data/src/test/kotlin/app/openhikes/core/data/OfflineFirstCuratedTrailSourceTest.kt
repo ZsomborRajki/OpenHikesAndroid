@@ -262,6 +262,69 @@ class OfflineFirstCuratedTrailSourceTest {
             .containsExactly(2L)
     }
 
+    @Test
+    fun fullPageAfterGeometryRefusalKeepsDownloadedRouteAheadOfListedOnlyRows() = runTest {
+        val center = GeoCoordinate(47.674, 13.019)
+        val area = CommunitySearchArea(center = center, radiusMeters = 25_000.0)
+        val candidates = (1L..10L).map { id -> listedOnly(id, "Listed Path $id") }
+        val source = OfflineFirstCuratedTrailSource(
+            downloadedTrailCells = FakeDownloadedTrailCells(
+                mapOf(TrailCellGrid.cellContaining(center) to sampleCellBytes())
+            ),
+            trailCellDataSource = FakeTrailCellDataSource(nextAnswer = TrailCellsBatchAnswer.Uncovered),
+            overpassSource = FakeOverpassCuratedTrailDataSource(
+                nextOutcome = CuratedTrailOutcome.Trails(
+                    trails = candidates,
+                    isComplete = false,
+                    outage = CuratedTrailOutage.RATE_LIMITED
+                )
+            ),
+            defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val outcome = source.trails(area, limit = 10) as CuratedTrailOutcome.Trails
+
+        assertThat(outcome.trails.map { it.relationId })
+            .containsExactly(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L, 10_411L)
+            .inOrder()
+        assertThat(outcome.trails.last().hasRoute).isTrue()
+    }
+
+    @Test
+    fun confirmedAbsentLineStopsOfferingListedOnlyRowButRefusalKeepsIt() = runTest {
+        val area = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 25_000.0)
+        val overpass = FakeOverpassCuratedTrailDataSource(
+            nextOutcome = CuratedTrailOutcome.Trails(
+                trails = listOf(listedOnly(1L, "Gone Ridge"), listedOnly(2L, "Busy Ridge")),
+                isComplete = false,
+                outage = CuratedTrailOutage.RATE_LIMITED
+            ),
+            trailById = mapOf(2L to CuratedTrailLookup.Failed(CuratedTrailOutage.RATE_LIMITED))
+        )
+        val source = OfflineFirstCuratedTrailSource(
+            downloadedTrailCells = FakeDownloadedTrailCells(emptyMap()),
+            trailCellDataSource = FakeTrailCellDataSource(nextAnswer = TrailCellsBatchAnswer.Uncovered),
+            overpassSource = overpass,
+            defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        source.trails(area, limit = 10)
+
+        assertThat(source.trail(1L)).isEqualTo(CuratedTrailLookup.NotFound)
+        assertThat(source.trail(2L)).isEqualTo(CuratedTrailLookup.Failed(CuratedTrailOutage.RATE_LIMITED))
+
+        assertThat(source.trailsMatching(query = "ridge", area = null, limit = 5).trails.map { it.relationId })
+            .containsExactly(2L)
+    }
+
+    private fun listedOnly(relationId: Long, title: String) = CuratedTrail(
+        relationId = relationId,
+        title = title,
+        route = emptyList(),
+        distanceMeters = 0.0,
+        trailhead = null,
+        bounds = app.openhikes.core.model.CuratedTrailBoundingBox(47.668, 13.012, 47.681, 13.025)
+    )
+
     private fun sampleCellBytes(): ByteArray = TrailCellFile.fromRaw(
         listOf(
             RawTrailRelation(

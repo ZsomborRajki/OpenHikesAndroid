@@ -227,6 +227,42 @@ class CommunityTrailPreviewViewModelTest {
         collector.cancel()
     }
 
+    @Test
+    fun confirmedAbsentLineOnRetryDropsListedOnlyRowAndPinButRefusalKeepsThem() = runTest {
+        val listedOnly = CommunityTestFixtures.almbachklammTrail()
+            .copy(route = emptyList(), distanceMeters = 0.0, trailhead = null)
+        val curatedSource = FakeCuratedTrailSource(
+            trailsOutcome = CuratedTrailOutcome.Trails(
+                trails = listOf(listedOnly),
+                isComplete = false,
+                outage = CuratedTrailOutage.RATE_LIMITED
+            ),
+            trailOutage = CuratedTrailOutage.RATE_LIMITED
+        )
+        val overlayState = CommunityOverlayState()
+        val harness = createHarness(
+            curatedTrailSource = curatedSource,
+            communityOverlayState = overlayState,
+            startBrowsingBeforePreview = true
+        )
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        harness.sessionScope.advanceUntilIdle()
+        assertThat(harness.sessionStore.listingById(listedOnly.listingId)).isNotNull()
+        assertThat(overlayState.overlay.value?.pins).hasSize(1)
+
+        curatedSource.trailOutage = null
+        harness.viewModel.onRetry()
+        advanceUntilIdle()
+        harness.sessionScope.advanceUntilIdle()
+
+        assertThat(harness.viewModel.uiState.value.phase).isEqualTo(CommunityPreviewPhase.FAILED)
+        assertThat(harness.sessionStore.listingById(listedOnly.listingId)).isNull()
+        assertThat(harness.sessionStore.snapshot.value.listings).isEmpty()
+        assertThat(overlayState.overlay.value?.pins.orEmpty()).isEmpty()
+        collector.cancel()
+    }
+
     private fun createHarness(
         hikeRepo: FakeHikeRepository = FakeHikeRepository(),
         curatedTrailSource: FakeCuratedTrailSource? = null,
