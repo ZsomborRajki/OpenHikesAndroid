@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
+import android.database.CursorWrapper
 import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.net.Uri
@@ -23,15 +24,16 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -78,32 +80,9 @@ class PhotoLibrarySourceTest {
             coordinate = GeoCoordinate(latitude = 47.7300, longitude = 12.8400),
             paddingBytes = 64 * 1024
         )
-        val streamBytesRead = AtomicInteger(0)
-        val streamClosed = AtomicBoolean(false)
         val streamOnlyBytes = streamOnlyFile.readBytes()
-        val trackingStream = object : java.io.ByteArrayInputStream(streamOnlyBytes) {
-            override fun read(): Int {
-                val next = super.read()
-                if (next != -1) streamBytesRead.incrementAndGet()
-                return next
-            }
-
-            override fun read(b: ByteArray, off: Int, len: Int): Int {
-                val count = super.read(b, off, len)
-                if (count > 0) streamBytesRead.addAndGet(count)
-                return count
-            }
-
-            override fun close() {
-                streamClosed.set(true)
-                super.close()
-            }
-        }
-        val streamUri = android.content.ContentUris.withAppendedId(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            102L
-        )
-        shadowOf(context.contentResolver).registerInputStream(streamUri, trackingStream)
+        val trackingStream = ConsumptionTrackingStream(streamOnlyBytes)
+        shadowOf(context.contentResolver).registerInputStream(mediaUri(102L), trackingStream)
 
         FakeMediaStoreProvider.rows = listOf(
             FakeMediaRow(id = 101L, dateTakenMillis = 1_780_000_005_000L),
@@ -145,19 +124,19 @@ class PhotoLibrarySourceTest {
         assertThat(assets[1].coordinate?.longitude).isWithin(0.001).of(12.8400)
         assertThat(assets[2].coordinate).isNull()
         // Stream EXIF read stopped before copying the full padded file and closed the stream.
-        assertThat(streamBytesRead.get()).isGreaterThan(0)
-        assertThat(streamBytesRead.get()).isLessThan(streamOnlyBytes.size)
-        assertThat(streamClosed.get()).isTrue()
+        assertThat(trackingStream.bytesConsumed).isGreaterThan(0)
+        assertThat(trackingStream.bytesConsumed).isLessThan(streamOnlyBytes.size)
+        assertThat(trackingStream.closed).isTrue()
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun readImageBytesEnforcesBudgetStopsEarlyAndPreservesCancellation() = runTest {
+    fun readImageBytesEnforcesBudgetAndStopsEarly() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val exactBytes = ByteArray(64) { index -> (index + 1).toByte() }
         val exactFile = tempFolder.newFile("exact.jpg").apply { writeBytes(exactBytes) }
         val oversizedFile = tempFolder.newFile("oversized.jpg").apply { writeBytes(ByteArray(65) { 0x3C }) }
-        val pipeBytesWritten = AtomicInteger(0)
+        val unknownLengthStream = ConsumptionTrackingStream(ByteArray(16 * 1024) { 0x55 })
+        shadowOf(context.contentResolver).registerInputStream(mediaUri(203L), unknownLengthStream)
 
         FakeMediaStoreProvider.assetOpener = { id ->
             when (id) {
@@ -171,26 +150,6 @@ class PhotoLibrarySourceTest {
                     0L,
                     AssetFileDescriptor.UNKNOWN_LENGTH
                 )
-                203L -> {
-                    val pipe = ParcelFileDescriptor.createPipe()
-                    val writer = Thread {
-                        try {
-                            ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { out ->
-                                val chunk = ByteArray(32) { 0x55 }
-                                repeat(512) {
-                                    out.write(chunk)
-                                    out.flush()
-                                    pipeBytesWritten.addAndGet(chunk.size)
-                                }
-                            }
-                        } catch (_: IOException) {
-                            // Closed early once budget exceeded.
-                        }
-                    }
-                    writer.isDaemon = true
-                    writer.start()
-                    AssetFileDescriptor(pipe[0], 0L, AssetFileDescriptor.UNKNOWN_LENGTH)
-                }
                 204L -> throw SecurityException("Permission revoked")
                 else -> throw FileNotFoundException("Missing")
             }
@@ -205,30 +164,121 @@ class PhotoLibrarySourceTest {
         )
 
         val exactId = requireNotNull(PhotoAssetIdentity.mediaStoreImage(201L))
-        val oversizedId = requireNotNull(PhotoAssetIdentity.mediaStoreImage(202L))
-        val pipeId = requireNotNull(PhotoAssetIdentity.mediaStoreImage(203L))
-        val revokedId = requireNotNull(PhotoAssetIdentity.mediaStoreImage(204L))
-
         assertThat(source.readImageBytes(exactId)).isEqualTo(exactBytes)
-        assertThat(source.readImageBytes(oversizedId)).isNull()
-        assertThat(source.readImageBytes(pipeId)).isNull()
-        assertThat(pipeBytesWritten.get()).isLessThan(512 * 32)
-        assertThat(source.readImageBytes(revokedId)).isNull()
+        assertThat(source.readImageBytes(requireNotNull(PhotoAssetIdentity.mediaStoreImage(202L)))).isNull()
+        assertThat(source.readImageBytes(requireNotNull(PhotoAssetIdentity.mediaStoreImage(203L)))).isNull()
+        assertThat(unknownLengthStream.bytesConsumed).isEqualTo(65)
+        assertThat(unknownLengthStream.closed).isTrue()
+        assertThat(source.readImageBytes(requireNotNull(PhotoAssetIdentity.mediaStoreImage(204L)))).isNull()
+    }
 
-        val gate = CompletableDeferred<Unit>()
-        var cancelled = false
-        val job = launch {
-            try {
-                gate.await()
-                source.readImageBytes(exactId)
-            } catch (_: CancellationException) {
-                cancelled = true
+    @Test
+    fun readImageBytesCancelledWhileTheProviderStallsReleasesTheStream() = runBlocking {
+        val stalled = StalledProviderStream(deliverBeforeStall = 64)
+        shadowOf(context.contentResolver).registerInputStream(mediaUri(205L), stalled)
+        val reader = Executors.newSingleThreadExecutor()
+        try {
+            val readerDispatcher = reader.asCoroutineDispatcher()
+            val source = AndroidPhotoLibrarySource(
+                context = context,
+                launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
+                ioDispatcher = readerDispatcher,
+                defaultDispatcher = readerDispatcher,
+                maxImageBytes = 64
+            )
+            val job = launch(readerDispatcher) {
+                source.readImageBytes(requireNotNull(PhotoAssetIdentity.mediaStoreImage(205L)))
             }
+            assertThat(stalled.stalled.await(5, TimeUnit.SECONDS)).isTrue()
+
+            job.cancel()
+            withTimeout(5_000) { job.join() }
+
+            assertThat(job.isCancelled).isTrue()
+            assertThat(stalled.closed.count).isEqualTo(0)
+        } finally {
+            reader.shutdownNow()
         }
-        runCurrent()
-        job.cancel()
-        runCurrent()
-        assertThat(cancelled).isTrue()
+    }
+
+    @Test
+    fun queryAssetsKeepsRowsFoundBeforeTheCursorFails() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        FakeMediaStoreProvider.rows = listOf(
+            FakeMediaRow(id = 301L, dateTakenMillis = 1_780_000_005_000L),
+            FakeMediaRow(id = 302L, dateTakenMillis = 1_780_000_006_000L)
+        )
+        FakeMediaStoreProvider.failOnMoveToNextCall = 2
+
+        val source = AndroidPhotoLibrarySource(
+            context = context,
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher
+        )
+        val assets = source.queryAssets(1_780_000_000_000L..1_780_000_010_000L)
+
+        assertThat(assets.map { it.localIdentifier })
+            .containsExactly(PhotoAssetIdentity.mediaStoreImage(301L))
+    }
+
+    private fun mediaUri(id: Long): Uri = android.content.ContentUris.withAppendedId(
+        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        id
+    )
+
+    /** An unknown-length source that counts the bytes a reader actually consumed. */
+    private class ConsumptionTrackingStream(data: ByteArray) : java.io.ByteArrayInputStream(data) {
+        var bytesConsumed: Int = 0
+            private set
+        var closed: Boolean = false
+            private set
+
+        override fun available(): Int = 0
+
+        override fun read(): Int = super.read().also { if (it != -1) bytesConsumed += 1 }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int =
+            super.read(b, off, len).also { if (it > 0) bytesConsumed += it }
+
+        override fun close() {
+            closed = true
+            super.close()
+        }
+    }
+
+    /** Delivers [deliverBeforeStall] bytes, then blocks like a stalled provider until closed. */
+    private class StalledProviderStream(private val deliverBeforeStall: Int) : InputStream() {
+        val stalled = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+
+        @Volatile
+        private var delivered = 0
+
+        override fun read(): Int {
+            val single = ByteArray(1)
+            return if (read(single, 0, 1) == -1) -1 else single[0].toInt() and 0xFF
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (delivered < deliverBeforeStall) {
+                val count = minOf(len, deliverBeforeStall - delivered)
+                b.fill(0x44, off, off + count)
+                delivered += count
+                return count
+            }
+            stalled.countDown()
+            if (!closed.await(STALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)) error("Stream was never closed")
+            throw IOException("Stream closed")
+        }
+
+        override fun close() {
+            closed.countDown()
+        }
+
+        private companion object {
+            const val STALL_TIMEOUT_SECONDS = 10L
+        }
     }
 
     private fun createStampedJpegWithTrailingPadding(name: String, coordinate: GeoCoordinate, paddingBytes: Int): File {
@@ -269,9 +319,18 @@ class PhotoLibrarySourceTest {
                 )
             )
             for (row in rows) {
-                cursor.addRow(arrayOf(row.id, row.dateTakenMillis, row.dateTakenMillis / 1000L))
+                cursor.addRow(arrayOf<Any?>(row.id, row.dateTakenMillis, row.dateTakenMillis / 1000L))
             }
-            return cursor
+            val failingCall = failOnMoveToNextCall ?: return cursor
+            return object : CursorWrapper(cursor) {
+                private var moveToNextCalls = 0
+
+                override fun moveToNext(): Boolean {
+                    moveToNextCalls += 1
+                    check(moveToNextCalls != failingCall) { "Cursor window lost" }
+                    return super.moveToNext()
+                }
+            }
         }
 
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
@@ -300,6 +359,7 @@ class PhotoLibrarySourceTest {
 
         companion object {
             var rows: List<FakeMediaRow> = emptyList()
+            var failOnMoveToNextCall: Int? = null
             var fileOpener: (Long) -> ParcelFileDescriptor = { throw FileNotFoundException("Unconfigured") }
             var assetOpener: (Long) -> AssetFileDescriptor = { throw FileNotFoundException("Unconfigured") }
             private val assetOpenCounts = HashMap<Long, Int>()
@@ -308,6 +368,7 @@ class PhotoLibrarySourceTest {
 
             fun reset() {
                 rows = emptyList()
+                failOnMoveToNextCall = null
                 fileOpener = { throw FileNotFoundException("Unconfigured") }
                 assetOpener = { throw FileNotFoundException("Unconfigured") }
                 assetOpenCounts.clear()

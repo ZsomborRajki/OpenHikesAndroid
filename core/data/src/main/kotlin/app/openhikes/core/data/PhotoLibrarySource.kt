@@ -163,14 +163,9 @@ internal class AndroidPhotoLibrarySource(
             } else {
                 contentUri
             }
-            val activeContext = currentCoroutineContext()
             try {
                 context.contentResolver.openInputStream(resolvedUri)?.use { stream ->
-                    PhotoByteBudget.readBoundedStream(
-                        stream = stream,
-                        maxBytes = maxImageBytes,
-                        checkActive = { activeContext.ensureActive() }
-                    )
+                    PhotoByteBudget.readBoundedStreamCancellable(stream = stream, maxBytes = maxImageBytes)
                 }?.takeIf { it.isNotEmpty() }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -241,7 +236,8 @@ internal class AndroidPhotoLibrarySource(
             startSeconds.toString(),
             endSeconds.toString()
         )
-        return try {
+        val results = ArrayList<PhotoLibraryAsset>()
+        try {
             context.contentResolver.query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 projection,
@@ -249,24 +245,23 @@ internal class AndroidPhotoLibrarySource(
                 selectionArgs,
                 "${MediaStore.Images.Media.DATE_TAKEN} ASC"
             )?.use { cursor ->
-                collectMediaStoreAssets(cursor, window)
-            }.orEmpty()
+                collectMediaStoreAssets(cursor, window, results)
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: SecurityException) {
-            emptyList()
+            // Rows collected before the cursor failed stay found.
         } catch (_: IllegalArgumentException) {
-            emptyList()
         } catch (_: IllegalStateException) {
-            emptyList()
         }
+        return results
     }
 
     private suspend fun collectMediaStoreAssets(
         cursor: android.database.Cursor,
-        window: LongRange
-    ): List<PhotoLibraryAsset> {
-        val results = ArrayList<PhotoLibraryAsset>()
+        window: LongRange,
+        results: MutableList<PhotoLibraryAsset>
+    ) {
         val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
         val takenCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
         val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
@@ -287,10 +282,9 @@ internal class AndroidPhotoLibrarySource(
                 )
             }
         }
-        return results
     }
 
-    private fun readCoordinateFromUri(uri: Uri): GeoCoordinate? {
+    private suspend fun readCoordinateFromUri(uri: Uri): GeoCoordinate? {
         val targetUri = if (hasMediaLocationPermission()) {
             runCatching { MediaStore.setRequireOriginal(uri) }.getOrDefault(uri)
         } else {
@@ -314,7 +308,7 @@ internal class AndroidPhotoLibrarySource(
         }
     }
 
-    private fun readCoordinateViaDescriptor(targetUri: Uri): DescriptorExifResult {
+    private suspend fun readCoordinateViaDescriptor(targetUri: Uri): DescriptorExifResult {
         val pfd = try {
             context.contentResolver.openFileDescriptor(targetUri, "r")
         } catch (_: FileNotFoundException) {
@@ -326,7 +320,9 @@ internal class AndroidPhotoLibrarySource(
             val fd = descriptor.fileDescriptor
             if (fd != null && fd.valid()) {
                 try {
-                    DescriptorExifResult.Read(PhotoMetadataCodec.readMetadata(fd).coordinate)
+                    PhotoByteBudget.closeOnCancellation(descriptor) {
+                        DescriptorExifResult.Read(PhotoMetadataCodec.readMetadata(fd).coordinate)
+                    }
                 } catch (_: NullPointerException) {
                     DescriptorExifResult.Unavailable
                 }
@@ -336,9 +332,11 @@ internal class AndroidPhotoLibrarySource(
         }
     }
 
-    private fun readCoordinateViaStream(targetUri: Uri): GeoCoordinate? =
+    private suspend fun readCoordinateViaStream(targetUri: Uri): GeoCoordinate? =
         context.contentResolver.openInputStream(targetUri)?.use { stream ->
-            PhotoMetadataCodec.readMetadata(stream).coordinate
+            PhotoByteBudget.closeOnCancellation(stream) {
+                PhotoMetadataCodec.readMetadata(stream).coordinate
+            }
         }
 
     private sealed interface DescriptorExifResult {

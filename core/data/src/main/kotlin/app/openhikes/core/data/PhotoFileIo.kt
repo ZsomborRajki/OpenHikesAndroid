@@ -20,8 +20,6 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -157,27 +155,20 @@ internal class AndroidPhotoFileIo(
         }
     }
 
-    private suspend fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray? {
-        val activeContext = currentCoroutineContext()
-        return try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                PhotoByteBudget.readBoundedStream(
-                    stream = stream,
-                    maxBytes = maxBytes,
-                    checkActive = { activeContext.ensureActive() }
-                )
-            }?.takeIf { it.isNotEmpty() }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: IOException) {
-            null
-        } catch (_: SecurityException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: IllegalStateException) {
-            null
-        }
+    private suspend fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray? = try {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            PhotoByteBudget.readBoundedStreamCancellable(stream = stream, maxBytes = maxBytes)
+        }?.takeIf { it.isNotEmpty() }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: IllegalStateException) {
+        null
     }
 
     /**

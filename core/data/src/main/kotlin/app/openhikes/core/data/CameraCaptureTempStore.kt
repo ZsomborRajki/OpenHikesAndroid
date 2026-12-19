@@ -116,6 +116,9 @@ class CameraCaptureTempStore(
                 null
             } catch (_: SecurityException) {
                 null
+            } catch (_: OutOfMemoryError) {
+                // The single length-sized buffer could not be allocated: a failed capture, not a crash.
+                null
             }
         }
 

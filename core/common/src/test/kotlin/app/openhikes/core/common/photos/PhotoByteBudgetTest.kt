@@ -4,7 +4,14 @@ import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -83,6 +90,79 @@ class PhotoByteBudgetTest {
         assertThat(PhotoByteBudget.readBoundedFile(oversized, maxBytes = 64)).isNull()
         assertThat(PhotoByteBudget.readBoundedFile(missing, maxBytes = 64)).isNull()
         assertThat(PhotoByteBudget.readBoundedFile(exact, maxBytes = 0)).isNull()
+    }
+
+    @Test
+    fun readSizedStreamTrustsActualBytesOverTheLength() {
+        val short = CountingInputStream(ByteArray(40) { 0x01 })
+        assertThat(PhotoByteBudget.readSizedStream(short, expected = 64, maxBytes = 64)).hasLength(40)
+
+        val grewWithinBudget = CountingInputStream(ByteArray(60) { 0x02 })
+        assertThat(PhotoByteBudget.readSizedStream(grewWithinBudget, expected = 32, maxBytes = 64)).hasLength(60)
+
+        val grewPastBudget = CountingInputStream(ByteArray(64 * 1024) { 0x03 })
+        assertThat(PhotoByteBudget.readSizedStream(grewPastBudget, expected = 32, maxBytes = 64)).isNull()
+        assertThat(grewPastBudget.bytesDelivered).isEqualTo(65)
+
+        val exactWithExtraByte = CountingInputStream(ByteArray(65) { 0x04 })
+        assertThat(PhotoByteBudget.readSizedStream(exactWithExtraByte, expected = 64, maxBytes = 64)).isNull()
+        assertThat(exactWithExtraByte.bytesDelivered).isEqualTo(65)
+    }
+
+    @Test
+    fun readBoundedStreamCancellableClosesAStreamBlockedMidRead() = runBlocking {
+        val stalled = StalledInputStream(deliverBeforeStall = 64)
+        val reader = Executors.newSingleThreadExecutor()
+        try {
+            val job = launch(reader.asCoroutineDispatcher()) {
+                PhotoByteBudget.readBoundedStreamCancellable(stalled, maxBytes = 64)
+            }
+            assertThat(stalled.stalled.await(5, TimeUnit.SECONDS)).isTrue()
+
+            job.cancel()
+            withTimeout(5_000) { job.join() }
+
+            assertThat(job.isCancelled).isTrue()
+            assertThat(stalled.closed.count).isEqualTo(0)
+            assertThat(stalled.bytesDelivered).isEqualTo(64)
+        } finally {
+            reader.shutdownNow()
+        }
+    }
+
+    /** Delivers [deliverBeforeStall] bytes, then blocks the next read until [close] is called. */
+    private class StalledInputStream(private val deliverBeforeStall: Int) : InputStream() {
+        val stalled = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+
+        @Volatile
+        var bytesDelivered: Int = 0
+            private set
+
+        override fun read(): Int {
+            val single = ByteArray(1)
+            return if (read(single, 0, 1) == -1) -1 else single[0].toInt() and 0xFF
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (bytesDelivered < deliverBeforeStall) {
+                val count = minOf(len, deliverBeforeStall - bytesDelivered)
+                b.fill(0x33, off, off + count)
+                bytesDelivered += count
+                return count
+            }
+            stalled.countDown()
+            if (!closed.await(STALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)) error("Stream was never closed")
+            throw IOException("Stream closed")
+        }
+
+        override fun close() {
+            closed.countDown()
+        }
+
+        private companion object {
+            const val STALL_TIMEOUT_SECONDS = 10L
+        }
     }
 
     private class CountingInputStream(
