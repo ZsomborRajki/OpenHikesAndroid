@@ -2,6 +2,7 @@ package app.openhikes.core.map
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.plus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -14,11 +15,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.GeoCoordinate
@@ -189,6 +193,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         val allowRemoteRequests by mapNetworkPolicy.allowsInteractiveMapRequests.collectAsStateWithLifecycle()
         val basemapSession by basemapCoordinator.session.collectAsStateWithLifecycle()
         var isPanLocked by remember { mutableStateOf(false) }
+        var mapSizePx by remember { mutableStateOf(IntSize.Zero) }
 
         val sourceSpec = rememberOpenHikesVectorSourceSpec(
             allowRemoteRequests = allowRemoteRequests,
@@ -241,7 +246,9 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             allowRemoteRequests = allowRemoteRequests,
             hikerPositionState = hikerPositionState,
             hikerTrackingModeState = hikerTrackingModeState,
+            viewportPadding = viewportPadding,
             cameraFocusPadding = cameraFocusPadding,
+            mapSizePxProvider = { mapSizePx },
             onStyleLoaded = {
                 // A remote vector style counts as drawn once it loaded with a connection allowed.
                 // A raster style's base is not the remote style, so its load proves nothing: the
@@ -276,6 +283,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             hikerPositionState = hikerPositionState,
             walkTimeLeft = walkTimeLeft,
             onPanLockChanged = { locked -> isPanLocked = locked },
+            onMapSizeChanged = { size -> mapSizePx = size },
             modifier = modifier
         )
     }
@@ -303,12 +311,14 @@ private fun TrailMapCanvas(
     hikerPositionState: StateFlow<HikerPosition?>,
     walkTimeLeft: WalkTimeLeftMapInputs,
     onPanLockChanged: (Boolean) -> Unit,
+    onMapSizeChanged: (IntSize) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val mapContentDescription = stringResource(R.string.trail_map_content_description)
     MaplibreMap(
         modifier = modifier
             .fillMaxSize()
+            .onSizeChanged(onMapSizeChanged)
             .semantics { contentDescription = mapContentDescription }
             .testTag(OpenHikesTestTags.TRAIL_MAP),
         state = mapState,
@@ -495,13 +505,63 @@ private fun rememberTrailMapState(
 private class WalkTimeLeftMapInputs(val state: StateFlow<MapWalkTimeLeft?>, val placement: WalkTimeLeftPlacement)
 
 @Composable
+private fun ObserveVisibleRegionEffect(
+    mapState: MapState,
+    viewportPadding: PaddingValues,
+    cameraFocusPadding: PaddingValues,
+    mapSizePxProvider: () -> IntSize,
+    onVisibleRegionChanged: (MapVisibleRegion?) -> Unit
+) {
+    val layoutDirection = LocalLayoutDirection.current
+    val density = LocalDensity.current
+    val usablePadding = remember(viewportPadding, cameraFocusPadding) { viewportPadding + cameraFocusPadding }
+    val currentUsablePadding by rememberUpdatedState(usablePadding)
+    val currentLayoutDirection by rememberUpdatedState(layoutDirection)
+    val currentDensity by rememberUpdatedState(density)
+    val currentMapSizePxProvider by rememberUpdatedState(mapSizePxProvider)
+    val currentOnVisibleRegionChanged by rememberUpdatedState(onVisibleRegionChanged)
+
+    LaunchedEffect(mapState) {
+        snapshotFlow {
+            // Read cameraPosition and viewport so projection re-runs on pan/zoom/rotate/tilt and
+            // when MapLibre's viewport attaches or resizes.
+            mapState.cameraPosition
+            val hasViewport = mapState.viewport != null
+            val sizePx = currentMapSizePxProvider()
+            val padding = currentUsablePadding
+            val direction = currentLayoutDirection
+            val activeDensity = currentDensity
+            if (!hasViewport || sizePx.width <= 0 || sizePx.height <= 0) {
+                null
+            } else {
+                val widthDp = with(activeDensity) { sizePx.width.toDp() }
+                val heightDp = with(activeDensity) { sizePx.height.toDp() }
+                projectVisibleRegion(
+                    viewportWidth = widthDp,
+                    viewportHeight = heightDp,
+                    usablePadding = padding,
+                    layoutDirection = direction,
+                    screenToCoordinate = { dpOffset ->
+                        mapState.positionFromScreenLocation(dpOffset)?.toGeoCoordinateOrNull()
+                    }
+                )
+            }
+        }
+            .distinctUntilChanged()
+            .collect { currentOnVisibleRegionChanged(it) }
+    }
+}
+
+@Composable
 private fun BindTrailMapEffects(
     mapState: MapState,
     cameraCommand: MapCameraCommand?,
     allowRemoteRequests: Boolean,
     hikerPositionState: StateFlow<HikerPosition?>,
     hikerTrackingModeState: StateFlow<HikerTrackingMode>,
+    viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
+    mapSizePxProvider: () -> IntSize,
     onStyleLoaded: () -> Unit,
     interactions: () -> MapInteractionEvents,
     onCameraCommandHandled: (Long) -> Unit
@@ -509,9 +569,10 @@ private fun BindTrailMapEffects(
     val currentAllowRemote by rememberUpdatedState(allowRemoteRequests)
     val currentOnStyleLoaded by rememberUpdatedState(onStyleLoaded)
     val currentInteractions by rememberUpdatedState(interactions)
+    val layoutDirection = LocalLayoutDirection.current
     // Read when a move starts rather than captured with the command, because the sheet usually
     // settles at its new height in the same frame a route asks to be framed.
-    val focusPadding = rememberUpdatedState(cameraFocusPadding.toDpPadding(LocalLayoutDirection.current))
+    val focusPadding = rememberUpdatedState(cameraFocusPadding.toDpPadding(layoutDirection))
 
     HikerTrackingEffect(
         mapState = mapState,
@@ -519,6 +580,14 @@ private fun BindTrailMapEffects(
         hikerTrackingModeState = hikerTrackingModeState,
         focusPaddingState = focusPadding,
         onUserCameraGesture = { currentInteractions().onUserCameraGesture() }
+    )
+
+    ObserveVisibleRegionEffect(
+        mapState = mapState,
+        viewportPadding = viewportPadding,
+        cameraFocusPadding = cameraFocusPadding,
+        mapSizePxProvider = mapSizePxProvider,
+        onVisibleRegionChanged = { currentInteractions().onVisibleRegionChanged(it) }
     )
 
     LaunchedEffect(mapState) {

@@ -1,12 +1,18 @@
 package app.openhikes.feature.places
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import app.cash.turbine.test
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapVisibleRegion
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.map.projectCameraVisibleRegion
+import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -331,4 +337,104 @@ class PlacesNearbyViewModelTest {
         trailPlacesOverlayState = overlayState,
         photoCaptureController = PhotoCaptureController()
     )
+
+    @Test
+    fun compactAndSidePanelAtSameZoomToggleZoomHintWithoutPanQueriesAndCornerPinMatchesOnlineAndOffline() = runTest {
+        val hikeId = HikeId("rec-corner")
+        val center = GeoCoordinate(47.62, 12.97)
+        val camera = MapCameraState(center = center, zoom = 10.6)
+        val compact = projectCameraVisibleRegion(
+            camera = camera,
+            viewportWidth = 411.dp,
+            viewportHeight = 891.dp,
+            usablePadding = PaddingValues(top = 80.dp, bottom = 450.dp),
+            layoutDirection = LayoutDirection.Ltr
+        )!!
+        val sidePanel = projectCameraVisibleRegion(
+            camera = camera,
+            viewportWidth = 1_280.dp,
+            viewportHeight = 800.dp,
+            usablePadding = PaddingValues(start = 360.dp, top = 24.dp, bottom = 24.dp),
+            layoutDirection = LayoutDirection.Ltr
+        )!!
+
+        val cornerBounds = GeoBoundingBox(
+            southLat = 47.60889,
+            westLon = 12.95352,
+            northLat = 47.63111,
+            eastLon = 12.98648
+        )
+        val cornerRegion = MapVisibleRegion(
+            center = center,
+            bounds = cornerBounds,
+            latitudeDelta = cornerBounds.northLat - cornerBounds.southLat,
+            longitudeDelta = cornerBounds.eastLon - cornerBounds.westLon
+        )
+        val edgePeak = TrailPoint(
+            id = "osm-node-23",
+            hikeId = hikeId,
+            coordinate = GeoCoordinate(47.630008, 12.984848),
+            name = "Edge",
+            symbol = TrailPlaceSymbol.SUMMIT.rawValue
+        )
+        val cameraTracker = MapCameraTracker().apply {
+            update(camera)
+            updateVisibleRegion(compact)
+        }
+        val overlayState = TrailPlacesOverlayState()
+        val pointSource = FakeTrailPointSource(placesList = listOf(edgePeak), cachedList = listOf(edgePeak))
+        val viewModel = PlacesNearbyViewModel(
+            rawHikeId = hikeId.value,
+            initialLatitude = center.latitude,
+            initialLongitude = center.longitude,
+            hikeRepository = FakeHikeRepository(
+                listOf(Hike(id = hikeId, title = "Corner Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
+            ),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            recordingController = FakeRecordingController(),
+            trailPointSource = pointSource,
+            wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            mapCameraTracker = cameraTracker,
+            trailPlacesOverlayState = overlayState,
+            photoCaptureController = PhotoCaptureController()
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val searchesAfterOpen = pointSource.searchCount
+            assertThat(expectMostRecentItem().isZoomedOutTooFar).isFalse()
+            assertThat(overlayState.claims.value.values.single().searchAreaPill?.isEnabled).isTrue()
+
+            // Switching to side-panel geometry at the same zoom toggles the zoom-limit hint without querying.
+            cameraTracker.updateVisibleRegion(sidePanel)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().isZoomedOutTooFar).isTrue()
+            assertThat(overlayState.claims.value.values.single().searchAreaPill?.isEnabled).isFalse()
+
+            // Panning / updating the visible region must never issue a search query on its own.
+            cameraTracker.update(MapCameraState(center = center, zoom = 14.0))
+            cameraTracker.updateVisibleRegion(cornerRegion)
+            advanceUntilIdle()
+            assertThat(pointSource.searchCount).isEqualTo(searchesAfterOpen)
+            assertThat(expectMostRecentItem().isZoomedOutTooFar).isFalse()
+
+            // Online Search This Area returns the corner peak and list & map pins agree.
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val online = expectMostRecentItem()
+            assertThat(online.entries.map { it.entry.row.place.name }).containsExactly("Edge")
+            assertThat(candidatePinIds(overlayState)).isEqualTo(online.entries.map { it.id })
+
+            // Offline Search This Area for the exact same area falls back to cache and keeps list & pins equal.
+            pointSource.nextOutage = PlaceSearchOutage.OFFLINE
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val offline = expectMostRecentItem()
+            assertThat(offline.entries.map { it.entry.row.place.name }).containsExactly("Edge")
+            assertThat(candidatePinIds(overlayState)).isEqualTo(offline.entries.map { it.id })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

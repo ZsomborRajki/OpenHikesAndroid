@@ -10,6 +10,7 @@ import app.openhikes.core.model.GeoCoordinate
 data class MapInteractionEvents(
     val onMapTap: (GeoCoordinate) -> Unit = {},
     val onCameraChanged: (MapCameraState) -> Unit = {},
+    val onVisibleRegionChanged: (MapVisibleRegion?) -> Unit = {},
     val onStyleReady: () -> Unit = {},
     /**
      * The hiker moved the camera by hand (pan, zoom, rotate, or tilt). Never fired for camera

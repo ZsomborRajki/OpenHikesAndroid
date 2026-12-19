@@ -33,8 +33,11 @@ data class PlaceSearchArea(val center: GeoCoordinate, val radiusMeters: Double, 
     fun contains(coordinate: GeoCoordinate): Boolean {
         val explicitBounds = bounds
         return if (explicitBounds != null) {
+            val lon = normalizeLon(coordinate.longitude)
+            val west = normalizeLon(explicitBounds.westLon)
+            val east = normalizeLon(explicitBounds.eastLon)
             coordinate.latitude in explicitBounds.southLat..explicitBounds.northLat &&
-                longitudeInSpan(coordinate.longitude, explicitBounds.westLon, explicitBounds.eastLon)
+                (explicitBounds.eastLon - explicitBounds.westLon >= FULL_TURN || longitudeInSpan(lon, west, east))
         } else {
             RouteGeometry.distanceMeters(center, coordinate) <= radiusMeters
         }
@@ -42,6 +45,8 @@ data class PlaceSearchArea(val center: GeoCoordinate, val radiusMeters: Double, 
 
     companion object {
         private const val FULL_TURN = 360.0
+        private const val HALF_TURN = 180.0
+        private const val MIN_COS_LAT = 0.01
 
         private fun longitudeInSpan(lon: Double, west: Double, east: Double): Boolean = if (west <= east) {
             lon in west..east
@@ -50,15 +55,20 @@ data class PlaceSearchArea(val center: GeoCoordinate, val radiusMeters: Double, 
         }
 
         fun fromBounds(bounds: GeoBoundingBox): PlaceSearchArea {
-            val center = bounds.center
-            val halfLat = RouteGeometry.distanceMeters(
-                GeoCoordinate(bounds.southLat, center.longitude),
-                GeoCoordinate(bounds.northLat, center.longitude)
-            ) / 2.0
-            val halfLon = RouteGeometry.distanceMeters(
-                GeoCoordinate(center.latitude, bounds.westLon),
-                GeoCoordinate(center.latitude, bounds.eastLon)
-            ) / 2.0
+            val latDelta = (bounds.northLat - bounds.southLat).coerceAtLeast(0.0)
+            val normWest = normalizeLon(bounds.westLon)
+            val normEast = normalizeLon(bounds.eastLon)
+            val lonSpan = when {
+                bounds.eastLon - bounds.westLon >= FULL_TURN -> FULL_TURN
+                normWest <= normEast -> normEast - normWest
+                else -> (FULL_TURN - normWest) + normEast
+            }
+            val centerLat = (bounds.southLat + bounds.northLat) / 2.0
+            val centerLon = if (lonSpan >= FULL_TURN) 0.0 else normalizeLon(normWest + lonSpan / 2.0)
+            val center = GeoCoordinate(latitude = centerLat, longitude = centerLon)
+            val cosLat = cos(centerLat * PI / HALF_TURN).coerceAtLeast(MIN_COS_LAT)
+            val halfLat = (latDelta / 2.0) * RouteGeometry.METERS_PER_DEGREE_LATITUDE
+            val halfLon = (lonSpan / 2.0) * RouteGeometry.METERS_PER_DEGREE_LATITUDE * cosLat
             return PlaceSearchArea(
                 center = center,
                 radiusMeters = max(halfLat, halfLon),
@@ -72,8 +82,6 @@ data class PlaceSearchArea(val center: GeoCoordinate, val radiusMeters: Double, 
             if (value < -HALF_TURN) value += FULL_TURN
             return value
         }
-
-        private const val HALF_TURN = 180.0
     }
 }
 
@@ -567,10 +575,7 @@ object PlacesNearbyFrame {
         }
     }
 
-    fun areaOf(bounds: GeoBoundingBox): PlaceSearchArea {
-        val area = PlaceSearchArea.fromBounds(bounds)
-        return PlaceSearchArea(center = area.center, radiusMeters = area.radiusMeters)
-    }
+    fun areaOf(bounds: GeoBoundingBox): PlaceSearchArea = PlaceSearchArea.fromBounds(bounds)
 
     private fun fitted(points: List<GeoCoordinate>): GeoBoundingBox {
         val raw = GeoBoundingBox.from(points) ?: GeoBoundingBox(0.0, 0.0, 0.0, 0.0)
