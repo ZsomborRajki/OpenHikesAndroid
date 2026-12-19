@@ -453,6 +453,9 @@ private fun rememberTrailMapState(
     baseStyle = stylePlan.baseStyle,
     initialCameraPosition = initialCameraState.toMapLibreCameraPosition()
 ) {
+    // The hiking routes are cased over a map drawn dark, read like the lines' outline below from
+    // the map drawn (the style after MapStyleCatalog.renderable), never from the phone's theme.
+    val hikingRoutesLines = stylePlan.backdrop.hikingRoutesLines()
     if (stylePlan.usesOpenHikesVector) {
         OpenHikesVectorBaseLayers(
             paletteId = stylePlan.openHikesVectorPalette ?: OpenHikesVectorPaletteId.CARTO_LIGHT,
@@ -465,7 +468,8 @@ private fun rememberTrailMapState(
             labelTileProviderFactory = labelTileProviderFactory,
             pathTileProviderFactory = pathTileProviderFactory,
             sourceSpec = sourceSpec,
-            hikingRoutes = hikingRoutesTileProvider.takeIf { stylePlan.showsHikingRoutes }
+            hikingRoutes = hikingRoutesTileProvider.takeIf { stylePlan.showsHikingRoutes },
+            hikingRoutesLines = hikingRoutesLines
         )
     }
     stylePlan.baseRasterTileUrl?.let { rasterTileUrl ->
@@ -484,7 +488,7 @@ private fun rememberTrailMapState(
         }
     }
     if (stylePlan.showsHikingRoutes && !stylePlan.usesOpenHikesVector) {
-        HikingRoutesLayers(provider = hikingRoutesTileProvider)
+        HikingRoutesLayers(provider = hikingRoutesTileProvider, lines = hikingRoutesLines)
     }
     CountryOutlineLayers(
         outlines = overlayState.countryOutlines,

@@ -2,17 +2,21 @@ package app.openhikes.core.map
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import org.maplibre.compose.expressions.ast.Expression
 import org.maplibre.compose.expressions.dsl.asString
 import org.maplibre.compose.expressions.dsl.case
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.expressions.dsl.feature
 import org.maplibre.compose.expressions.dsl.image
 import org.maplibre.compose.expressions.dsl.switch
+import org.maplibre.compose.expressions.value.BooleanValue
 import org.maplibre.compose.expressions.value.IconPitchAlignment
 import org.maplibre.compose.expressions.value.IconRotationAlignment
 import org.maplibre.compose.expressions.value.LineCap
@@ -32,11 +36,12 @@ import org.maplibre.compose.util.MaplibreComposable
 /**
  * The hiking-routes layer: OpenStreetMap's `route=hiking` relations drawn from OpenHikes's own route
  * squares as MapLibre line and symbol layers, in Waymarked Trails' look ([HikingRoutesRenderPlan]),
- * over whichever map is chosen and under every line the app draws.
+ * over whichever map is chosen and under every line the app draws. [lines] are the line layers for
+ * the map drawn ([hikingRoutesLines]): over a dark one, on a light casing.
  */
 @Composable
 @MaplibreComposable
-internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider) {
+internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider, lines: HikingRoutesLinePlan) {
     val source = rememberCustomGeometrySource(
         options = CustomGeometrySourceOptions {
             minZoom = HikingRoutesRenderPlan.minimumCameraZoom
@@ -48,24 +53,10 @@ internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider) {
         provider = provider
     )
     HikingRoutesInvalidationEffect(source = source, provider = provider)
-    for (layer in HikingRoutesRenderPlan.strokeLayers) {
-        LineLayer(
-            id = layer.id,
-            source = source,
-            minZoom = layer.minZoom,
-            maxZoom = layer.maxZoom,
-            filter = switch(
-                input = feature[HikingRoutesRenderPlan.NETWORKS_PROPERTY],
-                case(label = layer.networkMasks, output = const(true)),
-                fallback = const(false)
-            ),
-            color = const(Color(layer.color)),
-            width = const(layer.widthDp.dp),
-            dasharray = layer.dashInWidths?.let { const(it) },
-            cap = const(LineCap.Round),
-            join = const(LineJoin.Round)
-        )
-    }
+    // Every casing comes before every stroke, so each band's casing lies under all its lines. Keyed
+    // by id, so switching between a light and a dark map only adds and takes away layers.
+    for (casing in lines.casings) key(casing.id) { CasingLineLayer(casing = casing, source = source) }
+    for (stroke in lines.strokes) key(stroke.id) { StrokeLineLayer(stroke = stroke, source = source) }
     for (layer in HikingRoutesRenderPlan.signLayers) {
         val padding = layer.paddingDp.dp
         SymbolLayer(
@@ -82,6 +73,59 @@ internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider) {
         )
     }
 }
+
+@Composable
+@MaplibreComposable
+private fun CasingLineLayer(casing: HikingRouteCasingLayer, source: CustomGeometrySource) {
+    LineLayer(
+        id = casing.id,
+        source = source,
+        minZoom = casing.minZoom,
+        maxZoom = casing.maxZoom,
+        filter = networksAmong(casing.widthDpByMask.keys.sorted()),
+        color = const(Color(casing.color)),
+        // MapLibre reads a line's width from its networks once, as it lays out the tile.
+        width = switch(
+            input = feature[HikingRoutesRenderPlan.NETWORKS_PROPERTY],
+            cases = casing.masksByWidthDp.map { (widthDp, masks) -> case(label = masks, output = const(widthDp.dp)) },
+            fallback = const(0.dp)
+        ),
+        cap = const(LineCap.Round),
+        join = const(LineJoin.Round)
+    )
+}
+
+@Composable
+@MaplibreComposable
+private fun StrokeLineLayer(stroke: HikingRouteStrokeLayer, source: CustomGeometrySource) {
+    LineLayer(
+        id = stroke.id,
+        source = source,
+        minZoom = stroke.minZoom,
+        maxZoom = stroke.maxZoom,
+        filter = networksAmong(stroke.networkMasks),
+        color = const(Color(stroke.color)),
+        width = const(stroke.widthDp.dp),
+        dasharray = stroke.dashInWidths?.let { const(it) },
+        cap = const(LineCap.Round),
+        join = const(LineJoin.Round)
+    )
+}
+
+/** Whether a line's `networks` property is one of [masks]. */
+private fun networksAmong(masks: List<Int>): Expression<BooleanValue> = switch(
+    input = feature[HikingRoutesRenderPlan.NETWORKS_PROPERTY],
+    case(label = masks, output = const(true)),
+    fallback = const(false)
+)
+
+/**
+ * The hiking-routes line layers for this map as it is drawn now: cased over a dark map, Waymarked
+ * Trails' own over a light one, whichever theme the phone uses (see [HikingRoutesRenderPlan]).
+ */
+@Composable
+@ReadOnlyComposable
+internal fun MapBackdrop.hikingRoutesLines(): HikingRoutesLinePlan = HikingRoutesRenderPlan.linesOver(isDrawnDark())
 
 /**
  * Hands MapLibre every hiking-routes sign it finds missing, drawn at the screen's density off
