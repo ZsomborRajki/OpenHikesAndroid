@@ -69,7 +69,9 @@ Run by hand or on a pull request that touches the release path (the workflow,
 its scripts, `build-logic/`, the root and the two apps' Gradle files, Gradle's
 properties, catalog and wrapper, `app/proguard-rules.pro`, and the main
 manifests outside `releasetest/`), the `dry-run` job does steps 1, 3 and 4
-with a throwaway upload key made in the job and placeholder map keys, keeps its
+with a throwaway upload key made in the job and placeholder map keys (and
+checks that the phone's code carries both placeholders and the watch's
+neither), keeps its
 bundles and mappings for a week as `dry-run-<run>-not-for-play`, and tests the
 upload script against a fake Play (`test_upload_to_play.py`). It skips the
 check that the tag is on `main`, needs no secret, uploads nothing, and takes
@@ -116,7 +118,10 @@ resolves, with both the upload key and the Play testing tracks.
   watch's is 1,000,000,000 above it (run 57: phone 57, watch 1000000057).
   Play wants every artifact under `app.openhikes` to have its own code, across
   form factors. Dry runs and pull-request runs use up run numbers too, so codes
-  skip; they only have to rise.
+  skip; they only have to rise. The code follows the order tags are pushed, not
+  their names: `v1.2.3` pushed after `v1.2.4` gets the higher code and reaches
+  testers as the newer build, so read the `version` job's summary before
+  approving.
 - **Re-running** a run keeps its run number and so its codes. It succeeds only
   if the failed attempt never committed its edit. If one did, the re-run's
   first bundle upload is refused with Play's "version code that has already
@@ -199,18 +204,26 @@ pipelines](https://docs.cloud.google.com/iam/docs/workload-identity-federation-w
 the numeric `repository_id` and `repository_owner_id`, which "can't be reused",
 over names), [Workload Identity
 Federation](https://docs.cloud.google.com/iam/docs/workload-identity-federation)
-(principal identifiers use the project number), and
+(principal identifiers use the project number),
 [google-github-actions/auth](https://github.com/google-github-actions/auth)
 (the provider and `roles/iam.workloadIdentityUser` binding for impersonating a
-service account with `token_format: access_token`). Replace each `<…>` with
-your own value; in Google Cloud (any project you own; `gcloud` signed in as
-you):
+service account with `token_format: access_token`), and GitHub's [OpenID
+Connect reference](https://docs.github.com/en/actions/reference/security/oidc)
+(a job in an environment has the subject `…:environment:<name>`; a repository
+created after July 15, 2026, as this one was, has the immutable subject
+`repo:<owner>@<owner id>/<repository>@<repository id>`, not
+`repo:<owner>/<repository>`, before it). Replace each `<…>` with your own
+value; in Google Cloud (any project you own; `gcloud` signed in as you):
 
 ```sh
 PROJECT_ID=<your project id>
 REPO=<owner>/<repository>   # gh repo view --json nameWithOwner --jq .nameWithOwner
 REPO_ID=<repository id>     # gh api "repos/$REPO" --jq .id
 OWNER_ID=<owner id>         # gh api "repos/$REPO" --jq .owner.id
+# The subject GitHub gives a job of this repository in the google-play environment. Check it prints
+# repo:<owner>@<owner id>/<repository>@<repository id>:environment:google-play, with the ids above.
+SUBJECT="$(gh api "repos/$REPO/actions/oidc/customization/sub" --jq .sub_claim_prefix):environment:google-play"
+echo "$SUBJECT"
 SA=play-release@$PROJECT_ID.iam.gserviceaccount.com
 gcloud services enable androidpublisher.googleapis.com iamcredentials.googleapis.com \
   sts.googleapis.com --project "$PROJECT_ID"
@@ -228,7 +241,7 @@ POOL=$(gcloud iam workload-identity-pools describe github --project "$PROJECT_ID
   --location global --format 'value(name)')   # projects/<number>/locations/global/workloadIdentityPools/github
 gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$PROJECT_ID" \
   --role roles/iam.workloadIdentityUser \
-  --member "principal://iam.googleapis.com/$POOL/subject/repo:$REPO:environment:google-play"
+  --member "principal://iam.googleapis.com/$POOL/subject/$SUBJECT"
 gcloud iam workload-identity-pools providers describe openhikes-android \
   --project "$PROJECT_ID" --location global --workload-identity-pool github \
   --format 'value(name)'   # this is PLAY_WORKLOAD_IDENTITY_PROVIDER
@@ -238,7 +251,10 @@ The provider accepts a GitHub token only from this repository and its owner,
 by their numeric ids, for a job in the `google-play` environment run for a
 `v*` tag. The binding lets exactly one subject act as the service account, a
 job of this repository in that environment, and the account has no key to
-leak and no role in the Google Cloud project. Then in Play Console, **Users
+leak and no role in the Google Cloud project. A subject that does not match
+what GitHub sends fails the first tag's sign-in step with a permission denied on
+the service account, and nothing is uploaded: compare the binding with
+`$SUBJECT`. Then in Play Console, **Users
 and permissions, Invite new users:** the service account's email, with app
 permissions for OpenHikes only: **View app information (read-only)** and
 **Release apps to testing tracks**.

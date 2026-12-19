@@ -275,7 +275,8 @@ def hint(error):
     if "already been used" in text or "already used" in text:
         return (
             " A version code of this run is already on Play, most likely because an earlier attempt of this run "
-            "committed: check Play Console. If it did, the release is out and the next one needs a new tag."
+            f"committed. Look in {CONSOLE_TRACKS} for this run's codes: if they are there, the release is out, "
+            "re-running would only be refused again, and the next release needs a new tag."
         )
     if getattr(error, "status", None) == 401:
         return (

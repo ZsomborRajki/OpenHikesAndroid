@@ -380,6 +380,22 @@ class UploadToPlayTest(unittest.TestCase):
         self.assertEqual(len(mapping_calls), 4)
         self.assertNotIn(("GET", f"{BASE}/edits/edit-1/tracks/qa"), play.summary())
 
+    def test_a_bundle_upload_that_keeps_failing_deletes_the_edit_without_going_further(self):
+        with FakePlay(faults=[Fault("POST", "/bundles$", "status", status=503)]) as play:
+            result = self.upload(play)
+
+        self.assert_not_committed(play, result, "bundles answered 503")
+        self.assertEqual(len([call for call in play.summary() if call[1].endswith("/bundles?uploadType=media")]), 4)
+        self.assertFalse([call for call in play.summary() if "deobfuscationFiles" in call[1] or "/tracks/" in call[1]])
+
+    def test_a_version_code_already_used_says_where_to_look(self):
+        used = Fault("POST", "/bundles$", "status", status=403, message="APK specifies a version code that has already been used.")
+        with FakePlay(faults=[used]) as play:
+            result = self.upload(play)
+
+        self.assert_not_committed(play, result, "already been used", "Internal testing", "the release is out")
+        self.assertEqual(len([call for call in play.summary() if call[1].endswith("/bundles?uploadType=media")]), 1)
+
     def test_a_refused_commit_deletes_the_edit_and_says_nothing_was_committed(self):
         refusal = Fault("POST", ":commit$", "status", status=400, message="The edit is not valid.")
         with FakePlay(faults=[refusal]) as play:

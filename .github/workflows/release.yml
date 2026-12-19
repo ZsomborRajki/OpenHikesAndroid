@@ -69,6 +69,10 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag || 'v0.0.0-dryrun' }}
       RELEASE_RUN_NUMBER: ${{ github.run_number }}
       PYTHONDONTWRITEBYTECODE: '1'
+      # Stand-ins for the map keys, one for each, so the bundle check can find both in the phone's
+      # code and neither in the watch's.
+      DRY_RUN_STADIA_API_KEY: dry-run-stadia-placeholder-not-a-key
+      DRY_RUN_THUNDERFOREST_API_KEY: dry-run-thunderforest-placeholder-not-a-key
 
     steps:
       - name: Check out repository
@@ -110,8 +114,8 @@ jobs:
 
       - name: Build the phone's bundle
         env:
-          STADIA_API_KEY: dry-run-placeholder-not-a-key
-          THUNDERFOREST_API_KEY: dry-run-placeholder-not-a-key
+          STADIA_API_KEY: ${{ env.DRY_RUN_STADIA_API_KEY }}
+          THUNDERFOREST_API_KEY: ${{ env.DRY_RUN_THUNDERFOREST_API_KEY }}
         run: .github/scripts/release/build-bundle.sh app --stacktrace
 
       - name: Build the watch's bundle
@@ -121,7 +125,8 @@ jobs:
         run: |
           bundletool=$(.github/scripts/release/fetch-bundletool.sh "$RUNNER_TEMP/bundletool")
           python3 .github/scripts/release/check_bundles.py --bundletool "$bundletool" \
-            --versions build/release/versions.json --signer-sha256 "$EXPECTED_UPLOAD_CERT_SHA256"
+            --versions build/release/versions.json --signer-sha256 "$EXPECTED_UPLOAD_CERT_SHA256" \
+            --map-key "$DRY_RUN_STADIA_API_KEY" --map-key "$DRY_RUN_THUNDERFOREST_API_KEY"
 
       - name: Keep the dry run's bundles and R8 mappings
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
