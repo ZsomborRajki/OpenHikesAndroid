@@ -17,11 +17,7 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.VectorTileSource
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -68,13 +64,14 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
     private val archivesManager: VectorTileArchivesManager,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
-    @PlaceSquaresDir private val cacheDir: File,
+    @PlaceSquaresDir cacheDir: File,
     private val downloadedSquares: DownloadedPlaceSquares,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : PlaceSquareDataSource {
     private val inFlight = ConcurrentHashMap<PlaceSquare, Deferred<SingleSquareResult>>()
     private val rateLimitedUntilEpochMillis = AtomicLong(0L)
+    private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock)
 
     override suspend fun placesInBoxes(
         boxes: List<PlaceSearchBox>,
@@ -142,26 +139,11 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
             decoded
         }
 
-    private suspend fun readSquare(square: PlaceSquare): SingleSquareResult {
-        val existing = inFlight[square]
-        val active = if (existing != null) {
-            existing
-        } else {
-            val created = applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
-                loadOrFetchSquare(square)
-            }
-            val winner = inFlight.putIfAbsent(square, created)
-            if (winner != null) {
-                created.cancel()
-                winner
-            } else {
-                created.invokeOnCompletion { inFlight.remove(square, created) }
-                created.start()
-                created
-            }
+    private suspend fun readSquare(square: PlaceSquare): SingleSquareResult = inFlight.joinOrStartSharedFetch(square) {
+        applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
+            loadOrFetchSquare(square)
         }
-        return active.await()
-    }
+    }.await()
 
     private suspend fun loadOrFetchSquare(square: PlaceSquare): SingleSquareResult {
         val name = PlaceSquareGrid.recordName(square)
@@ -250,46 +232,21 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
     }
 
     private fun readCachedSquare(squareName: String): PlaceSquareFile? {
+        directory.open()
         val file = safeSquareFile(squareName)?.takeIf { it.isFile }
         val fresh = file?.takeIf { (clock.nowEpochMillis() - it.lastModified()) in 0L..CACHE_LIFETIME_MILLIS }
         return fresh?.let { runCatching { PlaceSquareFile.decode(it.readBytes()) }.getOrNull() }
     }
 
     private fun writeCachedFile(squareName: String, bytes: ByteArray) {
-        val target = safeSquareFile(squareName) ?: return
-        runCatching {
-            if (!cacheDir.exists()) cacheDir.mkdirs()
-            val tmp = File(cacheDir, "${target.name}.tmp")
-            FileOutputStream(tmp).use { out ->
-                out.write(bytes)
-                out.flush()
-            }
-            try {
-                Files.move(
-                    tmp.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-            target.setLastModified(clock.nowEpochMillis())
-            trimCache()
-        }
-    }
-
-    private fun trimCache() {
-        val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(FILE_EXTENSION) } ?: return
-        if (files.size <= MAX_CACHED_FILES) return
-        files.sortedBy { it.lastModified() }
-            .take(files.size - MAX_CACHED_FILES)
-            .forEach { it.delete() }
+        if (safeSquareFile(squareName) == null) return
+        directory.write(squareName, bytes)
+        directory.trim(MAX_CACHED_FILES)
     }
 
     private fun safeSquareFile(squareName: String): File? {
         if (PlaceSquareGrid.squareNamed(squareName) == null) return null
-        return File(cacheDir, "$squareName$FILE_EXTENSION")
+        return directory.file(squareName)
     }
 
     private sealed interface SingleSquareResult {
