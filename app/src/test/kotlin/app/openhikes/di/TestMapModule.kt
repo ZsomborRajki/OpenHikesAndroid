@@ -1,10 +1,12 @@
 package app.openhikes.di
 
 import app.openhikes.core.map.MapStylePreviewProvider
+import app.openhikes.core.map.MapTileRefusals
 import app.openhikes.core.map.TrailMapPictureRenderer
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.di.MapModule
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
+import app.openhikes.core.testing.android.FakeMapTileRefusals
 import app.openhikes.core.testing.android.FakeTrailMapPictureRenderer
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import dagger.Binds
@@ -33,4 +35,8 @@ interface TestMapModule {
     @Binds
     @Singleton
     fun bindFakeMapStylePreviewProvider(impl: FakeMapStylePreviewProvider): MapStylePreviewProvider
+
+    @Binds
+    @Singleton
+    fun bindFakeMapTileRefusals(impl: FakeMapTileRefusals): MapTileRefusals
 }

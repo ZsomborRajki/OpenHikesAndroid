@@ -8,6 +8,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TileNetworkConditions
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
@@ -52,6 +54,10 @@ class KeptRasterTilesTest {
     private val nearKey = KeptTileKey(KeptTileSource.THUNDERFOREST_OUTDOORS, z = 15, x = 17_000, y = 11_000)
     private val nearUrl = "https://tile.thunderforest.com/outdoors/15/17000/11000.png?apikey=demo-key"
     private val farUrl = "https://tile.thunderforest.com/outdoors/15/1/1.png?apikey=demo-key"
+    private val refusalScope = TestScope()
+    private val refusals = MapTileRefusalWatch(clock, refusalScope).apply {
+        onMapShown(MapStyleId.THUNDERFOREST_OUTDOORS, requestsAllowed = true)
+    }
 
     @Before
     fun startServer() {
@@ -302,6 +308,26 @@ class KeptRasterTilesTest {
         assertThat(tiles(keeper, entitlement = { ProEntitlement.UNKNOWN }).accepts(nearUrl)).isTrue()
     }
 
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun aKeptMapIsHeardAsRefusedOnlyWhenItsServerRefusesItNeverWhenOffline() = runTest {
+        val keeper = FakeKeeper(claimable = setOf(nearKey), kept = mutableMapOf(nearKey to TILE_BYTES))
+
+        // With no signal the kept tiles answer, nothing is asked, and nothing is heard.
+        val offline = tiles(keeper, online = false)
+        repeat(10) { assertThat(offline.load(MapHttpRequest(nearUrl))).isInstanceOf(MapHttpLoad.Bytes::class.java) }
+        assertThat(server.requestCount).isEqualTo(0)
+        assertThat(refusals.refusedStyleIds.value).isEmpty()
+
+        repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { responses += MockResponse.Builder().code(403).build() }
+        val online = tiles(keeper)
+        repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { online.load(MapHttpRequest(nearUrl)) }
+        refusalScope.advanceTimeBy(MapTileRefusalWatch.TELL_HOLD_MILLIS)
+        refusalScope.runCurrent()
+
+        assertThat(refusals.refusedStyleIds.value).containsExactly(MapStyleId.THUNDERFOREST_OUTDOORS)
+    }
+
     private fun TestScope.tiles(
         keeper: KeptRasterTileKeeper,
         online: Boolean = true,
@@ -320,7 +346,8 @@ class KeptRasterTilesTest {
                 }
                 .build(),
             clock = clock,
-            ioDispatcher = StandardTestDispatcher(testScheduler)
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            refusalWatch = refusals
         ),
         tileNetworkPolicy = stubPolicy(online),
         mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key", thunderforestApiKey = "demo-key"),

@@ -144,20 +144,25 @@ internal class MapHttpResponse(
  * At most [MAX_CONCURRENT_REQUESTS] are in flight, as with MapLibre's own loader, handed out by
  * [MapRequestSlots] with MapLibre's priorities, and a request MapLibre drops, as when the map moves
  * on, stops waiting or downloading. Runs on the IO dispatcher, never on MapLibre's render thread.
+ *
+ * Every status a server answers is told to [refusalWatch] here, where it is first known, so the map
+ * can tell the hiker when its server refuses it ([MapTileRefusalWatch]).
  */
 @Singleton
 internal class MapHttpFetcher(
     tileClient: OkHttpClient,
     private val clock: OpenHikesClock,
     private val ioDispatcher: CoroutineDispatcher,
-    maxConcurrentRequests: Int = MAX_CONCURRENT_REQUESTS
+    maxConcurrentRequests: Int = MAX_CONCURRENT_REQUESTS,
+    private val refusalWatch: MapTileRefusalWatch? = null
 ) {
     @Inject
     constructor(
         @TileOkHttpClient tileClient: OkHttpClient,
         clock: OpenHikesClock,
-        @IoDispatcher ioDispatcher: CoroutineDispatcher
-    ) : this(tileClient, clock, ioDispatcher, MAX_CONCURRENT_REQUESTS)
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        refusalWatch: MapTileRefusalWatch
+    ) : this(tileClient, clock, ioDispatcher, MAX_CONCURRENT_REQUESTS, refusalWatch)
 
     /** Visible to tests, which check its timeouts. */
     internal val httpClient: OkHttpClient = tileClient.newBuilder()
@@ -191,8 +196,11 @@ internal class MapHttpFetcher(
                     call.cancel()
                 }
             }
+            // Numbered as it goes out, so its answer is judged in the order the requests were sent.
+            val sentAs = refusalWatch?.onSent() ?: 0L
             try {
                 call.execute().use { response -> MapHttpResponse.of(response, now()) }
+                    .also { refusalWatch?.onAnswer(request, it.code, sentAs) }
             } catch (failure: IOException) {
                 // A call cancelled because MapLibre dropped it ends as a cancellation, not a failure.
                 currentCoroutineContext().ensureActive()

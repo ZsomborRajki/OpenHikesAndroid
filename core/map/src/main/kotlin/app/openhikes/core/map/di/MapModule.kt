@@ -8,6 +8,8 @@ import app.openhikes.core.map.MapLibreAmbientCache
 import app.openhikes.core.map.MapLibreTrailMapPictureRenderer
 import app.openhikes.core.map.MapLibreTrailMapRenderer
 import app.openhikes.core.map.MapStylePreviewProvider
+import app.openhikes.core.map.MapTileRefusalWatch
+import app.openhikes.core.map.MapTileRefusals
 import app.openhikes.core.map.TrailMapPictureRenderer
 import app.openhikes.core.map.TrailMapRenderer
 import dagger.Binds
@@ -19,7 +21,8 @@ import javax.inject.Singleton
 
 /**
  * Production Hilt bindings for [TrailMapRenderer], [TrailMapPictureRenderer], [MapStylePreviewProvider],
- * and MapLibre's ambient tile cache as one of Settings' re-fetchable caches.
+ * what the map hears of refused tiles ([MapTileRefusals]), and MapLibre's ambient tile cache as one
+ * of Settings' re-fetchable caches.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -35,6 +38,9 @@ abstract class MapModule {
     @Binds
     @Singleton
     internal abstract fun bindMapStylePreviewProvider(impl: HttpMapStylePreviewProvider): MapStylePreviewProvider
+
+    @Binds
+    internal abstract fun bindMapTileRefusals(impl: MapTileRefusalWatch): MapTileRefusals
 
     @Binds
     @IntoSet

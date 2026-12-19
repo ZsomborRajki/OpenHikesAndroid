@@ -37,7 +37,9 @@ import org.maplibre.compose.resource.MapResourceKind
  *   `must-revalidate` (see [notModified]) and would let the copy draw offline past its expiry;
  * - a status read as that loader reads it, so the map tells a refusal (401, 403: a failure that is
  *   not retried) from a rate limit (429, with when to ask again) and from a lost connection, and
- *   caching headers read as it reads them: `must-revalidate` is kept, `no-cache` is not a flag;
+ *   caching headers read as it reads them: `must-revalidate` is kept, `no-cache` is not a flag.
+ *   Each status is also told to [MapTileRefusalWatch] (by [MapHttpFetcher]), which tells the hiker
+ *   when the map drawn is refused, something MapLibre's own loader never could;
  * - while requests are not allowed (no connection, or Data Saver on a metered one) nothing is sent:
  *   the request waits, as MapLibre's own did under the forced-offline mode, and goes out once they
  *   are, with no new request from the map. What decides is Android's answer at that moment
@@ -65,6 +67,9 @@ import org.maplibre.compose.resource.MapResourceKind
  * request [KeptRasterTiles] does not take, so MapLibre fetches it itself), and set the `User-Agent` in
  * `MapRuntimeConfigurator`. [MapHttpFetcher] and its [MapRequestSlots] stay for [KeptRasterTiles],
  * and [KeyRedactingMapLogger] stays: MapLibre's log lines name keyed URLs whoever fetches them.
+ * Before deleting it, find another way for [MapTileRefusalWatch] to hear a refused map's statuses
+ * (MapLibre Compose's map events report no failed request at 0.20.0): without one, it hears only
+ * kept tiles, and a refused map no longer tells the hiker.
  *
  * OpenHikes Pro's gate holds here too: nothing is asked of a host that only keyed maps are drawn
  * from (Stadia Maps, Thunderforest) unless one of those maps passes [MapStyleCatalog.renderable]

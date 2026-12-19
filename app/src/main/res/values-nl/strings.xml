@@ -117,5 +117,7 @@
     <string name="map_basemap_offer_action">Gebruik de gedownloade kaart</string>
     <string name="map_basemap_unreadable_title">Je gedownloade kaarten kunnen niet worden geopend</string>
     <string name="map_basemap_unreadable_action">Open Offline kaarten</string>
+    <string name="map_basemap_refused_title">Deze kaart kan nu niet laden</string>
+    <string name="map_basemap_refused_action">Wissel van kaart</string>
     <string name="map_basemap_notice_dismiss_description">Kaartmelding sluiten</string>
 </resources>

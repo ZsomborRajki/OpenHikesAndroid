@@ -497,7 +497,41 @@ decision diverges them:
   more). `MapHttpResources` is the one seam to delete once the app runs a
   MapLibre release whose runtime takes the app's `User-Agent`
   (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose
-  0.22.0); its KDoc lists what goes and what stays.
+  0.22.0); its KDoc lists what goes and what stays, refused maps among them.
+- **Refused maps:** a map whose server refuses it (an account or key it no
+  longer accepts, a blocked client, a rate limit that does not lift) draws
+  nothing new, which looked the same as no signal. `MapHttpFetcher` numbers
+  each request as it goes out and tells every status a server answers to
+  `MapTileRefusalWatch`, which names the catalog map by its tile address
+  (never by key). Refused: a tile, style or TileJSON answered 401, 403 or 429
+  (a style or TileJSON counts as four tiles). Served: a tile answered 2xx, 304
+  or 404 (a tile outside coverage: not drawn, but the server answered this
+  client, so it ends a run of refusals). Never counted: a lost connection, a
+  timeout, a 5xx, a request never sent offline or under Data Saver, a refused
+  revalidation of a copy MapLibre already drew (the ambient cache keeps
+  drawing it), sprites and glyphs. Refusals of one map make a run, ordered by
+  when each request was sent (a served tile sent after the run's first
+  refusal ends it, however late its answer; one sent before does not), and
+  bounded in time (a refusal over 60 s after the last starts a new run). A
+  run tells after four outright refusals, or 429s still coming 30 s after the
+  first, or, for a map that has served nothing since it was chosen, 30 s after
+  a first screen limited all at once, checked once by a delayed check so a
+  hiker who does not move the map is told too; and it is told only once it
+  has held 3 s with nothing served, so nothing flashes up. `RefusedMapPolicy`
+  (`:core:model`) then has `MapBasemapCoordinator` show
+  `MapBasemapNotice.TilesRefused` for the map drawn, only when no offline
+  notice is showing: *This map can’t load right now* with *Switch Map*, which
+  opens Map Modes (never closes it). `MapRefusalTelling`, the rule the watch
+  and `FakeMapTileRefusals` share, tells a map once each time the hiker puts
+  it on screen: the coordinator reports the chosen style, as drawn, so only a
+  switch to another map and back, or a new launch, is a new showing; a lost
+  connection, a rotation or the downloaded map standing in is not. The notice
+  goes when a tile comes through or requests stop being allowed (the map then
+  draws what it holds, or the offline notices speak), and does not come back
+  in that showing; closing it keeps it closed for that map this session.
+  Nothing drawn or stored changes: `MapStyleCatalog.renderable` still decides
+  the map. The OpenHikes maps' tiles come from OpenHikes's own server through
+  `VectorTileNetworkClient`, not MapLibre's requests, and are not watched.
 - **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands
