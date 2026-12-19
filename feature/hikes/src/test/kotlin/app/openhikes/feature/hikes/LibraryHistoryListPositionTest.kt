@@ -225,6 +225,24 @@ class LibraryHistoryListPositionTest {
         assertListIsOn(left)
     }
 
+    @Test
+    fun aHikeComingUnderWayLeavesAHistoryScrolledAFewPixelsWhereItIs() {
+        // Its first month still on top, but no longer at the list's very top.
+        showHistory(LibraryHistoryContent.Read(history()))
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, A_FEW_PX) }
+        composeRule.waitForIdle()
+        val first = rowKey(month = 0, row = 0)
+        val before = rowOffsetInList(first)
+
+        pinned = underWay
+        composeRule.waitForIdle()
+
+        assertWithMessage("where %s's row stands once a hike came under way", first)
+            .that(rowOffsetInList(first))
+            .isWithin(1f)
+            .of(before)
+    }
+
     private fun showHistory(content: LibraryHistoryContent) {
         restoration.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -348,6 +366,7 @@ class LibraryHistoryListPositionTest {
         const val ROWS_PER_MONTH = 4
         const val DAYS_IN_SHORTEST_MONTH = 28
         const val PART_OF_A_ROW_PX = 30f
+        const val A_FEW_PX = 3f
         const val MAX_FRAMES_FOR_THE_READ = 5
     }
 }
