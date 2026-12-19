@@ -1,0 +1,265 @@
+package app.openhikes.core.location
+
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingFailure
+import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.testing.EnglishRecordingTitleWords
+import app.openhikes.core.testing.FakeRecordingStartTownSource
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import java.io.IOException
+import java.time.Duration
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class DefaultRecordingControllerJournalFlushTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun oneShotLifecycleFlushFailureRetriesAndPersistsQuietSessionExactOnce() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val journalDir = tempFolder.newFolder("controller-one-shot-flush")
+        val handleFactory = FaultyHandleFactory(remainingSyncFailures = 1)
+        val harness = createHarness(dispatcher, journalDir, handleFactory)
+        try {
+            harness.controller.start()
+            val firstFix = fixAt(lat = 47.71842, clock = harness.clock)
+            harness.locationFeed.emitFix(firstFix)
+            runCurrent()
+
+            harness.controller.flushJournal()
+            runCurrent()
+
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(harness.controller.state.value.failure).isNull()
+            assertThat(handleFactory.syncAttempts).isEqualTo(1)
+            assertThat(harness.journal.journalFile.length()).isEqualTo(TrackJournalCodec.HEADER_BYTE_COUNT.toLong())
+
+            harness.clock.advanceBy(Duration.ofSeconds(60))
+            advanceTimeBy(60_000L)
+            runCurrent()
+
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(harness.controller.state.value.failure).isNull()
+            assertThat(handleFactory.syncAttempts).isEqualTo(2)
+
+            val freshReader = TrackJournal(journalDir, harness.clock, dispatcher)
+            val loaded = checkNotNull(freshReader.loadSession())
+            assertThat(loaded.metadata.sessionId).isEqualTo(harness.controller.state.value.sessionId)
+            assertThat(loaded.points).hasSize(1)
+            assertThat(loaded.points.single().timestampEpochMillis).isEqualTo(firstFix.timestampEpochMillis)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun sustainedLifecycleFlushFailureSurfacesStorageFailureAndRecoversExactOnce() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val journalDir = tempFolder.newFolder("controller-sustained-flush")
+        val handleFactory = FaultyHandleFactory(failAllSynchronizes = true)
+        val harness = createHarness(dispatcher, journalDir, handleFactory)
+        try {
+            harness.controller.start()
+            val firstFix = fixAt(lat = 47.71842, clock = harness.clock)
+            harness.locationFeed.emitFix(firstFix)
+            runCurrent()
+
+            harness.controller.flushJournal()
+            runCurrent()
+
+            harness.clock.advanceBy(Duration.ofSeconds(60))
+            advanceTimeBy(60_000L)
+            runCurrent()
+
+            val expectedAttempts = 1 + TrackJournal.MAX_FLUSH_RETRY_ATTEMPTS
+            assertThat(handleFactory.syncAttempts).isEqualTo(expectedAttempts)
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
+            assertThat(harness.controller.state.value.failure).isInstanceOf(RecordingFailure.Storage::class.java)
+            assertThat(harness.locationFeed.activeProfile.value).isNull()
+
+            harness.clock.advanceBy(Duration.ofMinutes(5))
+            advanceTimeBy(300_000L)
+            runCurrent()
+            assertThat(handleFactory.syncAttempts).isEqualTo(expectedAttempts)
+
+            handleFactory.failAllSynchronizes = false
+            harness.controller.dismissFailure()
+            harness.controller.resume()
+            runCurrent()
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+
+            val freshReader = TrackJournal(journalDir, harness.clock, dispatcher)
+            val loaded = checkNotNull(freshReader.loadSession())
+            assertThat(loaded.points).hasSize(1)
+            assertThat(loaded.points.single().timestampEpochMillis).isEqualTo(firstFix.timestampEpochMillis)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun discardAndSubsequentSessionIgnoreScheduledRetryFromPreviousSession() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val journalDir = tempFolder.newFolder("controller-retry-isolation")
+        val handleFactory = FaultyHandleFactory(remainingSyncFailures = 1)
+        val harness = createHarness(dispatcher, journalDir, handleFactory)
+        try {
+            harness.controller.start()
+            val firstSessionId = checkNotNull(harness.controller.state.value.sessionId)
+            harness.locationFeed.emitFix(fixAt(lat = 47.71842, clock = harness.clock))
+            runCurrent()
+
+            harness.controller.flushJournal()
+            runCurrent()
+            assertThat(handleFactory.syncAttempts).isEqualTo(1)
+
+            assertThat(harness.controller.discardSession(firstSessionId)).isTrue()
+            harness.clock.advanceBy(Duration.ofSeconds(1))
+            harness.controller.start()
+            val secondSessionId = checkNotNull(harness.controller.state.value.sessionId)
+            val secondFix = fixAt(lat = 47.72500, clock = harness.clock)
+            harness.locationFeed.emitFix(secondFix)
+            runCurrent()
+
+            harness.clock.advanceBy(Duration.ofSeconds(60))
+            advanceTimeBy(60_000L)
+            runCurrent()
+
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(harness.controller.state.value.sessionId).isEqualTo(secondSessionId)
+            assertThat(harness.controller.state.value.failure).isNull()
+
+            val freshReader = TrackJournal(journalDir, harness.clock, dispatcher)
+            val loaded = checkNotNull(freshReader.loadSession())
+            assertThat(loaded.metadata.sessionId).isEqualTo(secondSessionId)
+            assertThat(loaded.points).hasSize(1)
+            assertThat(loaded.points.single().latitude).isWithin(1e-5).of(secondFix.latitude)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    private fun createHarness(
+        dispatcher: CoroutineDispatcher,
+        journalDir: File,
+        handleFactory: TrackJournalHandleFactory
+    ): Harness {
+        val clock = TestClock()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val journal = TrackJournal(
+            directory = journalDir,
+            clock = clock,
+            ioDispatcher = dispatcher,
+            handleFactory = handleFactory,
+            flushScope = scope
+        )
+        val locationFeed = LocalFakeLocationFeed()
+        val userSettingsRepository = LocalFakeUserSettingsRepository()
+        val reminderController = DefaultHikeReminderController(
+            LocalFakeHikeReminderNotifier(),
+            userSettingsRepository,
+            clock,
+            scope
+        )
+        val notificationController = LiveUpdateNotificationController(
+            builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
+            poster = LocalFakeNotificationPoster(),
+            clock = clock
+        )
+        val controller = DefaultRecordingController(
+            clock = clock,
+            locationFeed = locationFeed,
+            motionFeed = LocalFakeMotionFeed(),
+            barometerFeed = LocalFakeBarometerFeed(),
+            distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
+            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+            powerMonitor = LocalFakeDevicePowerMonitor(),
+            userSettingsRepository = userSettingsRepository,
+            hikeRepository = LocalFakeHikeRepository(),
+            journal = journal,
+            notificationController = notificationController,
+            serviceBridge = LocalFakeServiceBridge(),
+            hikeReminderController = reminderController,
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            titleWords = EnglishRecordingTitleWords,
+            startTownSource = FakeRecordingStartTownSource(),
+            defaultDispatcher = dispatcher,
+            applicationScope = scope
+        )
+        return Harness(clock, journal, locationFeed, scope, controller)
+    }
+
+    private fun fixAt(lat: Double, clock: TestClock): LocationFix = LocationFix(
+        latitude = lat,
+        longitude = 12.83177,
+        timestampEpochMillis = clock.now().toEpochMilli(),
+        horizontalAccuracyMeters = 4.0,
+        elevationMeters = 540.0,
+        verticalAccuracyMeters = 3.0,
+        speedMps = 1.4
+    )
+
+    private data class Harness(
+        val clock: TestClock,
+        val journal: TrackJournal,
+        val locationFeed: LocalFakeLocationFeed,
+        val scope: CoroutineScope,
+        val controller: DefaultRecordingController
+    )
+
+    private class FaultyHandleFactory(var remainingSyncFailures: Int = 0, var failAllSynchronizes: Boolean = false) :
+        TrackJournalHandleFactory {
+        var syncAttempts: Int = 0
+            private set
+
+        override fun open(file: File): TrackJournalHandle {
+            val delegate = FileTrackJournalHandle(file)
+            return object : TrackJournalHandle {
+                override fun seekToEnd(): Long = delegate.seekToEnd()
+
+                override fun write(bytes: ByteArray) = delegate.write(bytes)
+
+                override fun synchronize() {
+                    syncAttempts += 1
+                    val failureMessage = when {
+                        failAllSynchronizes -> "Injected sustained fsync failure"
+                        remainingSyncFailures > 0 -> {
+                            remainingSyncFailures -= 1
+                            "Injected transient fsync failure"
+                        }
+                        else -> null
+                    }
+                    if (failureMessage != null) throw IOException(failureMessage)
+                    delegate.synchronize()
+                }
+
+                override fun truncate(length: Long) = delegate.truncate(length)
+
+                override fun close() = delegate.close()
+            }
+        }
+    }
+}
