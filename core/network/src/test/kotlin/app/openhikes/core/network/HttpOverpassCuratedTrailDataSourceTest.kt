@@ -146,6 +146,22 @@ class HttpOverpassCuratedTrailDataSourceTest {
         assertThat(outcome).isEqualTo(CuratedTrailOutcome.Failed(CuratedTrailOutage.RATE_LIMITED))
     }
 
+    @Test
+    fun aTemporaryFileAKilledProcessLeftIsGoneOnceTheCacheIsRead() = runTest {
+        val clock = TestClock(1_780_000_000_000L)
+        val dataSource = createDataSource(
+            allowsNetwork = false,
+            clock = clock,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val leftover = leftoverTemporaryFile(File(tempDir, "overpass_cache"), "rel_10411.json", clock)
+        val area = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 5_000.0)
+
+        assertThat(dataSource.readCachedTrails(area, limit = 10)).isEmpty()
+
+        assertThat(leftover.exists()).isFalse()
+    }
+
     private fun createDataSource(
         allowsNetwork: Boolean,
         clock: TestClock,
