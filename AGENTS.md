@@ -506,8 +506,8 @@ strategy and static analysis details.)*
 # Tier 1 + Tier 2: pure JVM unit tests (`test`, build-logic's included) + Android/Robolectric tests (`testDebugUnitTest`)
 ./gradlew test testDebugUnitTest
 
-# The release workflow's Play upload against a fake Play: release.yml's dry run runs it on
-# pull requests that touch the release path (docs/releasing.md)
+# The release workflow's scripts: the Play upload against a fake Play, and the bundle checks.
+# release.yml's dry run runs them on pull requests that touch the release path (docs/releasing.md)
 python3 -m unittest discover -s .github/scripts/release -p 'test_*.py'
 
 # Narrow to a single module or test class
