@@ -101,6 +101,12 @@ internal class HttpOfflineCountryServer @Inject constructor(
         }
         partialFile.parentFile?.mkdirs()
         val existingBytes = if (partialFile.isFile) partialFile.length() else 0L
+        if (existingBytes == file.byteCount) {
+            // Every byte already arrived before the transfer stopped short of promoting it; the
+            // caller's digest check, not another full download, decides whether it is whole.
+            promotePartialFile(partialFile, destinationFile)
+            return@withContext OfflineFileTransferStatus.COMPLETE
+        }
         val resumeOffset = if (existingBytes in 1L until file.byteCount) existingBytes else 0L
         val remainingBytes = file.byteCount - resumeOffset
         val sliceBytes = maxBytesToTransfer?.takeIf { it < remainingBytes }
@@ -114,7 +120,7 @@ internal class HttpOfflineCountryServer @Inject constructor(
 
         val request = buildDownloadRequest(url, resumeOffset, sliceBytes)
         val call = downloadClient.newCall(request)
-        val status = call.executeCancellably { response ->
+        call.executeCancellably { response ->
             var keepConnection = false
             try {
                 val plan = resolveOfflineTransferPlan(response, transferRequest)
@@ -129,15 +135,16 @@ internal class HttpOfflineCountryServer @Inject constructor(
                     )
                 )
                 keepConnection = outcome.consumedWholeBody(response)
+                // Promoted inside the cancellable scope: a cancel that lands after the last byte
+                // still throws on the way out, and must not strand a whole file as a partial.
+                if (outcome.status == OfflineFileTransferStatus.COMPLETE) {
+                    promotePartialFile(partialFile, destinationFile)
+                }
                 outcome.status
             } finally {
                 if (!keepConnection) call.cancel()
             }
         }
-        if (status == OfflineFileTransferStatus.COMPLETE) {
-            promotePartialFile(partialFile, destinationFile)
-        }
-        status
     }
 
     private fun buildDownloadRequest(url: String, resumeOffset: Long, sliceBytes: Long?): Request {

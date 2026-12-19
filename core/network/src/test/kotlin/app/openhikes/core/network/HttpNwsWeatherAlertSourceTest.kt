@@ -9,9 +9,6 @@ import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlerts
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,11 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
-import okhttp3.Call
-import okhttp3.EventListener
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Before
@@ -120,30 +114,14 @@ class HttpNwsWeatherAlertSourceTest {
                 StalledHttpServer.stallMidBody("{\"features\":[".encodeToByteArray(), totalLength = 256)
             )) {
                 stalled.use {
-                    val canceled = AtomicBoolean(false)
                     val alertSource = HttpNwsWeatherAlertSource(
-                        httpClient = OkHttpClient.Builder()
-                            .readTimeout(60, TimeUnit.SECONDS)
-                            .eventListener(
-                                object : EventListener() {
-                                    override fun canceled(call: Call) {
-                                        canceled.set(true)
-                                    }
-                                }
-                            )
-                            .build(),
+                        httpClient = stalled.client(),
                         tileNetworkPolicy = FakePolicy(online = true),
                         endpointUrl = stalled.url("/alerts/active"),
                         ioDispatcher = ioDispatcher
                     )
                     val job = async(ioDispatcher) { alertSource.fetchAlerts(denver) }
-                    assertThat(stalled.started.await(5, TimeUnit.SECONDS)).isTrue()
-                    job.cancel()
-                    val failure = withTimeout(5_000L) {
-                        runCatching { job.await() }.exceptionOrNull()
-                    }
-                    assertThat(failure).isInstanceOf(CancellationException::class.java)
-                    assertThat(canceled.get()).isTrue()
+                    stalled.assertCancelReleasesStalledRead(job)
                 }
             }
         }
