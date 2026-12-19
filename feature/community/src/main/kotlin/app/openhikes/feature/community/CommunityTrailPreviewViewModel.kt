@@ -392,6 +392,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                 }
                 lookup?.trailOrNull?.toListing()
             }
+            currentCoroutineContext().ensureActive()
             if (resolved == null || resolved.route.size < 2) {
                 val outage = (lookup as? CuratedTrailLookup.Failed)?.outage
                 contentState.update {
