@@ -8,6 +8,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
@@ -261,7 +262,51 @@ class KeptRasterTilesTest {
         assertThat(switchedOn.accepts("https://tile.thunderforest.com/outdoors/15/1/1.png?apikey=other")).isFalse()
     }
 
-    private fun TestScope.tiles(keeper: KeptRasterTileKeeper, online: Boolean = true) = KeptRasterTiles(
+    @Test
+    fun whileProIsLockedAProStylesTilesAreNeitherKeptNorAnswered() = runTest {
+        val keeper = FakeKeeper(claimable = setOf(nearKey), switchOn = true, kept = mutableMapOf(nearKey to TILE_BYTES))
+        val locked = tiles(keeper, online = false, entitlement = { ProEntitlement.NOT_ENTITLED })
+
+        assertThat(locked.accepts(nearUrl)).isFalse()
+        val load = locked.load(RasterTileRequest(nearUrl))
+
+        assertThat(load).isInstanceOf(RasterTileLoad.Failed::class.java)
+        assertThat(keeper.keeps).isEmpty()
+        assertThat(server.requestCount).isEqualTo(0)
+        // Nothing kept is deleted: the tiles stay for when Pro is back.
+        assertThat(keeper.kept).containsKey(nearKey)
+    }
+
+    @Test
+    fun keptTilesOfALapsedProStyleAnswerAgainWhenProComesBack() = runTest {
+        var entitlement = ProEntitlement.ENTITLED
+        val keeper = FakeKeeper(claimable = emptySet(), kept = mutableMapOf(nearKey to TILE_BYTES))
+        val tiles = tiles(keeper, online = false, entitlement = { entitlement })
+
+        assertThat(tiles.load(RasterTileRequest(nearUrl))).isInstanceOf(RasterTileLoad.Bytes::class.java)
+
+        entitlement = ProEntitlement.NOT_ENTITLED
+        assertThat(tiles.accepts(nearUrl)).isFalse()
+        assertThat(tiles.load(RasterTileRequest(nearUrl))).isInstanceOf(RasterTileLoad.Failed::class.java)
+
+        entitlement = ProEntitlement.ENTITLED
+        val back = tiles.load(RasterTileRequest(nearUrl))
+        assertThat((back as RasterTileLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
+    }
+
+    @Test
+    fun whileProIsStillBeingAskedAChosenProStyleKeepsAsBefore() = runTest {
+        // Play has not answered yet: the map draws the chosen style, and so this answers for it.
+        val keeper = FakeKeeper(claimable = emptySet(), switchOn = true)
+
+        assertThat(tiles(keeper, entitlement = { ProEntitlement.UNKNOWN }).accepts(nearUrl)).isTrue()
+    }
+
+    private fun TestScope.tiles(
+        keeper: KeptRasterTileKeeper,
+        online: Boolean = true,
+        entitlement: () -> ProEntitlement = { ProEntitlement.ENTITLED }
+    ) = KeptRasterTiles(
         keeper = keeper,
         httpClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -276,7 +321,8 @@ class KeptRasterTilesTest {
         tileNetworkPolicy = stubPolicy(online),
         mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key", thunderforestApiKey = "demo-key"),
         clock = clock,
-        ioDispatcher = StandardTestDispatcher(testScheduler)
+        ioDispatcher = StandardTestDispatcher(testScheduler),
+        entitlement = entitlement
     )
 
     private fun tileResponse(etag: String = "\"v1\"", maxAgeSeconds: Int = 86_400): MockResponse =

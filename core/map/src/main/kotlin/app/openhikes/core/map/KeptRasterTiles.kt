@@ -1,12 +1,16 @@
 package app.openhikes.core.map
 
+import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.network.TileOkHttpClient
@@ -19,6 +23,9 @@ import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.OkHttpClient
@@ -57,7 +64,13 @@ internal sealed interface RasterTileLoad {
 
 /**
  * *Auto-Save Tiles* for the raster maps whose terms allow it (see [KeptTileSource]): Stadia
- * Outdoors, Stamen Terrain and Thunderforest Outdoors, with a developer key.
+ * Outdoors, Stamen Terrain and Thunderforest Outdoors, all OpenHikes Pro styles, in a build with
+ * their keys.
+ *
+ * A style's tiles are handled here only while [MapStyleCatalog.renderable] lets that style draw for
+ * this hiker. While OpenHikes Pro is locked (lapsed, or never bought) its kept tiles answer nothing
+ * and nothing new is kept; they stay on the device and in the Storage amount, and answer again once
+ * Pro is back. A style's kept tiles answer only its own tile URLs, never another style's.
  *
  * MapLibre loads a raster tile from its ambient cache first and asks the network only for what that
  * cache cannot serve. A request handler sees only those network requests, so this one takes them
@@ -91,7 +104,8 @@ internal class KeptRasterTiles(
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val mapProviderKeys: MapProviderKeys,
     private val clock: OpenHikesClock,
-    private val ioDispatcher: CoroutineDispatcher
+    private val ioDispatcher: CoroutineDispatcher,
+    private val entitlement: () -> ProEntitlement
 ) {
     @Inject
     constructor(
@@ -100,32 +114,43 @@ internal class KeptRasterTiles(
         tileNetworkPolicy: TileNetworkPolicy,
         mapProviderKeys: MapProviderKeys,
         clock: OpenHikesClock,
-        @IoDispatcher ioDispatcher: CoroutineDispatcher
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        proEntitlementRepository: ProEntitlementRepository,
+        @ApplicationScope scope: CoroutineScope
     ) : this(
         keeper = KeptRasterTileKeeper.of(keeper),
         httpClient = httpClient,
         tileNetworkPolicy = tileNetworkPolicy,
         mapProviderKeys = mapProviderKeys,
         clock = clock,
-        ioDispatcher = ioDispatcher
+        ioDispatcher = ioDispatcher,
+        entitlement = latestEntitlement(proEntitlementRepository, scope)
     )
 
     private val templates: List<RasterTemplate> by lazy {
         KeptTileSource.entries.mapNotNull { source ->
             val style = MapStyleCatalog.all.firstOrNull { it.id == source.rasterStyleId } ?: return@mapNotNull null
             val template = style.resolvedUrl(mapProviderKeys)?.takeIf { style.keepsBrowsedTiles }
-            template?.let { RasterTemplate.of(source, it) }
+            template?.let { RasterTemplate.of(source, style, it) }
         }
     }
 
+    /** The template [url] matches, while its style may draw for this hiker; else `null`. */
+    private fun drawableMatch(url: String): RasterMatch? = templates
+        .firstNotNullOfOrNull { it.match(url) }
+        ?.takeIf { mayDraw(it.style) }
+
+    private fun mayDraw(style: MapStyle): Boolean =
+        MapStyleCatalog.renderable(style.id, mapProviderKeys, entitlement()).id == style.id
+
     fun accepts(url: String): Boolean {
-        val match = templates.firstNotNullOfOrNull { it.match(url) } ?: return false
+        val match = drawableMatch(url) ?: return false
         return keeper.isSwitchOn() || keeper.holds(match.key.source)
     }
 
     suspend fun load(request: RasterTileRequest): RasterTileLoad {
-        val match = templates.firstNotNullOfOrNull { it.match(request.url) }
-            ?: return RasterTileLoad.Failed(RasterTileLoad.Reason.OTHER, "Not a raster tile this map keeps")
+        val match = drawableMatch(request.url)
+            ?: return RasterTileLoad.Failed(RasterTileLoad.Reason.OTHER, "Not a raster tile this map may keep now")
         val key = match.key
         val hikeId = keeper.claimingHike(key)
         return when {
@@ -329,6 +354,7 @@ internal interface KeptRasterTileKeeper {
 /** A keeping map's tile URL, with the developer key in it, and the tile a URL names. */
 internal class RasterTemplate private constructor(
     private val source: KeptTileSource,
+    val style: MapStyle,
     val template: String,
     private val pattern: Regex
 ) {
@@ -339,21 +365,30 @@ internal class RasterTemplate private constructor(
         } else {
             null
         }
-        return key?.let { RasterMatch(key = it, template = template) }
+        return key?.let { RasterMatch(key = it, template = template, style = style) }
     }
 
     companion object {
         private val PLACEHOLDERS = listOf("{z}", "{x}", "{y}")
 
         /** Only templates naming `{z}`, `{x}` and `{y}` once each and in that order, as every keeping map's does. */
-        fun of(source: KeptTileSource, template: String): RasterTemplate? {
+        fun of(source: KeptTileSource, style: MapStyle, template: String): RasterTemplate? {
             val parts = template.split("{z}", "{x}", "{y}")
             val positions = PLACEHOLDERS.map(template::indexOf)
             val isTileTemplate = parts.size == PLACEHOLDERS.size + 1 && positions == positions.sorted()
             val pattern = parts.joinToString(separator = "(\\d+)") { Regex.escape(it) }
-            return if (isTileTemplate) RasterTemplate(source, template, Regex(pattern)) else null
+            return if (isTileTemplate) RasterTemplate(source, style, template, Regex(pattern)) else null
         }
     }
 }
 
-internal class RasterMatch(val key: KeptTileKey, val template: String)
+internal class RasterMatch(val key: KeptTileKey, val template: String, val style: MapStyle)
+
+/**
+ * The hiker's entitlement as last heard, read on MapLibre's resource threads. Locked until the
+ * remembered answer is read, as the map itself is.
+ */
+private fun latestEntitlement(repository: ProEntitlementRepository, scope: CoroutineScope): () -> ProEntitlement {
+    val latest = repository.entitlement.stateIn(scope, SharingStarted.Eagerly, ProEntitlement.NOT_ENTITLED)
+    return { latest.value }
+}
