@@ -8,15 +8,24 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.SharedRecordingSnapshot
+import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
+import app.openhikes.core.testing.android.FakeWidgetUpdateDispatcher
 import app.openhikes.testing.JourneyApplication_Application
+import app.openhikes.widget.TrailGlanceWidget
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -24,6 +33,7 @@ import java.io.File
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -63,6 +73,15 @@ class HikeRecordingTileServiceTest {
     lateinit var launchConfigHolder: LaunchConfigHolder
 
     @Inject
+    lateinit var widgetSnapshotStore: WidgetSnapshotStore
+
+    @Inject
+    lateinit var widgetUpdateDispatcher: FakeWidgetUpdateDispatcher
+
+    @Inject
+    lateinit var userSettingsRepository: UserSettingsRepository
+
+    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
 
@@ -74,6 +93,8 @@ class HikeRecordingTileServiceTest {
     @After
     fun tearDown() = runBlocking {
         recordingController.discard()
+        (widgetSnapshotStore as? FakeWidgetSnapshotStore)?.reset()
+        widgetUpdateDispatcher.reset()
         journalDir.deleteRecursively()
         Unit
     }
@@ -197,6 +218,80 @@ class HikeRecordingTileServiceTest {
             0
         )
         assertThat(activityInfo.exported).isFalse()
+
+        service.onStopListening()
+    }
+
+    @Test
+    fun coldTileTapOnStaleStopSnapshotClearsRecordingRestoresPinnedTrailAndNeverStarts(): Unit = runBlocking {
+        val pinnedHikeId = HikeId("pinned-thumsee")
+        val pinnedTrail = SharedTrailSnapshot(
+            hikeId = pinnedHikeId,
+            title = "Thumsee Loop",
+            tintHex = "#34C759FF",
+            totalDistanceMeters = 4_200.0,
+            polyline = listOf(GeoCoordinate(47.63, 12.86), GeoCoordinate(47.64, 12.87)),
+            updatedAtEpochMillis = clock.nowEpochMillis()
+        )
+        widgetSnapshotStore.savePinnedTrail(pinnedTrail)
+        widgetSnapshotStore.saveRecording(
+            SharedRecordingSnapshot(
+                sessionId = "rec-stale-a",
+                startedAtEpochMillis = clock.nowEpochMillis() - 60_000L,
+                distanceMeters = 500.0,
+                pointCount = 10,
+                polyline = listOf(GeoCoordinate(47.63, 12.86), GeoCoordinate(47.631, 12.861)),
+                isCapturingFixes = true,
+                updatedAtEpochMillis = clock.nowEpochMillis()
+            )
+        )
+        widgetUpdateDispatcher.reset()
+
+        val service = Robolectric.buildService(HikeRecordingTileService::class.java).create().get()
+        val launches = Shadow.extract<LaunchCapturingShadowTileService>(service).launchedPendingIntents
+
+        // Cold tile presents Stop Hike and widgets show the stale recording over the pinned trail.
+        service.refreshTileFromStore()
+        assertThat(service.qsTile.state).isEqualTo(Tile.STATE_ACTIVE)
+        assertThat(service.qsTile.label.toString()).isEqualTo("Stop Hike")
+        val beforePinned = TrailGlanceWidget.loadWidgetData(
+            pinnedHikeId = pinnedHikeId,
+            snapshotStore = widgetSnapshotStore,
+            settingsRepository = userSettingsRepository,
+            clock = clock,
+            ioDispatcher = Dispatchers.Unconfined
+        )
+        assertThat(beforePinned.entry.recording?.sessionId).isEqualTo("rec-stale-a")
+
+        // Tapping Stop Hike settles recovery, clears stale recording, refreshes tile & widgets, and never starts.
+        service.clickAndAwait()
+
+        assertThat(launches).isEmpty()
+        assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(widgetSnapshotStore.loadRecording()).isNull()
+        assertThat(service.qsTile.state).isEqualTo(Tile.STATE_INACTIVE)
+        assertThat(service.qsTile.label.toString()).isEqualTo("Start Hike")
+        assertThat(widgetUpdateDispatcher.trailWidgetUpdateCount).isGreaterThan(0)
+
+        val afterPinned = TrailGlanceWidget.loadWidgetData(
+            pinnedHikeId = pinnedHikeId,
+            snapshotStore = widgetSnapshotStore,
+            settingsRepository = userSettingsRepository,
+            clock = clock,
+            ioDispatcher = Dispatchers.Unconfined
+        )
+        assertThat(afterPinned.entry.recording).isNull()
+        assertThat(afterPinned.entry.trail).isEqualTo(pinnedTrail)
+
+        val afterUnpinnedEmpty = TrailGlanceWidget.loadWidgetData(
+            pinnedHikeId = null,
+            snapshotStore = widgetSnapshotStore,
+            settingsRepository = userSettingsRepository,
+            clock = clock,
+            ioDispatcher = Dispatchers.Unconfined
+        )
+        assertThat(afterUnpinnedEmpty.entry.recording).isNull()
+        assertThat(afterUnpinnedEmpty.entry.trail).isNull()
 
         service.onStopListening()
     }

@@ -99,11 +99,12 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
         snapshotVersionState.update { it + 1L }
     }
 
-    override suspend fun clearRecording(sessionId: String?) = mutex.withLock {
-        if (sessionId == null || recording?.sessionId == sessionId) {
-            recording = null
-            snapshotVersionState.update { it + 1L }
-        }
+    override suspend fun clearRecording(sessionId: String?): Boolean = mutex.withLock {
+        val current = recording ?: return@withLock false
+        if (sessionId != null && current.sessionId != sessionId) return@withLock false
+        recording = null
+        snapshotVersionState.update { it + 1L }
+        true
     }
 
     override suspend fun loadWeather(): SharedWeatherReading? = mutex.withLock { weather }

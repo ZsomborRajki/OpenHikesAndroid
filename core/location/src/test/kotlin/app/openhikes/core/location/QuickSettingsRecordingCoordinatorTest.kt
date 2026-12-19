@@ -32,11 +32,15 @@ class QuickSettingsRecordingCoordinatorTest {
     private fun createCoordinator(
         recording: TileRecordingFake = TileRecordingFake(),
         walk: TileWalkFake = TileWalkFake(),
-        launchConfig: LaunchConfig = LaunchConfig(disableAutomaticRecovery = true)
+        launchConfig: LaunchConfig = LaunchConfig(disableAutomaticRecovery = true),
+        snapshotStore: LocalFakeWidgetSnapshotStore = LocalFakeWidgetSnapshotStore(),
+        updateDispatcher: LocalFakeWidgetUpdateDispatcher = LocalFakeWidgetUpdateDispatcher(snapshotStore)
     ) = QuickSettingsRecordingCoordinator(
         recordingController = recording,
         trailWalkController = walk,
-        launchConfigHolder = LaunchConfigHolder(launchConfig)
+        launchConfigHolder = LaunchConfigHolder(launchConfig),
+        snapshotStore = snapshotStore,
+        updateDispatcher = updateDispatcher
     )
 
     @Test
@@ -240,6 +244,122 @@ class QuickSettingsRecordingCoordinatorTest {
     }
 
     @Test
+    fun coldStopTapWithStaleSnapshotAndNoJournalClearsSnapshotAndNeverBecomesStart() = runTest {
+        val recording = TileRecordingFake()
+        val store = LocalFakeWidgetSnapshotStore()
+        val dispatcher = LocalFakeWidgetUpdateDispatcher(store)
+        val staleA = SharedRecordingSnapshot(
+            sessionId = "rec-stale-a",
+            startedAtEpochMillis = 1_750_000_000_000L,
+            distanceMeters = 500.0,
+            pointCount = 10,
+            polyline = listOf(GeoCoordinate(47.63, 12.86)),
+            isCapturingFixes = true,
+            updatedAtEpochMillis = 1_750_000_100_000L
+        )
+        store.saveRecording(staleA)
+        val coordinator = createCoordinator(
+            recording = recording,
+            launchConfig = LaunchConfig(),
+            snapshotStore = store,
+            updateDispatcher = dispatcher
+        )
+
+        assertThat(coordinator.currentControlState(staleA)).isEqualTo(HikeRecordingControlState.RECORDING)
+
+        val outcome = coordinator.toggleRecording(presentedControlState = HikeRecordingControlState.RECORDING)
+
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.AlreadyStopped)
+        assertThat(store.loadRecording()).isNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(1)
+        assertThat(dispatcher.tileUpdates).isEqualTo(1)
+        assertThat(coordinator.currentControlState(staleA)).isEqualTo(HikeRecordingControlState.IDLE)
+
+        // Now that the tile shows Start, the next tap starts normally.
+        assertThat(coordinator.toggleRecording(presentedControlState = HikeRecordingControlState.IDLE))
+            .isEqualTo(QuickSettingsToggleOutcome.NeedsForegroundStart)
+    }
+
+    @Test
+    fun coldStopTapWithStaleSnapshotAndKeptRecordingNeverBecomesStart() = runTest {
+        val recording = TileRecordingFake().apply {
+            recoverableSession = RecordingSessionState(
+                phase = RecordingPhase.IDLE,
+                keptRecording = KeptRecording(sessionId = null, waitsFor = KeptRecordingWait.SAVE_RETRY)
+            )
+        }
+        val store = LocalFakeWidgetSnapshotStore()
+        val dispatcher = LocalFakeWidgetUpdateDispatcher(store)
+        val staleA = SharedRecordingSnapshot(
+            sessionId = "rec-stale-a",
+            startedAtEpochMillis = 1_750_000_000_000L,
+            distanceMeters = 500.0,
+            pointCount = 10,
+            polyline = listOf(GeoCoordinate(47.63, 12.86)),
+            isCapturingFixes = false,
+            updatedAtEpochMillis = 1_750_000_100_000L
+        )
+        store.saveRecording(staleA)
+        val coordinator = createCoordinator(
+            recording = recording,
+            launchConfig = LaunchConfig(),
+            snapshotStore = store,
+            updateDispatcher = dispatcher
+        )
+
+        val outcome = coordinator.toggleRecording(presentedControlState = HikeRecordingControlState.PAUSED)
+
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.StoppedKept)
+        assertThat(store.loadRecording()).isNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(1)
+        assertThat(dispatcher.tileUpdates).isEqualTo(1)
+    }
+
+    @Test
+    fun coldStopTapWithRecoverableSessionRestoresAndStopsIt() = runTest {
+        val recording = TileRecordingFake().apply {
+            nextStopStep = RecordingStopStep.ASK_NAME
+            recoverableSession = RecordingSessionState(
+                phase = RecordingPhase.PAUSED,
+                sessionId = "rec-a",
+                sessionStartedAtEpochMillis = 1_750_000_000_000L
+            )
+        }
+        val store = LocalFakeWidgetSnapshotStore()
+        val staleA = SharedRecordingSnapshot(
+            sessionId = "rec-a",
+            startedAtEpochMillis = 1_750_000_000_000L,
+            distanceMeters = 500.0,
+            pointCount = 10,
+            polyline = listOf(GeoCoordinate(47.63, 12.86)),
+            isCapturingFixes = false,
+            updatedAtEpochMillis = 1_750_000_100_000L
+        )
+        store.saveRecording(staleA)
+        val coordinator = createCoordinator(
+            recording = recording,
+            launchConfig = LaunchConfig(),
+            snapshotStore = store
+        )
+
+        val outcome = coordinator.toggleRecording(presentedControlState = HikeRecordingControlState.PAUSED)
+
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.StoppedSaved(HikeId("saved-1")))
+        assertThat(recording.stopCount).isEqualTo(1)
+    }
+
+    @Test
+    fun tapPresentedAsStopAfterRecoveryAlreadyClearedSnapshotNeverBecomesStart() = runTest {
+        val recording = TileRecordingFake()
+        recording.recoverOpenSession()
+        val coordinator = createCoordinator(recording = recording, launchConfig = LaunchConfig())
+
+        val outcome = coordinator.toggleRecording(presentedControlState = HikeRecordingControlState.RECORDING)
+
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.AlreadyStopped)
+    }
+
+    @Test
     fun foregroundStartFromIdleSettlesRecoveryAsALaunchDoesAndThenStartsHere() = runTest {
         val recording = TileRecordingFake()
         val coordinator = createCoordinator(recording = recording, launchConfig = LaunchConfig())
@@ -416,7 +536,9 @@ class QuickSettingsRecordingCoordinatorTest {
         val recoverCalls = mutableListOf<Boolean>()
         override suspend fun recoverOpenSession(automaticallyResume: Boolean) {
             recoverCalls += automaticallyResume
-            recoverableSession?.let { stateFlow.value = it }
+            val recovered = recoverableSession
+            stateFlow.value = recovered?.copy(recoverySettled = true)
+                ?: stateFlow.value.copy(recoverySettled = true)
         }
         override suspend fun flushJournal() = Unit
     }

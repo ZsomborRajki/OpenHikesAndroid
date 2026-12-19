@@ -170,7 +170,8 @@ class FakeRecordingController(
             sessionId = sessionId,
             sessionStartedAtEpochMillis = defaultStartEpochMillis,
             draftTitle = RecordingTitle.defaultTitle(defaultStartEpochMillis, EnglishRecordingTitleWords),
-            libraryUnavailable = keepsStopsUnsaved
+            libraryUnavailable = keepsStopsUnsaved,
+            recoverySettled = true
         )
         traceFlow.value = traceFlow.value.copy(hikeId = HikeId(sessionId))
     }
@@ -438,9 +439,10 @@ class FakeRecordingController(
 
     override suspend fun recoverOpenSession(automaticallyResume: Boolean) {
         recoverCount += 1
-        val recovered = sessionRecoveredAtLaunch ?: return
-        if (stateFlow.value.phase == RecordingPhase.IDLE && stateFlow.value.sessionId == null) {
-            stateFlow.value = recovered
+        val current = stateFlow.value
+        if (current.phase == RecordingPhase.IDLE && current.sessionId == null) {
+            val recovered = sessionRecoveredAtLaunch
+            stateFlow.value = recovered?.copy(recoverySettled = true) ?: current.copy(recoverySettled = true)
         }
     }
 

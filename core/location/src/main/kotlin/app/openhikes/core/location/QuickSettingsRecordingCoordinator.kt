@@ -1,6 +1,8 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.WidgetSnapshotStore
+import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.QuickSettingsToggleOutcome
@@ -32,11 +34,13 @@ import javax.inject.Singleton
 class QuickSettingsRecordingCoordinator @Inject constructor(
     private val recordingController: RecordingController,
     private val trailWalkController: TrailWalkController,
-    private val launchConfigHolder: LaunchConfigHolder
+    private val launchConfigHolder: LaunchConfigHolder,
+    private val snapshotStore: WidgetSnapshotStore,
+    private val updateDispatcher: WidgetUpdateDispatcher
 ) {
     fun currentControlState(storedSnapshot: SharedRecordingSnapshot?): HikeRecordingControlState {
         val state = recordingController.state.value
-        return if (state.phase != RecordingPhase.IDLE || state.sessionId != null) {
+        return if (state.phase != RecordingPhase.IDLE || state.sessionId != null || state.recoverySettled) {
             HikeRecordingControlState.fromPhase(
                 phase = state.phase,
                 hasSession = state.sessionId != null,
@@ -47,11 +51,30 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         }
     }
 
-    suspend fun toggleRecording(): QuickSettingsToggleOutcome {
+    suspend fun toggleRecording(presentedControlState: HikeRecordingControlState? = null): QuickSettingsToggleOutcome {
+        val stateBeforeRecovery = recordingController.state.value
+        val storedBeforeRecovery = if (
+            stateBeforeRecovery.phase == RecordingPhase.IDLE &&
+            stateBeforeRecovery.sessionId == null &&
+            !stateBeforeRecovery.recoverySettled
+        ) {
+            snapshotStore.loadRecording()
+        } else {
+            null
+        }
+        val tapPresentedAsStop = presentedControlState?.offersStop == true ||
+            (storedBeforeRecovery != null && HikeRecordingControlState.fromSnapshot(storedBeforeRecovery).offersStop)
+
         settleColdRecoveryIfNeeded()
         val state = recordingController.state.value
         return when (state.phase) {
-            RecordingPhase.IDLE -> startFromTile()
+            RecordingPhase.IDLE -> {
+                if (tapPresentedAsStop) {
+                    reconcileStaleStopTap(storedBeforeRecovery?.sessionId, state)
+                } else {
+                    startFromTile()
+                }
+            }
             RecordingPhase.FAILED -> {
                 val sessionId = state.sessionId
                 if (sessionId != null && state.failure is RecordingFailure.Discard) {
@@ -65,7 +88,11 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
                     recordingController.dismissFailure()
                     stopActiveRecording()
                 } else if (state.sessionId == null) {
-                    startFromTile()
+                    if (tapPresentedAsStop) {
+                        reconcileStaleStopTap(storedBeforeRecovery?.sessionId, state)
+                    } else {
+                        startFromTile()
+                    }
                 } else {
                     QuickSettingsToggleOutcome.NeedsSaveRetry
                 }
@@ -75,6 +102,21 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
             RecordingPhase.PAUSED -> stopActiveRecording()
             RecordingPhase.SAVING,
             RecordingPhase.RECOVERING -> QuickSettingsToggleOutcome.BusyFinishing
+        }
+    }
+
+    private suspend fun reconcileStaleStopTap(
+        staleSessionId: String?,
+        state: RecordingSessionState
+    ): QuickSettingsToggleOutcome {
+        if (staleSessionId != null && snapshotStore.clearRecording(staleSessionId)) {
+            updateDispatcher.requestTrailWidgetUpdate()
+            updateDispatcher.requestQuickSettingsTileUpdate()
+        }
+        return if (state.keptRecording != null) {
+            QuickSettingsToggleOutcome.StoppedKept
+        } else {
+            QuickSettingsToggleOutcome.AlreadyStopped
         }
     }
 

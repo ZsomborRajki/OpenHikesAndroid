@@ -55,6 +55,7 @@ class RecordingWidgetSync @Inject constructor(
     private var lastPhase: RecordingPhase = RecordingPhase.IDLE
     private var lastPublishedPointCount: Int = 0
     private var lastSnapshotAtMillis: Long? = null
+    private var reconciledColdSnapshot: Boolean = false
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -83,13 +84,11 @@ class RecordingWidgetSync @Inject constructor(
         val sessionId = state.sessionId
         val phaseChanged = state.phase != lastPhase || sessionId != lastSessionId
 
-        if (state.phase == RecordingPhase.IDLE || sessionId == null) {
-            handleInactive(phaseChanged)
-            return@withLock
-        }
-
         if (state.phase == RecordingPhase.SAVING || state.phase == RecordingPhase.RECOVERING) {
-            lastSessionId = sessionId
+            if (sessionId != null) {
+                lastSessionId = sessionId
+                reconciledColdSnapshot = true
+            }
             lastPhase = state.phase
             if (phaseChanged) {
                 updateDispatcher.requestQuickSettingsTileUpdate()
@@ -97,6 +96,12 @@ class RecordingWidgetSync @Inject constructor(
             return@withLock
         }
 
+        if (state.phase == RecordingPhase.IDLE || sessionId == null) {
+            handleInactive(state = state, phaseChanged = phaseChanged)
+            return@withLock
+        }
+
+        reconciledColdSnapshot = true
         val now = clock.nowEpochMillis()
         val firstPoint = input.stats.pointCount >= 1 && lastPublishedPointCount == 0
         if (shouldPublishSnapshot(phaseChanged = phaseChanged, firstPoint = firstPoint, nowEpochMillis = now)) {
@@ -151,17 +156,43 @@ class RecordingWidgetSync @Inject constructor(
         }
     }
 
-    private suspend fun handleInactive(phaseChanged: Boolean) {
+    private suspend fun handleInactive(state: RecordingSessionState, phaseChanged: Boolean) {
         val previousSession = lastSessionId
         lastSessionId = null
-        lastPhase = RecordingPhase.IDLE
+        lastPhase = state.phase
         lastPublishedPointCount = 0
         lastSnapshotAtMillis = null
         if (previousSession != null) {
+            reconciledColdSnapshot = true
             snapshotStore.clearRecording(previousSession)
             updateDispatcher.requestTrailWidgetUpdate()
             updateDispatcher.requestQuickSettingsTileUpdate()
+        } else if (state.phase == RecordingPhase.IDLE && state.recoverySettled && !reconciledColdSnapshot) {
+            reconcileColdStartSnapshot()
         } else if (phaseChanged) {
+            updateDispatcher.requestQuickSettingsTileUpdate()
+        }
+    }
+
+    /**
+     * Clears a `recording.json` left behind by a prior process once recovery has settled to
+     * [RecordingPhase.IDLE] without an active session. Checks the live controller state before
+     * and after loading, clears only the specific stale session id so a newer session racing this
+     * cleanup is never removed, and runs at most once per process.
+     */
+    private suspend fun reconcileColdStartSnapshot() {
+        val liveBefore = recordingController.state.value
+        if (liveBefore.phase != RecordingPhase.IDLE || liveBefore.sessionId != null || !liveBefore.recoverySettled) {
+            return
+        }
+        reconciledColdSnapshot = true
+        val stale = snapshotStore.loadRecording() ?: return
+        val liveAfter = recordingController.state.value
+        if (liveAfter.phase != RecordingPhase.IDLE || liveAfter.sessionId != null) {
+            return
+        }
+        if (snapshotStore.clearRecording(stale.sessionId)) {
+            updateDispatcher.requestTrailWidgetUpdate()
             updateDispatcher.requestQuickSettingsTileUpdate()
         }
     }

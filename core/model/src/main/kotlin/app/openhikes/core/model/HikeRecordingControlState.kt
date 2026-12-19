@@ -87,6 +87,13 @@ sealed interface QuickSettingsToggleOutcome {
      */
     data object NeedsDiscardRetry : QuickSettingsToggleOutcome
 
+    /**
+     * A tap presented as Stop settled recovery (or ran after recovery) and found no active
+     * recording: any stale stored snapshot was cleared and the tile refreshes to Start instead of
+     * starting a new recording.
+     */
+    data object AlreadyStopped : QuickSettingsToggleOutcome
+
     data object BusyFinishing : QuickSettingsToggleOutcome
 
     /**

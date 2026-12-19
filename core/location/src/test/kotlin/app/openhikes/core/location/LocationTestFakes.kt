@@ -734,6 +734,95 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     override suspend fun flushJournal() = Unit
 }
 
+@Suppress("TooManyFunctions")
+internal class LocalFakeWidgetSnapshotStore : app.openhikes.core.data.WidgetSnapshotStore {
+    private val versionFlow = MutableStateFlow(0L)
+    override val snapshotVersion: StateFlow<Long> = versionFlow.asStateFlow()
+    private var selected: app.openhikes.core.model.SharedTrailSnapshot? = null
+    private val pinned = LinkedHashMap<HikeId, app.openhikes.core.model.SharedTrailSnapshot>()
+    private var recording: app.openhikes.core.model.SharedRecordingSnapshot? = null
+    private var weather: app.openhikes.core.model.SharedWeatherReading? = null
+
+    var loadRecordingCount: Int = 0
+        private set
+
+    override suspend fun loadSelectedTrail(): app.openhikes.core.model.SharedTrailSnapshot? = selected
+    override suspend fun saveSelectedTrail(snapshot: app.openhikes.core.model.SharedTrailSnapshot) {
+        selected = snapshot
+        versionFlow.value += 1L
+    }
+    override suspend fun clearSelectedTrail() {
+        selected = null
+        versionFlow.value += 1L
+    }
+    override suspend fun loadPinnedTrail(hikeId: HikeId): app.openhikes.core.model.SharedTrailSnapshot? = pinned[hikeId]
+    override suspend fun savePinnedTrail(snapshot: app.openhikes.core.model.SharedTrailSnapshot): Result<Unit> {
+        pinned[snapshot.hikeId] = snapshot
+        versionFlow.value += 1L
+        return Result.success(Unit)
+    }
+    override suspend fun removePinnedTrail(hikeId: HikeId) {
+        pinned.remove(hikeId)
+        versionFlow.value += 1L
+    }
+    override suspend fun listPinnedHikeIds(): Set<HikeId> = pinned.keys.toSet()
+    override suspend fun prunePinnedTrails(validHikeIds: Set<HikeId>) {
+        if (pinned.keys.retainAll(validHikeIds)) versionFlow.value += 1L
+    }
+    override suspend fun loadRecording(): app.openhikes.core.model.SharedRecordingSnapshot? {
+        loadRecordingCount += 1
+        return recording
+    }
+    override suspend fun saveRecording(snapshot: app.openhikes.core.model.SharedRecordingSnapshot) {
+        recording = snapshot
+        versionFlow.value += 1L
+    }
+    override suspend fun clearRecording(sessionId: String?): Boolean {
+        val current = recording ?: return false
+        if (sessionId != null && current.sessionId != sessionId) return false
+        recording = null
+        versionFlow.value += 1L
+        return true
+    }
+    override suspend fun loadWeather(): app.openhikes.core.model.SharedWeatherReading? = weather
+    override suspend fun saveWeather(reading: app.openhikes.core.model.SharedWeatherReading) {
+        weather = reading
+        versionFlow.value += 1L
+    }
+    override suspend fun clearWeather() {
+        weather = null
+        versionFlow.value += 1L
+    }
+}
+
+internal class LocalFakeWidgetUpdateDispatcher(
+    private val store: app.openhikes.core.data.WidgetSnapshotStore
+) : app.openhikes.core.data.WidgetUpdateDispatcher {
+    var trailUpdates: Int = 0
+        private set
+    var tileUpdates: Int = 0
+        private set
+    var clockRedraws: Int = 0
+        private set
+
+    override fun requestTrailWidgetUpdate() {
+        trailUpdates += 1
+    }
+    override suspend fun requestTrailWidgetUpdateUnlessRecording(): Boolean {
+        if (store.loadRecording() != null) return false
+        trailUpdates += 1
+        return true
+    }
+    override fun requestRecordingClockRedraw() {
+        clockRedraws += 1
+    }
+    override fun requestQuickSettingsTileUpdate() {
+        tileUpdates += 1
+    }
+    override fun scheduleWeatherExpiryRefresh(expiresAtEpochMillis: Long) = Unit
+    override fun cancelWeatherExpiryRefresh() = Unit
+}
+
 internal data class FakeSpokenCall(
     val text: String,
     val queueMode: Int,

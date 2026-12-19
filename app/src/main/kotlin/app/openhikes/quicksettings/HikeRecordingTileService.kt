@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 class HikeRecordingTileService : TileService() {
     private var serviceScope: CoroutineScope? = null
     private var listeningJob: Job? = null
+    private var lastAppliedControlState: HikeRecordingControlState? = null
     internal var lastClickJob: Job? = null
         private set
 
@@ -81,8 +82,11 @@ class HikeRecordingTileService : TileService() {
     }
 
     private fun performToggleClick() {
+        val presented = lastAppliedControlState
         lastClickJob = serviceScope?.launch {
-            handleToggleOutcome(entryPoint.quickSettingsCoordinator().toggleRecording())
+            handleToggleOutcome(
+                entryPoint.quickSettingsCoordinator().toggleRecording(presentedControlState = presented)
+            )
         }
     }
 
@@ -92,6 +96,7 @@ class HikeRecordingTileService : TileService() {
     }
 
     internal fun applyControlState(controlState: HikeRecordingControlState) {
+        lastAppliedControlState = controlState
         val tile = qsTile ?: return
         when (controlState) {
             HikeRecordingControlState.IDLE -> {
@@ -137,6 +142,7 @@ class HikeRecordingTileService : TileService() {
         when (outcome) {
             is QuickSettingsToggleOutcome.StoppedSaved,
             QuickSettingsToggleOutcome.StoppedEmpty,
+            QuickSettingsToggleOutcome.AlreadyStopped,
             QuickSettingsToggleOutcome.BusyFinishing,
             QuickSettingsToggleOutcome.RecordingChanged,
             is QuickSettingsToggleOutcome.Failed -> refreshTileFromStore()
