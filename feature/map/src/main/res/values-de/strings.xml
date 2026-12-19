@@ -43,7 +43,8 @@
     <string name="map_modes_pro_note">Karten mit Schloss erfordern OpenHikes Pro.</string>
     <string name="map_modes_pro_choice_note">%1$s erfordert OpenHikes Pro. Bis du es abonnierst, zeigt die Karte die kostenlose OpenHikes-Karte.</string>
     <string name="pro_paywall_header">Erkenne den Untergrund, auf dem du wanderst</string>
-    <string name="pro_paywall_subheader">Ein Abo schaltet jede Karte unten frei. Alles andere in OpenHikes bleibt kostenlos.</string>
+    <string name="pro_paywall_subheader">Ein Abo schaltet jede Karte unten frei.</string>
+    <string name="pro_paywall_stays_free">Alles andere in OpenHikes bleibt kostenlos.</string>
     <string name="pro_paywall_keeps_osm_free_title">Hält OpenStreetMap kostenlos</string>
     <string name="pro_paywall_keeps_osm_free_body">Die kommerziellen Karten werden pro Aufruf abgerechnet. Dein Abo deckt sie ab, damit OpenStreetMap kostenlos bleibt.</string>
     <string name="pro_paywall_price">%1$s pro Monat</string>

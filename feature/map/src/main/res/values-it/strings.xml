@@ -43,7 +43,8 @@
     <string name="map_modes_pro_note">Le mappe con il lucchetto richiedono OpenHikes Pro.</string>
     <string name="map_modes_pro_choice_note">%1$s richiede OpenHikes Pro, quindi la mappa mostra la mappa OpenHikes gratuita finché non ti abboni.</string>
     <string name="pro_paywall_header">Conosci il terreno che percorri</string>
-    <string name="pro_paywall_subheader">Un solo abbonamento sblocca tutte le mappe qui sotto. Tutto il resto di OpenHikes resta gratuito.</string>
+    <string name="pro_paywall_subheader">Un solo abbonamento sblocca tutte le mappe qui sotto.</string>
+    <string name="pro_paywall_stays_free">Tutto il resto di OpenHikes resta gratuito.</string>
     <string name="pro_paywall_keeps_osm_free_title">OpenStreetMap resta gratuito</string>
     <string name="pro_paywall_keeps_osm_free_body">Le mappe commerciali vengono fatturate per visualizzazione. Il tuo abbonamento le copre, così OpenStreetMap resta gratuito.</string>
     <string name="pro_paywall_price">%1$s al mese</string>

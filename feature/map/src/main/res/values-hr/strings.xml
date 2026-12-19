@@ -43,7 +43,8 @@
     <string name="map_modes_pro_note">Karte s lokotom zahtijevaju OpenHikes Pro.</string>
     <string name="map_modes_pro_choice_note">%1$s zahtijeva OpenHikes Pro pa karta prikazuje besplatnu OpenHikes kartu dok se ne pretplatite.</string>
     <string name="pro_paywall_header">Čitajte podlogu po kojoj hodate</string>
-    <string name="pro_paywall_subheader">Jedna pretplata otključava sve karte u nastavku. Sve ostalo u OpenHikesu ostaje besplatno.</string>
+    <string name="pro_paywall_subheader">Jedna pretplata otključava sve karte u nastavku.</string>
+    <string name="pro_paywall_stays_free">Sve ostalo u OpenHikesu ostaje besplatno.</string>
     <string name="pro_paywall_keeps_osm_free_title">Održava OpenStreetMap besplatnim</string>
     <string name="pro_paywall_keeps_osm_free_body">Komercijalne karte naplaćuju se po prikazu. Vaša ih pretplata pokriva, pa OpenStreetMap ostaje besplatan.</string>
     <string name="pro_paywall_price">%1$s mjesečno</string>
