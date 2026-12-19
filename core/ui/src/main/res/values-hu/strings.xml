@@ -259,6 +259,7 @@
     <string name="photo_viewer_position_credit">%1$d. fotó / %2$d, %3$s</string>
     <string name="place_filter_save_failed_single">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="place_filter_save_failed_multiple">Nem sikerült menteni a módosításokat. Próbálja újra.</string>
+    <string name="place_share_failed">Nem sikerült megosztani ezt a helyet.</string>
     <string name="place_filter_save_dismiss">Bezárás</string>
     <string name="place_filter_save_try_again">Újrapróbálkozás</string>
 </resources>

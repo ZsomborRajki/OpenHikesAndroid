@@ -68,6 +68,8 @@ data class HikePlaceDetailUiState(
     val editNote: String = "",
     val showRemoveDialog: Boolean = false,
     val showSaveRefusal: Boolean = false,
+    val pendingShare: PendingPlaceShare? = null,
+    val showShareFailure: Boolean = false,
     val pendingOpenPlaceId: String? = null,
     val pendingOpenPhotoId: String? = null
 )
@@ -160,6 +162,8 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
             editNote = editor.note,
             showRemoveDialog = editor.showRemoveDialog,
             showSaveRefusal = editor.showSaveRefusal,
+            pendingShare = editor.pendingShare,
+            showShareFailure = editor.showShareFailure,
             pendingOpenPlaceId = nav.first,
             pendingOpenPhotoId = nav.second
         )
@@ -291,6 +295,34 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
         editorState.update { it.copy(showSaveRefusal = false) }
     }
 
+    fun onRequestShare(title: String) {
+        val place = uiState.value.row?.place ?: return
+        editorState.update { current ->
+            if (current.pendingShare != null) {
+                current
+            } else {
+                current.copy(
+                    pendingShare = PendingPlaceShare(
+                        title = title,
+                        coordinate = place.coordinate,
+                        osmUrl = place.osm?.url
+                    ),
+                    showShareFailure = false
+                )
+            }
+        }
+    }
+
+    fun onShareSheetResult(opened: Boolean) {
+        editorState.update { current ->
+            current.copy(pendingShare = null, showShareFailure = current.showShareFailure || !opened)
+        }
+    }
+
+    fun onDismissShareFailure() {
+        editorState.update { it.copy(showShareFailure = false) }
+    }
+
     fun consumeOpenPlace() {
         pendingOpenPlaceIdState.value = null
     }
@@ -406,7 +438,9 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
         val symbol: TrailPlaceSymbol? = null,
         val note: String = "",
         val showRemoveDialog: Boolean = false,
-        val showSaveRefusal: Boolean = false
+        val showSaveRefusal: Boolean = false,
+        val pendingShare: PendingPlaceShare? = null,
+        val showShareFailure: Boolean = false
     )
 
     private companion object {

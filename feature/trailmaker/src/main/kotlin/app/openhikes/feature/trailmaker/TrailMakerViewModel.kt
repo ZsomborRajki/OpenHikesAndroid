@@ -124,6 +124,8 @@ class TrailMakerViewModel @Inject constructor(
     private var selection: TrailDraftSelection? = null
     private var placeCardAddress: String? = null
     private var placeCardAddressJob: Job? = null
+    private var pendingPlaceShare: PendingTrailPlaceShare? = null
+    private var showPlaceShareFailure: Boolean = false
 
     private var showCloseDialog: Boolean = false
     private var showNameDialog: Boolean = false
@@ -407,6 +409,7 @@ class TrailMakerViewModel @Inject constructor(
             is TrailMakerAction.DeleteStop -> removeStop(action.waypointId)
             is TrailMakerAction.MoveStop -> moveStop(action.waypointId, action.delta)
             TrailMakerAction.ClosePlaceCard -> selectPlace(null)
+            is TrailMakerAction.PlaceShare -> onPlaceShareAction(action)
             TrailMakerAction.AddStopFromPlaceCard -> addStopFromPlaceCard()
             TrailMakerAction.RemoveDroppedPin -> removeDroppedPin()
             is TrailMakerAction.RemoveStopFromPlaceCard -> {
@@ -424,6 +427,27 @@ class TrailMakerViewModel @Inject constructor(
                 }
             }
             else -> onDismissAction(action)
+        }
+    }
+
+    private fun onPlaceShareAction(action: TrailMakerAction.PlaceShare) {
+        when (action) {
+            is TrailMakerAction.SharePlace -> {
+                pendingPlaceShare = PendingTrailPlaceShare(title = action.title, body = action.body)
+                showPlaceShareFailure = false
+                publishUiState()
+            }
+            is TrailMakerAction.PlaceShareSheetResult -> {
+                pendingPlaceShare = null
+                showPlaceShareFailure = !action.opened
+                publishUiState()
+            }
+            TrailMakerAction.DismissPlaceShareFailure -> {
+                if (showPlaceShareFailure) {
+                    showPlaceShareFailure = false
+                    publishUiState()
+                }
+            }
         }
     }
 
@@ -1497,6 +1521,8 @@ class TrailMakerViewModel @Inject constructor(
                 droppedPin = droppedPin,
                 selection = selection,
                 placeCardAddress = placeCardAddress,
+                pendingPlaceShare = pendingPlaceShare,
+                showPlaceShareFailure = showPlaceShareFailure,
                 currentMakerTip = currentMakerTip,
                 followsPathsFromOfflineMaps = followsPathsFromOfflineMaps,
                 places = placesUiState(),

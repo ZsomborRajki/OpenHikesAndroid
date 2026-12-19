@@ -263,6 +263,7 @@
     <string name="photo_viewer_position_credit">Fotografia %1$d de %2$d, %3$s</string>
     <string name="place_filter_save_failed_single">Não foi possível guardar «%1$s». Verifique o armazenamento disponível e tente novamente.</string>
     <string name="place_filter_save_failed_multiple">Não foi possível guardar as alterações. Volte a tentar.</string>
+    <string name="place_share_failed">Não foi possível partilhar este local.</string>
     <string name="place_filter_save_dismiss">Fechar</string>
     <string name="place_filter_save_try_again">Voltar a tentar</string>
 </resources>

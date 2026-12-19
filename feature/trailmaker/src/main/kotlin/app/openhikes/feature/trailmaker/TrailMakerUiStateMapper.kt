@@ -52,6 +52,8 @@ internal data class TrailMakerUiProjectionInput(
     val droppedPin: TrailDraftDroppedPin?,
     val selection: TrailDraftSelection?,
     val placeCardAddress: String?,
+    val pendingPlaceShare: PendingTrailPlaceShare? = null,
+    val showPlaceShareFailure: Boolean = false,
     val currentMakerTip: FirstRunTip?,
     val followsPathsFromOfflineMaps: Boolean = false,
     val places: TrailMakerPlacesState = TrailMakerPlacesState(),
@@ -109,6 +111,8 @@ internal object TrailMakerUiStateMapper {
                 input.placeCardAddress,
                 input.photoCard
             ),
+            pendingPlaceShare = input.pendingPlaceShare,
+            showPlaceShareFailure = input.showPlaceShareFailure,
             activeTip = resolveActiveTip(engine, input.currentMakerTip),
             followsPathsFromOfflineMaps = input.followsPathsFromOfflineMaps,
             places = input.places

@@ -68,6 +68,8 @@ data class PlacesNearbyUiState(
     val entries: List<PlacesNearbyEntry> = emptyList(),
     val selectedCard: SelectedAroundCard? = null,
     val showSaveRefusal: Boolean = false,
+    val pendingShare: PendingPlaceShare? = null,
+    val showShareFailure: Boolean = false,
     val pendingLongPressCoordinate: GeoCoordinate? = null
 )
 
@@ -103,6 +105,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private val selectedIdState = MutableStateFlow<String?>(null)
     private val wikidataState = MutableStateFlow<WikidataPlace?>(null)
     private val showSaveRefusalState = MutableStateFlow(false)
+    private val shareState = MutableStateFlow(PlaceShareState())
     private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
     private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
     private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
@@ -135,14 +138,19 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         NearbyFilterSavesBundle(shownValues, failedSymbols)
     }
 
+    private val noticesFlow = combine(
+        showSaveRefusalState,
+        shareState
+    ) { refusal, share -> refusal to share }
+
     private val selectionBundleFlow = combine(
         selectedIdState,
         wikidataState,
-        showSaveRefusalState,
+        noticesFlow,
         pendingLongPressState,
         filterSavesFlow
-    ) { selectedId, wikidata, refusal, longPress, filterState ->
-        NearbySelectionBundle(selectedId, wikidata, refusal, longPress, filterState)
+    ) { selectedId, wikidata, notices, longPress, filterState ->
+        NearbySelectionBundle(selectedId, wikidata, notices.first, notices.second, longPress, filterState)
     }
 
     val uiState: StateFlow<PlacesNearbyUiState> = combine(
@@ -191,6 +199,8 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             entries = entries,
             selectedCard = selectedCard,
             showSaveRefusal = sel.showSaveRefusal,
+            pendingShare = sel.share.pending,
+            showShareFailure = sel.share.hasFailed,
             pendingLongPressCoordinate = sel.longPressCoordinate
         )
     }.stateIn(
@@ -301,6 +311,34 @@ class PlacesNearbyViewModel @AssistedInject constructor(
 
     fun onDismissSaveRefusal() {
         showSaveRefusalState.value = false
+    }
+
+    fun onRequestShareCard(title: String) {
+        val place = uiState.value.selectedCard?.row?.place ?: return
+        shareState.update { current ->
+            if (current.pending != null) {
+                current
+            } else {
+                current.copy(
+                    pending = PendingPlaceShare(
+                        title = title,
+                        coordinate = place.coordinate,
+                        osmUrl = place.osm?.url
+                    ),
+                    hasFailed = false
+                )
+            }
+        }
+    }
+
+    fun onShareSheetResult(opened: Boolean) {
+        shareState.update { current ->
+            current.copy(pending = null, hasFailed = current.hasFailed || !opened)
+        }
+    }
+
+    fun onDismissShareFailure() {
+        shareState.update { it.copy(hasFailed = false) }
     }
 
     fun consumeLongPressCoordinate() {
@@ -472,6 +510,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         val selectedId: String?,
         val wikidata: WikidataPlace?,
         val showSaveRefusal: Boolean,
+        val share: PlaceShareState,
         val longPressCoordinate: GeoCoordinate?,
         val filterSaves: NearbyFilterSavesBundle = NearbyFilterSavesBundle()
     )

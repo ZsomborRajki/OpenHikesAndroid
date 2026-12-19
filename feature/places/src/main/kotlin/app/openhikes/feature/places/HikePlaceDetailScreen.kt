@@ -51,6 +51,7 @@ import app.openhikes.core.ui.components.rememberDisplayName
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
+@Suppress("LongParameterList")
 @Composable
 fun HikePlaceDetailRoute(
     hikeId: HikeId,
@@ -64,7 +65,8 @@ fun HikePlaceDetailRoute(
         key = "${hikeId.value}:$placeId"
     ) { factory ->
         factory.create(hikeId.value, placeId)
-    }
+    },
+    openShareSheet: (android.content.Context, PendingPlaceShare) -> Boolean = ::sharePlace
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -88,6 +90,12 @@ fun HikePlaceDetailRoute(
         onOpenPhoto(photoId)
     }
 
+    LaunchedEffect(uiState.pendingShare) {
+        val pending = uiState.pendingShare ?: return@LaunchedEffect
+        val opened = openShareSheet(context, pending)
+        viewModel.onShareSheetResult(opened)
+    }
+
     HikePlaceDetailScreen(
         uiState = uiState,
         onBack = onBack,
@@ -95,10 +103,7 @@ fun HikePlaceDetailRoute(
             onCollapseSheet()
             viewModel.onShowOnMap()
         },
-        onShare = { title ->
-            val place = uiState.row?.place ?: return@HikePlaceDetailScreen
-            sharePlaceIntent(context, title, place.coordinate, place.osm?.url)
-        },
+        onShare = viewModel::onRequestShare,
         onStartEdit = viewModel::onStartEdit,
         onEditNameChange = viewModel::onEditNameChange,
         onEditSymbolChange = viewModel::onEditSymbolChange,
@@ -109,6 +114,7 @@ fun HikePlaceDetailRoute(
         onConfirmRemove = viewModel::onConfirmRemove,
         onCancelRemove = viewModel::onCancelRemove,
         onDismissSaveRefusal = viewModel::onDismissSaveRefusal,
+        onDismissShareFailure = viewModel::onDismissShareFailure,
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
         onTakePhoto = viewModel::onTakePhoto,
         onAddPhotos = viewModel::onAddPhotos,
@@ -137,6 +143,7 @@ fun HikePlaceDetailScreen(
     onDismissSaveRefusal: () -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onDismissShareFailure: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
     onAddPhotos: () -> Unit = {},
     onOpenPhoto: (String) -> Unit = {},
@@ -194,7 +201,8 @@ fun HikePlaceDetailScreen(
         title = title,
         onConfirmRemove = onConfirmRemove,
         onCancelRemove = onCancelRemove,
-        onDismissSaveRefusal = onDismissSaveRefusal
+        onDismissSaveRefusal = onDismissSaveRefusal,
+        onDismissShareFailure = onDismissShareFailure
     )
 }
 
@@ -383,13 +391,15 @@ private fun buildPlaceDetailSubtitle(row: TrailPlaceRow, distanceUnit: app.openh
     return listOfNotNull(kindLabel, alongText, provenance).joinToString(" · ")
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun HikePlaceDetailDialogs(
     uiState: HikePlaceDetailUiState,
     title: String,
     onConfirmRemove: () -> Unit,
     onCancelRemove: () -> Unit,
-    onDismissSaveRefusal: () -> Unit
+    onDismissSaveRefusal: () -> Unit,
+    onDismissShareFailure: () -> Unit
 ) {
     if (uiState.showRemoveDialog) {
         AlertDialog(
@@ -419,6 +429,9 @@ private fun HikePlaceDetailDialogs(
     }
     if (uiState.showSaveRefusal) {
         PlaceSaveRefusalDialog(onDismiss = onDismissSaveRefusal)
+    }
+    if (uiState.showShareFailure) {
+        PlaceShareFailureDialog(onDismiss = onDismissShareFailure)
     }
 }
 

@@ -32,23 +32,37 @@ object PhotoShareSheet {
         displayName: String,
         mimeType: String,
         chooserTitle: String,
-        text: String? = null
-    ): Boolean = launch(context) { chooserIntent(context, file, displayName, mimeType, chooserTitle, text) }
+        text: String? = null,
+        startActivity: (Intent) -> Unit = context::startActivity
+    ): Boolean = launch(startActivity) { chooserIntent(context, file, displayName, mimeType, chooserTitle, text) }
 
     /**
      * Opens the share sheet for [text] alone, or returns false when it can't be opened.
      * [previewTitle] heads the sheet's preview of the text, which is where the hiker sees what is
-     * being sent: Android 10 and later show no chooser title for a share.
+     * being sent: Android 10 and later show no chooser title for a share. [subject] sets
+     * [Intent.EXTRA_SUBJECT] for targets that use a subject line alongside [text].
      */
-    fun openText(context: Context, text: String, chooserTitle: String, previewTitle: String? = null): Boolean =
-        launch(context) { textChooserIntent(text, chooserTitle, previewTitle) }
+    fun openText(
+        context: Context,
+        text: String,
+        chooserTitle: String,
+        previewTitle: String? = null,
+        subject: String? = null,
+        startActivity: (Intent) -> Unit = context::startActivity
+    ): Boolean = launch(startActivity) { textChooserIntent(text, chooserTitle, previewTitle, subject) }
 
     /** The chooser [openText] starts, for tests. */
-    fun textChooserIntent(text: String, chooserTitle: String, previewTitle: String? = null): Intent {
+    fun textChooserIntent(
+        text: String,
+        chooserTitle: String,
+        previewTitle: String? = null,
+        subject: String? = null
+    ): Intent {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = TEXT_MIME
             putExtra(Intent.EXTRA_TEXT, text)
             previewTitle?.let { putExtra(Intent.EXTRA_TITLE, it) }
+            subject?.let { putExtra(Intent.EXTRA_SUBJECT, it) }
         }
         return Intent.createChooser(send, chooserTitle)
     }
@@ -62,7 +76,12 @@ object PhotoShareSheet {
         chooserTitle: String,
         text: String? = null
     ): Intent {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}$AUTHORITY_SUFFIX", file)
+        val authority = "${context.packageName}$AUTHORITY_SUFFIX"
+        val uri = if (file.name == displayName) {
+            FileProvider.getUriForFile(context, authority, file)
+        } else {
+            FileProvider.getUriForFile(context, authority, file, displayName)
+        }
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
@@ -73,13 +92,16 @@ object PhotoShareSheet {
         return Intent.createChooser(send, chooserTitle)
     }
 
-    private inline fun launch(context: Context, chooser: () -> Intent): Boolean = try {
-        context.startActivity(chooser())
+    private inline fun launch(startActivity: (Intent) -> Unit, chooser: () -> Intent): Boolean = try {
+        startActivity(chooser())
         true
     } catch (_: ActivityNotFoundException) {
         false
     } catch (_: IllegalArgumentException) {
         // FileProvider refuses a file outside the folders it serves.
+        false
+    } catch (_: SecurityException) {
+        // Android or a policy denied launching the chooser.
         false
     }
 

@@ -259,6 +259,9 @@ class WalkShareViewModel @AssistedInject constructor(
             WalkShareAction.DismissPhotoLoadError -> sessionState.update { it.copy(photoLoadFailed = false) }
             WalkShareAction.ShareCard -> exportCard()
             WalkShareAction.ConsumeSharePhoto -> sessionState.update { it.copy(pendingSharePhoto = null) }
+            WalkShareAction.ShareSheetFailed -> sessionState.update {
+                it.copy(pendingSharePhoto = null, exportFailed = true)
+            }
             WalkShareAction.DismissExportError -> sessionState.update { it.copy(exportFailed = false) }
             is WalkShareAction.ConsumeAnnouncement -> consumeAnnouncement(action.token)
             else -> applyEditorMutation(action)
