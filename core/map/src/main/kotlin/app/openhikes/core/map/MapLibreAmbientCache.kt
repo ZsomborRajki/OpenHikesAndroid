@@ -60,10 +60,10 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  *   offline guide asks a cache to "observe the HTTP cache headers", to "attempt revalidate expired
  *   cache entries whenever possible, but may serve a stale tile if the user's device is offline",
  *   and says "The MapLibre Native offline storage engine in its default configuration is within our
- *   limits": this is that engine at its default size. Covered by the guide's reading; whether item
- *   5 means the same is a question for Stadia.
+ *   limits": this is that engine at its default size. Whether item 5 reads the same way is an open
+ *   question for Stadia, not settled here.
  * - Thunderforest: "Apps may retain tiles beyond the HTTP Expiry date, until fresh tiles are
- *   downloaded." Covered.
+ *   downloaded." The engine keeps an expired tile until a fresh copy replaces it or size evicts it.
  * - OpenStreetMap: the OSMF tile policy asks clients to "Honour server caching headers
  *   (Cache-Control, Expires, Etag)" and says "Offline use is not permitted on tile.openstreetmap.org."
  *   Its tiles come with `stale-if-error=604800` (a stale tile may stand in for a failed request for 7
