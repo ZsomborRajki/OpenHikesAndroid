@@ -32,6 +32,21 @@ enum class LiveUpdateRunState {
 }
 
 /**
+ * Identifies the exact outing a notification action (Pause, Resume, Not Now) was built for, so a
+ * delayed tap after the outing ended or changed never affects a newer activity.
+ */
+sealed interface LiveUpdateActionTarget {
+    data class Recording(val sessionId: String) : LiveUpdateActionTarget
+
+    data class Walk(val hikeId: HikeId, val startedAtEpochMillis: Long) : LiveUpdateActionTarget {
+        val walkKey: AskedWalkKey
+            get() = AskedWalkKey(hikeId, startedAtEpochMillis)
+    }
+
+    data class Arrival(val hikeId: HikeId, val arrivalId: String) : LiveUpdateActionTarget
+}
+
+/**
  * Normalized Live Update payload shared between recording and future trail-following engines.
  */
 data class LiveUpdatePayload(
@@ -46,8 +61,20 @@ data class LiveUpdatePayload(
     val isOnRoute: Boolean = true,
     val progressPercent: Int? = null,
     val remainingSeconds: Double? = null,
-    val hikeId: String? = null
-)
+    val hikeId: String? = null,
+    val actionTarget: LiveUpdateActionTarget? = defaultActionTarget(kind, sessionId)
+) {
+    companion object {
+        const val PENDING_SESSION_ID = "pending"
+
+        private fun defaultActionTarget(kind: LiveUpdateKind, sessionId: String): LiveUpdateActionTarget? =
+            if (kind == LiveUpdateKind.RECORDING && sessionId.isNotBlank() && sessionId != PENDING_SESSION_ID) {
+                LiveUpdateActionTarget.Recording(sessionId)
+            } else {
+                null
+            }
+    }
+}
 
 /**
  * Outcome of submitting a Live Update payload to [LiveUpdateArbiter].

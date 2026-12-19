@@ -7,10 +7,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LiveUpdateKind
 import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
@@ -77,6 +79,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
     }
 
     private fun addControls(builder: NotificationCompat.Builder, payload: LiveUpdatePayload) {
+        val target = validatedTarget(payload) ?: return
         when (payload.runState) {
             LiveUpdateRunState.FINDING_GPS,
             LiveUpdateRunState.RECORDING,
@@ -84,7 +87,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
                 NotificationCompat.Action.Builder(
                     IconCompat.createWithResource(context, OpenHikesIcons.Pause),
                     context.getString(R.string.recording_notification_action_pause),
-                    createServiceActionIntent(RecordingForegroundService.ACTION_PAUSE, REQUEST_CODE_PAUSE)
+                    createServiceActionIntent(RecordingForegroundService.ACTION_PAUSE, REQUEST_CODE_PAUSE, target)
                 ).build()
             )
             LiveUpdateRunState.AUTO_PAUSED,
@@ -92,7 +95,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
                 NotificationCompat.Action.Builder(
                     IconCompat.createWithResource(context, OpenHikesIcons.PlayArrow),
                     context.getString(R.string.recording_notification_action_resume),
-                    createServiceActionIntent(RecordingForegroundService.ACTION_RESUME, REQUEST_CODE_RESUME)
+                    createServiceActionIntent(RecordingForegroundService.ACTION_RESUME, REQUEST_CODE_RESUME, target)
                 ).build()
             )
             // Waiting at the trail costs GPS: the hiker can end it there and then.
@@ -102,11 +105,34 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
                     context.getString(R.string.following_notification_action_not_now),
                     createServiceActionIntent(
                         RecordingForegroundService.ACTION_DISMISS_ARRIVAL,
-                        REQUEST_CODE_DISMISS_ARRIVAL
+                        REQUEST_CODE_DISMISS_ARRIVAL,
+                        target
                     )
                 ).build()
             )
             LiveUpdateRunState.SAVING -> Unit
+        }
+    }
+
+    private fun validatedTarget(payload: LiveUpdatePayload): LiveUpdateActionTarget? {
+        val target = payload.actionTarget ?: return null
+        return when (payload.runState) {
+            LiveUpdateRunState.FINDING_GPS,
+            LiveUpdateRunState.RECORDING ->
+                (target as? LiveUpdateActionTarget.Recording)?.takeIf { it.sessionId.isNotBlank() }
+            LiveUpdateRunState.FOLLOWING ->
+                (target as? LiveUpdateActionTarget.Walk)?.takeIf { it.hikeId.value.isNotBlank() }
+            LiveUpdateRunState.AUTO_PAUSED,
+            LiveUpdateRunState.PAUSED -> when (payload.kind) {
+                LiveUpdateKind.RECORDING ->
+                    (target as? LiveUpdateActionTarget.Recording)?.takeIf { it.sessionId.isNotBlank() }
+                LiveUpdateKind.FOLLOWING ->
+                    (target as? LiveUpdateActionTarget.Walk)?.takeIf { it.hikeId.value.isNotBlank() }
+            }
+            LiveUpdateRunState.NEAR_TRAIL -> (target as? LiveUpdateActionTarget.Arrival)?.takeIf {
+                it.hikeId.value.isNotBlank() && it.arrivalId.isNotBlank()
+            }
+            LiveUpdateRunState.SAVING -> null
         }
     }
 
@@ -212,8 +238,17 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         )
     }
 
-    private fun createServiceActionIntent(action: String, requestCode: Int): PendingIntent {
-        val intent = Intent(context, RecordingForegroundService::class.java).setAction(action)
+    private fun createServiceActionIntent(
+        action: String,
+        requestCode: Int,
+        target: LiveUpdateActionTarget
+    ): PendingIntent {
+        // Unique data URI per outing so Intent.filterEquals never collides across different
+        // outings and FLAG_UPDATE_CURRENT never mutates a previously issued PendingIntent.
+        val intent = Intent(context, RecordingForegroundService::class.java)
+            .setAction(action)
+            .setData(targetUri(target))
+            .applyTargetExtras(target)
         return PendingIntent.getService(
             context,
             requestCode,
@@ -222,9 +257,53 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         )
     }
 
+    private fun targetUri(target: LiveUpdateActionTarget): Uri = Uri.Builder()
+        .scheme(ACTION_URI_SCHEME)
+        .authority(
+            when (target) {
+                is LiveUpdateActionTarget.Recording -> RecordingForegroundService.TARGET_KIND_RECORDING
+                is LiveUpdateActionTarget.Walk -> RecordingForegroundService.TARGET_KIND_WALK
+                is LiveUpdateActionTarget.Arrival -> RecordingForegroundService.TARGET_KIND_ARRIVAL
+            }
+        )
+        .apply {
+            when (target) {
+                is LiveUpdateActionTarget.Recording -> appendPath(target.sessionId)
+                is LiveUpdateActionTarget.Walk -> {
+                    appendPath(target.hikeId.value)
+                    appendPath(target.startedAtEpochMillis.toString())
+                }
+                is LiveUpdateActionTarget.Arrival -> {
+                    appendPath(target.hikeId.value)
+                    appendPath(target.arrivalId)
+                }
+            }
+        }
+        .build()
+
+    private fun Intent.applyTargetExtras(target: LiveUpdateActionTarget): Intent = apply {
+        when (target) {
+            is LiveUpdateActionTarget.Recording -> {
+                putExtra(RecordingForegroundService.EXTRA_TARGET_KIND, RecordingForegroundService.TARGET_KIND_RECORDING)
+                putExtra(RecordingForegroundService.EXTRA_RECORDING_SESSION_ID, target.sessionId)
+            }
+            is LiveUpdateActionTarget.Walk -> {
+                putExtra(RecordingForegroundService.EXTRA_TARGET_KIND, RecordingForegroundService.TARGET_KIND_WALK)
+                putExtra(RecordingForegroundService.EXTRA_WALK_HIKE_ID, target.hikeId.value)
+                putExtra(RecordingForegroundService.EXTRA_WALK_STARTED_AT_EPOCH_MILLIS, target.startedAtEpochMillis)
+            }
+            is LiveUpdateActionTarget.Arrival -> {
+                putExtra(RecordingForegroundService.EXTRA_TARGET_KIND, RecordingForegroundService.TARGET_KIND_ARRIVAL)
+                putExtra(RecordingForegroundService.EXTRA_ARRIVAL_HIKE_ID, target.hikeId.value)
+                putExtra(RecordingForegroundService.EXTRA_ARRIVAL_ID, target.arrivalId)
+            }
+        }
+    }
+
     companion object {
         const val CHANNEL_ID = "openhikes_recording_live"
         const val NOTIFICATION_ID = 3001
+        private const val ACTION_URI_SCHEME = "openhikes-notification-action"
         private const val PROGRESS_MAX = 100
         private const val REQUEST_CODE_OPEN_APP = 3100
         private const val REQUEST_CODE_PAUSE = 3101

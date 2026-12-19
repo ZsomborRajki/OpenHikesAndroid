@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LiveUpdateKind
 import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
@@ -15,6 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -170,13 +173,14 @@ class LiveUpdateNotificationControllerTest {
         val following = controller.buildInitialFollowingForegroundNotification(
             LiveUpdatePayload(
                 kind = LiveUpdateKind.FOLLOWING,
-                sessionId = "walk-h1",
+                sessionId = "walk-h1-1000",
                 title = "Thumsee Loop",
                 runState = LiveUpdateRunState.FOLLOWING,
                 distanceMeters = 3_200.0,
                 progressPercent = 42,
                 remainingSeconds = 2_700.0,
-                hikeId = "h1"
+                hikeId = "h1",
+                actionTarget = LiveUpdateActionTarget.Walk(HikeId("h1"), startedAtEpochMillis = 1_000L)
             )
         )
         assertThat(following.extras.getCharSequence(Notification.EXTRA_TEXT).toString()).contains("3.2 km left")
@@ -191,11 +195,12 @@ class LiveUpdateNotificationControllerTest {
         val near = controller.buildInitialFollowingForegroundNotification(
             LiveUpdatePayload(
                 kind = LiveUpdateKind.FOLLOWING,
-                sessionId = "walk-h1",
+                sessionId = "arrival-h1-arr-1",
                 title = "Thumsee Loop",
                 runState = LiveUpdateRunState.NEAR_TRAIL,
                 distanceMeters = 0.0,
-                hikeId = "h1"
+                hikeId = "h1",
+                actionTarget = LiveUpdateActionTarget.Arrival(HikeId("h1"), arrivalId = "arr-1")
             )
         )
 
@@ -205,6 +210,99 @@ class LiveUpdateNotificationControllerTest {
         assertThat(near.extras.getBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING)).isFalse()
         assertThat(NotificationCompat.getActionCount(near)).isEqualTo(1)
         assertThat(NotificationCompat.getAction(near, 0)?.title.toString()).isEqualTo("Not Now")
+    }
+
+    @Test
+    fun pendingStartupAndUntargetedNotificationsExposeNoActionButtons() {
+        val pendingStartup = controller.buildInitialForegroundNotification(title = "Starting Hike")
+        assertThat(NotificationCompat.getActionCount(pendingStartup)).isEqualTo(0)
+
+        val untargetedWalk = controller.buildInitialFollowingForegroundNotification(
+            LiveUpdatePayload(
+                kind = LiveUpdateKind.FOLLOWING,
+                sessionId = "walk-h1",
+                title = "Thumsee Loop",
+                runState = LiveUpdateRunState.FOLLOWING,
+                distanceMeters = 1_000.0,
+                hikeId = "h1"
+            )
+        )
+        assertThat(NotificationCompat.getActionCount(untargetedWalk)).isEqualTo(0)
+
+        val untargetedArrival = controller.buildInitialFollowingForegroundNotification(
+            LiveUpdatePayload(
+                kind = LiveUpdateKind.FOLLOWING,
+                sessionId = "arrival-h1",
+                title = "Thumsee Loop",
+                runState = LiveUpdateRunState.NEAR_TRAIL,
+                distanceMeters = 0.0,
+                hikeId = "h1"
+            )
+        )
+        assertThat(NotificationCompat.getActionCount(untargetedArrival)).isEqualTo(0)
+    }
+
+    @Test
+    fun distinctOutingsProduceDistinctPendingIntentsWhoseTargetsDoNotOverwriteEarlierOnes() {
+        val builder = RecordingNotificationBuilder(context)
+        val walkOne = builder.build(
+            payload = LiveUpdatePayload(
+                kind = LiveUpdateKind.FOLLOWING,
+                sessionId = "walk-h1-1000",
+                title = "Thumsee Loop",
+                runState = LiveUpdateRunState.FOLLOWING,
+                distanceMeters = 1_000.0,
+                hikeId = "h1",
+                actionTarget = LiveUpdateActionTarget.Walk(HikeId("h1"), startedAtEpochMillis = 1_000L)
+            ),
+            distanceUnit = DistanceUnit.METRIC,
+            requestPromoted = true
+        )
+        val walkOneAction = checkNotNull(NotificationCompat.getAction(walkOne, 0)?.actionIntent)
+
+        val walkTwo = builder.build(
+            payload = LiveUpdatePayload(
+                kind = LiveUpdateKind.FOLLOWING,
+                sessionId = "walk-h1-2000",
+                title = "Thumsee Loop",
+                runState = LiveUpdateRunState.FOLLOWING,
+                distanceMeters = 1_000.0,
+                hikeId = "h1",
+                actionTarget = LiveUpdateActionTarget.Walk(HikeId("h1"), startedAtEpochMillis = 2_000L)
+            ),
+            distanceUnit = DistanceUnit.METRIC,
+            requestPromoted = true
+        )
+        val walkTwoAction = checkNotNull(NotificationCompat.getAction(walkTwo, 0)?.actionIntent)
+
+        val recording = builder.build(
+            payload = LiveUpdatePayload(
+                kind = LiveUpdateKind.RECORDING,
+                sessionId = "rec-1",
+                title = "Morning Hike",
+                runState = LiveUpdateRunState.RECORDING,
+                distanceMeters = 500.0,
+                actionTarget = LiveUpdateActionTarget.Recording("rec-1")
+            ),
+            distanceUnit = DistanceUnit.METRIC,
+            requestPromoted = true
+        )
+        val recordingAction = checkNotNull(NotificationCompat.getAction(recording, 0)?.actionIntent)
+
+        val walkOneIntent = shadowOf(walkOneAction).savedIntent
+        val walkTwoIntent = shadowOf(walkTwoAction).savedIntent
+        val recordingIntent = shadowOf(recordingAction).savedIntent
+
+        assertThat(walkOneIntent.getStringExtra(RecordingForegroundService.EXTRA_TARGET_KIND))
+            .isEqualTo(RecordingForegroundService.TARGET_KIND_WALK)
+        assertThat(walkOneIntent.getLongExtra(RecordingForegroundService.EXTRA_WALK_STARTED_AT_EPOCH_MILLIS, -1L))
+            .isEqualTo(1_000L)
+        assertThat(walkTwoIntent.getLongExtra(RecordingForegroundService.EXTRA_WALK_STARTED_AT_EPOCH_MILLIS, -1L))
+            .isEqualTo(2_000L)
+        assertThat(recordingIntent.getStringExtra(RecordingForegroundService.EXTRA_TARGET_KIND))
+            .isEqualTo(RecordingForegroundService.TARGET_KIND_RECORDING)
+        assertThat(recordingIntent.getStringExtra(RecordingForegroundService.EXTRA_RECORDING_SESSION_ID))
+            .isEqualTo("rec-1")
     }
 
     @Test

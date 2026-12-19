@@ -1,5 +1,8 @@
 package app.openhikes
 
+import android.app.Application
+import android.app.Notification
+import android.app.PendingIntent
 import android.app.Service
 import android.content.ComponentName
 import android.content.Context
@@ -7,19 +10,31 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.RecordingNotificationBuilder
+import app.openhikes.core.location.TrailArrivalStart
+import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeNotificationPoster
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
+import java.time.Duration
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -35,30 +50,50 @@ import org.robolectric.shadows.ShadowLooper
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = JourneyApplication_Application::class)
+@Suppress("TooManyFunctions")
 class RecordingForegroundServiceTest {
     @get:Rule
     val hiltRule = HiltAndroidRule(this)
 
     @Inject
+    lateinit var clock: TestClock
+
+    @Inject
     lateinit var recordingController: RecordingController
+
+    @Inject
+    lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var hikeRepository: HikeRepository
 
     @Inject
     lateinit var locationFeed: FakeLocationFeed
 
     @Inject
+    lateinit var notificationPoster: FakeNotificationPoster
+
+    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
+
+    private var nextStartId = 1
 
     @Before
     fun setUp() {
         hiltRule.inject()
         locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
+        notificationPoster.reset()
+        clearQueuedStartedServices()
     }
 
     @After
     fun tearDown() = runBlocking {
+        trailWalkController.dismissArrival()
+        trailWalkController.endWalk()
         recordingController.discard()
         journalDir.deleteRecursively()
+        clearQueuedStartedServices()
         Unit
     }
 
@@ -92,22 +127,36 @@ class RecordingForegroundServiceTest {
     }
 
     @Test
+    fun pendingStartupNotificationHasNoUntargetedActionButtons() {
+        val controller = Robolectric.buildService(RecordingForegroundService::class.java).create()
+        val service = controller.get()
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, nextId())
+        val notification = checkNotNull(shadowOf(service).lastForegroundNotification)
+
+        assertThat(NotificationCompat.getActionCount(notification)).isEqualTo(0)
+        drainMainLooper()
+        controller.destroy()
+    }
+
+    @Test
     fun pauseResumeAndStopActionsManageForegroundLifecycle() = runBlocking {
         recordingController.start()
         val serviceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
         val service = serviceController.get()
         val shadowService = shadowOf(service)
 
-        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), Service.START_FLAG_RETRY, 0)
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), Service.START_FLAG_RETRY, nextId())
         assertThat(shadowService.isStoppedBySelf).isFalse()
 
-        service.onStartCommand(Intent(RecordingForegroundService.ACTION_PAUSE), 0, 1)
-        waitUntilPhase(RecordingPhase.PAUSED)
+        val pauseAction = actionIntentOf(checkNotNull(shadowService.lastForegroundNotification), "Pause")
+        deliverPendingIntent(service, pauseAction)
+        waitUntilRecordingPhase(RecordingPhase.PAUSED)
 
-        service.onStartCommand(Intent(RecordingForegroundService.ACTION_RESUME), 0, 2)
-        waitUntilPhase(RecordingPhase.WAITING_FOR_FIX)
+        val resumeAction = actionIntentOf(latestPostedNotification(), "Resume")
+        deliverPendingIntent(service, resumeAction)
+        waitUntilRecordingPhase(RecordingPhase.WAITING_FOR_FIX)
 
-        service.onStartCommand(Intent(RecordingForegroundService.ACTION_STOP_SERVICE), 0, 3)
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_STOP_SERVICE), 0, nextId())
         ShadowLooper.idleMainLooper()
         assertThat(shadowService.isForegroundStopped).isTrue()
         assertThat(shadowService.isStoppedBySelf).isTrue()
@@ -115,17 +164,254 @@ class RecordingForegroundServiceTest {
         Unit
     }
 
-    private suspend fun waitUntilPhase(target: RecordingPhase) {
+    @Test
+    fun staleWalkPauseActionDoesNotPauseRecordingAfterHandOff() = runBlocking {
+        val hike = seedFollowableHike("handoff-trail")
+        assertThat(trailWalkController.startByHand(hike.id)).isTrue()
+        val walkKey = checkNotNull(trailWalkController.sessionState.value.activeWalkKey)
+
+        val serviceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
+        val service = serviceController.get()
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, nextId())
+        val oldWalkPause = actionIntentOf(checkNotNull(shadowOf(service).lastForegroundNotification), "Pause")
+
+        val handOff = trailWalkController.handOffToRecording(walkKey)
+        recordingController.start(carrying = handOff.seed)
+        waitUntilRecordingPhase(RecordingPhase.WAITING_FOR_FIX)
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, nextId())
+
+        deliverPendingIntent(service, oldWalkPause)
+        drainMainLooper()
+
+        assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.WAITING_FOR_FIX)
+        assertThat(shadowOf(service).isStoppedBySelf).isFalse()
+
+        val currentRecordingPause = actionIntentOf(checkNotNull(shadowOf(service).lastForegroundNotification), "Pause")
+        deliverPendingIntent(service, currentRecordingPause)
+        waitUntilRecordingPhase(RecordingPhase.PAUSED)
+        serviceController.destroy()
+        Unit
+    }
+
+    @Test
+    fun staleWalkActionsDoNotAffectSecondWalkOfSameTrail() = runBlocking {
+        val hike = seedFollowableHike("same-trail")
+        assertThat(trailWalkController.startByHand(hike.id)).isTrue()
+
+        val serviceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
+        val service = serviceController.get()
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, nextId())
+        val walkOnePause = actionIntentOf(checkNotNull(shadowOf(service).lastForegroundNotification), "Pause")
+
+        deliverPendingIntent(service, walkOnePause)
+        waitUntilWalkPhase(TrailWalkPhase.PAUSED)
+        val walkOneResume = actionIntentOf(latestPostedNotification(), "Resume")
+
+        trailWalkController.endWalk()
+        clock.advanceBy(Duration.ofMinutes(1))
+        assertThat(trailWalkController.startByHand(hike.id)).isTrue()
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, nextId())
+
+        deliverPendingIntent(service, walkOnePause)
+        drainMainLooper()
+        assertThat(trailWalkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+
+        val walkTwoPause = actionIntentOf(checkNotNull(shadowOf(service).lastForegroundNotification), "Pause")
+        deliverPendingIntent(service, walkTwoPause)
+        waitUntilWalkPhase(TrailWalkPhase.PAUSED)
+
+        deliverPendingIntent(service, walkOneResume)
+        drainMainLooper()
+        assertThat(trailWalkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+
+        val walkTwoResume = actionIntentOf(latestPostedNotification(), "Resume")
+        deliverPendingIntent(service, walkTwoResume)
+        waitUntilWalkPhase(TrailWalkPhase.FOLLOWING)
+        serviceController.destroy()
+        Unit
+    }
+
+    @Test
+    fun staleRecordingResumeDoesNotRestartDifferentPausedRecordingOrWalk() = runBlocking {
+        recordingController.start()
+        recordingController.pause()
+        waitUntilRecordingPhase(RecordingPhase.PAUSED)
+        val recordingOneResume = actionIntentOf(latestPostedNotification(), "Resume")
+
+        recordingController.discard()
+        waitUntilRecordingPhase(RecordingPhase.IDLE)
+
+        recordingController.start()
+        recordingController.pause()
+        waitUntilRecordingPhase(RecordingPhase.PAUSED)
+        val recordingTwoResume = actionIntentOf(latestPostedNotification(), "Resume")
+
+        val serviceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
+        val service = serviceController.get()
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, nextId())
+
+        deliverPendingIntent(service, recordingOneResume)
+        drainMainLooper()
+        assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+
+        deliverPendingIntent(service, recordingTwoResume)
+        waitUntilRecordingPhase(RecordingPhase.WAITING_FOR_FIX)
+        recordingController.discard()
+        waitUntilRecordingPhase(RecordingPhase.IDLE)
+
+        val hike = seedFollowableHike("paused-walk-trail")
+        assertThat(trailWalkController.startByHand(hike.id)).isTrue()
+        assertThat(trailWalkController.pause()).isTrue()
+        waitUntilWalkPhase(TrailWalkPhase.PAUSED)
+
+        deliverPendingIntent(service, recordingOneResume)
+        drainMainLooper()
+        assertThat(trailWalkController.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+        serviceController.destroy()
+        Unit
+    }
+
+    @Test
+    fun staleNotNowDoesNotDismissNewerArrivalAndCurrentNotNowDismissesIt() = runBlocking {
+        val hike = seedFollowableHike("arrival-trail")
+        assertThat(trailWalkController.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+
+        val serviceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
+        val service = serviceController.get()
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, nextId())
+        val arrivalOneNotNow = actionIntentOf(checkNotNull(shadowOf(service).lastForegroundNotification), "Not Now")
+
+        trailWalkController.dismissArrival()
+        assertThat(trailWalkController.sessionState.value.arrivingTrail).isNull()
+
+        assertThat(trailWalkController.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+        val secondArrival = checkNotNull(trailWalkController.sessionState.value.arrivingTrail)
+        service.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, nextId())
+        val arrivalTwoNotNow = actionIntentOf(checkNotNull(shadowOf(service).lastForegroundNotification), "Not Now")
+
+        deliverPendingIntent(service, arrivalOneNotNow)
+        drainMainLooper()
+        assertThat(trailWalkController.sessionState.value.arrivingTrail).isEqualTo(secondArrival)
+        assertThat(shadowOf(service).isStoppedBySelf).isFalse()
+
+        deliverPendingIntent(service, arrivalTwoNotNow)
+        waitUntilArrivalCleared()
+        waitUntil { shadowOf(service).isStoppedBySelf }
+        assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+        serviceController.destroy()
+        Unit
+    }
+
+    @Test
+    fun missingIdentityAndStaleActionOnIdleRecreatedServiceDoNothingAndStopService() = runBlocking {
+        recordingController.start()
+        val serviceOneController = Robolectric.buildService(RecordingForegroundService::class.java).create()
+        val serviceOne = serviceOneController.get()
+        serviceOne.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, nextId())
+        val stalePause = actionIntentOf(checkNotNull(shadowOf(serviceOne).lastForegroundNotification), "Pause")
+        serviceOneController.destroy()
+
+        // Missing identity never pauses an active recording.
+        val activeServiceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
+        val activeService = activeServiceController.get()
+        activeService.onStartCommand(Intent(RecordingForegroundService.ACTION_START), 0, nextId())
+        activeService.onStartCommand(Intent(RecordingForegroundService.ACTION_PAUSE), 0, nextId())
+        drainMainLooper()
+        assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.WAITING_FOR_FIX)
+        assertThat(shadowOf(activeService).isStoppedBySelf).isFalse()
+        activeServiceController.destroy()
+
+        // After the recording ends and the service is recreated idle, delivering the stale action stops it.
+        recordingController.discard()
+        waitUntilRecordingPhase(RecordingPhase.IDLE)
+
+        val idleServiceController = Robolectric.buildService(RecordingForegroundService::class.java).create()
+        val idleService = idleServiceController.get()
+        deliverPendingIntent(idleService, stalePause)
+        waitUntil { shadowOf(idleService).isStoppedBySelf }
+        assertThat(shadowOf(idleService).isStoppedBySelf).isTrue()
+        idleServiceController.destroy()
+        Unit
+    }
+
+    private suspend fun seedFollowableHike(id: String): Hike {
+        val result = hikeRepository.importGpxBytes(
+            bytes = TestFixtures.thumseeLoopFastGpxBytes(),
+            fileName = "$id.gpx"
+        )
+        val imported = (result as GpxImportResult.Success).importedHikes.single()
+        hikeRepository.setAutoFollowEnabled(imported.id, true)
+        val hike = checkNotNull(hikeRepository.observeHike(imported.id).first())
+        trailWalkController.attachForegroundHike(hike, RouteProfile.from(hike.route))
+        return hike
+    }
+
+    private fun actionIntentOf(notification: Notification, expectedTitle: String): PendingIntent {
+        val count = NotificationCompat.getActionCount(notification)
+        val action = (0 until count)
+            .mapNotNull { NotificationCompat.getAction(notification, it) }
+            .firstOrNull { it.title?.toString() == expectedTitle }
+        return checkNotNull(action?.actionIntent) {
+            "Expected notification action '$expectedTitle' among $count actions"
+        }
+    }
+
+    private fun latestPostedNotification(): Notification = checkNotNull(
+        notificationPoster.postedNotifications.lastOrNull()?.second
+    )
+
+    private fun deliverPendingIntent(service: RecordingForegroundService, pendingIntent: PendingIntent) {
+        clearQueuedStartedServices()
+        pendingIntent.send()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val delivered = checkNotNull(shadowOf(app).nextStartedService) {
+            "PendingIntent did not enqueue a service start intent"
+        }
+        service.onStartCommand(delivered, 0, nextId())
+    }
+
+    private fun clearQueuedStartedServices() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val shadowApp = shadowOf(app)
+        while (shadowApp.nextStartedService != null) {
+            // Drain earlier service start intents.
+        }
+    }
+
+    private fun nextId(): Int = nextStartId++
+
+    private fun drainMainLooper() {
+        repeat(DRAIN_PASSES) {
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    private suspend fun waitUntilRecordingPhase(target: RecordingPhase) {
+        waitUntil { recordingController.state.value.phase == target }
+        assertThat(recordingController.state.value.phase).isEqualTo(target)
+    }
+
+    private suspend fun waitUntilWalkPhase(target: TrailWalkPhase) {
+        waitUntil { trailWalkController.sessionState.value.phase == target }
+        assertThat(trailWalkController.sessionState.value.phase).isEqualTo(target)
+    }
+
+    private suspend fun waitUntilArrivalCleared() {
+        waitUntil { trailWalkController.sessionState.value.arrivingTrail == null }
+        assertThat(trailWalkController.sessionState.value.arrivingTrail).isNull()
+    }
+
+    private suspend fun waitUntil(condition: () -> Boolean) {
         val deadlineNanos = System.nanoTime() + PHASE_WAIT_NANOS
-        while (recordingController.state.value.phase != target && System.nanoTime() < deadlineNanos) {
+        while (!condition() && System.nanoTime() < deadlineNanos) {
             ShadowLooper.idleMainLooper()
             kotlinx.coroutines.delay(POLL_INTERVAL_MILLIS)
         }
-        assertThat(recordingController.state.value.phase).isEqualTo(target)
     }
 
     private companion object {
         const val PHASE_WAIT_NANOS = 3_000_000_000L
         const val POLL_INTERVAL_MILLIS = 15L
+        const val DRAIN_PASSES = 5
     }
 }

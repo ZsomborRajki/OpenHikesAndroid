@@ -32,7 +32,7 @@ data class OpenedTrail(val hike: Hike, val visit: Long)
  * The armed trail the hiker arrived at while OpenHikes was closed, whose walk waits for them to set
  * off along it ([app.openhikes.core.model.ArrivalConfirmation]). Its notification says so.
  */
-data class ArrivingTrail(val hikeId: HikeId, val title: String)
+data class ArrivingTrail(val hikeId: HikeId, val title: String, val arrivalId: String = "")
 
 /** What an arrival at the armed trail, noticed with OpenHikes closed, came to. */
 enum class TrailArrivalStart {
@@ -213,6 +213,13 @@ interface TrailWalkController {
      * The trail stays armed for an arrival after the hiker has been away again.
      */
     suspend fun dismissArrival() = Unit
+
+    /**
+     * Dismisses the arrival waiting for the hiker to set off only if it still matches
+     * [expectedHikeId] and [expectedArrivalId] under the engine lock. Returns `true` when that
+     * arrival was dismissed, `false` when stale or missing.
+     */
+    suspend fun dismissArrival(expectedHikeId: HikeId, expectedArrivalId: String): Boolean = false
 
     /** Ends the arrival waiting for the hiker to set off if its time is up; otherwise nothing. */
     suspend fun giveUpArrivalIfDue() = Unit

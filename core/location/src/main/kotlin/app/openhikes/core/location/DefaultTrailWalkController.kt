@@ -21,6 +21,7 @@ import app.openhikes.core.model.TrailArrivalDecision
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -349,6 +350,7 @@ internal class DefaultTrailWalkController @Inject constructor(
      */
     private fun beginArrivalLocked(hike: Hike, now: Long): TrailArrivalStart {
         runtime.arrivingHike = hike
+        runtime.arrivalId = UUID.randomUUID().toString()
         publishFlowsLocked(now)
         runtime.publishArrivalUpdate()
         val serviceStarted = runtime.tryEnsureServiceStarted()
@@ -377,6 +379,22 @@ internal class DefaultTrailWalkController @Inject constructor(
     override suspend fun dismissArrival() = withContext(engineContext) {
         mutex.withLock { endArrivalLocked(clock.now().toEpochMilli()) }
     }
+
+    override suspend fun dismissArrival(expectedHikeId: HikeId, expectedArrivalId: String): Boolean =
+        withContext(engineContext) {
+            mutex.withLock {
+                if (
+                    expectedArrivalId.isBlank() ||
+                    runtime.arrivingHike?.id != expectedHikeId ||
+                    runtime.arrivalId != expectedArrivalId
+                ) {
+                    false
+                } else {
+                    endArrivalLocked(clock.now().toEpochMilli())
+                    true
+                }
+            }
+        }
 
     override suspend fun giveUpArrivalIfDue() = withContext(engineContext) {
         mutex.withLock {
