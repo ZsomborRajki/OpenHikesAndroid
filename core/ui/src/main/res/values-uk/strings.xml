@@ -217,6 +217,7 @@
     <string name="trail_stats_length">Довжина %1$s</string>
     <string name="trail_stats_finished">Завершено</string>
     <string name="trail_stats_paused">Призупинено</string>
+    <string name="trail_stats_recording">Запис походу</string>
     <string name="trail_stats_percent_hiked">Пройдено %1$s%%</string>
     <string name="trail_stats_percent_complete">Завершено на %1$s%%</string>
     <string name="trail_stats_started">Почато о %1$s</string>

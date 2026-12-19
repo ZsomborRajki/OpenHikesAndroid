@@ -217,6 +217,7 @@
     <string name="trail_stats_length">Délka %1$s</string>
     <string name="trail_stats_finished">Ukončeno</string>
     <string name="trail_stats_paused">Pozastaveno</string>
+    <string name="trail_stats_recording">Záznam túry</string>
     <string name="trail_stats_percent_hiked">Ujito %1$s %%</string>
     <string name="trail_stats_percent_complete">Dokončeno %1$s %%</string>
     <string name="trail_stats_started">Začátek v %1$s</string>

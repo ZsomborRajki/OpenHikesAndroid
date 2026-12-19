@@ -215,6 +215,7 @@
     <string name="trail_stats_length">%1$s uzunluğunda</string>
     <string name="trail_stats_finished">Bitirildi</string>
     <string name="trail_stats_paused">Duraklatıldı</string>
+    <string name="trail_stats_recording">Yürüyüş Kaydı</string>
     <string name="trail_stats_percent_hiked">Yüzde %1$s yüründü</string>
     <string name="trail_stats_percent_complete">Yüzde %1$s tamamlandı</string>
     <string name="trail_stats_started">Başlangıç: %1$s</string>

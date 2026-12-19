@@ -1,10 +1,26 @@
 package app.openhikes.widget
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.SharedWeatherReading
 import app.openhikes.core.model.TrailStatsProfile
+import app.openhikes.core.ui.format.ResourceFormatterWords
+import app.openhikes.core.ui.format.TrailStatsPresentation
+import app.openhikes.core.ui.format.TrailWidgetFormatter
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import java.time.ZoneOffset
+import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -78,6 +94,122 @@ class TrailStatsBitmapRendererTest {
         assertThat(field.getPixel(178, 2)).isEqualTo(Color.WHITE)
         assertThat(onlyTintWhiteOrClear(line)).isTrue()
         assertThat(countPixels(line, tint)).isGreaterThan(50)
+    }
+
+    @Test
+    fun theLineIsFittedUnderTheTopItIsGivenAndNothingIsDrawnAboveIt() {
+        val line = TrailStatsBitmapRenderer.renderPanelLine(
+            polyline = TrailWidgetPreviewData.placeholderPolyline,
+            pauseIndices = emptyList(),
+            liveFix = null,
+            tintColorArgb = tint,
+            widthPx = 180,
+            heightPx = 280,
+            lineWidthPx = 6f,
+            insetPx = 24f,
+            topPx = 80f
+        )
+
+        // The band above the top, and the inset under it but for the line's half width and its smoothing.
+        assertThat(rowsReached(line, untilRow = 80 + 24 - LINE_HALF_WIDTH_PX - 1)).isFalse()
+        assertThat(countPixels(line, tint)).isGreaterThan(50)
+    }
+
+    /**
+     * The panel's temperature stands in its top start corner: top left, or top right in a
+     * right-to-left language. The line keeps out of the whole band across the panel, so it meets
+     * the temperature in neither direction, at every size the widget is placed or resized to, at
+     * every text scale, with the widest readings, in the system's own font.
+     */
+    @Test
+    fun theLineNeverReachesTheTemperatureAtAnySizeTextScaleOrReading() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val presentation = checkNotNull(
+            TrailStatsSubject.of(
+                TrailWidgetPreviewData.followedTrailEntry(),
+                DistanceUnit.METRIC,
+                ResourceFormatterWords(context),
+                ZoneOffset.UTC
+            )
+        ).presentation
+        val temperatures = listOf(
+            -12.0 to DistanceUnit.METRIC,
+            -24.4 to DistanceUnit.IMPERIAL,
+            40.0 to DistanceUnit.IMPERIAL
+        ).map { (celsius, unit) ->
+            val reading = checkNotNull(SharedWeatherReading.create(celsius, 0L, SharedWeatherReading.Subject.Hiker))
+            TrailWidgetFormatter.temperatureNarrow(reading, unit, Locale.US)
+        } + "\u221212°"
+        val faults = PANEL_SIZES.flatMap { size ->
+            FONT_SCALES.flatMap { fontScale ->
+                temperatures.flatMap { temperature -> faultsOfTheLine(presentation, size, fontScale, temperature) }
+            }
+        }
+
+        assertWithMessage(faults.joinToString(separator = "\n")).that(faults).isEmpty()
+    }
+
+    /** What is wrong with the panel's temperature and line at [size], [fontScale] and [temperature]. */
+    private fun faultsOfTheLine(
+        presentation: TrailStatsPresentation,
+        size: DpSize,
+        fontScale: Float,
+        temperature: String
+    ): List<String> = buildList {
+        val case = "${size.width.value}x${size.height.value}, x$fontScale, $temperature"
+        val layout = TrailStatsLayout.of(
+            size.width.value,
+            size.height.value,
+            fontScale,
+            presentation,
+            PaintTextMeasure,
+            temperature
+        )
+        val weatherSp = layout.weatherSp
+        if (weatherSp == null) {
+            add("$case: the temperature fits the panel at no size")
+            return@buildList
+        }
+        val chip = Chip.measured(temperature, weatherSp * fontScale)
+        if (chip.widthDp > layout.panelWidthDp - 2 * TrailStatsLayout.WEATHER_INSET_DP) {
+            add("$case: the temperature, ${chip.widthDp} dp, is wider than its panel")
+        }
+        val polyline = TrailWidgetPreviewData.placeholderPolyline
+        val line = TrailStatsBitmapRenderer.renderPanelLine(
+            polyline = polyline,
+            pauseIndices = listOf(4),
+            liveFix = polyline.first(),
+            tintColorArgb = tint,
+            widthPx = (layout.panelWidthDp * DENSITY).roundToInt(),
+            heightPx = (layout.panelHeightDp * DENSITY).roundToInt(),
+            lineWidthPx = TrailStatsLayout.PANEL_LINE_WIDTH_DP * DENSITY,
+            insetPx = TrailStatsLayout.PANEL_INSET_DP * DENSITY,
+            topPx = layout.panelLineTopDp * DENSITY
+        )
+        val chipBottom = ceil((TrailStatsLayout.WEATHER_INSET_DP + chip.heightDp) * DENSITY).toInt()
+        if (rowsReached(line, untilRow = chipBottom)) add("$case: the line reaches the temperature")
+        if (countPixels(line, tint) == 0) add("$case: no line is drawn under it")
+    }
+
+    @Test
+    fun withoutTheBandTheLineWouldMeetTheTemperature() {
+        val polyline = TrailWidgetPreviewData.placeholderPolyline
+        val line = TrailStatsBitmapRenderer.renderPanelLine(
+            polyline = polyline,
+            pauseIndices = emptyList(),
+            liveFix = polyline.first(),
+            tintColorArgb = tint,
+            widthPx = (90f * DENSITY).roundToInt(),
+            heightPx = (155f * DENSITY).roundToInt(),
+            lineWidthPx = TrailStatsLayout.PANEL_LINE_WIDTH_DP * DENSITY,
+            insetPx = TrailStatsLayout.PANEL_INSET_DP * DENSITY
+        )
+        val chip = Chip.measured("14°", TrailStatsLayout.WEATHER_SP)
+
+        val chipBottom = ceil((TrailStatsLayout.WEATHER_INSET_DP + chip.heightDp) * DENSITY).toInt()
+
+        // What the issue saw: the temperature over the first stretch of the line.
+        assertThat(rowsReached(line, untilRow = chipBottom)).isTrue()
     }
 
     @Test
@@ -162,6 +294,33 @@ class TrailStatsBitmapRendererTest {
 
     private fun countPixels(bitmap: Bitmap, color: Int): Int = pixels(bitmap).count { it == color }
 
+    /** Whether anything at all is drawn in [bitmap]'s rows above [untilRow], across its whole width. */
+    private fun rowsReached(bitmap: Bitmap, untilRow: Int): Boolean {
+        val rows = untilRow.coerceIn(0, bitmap.height)
+        val band = IntArray(bitmap.width * rows)
+        bitmap.getPixels(band, 0, bitmap.width, 0, 0, bitmap.width, rows)
+        return band.any { Color.alpha(it) != 0 }
+    }
+
+    /** The temperature's box as the launcher sets it, in dp: its text in a `TextView` and its padding. */
+    private class Chip(val widthDp: Float, val heightDp: Float) {
+        companion object {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create(Typeface.DEFAULT, MEDIUM_WEIGHT, false)
+            }
+
+            /** [text] at [sizeDp], measured at one pixel to the dp; a `TextView` keeps its font's padding. */
+            fun measured(text: String, sizeDp: Float): Chip {
+                paint.textSize = sizeDp
+                val metrics = paint.fontMetrics
+                return Chip(
+                    widthDp = paint.measureText(text) + 2 * TrailStatsLayout.WEATHER_PADDING_H_DP,
+                    heightDp = metrics.bottom - metrics.top + 2 * TrailStatsLayout.WEATHER_PADDING_V_DP
+                )
+            }
+        }
+    }
+
     private companion object {
         const val OPAQUE = 255
         const val OPAQUE_MASK = -0x1000000
@@ -174,5 +333,30 @@ class TrailStatsBitmapRendererTest {
 
         /** The bar track mask's alpha. */
         const val TRACK_ALPHA = 71
+
+        const val MEDIUM_WEIGHT = 500
+
+        /** A common phone's: 420 dpi. */
+        const val DENSITY = 2.625f
+
+        /** Half the 6 px line, which stands that far past the box its points are fitted to. */
+        const val LINE_HALF_WIDTH_PX = 3
+
+        /**
+         * The narrowest and shortest the widget resizes to, the picker's two sizes, either side of
+         * where it turns large, a typical phone's 4x2 and 4x4, and a wide and a tall one on a tablet.
+         */
+        val PANEL_SIZES = listOf(
+            DpSize(250.dp, 110.dp),
+            TrailStatsGlanceWidget.MEDIUM_SIZE,
+            TrailStatsGlanceWidget.LARGE_SIZE,
+            DpSize(250.dp, 239.dp),
+            DpSize(250.dp, 240.dp),
+            DpSize(338.dp, 176.dp),
+            DpSize(338.dp, 368.dp),
+            DpSize(560.dp, 200.dp),
+            DpSize(300.dp, 640.dp)
+        )
+        val FONT_SCALES = listOf(1f, 1.3f, 2f)
     }
 }

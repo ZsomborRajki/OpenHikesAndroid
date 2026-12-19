@@ -215,6 +215,7 @@
     <string name="trail_stats_length">%1$s hosszú</string>
     <string name="trail_stats_finished">Befejezve</string>
     <string name="trail_stats_paused">Szüneteltetve</string>
+    <string name="trail_stats_recording">Túrarögzítés</string>
     <string name="trail_stats_percent_hiked">%1$s százalék bejárva</string>
     <string name="trail_stats_percent_complete">%1$s százalék kész</string>
     <string name="trail_stats_started">Elindítva: %1$s</string>

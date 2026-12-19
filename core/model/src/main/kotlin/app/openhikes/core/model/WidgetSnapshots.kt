@@ -78,6 +78,23 @@ data class SharedTrailSnapshot(
         get() = TrailRuns(pointCount = polyline.size, pauseIndices = pauseIndices)
 
     /**
+     * Whether this payload's heights stand for none: the route's lowest and highest are both exactly
+     * zero, so every height it has is. A widget states none of them, as it states none for a route
+     * with no heights at all: not the lowest and the highest, not the height the hiker is at, and no
+     * profile (see [TrailStatsFigures] and [TrailWidgetPolicy.trailMetrics]).
+     *
+     * A point with no altitude has no height ([RouteCoordinate.elevationMeters] is `null`: a fix
+     * that reported none, or none to trust, and a GPX point with no `<ele>`), so most routes without
+     * altitude never get here. But some sources write zero for "no altitude": an emulator, a mock
+     * location app, a logger that writes `<ele>0</ele>`. A single zero cannot be told from sea level;
+     * a whole route can. A walk on a real coast is measured by GPS or a barometer, whose heights
+     * wander by a meter or more from fix to fix, so its lowest and highest are never both exactly
+     * zero and it keeps its heights.
+     */
+    val hasPlaceholderHeights: Boolean
+        get() = elevationHighMeters == 0.0 && (elevationLowMeters ?: 0.0) == 0.0
+
+    /**
      * Fraction of the route completed by position alone, clamped to `[0, 1]`, or `null` when there
      * is no live fix or no positive finite route length.
      */
