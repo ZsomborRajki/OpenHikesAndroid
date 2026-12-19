@@ -3,7 +3,9 @@ package app.openhikes.core.testing.android
 import app.openhikes.core.common.RecordingStopName
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.location.CompletedRecordingSave
+import app.openhikes.core.location.KeptRecording
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingKeptException
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.GeoCoordinate
@@ -62,6 +64,12 @@ class FakeRecordingController(
     var lastPhotoCoordinateShutterMillis: Long? = null
         private set
     var holdsKeepsakesForStop: Boolean = false
+
+    /**
+     * A launch that could not open the hike library: a Stop keeps the recording rather than saving
+     * it, as the real engine does, and answers [RecordingKeptException].
+     */
+    var keepsStopsUnsaved: Boolean = false
 
     /** What [recoverOpenSession] restores from the journal into an idle recorder, as a cold launch does. */
     var sessionRecoveredAtLaunch: RecordingSessionState? = null
@@ -132,6 +140,8 @@ class FakeRecordingController(
     override suspend fun start(carrying: RecordingSeed?) {
         startCount += 1
         startSeeds += carrying
+        // The journal holds the kept recording, which a new one would replace.
+        if (stateFlow.value.keptRecording != null) return
         unclaimedSeed = null
         completedSaveFlow.value = null
         if (!grantedFinePermission) {
@@ -147,7 +157,8 @@ class FakeRecordingController(
             phase = RecordingPhase.WAITING_FOR_FIX,
             sessionId = sessionId,
             sessionStartedAtEpochMillis = defaultStartEpochMillis,
-            draftTitle = RecordingTitle.defaultTitle(defaultStartEpochMillis, EnglishRecordingTitleWords)
+            draftTitle = RecordingTitle.defaultTitle(defaultStartEpochMillis, EnglishRecordingTitleWords),
+            libraryUnavailable = keepsStopsUnsaved
         )
         traceFlow.value = traceFlow.value.copy(hikeId = HikeId(sessionId))
     }
@@ -276,8 +287,16 @@ class FakeRecordingController(
                 )
                 Result.failure(injectedError)
             }
+            keepsStopsUnsaved -> keepUnsaved()
             else -> finishWithHike(customName, offeredTitle)
         }
+    }
+
+    private fun keepUnsaved(): Result<Hike> {
+        val sessionId = stateFlow.value.sessionId ?: "fake-hike"
+        resetState()
+        stateFlow.value = RecordingSessionState(libraryUnavailable = true, keptRecording = KeptRecording(sessionId))
+        return Result.failure(RecordingKeptException(sessionId))
     }
 
     override suspend fun retrySave(): Result<Hike> {

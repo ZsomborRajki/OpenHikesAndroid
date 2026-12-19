@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">Bewaarde wandelingen niet beschikbaar</string>
     <string name="library_storage_temporary_body">OpenHikes kon zijn bewaarde wandelingen niet openen. Deze keer wordt tijdelijke opslag gebruikt, dus wijzigingen blijven na een herstart niet bewaard. Bestaande gegevens zijn niet aangeraakt.</string>
+    <string name="library_storage_temporary_recording">Wandelingen die je opneemt blijven op dit apparaat en komen bij je bewaarde wandelingen zodra OpenHikes ze weer kan openen.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Zoek in dit gebied</string>
     <string name="map_search_area_searching">Zoeken…</string>

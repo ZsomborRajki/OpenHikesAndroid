@@ -52,6 +52,13 @@ enum class WatchCommandRefusal(val wireKey: String?) {
     FINISH_ON_PHONE("finishOnPhone"),
 
     /**
+     * Stop ended the recording, but the phone could not open its saved hikes this launch, so it
+     * keeps the hike on the phone and saves it at a launch that can: the press stopped without the
+     * save the watch's Stop promised.
+     */
+    KEPT_UNSAVED("keptUnsaved"),
+
+    /**
      * The watch's own: no answer came back. Never sent by the phone, so it has no wire key, and it
      * says nothing about what the phone's recorder is doing.
      */

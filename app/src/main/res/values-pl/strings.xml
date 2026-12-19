@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">Zapisane wędrówki niedostępne</string>
     <string name="library_storage_temporary_body">Nie udało się otworzyć zapisanych wędrówek. To uruchomienie korzysta z pamięci tymczasowej, więc zmiany nie przetrwają ponownego uruchomienia. Istniejące dane pozostały nietknięte.</string>
+    <string name="library_storage_temporary_recording">Wędrówki, które nagrasz, zostają na tym urządzeniu i zostaną dodane do zapisanych wędrówek, gdy OpenHikes znów będzie mógł je otworzyć.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Szukaj tutaj</string>
     <string name="map_search_area_searching">Wyszukiwanie…</string>

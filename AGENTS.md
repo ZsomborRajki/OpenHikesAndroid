@@ -345,9 +345,10 @@ contracts across every slice:
   library deletes, overwrites, or reports as gone what the empty stand-in lacks.
   Each such consumer asks `LibraryStorage.isDurable()` first; a new one joins
   the list in `LibraryStorage`’s KDoc. Nor is anything added to the stand-in
-  that would look saved and be gone at the next launch: imports, saves and
-  recording are refused, and the journal of a recording under way waits for a
-  launch that can save it.
+  that would look saved and be gone at the next launch: imports and saves are
+  refused. A hike can still be recorded; Stop says it is kept rather than
+  saved, and the next launch that opens the library saves it once, as that
+  launch’s own Stop would have.
 - **Recording outranks trail following** on notifications, Live Updates,
   widgets, and launcher shortcuts.
 - **Health Connect is opt-in and write-only:** nothing is written until the

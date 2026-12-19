@@ -49,7 +49,9 @@
     <string name="recording_failure_precise_required">Za bilježenje točnih staza potreban je pristup preciznoj lokaciji.</string>
     <string name="recording_failure_too_short">Snimite barem dvije GPS točke prije spremanja ture.</string>
     <string name="recording_failure_storage_unavailable">Pohrana trenutačno nije dostupna na ovom uređaju.</string>
-    <string name="recording_failure_library_unavailable">OpenHikes nije mogao otvoriti spremljene ture, pa je snimanje zasad isključeno. Snimka u tijeku ostaje na ovom uređaju dok se one ne budu mogle otvoriti.</string>
+    <string name="recording_library_unavailable_notice">OpenHikes nije mogao otvoriti spremljene ture. Ova snimka ostaje na ovom uređaju i bit će im dodana kad ih OpenHikes ponovno uspije otvoriti. Do tada joj se ne mogu dodati fotografije ni mjesta.</string>
+    <string name="recording_kept_title">Tura je zadržana na ovom uređaju</string>
+    <string name="recording_kept_body">OpenHikes nije mogao otvoriti spremljene ture, pa ova tura čeka na ovom uređaju i bit će im dodana kad ih OpenHikes ponovno uspije otvoriti. Tada možete snimiti novu turu.</string>
     <string name="recording_failure_save_generic">Ovu turu još nije moguće spremiti. Vaša je staza sigurna u lokalnom dnevniku – pokušajte ponovno kad budete spremni.</string>
     <string name="recording_places_section_title">Mjesta</string>
     <string name="recording_photos_section_title">Fotografije</string>

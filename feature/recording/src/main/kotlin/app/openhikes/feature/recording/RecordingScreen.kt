@@ -291,6 +291,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
             )
         }
     }
+    // Added only when shown: an empty item still takes the list's spacing.
+    if (uiState.session.libraryUnavailable && uiState.session.isActive) {
+        item(key = "library_unavailable") { RecordingLibraryUnavailableNotice() }
+    }
     item(key = "conditions") { RecordingConditionsNotice(session = uiState.session) }
     item(key = "controls") { RecordingControlsBar(session = uiState.session, onAction = onAction) }
     if (uiState.showAddPlaceTip) {

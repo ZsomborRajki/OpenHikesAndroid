@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">ОК</string>
     <string name="library_storage_temporary_title">Сохраненные походы недоступны</string>
     <string name="library_storage_temporary_body">Не удалось открыть сохраненные походы. В этом запуске OpenHikes использует временное хранилище, поэтому изменения пропадут при следующем запуске. Существующие данные не тронуты.</string>
+    <string name="library_storage_temporary_recording">Походы, которые вы записываете, остаются на этом устройстве и будут добавлены к сохраненным походам, когда OpenHikes снова сможет их открыть.</string>
     <string name="library_storage_temporary_dismiss">ОК</string>
     <string name="map_search_area_label">Искать здесь</string>
     <string name="map_search_area_searching">Поиск…</string>

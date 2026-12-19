@@ -167,9 +167,9 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   evidence any hike is gone, so every consumer that reconciles against the
   library asks `LibraryStorage.isDurable()` first and leaves alone what it
   would otherwise delete: the orphaned-photo sweep is skipped, photos go to a
-  folder of their own in the cache, the recording engine neither recovers nor
-  starts a recording (the hiker sees why, and a journal under way waits on
-  disk for a launch that can save it), Health Connect is neither filed with
+  folder of their own in the cache, the recording engine records into its
+  journal alone and keeps a stopped recording there, untouched, for the first
+  launch that can save it (see below), Health Connect is neither filed with
   nor written to, the Trail widget's selected and pinned snapshots and the
   launcher's recent-hike shortcuts are left as they are, a paired watch is
   offered no trail and its trail check goes unanswered, and *Back Up Library*
@@ -177,7 +177,21 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   tips do not take the hiker for a new one. Nor is a hike added to the
   stand-in, where it would look saved and be gone at the next launch: GPX and
   hike-archive imports, shared links, community trails and Trail Maker saves
-  are refused, each saying so. SQLite's corruption report later in a launch
+  are refused, each saying so. A recording is the exception, because a hike
+  under way cannot wait for a fixed library: `DefaultRecordingController`
+  starts, pauses, resumes and recovers it from the `TrackJournal` alone, with
+  no draft and no orphan sweep, and offers no photo or place, which would have
+  no hike to join. Stop finishes the journal as it always does (end, pauses,
+  the name asked for or the one the save would take) and then keeps it rather
+  than saving: `stop` answers `RecordingKeptException`, the state carries
+  `KeptRecording`, the recording screen, the map's Stop, the Quick Settings
+  tile and the watch each say the hike is kept, and no new recording starts
+  over the journal that holds it. Every later temporary launch leaves the
+  journal byte for byte as it is. The first launch whose library opens saves
+  it in the interrupted-recording recovery that runs at launch (and before any
+  start), exactly as it saves a Stop the process died during: the same hike,
+  recorded walk, History entry and Health Connect filing, silently and without
+  the rating prompt. SQLite's corruption report later in a launch
   that opened the files on disk closes the file and fails that launch's
   database work like any other error; nothing deletes it. The full list lives
   in `LibraryStorage`'s KDoc.

@@ -225,6 +225,7 @@ object WatchFigureFormatter {
             WatchCommandRefusal.NO_ACTIVE_RECORDING -> R.string.refusal_no_active_recording
             WatchCommandRefusal.BUSY_FINISHING -> R.string.refusal_busy_finishing
             WatchCommandRefusal.FINISH_ON_PHONE -> R.string.refusal_finish_on_phone
+            WatchCommandRefusal.KEPT_UNSAVED -> R.string.refusal_kept_unsaved
             WatchCommandRefusal.PHONE_UNREACHABLE -> R.string.refusal_phone_unreachable
             WatchCommandRefusal.RECORDING_CHANGED -> R.string.refusal_recording_changed
             WatchCommandRefusal.STALE_BUTTON -> R.string.refusal_stale_button

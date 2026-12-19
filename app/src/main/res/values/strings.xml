@@ -48,6 +48,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">Saved Hikes Unavailable</string>
     <string name="library_storage_temporary_body">OpenHikes couldn’t open its saved hikes. This launch is using temporary storage, so changes won’t survive a relaunch. Existing data was left untouched.</string>
+    <string name="library_storage_temporary_recording">Hikes you record are kept on this device and added to your saved hikes when OpenHikes can open them again.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Search This Area</string>
     <string name="map_search_area_searching">Searching…</string>

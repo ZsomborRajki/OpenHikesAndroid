@@ -359,6 +359,9 @@ internal class LocalFakeHikeRepository : HikeRepository {
     var createDraftGate: CompletableDeferred<Unit>? = null
     var finalizeGate: CompletableDeferred<Unit>? = null
     var lastFinalizedPrepared: PreparedRecording? = null
+    var lastFinalizedEndedAtEpochMillis: Long? = null
+    var finalizeCount: Int = 0
+        private set
 
     /** Number of upcoming [observeHike] reads that fail as an unreadable database would. */
     var failingHikeLookups: Int = 0
@@ -597,6 +600,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
         } else {
             lastPrepared = prepared
             lastFinalizedPrepared = lastPrepared
+            lastFinalizedEndedAtEpochMillis = endedAtEpochMillis
+            finalizeCount += 1
             hikesState.update { it.filterNot { h -> h.id == hikeId } + finalized }
             localStateMap.update { it + (hikeId to HikeLocalState(hikeId = hikeId, ownsRecordingDraft = false)) }
             Result.success(finalized)

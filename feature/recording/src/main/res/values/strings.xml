@@ -54,7 +54,9 @@
     <string name="recording_failure_precise_required">Precise location access is needed to trace accurate trails.</string>
     <string name="recording_failure_too_short">Record at least two GPS points before saving a hike.</string>
     <string name="recording_failure_storage_unavailable">Storage isn’t available on this device right now.</string>
-    <string name="recording_failure_library_unavailable">OpenHikes couldn’t open its saved hikes, so recording is off for now. A recording that was under way stays on this device until they can be opened.</string>
+    <string name="recording_library_unavailable_notice">OpenHikes couldn’t open its saved hikes. This recording stays on this device and is added to them when OpenHikes can open them again. Photos and places can’t be added to it until then.</string>
+    <string name="recording_kept_title">Hike kept on this device</string>
+    <string name="recording_kept_body">OpenHikes couldn’t open its saved hikes, so this hike waits on this device and is added to them when OpenHikes can open them again. You can record another hike then.</string>
     <string name="recording_failure_save_generic">Couldn’t save this hike yet. Your trail is safe in the local journal — retry when ready.</string>
     <string name="recording_failure_discard">Couldn’t finish discarding this recording. Try again to remove it from this device.</string>
 

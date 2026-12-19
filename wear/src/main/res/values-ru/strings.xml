@@ -35,6 +35,7 @@
     <string name="refusal_finish_on_phone">Завершите этот поход на телефоне.</string>
     <string name="refusal_phone_unreachable">Не удалось связаться с телефоном. Попробуйте снова.</string>
     <string name="refusal_recording_changed">Этот поход завершён на телефоне.</string>
+    <string name="refusal_kept_unsaved">Телефону не удалось открыть сохраненные походы, поэтому он оставил этот поход, чтобы сохранить его позже.</string>
     <string name="refusal_stale_button">Эта кнопка устарела. Проверьте поход и попробуйте снова.</string>
     <string name="refusal_dismiss">Закрыть</string>
     <string name="ongoing_channel_name">Поход на телефоне</string>

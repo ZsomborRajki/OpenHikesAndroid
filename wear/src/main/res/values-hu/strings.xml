@@ -35,6 +35,7 @@
     <string name="refusal_finish_on_phone">Ezt a túrát a telefonon fejezd be.</string>
     <string name="refusal_phone_unreachable">Nem érhető el a telefon. Próbáld újra.</string>
     <string name="refusal_recording_changed">Az a túra véget ért a telefonon.</string>
+    <string name="refusal_kept_unsaved">A telefon nem tudta megnyitni a mentett túrákat, ezért megtartotta ezt a túrát, és később menti.</string>
     <string name="refusal_stale_button">Az a gomb elavult volt. Ellenőrizd a túrát, és próbáld újra.</string>
     <string name="refusal_dismiss">Bezárás</string>
     <string name="ongoing_channel_name">Túra a telefonodon</string>

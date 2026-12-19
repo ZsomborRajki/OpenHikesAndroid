@@ -116,14 +116,6 @@ sealed interface RecordingFailure {
 
     data object StorageUnavailable : RecordingFailure
 
-    /**
-     * The hike library could not be opened this launch, so it runs on temporary storage (see
-     * `LibraryStorage`). A recording is neither started nor recovered then: a hike saved into the
-     * stand-in would be gone at the end of the launch, taking with it the journal its save had
-     * deleted. The journal of a recording under way stays on disk for a launch that can save it.
-     */
-    data object LibraryUnavailable : RecordingFailure
-
     data class Storage(val detail: String) : RecordingFailure
 
     data class Save(val detail: String) : RecordingFailure

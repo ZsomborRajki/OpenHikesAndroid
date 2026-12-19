@@ -27,6 +27,9 @@ enum class QuickSettingsCommand(val wireValue: String) {
     START_RECORDING("start_recording"),
     STOP_DISCARD_PROMPT("stop_discard_prompt"),
     OPEN_SAVE_RETRY("open_save_retry"),
+
+    /** Opens the recording screen, which says a stopped recording was kept rather than saved. */
+    SHOW_KEPT_RECORDING("show_kept_recording"),
     WALK_END_CONFLICT("walk_end_conflict"),
     OPEN_TRAIL_MAKER("open_trail_maker");
 

@@ -47,7 +47,9 @@
     <string name="recording_failure_precise_required">Για ακριβή μονοπάτια απαιτείται πρόσβαση στην ακριβή τοποθεσία.</string>
     <string name="recording_failure_too_short">Καταγράψτε τουλάχιστον δύο σημεία GPS πριν αποθηκεύσετε μια πεζοπορία.</string>
     <string name="recording_failure_storage_unavailable">Ο αποθηκευτικός χώρος δεν είναι διαθέσιμος σε αυτήν τη συσκευή αυτήν τη στιγμή.</string>
-    <string name="recording_failure_library_unavailable">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του, οπότε η εγγραφή είναι προς το παρόν απενεργοποιημένη. Μια εγγραφή σε εξέλιξη παραμένει σε αυτήν τη συσκευή μέχρι να μπορέσουν να ανοίξουν.</string>
+    <string name="recording_library_unavailable_notice">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του. Αυτή η εγγραφή παραμένει σε αυτήν τη συσκευή και προστίθεται σε αυτές όταν το OpenHikes μπορέσει να τις ανοίξει ξανά. Μέχρι τότε δεν μπορούν να προστεθούν φωτογραφίες και μέρη.</string>
+    <string name="recording_kept_title">Η πεζοπορία παραμένει σε αυτήν τη συσκευή</string>
+    <string name="recording_kept_body">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του, οπότε αυτή η πεζοπορία περιμένει σε αυτήν τη συσκευή και προστίθεται σε αυτές όταν το OpenHikes μπορέσει να τις ανοίξει ξανά. Τότε μπορείτε να καταγράψετε άλλη πεζοπορία.</string>
     <string name="recording_failure_save_generic">Αδυναμία αποθήκευσης αυτής της πεζοπορίας ακόμη. Το μονοπάτι σας είναι ασφαλές στο τοπικό ημερολόγιο – δοκιμάστε ξανά όταν είστε έτοιμοι.</string>
     <string name="recording_places_section_title">Μέρη</string>
     <string name="recording_photos_section_title">Φωτογραφίες</string>

@@ -182,6 +182,23 @@ class TrackJournal(
         }
     }
 
+    /**
+     * Names the session [title] in its metadata, atomically and leaving everything else as it is:
+     * the name a stopped recording kept for a later save takes then ([KeptRecording]).
+     */
+    suspend fun retitle(title: String) = mutex.withLock {
+        withContext(ioDispatcher) {
+            runIo {
+                val current = metadata ?: throw TrackJournalException.Io("No recording session is open.")
+                if (current.title != title) {
+                    val updated = current.copy(title = title)
+                    metadata = updated
+                    writeMetadata(updated)
+                }
+            }
+        }
+    }
+
     suspend fun flush() = mutex.withLock {
         withContext(ioDispatcher) {
             runIo { flushInternal() }

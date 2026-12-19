@@ -35,6 +35,7 @@
     <string name="refusal_finish_on_phone">Terminez cette randonnée sur votre téléphone.</string>
     <string name="refusal_phone_unreachable">Impossible de joindre votre téléphone. Réessayez.</string>
     <string name="refusal_recording_changed">Cette randonnée est terminée sur votre téléphone.</string>
+    <string name="refusal_kept_unsaved">Votre téléphone n’a pas pu ouvrir ses randonnées enregistrées : il garde cette randonnée pour l’enregistrer plus tard.</string>
     <string name="refusal_stale_button">Ce bouton n’était plus à jour. Vérifiez la randonnée et réessayez.</string>
     <string name="refusal_dismiss">Fermer</string>
     <string name="ongoing_channel_name">Randonnée sur votre téléphone</string>

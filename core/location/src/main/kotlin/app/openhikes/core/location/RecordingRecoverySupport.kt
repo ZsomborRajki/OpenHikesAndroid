@@ -3,6 +3,8 @@ package app.openhikes.core.location
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.common.RecordingTitleWords
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -18,6 +20,12 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Restores interrupted recording sessions from disk [TrackJournal] across app restarts and process death.
+ *
+ * On a launch that could not open the hike library ([LibraryStorage]) the journal is all there is:
+ * a recording under way comes back from it as on any launch, but claims no draft (the stand-in's
+ * would be gone at the next launch) and sweeps none (the library's cannot be read). A stopped one
+ * is left exactly as it is on disk and published as [KeptRecording], for the first launch that can
+ * open the library, which saves it here as it saves a Stop the process died during.
  */
 @Suppress("LongParameterList")
 internal class RecordingRecoverySupport(
@@ -33,6 +41,7 @@ internal class RecordingRecoverySupport(
     private val journal: TrackJournal,
     private val serviceBridge: RecordingServiceBridge,
     private val hikeReminderController: HikeReminderController,
+    private val libraryStorage: LibraryStorage,
     private val onParkPausedSensors: () -> Unit,
     private val finalizeSession: suspend (TrackJournalSession, String?) -> Result<Hike>
 ) {
@@ -48,10 +57,18 @@ internal class RecordingRecoverySupport(
                 )
                 return
             }
+            val libraryDurable = libraryStorage.isDurable()
+            // Whatever the journal holds now says whether a recording is kept, nothing before it.
+            runtime.keptRecording = null
             if (loadedSession == null) {
-                runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = null) }
+                if (libraryDurable) {
+                    runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = null) }
+                }
                 runtime.resetSession()
-            } else if (prepareRecoveredRuntime(loadedSession)) {
+            } else if (loadedSession.metadata.endedAtEpochMillis != null && !libraryDurable) {
+                runtime.keptRecording = KeptRecording(loadedSession.metadata.sessionId)
+                runtime.resetSession()
+            } else if (prepareRecoveredRuntime(loadedSession, libraryDurable)) {
                 val normalized = RecordingPreparation.normalizedPoints(loadedSession.points)
                 liveTrailMatcher.rebuildFromNormalized(normalized)
                 runtime.rebuildLiveState(normalized)
@@ -78,22 +95,28 @@ internal class RecordingRecoverySupport(
         }
     }
 
-    private suspend fun prepareRecoveredRuntime(session: TrackJournalSession): Boolean {
+    private suspend fun prepareRecoveredRuntime(session: TrackJournalSession, libraryDurable: Boolean): Boolean {
         val sessionId = session.metadata.sessionId
-        runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = HikeId(sessionId)) }
         val draftTitle = session.metadata.title
             ?: RecordingTitle.defaultTitle(session.metadata.startedAtEpochMillis, titleWords)
-        val draftClaim = hikeRepository.createOrClaimRecordingDraft(
-            hikeId = HikeId(sessionId),
-            startedAtEpochMillis = session.metadata.startedAtEpochMillis,
-            title = draftTitle
-        )
-        if (draftClaim.isFailure) {
-            runtime.fail(
-                RecordingFailure.Save(draftClaim.exceptionOrNull()?.message ?: "Draft recovery failed"),
-                endLocationUpdates = false
+        if (libraryDurable) {
+            runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = HikeId(sessionId)) }
+            // A recording kept on a launch that could not open the library has no draft yet: this
+            // makes it, as its start would have.
+            val draftClaim = hikeRepository.createOrClaimRecordingDraft(
+                hikeId = HikeId(sessionId),
+                startedAtEpochMillis = session.metadata.startedAtEpochMillis,
+                title = draftTitle
             )
-            return false
+            if (draftClaim.isFailure) {
+                runtime.fail(
+                    RecordingFailure.Save(draftClaim.exceptionOrNull()?.message ?: "Draft recovery failed"),
+                    endLocationUpdates = false
+                )
+                return false
+            }
+        } else {
+            runtime.hasUnreadableDraft = true
         }
         runtime.fixWindow = RecordingFixWindow(
             session.metadata.pausedIntervals.lastOrNull()?.endedAtEpochMillis

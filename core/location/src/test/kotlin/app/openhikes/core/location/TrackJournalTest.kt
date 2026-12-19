@@ -222,6 +222,29 @@ class TrackJournalTest {
         }
     }
 
+    @Test
+    fun retitlingAFinishedSessionChangesItsTitleAloneAndSurvivesAReopen() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val directory = tempFolder.newFolder()
+        val journal = TrackJournal(directory = directory, clock = clock, ioDispatcher = dispatcher)
+        val startedAt = clock.now().toEpochMilli()
+        journal.start(sessionId = "kept", startedAtEpochMillis = startedAt, title = "Hike")
+        journal.append(pointAt(offsetSeconds = 0L))
+        journal.pause(startedAt + 5_000L)
+        journal.resume(startedAt + 65_000L)
+        journal.append(pointAt(offsetSeconds = 70L))
+        journal.finish(atEpochMillis = startedAt + 80_000L, title = "Morning Hike", customName = "Ridge Loop")
+        val finished = checkNotNull(journal.loadSession())
+
+        journal.retitle("Morning Hike near Zermatt")
+
+        val reopened = checkNotNull(
+            TrackJournal(directory = directory, clock = clock, ioDispatcher = dispatcher).loadSession()
+        )
+        assertThat(reopened.metadata).isEqualTo(finished.metadata.copy(title = "Morning Hike near Zermatt"))
+        assertThat(reopened.points).isEqualTo(finished.points)
+    }
+
     private fun newJournal(dispatcher: kotlinx.coroutines.CoroutineDispatcher): TrackJournal = TrackJournal(
         directory = tempFolder.newFolder(),
         clock = clock,

@@ -49,7 +49,9 @@
     <string name="recording_failure_precise_required">Per tracciare sentieri precisi serve l’accesso alla posizione esatta.</string>
     <string name="recording_failure_too_short">Registra almeno due punti GPS prima di salvare un’escursione.</string>
     <string name="recording_failure_storage_unavailable">Lo spazio di archiviazione non è disponibile su questo dispositivo in questo momento.</string>
-    <string name="recording_failure_library_unavailable">OpenHikes non ha potuto aprire le escursioni salvate, quindi la registrazione è disattivata per ora. Una registrazione in corso resta su questo dispositivo finché non si potranno aprire.</string>
+    <string name="recording_library_unavailable_notice">OpenHikes non ha potuto aprire le escursioni salvate. Questa registrazione resta su questo dispositivo e verrà aggiunta quando OpenHikes potrà riaprirle. Fino ad allora non si possono aggiungere foto né luoghi.</string>
+    <string name="recording_kept_title">Escursione conservata su questo dispositivo</string>
+    <string name="recording_kept_body">OpenHikes non ha potuto aprire le escursioni salvate, quindi questa escursione attende su questo dispositivo e verrà aggiunta quando OpenHikes potrà riaprirle. Potrai allora registrare un’altra escursione.</string>
     <string name="recording_failure_save_generic">Impossibile salvare ancora questa escursione. Il sentiero è al sicuro nel diario locale – riprova quando vuoi.</string>
     <string name="recording_places_section_title">Luoghi</string>
     <string name="recording_photos_section_title">Foto</string>

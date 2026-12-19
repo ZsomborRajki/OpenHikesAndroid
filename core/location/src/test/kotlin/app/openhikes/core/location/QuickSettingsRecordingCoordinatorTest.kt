@@ -90,6 +90,39 @@ class QuickSettingsRecordingCoordinatorTest {
         assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.IDLE)
     }
 
+    /**
+     * A launch that could not open the hike library keeps a stopped recording to save later: the
+     * tile says so rather than that it was saved, and offers no retry, which could not help.
+     */
+    @Test
+    fun aStopOnALaunchThatCannotOpenTheLibraryReportsTheRecordingKept() = runTest {
+        val recording = TileRecordingFake().apply { keepsStopsUnsaved = true }
+        val coordinator = createCoordinator(recording = recording)
+
+        recording.start()
+        recording.nextStopStep = RecordingStopStep.ASK_NAME
+        val outcome = coordinator.toggleRecording()
+
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.StoppedKept)
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(recording.state.value.canRetrySave).isFalse()
+    }
+
+    /** The journal holds the kept recording until it is saved, so a Start shows it instead. */
+    @Test
+    fun foregroundStartShowsAKeptRecordingInsteadOfStartingAnother() = runTest {
+        val recording = TileRecordingFake().apply {
+            recoverableSession = RecordingSessionState(
+                libraryUnavailable = true,
+                keptRecording = KeptRecording("rec-kept")
+            )
+        }
+        val coordinator = createCoordinator(recording = recording, launchConfig = LaunchConfig())
+
+        assertThat(coordinator.foregroundStartHandoff()).isEqualTo(RecordingStartHandoff.SHOW_RECORDING)
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+    }
+
     @Test
     fun aStopMeantForAnotherRecordingEndsNothing() = runTest {
         val recording = TileRecordingFake()
@@ -287,6 +320,7 @@ class QuickSettingsRecordingCoordinatorTest {
         var nextStopStep: RecordingStopStep = RecordingStopStep.END_EMPTY
         var nextDiscardIfEmptyResult: EmptySessionDiscardResult? = null
         var failNextFinalSave = false
+        var keepsStopsUnsaved = false
         var stopCount = 0
             private set
         val offeredTitles = mutableListOf<String?>()
@@ -326,11 +360,16 @@ class QuickSettingsRecordingCoordinatorTest {
                 )
                 return Result.failure(IOException("Disk full"))
             }
-            return saved(offeredTitle)
+            return if (keepsStopsUnsaved) kept() else saved(offeredTitle)
         }
         override suspend fun retrySave(): Result<Hike> {
             if (!stateFlow.value.canRetrySave) return Result.failure(IllegalStateException("Nothing to retry"))
             return saved(offeredTitle = null)
+        }
+        private fun kept(): Result<Hike> {
+            val id = checkNotNull(stateFlow.value.sessionId)
+            stateFlow.value = RecordingSessionState(libraryUnavailable = true, keptRecording = KeptRecording(id))
+            return Result.failure(RecordingKeptException(id))
         }
         private fun saved(offeredTitle: String?): Result<Hike> {
             stateFlow.value = RecordingSessionState()

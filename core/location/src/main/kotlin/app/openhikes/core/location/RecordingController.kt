@@ -35,7 +35,15 @@ data class RecordingSessionState(
      * written so a collector that missed the states in between still reads the right one; see
      * [RecordingStateFlow].
      */
-    val hapticCue: ActivityHapticCue? = null
+    val hapticCue: ActivityHapticCue? = null,
+    /**
+     * This launch could not open the hike library: a recording is carried by its journal alone,
+     * and Stop keeps it there ([keptRecording]) for a later launch to save. A photo or place has
+     * no hike to go into until then, so none is offered. See [DefaultRecordingController].
+     */
+    val libraryUnavailable: Boolean = false,
+    /** A stopped recording this launch keeps unsaved, and which no new recording may replace. */
+    val keptRecording: KeptRecording? = null
 ) {
     val isActive: Boolean
         get() = when (phase) {
@@ -60,6 +68,21 @@ data class RecordingSessionState(
  * temporary navigation away from the recording screen.
  */
 data class CompletedRecordingSave(val sessionId: String, val hikeId: HikeId)
+
+/**
+ * A stopped recording kept in its journal, with its points, pauses, end and name, because this
+ * launch could not open the hike library to save it. The first launch that can open the library
+ * saves it as the hike [sessionId], before anything else can start a recording. Until then no new
+ * recording starts: the journal holds one recording, and a new one would replace it.
+ */
+data class KeptRecording(val sessionId: String)
+
+/**
+ * What [RecordingController.stop] answers when the recording was kept rather than saved
+ * ([KeptRecording]): there is no hike yet to open, to show as saved, or to ask a rating after.
+ */
+class RecordingKeptException(val sessionId: String) :
+    IllegalStateException("The hike library could not be opened; the recording is kept to be saved later.")
 
 /**
  * App-scoped live recording engine contract shared between `:feature:recording`, `:app`,

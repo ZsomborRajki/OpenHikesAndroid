@@ -99,15 +99,17 @@ sealed interface RecordingAction {
 
 /**
  * Chip-row actions for the recording sheet, offered only while a hike is actually being recorded
- * so photos and places always have a hike to attach to.
+ * so photos and places always have a hike to attach to. A recording on a launch that could not open
+ * the hike library has none until a later launch saves it, so it offers neither.
  */
 internal fun RecordingUiState.sheetContextActions(onAction: (RecordingAction) -> Unit): SheetContextActions {
     val isRecordingHike = activeHikeId != null
+    val takesKeepsakes = isRecordingHike && !session.libraryUnavailable
     return SheetContextActions(
-        showPhotoActions = isRecordingHike,
+        showPhotoActions = takesKeepsakes,
         onTakePhoto = { onAction(RecordingAction.TakePhoto) },
         onAddPhotosFromLibrary = { onAction(RecordingAction.AddPhotosFromLibrary) },
-        showAddPlace = isRecordingHike,
+        showAddPlace = takesKeepsakes,
         onAddPlace = { onAction(RecordingAction.AddPlace) },
         showMotionSensors = isRecordingHike && offerMotionAccess,
         onMotionSensors = { onAction(RecordingAction.OpenMotionAccess) }

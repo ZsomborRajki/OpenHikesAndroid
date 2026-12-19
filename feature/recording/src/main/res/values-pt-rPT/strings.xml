@@ -49,7 +49,9 @@
     <string name="recording_failure_precise_required">É necessário acesso à localização exata para traçar trilhos precisos.</string>
     <string name="recording_failure_too_short">Grave pelo menos dois pontos GPS antes de guardar uma caminhada.</string>
     <string name="recording_failure_storage_unavailable">O armazenamento não está disponível neste dispositivo neste momento.</string>
-    <string name="recording_failure_library_unavailable">O OpenHikes não conseguiu abrir as caminhadas guardadas, por isso a gravação está desativada por agora. Uma gravação em curso fica neste dispositivo até que possam ser abertas.</string>
+    <string name="recording_library_unavailable_notice">O OpenHikes não conseguiu abrir as caminhadas guardadas. Esta gravação fica neste dispositivo e será adicionada quando o OpenHikes as puder voltar a abrir. Até lá, não é possível adicionar fotografias nem locais.</string>
+    <string name="recording_kept_title">Caminhada mantida neste dispositivo</string>
+    <string name="recording_kept_body">O OpenHikes não conseguiu abrir as caminhadas guardadas, por isso esta caminhada aguarda neste dispositivo e será adicionada quando o OpenHikes as puder voltar a abrir. Poderá então gravar outra caminhada.</string>
     <string name="recording_failure_save_generic">Ainda não foi possível guardar esta caminhada. O seu trilho está seguro no diário local — volte a tentar quando quiser.</string>
     <string name="recording_places_section_title">Locais</string>
     <string name="recording_photos_section_title">Fotografias</string>

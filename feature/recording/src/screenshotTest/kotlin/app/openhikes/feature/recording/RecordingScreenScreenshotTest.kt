@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.tooling.preview.Preview
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.location.KeptRecording
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingFailure
@@ -127,6 +128,47 @@ fun RecordingLargeFontPreview() {
             horizontalAccuracyMeters = 5.0,
             pointCount = 64
         )
+    )
+}
+
+/** A launch that could not open the saved hikes records into the journal alone, and says so. */
+@PreviewTest
+@Preview(name = "Recording Without Library Light", showBackground = true, widthDp = 411, heightDp = 700)
+@Composable
+fun RecordingWithoutLibraryLightPreview() {
+    RecordingPreviewHost(
+        darkTheme = false,
+        uiState = RecordingUiState(
+            session = RecordingSessionState(
+                phase = RecordingPhase.RECORDING,
+                sessionId = "shot-without-library",
+                libraryUnavailable = true
+            )
+        ),
+        stats = RecordingStatsSnapshot(
+            distanceMeters = 1_240.0,
+            recordedDurationSeconds = 900.0,
+            movingSeconds = 850.0,
+            horizontalAccuracyMeters = 4.0,
+            pointCount = 34
+        )
+    )
+}
+
+/** The hike that launch stopped, kept on the device in place of Start until it can be saved. */
+@PreviewTest
+@Preview(name = "Recording Kept Dark", showBackground = true, widthDp = 411, heightDp = 700)
+@Composable
+fun RecordingKeptDarkPreview() {
+    RecordingPreviewHost(
+        darkTheme = true,
+        uiState = RecordingUiState(
+            session = RecordingSessionState(
+                libraryUnavailable = true,
+                keptRecording = KeptRecording("shot-kept")
+            )
+        ),
+        stats = RecordingStatsSnapshot()
     )
 }
 

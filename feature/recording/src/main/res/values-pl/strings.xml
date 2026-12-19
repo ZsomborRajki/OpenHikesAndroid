@@ -51,7 +51,9 @@
     <string name="recording_failure_precise_required">Do rysowania dokładnych szlaków potrzebny jest dostęp do dokładnego położenia.</string>
     <string name="recording_failure_too_short">Nagraj co najmniej dwa punkty GPS przed zapisaniem wędrówki.</string>
     <string name="recording_failure_storage_unavailable">Pamięć na tym urządzeniu jest teraz niedostępna.</string>
-    <string name="recording_failure_library_unavailable">Nie udało się otworzyć zapisanych wędrówek, więc nagrywanie jest na razie wyłączone. Trwające nagranie zostaje na tym urządzeniu, dopóki nie da się ich otworzyć.</string>
+    <string name="recording_library_unavailable_notice">Nie udało się otworzyć zapisanych wędrówek. To nagranie zostaje na tym urządzeniu i zostanie do nich dodane, gdy OpenHikes znów będzie mógł je otworzyć. Do tego czasu nie można dodać do niego zdjęć ani miejsc.</string>
+    <string name="recording_kept_title">Wędrówka zostaje na tym urządzeniu</string>
+    <string name="recording_kept_body">Nie udało się otworzyć zapisanych wędrówek, więc ta wędrówka czeka na tym urządzeniu i zostanie do nich dodana, gdy OpenHikes znów będzie mógł je otworzyć. Wtedy możesz nagrać kolejną wędrówkę.</string>
     <string name="recording_failure_save_generic">Nie udało się jeszcze zapisać tej wędrówki. Twój szlak jest bezpieczny w lokalnym dzienniku – spróbuj ponownie, gdy zechcesz.</string>
     <string name="recording_places_section_title">Miejsca</string>
     <string name="recording_photos_section_title">Zdjęcia</string>

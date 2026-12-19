@@ -114,6 +114,8 @@ class PhoneRecordingTileSpokenTest {
                 TileState.PHONE_OUT_OF_REACH to "OpenHikes, Bring your phone closer to see its hike here.",
                 TileState.PHONE_NOT_RECORDING to
                     "OpenHikes, Start recording in OpenHikes on your phone, and it’ll show up here.",
+                TileState.PHONE_KEPT to
+                    "OpenHikes, Start recording in OpenHikes on your phone, and it’ll show up here.",
                 TileState.WATCH_RECORDING to
                     "Recording on this watch, 1 hour 2 minutes, 3.2 miles, $LONG_NAME",
                 TileState.WATCH_PAUSED to "Paused on this watch, 1 hour 2 minutes, 3.2 miles, $LONG_NAME",
@@ -161,6 +163,13 @@ class PhoneRecordingTileSpokenTest {
         PHONE_CHECKING(R.string.app_name),
         PHONE_OUT_OF_REACH(R.string.app_name),
         PHONE_NOT_RECORDING(R.string.app_name),
+
+        /**
+         * A Stop from the watch that a phone launch unable to open its saved hikes kept to save
+         * later: the hike has ended there, so the tile reads as no hike on the phone, and the note
+         * saying it was kept is the watch app's, where Stop was pressed.
+         */
+        PHONE_KEPT(R.string.app_name),
         WATCH_RECORDING(R.string.watch_recording_title, hasClock = true, hasTrail = true),
         WATCH_PAUSED(R.string.watch_paused_title, hasClock = true, hasTrail = true),
         WATCH_INTERRUPTED(R.string.app_name),
@@ -188,6 +197,11 @@ class PhoneRecordingTileSpokenTest {
             PHONE_CHECKING -> phone(resources, WatchPhoneLinkState().checking())
             PHONE_OUT_OF_REACH -> phone(resources, WatchPhoneLinkState(reach = WatchPhoneReach.OUT_OF_REACH))
             PHONE_NOT_RECORDING -> phone(resources, WatchPhoneLinkState().checking().silent())
+            PHONE_KEPT -> phone(
+                resources,
+                phoneHike(WatchPhoneRecordingState.IDLE)
+                    .copy(wait = WatchCommandWait(refusal = WatchCommandRefusal.KEPT_UNSAVED))
+            )
             WATCH_RECORDING -> PhoneRecordingTileContent.fromWatch(
                 resources,
                 watchWalk(isPaused = false),
@@ -235,7 +249,7 @@ class PhoneRecordingTileSpokenTest {
                 PHONE_REFUSED -> clock
                 WATCH_RECORDING, WATCH_PAUSED -> clock + tenths.format(Measure(MILES, MeasureUnit.MILE))
                 WATCH_INTERRUPTED, WATCH_UNSAVED -> listOf(tenths.format(Measure(KILOMETERS, MeasureUnit.KILOMETER)))
-                PHONE_CHECKING, PHONE_OUT_OF_REACH, PHONE_NOT_RECORDING, WATCH_UNREADABLE -> emptyList()
+                PHONE_CHECKING, PHONE_OUT_OF_REACH, PHONE_NOT_RECORDING, PHONE_KEPT, WATCH_UNREADABLE -> emptyList()
             }
         }
 

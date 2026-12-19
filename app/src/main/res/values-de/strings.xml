@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">Gespeicherte Wanderungen nicht verfügbar</string>
     <string name="library_storage_temporary_body">OpenHikes konnte seine gespeicherten Wanderungen nicht öffnen. Dieser Start verwendet einen temporären Speicher, daher bleiben Änderungen nach einem Neustart nicht erhalten. Vorhandene Daten wurden nicht verändert.</string>
+    <string name="library_storage_temporary_recording">Wanderungen, die du aufzeichnest, bleiben auf diesem Gerät und kommen zu deinen gespeicherten Wanderungen, sobald OpenHikes sie wieder öffnen kann.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">In diesem Bereich suchen</string>
     <string name="map_search_area_searching">Suche läuft …</string>
