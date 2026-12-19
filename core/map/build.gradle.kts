@@ -23,9 +23,11 @@ android {
     }
 
     // The release journey's copies of the app's tags and map look, which
-    // ReleaseJourneyContractTest checks against the app's own.
+    // ReleaseJourneyContractTest checks against the app's own, and the journey's device-free
+    // decisions (ErrorDialogDecisionTest): :releasetest runs no unit tests of its own.
     sourceSets.named("test") {
         kotlin.directories += "../../releasetest/src/appContract/kotlin"
+        kotlin.directories += "../../releasetest/src/journeyRules/kotlin"
     }
 }
 

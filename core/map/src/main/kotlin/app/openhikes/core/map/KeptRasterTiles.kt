@@ -49,6 +49,11 @@ import kotlinx.coroutines.flow.stateIn
  * - a server's `no-cache` counts as `must-revalidate`, so such a tile is not drawn from MapLibre's
  *   cache offline past its expiry (MapLibre's own loader reads only `must-revalidate`).
  *
+ * So a kept tile, which carries no date, is drawn only when the network cannot answer, and then
+ * however old it is: what Stadia's offline guide allows ("may serve a stale tile if the user's
+ * device is offline") and Thunderforest's terms too ("retain tiles beyond the HTTP Expiry date,
+ * until fresh tiles are downloaded"); see their [MapStyleCatalog] entries.
+ *
  * MapLibre's own cache is never read: it is MapLibre's database, written by its own copy of SQLite,
  * and a second reader in the process could see a page mid-write. So a tile MapLibre draws from that
  * cache while it is still fresh is kept only once MapLibre asks for it again, when its copy expires.

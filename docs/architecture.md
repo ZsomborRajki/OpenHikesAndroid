@@ -49,7 +49,8 @@ OpenHikesAndroid/
 │   └── testing-android/         # Android/Compose: TrailMapHost fake, Robolectric
 │                                #   & Compose UI helpers (depends on :core:testing)
 ├── wear/                        # Wear OS companion app and composition root:
-│                                #   phone-recording mirror, tile, ongoing activity
+│                                #   phone-recording mirror, tile, ongoing activity,
+│                                #   own recording and its WorkManager retry
 │                                #   (depends on :core:model, :core:common,
 │                                #   :core:wearable only)
 ├── releasetest/                 # Test-only module: UiAutomator journeys that
@@ -137,17 +138,20 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   because a library read lacks their hike. Only the hiker's
   *Delete All Saved Tiles* or a hike's delete button removes them otherwise;
   *Clear Map Cache* never does. A write needs 200 MB of free space beyond the
-  tile, and Stadia's tiles stay under 100 MB together; a refused or failed
-  write leaves the map drawing from the network as before, and a delete that
-  fails says so and leaves the amount showing what is left. The maps whose
-  tiles are kept are exactly the catalog entries with `keepsBrowsedTiles`:
-  OpenHikes (in all four palettes, which share one tile set), and the Pro
-  styles Stadia Outdoors, Stamen Terrain and Thunderforest Outdoors; a style
-  added later keeps nothing unless its entry says so. A Pro style's tiles are
-  kept and served only while `MapStyleCatalog.renderable` lets that style
-  draw: while OpenHikes Pro is locked they are neither kept nor answered, and
-  never answer another style's requests, but they stay on the device and in
-  the Storage amount, and draw again when Pro comes back.
+  tile, and Stadia's kept tiles stay within 45 MB together
+  (`KeptTileQuota.STADIA`: Stadia's 100 MB a device, less all MapLibre's
+  ambient cache could hold of Stadia's tiles; Map Modes never writes a
+  Stadia sample to disk); a refused
+  or failed write leaves the map drawing from the network as before, and a
+  delete that fails says so and leaves the amount showing what is left. The
+  maps whose tiles are kept are exactly the catalog entries with
+  `keepsBrowsedTiles`: OpenHikes (in all four palettes, which share one tile
+  set), and the Pro styles Stadia Outdoors, Stamen Terrain and Thunderforest
+  Outdoors; a style added later keeps nothing unless its entry says so. A Pro
+  style's tiles are kept and served only while `MapStyleCatalog.renderable`
+  lets that style draw: while OpenHikes Pro is locked they are neither kept
+  nor answered, and never answer another style's requests, but they stay on
+  the device and in the Storage amount, and draw again when Pro comes back.
 - **Schema changes never drop the library:** both Room schemas are exported
   to `core/database/schemas/` and frozen (see *Settled decisions* in
   `AGENTS.md`). Release builds carry migrations only (`OpenHikesMigrations`);
@@ -459,8 +463,9 @@ decision diverges them:
   fetched by `MapHttpResources` through `MapHttpFetcher`, on a client derived
   from the `@TileOkHttpClient` (the OpenHikes `User-Agent`, no cache) with
   MapLibre's own timeouts (30 s to connect, no read, write or call
-  timeout). What it fetches is stored only in
-  MapLibre's ambient cache (and, for kept tiles, `BrowsedTileKeeper`'s store).
+  timeout). That client has no HTTP cache, so what it fetches is stored only in
+  MapLibre's ambient cache (and, for kept tiles, `BrowsedTileKeeper`'s store),
+  and adds no third store to what `KeptTileQuota.STADIA` counts.
   `MapHttpResources` does what MapLibre's loader did, read from its source: one
   request per request asked; a copy MapLibre drew while still fresh revalidated
   only once it expires; validators on every revalidation; statuses and caching
@@ -489,15 +494,6 @@ decision diverges them:
   MapLibre release whose runtime takes the app's `User-Agent`
   (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose
   0.22.0); its KDoc lists what goes and what stays.
-- **OpenStreetMap tiles in the ambient cache:** MapLibre's ambient cache reads
-  only `max-age`, `Expires` and `must-revalidate`, evicts by size alone, and
-  draws a stored tile offline however old unless it was stored
-  `must-revalidate`. OpenStreetMap sends no `must-revalidate` (its tiles carry
-  `max-age`, `stale-while-revalidate=604800` and `stale-if-error=604800`), so
-  offline an OpenStreetMap tile is drawn from the cache past the seven days
-  `stale-if-error` allows, until the cache evicts it. Routing the engine's
-  requests through the app leaves that exactly as the engine's own loader left
-  it.
 - **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands
@@ -507,15 +503,46 @@ decision diverges them:
   bind a store holding anything that cannot be fetched again (downloaded
   countries, hikes, photos, journals, drafts, map tiles kept with hikes) as
   one.
+- **MapLibre's ambient cache against the tile hosts' terms:** it holds every
+  tile and resource the map fetched, up to `MAP_CACHE_BYTE_LIMIT` (50 MiB,
+  MapLibre Native's default, set by `MapRuntimeConfigurator` because Stadia's
+  quota counts it), and past that deletes the least recently drawn: by size,
+  never by age. It reads `max-age`, `must-revalidate`, `Expires` and the
+  validators, not `no-store` or `stale-if-error`; draws a stored tile at once
+  unless it expired and must be revalidated; online the app's
+  `MapHttpResources` revalidates it when it expires (at once when it came with
+  no expiry), as the engine's own loader did; and offline it keeps drawing it
+  however old. MapLibre offers no way to drop one provider's tiles or the
+  expired ones, only to resize, clear or expire the whole cache. Per host, as
+  read on December 19, 2026: Stadia's offline guide asks for the headers
+  observed and expired entries revalidated whenever possible, allows a stale
+  tile offline, and calls MapLibre Native's storage at its default
+  configuration within its limits, though its terms' item 5 speaks of data
+  "not retained for longer than the HTTP caching headers, or 7 days";
+  Thunderforest lets apps keep tiles past their expiry until fresh ones come;
+  OpenFreeMap's terms limit offline downloads and say nothing about a cache of
+  viewed tiles. For OpenStreetMap it is not established: the OSMF policy asks
+  for its caching headers honoured and does not permit offline use, its tiles
+  allow a stale copy for 7 days (`stale-if-error=604800`), and the engine
+  draws one offline however old, until size evicts it: OpenStreetMap sends no
+  `must-revalidate`. The engine's requests now go through the app (see *Map
+  engine requests*), which hands the cache the same expiry and flag the
+  engine's own loader stored, so this is unchanged. The evidence, with the source lines
+  and quotes, is on `useAmbientCache` (`MapLibreAmbientCache.kt`) and the
+  `MapStyleCatalog` entries.
 - **Auto-Save Tiles:** while the switch is on and a hike is selected
   (`MapClaimCoordinator`'s top claim), `BrowsedTileKeeper` keeps the tiles the
   map fetches anyway inside that hike's corridor, never one more request. Only
   maps whose terms allow keeping tiles on the device do it, each answer cited
   next to its `MapStyleCatalog` entry (`MapStyle.keepsBrowsedTiles`): the
   OpenHikes maps (basemap and extras to z15, the zoom a trail is read at), Stadia
-  Outdoors and Stamen Terrain (Stadia's terms §8: up to 100 MB a device), and
-  Thunderforest Outdoors. OpenStreetMap's tile server forbids offline use and
-  OpenFreeMap's terms say nothing, so neither is kept. A tile a downloaded
+  Outdoors and Stamen Terrain (Stadia's terms §8: 100 MB a device, of which
+  kept tiles take at most 45 MB), and Thunderforest Outdoors. A kept tile
+  carries no date and is drawn only when the network cannot answer, then
+  however old, as Stadia's offline guide and Thunderforest's terms allow.
+  OpenStreetMap's tile server forbids offline use, and OpenFreeMap's terms
+  allow only offline downloads the hiker starts and say nothing about keeping
+  viewed tiles, so neither is kept. A tile a downloaded
   country covers is never kept, and neither are Hiking Routes squares or
   terrain relief. Vector tiles are kept by `OpenHikesVectorTileProviders`;
   raster tiles go through `KeptRasterTiles`, which takes those maps' tile
@@ -588,11 +615,32 @@ decision diverges them:
   outranks its stillness. Stillness waits for a completed flush of the
   non-wake-up counter and expires without one, and `AutoPauseWatch` ends a still
   run on any other answer, so stale or thin evidence falls back to positions
-  alone. The evidence serves Auto-Pause only: it marks no recording point, so it
-  never changes distance. The running `location` foreground service is what
+  alone. The evidence marks no recording point, so it never changes distance.
+  The running `location` foreground service is what
   lets the sensors deliver in the background, so no other service type is
   declared. Play services activity recognition is not used, keeping
   `com.google.android.gms.*` inside `:core:wearable`.
+- **Step-count distance across GPS gaps:** `StepCounterDistanceEvidenceSource`
+  reads the same shared counter registration under the same conditions, plus
+  the hiker's Continue on the version of the Motion Sensors explanation that
+  names this use (`MotionSensorsDisclosure`, recorded in
+  `motion_disclosure_accepted_version`). Readings stay in memory for the
+  recording under way and are never written to the journal, the hike, GPX,
+  backup, or Health Connect. At Stop, `StepDistanceEvidence` turns the count
+  across each sparse leg into a distance range: `StepCountCredibility` decides
+  whether the count is a walk between the fixes at all, `StrideCalibrator` takes
+  the stride from this recording's own dense, well-fixed blocks within 30
+  minutes of the leg and within 25% of its walking cadence (rests left out), and
+  the range's relative error (30–40%) from how much those blocks vary and how
+  few they are. A gap steeper than every block it is calibrated on gives no
+  evidence. Where GPS alone settles a leg, the count acts only when it rules
+  GPS's path out at twice its stated error; otherwise the leg is saved exactly
+  as GPS alone saves it, so a count never turns a settled save into a review.
+  Where GPS alone leaves a leg open, the count settles it only when no other
+  path fits. A count wrong by up to twice its estimate never leaves a confident
+  path nobody walked where GPS alone was right or would have asked
+  (`TrailMatcherLegs.evidenceThatActs`). The whole answer is bounded by
+  `DISTANCE_EVIDENCE_BUDGET_MILLIS`.
 - **Background Trail Tracking (`BackgroundTrailTracker`, `:core:location`):**
   Off by default. Turning the Settings switch on shows the Play-required
   disclosure, then asks for each grant still missing: precise location while
@@ -775,8 +823,9 @@ own crash-safe journal and hands it to the phone's library.
   whether the hike exists at the next offer or launch, makes every crash point
   end in one hike and a remembered version. Only `stored`
   lets the watch delete its copy; `unavailable` (the library is not durable or
-  the save failed) keeps it for the next round (60 s, doubling to 30 min, and
-  whenever the phone comes back in reach or asks); `rejected` (a walk the
+  the save failed) keeps it for the next round (60 s, doubling to 30 min, while
+  the watch app's process lives; the background retry below; and whenever the
+  phone comes back in reach or asks); `rejected` (a walk the
   phone cannot read or that is too short) keeps it on the watch, shown, with
   its rejection written beside it (`WatchWalkRejection`: the walk's digest,
   the phone app's version the answer named, and the watch app's version), and
@@ -785,6 +834,59 @@ own crash-safe journal and hands it to the phone's library.
   app is updated, or the hiker taps Try again; Discard hike, confirmed,
   deletes it. Storing a walk changes no
   recording, writes nothing to Health Connect, and asks for no Play rating.
+- **When a walk is offered:** a round runs when the hiker or the phone asks for
+  one: the watch app on screen (once a showing, `OnEachShowing`: not again for
+  a recomposition or a configuration change), Stop (or Save) on the watch, the
+  phone asking (`walk/request`, as its app starts with a durable library), and
+  the hiker's Try again. It also runs when nobody asked: the phone coming back
+  in reach (Play services wakes the listener), the process's own retry (60 s,
+  doubling to 30 min, while the process lives), and an attempt of the
+  background retry. The recorder letting go of a walk a round had to leave
+  behind runs that round again, asked for if it was. The watch app's process
+  starting is not a reason for a round: the tile, the phone's pushes, and the
+  background retry start it far more often than a walk waits.
+- **Never in the middle of a recording, unless asked:** a round nobody asked
+  for asks `WatchWalkRecordingCheck` before each of its messages, the first
+  among them, whether a recording is under way on the watch (recording, paused,
+  or a Start waiting on the phone) or on the phone (the mirror, or the phone's
+  answer to `recording/request` when this process has heard nothing), and
+  sends nothing more once one is; it ends as a round that left its walks
+  unsent, so the process's own retry and the background retry try again later.
+  A round the hiker or the phone asked for does not ask, as before this retry:
+  opening the watch app, Stop, Try again, or the phone's app starting sends a
+  waiting walk during a recording on either device, since storing a walk
+  changes no recording.
+- **Background retry (`WatchWalkBackgroundRetry`, `:core:model`):** one unique
+  WorkManager work (`WorkManagerWatchWalkRetryScheduler`, `REPLACE`), whose
+  attempts (`WatchWalkRetryWorker`, through a Hilt entry point) run only while
+  the battery is not low, with no network constraint (the link to the phone is
+  not a network). *The bound:* each attempt that finds a walk waiting that a
+  round would offer, with attempts left, counts one against every such walk,
+  by its id and the digest of its bytes (`WatchWalkRetryCount`, written beside
+  the walk in the outbox before the attempt looks any further, and deleted with
+  the walk), whatever it then finds: no phone, a recording, a failed send, or a
+  process ended mid-attempt. A version of a walk gets at most four, however
+  often the retry is armed again and whoever arms it, so a phone whose app
+  keeps dying and asking buys no more wake-ups. A walk past its bound is never
+  the reason for an attempt, but still goes in any round that runs, for the
+  next ask. *The schedule:* a round about to offer a walk with attempts left to
+  a phone in reach starts it over just before its first message, so a process
+  that is frozen or ends mid-send, or after a failed send or a lost or
+  `unavailable` answer, still tries again; attempts then come about 5, 15, 35,
+  and 75 minutes in (a 5-minute initial delay, then exponential back-off from
+  10 minutes, which WorkManager caps at 5 hours). These are minimums, counted
+  from the end of each run, that Doze and the standby bucket stretch. While an
+  attempt runs, a round started meanwhile leaves the schedule to it: the attempt
+  reads the walks again after its round and goes on while any has attempts
+  left, at the schedule's next, longer, wait; one that settled its outcome
+  before reading them (no phone, nothing due, its count not written) arms the
+  schedule as it ends instead. A round that leaves no walk with
+  attempts left lets the work go, unless an attempt runs. Each attempt waits for
+  the recorder to read its journal and checks, at run time and cheapest first:
+  a walk with attempts left (the disk), a phone in reach (no message
+  otherwise), and then, in its round, no recording under way. WorkManager starts
+  on demand (`OpenHikesWatchApplication` is its `Configuration.Provider`, and
+  the manifest removes its startup initializer).
 - **Surfaces:** the recording's ongoing activity is a plain local-only ongoing notification
   (no foreground service: mirroring holds no sensor) whose stopwatch runs from
   the reading's `elapsedRealtime` anchor. The tile shows minute-precision time,

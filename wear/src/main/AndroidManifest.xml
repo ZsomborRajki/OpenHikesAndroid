@@ -84,6 +84,19 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- WorkManager runs the background retry of a walk the phone has not stored; the app
+             starts it on demand (OpenHikesWatchApplication), not at every start of its process. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
         <service
             android:name=".tile.PhoneRecordingTileService"
             android:description="@string/tile_description"

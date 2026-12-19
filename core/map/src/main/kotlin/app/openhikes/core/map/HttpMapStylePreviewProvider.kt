@@ -34,7 +34,9 @@ import okhttp3.Request
  *
  * Requires all four tiles of a [TilePreviewFrame] so a card never renders a broken partial grid,
  * and caches finished composites in memory keyed by `(styleId, z, x, y)` so reopening Map Modes
- * reuses previews without re-billing commercial tile providers.
+ * reuses previews without re-billing commercial tile providers. A source that may not be cached on
+ * disk ([TilePreviewSource.RasterTiles.cachedOnDisk], Stadia's) is fetched through a copy of
+ * [okHttpClient] without its HTTP cache, so none of its tiles is ever written there or read from it.
  */
 @Singleton
 internal class HttpMapStylePreviewProvider @Inject constructor(
@@ -43,6 +45,7 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
     private val mapProviderKeys: MapProviderKeys,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : MapStylePreviewProvider {
+    private val uncachedClient: OkHttpClient by lazy { okHttpClient.newBuilder().cache(null).build() }
     private val cacheLock = Any()
     private val finishedCache = object : LinkedHashMap<String, ImageBitmap>(CACHE_CAPACITY, CACHE_LOAD_FACTOR, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean =
@@ -74,9 +77,10 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
         source: TilePreviewSource.RasterTiles,
         frame: TilePreviewFrame
     ): ImageBitmap? = withContext(ioDispatcher) {
+        val client = if (source.cachedOnDisk) okHttpClient else uncachedClient
         val loaded = coroutineScope {
             frame.tiles.map { tile ->
-                async { tile to fetchTileBitmap(source.urlFor(tile)) }
+                async { tile to fetchTileBitmap(client, source.urlFor(tile)) }
             }.awaitAll()
         }
         if (loaded.any { it.second == null }) {
@@ -90,9 +94,9 @@ internal class HttpMapStylePreviewProvider @Inject constructor(
         }
     }
 
-    private fun fetchTileBitmap(url: String): Bitmap? = try {
+    private fun fetchTileBitmap(client: OkHttpClient, url: String): Bitmap? = try {
         val request = Request.Builder().url(url).get().build()
-        okHttpClient.newCall(request).execute().use { response ->
+        client.newCall(request).execute().use { response ->
             val bytes = if (response.isSuccessful) response.body.bytes() else ByteArray(0)
             if (bytes.isNotEmpty()) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
         }

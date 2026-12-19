@@ -3,12 +3,13 @@ package app.openhikes.core.map
 import android.content.Context
 import app.openhikes.core.model.MapProviderKeys
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.io.files.Path
 import org.maplibre.compose.logging.MapLogging
 import org.maplibre.compose.map.DefaultMapRuntime
+import org.maplibre.compose.map.MapRuntimeOptions
 import org.maplibre.compose.resource.MapResourceError
 import org.maplibre.compose.resource.MapResourceKind
 import org.maplibre.compose.resource.MapResourceLoad
@@ -62,12 +63,25 @@ internal class OpenHikesMapResourceProvider(
 }
 
 /**
+ * The options MapLibre's process-default runtime is created with: the ambient cache in [cacheFile]
+ * at the size [useAmbientCache] sets, and [resourceProvider], which takes every request the engine
+ * makes, so no header is set on the engine itself.
+ */
+@OptIn(ExperimentalMaplibreComposeApi::class)
+internal fun openHikesMapRuntimeOptions(cacheFile: File, resourceProvider: MapResourceProvider): MapRuntimeOptions =
+    MapRuntimeOptions(MapRuntimeOptions.Standard) {
+        useAmbientCache(cacheFile)
+        this.resourceProvider = resourceProvider
+    }
+
+/**
  * Configures MapLibre Compose's process-default runtime once before the first map instance is
- * created so every request a map makes goes through [OpenHikesMapResourceProvider]: the
- * `openhikes-relief://` terrain tiles and the OpenHikes styles' glyphs drawn in-process, and every
- * web request fetched through the app's own client with the OpenHikes `User-Agent`. MapLibre's log
- * lines go through [KeyRedactingMapLogger]. The ambient cache lives in the file
- * [MapLibreAmbientCache] measures for Settings.
+ * created ([openHikesMapRuntimeOptions]) so every request a map makes goes through
+ * [OpenHikesMapResourceProvider]: the `openhikes-relief://` terrain tiles and the OpenHikes styles'
+ * glyphs drawn in-process, and every web request fetched through the app's own client with the
+ * OpenHikes `User-Agent`. MapLibre's log lines go through [KeyRedactingMapLogger]. The ambient
+ * cache lives in the file [MapLibreAmbientCache] measures for Settings, at the size
+ * [useAmbientCache] sets.
  */
 @Singleton
 class MapRuntimeConfigurator @Inject internal constructor(
@@ -80,21 +94,23 @@ class MapRuntimeConfigurator @Inject internal constructor(
 ) {
     private val configured = AtomicBoolean(false)
 
-    @OptIn(ExperimentalMaplibreComposeApi::class, DelicateMaplibreComposeApi::class)
+    @OptIn(DelicateMaplibreComposeApi::class)
     fun ensureConfigured() {
         if (!configured.compareAndSet(false, true)) return
         // MapLibre Compose's log lines can name a request's URL, keyed ones included.
         MapLogging.logger = KeyRedactingMapLogger(mapProviderKeys)
         runCatching {
-            DefaultMapRuntime.configure {
-                cacheFile = Path(mapLibreCacheFile(context).absolutePath)
-                resourceProvider = OpenHikesMapResourceProvider(
-                    relief = reliefResourceProvider,
-                    glyphs = glyphResourceProvider,
-                    web = mapHttpResources,
-                    rasterTiles = keptRasterTiles
+            DefaultMapRuntime.configure(
+                from = openHikesMapRuntimeOptions(
+                    cacheFile = mapLibreCacheFile(context),
+                    resourceProvider = OpenHikesMapResourceProvider(
+                        relief = reliefResourceProvider,
+                        glyphs = glyphResourceProvider,
+                        web = mapHttpResources,
+                        rasterTiles = keptRasterTiles
+                    )
                 )
-            }
+            )
         }
     }
 }

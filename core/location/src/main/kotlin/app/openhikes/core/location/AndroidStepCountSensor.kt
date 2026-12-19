@@ -40,7 +40,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * the counter holds as far as anyone knows.
  *
  * Android 10+ only delivers step counts with [Manifest.permission.ACTIVITY_RECOGNITION], which
- * the hiker grants for Auto-Pause; without it, [start] refuses and nothing registers.
+ * the hiker grants after the Motion Sensors explanation; without it, [start] refuses and nothing
+ * registers.
  */
 @Singleton
 internal class AndroidStepCountSensor @Inject constructor(

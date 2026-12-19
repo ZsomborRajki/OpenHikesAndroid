@@ -6,6 +6,7 @@ import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkRejection
+import app.openhikes.core.model.WatchWalkRetryCount
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
@@ -19,7 +20,8 @@ import javax.inject.Singleton
  * [WatchWalkOutbox] as one file a walk in the app's no-backup files, named by when the walk began
  * and its id so the oldest goes first, each holding the walk as [WatchWalkCodec] encodes it.
  * Written to a temporary file, synced, and renamed into place. A walk the phone rejected has a
- * small file beside it saying so, which goes with the walk.
+ * small file beside it saying so, and one the background retry tried has another holding its count
+ * of attempts; both go with the walk.
  */
 @Singleton
 class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
@@ -56,6 +58,7 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
     override fun remove(walkId: String) {
         fileOf(walkId)?.delete()
         rejectionFile(walkId).delete()
+        retryCountFile(walkId).delete()
     }
 
     override fun rejection(walkId: String): WatchWalkRejection? {
@@ -89,7 +92,35 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
         rejectionFile(walkId).delete()
     }
 
+    override fun retryCount(walkId: String): WatchWalkRetryCount? {
+        val lines = runCatching { retryCountFile(walkId).readLines() }.getOrNull() ?: return null
+        val digest = lines.getOrNull(0)
+        val attempts = lines.getOrNull(1)?.toIntOrNull()
+        return if (digest != null && attempts != null) WatchWalkRetryCount(digest, attempts) else null
+    }
+
+    override fun markRetryCount(walkId: String, count: WatchWalkRetryCount) {
+        if (fileOf(walkId) == null) return
+        writeWhole(retryCountFile(walkId), "${count.digest}\n${count.attempts}")
+    }
+
+    /** Writes [text] to [target] through a synced temporary file, so it is there whole or not at all. */
+    private fun writeWhole(target: File, text: String) {
+        val temporary = File(directory, "${target.name}.tmp")
+        try {
+            FileOutputStream(temporary).use { out ->
+                out.write(text.encodeToByteArray())
+                out.fd.sync()
+            }
+            if (!temporary.renameTo(target)) throw IOException("${target.name} could not be put in place")
+        } finally {
+            temporary.delete()
+        }
+    }
+
     private fun rejectionFile(walkId: String) = File(directory, "$walkId$REJECTED_SUFFIX")
+
+    private fun retryCountFile(walkId: String) = File(directory, "$walkId$RETRIES_SUFFIX")
 
     private fun fileOf(walkId: String): File? =
         directory.listFiles().orEmpty().firstOrNull { parse(it.name)?.walkId == walkId }
@@ -109,5 +140,8 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
 
         /** Beside a walk, what the watch remembers of the phone rejecting it. */
         const val REJECTED_SUFFIX = ".rejected"
+
+        /** Beside a walk, the background attempts spent on it. */
+        const val RETRIES_SUFFIX = ".retries"
     }
 }

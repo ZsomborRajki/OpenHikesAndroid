@@ -15,10 +15,13 @@ android {
         }
     }
 
-    // The journeys' own copies of the app's test tags and map look: no class of the app's may be
-    // on this APK's classpath. :core:map's unit tests compile the same folder and check each copy.
+    // The journeys' own copies of the app's test tags and map look (no class of the app's may be
+    // on this APK's classpath), and the decisions they make that need no device, in plain Kotlin.
+    // This module runs no unit tests, so :core:map's compile both folders: they check each copy
+    // and test the decisions.
     sourceSets.named("main") {
         kotlin.directories += "src/appContract/kotlin"
+        kotlin.directories += "src/journeyRules/kotlin"
     }
 }
 
