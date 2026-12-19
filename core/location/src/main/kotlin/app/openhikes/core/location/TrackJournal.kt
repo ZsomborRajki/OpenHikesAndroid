@@ -100,12 +100,9 @@ class TrackJournal(
                 fileHandle = newHandle
                 committedByteCount = newHandle.seekToEnd()
                 hasTornTail = false
-<<<<<<< HEAD
                 pendingBreakOnNextAppend = false
-=======
                 sessionGeneration += 1
                 consecutiveFlushFailures = 0
->>>>>>> effe933
 
                 val nowMillis = clock.now().toEpochMilli()
                 val newMetadata = TrackJournalMetadata(
@@ -131,7 +128,6 @@ class TrackJournal(
         withContext(ioDispatcher) {
             runIo {
                 val wasEmpty = pending.isEmpty()
-<<<<<<< HEAD
                 val pointToAppend = if (pendingBreakOnNextAppend) {
                     pendingBreakOnNextAppend = false
                     point.copy(flags = point.flags or RecordingPointFlags.RESUMED)
@@ -142,7 +138,6 @@ class TrackJournal(
                 val nowMonotonicMillis = clock.monotonicMillis()
                 val elapsedMillis = lastFlushAtMonotonicMillis?.let { (nowMonotonicMillis - it).coerceAtLeast(0L) }
                     ?: Long.MAX_VALUE
->>>>>>> effe933
                 when {
                     pending.size >= BATCH_SIZE || elapsedMillis >= MAX_FLUSH_INTERVAL_MILLIS -> flushInternal()
                     wasEmpty || scheduledFlushJob?.isActive != true -> {
@@ -580,11 +575,8 @@ class TrackJournal(
         lastFlushAtMonotonicMillis = null
         committedByteCount = 0L
         hasTornTail = false
-<<<<<<< HEAD
         pendingBreakOnNextAppend = false
-=======
         consecutiveFlushFailures = 0
->>>>>>> effe933
     }
 
     private fun writeMetadata(targetMetadata: TrackJournalMetadata) {

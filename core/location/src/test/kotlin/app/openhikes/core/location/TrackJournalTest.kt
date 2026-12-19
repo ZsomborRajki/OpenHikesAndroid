@@ -328,7 +328,6 @@ class TrackJournalTest {
     }
 
     @Test
-<<<<<<< HEAD
     fun lostResumeRecordBreaksSurvivingRunsAcrossPreparationElevationTrailMatchingAndGpx() = runTest {
         val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
         val sessionId = UUID.randomUUID().toString()
@@ -859,7 +858,6 @@ class TrackJournalTest {
         val loaded = checkNotNull(freshReader.loadSession())
         assertThat(loaded.points).hasSize(1)
         assertThat(loaded.metadata.lastUpdatedAtEpochMillis).isEqualTo(clock.now().toEpochMilli())
->>>>>>> effe933
     }
 
     private fun newJournal(dispatcher: kotlinx.coroutines.CoroutineDispatcher): TrackJournal = TrackJournal(
