@@ -183,7 +183,10 @@ internal class HikePhotoImportStore(
         }
     }
 
-    suspend fun prepareHikeArchiveFileName(hike: Hike): Result<String> = withContext(ioDispatcher) {
+    suspend fun prepareHikeArchiveFileName(
+        hike: Hike,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<String> = withContext(ioDispatcher) {
         runPhotoCatching {
             val filesById = collectArchiveFiles(hike)
             val stem = HikePhotoArchiveBuilder.archiveStem(hike)
@@ -194,29 +197,37 @@ internal class HikePhotoImportStore(
                     stem = stem,
                     hasPhoto = { filesById.containsKey(it.id) },
                     photoByteCount = { filesById[it.id]?.length() },
-                    limits = limits
+                    limits = limits,
+                    allowedMissingPhotoIds = allowedMissingPhotoIds
                 )
             }
             Result.success(fileName)
         }
     }
 
-    suspend fun exportHikeArchive(hike: Hike): Result<ExportedHikeArchive> = withContext(ioDispatcher) {
+    suspend fun exportHikeArchive(
+        hike: Hike,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<ExportedHikeArchive> = withContext(ioDispatcher) {
         runPhotoCatching {
-            val bundle = prepareArchiveExport(hike)
+            val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds)
             val out = ByteArrayOutputStream()
             bundle.writeTo(out)
             Result.success(ExportedHikeArchive(fileName = bundle.prepared.fileName, zipBytes = out.toByteArray()))
         }
     }
 
-    suspend fun exportHikeArchiveToUri(hike: Hike, uriString: String): Result<Unit> = withContext(ioDispatcher) {
+    suspend fun exportHikeArchiveToUri(
+        hike: Hike,
+        uriString: String,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<Unit> = withContext(ioDispatcher) {
         // Once writing starts, writeStreamToUri deletes a partial file itself. Refused before that,
         // only the picker's still-empty document goes; a file the hiker chose to replace is kept.
         var writeStarted = false
         try {
             runPhotoCatching {
-                val bundle = prepareArchiveExport(hike)
+                val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds)
                 writeStarted = true
                 photoFileIo.writeStreamToUri(uriString, bundle::writeTo)
             }
@@ -228,12 +239,16 @@ internal class HikePhotoImportStore(
     }
 
     /** Writes [hike] as [format] into the share cache for Android's share sheet. */
-    suspend fun prepareShareFile(hike: Hike, format: HikeExportFormat): Result<PreparedShareFile> = when (format) {
+    suspend fun prepareShareFile(
+        hike: Hike,
+        format: HikeExportFormat,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<PreparedShareFile> = when (format) {
         HikeExportFormat.GPX -> prepareGpxShareFile(withContext(defaultDispatcher) { GpxExporter.export(hike) })
 
         HikeExportFormat.PHOTO_ARCHIVE -> withContext(ioDispatcher) {
             runPhotoCatching {
-                val bundle = prepareArchiveExport(hike, requirePhotos = true)
+                val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds)
                 shareFiles.write(bundle.prepared.fileName, format.mimeType, writeContent = bundle::writeTo)
             }
         }
@@ -245,13 +260,11 @@ internal class HikePhotoImportStore(
             output.write(exported.xml.toByteArray(Charsets.UTF_8))
         }
 
-    private suspend fun prepareArchiveExport(hike: Hike, requirePhotos: Boolean = false): PreparedArchiveExport {
+    private suspend fun prepareArchiveExport(
+        hike: Hike,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): PreparedArchiveExport {
         val filesById = collectArchiveFiles(hike)
-        // Shared as *with Photos*, an archive without a photograph would be the GPX file under the
-        // wrong name; saved to Files it still carries the places, so it is written.
-        if (requirePhotos && filesById.isEmpty()) {
-            throw IOException("No photo originals to share")
-        }
         val stem = HikePhotoArchiveBuilder.archiveStem(hike)
         val limits = archiveLimits()
         val prepared = withContext(defaultDispatcher) {
@@ -260,7 +273,8 @@ internal class HikePhotoImportStore(
                 stem = stem,
                 hasPhoto = { filesById.containsKey(it.id) },
                 photoByteCount = { filesById[it.id]?.length() },
-                limits = limits
+                limits = limits,
+                allowedMissingPhotoIds = allowedMissingPhotoIds
             )
         }
         return PreparedArchiveExport(prepared = prepared, filesById = filesById)

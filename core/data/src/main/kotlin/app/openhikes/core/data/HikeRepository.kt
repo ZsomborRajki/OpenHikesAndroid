@@ -313,18 +313,31 @@ interface HikeRepository {
         photo: HikePhoto
     ): Result<PreparedSharePhoto>
 
-    suspend fun prepareHikeArchiveFileName(hikeId: HikeId): Result<String> =
-        Result.failure(UnsupportedOperationException("Unused"))
+    suspend fun prepareHikeArchiveFileName(
+        hikeId: HikeId,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<String> = Result.failure(UnsupportedOperationException("Unused"))
 
-    suspend fun exportHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive>
+    suspend fun exportHikeArchive(
+        hikeId: HikeId,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<ExportedHikeArchive>
 
-    suspend fun exportHikeArchiveToUri(hikeId: HikeId, uriString: String): Result<Unit>
+    suspend fun exportHikeArchiveToUri(
+        hikeId: HikeId,
+        uriString: String,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<Unit>
 
     /**
      * Writes [hikeId] as [format] into the app's share cache, off the main thread, for Android's
      * share sheet to hand to another app, and sweeps the files earlier shares left there.
      */
-    suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile>
+    suspend fun prepareShareFile(
+        hikeId: HikeId,
+        format: HikeExportFormat,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<PreparedShareFile>
 
     /**
      * Writes [exported], a GPX file made without the library, into the share cache as

@@ -21,10 +21,45 @@ import java.util.zip.ZipOutputStream
 class HikeArchiveTooLargeException(message: String) : IOException(message)
 
 /**
+ * Availability of a hike's photo originals for a single-hike archive. Intentional GPX place-only
+ * markers (`recordsPlaceOnly`) are excluded: they have no file on disk and are never missing.
+ */
+data class HikeArchivePhotoAvailability(val includedPhotoIds: Set<String>, val missingPhotoIds: Set<String>) {
+    val includedCount: Int
+        get() = includedPhotoIds.size
+
+    val missingCount: Int
+        get() = missingPhotoIds.size
+
+    val expectedCount: Int
+        get() = includedCount + missingCount
+
+    val hasIncludedPhotos: Boolean
+        get() = includedPhotoIds.isNotEmpty()
+
+    val isComplete: Boolean
+        get() = hasIncludedPhotos && missingPhotoIds.isEmpty()
+
+    val isPartial: Boolean
+        get() = hasIncludedPhotos && missingPhotoIds.isNotEmpty()
+}
+
+/**
+ * Thrown when a single-hike photo archive has no available photo originals on disk (so writing it
+ * would yield a GPX-only ZIP) or when originals are missing and the caller did not approve a
+ * partial archive covering that set.
+ */
+class HikeArchivePhotosUnavailableException(
+    val availability: HikeArchivePhotoAvailability,
+    message: String = "Archive photo originals are unavailable"
+) : IOException(message)
+
+/**
  * Validated archive layout ready to stream its GPX, photo originals, and credits into a ZIP.
  */
 class PreparedHikeArchive internal constructor(
     val fileName: String,
+    val availability: HikeArchivePhotoAvailability,
     private val stem: String,
     private val gpxBytes: ByteArray,
     private val includedPhotos: List<Pair<HikePhoto, String>>,
@@ -106,15 +141,34 @@ object HikePhotoArchiveBuilder {
     fun archiveStem(hike: Hike, zoneId: ZoneId = ZoneId.systemDefault()): String =
         GpxExporter.fileName(hike, zoneId).removeSuffix(".gpx")
 
+    fun inspect(hike: Hike, hasPhoto: (HikePhoto) -> Boolean): HikeArchivePhotoAvailability {
+        val included = LinkedHashSet<String>()
+        val missing = LinkedHashSet<String>()
+        for (photo in OrderedHikePhotos.from(hike.photos).photos) {
+            if (!photo.recordsPlaceOnly) {
+                if (hasPhoto(photo)) included.add(photo.id) else missing.add(photo.id)
+            }
+        }
+        return HikeArchivePhotoAvailability(includedPhotoIds = included, missingPhotoIds = missing)
+    }
+
     fun build(
         hike: Hike,
         readPhotoBytes: (HikePhoto) -> ByteArray?,
         zoneId: ZoneId = ZoneId.systemDefault(),
-        limits: HikeArchiveLimits = HikeArchiveLimits()
+        limits: HikeArchiveLimits = HikeArchiveLimits(),
+        allowedMissingPhotoIds: Set<String> = emptySet()
     ): ExportedHikeArchive {
         val stem = archiveStem(hike, zoneId)
         val out = ByteArrayOutputStream()
-        writeTo(hike = hike, stem = stem, readPhotoBytes = readPhotoBytes, output = out, limits = limits)
+        writeTo(
+            hike = hike,
+            stem = stem,
+            readPhotoBytes = readPhotoBytes,
+            output = out,
+            limits = limits,
+            allowedMissingPhotoIds = allowedMissingPhotoIds
+        )
         return ExportedHikeArchive(fileName = "$stem.zip", zipBytes = out.toByteArray())
     }
 
@@ -123,7 +177,8 @@ object HikePhotoArchiveBuilder {
         stem: String,
         readPhotoBytes: (HikePhoto) -> ByteArray?,
         output: OutputStream,
-        limits: HikeArchiveLimits = HikeArchiveLimits()
+        limits: HikeArchiveLimits = HikeArchiveLimits(),
+        allowedMissingPhotoIds: Set<String> = emptySet()
     ) {
         val cachedBytes = LinkedHashMap<String, ByteArray>()
         var cachedTotal = 0L
@@ -147,20 +202,22 @@ object HikePhotoArchiveBuilder {
             photoByteCount = { photo -> cachedBytes[photo.id]?.size?.toLong() },
             openPhotoStream = { photo -> cachedBytes.remove(photo.id)?.let(::ByteArrayInputStream) },
             output = output,
-            limits = limits
+            limits = limits,
+            allowedMissingPhotoIds = allowedMissingPhotoIds
         )
     }
 
     /**
-     * Validates that [hike] and its included photos fit [limits] without retaining GPX bytes in
-     * memory, returning the bounded `.zip` file name.
+     * Validates that [hike] and its included photos fit [limits] and have available originals
+     * without retaining GPX bytes in memory, returning the bounded `.zip` file name.
      */
     fun validate(
         hike: Hike,
         stem: String = archiveStem(hike),
         hasPhoto: (HikePhoto) -> Boolean,
         photoByteCount: (HikePhoto) -> Long? = { null },
-        limits: HikeArchiveLimits = HikeArchiveLimits()
+        limits: HikeArchiveLimits = HikeArchiveLimits(),
+        allowedMissingPhotoIds: Set<String> = emptySet()
     ): String {
         val layout = prepareLayout(hike, stem, hasPhoto, limits)
         val maxGpxAllowed = minOf(limits.maxGpxBytes.toLong(), limits.maxTotalBytes - layout.credits.byteCount)
@@ -171,18 +228,21 @@ object HikePhotoArchiveBuilder {
         ) ?: throw HikeArchiveTooLargeException("GPX exceeds archive size limit")
         val photoBudget = limits.maxTotalBytes - gpxBytesCount - layout.credits.byteCount
         checkPhotoSizes(layout.includedPhotos, photoByteCount, limits, photoBudget)
+        checkAvailability(layout.availability, allowedMissingPhotoIds)
         return "$stem.zip"
     }
 
     /**
-     * Validates [hike] against [limits] and prepares [PreparedHikeArchive] for bounded streaming.
+     * Validates [hike] against [limits] and photo availability, preparing [PreparedHikeArchive]
+     * for bounded streaming.
      */
     fun prepareArchive(
         hike: Hike,
         stem: String = archiveStem(hike),
         hasPhoto: (HikePhoto) -> Boolean,
         photoByteCount: (HikePhoto) -> Long? = { null },
-        limits: HikeArchiveLimits = HikeArchiveLimits()
+        limits: HikeArchiveLimits = HikeArchiveLimits(),
+        allowedMissingPhotoIds: Set<String> = emptySet()
     ): PreparedHikeArchive {
         val layout = prepareLayout(hike, stem, hasPhoto, limits)
         val maxGpxAllowed = minOf(limits.maxGpxBytes.toLong(), limits.maxTotalBytes - layout.credits.byteCount)
@@ -193,8 +253,10 @@ object HikePhotoArchiveBuilder {
         ) ?: throw HikeArchiveTooLargeException("GPX exceeds archive size limit")
         val photoBudget = limits.maxTotalBytes - gpxBytes.size.toLong() - layout.credits.byteCount
         checkPhotoSizes(layout.includedPhotos, photoByteCount, limits, photoBudget)
+        checkAvailability(layout.availability, allowedMissingPhotoIds)
         return PreparedHikeArchive(
             fileName = "$stem.zip",
+            availability = layout.availability,
             stem = stem,
             gpxBytes = gpxBytes,
             includedPhotos = layout.includedPhotos,
@@ -214,14 +276,16 @@ object HikePhotoArchiveBuilder {
         openPhotoStream: (HikePhoto) -> InputStream?,
         output: OutputStream,
         photoByteCount: (HikePhoto) -> Long? = { null },
-        limits: HikeArchiveLimits = HikeArchiveLimits()
+        limits: HikeArchiveLimits = HikeArchiveLimits(),
+        allowedMissingPhotoIds: Set<String> = emptySet()
     ) {
         val prepared = prepareArchive(
             hike = hike,
             stem = stem,
             hasPhoto = hasPhoto,
             photoByteCount = photoByteCount,
-            limits = limits
+            limits = limits,
+            allowedMissingPhotoIds = allowedMissingPhotoIds
         )
         prepared.writeTo(output = output, openPhotoStream = openPhotoStream)
     }
@@ -238,20 +302,27 @@ object HikePhotoArchiveBuilder {
         val orderedPhotos = OrderedHikePhotos.from(hike.photos).photos
         val photoLinksById = LinkedHashMap<String, String>()
         val includedPhotos = ArrayList<Pair<HikePhoto, String>>()
+        val includedPhotoIds = LinkedHashSet<String>()
+        val missingPhotoIds = LinkedHashSet<String>()
         val creditLines = ArrayList<String>()
         val creditedPhotos = ArrayList<Pair<HikePhoto, String>>()
 
         var exportedIndex = 0
         for (photo in orderedPhotos) {
-            if (!photo.recordsPlaceOnly && hasPhoto(photo)) {
-                exportedIndex += 1
-                requireArchive(exportedIndex <= limits.maxPhotos) { "Too many photos for one archive" }
-                val relativePath = "Photos/photo-$exportedIndex.${photo.pathExtension}"
-                includedPhotos.add(photo to "$stem/$relativePath")
-                photoLinksById[photo.id] = relativePath
-                HikeArchiveCredits.textLine(relativePath, photo)?.let { line ->
-                    creditLines.add(line)
-                    creditedPhotos.add(photo to relativePath)
+            if (!photo.recordsPlaceOnly) {
+                if (hasPhoto(photo)) {
+                    exportedIndex += 1
+                    requireArchive(exportedIndex <= limits.maxPhotos) { "Too many photos for one archive" }
+                    val relativePath = "Photos/photo-$exportedIndex.${photo.pathExtension}"
+                    includedPhotos.add(photo to "$stem/$relativePath")
+                    includedPhotoIds.add(photo.id)
+                    photoLinksById[photo.id] = relativePath
+                    HikeArchiveCredits.textLine(relativePath, photo)?.let { line ->
+                        creditLines.add(line)
+                        creditedPhotos.add(photo to relativePath)
+                    }
+                } else {
+                    missingPhotoIds.add(photo.id)
                 }
             }
         }
@@ -273,6 +344,10 @@ object HikePhotoArchiveBuilder {
         ) { "Credits exceed archive size limit" }
         return PreparedLayout(
             stem = stem,
+            availability = HikeArchivePhotoAvailability(
+                includedPhotoIds = includedPhotoIds,
+                missingPhotoIds = missingPhotoIds
+            ),
             includedPhotos = includedPhotos,
             photoLinksById = photoLinksById,
             credits = credits
@@ -303,6 +378,7 @@ object HikePhotoArchiveBuilder {
 
     private class PreparedLayout(
         val stem: String,
+        val availability: HikeArchivePhotoAvailability,
         val includedPhotos: List<Pair<HikePhoto, String>>,
         val photoLinksById: Map<String, String>,
         val credits: ArchiveCreditFiles
@@ -316,4 +392,20 @@ internal class ArchiveCreditFiles(val text: ByteArray, val data: ByteArray) {
 
     val entryCount: Int
         get() = (if (text.isNotEmpty()) 1 else 0) + (if (data.isNotEmpty()) 1 else 0)
+}
+
+private fun checkAvailability(availability: HikeArchivePhotoAvailability, allowedMissingPhotoIds: Set<String>) {
+    if (!availability.hasIncludedPhotos) {
+        throw HikeArchivePhotosUnavailableException(
+            availability = availability,
+            message = "No photo originals are available for this archive"
+        )
+    }
+    val unapprovedMissing = availability.missingPhotoIds - allowedMissingPhotoIds
+    if (unapprovedMissing.isNotEmpty()) {
+        throw HikeArchivePhotosUnavailableException(
+            availability = availability,
+            message = "${unapprovedMissing.size} photo original(s) are unavailable for this archive"
+        )
+    }
 }

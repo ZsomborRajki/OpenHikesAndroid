@@ -38,17 +38,27 @@ class HikePhotoArchiveBuilderTest {
         val hike = sampleArchiveHike()
         val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
         val fakePng = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val readBytes: (HikePhoto) -> ByteArray? = { photo ->
+            when (photo.id) {
+                "p-1" -> fakeJpeg
+                "p-2" -> fakePng
+                else -> null
+            }
+        }
+
+        // Without explicit approval for the missing file p-3, building refuses and reports exact counts.
+        val refused = assertThrows(HikeArchivePhotosUnavailableException::class.java) {
+            HikePhotoArchiveBuilder.build(hike = hike, readPhotoBytes = readBytes, zoneId = ZoneOffset.UTC)
+        }
+        assertThat(refused.availability.includedPhotoIds).containsExactly("p-1", "p-2")
+        assertThat(refused.availability.missingPhotoIds).containsExactly("p-3")
+        assertThat(refused.availability.isPartial).isTrue()
 
         val archive = HikePhotoArchiveBuilder.build(
             hike = hike,
-            readPhotoBytes = { photo ->
-                when (photo.id) {
-                    "p-1" -> fakeJpeg
-                    "p-2" -> fakePng
-                    else -> null
-                }
-            },
-            zoneId = ZoneOffset.UTC
+            readPhotoBytes = readBytes,
+            zoneId = ZoneOffset.UTC,
+            allowedMissingPhotoIds = setOf("p-3")
         )
 
         assertThat(archive.fileName).isEqualTo("Thumsee Loop-2026-07-10.zip")
@@ -105,7 +115,8 @@ class HikePhotoArchiveBuilderTest {
                     }
                 }
             },
-            output = output
+            output = output,
+            allowedMissingPhotoIds = setOf("p-3")
         )
 
         assertThat(openStreams.get()).isEqualTo(0)
@@ -114,11 +125,102 @@ class HikePhotoArchiveBuilderTest {
         val builtArchive = HikePhotoArchiveBuilder.build(
             hike = hike,
             readPhotoBytes = { photo -> bytesById[photo.id] },
-            zoneId = ZoneOffset.UTC
+            zoneId = ZoneOffset.UTC,
+            allowedMissingPhotoIds = setOf("p-3")
         )
         assertThat(streamedEntries.keys).isEqualTo(unzip(builtArchive.zipBytes).keys)
         assertThat(streamedEntries["Thumsee Loop-2026-07-10/Photos/photo-1.jpeg"]).isEqualTo(fakeJpeg)
         assertThat(streamedEntries["Thumsee Loop-2026-07-10/Photos/photo-2.png"]).isEqualTo(fakePng)
+    }
+
+    @Test
+    fun unanchoredPhotosRefuseSilentDropsAndNeverWriteGpxOnlyZip() {
+        val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val p1 = HikePhoto(id = "u-1", hikeId = hikeId, capturedAtEpochMillis = baseMillis + 60_000L, coordinate = null)
+        val p2 =
+            HikePhoto(id = "u-2", hikeId = hikeId, capturedAtEpochMillis = baseMillis + 120_000L, coordinate = null)
+        val hike = bareHike(pointCount = 2).copy(title = "Hill", photos = listOf(p1, p2))
+
+        // 2 of 2 available: succeeds without approval.
+        val full = HikePhotoArchiveBuilder.build(hike = hike, readPhotoBytes = { fakeJpeg }, zoneId = ZoneOffset.UTC)
+        assertThat(unzip(full.zipBytes).keys).containsExactly(
+            "Hill-2026-07-10/Hill-2026-07-10.gpx",
+            "Hill-2026-07-10/Photos/photo-1.jpeg",
+            "Hill-2026-07-10/Photos/photo-2.jpeg"
+        )
+
+        // 1 of 2 available: refuses without approval, writes 1 photo with explicit approval.
+        val oneMissing = assertThrows(HikeArchivePhotosUnavailableException::class.java) {
+            HikePhotoArchiveBuilder.prepareArchive(hike = hike, hasPhoto = { it.id == "u-1" })
+        }
+        assertThat(oneMissing.availability.includedPhotoIds).containsExactly("u-1")
+        assertThat(oneMissing.availability.missingPhotoIds).containsExactly("u-2")
+
+        val partial = HikePhotoArchiveBuilder.build(
+            hike = hike,
+            readPhotoBytes = { if (it.id == "u-1") fakeJpeg else null },
+            zoneId = ZoneOffset.UTC,
+            allowedMissingPhotoIds = setOf("u-2")
+        )
+        assertThat(unzip(partial.zipBytes).keys).containsExactly(
+            "Hill-2026-07-10/Hill-2026-07-10.gpx",
+            "Hill-2026-07-10/Photos/photo-1.jpeg"
+        )
+
+        // 0 of 2 available: refuses even when all missing IDs are passed, never writing a GPX-only ZIP.
+        val noneAvailable = assertThrows(HikeArchivePhotosUnavailableException::class.java) {
+            HikePhotoArchiveBuilder.prepareArchive(
+                hike = hike,
+                hasPhoto = { false },
+                allowedMissingPhotoIds = setOf("u-1", "u-2")
+            )
+        }
+        assertThat(noneAvailable.availability.hasIncludedPhotos).isFalse()
+        assertThat(noneAvailable.availability.missingPhotoIds).containsExactly("u-1", "u-2")
+    }
+
+    @Test
+    fun distinguishesPlaceOnlyMarkersFromMissingOriginals() {
+        val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val marker = HikePhoto(
+            id = "marker-1",
+            hikeId = hikeId,
+            capturedAtEpochMillis = baseMillis + 60_000L,
+            coordinate = GeoCoordinate(47.7185, 12.8318),
+            isPlaceOnly = true
+        )
+        val ordinary = HikePhoto(
+            id = "real-1",
+            hikeId = hikeId,
+            capturedAtEpochMillis = baseMillis + 120_000L,
+            coordinate = GeoCoordinate(47.7190, 12.8325),
+            isPlaceOnly = false
+        )
+
+        // Markers only: zero expected and zero available, refused without writing a GPX-only ZIP.
+        val markersOnlyHike = bareHike(pointCount = 2).copy(photos = listOf(marker))
+        val markersOnlyError = assertThrows(HikeArchivePhotosUnavailableException::class.java) {
+            HikePhotoArchiveBuilder.prepareArchive(hike = markersOnlyHike, hasPhoto = { true })
+        }
+        assertThat(markersOnlyError.availability.includedPhotoIds).isEmpty()
+        assertThat(markersOnlyError.availability.missingPhotoIds).isEmpty()
+
+        // Ordinary photo on disk + place-only marker: complete without partial approval, marker kept in GPX.
+        val mixedHike = bareHike(pointCount = 2).copy(title = "Mixed", photos = listOf(marker, ordinary))
+        val mixedArchive = HikePhotoArchiveBuilder.build(
+            hike = mixedHike,
+            readPhotoBytes = { if (it.id == "real-1") fakeJpeg else null },
+            zoneId = ZoneOffset.UTC
+        )
+        val entries = unzip(mixedArchive.zipBytes)
+        assertThat(entries.keys).containsExactly(
+            "Mixed-2026-07-10/Mixed-2026-07-10.gpx",
+            "Mixed-2026-07-10/Photos/photo-1.jpeg"
+        )
+        val gpx = entries.getValue("Mixed-2026-07-10/Mixed-2026-07-10.gpx").toString(Charsets.UTF_8)
+        val parsed = GpxParser.parseSingle(gpx.toByteArray(Charsets.UTF_8)) as GpxParseResult.Success
+        assertThat(parsed.value.photos).hasSize(2)
+        assertThat(parsed.value.photos.mapNotNull { it.archiveHref }).containsExactly("Photos/photo-1.jpeg")
     }
 
     private fun sampleArchiveHike(): Hike {

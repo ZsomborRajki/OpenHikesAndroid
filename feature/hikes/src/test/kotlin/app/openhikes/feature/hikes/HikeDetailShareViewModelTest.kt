@@ -10,6 +10,7 @@ import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
@@ -32,7 +33,9 @@ import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWatchTrailSender
 import com.google.common.truth.Truth.assertThat
+import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -49,8 +52,11 @@ class HikeDetailShareViewModelTest {
 
     @Test
     fun sharingWritesTheFileOnceAndHandsItToTheShareSheetUntilOpened() = runTest {
-        val hike = sampleDetailHike()
-        val repo = FakeHikeRepository(listOf(hike))
+        val photo = HikePhoto(id = "p-1", hikeId = HikeId("h1"), capturedAtEpochMillis = 10_000L)
+        val hike = sampleDetailHike().copy(photos = listOf(photo))
+        val repo = FakeHikeRepository(listOf(hike)).apply {
+            putPhotoBytesForTest("p-1", sampleJpegBytes())
+        }
         val gate = CompletableDeferred<Unit>()
         repo.shareGate = gate
         val viewModel = createViewModel(hike, repo)
@@ -205,6 +211,234 @@ class HikeDetailShareViewModelTest {
 
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun partialMissingOriginalsPromptBeforeSaveAndShareAndWriteExactPartialZipWhenConfirmed() = runTest {
+        val p1 = HikePhoto(id = "p-1", hikeId = HikeId("h1"), capturedAtEpochMillis = 10_000L)
+        val p2 = HikePhoto(id = "p-2", hikeId = HikeId("h1"), capturedAtEpochMillis = 20_000L)
+        val hike = sampleDetailHike().copy(photos = listOf(p1, p2))
+        val repo = FakeHikeRepository(listOf(hike)).apply {
+            putPhotoBytesForTest("p-1", sampleJpegBytes())
+        }
+        val viewModel = createViewModel(hike = hike, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            // Save prompts before opening the picker; cancelling leaves nothing written.
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            val savePromptState = expectMostRecentItem()
+            val savePrompt = savePromptState.archivePhotosPrompt
+            assertThat(savePrompt?.target).isEqualTo(HikeArchiveExportTarget.SAVE_TO_FILES)
+            assertThat(savePrompt?.isPartial).isTrue()
+            assertThat(savePrompt?.availability?.includedCount).isEqualTo(1)
+            assertThat(savePrompt?.availability?.missingCount).isEqualTo(1)
+            assertThat(savePromptState.pendingArchiveFileName).isNull()
+
+            viewModel.onArchivePromptAction(HikeArchivePromptAction.Dismiss)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().archivePhotosPrompt).isNull()
+            assertThat(repo.exportHikeArchiveToUriCalls).isEqualTo(0)
+
+            // Confirming opens the picker and writes only the available photo.
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            viewModel.onArchivePromptAction(HikeArchivePromptAction.Confirm)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().pendingArchiveFileName).isNotNull()
+
+            viewModel.onArchiveExportDestinationPicked("content://exports/partial.zip")
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().exportSuccess).isTrue()
+            assertThat(zipEntryNames(repo.lastExportedArchiveUri!!.second)).containsExactly(
+                "Thumsee Loop-1970-01-01/Thumsee Loop-1970-01-01.gpx",
+                "Thumsee Loop-1970-01-01/Photos/photo-1.jpeg"
+            )
+
+            // Share prompts before writing the share file; confirming writes the exact partial ZIP.
+            viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            val sharePrompt = expectMostRecentItem().archivePhotosPrompt
+            assertThat(sharePrompt?.target).isEqualTo(HikeArchiveExportTarget.SHARE)
+            assertThat(sharePrompt?.availability?.includedCount).isEqualTo(1)
+            assertThat(sharePrompt?.availability?.missingCount).isEqualTo(1)
+            assertThat(repo.preparedShareFiles).isEmpty()
+
+            viewModel.onArchivePromptAction(HikeArchivePromptAction.Confirm)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().share.ready?.mimeType).isEqualTo("application/zip")
+            assertThat(zipEntryNames(repo.lastSharedArchiveZipBytes!!)).containsExactly(
+                "Thumsee Loop-1970-01-01/Thumsee Loop-1970-01-01.gpx",
+                "Thumsee Loop-1970-01-01/Photos/photo-1.jpeg"
+            )
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun allOriginalsMissingRefusesArchiveAndOffersStandaloneGpxForSaveAndShare() = runTest {
+        val p1 = HikePhoto(id = "p-1", hikeId = HikeId("h1"), capturedAtEpochMillis = 10_000L)
+        val p2 = HikePhoto(id = "p-2", hikeId = HikeId("h1"), capturedAtEpochMillis = 20_000L)
+        val hike = sampleDetailHike().copy(photos = listOf(p1, p2))
+        val repo = FakeHikeRepository(listOf(hike))
+        val viewModel = createViewModel(hike = hike, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            val savePrompt = expectMostRecentItem().archivePhotosPrompt
+            assertThat(savePrompt?.target).isEqualTo(HikeArchiveExportTarget.SAVE_TO_FILES)
+            assertThat(savePrompt?.isPartial).isFalse()
+            assertThat(savePrompt?.availability?.includedCount).isEqualTo(0)
+            assertThat(savePrompt?.availability?.missingCount).isEqualTo(2)
+
+            viewModel.onArchivePromptAction(HikeArchivePromptAction.Confirm)
+            advanceUntilIdle()
+            val afterSaveConfirm = expectMostRecentItem()
+            assertThat(afterSaveConfirm.pendingExport?.fileName).endsWith(".gpx")
+            assertThat(afterSaveConfirm.pendingArchiveFileName).isNull()
+
+            viewModel.onExportDestinationPicked(null)
+            advanceUntilIdle()
+
+            viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            val sharePrompt = expectMostRecentItem().archivePhotosPrompt
+            assertThat(sharePrompt?.target).isEqualTo(HikeArchiveExportTarget.SHARE)
+            assertThat(sharePrompt?.isPartial).isFalse()
+
+            viewModel.onArchivePromptAction(HikeArchivePromptAction.Confirm)
+            advanceUntilIdle()
+            val afterShareConfirm = expectMostRecentItem()
+            assertThat(afterShareConfirm.share.ready?.mimeType).isEqualTo("application/gpx+xml")
+            assertThat(repo.lastSharedArchiveZipBytes).isNull()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun placeOnlyMarkersDoNotTriggerPartialPromptAndMarkersOnlyOffersGpx() = runTest {
+        val realPhoto = HikePhoto(id = "p-1", hikeId = HikeId("h1"), capturedAtEpochMillis = 10_000L)
+        val placeMarker = HikePhoto(
+            id = "m-1",
+            hikeId = HikeId("h1"),
+            capturedAtEpochMillis = 20_000L,
+            coordinate = GeoCoordinate(47.719, 12.831),
+            isPlaceOnly = true
+        )
+        val hike = sampleDetailHike().copy(photos = listOf(realPhoto, placeMarker))
+        val repo = FakeHikeRepository(listOf(hike)).apply {
+            putPhotoBytesForTest("p-1", sampleJpegBytes())
+        }
+        val viewModel = createViewModel(hike = hike, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            val state = expectMostRecentItem()
+            assertThat(state.archivePhotosPrompt).isNull()
+            assertThat(state.share.ready?.mimeType).isEqualTo("application/zip")
+            assertThat(zipEntryNames(repo.lastSharedArchiveZipBytes!!)).containsExactly(
+                "Thumsee Loop-1970-01-01/Thumsee Loop-1970-01-01.gpx",
+                "Thumsee Loop-1970-01-01/Photos/photo-1.jpeg"
+            )
+
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        val markersOnlyHike = sampleDetailHike().copy(photos = listOf(placeMarker))
+        val markersRepo = FakeHikeRepository(listOf(markersOnlyHike))
+        val markersVm = createViewModel(hike = markersOnlyHike, repo = markersRepo)
+        markersVm.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            markersVm.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            val markersState = expectMostRecentItem()
+            assertThat(markersState.archivePhotosPrompt?.isPartial).isFalse()
+            assertThat(markersState.pendingArchiveFileName).isNull()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun photoRemovedWhileFilesIsOpenRefusesWriteAndRetryWithAllAvailableExportsCompleteZip() = runTest {
+        val p1 = HikePhoto(id = "p-1", hikeId = HikeId("h1"), capturedAtEpochMillis = 10_000L)
+        val p2 = HikePhoto(id = "p-2", hikeId = HikeId("h1"), capturedAtEpochMillis = 20_000L)
+        val hike = sampleDetailHike().copy(photos = listOf(p1, p2))
+        val repo = FakeHikeRepository(listOf(hike)).apply {
+            putPhotoBytesForTest("p-1", sampleJpegBytes())
+            putPhotoBytesForTest("p-2", sampleJpegBytes())
+        }
+        val viewModel = createViewModel(hike = hike, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().pendingArchiveFileName).isNotNull()
+
+            // Remove p-2 while the Files picker is open: write-time check refuses and re-prompts.
+            repo.removePhotoBytesForTest("p-2")
+            viewModel.onArchiveExportDestinationPicked("content://exports/complete.zip")
+            advanceUntilIdle()
+            val afterRemoval = expectMostRecentItem()
+            assertThat(afterRemoval.exportSuccess).isFalse()
+            assertThat(afterRemoval.actionError).isNull()
+            assertThat(afterRemoval.archivePhotosPrompt?.isPartial).isTrue()
+            assertThat(afterRemoval.archivePhotosPrompt?.availability?.missingPhotoIds).containsExactly("p-2")
+            assertThat(repo.lastExportedArchiveUri).isNull()
+
+            // Dismiss, restore p-2, and retry: exports directly with both photos and no prompt.
+            viewModel.onArchivePromptAction(HikeArchivePromptAction.Dismiss)
+            repo.putPhotoBytesForTest("p-2", sampleJpegBytes())
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            val retryState = expectMostRecentItem()
+            assertThat(retryState.archivePhotosPrompt).isNull()
+            assertThat(retryState.pendingArchiveFileName).isNotNull()
+
+            viewModel.onArchiveExportDestinationPicked("content://exports/complete.zip")
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().exportSuccess).isTrue()
+            assertThat(zipEntryNames(repo.lastExportedArchiveUri!!.second)).containsExactly(
+                "Thumsee Loop-1970-01-01/Thumsee Loop-1970-01-01.gpx",
+                "Thumsee Loop-1970-01-01/Photos/photo-1.jpeg",
+                "Thumsee Loop-1970-01-01/Photos/photo-2.jpeg"
+            )
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun sampleJpegBytes(): ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
+
+    private fun zipEntryNames(bytes: ByteArray): List<String> {
+        val names = mutableListOf<String>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                names.add(entry.name)
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        return names
     }
 
     private fun createViewModel(hike: Hike, repo: FakeHikeRepository): HikeDetailViewModel = HikeDetailViewModel(
