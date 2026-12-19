@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -294,23 +295,104 @@ class OfflineFirstCuratedTrailCacheTest {
                 val lookup = source.trail(evictedTrail.relationId)
                 assertThat(lookup).isEqualTo(CuratedTrailLookup.Found(evictedTrail))
             }
-            fetchStarted.await()
+            try {
+                // A lock held across the fetch would stall these reads: time out rather than hang.
+                withTimeout(CONCURRENCY_TIMEOUT_MILLIS) {
+                    fetchStarted.await()
 
-            // While the evicted fetch is suspended, concurrent preview reads must complete immediately.
-            val reads = List(16) {
-                async(pool) {
-                    repeat(50) {
-                        assertThat(source.trail(cachedTrail.relationId))
-                            .isEqualTo(CuratedTrailLookup.Found(cachedTrail))
+                    // While the evicted fetch is suspended, concurrent preview reads must complete.
+                    val reads = List(16) {
+                        async(pool) {
+                            repeat(50) {
+                                assertThat(source.trail(cachedTrail.relationId))
+                                    .isEqualTo(CuratedTrailLookup.Found(cachedTrail))
+                            }
+                        }
                     }
+                    reads.awaitAll()
                 }
+            } finally {
+                releaseFetch.complete(Unit)
             }
-            reads.awaitAll()
-
-            releaseFetch.complete(Unit)
-            slowFetch.join()
+            withTimeout(CONCURRENCY_TIMEOUT_MILLIS) { slowFetch.join() }
             assertThat(source.trail(evictedTrail.relationId)).isEqualTo(CuratedTrailLookup.Found(evictedTrail))
         }
+    }
+
+    @Test
+    fun titleResultsEvictedByTheirOwnQueryStillOpenOffline() = runTest {
+        val center = GeoCoordinate(46.5, 9.5)
+        val cell = TrailCellGrid.cellContaining(center)
+        val pointCount = 25_000
+        // Fine steps keep each 25,000-point route inside the 20 km span a curated trail may have.
+        val relations = listOf(501L to "Long Ridge North", 502L to "Long Ridge South").map { (id, name) ->
+            rawRelation(id = id, name = name, center = center, pointCount = pointCount, stepDegrees = 0.000004)
+        }
+        val cellBytes = TrailCellFile.fromRaw(relations).encode()
+        val overpass = FakeOverpassSource(fetchHandler = { CuratedTrailLookup.Failed(CuratedTrailOutage.OFFLINE) })
+        val source = OfflineFirstCuratedTrailSource(
+            downloadedTrailCells = SingleDownloadedTrailCell(cell, cellBytes),
+            trailCellDataSource = UncoveredTrailCellDataSource,
+            overpassSource = overpass,
+            defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val answer = source.trailsMatching(
+            query = "Long Ridge",
+            area = CommunitySearchArea(center = center, radiusMeters = 2_500.0),
+            limit = 10
+        )
+        assertThat(answer.trails.map { it.relationId }).containsExactly(501L, 502L)
+        // Together the two routes outweigh the budget, so caching the second evicts the first.
+        assertThat(answer.trails.sumOf(OfflineFirstCuratedTrailSource::cacheWeight))
+            .isGreaterThan(OfflineFirstCuratedTrailSource.MAX_CACHED_TRAIL_WEIGHT)
+
+        for (trail in answer.trails) {
+            assertThat(source.trail(trail.relationId)).isEqualTo(CuratedTrailLookup.Found(trail))
+        }
+        assertThat(overpass.fetchCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun mixedSizeRoutesAreEvictedByGeometryBeforeReachingTheEntryCap() = runTest {
+        val smallPage = (1L..20L).map { id -> syntheticTrail(id = id, title = "Small $id", pointCount = 400) }
+        val largePages = (0 until 3).map { page ->
+            (1L..5L).map { offset ->
+                val id = 100L + page * 10L + offset
+                syntheticTrail(id = id, title = "Large $id", pointCount = 4_500)
+            }
+        }
+        val pages = listOf(smallPage) + largePages
+        var pageCall = 0
+        val overpass = FakeOverpassSource(
+            queryHandler = { _, _ -> CuratedTrailOutcome.Trails(pages[pageCall++], isComplete = true) }
+        )
+        val source = OfflineFirstCuratedTrailSource(
+            downloadedTrailCells = EmptyDownloadedTrailCells,
+            trailCellDataSource = UncoveredTrailCellDataSource,
+            overpassSource = overpass,
+            defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        pages.indices.forEach { pageIndex ->
+            source.trails(
+                area = CommunitySearchArea(
+                    center = GeoCoordinate(47.0 + pageIndex * 0.25, 11.0),
+                    radiusMeters = 15_000.0
+                ),
+                limit = 25
+            )
+        }
+        source.trails(CommunitySearchArea(GeoCoordinate(47.0, 11.0), radiusMeters = 0.0), limit = 25)
+
+        val allIds = pages.flatten().map { it.relationId }
+        val retained = allIds.mapNotNull { id -> source.trail(id).trailOrNull }
+
+        // 35 routes is far under the entry cap, yet only the newest ten large ones fit the point budget.
+        assertThat(allIds.size).isLessThan(MAX_ENTRY_COUNT)
+        assertThat(retained.map { it.relationId })
+            .containsExactlyElementsIn((largePages[1] + largePages[2]).map { it.relationId })
+        assertThat(retained.sumOf { it.route.size }).isLessThan(OfflineFirstCuratedTrailSource.MAX_CACHED_TRAIL_WEIGHT)
     }
 
     private fun syntheticTrail(id: Long, title: String, pointCount: Int): CuratedTrail {
@@ -330,9 +412,18 @@ class OfflineFirstCuratedTrailCacheTest {
         )
     }
 
-    private fun rawRelation(id: Long, name: String, center: GeoCoordinate, pointCount: Int): RawTrailRelation {
+    private fun rawRelation(
+        id: Long,
+        name: String,
+        center: GeoCoordinate,
+        pointCount: Int,
+        stepDegrees: Double = 0.00001
+    ): RawTrailRelation {
         val coords = List(pointCount) { idx ->
-            GeoCoordinate(latitude = center.latitude + idx * 0.00001, longitude = center.longitude + idx * 0.00001)
+            GeoCoordinate(
+                latitude = center.latitude + idx * stepDegrees,
+                longitude = center.longitude + idx * stepDegrees
+            )
         }
         return RawTrailRelation(
             relationId = id,
@@ -343,6 +434,12 @@ class OfflineFirstCuratedTrailCacheTest {
 
     private object EmptyDownloadedTrailCells : DownloadedTrailCells {
         override suspend fun trailCells(cells: List<TrailCell>): Map<TrailCell, ByteArray> = emptyMap()
+    }
+
+    private class SingleDownloadedTrailCell(private val cell: TrailCell, private val bytes: ByteArray) :
+        DownloadedTrailCells {
+        override suspend fun trailCells(cells: List<TrailCell>): Map<TrailCell, ByteArray> =
+            cells.associateWith { if (it == cell) bytes else TrailCellFile.EMPTY.encode() }
     }
 
     private object UncoveredTrailCellDataSource : TrailCellDataSource {
@@ -393,5 +490,6 @@ class OfflineFirstCuratedTrailCacheTest {
     companion object {
         private const val MAX_ENTRY_COUNT =
             OfflineFirstCuratedTrailSource.MAX_CACHED_TRAIL_WEIGHT / OfflineFirstCuratedTrailSource.TRAIL_BASE_WEIGHT
+        private const val CONCURRENCY_TIMEOUT_MILLIS = 10_000L
     }
 }

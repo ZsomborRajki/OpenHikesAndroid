@@ -94,6 +94,14 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     @Volatile
     private var lastArea: CommunitySearchArea? = null
 
+    /**
+     * The latest title answer, held whole (at most the caller's limit) so every ID it returned
+     * still opens offline even when its own matches evicted each other from [trailsCache].
+     * The next title query replaces it, so it never grows past one answer.
+     */
+    @Volatile
+    private var lastTitleTrails: List<CuratedTrail> = emptyList()
+
     override suspend fun trails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome {
         if (lastArea != area) forgetLastAreaTrails()
         return when {
@@ -134,7 +142,10 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     }
 
     private fun cachedOrActiveTrail(relationId: Long): CuratedTrail? = trailsCache[relationId]
-        ?: lastAreaTrails.firstOrNull { it.relationId == relationId }?.also(::cacheTrail)
+        ?: (
+            lastAreaTrails.firstOrNull { it.relationId == relationId }
+                ?: lastTitleTrails.firstOrNull { it.relationId == relationId }
+            )?.also(::cacheTrail)
 
     override suspend fun trailsMatching(
         query: String,
@@ -146,11 +157,13 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         val offered = matchByName(lastAreaTrails, query, limit)
         val trimmed = query.trim()
         val boxes = area?.let(CuratedTrailQuery::searchBoxes).orEmpty()
-        return when {
+        val answer = when {
             trimmed.isEmpty() || limit <= 0 -> CuratedTrailTitleAnswer(emptyList())
             area == null || boxes.isEmpty() -> CuratedTrailTitleAnswer(offered)
             else -> searchNamedInCells(trimmed, area, boxes, offered, limit)
         }
+        lastTitleTrails = answer.trails
+        return answer
     }
 
     override suspend fun cachedTrails(area: CommunitySearchArea, limit: Int): List<CuratedTrail> =
