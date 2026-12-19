@@ -1,5 +1,6 @@
 package app.openhikes.core.common
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,7 +106,13 @@ class ControlSaves<C : Any>(
         scope.launch {
             locks.getValue(control).withLock {
                 if (!isLatest(control, token)) return@withLock
-                val outcome = writers.getValue(control)(enabled)
+                val outcome = try {
+                    writers.getValue(control)(enabled)
+                } catch (cancelled: CancellationException) {
+                    // A cancelled write stored nothing: the switch goes back to what is stored.
+                    finish(control, token, enabled, ControlSaveOutcome.ABANDONED)
+                    throw cancelled
+                }
                 finish(control, token, enabled, outcome)
             }
         }
@@ -125,6 +132,17 @@ class ControlSaves<C : Any>(
     /** Forgets the failure of [control] alone, for one that no longer has anything to retry. */
     fun dismissFailure(control: C) {
         state.update { it.copy(failedValues = it.failedValues - control) }
+    }
+
+    /** Forgets the failure of [control] only if it was a failure to save [enabled]. */
+    fun dismissFailure(control: C, enabled: Boolean) {
+        state.update { current ->
+            if (current.failedValues[control] == enabled) {
+                current.copy(failedValues = current.failedValues - control)
+            } else {
+                current
+            }
+        }
     }
 
     private fun State<C>.shown(): Map<C, Boolean> = stored + requests.mapValues { it.value.enabled }

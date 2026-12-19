@@ -85,6 +85,38 @@ class PlaceSymbolFilterSavesTest {
         advanceUntilIdle()
 
         assertThat(saves.failedSymbols.first()).isEmpty()
+        assertThat(saves.resolveShownSymbols(repo.currentSettings.shownSearchPlaceSymbols, saves.shownValues.first()))
+            .contains(TrailPlaceSymbol.SHELTER)
+        assertThat(repo.currentSettings.shownSearchPlaceSymbols).contains(TrailPlaceSymbol.SHELTER)
+    }
+
+    @Test
+    fun lateReportOfAnOlderSaveKeepsTheNewerFailure() = runTest {
+        val repo = ScriptedSettingsRepository()
+        val saves = createSaves(repo)
+        saves.onStored(repo.currentSettings.shownSearchPlaceSymbols)
+
+        saves.toggle(TrailPlaceSymbol.SUMMIT, visible = false)
+        advanceUntilIdle()
+        val storedOff = repo.currentSettings.shownSearchPlaceSymbols
+        repo.nextFailure = IOException("disk full")
+        saves.toggle(TrailPlaceSymbol.SUMMIT, visible = true)
+        advanceUntilIdle()
+
+        // Settings report the earlier successful "off" only after the newer "on" failed.
+        saves.onStored(storedOff)
+        advanceUntilIdle()
+
+        assertThat(saves.failedSymbols.first()).containsExactly(TrailPlaceSymbol.SUMMIT)
+        assertThat(saves.resolveShownSymbols(storedOff, saves.shownValues.first()))
+            .doesNotContain(TrailPlaceSymbol.SUMMIT)
+
+        saves.retryFailed()
+        advanceUntilIdle()
+        saves.onStored(repo.currentSettings.shownSearchPlaceSymbols)
+
+        assertThat(saves.failedSymbols.first()).isEmpty()
+        assertThat(repo.currentSettings.shownSearchPlaceSymbols).contains(TrailPlaceSymbol.SUMMIT)
     }
 
     @Test

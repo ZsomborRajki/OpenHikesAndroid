@@ -39,7 +39,7 @@ class PlaceSymbolFilterSaves(scope: CoroutineScope, private val userSettingsRepo
         shownMap[symbol] ?: (symbol in storedShown)
     }
 
-    /** Records the latest stored [shownSymbols] from settings and clears failures superseded elsewhere. */
+    /** Records the latest stored [shownSymbols] from settings and clears failures whose value got stored. */
     fun onStored(shownSymbols: Set<TrailPlaceSymbol>) {
         val previous = lastStoredShown
         lastStoredShown = shownSymbols
@@ -47,7 +47,7 @@ class PlaceSymbolFilterSaves(scope: CoroutineScope, private val userSettingsRepo
             val isShown = symbol in shownSymbols
             saves.onStored(symbol, isShown)
             if (previous != null && (symbol in previous) != isShown) {
-                saves.dismissFailure(symbol)
+                saves.dismissFailure(symbol, isShown)
             }
         }
     }
