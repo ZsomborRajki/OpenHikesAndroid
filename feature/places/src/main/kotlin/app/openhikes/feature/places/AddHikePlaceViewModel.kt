@@ -7,7 +7,8 @@ import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.data.HikeRepository
-import app.openhikes.core.data.PhotoFileIo
+import app.openhikes.core.data.StagedPhotoFile
+import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraTracker
@@ -31,7 +32,9 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
+import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,7 +67,8 @@ data class AddHikePlaceUiState(
 
 /**
  * ViewModel for [AddHikePlaceRoute] holding the new place draft, fixed center placement pin,
- * in-memory staged photos, and live coordinate tracking as the hiker pans the map under the pin.
+ * lightweight handles to disk-staged photos, and live coordinate tracking as the hiker pans the
+ * map under the pin.
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 @HiltViewModel(assistedFactory = AddHikePlaceViewModel.Factory::class)
@@ -78,7 +82,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private val mapCameraTracker: MapCameraTracker,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val photoCaptureController: PhotoCaptureController,
-    private val photoFileIo: PhotoFileIo
+    private val stagedPlacePhotoStore: StagedPlacePhotoStore
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -109,6 +113,14 @@ class AddHikePlaceViewModel @AssistedInject constructor(
 
     private val uiStateFlow = MutableStateFlow(AddHikePlaceUiState(coordinate = initialCoordinate))
     val uiState: StateFlow<AddHikePlaceUiState> = uiStateFlow.asStateFlow()
+
+    private val ownedStagedIds: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
+
+    @Volatile
+    private var isCleared = false
+
+    private var isExternalPickerBusy = false
+    private var activeStagingJobs = 0
 
     @Volatile
     private var latestHikePins: List<MapPlacePin> = emptyList()
@@ -150,57 +162,93 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     }
 
     override fun onCleared() {
+        isCleared = true
+        val toRelease = (ownedStagedIds.toList() + uiStateFlow.value.stagedPhotos.map { it.id }).distinct()
+        ownedStagedIds.clear()
+        stagedPlacePhotoStore.releaseInBackground(toRelease)
         trailPlacesOverlayState.clearClaim(routeKey)
         photoCaptureController.releaseSubject(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
     }
 
     fun onSetStagingPhoto(busy: Boolean) {
-        uiStateFlow.update { it.copy(isStagingPhoto = busy) }
+        isExternalPickerBusy = busy
+        refreshStagingBusy()
     }
 
     fun onStageCameraPhoto(bytes: ByteArray, capturedAtEpochMillis: Long?) {
-        val staged = StagedPlacePhoto(
-            id = UUID.randomUUID().toString(),
-            bytes = bytes,
-            capturedAtEpochMillis = capturedAtEpochMillis,
-            fromCamera = true
-        )
-        uiStateFlow.update { it.copy(stagedPhotos = it.stagedPhotos + staged, isStagingPhoto = false) }
-    }
-
-    fun onStageCameraCaptureFailed() {
-        uiStateFlow.update { it.copy(isStagingPhoto = false) }
-        photoCaptureController.showAlert(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
-    }
-
-    /**
-     * Reads the picked [uriStrings] one at a time through the bounded picker reader, which keeps
-     * each picture's library identity, staging each as it arrives so the form stays usable. A pick
-     * that cannot be read or is too large is left out and reported once the rest are staged; a
-     * picture already staged under the same identity, picked twice or picked again, is staged once.
-     */
-    fun onStageLibraryPhotos(uriStrings: List<String>) {
-        if (uriStrings.isEmpty()) {
-            onSetStagingPhoto(false)
-            return
-        }
-        uiStateFlow.update { it.copy(isStagingPhoto = true) }
+        isExternalPickerBusy = false
+        activeStagingJobs += 1
+        refreshStagingBusy()
         viewModelScope.launch {
-            var unreadable = 0
+            var failed = false
             try {
-                for (uriString in uriStrings) {
-                    val payload = photoFileIo.readPickedUri(uriString)?.takeIf { it.bytes.isNotEmpty() }
-                    if (payload == null) {
-                        unreadable++
-                    } else {
+                val staged = stagedPlacePhotoStore.stageCameraBytes(bytes)
+                when {
+                    staged == null -> failed = true
+                    isCleared -> stagedPlacePhotoStore.delete(staged.id)
+                    else -> {
+                        ownedStagedIds.add(staged.id)
                         uiStateFlow.update { current ->
-                            current.withStagedPick(payload.bytes, payload.assetLocalIdentifier)
+                            current.copy(
+                                stagedPhotos = current.stagedPhotos + StagedPlacePhoto(
+                                    id = staged.id,
+                                    capturedAtEpochMillis = capturedAtEpochMillis,
+                                    fromCamera = true,
+                                    previewBytes = staged.previewBytes
+                                )
+                            )
                         }
                     }
                 }
             } finally {
-                uiStateFlow.update { it.copy(isStagingPhoto = false) }
+                activeStagingJobs = (activeStagingJobs - 1).coerceAtLeast(0)
+                refreshStagingBusy()
+            }
+            if (failed) {
+                photoCaptureController.showAlert(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
+            }
+        }
+    }
+
+    fun onStageCameraCaptureFailed() {
+        isExternalPickerBusy = false
+        refreshStagingBusy()
+        photoCaptureController.showAlert(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
+    }
+
+    /**
+     * Streams the picked [uriStrings] one at a time into private non-backed-up temporary storage,
+     * keeping each picture's library identity and a bounded preview in UI state so aggregate RAM
+     * stays bounded. A pick that cannot be read, is too large, or cannot be written is left out
+     * and reported once the rest are staged; a picture already staged under the same identity,
+     * picked twice or picked again, is staged once and its duplicate temporary file is deleted.
+     */
+    fun onStageLibraryPhotos(uriStrings: List<String>) {
+        isExternalPickerBusy = false
+        if (uriStrings.isEmpty()) {
+            refreshStagingBusy()
+            return
+        }
+        activeStagingJobs += 1
+        refreshStagingBusy()
+        viewModelScope.launch {
+            var unreadable = 0
+            try {
+                for (uriString in uriStrings) {
+                    val staged = stagedPlacePhotoStore.stagePickedUri(uriString)
+                    when {
+                        staged == null -> unreadable++
+                        isCleared -> {
+                            stagedPlacePhotoStore.delete(staged.id)
+                            break
+                        }
+                        else -> appendOrReleaseStagedPick(staged)
+                    }
+                }
+            } finally {
+                activeStagingJobs = (activeStagingJobs - 1).coerceAtLeast(0)
+                refreshStagingBusy()
             }
             if (unreadable > 0) {
                 photoCaptureController.showAlert(PhotoCaptureAlert.LIBRARY_IMPORT_FAILED)
@@ -208,30 +256,48 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         }
     }
 
-    private fun AddHikePlaceUiState.withStagedPick(
-        bytes: ByteArray,
-        assetLocalIdentifier: String?
-    ): AddHikePlaceUiState {
-        val alreadyStaged = assetLocalIdentifier != null &&
-            stagedPhotos.any { it.assetLocalIdentifier == assetLocalIdentifier }
-        return if (alreadyStaged) {
-            this
-        } else {
-            copy(
-                stagedPhotos = stagedPhotos + StagedPlacePhoto(
-                    id = UUID.randomUUID().toString(),
-                    bytes = bytes,
-                    capturedAtEpochMillis = null,
-                    fromCamera = false,
-                    assetLocalIdentifier = assetLocalIdentifier
+    private suspend fun appendOrReleaseStagedPick(staged: StagedPhotoFile) {
+        var appended = false
+        uiStateFlow.update { current ->
+            val alreadyStaged = staged.assetLocalIdentifier != null &&
+                current.stagedPhotos.any { it.assetLocalIdentifier == staged.assetLocalIdentifier }
+            if (alreadyStaged) {
+                appended = false
+                current
+            } else {
+                appended = true
+                current.copy(
+                    stagedPhotos = current.stagedPhotos + StagedPlacePhoto(
+                        id = staged.id,
+                        capturedAtEpochMillis = null,
+                        fromCamera = false,
+                        assetLocalIdentifier = staged.assetLocalIdentifier,
+                        previewBytes = staged.previewBytes
+                    )
                 )
-            )
+            }
+        }
+        if (appended) {
+            ownedStagedIds.add(staged.id)
+        } else {
+            stagedPlacePhotoStore.delete(staged.id)
         }
     }
 
     fun onRemoveStagedPhoto(stagedId: String) {
+        ownedStagedIds.remove(stagedId)
         uiStateFlow.update { current ->
             current.copy(stagedPhotos = current.stagedPhotos.filterNot { it.id == stagedId })
+        }
+        viewModelScope.launch {
+            stagedPlacePhotoStore.delete(stagedId)
+        }
+    }
+
+    private fun refreshStagingBusy() {
+        val busy = isExternalPickerBusy || activeStagingJobs > 0
+        uiStateFlow.update { current ->
+            if (current.isStagingPhoto == busy) current else current.copy(isStagingPhoto = busy)
         }
     }
 
@@ -320,6 +386,9 @@ class AddHikePlaceViewModel @AssistedInject constructor(
 
     fun onContinueWithoutFailedPhotos() {
         val savedId = savedPlace?.id ?: return
+        val remainingIds = uiStateFlow.value.stagedPhotos.map { it.id }
+        remainingIds.forEach(ownedStagedIds::remove)
+        stagedPlacePhotoStore.releaseInBackground(remainingIds)
         uiStateFlow.update {
             it.copy(
                 stagedPhotos = emptyList(),
@@ -355,10 +424,15 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         }
         val failed = ArrayList<StagedPlacePhoto>()
         for (item in staged) {
+            val bytes = stagedPlacePhotoStore.readOriginalBytes(item.id)
+            if (bytes == null) {
+                failed.add(item)
+                continue
+            }
             val result = if (item.fromCamera) {
                 hikeRepository.addCameraPhoto(
                     hikeId = hikeId,
-                    rawBytes = item.bytes,
+                    rawBytes = bytes,
                     capturedAtEpochMillis = item.capturedAtEpochMillis,
                     coordinate = place.coordinate,
                     placeId = place.id,
@@ -367,13 +441,16 @@ class AddHikePlaceViewModel @AssistedInject constructor(
             } else {
                 hikeRepository.addPickedPhoto(
                     hikeId = hikeId,
-                    bytes = item.bytes,
+                    bytes = bytes,
                     assetLocalIdentifier = item.assetLocalIdentifier,
                     fallbackCoordinate = place.coordinate,
                     placeId = place.id
                 )
             }
-            if (result.isFailure) {
+            if (result.isSuccess) {
+                ownedStagedIds.remove(item.id)
+                stagedPlacePhotoStore.delete(item.id)
+            } else {
                 failed.add(item)
             }
         }

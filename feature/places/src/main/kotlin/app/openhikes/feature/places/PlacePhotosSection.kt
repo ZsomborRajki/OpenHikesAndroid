@@ -51,23 +51,39 @@ private val RemoveBadgeSize = 28.dp
 private const val STAGED_TILE_MAX_EDGE_PX = 400
 
 /**
- * In-memory photograph staged while composing a new place on [AddHikePlaceScreen].
- * Discarded cleanly if the hiker taps Cancel; filed under the newly created place on Add.
+ * Lightweight handle and bounded preview for a photograph staged in private non-backed-up
+ * temporary storage while composing a new place on [AddHikePlaceScreen]. Full-size original bytes
+ * remain on disk until committed one at a time on Add or released on removal/abandonment.
+ *
  * A library pick keeps the [assetLocalIdentifier] its picker proved, so a picture the hike already
  * holds is refiled under the place at Add rather than copied.
  */
 @Immutable
 data class StagedPlacePhoto(
     val id: String,
-    val bytes: ByteArray,
     val capturedAtEpochMillis: Long?,
     val fromCamera: Boolean,
-    val assetLocalIdentifier: String? = null
+    val assetLocalIdentifier: String? = null,
+    val previewBytes: ByteArray? = null
 ) {
-    override fun equals(other: Any?): Boolean =
-        this === other || (other is StagedPlacePhoto && id == other.id && bytes.contentEquals(other.bytes))
+    override fun equals(other: Any?): Boolean = this === other ||
+        (
+            other is StagedPlacePhoto &&
+                id == other.id &&
+                capturedAtEpochMillis == other.capturedAtEpochMillis &&
+                fromCamera == other.fromCamera &&
+                assetLocalIdentifier == other.assetLocalIdentifier &&
+                previewBytes.contentEquals(other.previewBytes)
+            )
 
-    override fun hashCode(): Int = 31 * id.hashCode() + bytes.contentHashCode()
+    override fun hashCode(): Int {
+        var result = id.hashCode()
+        result = 31 * result + (capturedAtEpochMillis?.hashCode() ?: 0)
+        result = 31 * result + fromCamera.hashCode()
+        result = 31 * result + (assetLocalIdentifier?.hashCode() ?: 0)
+        result = 31 * result + (previewBytes?.contentHashCode() ?: 0)
+        return result
+    }
 }
 
 @Composable
@@ -223,9 +239,14 @@ private fun PlacePhotoActionButtonsRow(
 @Suppress("InjectDispatcher")
 @Composable
 private fun StagedPhotoTile(staged: StagedPlacePhoto, onRemove: () -> Unit) {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = staged.id) {
-        value = withContext(Dispatchers.Default) {
-            PhotoBitmapDecoder.decodeUpright(staged.bytes, STAGED_TILE_MAX_EDGE_PX)
+    val previewBytes = staged.previewBytes
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = staged.id, key2 = previewBytes) {
+        value = if (previewBytes == null) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                PhotoBitmapDecoder.decodeUpright(previewBytes, STAGED_TILE_MAX_EDGE_PX)
+            }
         }
     }
     Box(
