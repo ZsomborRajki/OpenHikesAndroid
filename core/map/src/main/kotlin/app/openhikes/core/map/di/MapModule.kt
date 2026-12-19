@@ -1,7 +1,9 @@
 package app.openhikes.core.map.di
 
 import app.openhikes.core.common.storage.RefetchableCache
+import app.openhikes.core.map.BrowsedTileKeeper
 import app.openhikes.core.map.HttpMapStylePreviewProvider
+import app.openhikes.core.map.KeptVectorTiles
 import app.openhikes.core.map.MapLibreAmbientCache
 import app.openhikes.core.map.MapLibreTrailMapPictureRenderer
 import app.openhikes.core.map.MapLibreTrailMapRenderer
@@ -37,4 +39,7 @@ abstract class MapModule {
     @Binds
     @IntoSet
     internal abstract fun bindMapLibreAmbientCache(impl: MapLibreAmbientCache): RefetchableCache
+
+    @Binds
+    internal abstract fun bindKeptVectorTiles(impl: BrowsedTileKeeper): KeptVectorTiles
 }

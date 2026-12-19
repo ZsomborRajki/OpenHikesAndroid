@@ -13,6 +13,7 @@ import app.openhikes.core.model.ProStatus
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -212,6 +213,7 @@ class MapModesProViewModelTest {
             offlineCountryRepository = FakeOfflineCountryRepository(),
             mapNetworkPolicy = FakeMapNetworkPolicy(),
             mapCameraTracker = MapCameraTracker(),
+            keptTiles = FakeKeptTileStore(),
             mapProviderKeys = keys,
             proEntitlementRepository = pro,
             scope = backgroundScope,

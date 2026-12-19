@@ -8,7 +8,12 @@ package app.openhikes.core.model
  * country download is gigabytes and a map cache a few megabytes, so drawn to scale the smaller
  * parts would be slivers nobody could see.
  */
-data class StorageBreakdown(val offlineMapsBytes: Long, val photoBytes: Long, val mapCacheBytes: Long) {
+data class StorageBreakdown(
+    val offlineMapsBytes: Long,
+    val photoBytes: Long,
+    val mapCacheBytes: Long,
+    val hikeMapsBytes: Long = 0L
+) {
     /**
      * The parts, in the order the section lists them and the bar draws them: what was downloaded
      * on purpose first, and the cache, which can always be fetched again, last.
@@ -16,6 +21,9 @@ data class StorageBreakdown(val offlineMapsBytes: Long, val photoBytes: Long, va
     enum class Part {
         /** The countries downloaded under *Offline Maps*. */
         OFFLINE_MAPS,
+
+        /** The map tiles *Auto-Save Tiles* kept around the hikes. */
+        HIKE_MAPS,
 
         /** The hikes' photos, thumbnails included. */
         PHOTOS,
@@ -29,6 +37,7 @@ data class StorageBreakdown(val offlineMapsBytes: Long, val photoBytes: Long, va
 
     fun bytesOf(part: Part): Long = when (part) {
         Part.OFFLINE_MAPS -> offlineMapsBytes
+        Part.HIKE_MAPS -> hikeMapsBytes
         Part.PHOTOS -> photoBytes
         Part.MAP_CACHE -> mapCacheBytes
     }.coerceAtLeast(0L)
