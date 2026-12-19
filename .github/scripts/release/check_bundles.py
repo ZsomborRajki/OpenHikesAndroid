@@ -1,0 +1,317 @@
+#!/usr/bin/env python3
+"""Checks the phone's and watch's release bundles for what Google Play would refuse, before upload.
+
+    check_bundles.py --bundletool <jar> --versions build/release/versions.json \
+        [--signer-sha256 AB:CD:...] [--map-key <placeholder> ...]
+
+For each bundle (app/ and wear/build/outputs/bundle/release/) it checks:
+
+- bundletool's own validation of the bundle;
+- the manifest: package app.openhikes, the version name and code build-logic's ReleaseVersions
+  gave this run (build/release/versions.json), a target SDK Play still accepts for the form factor
+  (https://developer.android.com/google/play/requirements/target-sdk), not debuggable, not
+  test-only, and the watch's Wear OS declarations
+  (https://developer.android.com/training/wearables/packaging);
+- the upload signature: jarsigner verifies every entry, both bundles carry the same signer, and,
+  given --signer-sha256, that it is the upload key Play knows;
+- the R8 mapping: the bundle carries it for Play, and it matches the mapping.txt uploaded beside it;
+- given --map-key (the dry run's placeholder map keys, never a real key: a real one would reach this
+  step only to be searched for), that the phone's code carries each and the watch's none, as
+  AGENTS.md's rule on the map keys says.
+
+It also lists the declared permissions that need a declaration in Play Console's App content
+before a release is reviewed (issue #301 tracks them). Those are reported, not failed.
+
+Prints a summary (to $GITHUB_STEP_SUMMARY on GitHub Actions) and exits non-zero on any failure.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import xml.etree.ElementTree as ElementTree
+import zipfile
+from pathlib import Path
+
+PACKAGE = "app.openhikes"
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+MAPPING_IN_BUNDLE = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map"
+
+# Google Play's target API level floor for new apps and updates from August 31, 2026: Android 16
+# for phones, Android 15 for Wear OS. Raise these when Play raises its floor.
+MIN_TARGET_SDK = {"phone": 36, "watch": 35}
+
+# Declared permissions that Play Console asks about under Policy > App content before it reviews a
+# release. The Health apps declaration itself is asked of every app, whatever it declares.
+DECLARATIONS = {
+    "android.permission.ACCESS_BACKGROUND_LOCATION": "Location permissions: background location",
+    "android.permission.ACTIVITY_RECOGNITION": "Health apps and Data safety: physical activity",
+    "android.permission.READ_MEDIA_IMAGES": "Photo and video permissions",
+    "android.permission.READ_MEDIA_VIDEO": "Photo and video permissions",
+    "android.permission.ACCESS_MEDIA_LOCATION": "Photo and video permissions (photo locations)",
+    "android.permission.USE_EXACT_ALARM": "Exact alarm permission",
+    "android.permission.USE_FULL_SCREEN_INTENT": "Full-screen intent permission",
+    "android.permission.MANAGE_EXTERNAL_STORAGE": "All files access permission",
+    "android.permission.QUERY_ALL_PACKAGES": "All apps (package visibility) permission",
+    "android.permission.REQUEST_INSTALL_PACKAGES": "Request install packages permission",
+    "android.permission.READ_SMS": "SMS and Call Log permissions",
+    "android.permission.READ_CALL_LOG": "SMS and Call Log permissions",
+}
+DECLARATION_PREFIXES = {
+    "android.permission.FOREGROUND_SERVICE_": "Foreground service permissions",
+    "android.permission.health.": "Health apps: Health Connect permissions",
+}
+
+
+class Report:
+    def __init__(self):
+        self.failures = []
+        self.lines = []
+
+    def check(self, condition, label, problem):
+        if condition:
+            self.lines.append(f"- {label}")
+        else:
+            self.failures.append(f"{label}: {problem}")
+            self.lines.append(f"- **Failed:** {label}: {problem}")
+            print(f"::error::{label}: {problem}")
+        return condition
+
+
+def run(command):
+    return subprocess.run(command, capture_output=True, text=True, check=False)
+
+
+def manifest(bundletool, bundle):
+    result = run(["java", "-jar", bundletool, "dump", "manifest", "--bundle", str(bundle)])
+    if result.returncode != 0:
+        raise SystemExit(f"::error::bundletool could not read the manifest of {bundle}:\n{result.stderr}")
+    return ElementTree.fromstring(result.stdout)
+
+
+def signer_sha256(bundle):
+    result = run(["keytool", "-printcert", "-jarfile", str(bundle)])
+    fingerprints = [
+        line.split(":", 1)[1].strip()
+        for line in result.stdout.splitlines()
+        if line.strip().startswith("SHA256:")
+    ]
+    return fingerprints
+
+
+def declared_permissions(root):
+    return sorted(
+        element.get(f"{ANDROID}name", "")
+        for element in root
+        if element.tag in ("uses-permission", "uses-permission-sdk-23")
+    )
+
+
+def declarations_needed(permissions):
+    needed = {}
+    for permission in permissions:
+        declaration = DECLARATIONS.get(permission)
+        if declaration is None:
+            declaration = next(
+                (name for prefix, name in DECLARATION_PREFIXES.items() if permission.startswith(prefix)),
+                None,
+            )
+        if declaration is not None:
+            needed.setdefault(declaration, []).append(permission)
+    return needed
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def dex_strings_holding(archive, markers):
+    """The markers found in the bundle's code: an ASCII string constant sits in a dex file as is."""
+    found = set()
+    for name in archive.namelist():
+        if name.endswith(".dex"):
+            code = archive.read(name)
+            found.update(marker for marker in markers if marker.encode() in code)
+    return found
+
+
+def check_map_keys(report, archive, form_factor, map_keys):
+    """The phone's code carries every map key it was built with, and the watch's none."""
+    if not map_keys:
+        return
+    found = dex_strings_holding(archive, map_keys)
+    if form_factor == "phone":
+        report.check(
+            found == set(map_keys),
+            f"its code carries the {len(set(map_keys))} map keys it was built with",
+            f"{len(set(map_keys) - found)} of them missing: the Play bundle would sell maps it cannot draw",
+        )
+    else:
+        report.check(not found, "its code carries no map key", f"{len(found)} found: only the phone's may")
+
+
+def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map_keys=()):
+    report.lines += ["", f"### The {form_factor}'s bundle (`{bundle}`)", ""]
+    if not report.check(bundle.is_file(), "bundle built", "no file"):
+        return None, []
+
+    validation = run(["java", "-jar", bundletool, "validate", "--bundle", str(bundle)])
+    if not report.check(validation.returncode == 0, "bundletool validates it", "see the log"):
+        print(validation.stdout[-4000:], validation.stderr[-4000:], sep="\n")
+
+    root = manifest(bundletool, bundle)
+    code = root.get(f"{ANDROID}versionCode")
+    name = root.get(f"{ANDROID}versionName")
+    report.check(root.get("package") == PACKAGE, f"package {PACKAGE}", f"is {root.get('package')}")
+    report.check(
+        code == str(expected["code"]),
+        f"version code {expected['code']}",
+        f"is {code}",
+    )
+    report.check(name == expected["name"], f"version name {expected['name']}", f"is {name}")
+
+    uses_sdk = root.find("uses-sdk")
+    target = int(uses_sdk.get(f"{ANDROID}targetSdkVersion", "0")) if uses_sdk is not None else 0
+    floor = MIN_TARGET_SDK[form_factor]
+    report.check(target >= floor, f"target SDK {target} (Play's floor {floor})", f"is below {floor}")
+
+    application = root.find("application")
+    attributes = application.attrib if application is not None else {}
+    report.check(
+        attributes.get(f"{ANDROID}debuggable", "false") == "false",
+        "not debuggable",
+        "android:debuggable is true",
+    )
+    report.check(
+        attributes.get(f"{ANDROID}testOnly", "false") == "false",
+        "not test-only",
+        "android:testOnly is true",
+    )
+
+    watch_features = [
+        element
+        for element in root.findall("uses-feature")
+        if element.get(f"{ANDROID}name") == "android.hardware.type.watch"
+    ]
+    if form_factor == "watch":
+        report.check(
+            len(watch_features) == 1 and watch_features[0].get(f"{ANDROID}required", "true") == "true",
+            "declares android.hardware.type.watch, required",
+            "Play would not take it for a Wear OS app",
+        )
+        standalone = [
+            element
+            for element in (application.findall("meta-data") if application is not None else [])
+            if element.get(f"{ANDROID}name") == "com.google.android.wearable.standalone"
+        ]
+        report.check(len(standalone) == 1, "says whether it is standalone", "no com.google.android.wearable.standalone")
+    else:
+        report.check(not watch_features, "declares no watch feature", "a phone app must not")
+
+    with zipfile.ZipFile(bundle) as archive:
+        names = set(archive.namelist())
+        report.check(MAPPING_IN_BUNDLE in names, "carries its R8 mapping for Play", f"no {MAPPING_IN_BUNDLE}")
+        if MAPPING_IN_BUNDLE in names and mapping.is_file():
+            inside = hashlib.sha256(archive.read(MAPPING_IN_BUNDLE)).hexdigest()
+            report.check(inside == sha256_of(mapping), f"`{mapping}` is the bundle's own mapping", "they differ")
+        else:
+            report.check(mapping.is_file(), f"`{mapping}` exists", "no file")
+        check_map_keys(report, archive, form_factor, map_keys)
+
+    verification = run(["jarsigner", "-verify", str(bundle)])
+    output = verification.stdout + verification.stderr
+    report.check(
+        verification.returncode == 0 and "jar verified." in output and "unsigned entries" not in output,
+        "signed, every entry verified by jarsigner",
+        "jarsigner says: " + ("jar is unsigned" if "jar is unsigned" in output else "see the log"),
+    )
+    signers = signer_sha256(bundle)
+    report.check(len(signers) == 1, "one signer", f"{len(signers)} signers")
+    return (signers[0] if len(signers) == 1 else None), declared_permissions(root)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--bundletool", required=True)
+    parser.add_argument("--versions", required=True, type=Path)
+    parser.add_argument("--signer-sha256", default="")
+    parser.add_argument("--map-key", action="append", default=[], help="a placeholder map key the phone's build was given")
+    parser.add_argument("--phone-bundle", type=Path, default=Path("app/build/outputs/bundle/release/app-release.aab"))
+    parser.add_argument("--phone-mapping", type=Path, default=Path("app/build/outputs/mapping/release/mapping.txt"))
+    parser.add_argument("--watch-bundle", type=Path, default=Path("wear/build/outputs/bundle/release/wear-release.aab"))
+    parser.add_argument("--watch-mapping", type=Path, default=Path("wear/build/outputs/mapping/release/mapping.txt"))
+    arguments = parser.parse_args()
+
+    versions = json.loads(arguments.versions.read_text())
+    report = Report()
+    report.lines += [f"## Release bundles: {versions['versionName']}"]
+    phone_signer, phone_permissions = check_bundle(
+        report,
+        arguments.bundletool,
+        "phone",
+        arguments.phone_bundle,
+        arguments.phone_mapping,
+        {"name": versions["versionName"], "code": versions["phoneVersionCode"]},
+        arguments.map_key,
+    )
+    watch_signer, watch_permissions = check_bundle(
+        report,
+        arguments.bundletool,
+        "watch",
+        arguments.watch_bundle,
+        arguments.watch_mapping,
+        {"name": versions["versionName"], "code": versions["watchVersionCode"]},
+        arguments.map_key,
+    )
+
+    report.lines += ["", "### Both", ""]
+    report.check(
+        versions["phoneVersionCode"] != versions["watchVersionCode"],
+        "the two version codes differ",
+        "Play refuses a second artifact with one code",
+    )
+    report.check(
+        phone_signer is not None and phone_signer == watch_signer,
+        f"one upload key signs both (`{phone_signer}`)",
+        f"the phone's is {phone_signer}, the watch's {watch_signer}",
+    )
+    expected_signer = arguments.signer_sha256.strip().upper()
+    if expected_signer:
+        report.check(
+            phone_signer == expected_signer,
+            "it is the expected upload key",
+            f"expected {expected_signer}",
+        )
+
+    needed = {}
+    for form_factor, permissions in (("phone", phone_permissions), ("watch", watch_permissions)):
+        for declaration, names in declarations_needed(permissions).items():
+            for permission in names:
+                needed.setdefault(declaration, set()).add(f"{permission} ({form_factor})")
+    report.lines += ["", "### Play Console declarations these permissions need (issue #301)", ""]
+    if needed:
+        report.lines += ["| Declaration | Permissions |", "|---|---|"]
+        for declaration in sorted(needed):
+            report.lines.append(f"| {declaration} | {', '.join(sorted(needed[declaration]))} |")
+            print(f"::notice::Declare in Play Console, App content: {declaration} ({', '.join(sorted(needed[declaration]))})")
+    else:
+        report.lines.append("None.")
+
+    summary = "\n".join(report.lines) + "\n"
+    print(summary)
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
+            handle.write(summary)
+    if report.failures:
+        print(f"{len(report.failures)} check(s) failed.", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -67,7 +67,11 @@ OpenHikes’s `OpenHikesUITests`:
      push to `main`, in parallel with `verify`. A failing journey or
      accessibility check fails that device’s check and is listed in the job
      summary; reports, JUnit XML, and per-test logcat upload as the
-     `instrumented-<device>` artifact. Like `verify`, these checks report on
+     `instrumented-<device>` artifact, with each device's whole log under
+     `build/emulator-logs/` (`device-logcat-debug.txt`, and
+     `device-logcat-release.txt` for the minified journey): the per-test
+     logcat ends where a test's process dies, so the reason is only there.
+     Like `verify`, these checks report on
      every pull request but are not required status checks for merging.
 
 **The Wear OS companion (`:wear`)** has no Gradle Managed Device. Its decisions
@@ -117,9 +121,9 @@ run time, and only in that build. One journey therefore launches it.
   `initWith(release)`, so it gets release's R8 rules, resource shrinking,
   application ID, and release-only sources (`src/release/kotlin`, which has no
   launch test hooks), but is signed with the debug key so a managed device can
-  install it. `release` itself stays unsigned; its signing, version codes, and
-  bundles belong to the release pipeline, and this build type keeps the debug
-  key whatever release gets. The name is the one the AndroidX Baseline Profile
+  install it. `release` is signed only by the release workflow, with the
+  upload key ([releasing.md](releasing.md)), and this build type keeps the
+  debug key whatever release gets. The name is the one the AndroidX Baseline Profile
   plugin gives its release-like build type: when that plugin is applied to
   `:app`, it adopts this one, marking it profileable, rather than adding a
   second.

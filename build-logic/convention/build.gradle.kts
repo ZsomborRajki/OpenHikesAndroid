@@ -29,6 +29,9 @@ dependencies {
     compileOnly(libs.ksp.gradlePlugin)
     compileOnly(libs.ktlint.gradlePlugin)
     compileOnly(libs.room.gradlePlugin)
+
+    testImplementation(libs.junit4)
+    testImplementation(libs.truth)
 }
 
 tasks {
@@ -87,6 +90,10 @@ gradlePlugin {
         register("lint") {
             id = "openhikes.lint"
             implementationClass = "app.openhikes.buildlogic.LintConventionPlugin"
+        }
+        register("release") {
+            id = "openhikes.release"
+            implementationClass = "app.openhikes.buildlogic.ReleaseConventionPlugin"
         }
     }
 }
