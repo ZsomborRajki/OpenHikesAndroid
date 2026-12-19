@@ -83,6 +83,11 @@ sensitive-permission declarations are missing.
    task of the `location` foreground service, as written, with a video recorded on a watch, and
    name it in the listing.
 
+Not an owner decision, but needed before the first upload:
+[#376](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/376), so the map engine’s own
+requests carry OpenHikes’s `User-Agent` (section 4). OpenStreetMap’s tile usage policy blocks a
+library’s default one.
+
 **Before closed testing.**
 
 7. **Data safety readings** (section 5.7). Google exempts internal testing from the Data safety
@@ -105,7 +110,8 @@ sensitive-permission declarations are missing.
    The choice made there (a paid plan behind a first-party proxy, another source, self-hosting, or
    the forecast only where a licensed source exists) changes section 4’s Open-Meteo row and may
    change the precise location answer in section 5.7: a first-party proxy makes the forecast a
-   first-party request.
+   first-party request. Stadia Maps’ free plan forbids commercial use too, so a build that sells
+   Stadia Outdoors and Stamen Terrain in Pro needs a Stadia Maps plan that covers them (section 6).
 10. **Reviewer access to Pro** (section 5.2). Recommendation: a subscription promo code if the
     Console offers one, kept only in the Console.
 11. **Listing name, texts, category and screenshots** (sections 9 and 10). Recommendation: as
@@ -234,9 +240,13 @@ The watch app has no `INTERNET` permission. It reaches nothing but the phone.
 ## 4. Network hosts
 
 These are every host OpenHikes’s own code sends requests to. Every request uses HTTPS: there is no
-cleartext traffic and no network security configuration. The `User-Agent` is
-`OpenHikes/<version> (Android; +https://github.com/ZsomborRajki/OpenHikesAndroid)`, with no device
-details. The watch app sends nothing to the internet. What each request carries, and when, is the
+cleartext traffic and no network security configuration. Requests the app makes itself (the
+OpenHikes vector tiles, kept tiles, Map Modes previews, weather, places, photos and shared links)
+carry the `User-Agent` `OpenHikes/<version> (Android; +https://github.com/ZsomborRajki/OpenHikesAndroid)`,
+with no device details. Until [#376](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/376)
+lands, requests the map engine sends itself (tiles, styles, sprites and glyphs of OpenStreetMap,
+OpenFreeMap, and Stadia Maps and Thunderforest where nothing of that map is kept) carry the
+engine’s default, `MapLibreNative/1.0`. The watch app sends nothing to the internet. What each request carries, and when, is the
 privacy policy’s to say: the last column names its section.
 
 The table also sorts each host by Google’s Data safety tests (section 5.7), which decide whether
@@ -719,6 +729,9 @@ and what the paywall sells is `ProOfferSelection`’s KDoc. The Console needs:
   full description (section 9) names the subscription and says it renews monthly.
 - **The map keys** for Stadia Maps and Thunderforest: no Console form asks about them. How they
   reach the Play bundle alone is AGENTS.md’s rule (*Secrets & distributed APK hygiene*).
+- **Owner: the map providers’ plans.** Stadia Maps’ free plan forbids commercial use, so the key
+  in a build that sells Stadia Outdoors and Stamen Terrain needs a paid plan that covers them;
+  check Thunderforest’s plan the same way. Open-Meteo is #368.
 
 ## 7. Find Photos of This Hike and the photo permissions policy
 
@@ -973,12 +986,14 @@ All pages were read on **December 19, 2026**.
 | [Wear OS app quality](https://developer.android.com/docs/quality-guidelines/wear-app-quality), [packaging Wear OS apps](https://developer.android.com/training/wearables/packaging) | Section 8 |
 
 The providers’ terms, read on the same day: whether the map providers are the developer’s service
-providers (sections 4 and 5.7), and Open-Meteo’s terms for its free API (section 2.1):
+providers (sections 4 and 5.7), and what their free services allow (sections 2.1 and 6):
 
 | Page | What it says |
 |---|---|
 | [Stadia Maps Data Processing Addendum](https://stadiamaps.com/legal/data-processing-addendum/) (last updated March 18, 2026) | Part of Stadia Maps’ terms of service and accepted by using the service; Stadia Maps will “Process Customer Data only in accordance with Customer’s documented instructions”; API request and access logs are kept “approximately 7-14 days”. It is a controller only for its own “account administration, billing, fraud prevention, security monitoring, and legal compliance”. |
 | [Thunderforest Data Processing Agreement](https://www.thunderforest.com/dpa/) (last updated August 18, 2026) | “This Agreement forms part of, and is incorporated into, our Terms of Service”; “In respect of Service Data we act as your processor for the purpose of delivering the Services in response to requests originating from your website or application”, and a controller of the same data only for preventing fraud and abuse, security, and aggregated usage statistics; “We retain request logs, including IP addresses, for 45 days, after which they are deleted.” |
+| [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/) | “Do not use a library default User-Agent”; “Traffic that uses these defaults will be blocked because we cannot identify or contact the actual application” (#376, section 2.1). |
+| [Stadia Maps pricing](https://stadiamaps.com/pricing/) | The free plan: “Commercial use not allowed” (section 6). |
 | [Open-Meteo terms](https://open-meteo.com/en/terms) and [pricing](https://open-meteo.com/en/pricing) | “You may only use the free API services for non-commercial purposes”, and “Websites or apps that have subscriptions or display advertisements” are listed as commercial use. The app calls only the free forecast endpoint (`HttpOpenMeteoWeatherDataSource`, `api.open-meteo.com/v1/forecast`). The facts and the owner’s options are in #368 (owner decision 9). |
 
 Whether the other free sources’ terms allow OpenHikes’s use now that Pro is sold is also open in
