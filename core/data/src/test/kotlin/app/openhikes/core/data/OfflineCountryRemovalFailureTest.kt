@@ -399,11 +399,13 @@ class OfflineCountryRemovalFailureTest {
     private class RecordingScheduler : OfflineCountryDownloadScheduler {
         val cancelledIds = mutableListOf<String>()
 
-        override fun enqueue(countryId: String) = Unit
+        override suspend fun enqueue(countryId: String) = OfflineDownloadEnqueueResult.ENQUEUED
 
-        override fun enqueueContinuation(countryId: String) = Unit
+        override suspend fun enqueueContinuation(countryId: String) = OfflineDownloadEnqueueResult.ENQUEUED
 
-        override fun cancel(countryId: String) {
+        override suspend fun workState(countryId: String) = OfflineDownloadWorkState.MISSING
+
+        override suspend fun cancel(countryId: String) {
             cancelledIds.add(countryId)
         }
     }

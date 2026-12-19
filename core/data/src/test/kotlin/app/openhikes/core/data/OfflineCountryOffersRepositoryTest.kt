@@ -543,14 +543,25 @@ class OfflineCountryOffersRepositoryTest {
     private class RecordingScheduler : OfflineCountryDownloadScheduler {
         val enqueuedIds = mutableListOf<String>()
         val cancelledIds = mutableListOf<String>()
-        override fun enqueue(countryId: String) {
+        private val workStates = mutableMapOf<String, OfflineDownloadWorkState>()
+
+        override suspend fun enqueue(countryId: String): OfflineDownloadEnqueueResult {
             enqueuedIds.add(countryId)
+            workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
+            return OfflineDownloadEnqueueResult.ENQUEUED
         }
 
-        override fun enqueueContinuation(countryId: String) = Unit
+        override suspend fun enqueueContinuation(countryId: String): OfflineDownloadEnqueueResult {
+            workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
+            return OfflineDownloadEnqueueResult.ENQUEUED
+        }
 
-        override fun cancel(countryId: String) {
+        override suspend fun workState(countryId: String): OfflineDownloadWorkState =
+            workStates[countryId] ?: OfflineDownloadWorkState.MISSING
+
+        override suspend fun cancel(countryId: String) {
             cancelledIds.add(countryId)
+            workStates[countryId] = OfflineDownloadWorkState.CANCELLED
         }
     }
 
