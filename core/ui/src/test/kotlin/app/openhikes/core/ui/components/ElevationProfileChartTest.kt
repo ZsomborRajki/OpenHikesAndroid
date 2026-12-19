@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -205,12 +207,96 @@ class ElevationProfileChartTest {
         assertThat(spoken).endsWith("along the trail")
     }
 
+    @Test
+    fun frequentScrubUpdatesMoveReadoutAndAccessibleValueWithoutRecomposingParent() {
+        val profile = longSyntheticProfile()
+        val scrubDistance = mutableDoubleStateOf(0.0)
+        var parentCompositions = 0
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SideEffect { parentCompositions += 1 }
+                Box(modifier = Modifier.width(360.dp)) {
+                    ElevationProfileChart(
+                        profile = profile,
+                        distanceUnit = DistanceUnit.METRIC,
+                        tintHex = "#1B7F3B",
+                        scrubDistanceProvider = { scrubDistance.doubleValue },
+                        onScrubDistance = { scrubDistance.doubleValue = it }
+                    )
+                }
+            }
+        }
+
+        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+        val readout = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_READOUT)
+        chart.assertIsDisplayed()
+        readout.assertIsDisplayed()
+        val initialCompositions = parentCompositions
+
+        fun readoutText(): String = readout.fetchSemanticsNode().children
+            .flatMap { it.config[SemanticsProperties.Text] }
+            .joinToString("") { it.text }
+
+        fun spokenState(): String = chart.fetchSemanticsNode()
+            .config[SemanticsProperties.StateDescription]
+
+        chart.performTouchInput {
+            down(Offset(width * 0.2f, centerY))
+            moveTo(Offset(width * 0.25f, centerY))
+            up()
+        }
+        composeRule.waitForIdle()
+        val textAt25 = readoutText()
+        val leftAt25 = readout.getUnclippedBoundsInRoot().left
+        val spokenAt25 = spokenState()
+
+        chart.performTouchInput {
+            down(Offset(width * 0.3f, centerY))
+            moveTo(Offset(width * 0.55f, centerY))
+            moveTo(Offset(width * 0.85f, centerY))
+            up()
+        }
+        composeRule.waitForIdle()
+        val textAt85 = readoutText()
+        val leftAt85 = readout.getUnclippedBoundsInRoot().left
+        val spokenAt85 = spokenState()
+
+        chart.performTouchInput {
+            down(Offset(width * 0.8f, centerY))
+            moveTo(Offset(width * 0.4f, centerY))
+            up()
+        }
+        composeRule.waitForIdle()
+        val textAt40 = readoutText()
+        val leftAt40 = readout.getUnclippedBoundsInRoot().left
+        val spokenAt40 = spokenState()
+
+        assertThat(textAt85).isNotEqualTo(textAt25)
+        assertThat(textAt40).isNotEqualTo(textAt85)
+        assertThat(leftAt85).isGreaterThan(leftAt25)
+        assertThat(leftAt40).isLessThan(leftAt85)
+        assertThat(spokenAt85).isNotEqualTo(spokenAt25)
+        assertThat(spokenAt40).isNotEqualTo(spokenAt85)
+        assertThat(parentCompositions).isEqualTo(initialCompositions)
+    }
+
     private fun sampleProfile(): RouteProfile = RouteProfile.from(
         (0..10).map { idx ->
             RouteCoordinate(
                 latitude = 47.70 + idx * 0.001,
                 longitude = 12.80,
                 elevationMeters = 500.0 + idx * 10.0
+            )
+        }
+    )
+
+    private fun longSyntheticProfile(): RouteProfile = RouteProfile.from(
+        (0..100).map { idx ->
+            RouteCoordinate(
+                latitude = 47.70 + idx * 0.00101,
+                longitude = 12.80,
+                elevationMeters = 150.0 + idx * 4.0
             )
         }
     )

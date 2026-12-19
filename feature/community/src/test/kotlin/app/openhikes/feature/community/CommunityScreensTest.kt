@@ -2,16 +2,20 @@ package app.openhikes.feature.community
 
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.CommonsAreaPhotoGroup
@@ -182,6 +186,88 @@ class CommunityScreensTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMONS_PHOTO_GROUP_ATTRIBUTION).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.commonsPhotoGroupTile(0)).performClick()
         assertThat(openedPhotoId).isEqualTo(photos.first().id)
+    }
+
+    @Test
+    fun previewScreenScrubUpdatesReadoutAndAccessibleValueWithoutRecomposingDetail() {
+        val baseTrail = CommunityTestFixtures.almbachklammTrail()
+        val elevatedRoute = (0..100).map { idx ->
+            RouteCoordinate(
+                latitude = 47.70 + idx * 0.00101,
+                longitude = 12.80,
+                elevationMeters = 150.0 + idx * 4.0
+            )
+        }
+        val profile = RouteProfile.from(elevatedRoute)
+        val listing = baseTrail.toListing().copy(
+            route = elevatedRoute,
+            distanceMeters = profile.totalDistanceMeters
+        )
+        val stats = HikeRouteStatistics.from(listing.distanceMeters, elevatedRoute)
+        val scrubDistance = mutableDoubleStateOf(0.0)
+        var screenCompositions = 0
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SideEffect { screenCompositions += 1 }
+                Surface {
+                    CommunityTrailPreviewScreen(
+                        uiState = CommunityTrailPreviewUiState(
+                            listingId = listing.id,
+                            phase = CommunityPreviewPhase.LOADED,
+                            listing = listing,
+                            route = elevatedRoute,
+                            profile = profile,
+                            statistics = stats,
+                            hasFilledElevation = true
+                        ),
+                        scrubDistanceProvider = { scrubDistance.doubleValue },
+                        onBack = {},
+                        onRetry = {},
+                        onScrubDistance = { scrubDistance.doubleValue = it },
+                        onImport = {},
+                        onRetryFailedPhotos = {},
+                        onOpenPhoto = {},
+                        onOpenUrl = {}
+                    )
+                }
+            }
+        }
+
+        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+        val readout = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_READOUT)
+        chart.assertIsDisplayed()
+        readout.assertIsDisplayed()
+        val initialCompositions = screenCompositions
+
+        fun readoutText(): String = readout.fetchSemanticsNode().children
+            .flatMap { it.config[SemanticsProperties.Text] }
+            .joinToString("") { it.text }
+
+        chart.performTouchInput {
+            down(Offset(width * 0.2f, centerY))
+            moveTo(Offset(width * 0.8f, centerY))
+            up()
+        }
+        composeRule.waitForIdle()
+        val textAt80 = readoutText()
+        val leftAt80 = readout.getUnclippedBoundsInRoot().left
+        val spokenAt80 = chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+
+        chart.performTouchInput {
+            down(Offset(width * 0.75f, centerY))
+            moveTo(Offset(width * 0.25f, centerY))
+            up()
+        }
+        composeRule.waitForIdle()
+        val textAt25 = readoutText()
+        val leftAt25 = readout.getUnclippedBoundsInRoot().left
+        val spokenAt25 = chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+
+        assertThat(textAt25).isNotEqualTo(textAt80)
+        assertThat(leftAt25).isLessThan(leftAt80)
+        assertThat(spokenAt25).isNotEqualTo(spokenAt80)
+        assertThat(screenCompositions).isEqualTo(initialCompositions)
     }
 
     private fun lineAt(listingId: String) =

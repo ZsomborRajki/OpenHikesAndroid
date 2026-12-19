@@ -2,12 +2,15 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.filter
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasTestTag
@@ -203,6 +206,82 @@ class CommunityJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER_BACK).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PREVIEW_BACK).performClick()
         composeRule.waitUntilMainLooperShows { renderer.lastCommunityOverlay.value?.areaPhotoGroups?.size == 2 }
+    }
+
+    @Test
+    fun scrubbingElevationChartMovesReadoutPinAndAccessibleValueWithoutRecomposingMapOnCommunityAndSavedHike() {
+        ActivityScenario.launch<MainActivity>(
+            baseIntent(
+                communityScenario = CommunityScenarios.CURATED,
+                elevationScenario = ElevationScenarios.SEEDED
+            )
+        ).use { _ ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            val loopId = CommunityIdentity.curated(4_811_001L)
+            openCommunityTab()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)),
+                JOURNEY_WAIT_MILLIS
+            )
+
+            // Community trail detail in the compact half-open sheet.
+            composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMUNITY_PREVIEW_SCREEN), 5_000L)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_CHART), 5_000L)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_READOUT), 5_000L)
+            verifyElevationScrubMovesSheetAndPinWithoutMapRecomposition(renderer)
+
+            // Import into My Hikes and verify the saved hike detail path as well.
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_CHART), 5_000L)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_READOUT), 5_000L)
+            verifyElevationScrubMovesSheetAndPinWithoutMapRecomposition(renderer)
+        }
+    }
+
+    private fun verifyElevationScrubMovesSheetAndPinWithoutMapRecomposition(renderer: FakeTrailMapRenderer) {
+        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+        val readout = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_READOUT)
+        chart.assertIsDisplayed()
+        readout.assertIsDisplayed()
+        composeRule.waitForIdle()
+        val renderCountBeforeScrub = renderer.renderCount.value
+
+        fun readoutText(): String = readout.fetchSemanticsNode().children
+            .flatMap { it.config[SemanticsProperties.Text] }
+            .joinToString("") { it.text }
+
+        fun spokenState(): String = chart.fetchSemanticsNode()
+            .config[SemanticsProperties.StateDescription]
+
+        chart.performTouchInput {
+            down(Offset(width * 0.2f, centerY))
+            moveTo(Offset(width * 0.85f, centerY))
+            up()
+        }
+        composeRule.waitForIdle()
+        val textAt85 = readoutText()
+        val leftAt85 = readout.getUnclippedBoundsInRoot().left
+        val spokenAt85 = spokenState()
+        val pinAt85 = requireNotNull(renderer.lastHighlight.value).coordinate
+
+        chart.performTouchInput {
+            down(Offset(width * 0.8f, centerY))
+            moveTo(Offset(width * 0.25f, centerY))
+            up()
+        }
+        composeRule.waitForIdle()
+        val textAt25 = readoutText()
+        val leftAt25 = readout.getUnclippedBoundsInRoot().left
+        val spokenAt25 = spokenState()
+        val pinAt25 = requireNotNull(renderer.lastHighlight.value).coordinate
+
+        assertThat(textAt25).isNotEqualTo(textAt85)
+        assertThat(leftAt25).isLessThan(leftAt85)
+        assertThat(spokenAt25).isNotEqualTo(spokenAt85)
+        assertThat(pinAt25).isNotEqualTo(pinAt85)
+        assertThat(renderer.renderCount.value).isEqualTo(renderCountBeforeScrub)
     }
 
     @Test
