@@ -440,6 +440,28 @@ decision diverges them:
 - **Render-thread discipline:** Never perform synchronous disk I/O or network
   calls on map render threads; decode and prepare route polylines off the main
   thread.
+- **Map engine requests:** MapLibre's own HTTP loader cannot name the app (it
+  sends `MapLibreNative/1.0` and refuses any other `User-Agent` at the version
+  we ship), so nothing goes out through it. `OpenHikesMapResourceProvider`, the
+  one `MapResourceProvider` `MapRuntimeConfigurator` hands MapLibre, takes
+  every request: the `openhikes-relief://` and `openhikes-glyphs://` ones are
+  answered in process, and every web request (OpenStreetMap, OpenFreeMap,
+  Stadia Maps, Thunderforest tiles, styles, TileJSON, sprites, glyphs) is
+  fetched by `MapHttpResources` through `MapHttpFetcher` on the
+  `@TileOkHttpClient`, with the OpenHikes `User-Agent`. That client has no
+  cache: what it fetches is stored only in MapLibre's ambient cache (and, for
+  kept tiles, `BrowsedTileKeeper`'s store). `MapHttpResources` does what
+  MapLibre's loader did: one request per request asked, a still-fresh cached
+  copy answered without the network, an expired one revalidated with its
+  validators, statuses read as MapLibre reads them (401/403 a refusal, 429 a
+  rate limit with its wait, a failed connection a lost connection), requests
+  held while interactive ones are not allowed, styles, TileJSON, sprites and
+  glyphs asked again after MapLibre's back-off, a tile asked once, and a
+  request MapLibre drops cancelled. It asks nothing of a host only keyed maps
+  use (Stadia Maps, Thunderforest) unless one of them passes
+  `MapStyleCatalog.renderable`. MapLibre's log lines, which can name a
+  request's URL, go through `KeyRedactingMapLogger`, so no provider key
+  reaches logcat.
 - **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands
@@ -460,9 +482,9 @@ decision diverges them:
   OpenFreeMap's terms say nothing, so neither is kept. A tile a downloaded
   country covers is never kept, and neither are Hiking Routes squares or
   terrain relief. Vector tiles are kept by `OpenHikesVectorTileProviders`;
-  raster tiles go through `KeptRasterTiles`, which takes over MapLibre's
-  network loading for those maps' URLs (through the same
-  `MapResourceProvider`) only while the switch is on or tiles are kept. It
+  raster tiles go through `KeptRasterTiles`, which takes those maps' tile
+  requests from `MapHttpResources` (in the same `MapResourceProvider`) only
+  while the switch is on or tiles are kept. It
   answers fresh drawn tiles without a request, revalidates the rest with
   `If-None-Match`/`If-Modified-Since` (asking for the whole tile instead when
   the selected hike needs it kept), and with no signal answers from kept

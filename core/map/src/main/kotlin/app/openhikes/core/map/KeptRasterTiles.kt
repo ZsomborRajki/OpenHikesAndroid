@@ -1,8 +1,6 @@
 package app.openhikes.core.map
 
 import app.openhikes.core.common.ApplicationScope
-import app.openhikes.core.common.IoDispatcher
-import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileKey
@@ -13,54 +11,13 @@ import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
-import app.openhikes.core.network.TileOkHttpClient
 import java.io.IOException
-import java.time.Instant as JavaInstant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.withContext
-import okhttp3.CacheControl
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-
-/** One raster tile MapLibre asks for, with what its cache already knows about it. */
-internal class RasterTileRequest(
-    val url: String,
-    val priorEtag: String? = null,
-    val priorModified: Instant? = null,
-    val priorExpires: Instant? = null,
-    val priorData: ByteArray? = null
-) {
-    /** MapLibre drew the tile from its cache already and only asks whether it changed. */
-    val hasDrawnCopy: Boolean
-        get() = priorData == null && (priorEtag != null || priorModified != null || priorExpires != null)
-}
-
-/** What [KeptRasterTiles] answers MapLibre, mirroring its resource results. */
-internal sealed interface RasterTileLoad {
-    class Bytes(
-        val bytes: ByteArray,
-        val etag: String? = null,
-        val mustRevalidate: Boolean = false,
-        val modified: Instant? = null,
-        val expires: Instant? = null
-    ) : RasterTileLoad
-
-    class NotModified(val modified: Instant? = null, val expires: Instant? = null) : RasterTileLoad
-
-    class Failed(val reason: Reason, val message: String, val retryAfter: Instant? = null) : RasterTileLoad
-
-    enum class Reason { NOT_FOUND, SERVER, CONNECTION, RATE_LIMIT, OTHER }
-}
 
 /**
  * *Auto-Save Tiles* for the raster maps whose terms allow it (see [KeptTileSource]): Stadia
@@ -75,8 +32,9 @@ internal sealed interface RasterTileLoad {
  * MapLibre loads a raster tile from its ambient cache first and asks the network only for what that
  * cache cannot serve. A request handler sees only those network requests, so this one takes them
  * over for the keeping maps, and only while there is something to do: while the switch is on, or
- * while tiles of that map are kept. It then does what MapLibre's own loader would, one request for
- * one request asked, honoring the cache's expiry and revalidating with its validators, and on top:
+ * while tiles of that map are kept; otherwise [MapHttpResources] fetches them. It then does what
+ * MapLibre's own loader would, one request for one request asked, honoring the cache's expiry and
+ * revalidating with its validators, and on top:
  *
  * - a tile fetched while it lies near the selected hike is kept for it;
  * - a fresh copy fetched of a tile any hike keeps replaces the kept one, whatever is selected and
@@ -100,30 +58,24 @@ internal sealed interface RasterTileLoad {
 @Singleton
 internal class KeptRasterTiles(
     private val keeper: KeptRasterTileKeeper,
-    private val httpClient: OkHttpClient,
+    private val fetcher: MapHttpFetcher,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val mapProviderKeys: MapProviderKeys,
-    private val clock: OpenHikesClock,
-    private val ioDispatcher: CoroutineDispatcher,
     private val entitlement: () -> ProEntitlement
 ) {
     @Inject
     constructor(
         keeper: BrowsedTileKeeper,
-        @TileOkHttpClient httpClient: OkHttpClient,
+        fetcher: MapHttpFetcher,
         tileNetworkPolicy: TileNetworkPolicy,
         mapProviderKeys: MapProviderKeys,
-        clock: OpenHikesClock,
-        @IoDispatcher ioDispatcher: CoroutineDispatcher,
         proEntitlementRepository: ProEntitlementRepository,
         @ApplicationScope scope: CoroutineScope
     ) : this(
         keeper = KeptRasterTileKeeper.of(keeper),
-        httpClient = httpClient,
+        fetcher = fetcher,
         tileNetworkPolicy = tileNetworkPolicy,
         mapProviderKeys = mapProviderKeys,
-        clock = clock,
-        ioDispatcher = ioDispatcher,
         entitlement = latestEntitlement(proEntitlementRepository, scope)
     )
 
@@ -148,31 +100,31 @@ internal class KeptRasterTiles(
         return keeper.isSwitchOn() || keeper.holds(match.key.source)
     }
 
-    suspend fun load(request: RasterTileRequest): RasterTileLoad {
+    suspend fun load(request: MapHttpRequest): MapHttpLoad {
         val match = drawableMatch(request.url)
-            ?: return RasterTileLoad.Failed(RasterTileLoad.Reason.OTHER, "Not a raster tile this map may keep now")
+            ?: return MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "Not a raster tile this map may keep now")
         val key = match.key
         val hikeId = keeper.claimingHike(key)
         return when {
             !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed -> answerOffline(request, match, hikeId)
             request.hasDrawnCopy && request.priorExpires?.let { it > now() } == true -> {
                 hikeId?.let { claimIfKept(it, key) }
-                RasterTileLoad.NotModified(modified = request.priorModified, expires = request.priorExpires)
+                MapHttpLoad.NotModified(modified = request.priorModified, expires = request.priorExpires)
             }
 
             else -> fetch(request, match, hikeId)
         }
     }
 
-    private suspend fun answerOffline(request: RasterTileRequest, match: RasterMatch, hikeId: HikeId?): RasterTileLoad {
+    private suspend fun answerOffline(request: MapHttpRequest, match: RasterMatch, hikeId: HikeId?): MapHttpLoad {
         if (request.hasDrawnCopy) {
             hikeId?.let { claimIfKept(it, match.key) }
-            return RasterTileLoad.NotModified(modified = request.priorModified, expires = request.priorExpires)
+            return MapHttpLoad.NotModified(modified = request.priorModified, expires = request.priorExpires)
         }
         val kept = keeper.read(match.key)
         return when {
-            kept != null -> RasterTileLoad.Bytes(kept)
-            request.priorData != null -> RasterTileLoad.Bytes(
+            kept != null -> MapHttpLoad.Bytes(kept)
+            request.priorData != null -> MapHttpLoad.Bytes(
                 bytes = request.priorData,
                 etag = request.priorEtag,
                 mustRevalidate = true,
@@ -180,44 +132,42 @@ internal class KeptRasterTiles(
                 expires = request.priorExpires
             )
 
-            else -> RasterTileLoad.Failed(RasterTileLoad.Reason.CONNECTION, "No connection and no kept tile")
+            else -> MapHttpLoad.Failed(MapHttpLoad.Reason.CONNECTION, "No connection and no kept tile")
         }
     }
 
-    private suspend fun fetch(request: RasterTileRequest, match: RasterMatch, hikeId: HikeId?): RasterTileLoad {
+    private suspend fun fetch(request: MapHttpRequest, match: RasterMatch, hikeId: HikeId?): MapHttpLoad {
         // A tile to keep that no hike keeps yet is asked for whole: a bare "not modified" would
         // leave nothing to keep. Still the one request MapLibre made.
         val needsBytes = hikeId != null && request.priorData == null && !keeper.isKept(match.key)
         val response = try {
-            withContext(ioDispatcher) { execute(request, conditional = !needsBytes) }
+            fetcher.fetch(request, conditional = !needsBytes)
         } catch (_: IOException) {
             return answerOffline(request, match, hikeId)
         }
         return when (response.code) {
-            HTTP_OK -> fresh(response, match, hikeId)
+            MapHttpResponse.HTTP_OK -> fresh(response, match, hikeId)
 
-            HTTP_NOT_MODIFIED -> notModified(request, response, match, hikeId)
-            HTTP_NO_CONTENT, HTTP_NOT_FOUND -> RasterTileLoad.Failed(RasterTileLoad.Reason.NOT_FOUND, "No tile here")
-            HTTP_TOO_MANY_REQUESTS -> RasterTileLoad.Failed(
-                reason = RasterTileLoad.Reason.RATE_LIMIT,
-                message = "Rate limited",
-                retryAfter = response.retryAfterSeconds?.let { now() + it.seconds }
-            )
+            MapHttpResponse.HTTP_NOT_MODIFIED -> notModified(request, response, match, hikeId)
+            MapHttpResponse.HTTP_NO_CONTENT, MapHttpResponse.HTTP_NOT_FOUND ->
+                MapHttpLoad.Failed(MapHttpLoad.Reason.NOT_FOUND, "No tile here")
+            MapHttpResponse.HTTP_TOO_MANY_REQUESTS ->
+                MapHttpLoad.Failed(MapHttpLoad.Reason.RATE_LIMIT, "Rate limited", response.retryAfter)
 
-            in HTTP_SERVER_ERRORS -> keeper.read(match.key)?.let { RasterTileLoad.Bytes(it) }
-                ?: RasterTileLoad.Failed(RasterTileLoad.Reason.SERVER, "Server error ${response.code}")
+            in MapHttpResponse.HTTP_SERVER_ERRORS -> keeper.read(match.key)?.let { MapHttpLoad.Bytes(it) }
+                ?: MapHttpLoad.Failed(MapHttpLoad.Reason.SERVER, "Server error ${response.code}")
 
-            else -> RasterTileLoad.Failed(RasterTileLoad.Reason.OTHER, "HTTP ${response.code}")
+            else -> MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "HTTP ${response.code}")
         }
     }
 
     /** A 200: the map gets its tile, and keeping its bytes is queued after. */
-    private fun fresh(response: FetchedTile, match: RasterMatch, hikeId: HikeId?): RasterTileLoad {
+    private fun fresh(response: MapHttpResponse, match: RasterMatch, hikeId: HikeId?): MapHttpLoad {
         val bytes = response.bytes?.takeIf { it.isNotEmpty() }
-            ?: return RasterTileLoad.Failed(RasterTileLoad.Reason.OTHER, "Empty tile")
+            ?: return MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "Empty tile")
         keeper.offerFreshCopy(match.key, bytes)
         hikeId?.let { keeper.offerKeep(it, match.key, bytes) }
-        return RasterTileLoad.Bytes(
+        return MapHttpLoad.Bytes(
             bytes = bytes,
             etag = response.etag,
             mustRevalidate = response.mustRevalidate,
@@ -227,11 +177,11 @@ internal class KeptRasterTiles(
     }
 
     private fun notModified(
-        request: RasterTileRequest,
-        response: FetchedTile,
+        request: MapHttpRequest,
+        response: MapHttpResponse,
         match: RasterMatch,
         hikeId: HikeId?
-    ): RasterTileLoad {
+    ): MapHttpLoad {
         val priorData = request.priorData
         if (hikeId != null) {
             if (priorData != null) keeper.offerKeep(hikeId, match.key, priorData) else claimIfKept(hikeId, match.key)
@@ -240,7 +190,7 @@ internal class KeptRasterTiles(
         // MapLibre gave the cached bytes back because it could not draw them; a bare "not modified"
         // would leave the tile empty, so they go back with the new expiry.
         return if (priorData != null) {
-            RasterTileLoad.Bytes(
+            MapHttpLoad.Bytes(
                 bytes = priorData,
                 etag = response.etag ?: request.priorEtag,
                 mustRevalidate = response.mustRevalidate,
@@ -248,7 +198,7 @@ internal class KeptRasterTiles(
                 expires = response.expires
             )
         } else {
-            RasterTileLoad.NotModified(modified = modified, expires = response.expires)
+            MapHttpLoad.NotModified(modified = modified, expires = response.expires)
         }
     }
 
@@ -257,59 +207,7 @@ internal class KeptRasterTiles(
         if (keeper.isKept(key)) keeper.offerKeep(hikeId, key, bytes = null)
     }
 
-    private fun execute(request: RasterTileRequest, conditional: Boolean): FetchedTile {
-        val builder = Request.Builder().url(request.url)
-        if (conditional) {
-            request.priorEtag?.let { builder.header("If-None-Match", it) }
-            request.priorModified?.let { builder.header("If-Modified-Since", httpDate(it)) }
-        }
-        return httpClient.newCall(builder.build()).execute().use { response -> FetchedTile.of(response, now()) }
-    }
-
-    private fun now(): Instant = Instant.fromEpochMilliseconds(clock.nowEpochMillis())
-
-    private class FetchedTile(
-        val code: Int,
-        val bytes: ByteArray?,
-        val etag: String?,
-        val mustRevalidate: Boolean,
-        val modified: Instant?,
-        val expires: Instant?,
-        val retryAfterSeconds: Long?
-    ) {
-        companion object {
-            fun of(response: Response, now: Instant): FetchedTile {
-                val cacheControl = CacheControl.parse(response.headers)
-                val maxAge = cacheControl.maxAgeSeconds.takeIf { it >= 0 }
-                val expires = maxAge?.let { now + it.seconds }
-                    ?: response.headers.getDate("Expires")?.let { Instant.fromEpochMilliseconds(it.time) }
-                return FetchedTile(
-                    code = response.code,
-                    bytes = if (response.code == HTTP_OK) response.body.bytes() else null,
-                    etag = response.header("ETag"),
-                    mustRevalidate = cacheControl.mustRevalidate || cacheControl.noCache,
-                    modified = response.headers.getDate("Last-Modified")?.let {
-                        Instant.fromEpochMilliseconds(it.time)
-                    },
-                    expires = expires,
-                    retryAfterSeconds = response.header("Retry-After")?.trim()?.toLongOrNull()
-                )
-            }
-        }
-    }
-
-    private companion object {
-        const val HTTP_OK = 200
-        const val HTTP_NO_CONTENT = 204
-        const val HTTP_NOT_MODIFIED = 304
-        const val HTTP_NOT_FOUND = 404
-        const val HTTP_TOO_MANY_REQUESTS = 429
-        val HTTP_SERVER_ERRORS = 500..599
-
-        fun httpDate(instant: Instant): String = DateTimeFormatter.RFC_1123_DATE_TIME.format(
-            JavaInstant.ofEpochMilli(instant.toEpochMilliseconds()).atZone(ZoneOffset.UTC)
-        )
-    }
+    private fun now(): Instant = fetcher.now()
 }
 
 /**
@@ -388,7 +286,7 @@ internal class RasterMatch(val key: KeptTileKey, val template: String, val style
  * The hiker's entitlement as last heard, read on MapLibre's resource threads. Locked until the
  * remembered answer is read, as the map itself is.
  */
-private fun latestEntitlement(repository: ProEntitlementRepository, scope: CoroutineScope): () -> ProEntitlement {
+internal fun latestEntitlement(repository: ProEntitlementRepository, scope: CoroutineScope): () -> ProEntitlement {
     val latest = repository.entitlement.stateIn(scope, SharingStarted.Eagerly, ProEntitlement.NOT_ENTITLED)
     return { latest.value }
 }
