@@ -83,11 +83,6 @@ sensitive-permission declarations are missing.
    task of the `location` foreground service, as written, with a video recorded on a watch, and
    name it in the listing.
 
-Not an owner decision, but needed before the first upload:
-[#376](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/376), so the map engine’s own
-requests carry OpenHikes’s `User-Agent` (section 4). OpenStreetMap’s tile usage policy blocks a
-library’s default one.
-
 **Before closed testing.**
 
 7. **Data safety readings** (section 5.7). Google exempts internal testing from the Data safety
@@ -242,13 +237,11 @@ The watch app has no `INTERNET` permission. It reaches nothing but the phone.
 ## 4. Network hosts
 
 These are every host OpenHikes’s own code sends requests to. Every request uses HTTPS: there is no
-cleartext traffic and no network security configuration. Requests the app makes itself (the
-OpenHikes vector tiles, kept tiles, Map Modes previews, weather, places, photos and shared links)
-carry the `User-Agent` `OpenHikes/<version> (Android; +https://github.com/ZsomborRajki/OpenHikesAndroid)`,
-with no device details. Until [#376](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/376)
-lands, requests the map engine sends itself (tiles, styles, sprites and glyphs of OpenStreetMap,
-OpenFreeMap, and Stadia Maps and Thunderforest where nothing of that map is kept) carry the
-engine’s default, `MapLibreNative/1.0`. The watch app sends nothing to the internet. What each request carries, and when, is the
+cleartext traffic and no network security configuration. Every request, the map engine’s
+included (tiles, styles, sprites and fonts), carries the `User-Agent`
+`OpenHikes/<version> (Android; +https://github.com/ZsomborRajki/OpenHikesAndroid)`
+(`OpenHikesUserAgent`), with no device details, as OpenStreetMap’s tile usage policy asks. The
+watch app sends nothing to the internet. What each request carries, and when, is the
 privacy policy’s to say: the last column names its section.
 
 The table also sorts each host by Google’s Data safety tests (section 5.7), which decide whether
@@ -961,8 +954,8 @@ large round Wear OS emulator, with no device mask:
 
 ## 11. Changes waiting in open pull requests
 
-This record describes `main`. The one sentence that waits on an open change is section 4’s on the
-map engine’s `User-Agent`, which goes when #376 lands.
+This record describes `main`. No sentence in it waits on an open pull request; a pull request that
+changes what it states updates it.
 
 ## 12. Google pages read
 
@@ -999,7 +992,7 @@ providers (sections 4 and 5.7), and what their free services allow (sections 2.1
 |---|---|
 | [Stadia Maps Data Processing Addendum](https://stadiamaps.com/legal/data-processing-addendum/) (last updated March 18, 2026) | Part of Stadia Maps’ terms of service and accepted by using the service; Stadia Maps will “Process Customer Data only in accordance with Customer’s documented instructions”; API request and access logs are kept “approximately 7-14 days”. It is a controller only for its own “account administration, billing, fraud prevention, security monitoring, and legal compliance”. |
 | [Thunderforest Data Processing Agreement](https://www.thunderforest.com/dpa/) (last updated August 18, 2026) | “This Agreement forms part of, and is incorporated into, our Terms of Service”; “In respect of Service Data we act as your processor for the purpose of delivering the Services in response to requests originating from your website or application”, and a controller of the same data only for preventing fraud and abuse, security, and aggregated usage statistics; “We retain request logs, including IP addresses, for 45 days, after which they are deleted.” |
-| [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/) | “Do not use a library default User-Agent”; “Traffic that uses these defaults will be blocked because we cannot identify or contact the actual application” (#376, section 2.1). |
+| [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/) | “Do not use a library default User-Agent”; “Traffic that uses these defaults will be blocked because we cannot identify or contact the actual application” (section 4). |
 | [Stadia Maps pricing](https://stadiamaps.com/pricing/) | The free plan: “Commercial use not allowed” (section 6). |
 | [Open-Meteo terms](https://open-meteo.com/en/terms) and [pricing](https://open-meteo.com/en/pricing) | “You may only use the free API services for non-commercial purposes”, and “Websites or apps that have subscriptions or display advertisements” are listed as commercial use. The app calls only the free forecast endpoint (`HttpOpenMeteoWeatherDataSource`, `api.open-meteo.com/v1/forecast`). The facts and the owner’s options are in #368 (owner decision 9). |
 
