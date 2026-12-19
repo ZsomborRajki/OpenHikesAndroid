@@ -17,13 +17,13 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.WalkShareBoxStyle
 import app.openhikes.core.model.WalkShareElevationShape
 import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
-import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.WalkShareMapCredit
 import app.openhikes.core.model.WalkShareMapTrack
 import app.openhikes.core.model.WalkShareMapView

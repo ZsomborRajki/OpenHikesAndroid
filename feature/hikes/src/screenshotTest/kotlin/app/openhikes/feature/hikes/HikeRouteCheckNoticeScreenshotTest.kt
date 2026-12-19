@@ -31,49 +31,51 @@ fun HikeDetailCheckRouteDarkPreview() {
     HikeDetailCheckRouteHost(darkTheme = true)
 }
 
+private val previewRoute = listOf(
+    RouteCoordinate(47.7176, 12.8257, elevationMeters = 532.0, timestampEpochMillis = 1_767_268_800_000L),
+    RouteCoordinate(47.7195, 12.8290, elevationMeters = 568.0, timestampEpochMillis = 1_767_269_700_000L),
+    RouteCoordinate(47.7215, 12.8330, elevationMeters = 612.0, timestampEpochMillis = 1_767_270_600_000L),
+    RouteCoordinate(47.7200, 12.8365, elevationMeters = 584.0, timestampEpochMillis = 1_767_271_500_000L),
+    RouteCoordinate(47.7178, 12.8300, elevationMeters = 534.0, timestampEpochMillis = 1_767_272_400_000L)
+)
+
+private val previewRouteEdit = RouteEdit(
+    assembly = RouteAssembly(
+        pieces = listOf(RouteAssembly.Piece.Check(0), RouteAssembly.Piece.Check(1)),
+        checks = listOf(
+            RouteCheck(
+                id = 0,
+                kind = RouteCheck.Kind.SNAPPED,
+                savedChoice = RouteCheck.Choice.Matched,
+                savedRange = RouteIndexRange(0, 2),
+                rawRange = RouteIndexRange(0, 2),
+                trailName = "Thumsee Ridge Path"
+            ),
+            RouteCheck(
+                id = 1,
+                kind = RouteCheck.Kind.GAP,
+                savedChoice = RouteCheck.Choice.Matched,
+                savedRange = RouteIndexRange(2, 4),
+                rawRange = RouteIndexRange(2, 4),
+                unobservedSeconds = 360.0,
+                isBridged = true
+            )
+        )
+    ),
+    notOnFoot = RouteEdit.NotOnFoot(trailingMeters = 1_200.0, isChecked = false)
+)
+
 @Composable
 private fun HikeDetailCheckRouteHost(darkTheme: Boolean) {
-    val route = listOf(
-        RouteCoordinate(47.7176, 12.8257, elevationMeters = 532.0, timestampEpochMillis = 1_767_268_800_000L),
-        RouteCoordinate(47.7195, 12.8290, elevationMeters = 568.0, timestampEpochMillis = 1_767_269_700_000L),
-        RouteCoordinate(47.7215, 12.8330, elevationMeters = 612.0, timestampEpochMillis = 1_767_270_600_000L),
-        RouteCoordinate(47.7200, 12.8365, elevationMeters = 584.0, timestampEpochMillis = 1_767_271_500_000L),
-        RouteCoordinate(47.7178, 12.8300, elevationMeters = 534.0, timestampEpochMillis = 1_767_272_400_000L)
-    )
-    val distance = RouteGeometry.routeLengthMeters(route)
-    val routeEdit = RouteEdit(
-        assembly = RouteAssembly(
-            pieces = listOf(RouteAssembly.Piece.Check(0), RouteAssembly.Piece.Check(1)),
-            checks = listOf(
-                RouteCheck(
-                    id = 0,
-                    kind = RouteCheck.Kind.SNAPPED,
-                    savedChoice = RouteCheck.Choice.Matched,
-                    savedRange = RouteIndexRange(0, 2),
-                    rawRange = RouteIndexRange(0, 2),
-                    trailName = "Thumsee Ridge Path"
-                ),
-                RouteCheck(
-                    id = 1,
-                    kind = RouteCheck.Kind.GAP,
-                    savedChoice = RouteCheck.Choice.Matched,
-                    savedRange = RouteIndexRange(2, 4),
-                    rawRange = RouteIndexRange(2, 4),
-                    unobservedSeconds = 360.0,
-                    isBridged = true
-                )
-            )
-        ),
-        notOnFoot = RouteEdit.NotOnFoot(trailingMeters = 1_200.0, isChecked = false)
-    )
+    val distance = RouteGeometry.routeLengthMeters(previewRoute)
     val hike = Hike(
         id = HikeId("preview-check-route"),
         title = "Thumsee Ridge Path – Jun 15",
         distanceMeters = distance,
         durationSeconds = 3_600.0,
         dateEpochMillis = 1_767_268_800_000L,
-        route = route,
-        routeEdit = routeEdit
+        route = previewRoute,
+        routeEdit = previewRouteEdit
     )
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
@@ -81,8 +83,8 @@ private fun HikeDetailCheckRouteHost(darkTheme: Boolean) {
                 uiState = HikeDetailUiState(
                     hikeId = hike.id,
                     hike = hike,
-                    profile = RouteProfile.from(route),
-                    statistics = HikeRouteStatistics.from(distance, route),
+                    profile = RouteProfile.from(previewRoute),
+                    statistics = HikeRouteStatistics.from(distance, previewRoute),
                     distanceUnit = DistanceUnit.METRIC,
                     isLoaded = true
                 ),

@@ -342,6 +342,26 @@ time, and only in that build. Two journeys therefore launch it.
   and Android variant tasks (`detektDebug` and any registered debug test variant
   tasks), enforcing complexity ceilings, file/function length hygiene, coroutine
   rules, and no wildcard/unused imports.
+- **Screenshot-test sources are linted too:** every module with a
+  `src/screenshotTest` source set, the watch's included, runs ktlint over it
+  (`ktlintScreenshotTestSourceSetCheck` under `ktlintCheck`, which fails on what
+  `runKtlintCheckOverScreenshotTestSourceSet` finds, and
+  `runKtlintFormatOverScreenshotTestSourceSet` under `ktlintFormat`) and
+  type-resolved detekt (`detektDebugScreenshotTest`, under `detektAll`), so CI's
+  `verify` needs no extra command. AGP's screenshot suites are neither
+  `android.sourceSets` entries nor variant test components, which is all both
+  plugins read, so `LintConventionPlugin` wires them itself; its KDoc says how.
+  Because that wiring could again go quiet and read nothing, every module's
+  `verifyScreenshotTestLintCoverage`, under both `ktlintCheck` and `detektAll`,
+  fails when either tool's task does not read a Kotlin file under
+  `src/screenshotTest` or a suite's folder, and says how to fix it. The
+  screenshot convention plugin (`openhikes.android.screenshot`) applies
+  `openhikes.lint` itself, so no module has screenshot tests without both. Previews
+  follow the same rules as other code, with one decision in
+  `config/detekt/detekt.yml`: `TooManyFunctions` does not count `@PreviewTest`
+  functions, because each is one golden named after its function and file, while
+  their helpers still count. Fix a finding in place, without renaming a preview
+  or changing what it draws, so no golden moves.
 - **Android Lint + `com.slack.lint.compose:compose-lint-checks`:** Enforces
   Compose state hoisting, modifier forwarding/reuse, slot rules, missing content
   descriptions, and Android API safety with `warningsAsErrors = true`.
