@@ -161,14 +161,16 @@ class WatchTrailLink @Inject constructor(
      * library, [PackResult.IncompleteJunctions] when [requireCompleteJunctions] and the trail graph
      * could not be read in full (timeout, missing graph, or partial coverage) so a refresh never
      * downgrades a kept trail's junction warnings, or [PackResult.Ready] with the packing outcome.
+     *
+     * A hike deleted while its junctions were being read is [PackResult.Gone]: an incomplete read
+     * looks the hike up again, so the watch hears of the deletion in this answer, not the next one.
      */
     private suspend fun pack(hikeId: HikeId, requireCompleteJunctions: Boolean): PackResult {
-        val hike = hikeRepository.observeHike(hikeId).first()
-        return when {
-            hike == null -> PackResult.Gone
-            hike.route.toTrailRuns().walkedRuns.isEmpty() -> PackResult.Ready(WatchTrailPacking.NoLine)
-            else -> packHike(hike, requireCompleteJunctions)
-        }
+        val hike = hikeRepository.observeHike(hikeId).first() ?: return PackResult.Gone
+        val result = packHike(hike, requireCompleteJunctions)
+        val deletedMeanwhile = result == PackResult.IncompleteJunctions &&
+            hikeRepository.observeHike(hikeId).first() == null
+        return if (deletedMeanwhile) PackResult.Gone else result
     }
 
     private suspend fun packHike(hike: Hike, requireCompleteJunctions: Boolean): PackResult {
@@ -176,6 +178,11 @@ class WatchTrailLink @Inject constructor(
             .getOrDefault(DistanceUnit.METRIC)
         val sentAt = clock.now().toEpochMilli()
         return withContext(defaultDispatcher) {
+            // A line with nothing walked is answered before any graph read, so a refresh reports it
+            // gone even when the graph is missing.
+            if (hike.route.toTrailRuns().walkedRuns.isEmpty()) {
+                return@withContext PackResult.Ready(WatchTrailPacking.NoLine)
+            }
             val profile = RouteProfile.from(hike.route)
             val read = junctionsAlong(profile)
             if (requireCompleteJunctions && read?.coverage != TrailJunctionCoverage.COMPLETE) {
