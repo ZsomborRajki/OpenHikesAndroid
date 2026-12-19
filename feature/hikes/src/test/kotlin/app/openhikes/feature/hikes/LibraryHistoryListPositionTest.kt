@@ -32,7 +32,8 @@ import org.robolectric.RobolectricTestRunner
  * The History keeps the row the hiker left it on through a restore of the screen's state: after
  * the system ends the app in the background, when the read answers only after the list has drawn
  * its loading placeholder, as the library's sweep does, and when the History changed while the list
- * was away.
+ * was away. A History left at its very top stays there, showing a hike that came under way above
+ * it, whether it came while the list was away or while it was showing.
  */
 @RunWith(RobolectricTestRunner::class)
 class LibraryHistoryListPositionTest {
@@ -44,6 +45,10 @@ class LibraryHistoryListPositionTest {
 
     /** What the restored screen is given: the read as it answers, after a first frame without it. */
     private var restoredContent by mutableStateOf<LibraryHistoryContent>(LibraryHistoryContent.Loading)
+
+    /** The hike under way pinned above the months, before the restore and after it. */
+    private var pinned by mutableStateOf<LibraryHistoryPinnedHike?>(null)
+    private var restoredPinned by mutableStateOf<LibraryHistoryPinnedHike?>(null)
     private var isRestored = false
 
     @Test
@@ -134,13 +139,99 @@ class LibraryHistoryListPositionTest {
         assertListIsOn(left)
     }
 
+    @Test
+    fun theRowsAreFirstDrawnOnTheRowTheHistoryWasLeftOn() {
+        showHistory(LibraryHistoryContent.Read(history()))
+        val left = leaveListOn(rowKey(month = 3, row = 2))
+        restoreScreen()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_LOADING).assertIsDisplayed()
+
+        // Frame by frame after the read answers, up to the first frame its rows are drawn in.
+        composeRule.mainClock.autoAdvance = false
+        restoredContent = LibraryHistoryContent.Read(history())
+        var firstTopRow: String? = null
+        var frames = 0
+        while (firstTopRow == null && frames < MAX_FRAMES_FOR_THE_READ) {
+            composeRule.mainClock.advanceTimeByFrame()
+            frames++
+            firstTopRow = topRowKey()
+        }
+
+        assertWithMessage("the row at the top of the first frame with rows").that(firstTopRow).isEqualTo(left.key)
+        composeRule.mainClock.autoAdvance = true
+        assertListIsOn(left)
+    }
+
+    @Test
+    fun aHistoryLeftAtItsTopComesBackShowingTheHikeThatCameUnderWayWhileItWasAway() {
+        // A recording started from a screen opened over the History, or a walk along a hike opened
+        // from it, and then Back: the hike under way is pinned above the row the list was left on.
+        showHistory(LibraryHistoryContent.Read(history()))
+        restoredContent = LibraryHistoryContent.Read(history())
+        restoredPinned = underWay
+
+        restoreScreen()
+
+        assertPinnedAtTheTop()
+    }
+
+    @Test
+    fun aScrolledHistoryWithAHikeUnderWayComesBackOnTheSameRow() {
+        pinned = underWay
+        restoredPinned = underWay
+        showHistory(LibraryHistoryContent.Read(history()))
+        val left = leaveListOn(rowKey(month = 3, row = 2))
+
+        restoreScreen()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_LOADING).assertIsDisplayed()
+        restoredContent = LibraryHistoryContent.Read(history())
+
+        assertListIsOn(left)
+    }
+
+    @Test
+    fun aHistoryLeftOnTheHikeUnderWayComesBackShowingItThoughItArrivesAfterTheRows() {
+        pinned = underWay
+        showHistory(LibraryHistoryContent.Read(history()))
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, PART_OF_A_ROW_PX) }
+        composeRule.waitForIdle()
+
+        // After the system ends the app, the hikes and the History are read apart: here the rows first.
+        restoreScreen()
+        restoredContent = LibraryHistoryContent.Read(history())
+        composeRule.waitForIdle()
+        restoredPinned = underWay
+
+        assertPinnedAtTheTop()
+    }
+
+    @Test
+    fun aHikeComingUnderWayWhileTheHistoryShowsItsTopIsShownAboveTheMonths() {
+        showHistory(LibraryHistoryContent.Read(history()))
+        composeRule.onNodeWithTag(OpenHikesTestTags.libraryHistoryRow(rowKey(month = 0, row = 0))).assertIsDisplayed()
+
+        pinned = underWay
+
+        assertPinnedAtTheTop()
+    }
+
+    @Test
+    fun aHikeComingUnderWayLeavesAScrolledHistoryOnItsRow() {
+        showHistory(LibraryHistoryContent.Read(history()))
+        val left = leaveListOn(rowKey(month = 3, row = 2))
+
+        pinned = underWay
+
+        assertListIsOn(left)
+    }
+
     private fun showHistory(content: LibraryHistoryContent) {
         restoration.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 LibraryHistoryList(
                     content = if (isRestored) restoredContent else content,
                     distanceUnit = DistanceUnit.METRIC,
-                    pinned = null,
+                    pinned = if (isRestored) restoredPinned else pinned,
                     onOpenHike = {},
                     onOpenWalk = { _, _ -> },
                     onRetry = {}
@@ -174,6 +265,16 @@ class LibraryHistoryListPositionTest {
             .of(left.offsetInList)
     }
 
+    private fun assertPinnedAtTheTop() {
+        val row = composeRule.onNodeWithTag(OpenHikesTestTags.hikeRow(underWay.hike.id.value))
+        row.assertIsDisplayed()
+        val listTop = list.fetchSemanticsNode().positionInRoot.y
+        assertWithMessage("how far the hike under way is below the list's top")
+            .that(row.fetchSemanticsNode().positionInRoot.y - listTop)
+            .isWithin(1f)
+            .of(0f)
+    }
+
     /** The row at the top of the list, the one partly scrolled away included. */
     private fun topRowKey(): String? {
         val tagOf = { node: SemanticsNode -> node.config.getOrNull(SemanticsProperties.TestTag).orEmpty() }
@@ -194,6 +295,18 @@ class LibraryHistoryListPositionTest {
     }
 
     private data class LeftOn(val key: String, val offsetInList: Float)
+
+    private val underWay = LibraryHistoryPinnedHike(
+        hike = HikeSummary(
+            id = HikeId("live"),
+            title = "Live Recording",
+            distanceMeters = 1_000.0,
+            dateEpochMillis = 0L,
+            isRecording = true
+        ),
+        isRecording = true,
+        walkPhase = null
+    )
 
     private val trail =
         HikeSummary(id = HikeId("ridge"), title = "Ridge", distanceMeters = 12_000.0, dateEpochMillis = 0L)
@@ -235,5 +348,6 @@ class LibraryHistoryListPositionTest {
         const val ROWS_PER_MONTH = 4
         const val DAYS_IN_SHORTEST_MONTH = 28
         const val PART_OF_A_ROW_PX = 30f
+        const val MAX_FRAMES_FOR_THE_READ = 5
     }
 }

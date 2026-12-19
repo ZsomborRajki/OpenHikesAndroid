@@ -28,8 +28,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
  * that no longer reaches that far.
  *
  * A rotation, the sheet turning into the side panel and Back from a walk's summary or a hike come
- * back the same way, with their rows there from the first frame. The list's position is read only
- * when the screen's state is saved, never as it scrolls.
+ * back the same way, with their rows there from the first frame.
+ *
+ * A History left at its very top (its first item, not scrolled at all) comes back at its top
+ * instead, whatever came above the row that was there, as My Hikes does: a recording started, or a
+ * walk begun, from a screen opened over the History pins its hike above the months, and the hike
+ * under way is shown, never left above the list. A hike that comes under way while the History
+ * shows its top brings it to its top the same way, as it does when its pinned row only arrives
+ * after the rows; a History the hiker has scrolled stays on its row. The list's position is read
+ * only when the screen's state is saved and when a hike comes under way, never as it scrolls.
  */
 internal class LibraryHistoryListPosition private constructor(
     val listState: LazyListState,
@@ -37,15 +44,33 @@ internal class LibraryHistoryListPosition private constructor(
 ) {
     constructor() : this(LazyListState(), awaitedRow = null)
 
+    /** The key of the hike pinned in the last frame composed, if [hasComposed] one yet. */
+    private var pinnedKey: String? = null
+    private var hasComposed = false
+
     /**
-     * Brings the list onto the row it was saved on, once [content] has been read, in the order
-     * [LibraryHistoryList] draws it under [pinned]; nothing after that, nor for a list never saved.
+     * Called after each frame's composition, before its layout: brings the list onto the row it was
+     * saved on once [content] has been read, in the order [LibraryHistoryList] draws it under
+     * [pinned], and otherwise keeps a list at its top there when a hike comes under way above it.
      */
-    fun restoreOnto(content: LibraryHistoryContent, pinned: LibraryHistoryPinnedHike?) {
-        val saved = awaitedRow ?: return
-        if (content !is LibraryHistoryContent.Read) return
-        awaitedRow = null
-        val keys = historyItemKeys(content, pinned)
+    fun onComposed(content: LibraryHistoryContent, pinned: LibraryHistoryPinnedHike?) {
+        val newPinnedKey = pinned?.let(::historyPinnedItemKey)
+        val cameUnderWay = hasComposed && newPinnedKey != null && newPinnedKey != pinnedKey
+        pinnedKey = newPinnedKey
+        hasComposed = true
+        val saved = awaitedRow
+        when {
+            saved != null -> if (content is LibraryHistoryContent.Read) {
+                awaitedRow = null
+                restoreOnto(saved, historyItemKeys(content, pinned))
+            }
+            // Read before this frame's layout, so still where the list stood before the pinned row.
+            cameUnderWay && listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 ->
+                listState.requestScrollToItem(0)
+        }
+    }
+
+    private fun restoreOnto(saved: SavedRow, keys: List<String>) {
         val index = keys.indexOf(saved.key)
         if (index >= 0) {
             listState.requestScrollToItem(index, saved.offset)
@@ -63,7 +88,10 @@ internal class LibraryHistoryListPosition private constructor(
     }
 
     /** The list's first item by [key], with [index] where it stood and [offset] how far it was scrolled past. */
-    private class SavedRow(val key: String?, val index: Int, val offset: Int)
+    private class SavedRow(val key: String?, val index: Int, val offset: Int) {
+        /** At the list's very top, which a restore keeps whatever has come above [key] since. */
+        val isAtTop: Boolean get() = index == 0 && offset == 0
+    }
 
     companion object {
         val Saver: Saver<LibraryHistoryListPosition, Any> = listSaver(
@@ -73,7 +101,8 @@ internal class LibraryHistoryListPosition private constructor(
             },
             restore = { saved ->
                 val row = SavedRow(key = saved[0] as String?, index = saved[1] as Int, offset = saved[2] as Int)
-                LibraryHistoryListPosition(LazyListState(row.index, row.offset), awaitedRow = row)
+                val awaited = row.takeUnless { it.isAtTop }
+                LibraryHistoryListPosition(LazyListState(row.index, row.offset), awaitedRow = awaited)
             }
         )
     }
@@ -81,7 +110,8 @@ internal class LibraryHistoryListPosition private constructor(
 
 /**
  * The History list's [LazyListState], kept in the screen's saved state by its row and brought back
- * onto that row once [content] is read ([LibraryHistoryListPosition]).
+ * onto that row once [content] is read, or kept at its top under a hike that comes under way
+ * ([LibraryHistoryListPosition]).
  */
 @Composable
 internal fun rememberLibraryHistoryListState(
@@ -90,7 +120,7 @@ internal fun rememberLibraryHistoryListState(
 ): LazyListState {
     val position = rememberSaveable(saver = LibraryHistoryListPosition.Saver) { LibraryHistoryListPosition() }
     // After the frame's composition and before its layout, so the rows are first laid out on the row.
-    SideEffect { position.restoreOnto(content, pinned) }
+    SideEffect { position.onComposed(content, pinned) }
     return position.listState
 }
 
