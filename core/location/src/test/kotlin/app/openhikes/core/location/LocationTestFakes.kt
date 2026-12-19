@@ -369,6 +369,9 @@ internal class LocalFakeHikeRepository : HikeRepository {
     /** Number of upcoming [observeHike] reads that fail as an unreadable database would. */
     var failingHikeLookups: Int = 0
 
+    /** Holds [observeHike] reads until completed, as a slow database would. */
+    var hikeLookupGate: CompletableDeferred<Unit>? = null
+
     override val hikes: Flow<List<HikeSummary>> = hikesState.map { list ->
         list.filterNot { it.isRecording }.map { it.toSummary() }
     }
@@ -383,6 +386,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
     }
 
     override fun observeHike(hikeId: HikeId): Flow<Hike?> = flow {
+        hikeLookupGate?.await()
         if (failingHikeLookups > 0) {
             failingHikeLookups--
             throw IOException("Hike lookup failed")

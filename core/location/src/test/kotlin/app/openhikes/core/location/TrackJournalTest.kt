@@ -329,7 +329,7 @@ class TrackJournalTest {
             handleFactory = handleFactory,
             flushScope = backgroundScope
         )
-        val failures = mutableListOf<TrackJournalException>()
+        val failures = mutableListOf<TrackJournalFlushFailure>()
         val collectJob = backgroundScope.launch(dispatcher) {
             journal.backgroundFlushFailures.toList(failures)
         }
@@ -374,7 +374,7 @@ class TrackJournalTest {
             handleFactory = handleFactory,
             flushScope = backgroundScope
         )
-        val failures = mutableListOf<TrackJournalException>()
+        val failures = mutableListOf<TrackJournalFlushFailure>()
         val collectJob = backgroundScope.launch(dispatcher) {
             journal.backgroundFlushFailures.toList(failures)
         }
@@ -405,8 +405,10 @@ class TrackJournalTest {
         assertThat(checkNotNull(readerDuringFailure.loadSession()).points).isEmpty()
 
         // Once storage recovers, pending records are still preserved and flush exact-once.
+        assertThat(journal.isUnresolved(failures.single())).isTrue()
         handleFactory.failAllSynchronizes = false
         journal.flush()
+        assertThat(journal.isUnresolved(failures.single())).isFalse()
         val readerAfterRecovery = TrackJournal(directory = dir, clock = clock, ioDispatcher = dispatcher)
         val recovered = checkNotNull(readerAfterRecovery.loadSession())
         assertThat(recovered.metadata.sessionId).isEqualTo(sessionId)
@@ -465,6 +467,40 @@ class TrackJournalTest {
         assertThat(loaded.metadata.sessionId).isEqualTo("new-session")
         assertThat(loaded.points).hasSize(1)
         assertThat(loaded.points.single().timestampEpochMillis).isEqualTo(nextPoint.timestampEpochMillis)
+    }
+
+    @Test
+    fun readTriggeredFlushFailureKeepsBoundedRetryScheduled() = runTest {
+        val dir = tempFolder.newFolder("journal-read-flush-retry")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val handleFactory = FaultyHandleFactory(remainingSyncFailures = 2)
+        val journal = TrackJournal(
+            directory = dir,
+            clock = clock,
+            ioDispatcher = dispatcher,
+            handleFactory = handleFactory,
+            flushScope = backgroundScope
+        )
+        val failures = mutableListOf<TrackJournalFlushFailure>()
+        backgroundScope.launch(dispatcher) { journal.backgroundFlushFailures.toList(failures) }
+        val point = pointAt(offsetSeconds = 1L)
+        journal.start(sessionId = "read-session", startedAtEpochMillis = clock.now().toEpochMilli())
+        journal.append(point)
+        runCurrent()
+
+        assertThat(runCatching { journal.flush() }.exceptionOrNull()).isInstanceOf(TrackJournalException.Io::class.java)
+        assertThat(runCatching { journal.loadSession() }.exceptionOrNull())
+            .isInstanceOf(TrackJournalException.Io::class.java)
+        assertThat(handleFactory.syncAttempts).isEqualTo(2)
+
+        clock.advanceBy(Duration.ofSeconds(60))
+        advanceTimeBy(60_000L)
+        runCurrent()
+
+        assertThat(handleFactory.syncAttempts).isEqualTo(3)
+        assertThat(failures).isEmpty()
+        val loaded = checkNotNull(TrackJournal(dir, clock, dispatcher).loadSession())
+        assertThat(loaded.points.map { it.timestampEpochMillis }).containsExactly(point.timestampEpochMillis)
     }
 
     @Test

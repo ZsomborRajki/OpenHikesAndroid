@@ -261,11 +261,15 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }
         applicationScope.launch {
-            journal.backgroundFlushFailures.collect { error ->
+            journal.backgroundFlushFailures.collect { failure ->
                 engineMutex.withLock {
                     val current = runtime.stateFlow.value
-                    if (current.isActive && current.phase != RecordingPhase.FAILED) {
-                        runtime.fail(RecordingFailure.Storage(error.message ?: "Journal flush failed"))
+                    if (
+                        current.isActive &&
+                        current.phase != RecordingPhase.FAILED &&
+                        journal.isUnresolved(failure)
+                    ) {
+                        runtime.fail(RecordingFailure.Storage(failure.error.message ?: "Journal flush failed"))
                     }
                 }
             }

@@ -6,6 +6,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.testing.EnglishRecordingTitleWords
 import app.openhikes.core.testing.FakeRecordingStartTownSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -14,10 +15,12 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -162,6 +165,78 @@ class DefaultRecordingControllerJournalFlushTest {
         }
     }
 
+    @Test
+    fun failedStopDecisionReadAfterLifecycleFlushFailureKeepsRetryAndSavesFixesOnce() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val journalDir = tempFolder.newFolder("controller-stop-read-flush")
+        val handleFactory = FaultyHandleFactory(remainingSyncFailures = 2)
+        val harness = createHarness(dispatcher, journalDir, handleFactory)
+        try {
+            harness.controller.start()
+            val firstFix = fixAt(lat = 47.71842, clock = harness.clock)
+            harness.locationFeed.emitFix(firstFix)
+            runCurrent()
+
+            harness.controller.flushJournal()
+            val decision = harness.controller.settledStopDecision(expectedSessionId = null)
+            runCurrent()
+
+            assertThat(decision?.step).isEqualTo(RecordingStopStep.CONFIRM_DISCARD)
+            assertThat(handleFactory.syncAttempts).isEqualTo(2)
+
+            harness.clock.advanceBy(Duration.ofSeconds(60))
+            advanceTimeBy(60_000L)
+            runCurrent()
+
+            assertThat(handleFactory.syncAttempts).isEqualTo(3)
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(harness.controller.state.value.failure).isNull()
+            val loaded = checkNotNull(TrackJournal(journalDir, harness.clock, dispatcher).loadSession())
+            assertThat(loaded.points.map { it.timestampEpochMillis }).containsExactly(firstFix.timestampEpochMillis)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun exhaustedFailureForBatchSavedBeforeDeliveryLeavesRecordingRunning() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val journalDir = tempFolder.newFolder("controller-stale-exhausted-failure")
+        val handleFactory = FaultyHandleFactory(failAllSynchronizes = true)
+        val harness = createHarness(dispatcher, journalDir, handleFactory)
+        try {
+            harness.controller.start()
+            val firstFix = fixAt(lat = 47.71842, clock = harness.clock)
+            harness.locationFeed.emitFix(firstFix)
+            runCurrent()
+            harness.controller.flushJournal()
+
+            val lookupGate = CompletableDeferred<Unit>()
+            harness.hikeRepository.hikeLookupGate = lookupGate
+            val decision = async { harness.controller.settledStopDecision(expectedSessionId = null) }
+            runCurrent()
+
+            harness.clock.advanceBy(Duration.ofSeconds(60))
+            advanceTimeBy(60_000L)
+            runCurrent()
+            assertThat(handleFactory.syncAttempts).isEqualTo(1 + TrackJournal.MAX_FLUSH_RETRY_ATTEMPTS)
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+
+            handleFactory.failAllSynchronizes = false
+            lookupGate.complete(Unit)
+            runCurrent()
+
+            assertThat(decision.await()).isNotNull()
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(harness.controller.state.value.failure).isNull()
+            assertThat(harness.locationFeed.activeProfile.value).isNotNull()
+            val loaded = checkNotNull(TrackJournal(journalDir, harness.clock, dispatcher).loadSession())
+            assertThat(loaded.points.map { it.timestampEpochMillis }).containsExactly(firstFix.timestampEpochMillis)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
     private fun createHarness(
         dispatcher: CoroutineDispatcher,
         journalDir: File,
@@ -178,6 +253,7 @@ class DefaultRecordingControllerJournalFlushTest {
         )
         val locationFeed = LocalFakeLocationFeed()
         val userSettingsRepository = LocalFakeUserSettingsRepository()
+        val hikeRepository = LocalFakeHikeRepository()
         val reminderController = DefaultHikeReminderController(
             LocalFakeHikeReminderNotifier(),
             userSettingsRepository,
@@ -198,7 +274,7 @@ class DefaultRecordingControllerJournalFlushTest {
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
             powerMonitor = LocalFakeDevicePowerMonitor(),
             userSettingsRepository = userSettingsRepository,
-            hikeRepository = LocalFakeHikeRepository(),
+            hikeRepository = hikeRepository,
             journal = journal,
             notificationController = notificationController,
             serviceBridge = LocalFakeServiceBridge(),
@@ -209,7 +285,7 @@ class DefaultRecordingControllerJournalFlushTest {
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )
-        return Harness(clock, journal, locationFeed, scope, controller)
+        return Harness(clock, journal, locationFeed, hikeRepository, scope, controller)
     }
 
     private fun fixAt(lat: Double, clock: TestClock): LocationFix = LocationFix(
@@ -226,6 +302,7 @@ class DefaultRecordingControllerJournalFlushTest {
         val clock: TestClock,
         val journal: TrackJournal,
         val locationFeed: LocalFakeLocationFeed,
+        val hikeRepository: LocalFakeHikeRepository,
         val scope: CoroutineScope,
         val controller: DefaultRecordingController
     )

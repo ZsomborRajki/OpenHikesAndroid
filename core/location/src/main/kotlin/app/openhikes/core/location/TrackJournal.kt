@@ -49,10 +49,16 @@ class TrackJournal(
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
-    private val flushFailureFlow = MutableSharedFlow<TrackJournalException>(
+    private val flushFailureFlow = MutableSharedFlow<TrackJournalFlushFailure>(
         extraBufferCapacity = FLUSH_FAILURE_BUFFER_CAPACITY
     )
-    val backgroundFlushFailures: Flow<TrackJournalException> = flushFailureFlow.asSharedFlow()
+
+    /**
+     * Writes that failed after their bounded retries ([MAX_FLUSH_RETRY_ATTEMPTS]), whatever asked for
+     * them. Each is tied to its session and batch: ask [isUnresolved] before acting on one, since a
+     * later write may already have saved the batch.
+     */
+    val backgroundFlushFailures: Flow<TrackJournalFlushFailure> = flushFailureFlow.asSharedFlow()
 
     private var fileHandle: TrackJournalHandle? = null
     private var committedByteCount: Long = 0L
@@ -64,6 +70,7 @@ class TrackJournal(
     private var sessionGeneration: Long = 0L
     private var scheduledFlushGeneration: Long = 0L
     private var consecutiveFlushFailures: Int = 0
+    private var savedBatchCount: Long = 0L
 
     /**
      * Opens a new session [sessionId], replacing whatever the journal held, but never a session not
@@ -215,8 +222,16 @@ class TrackJournal(
 
     suspend fun flush() = mutex.withLock {
         withContext(ioDispatcher) {
-            runIo { flushInternal(scheduleRetryOnFailure = true) }
+            runIo { flushInternal() }
         }
+    }
+
+    /** Whether [failure] still describes this session's pending batch, which no write has saved since. */
+    internal suspend fun isUnresolved(failure: TrackJournalFlushFailure): Boolean = mutex.withLock {
+        failure.sessionGeneration == sessionGeneration &&
+            failure.savedBatchCount == savedBatchCount &&
+            pending.isNotEmpty() &&
+            fileHandle != null
     }
 
     internal suspend fun hasPendingRetry(): Boolean = mutex.withLock {
@@ -373,7 +388,12 @@ class TrackJournal(
         writeMetadata(updated)
     }
 
-    private fun flushInternal(fromScheduledFlush: Boolean = false, scheduleRetryOnFailure: Boolean = false) {
+    /**
+     * Writes the pending batch. A failure that leaves it pending in an open session schedules a
+     * bounded retry whichever caller asked, so no failed write leaves fixes in memory with no writer
+     * scheduled; once the retries run out, it is reported on [backgroundFlushFailures].
+     */
+    private fun flushInternal(fromScheduledFlush: Boolean = false) {
         if (fromScheduledFlush) {
             scheduledFlushJob = null
         } else {
@@ -382,9 +402,10 @@ class TrackJournal(
         if (pending.isEmpty()) return
         val handle = fileHandle ?: throw TrackJournalException.Io("The recording journal is closed.")
         val bytes = TrackJournalCodec.encodePoints(pending)
-        appendRecordsSchedulingRetry(bytes, handle, scheduleRetryOnFailure)
+        appendRecordsSchedulingRetry(bytes, handle)
         pending.clear()
         consecutiveFlushFailures = 0
+        savedBatchCount += 1
         val nowMillis = clock.now().toEpochMilli()
         lastFlushAtMonotonicMillis = clock.monotonicMillis()
         metadata?.let { current ->
@@ -394,29 +415,26 @@ class TrackJournal(
         }
     }
 
-    private fun appendRecordsSchedulingRetry(
-        bytes: ByteArray,
-        handle: TrackJournalHandle,
-        scheduleRetryOnFailure: Boolean
-    ) {
+    private fun appendRecordsSchedulingRetry(bytes: ByteArray, handle: TrackJournalHandle) {
         try {
             appendRecords(bytes, handle)
         } catch (error: IOException) {
-            onFlushFailure(scheduleRetryOnFailure)
+            onFlushFailure(TrackJournalException.Io(error.message ?: "Journal IO failed", error))
             throw error
         } catch (error: SecurityException) {
-            onFlushFailure(scheduleRetryOnFailure)
+            onFlushFailure(TrackJournalException.Io(error.message ?: "Journal access denied", error))
             throw error
         }
     }
 
-    private fun onFlushFailure(scheduleRetryOnFailure: Boolean) {
-        if (!scheduleRetryOnFailure || flushScope == null) return
+    private fun onFlushFailure(error: TrackJournalException) {
         if (pending.isEmpty() || fileHandle == null) return
         val attempt = consecutiveFlushFailures + 1
         consecutiveFlushFailures = attempt
-        if (attempt <= MAX_FLUSH_RETRY_ATTEMPTS) {
+        if (attempt <= MAX_FLUSH_RETRY_ATTEMPTS && flushScope != null) {
             scheduleFlush(retryDelayMillis(attempt))
+        } else {
+            flushFailureFlow.tryEmit(TrackJournalFlushFailure(error, sessionGeneration, savedBatchCount))
         }
     }
 
@@ -438,7 +456,6 @@ class TrackJournal(
     }
 
     private suspend fun runScheduledFlush(expectedSessionGeneration: Long, expectedFlushGeneration: Long) {
-        var exhaustedFailure: TrackJournalException? = null
         mutex.withLock {
             withContext(ioDispatcher) {
                 currentCoroutineContext().ensureActive()
@@ -453,15 +470,12 @@ class TrackJournal(
                     return@withContext
                 }
                 try {
-                    runIo { flushInternal(fromScheduledFlush = true, scheduleRetryOnFailure = true) }
-                } catch (error: TrackJournalException) {
-                    if (scheduledFlushJob?.isActive != true) {
-                        exhaustedFailure = error
-                    }
+                    runIo { flushInternal(fromScheduledFlush = true) }
+                } catch (_: TrackJournalException) {
+                    // flushInternal scheduled the next retry, or reported the exhausted batch.
                 }
             }
         }
-        exhaustedFailure?.let { flushFailureFlow.tryEmit(it) }
     }
 
     private fun cancelScheduledFlush() {
@@ -602,3 +616,13 @@ class TrackJournal(
         private const val FLUSH_FAILURE_BUFFER_CAPACITY = 4
     }
 }
+
+/**
+ * A journal write that failed after its bounded retries, tied to the session and batch it could not
+ * save, so a late delivery is never taken for a batch a later write saved ([TrackJournal.isUnresolved]).
+ */
+class TrackJournalFlushFailure internal constructor(
+    val error: TrackJournalException,
+    internal val sessionGeneration: Long,
+    internal val savedBatchCount: Long
+)
