@@ -761,6 +761,50 @@ class WatchWalkSenderTest {
         }
     }
 
+    @Test
+    fun thePhoneStoringOneVersionNeverDeletesTheLongerOneASavePutInItsPlaceMeanwhile() = runTest {
+        val longer = WatchWalkFixtures.walk(id = "walk-b", points = 6)
+        val shorter = longer.copy(
+            endedAtEpochMillis = longer.points[3].timestampEpochMillis,
+            points = longer.points.take(4)
+        )
+        outbox.put(shorter)
+        // The phone has stored the shorter version, and its answer is on the way when a Save repairs it.
+        phone.afterStored = {
+            phone.afterStored = {}
+            assertThat(outbox.put(longer)).isEqualTo("walk-b")
+        }
+        val sender = started()
+
+        sender.send()
+        runCurrent()
+
+        assertThat(phone.stored["walk-b"]).isEqualTo(shorter)
+        assertThat(outbox.walk("walk-b")).isEqualTo(longer)
+        assertThat(sender.waiting.value.waitingIds).containsExactly("walk-b")
+    }
+
+    @Test
+    fun anOutboxThatCannotBeListedIsNotTakenForAnEmptyOneAndIsTriedAgain() = runTest {
+        val walk = WatchWalkFixtures.walk()
+        outbox.put(walk)
+        outbox.failListing = true
+        val sender = started()
+
+        sender.send()
+        runCurrent()
+
+        assertThat(phone.stored).isEmpty()
+        assertThat(sender.waiting.value.isLoaded).isFalse()
+
+        outbox.failListing = false
+        advanceTimeBy(WatchWalkRetryPolicy.delayMillis(1) + 1)
+        runCurrent()
+
+        assertThat(phone.stored).containsExactly(walk.id, walk)
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
     /** Moves time on to the armed retry's next attempt. */
     private fun TestScope.advanceUntilDue() {
         while (retries.isArmed && !retries.isDue) advanceTimeBy(60_000L)

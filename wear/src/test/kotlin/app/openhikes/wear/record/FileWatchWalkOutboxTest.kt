@@ -56,6 +56,25 @@ class FileWatchWalkOutboxTest {
     }
 
     @Test
+    fun theAnswerForOneVersionRemovesThatVersionAloneWithWhatIsRememberedOfIt() {
+        val full = WatchRecordingFixtures.walk(points = 5)
+        val shorter = full.copy(endedAtEpochMillis = full.points[2].timestampEpochMillis, points = full.points.take(3))
+        outbox.put(shorter)
+        val shorterDigest = WatchWalkCodec.digest(outbox.read(shorter.id)!!)
+        outbox.put(full)
+
+        assertThat(outbox.removeIfUnchanged(full.id, shorterDigest)).isFalse()
+        assertThat(WatchWalkCodec.decode(outbox.read(full.id)!!)).isEqualTo(full)
+
+        val fullDigest = WatchWalkCodec.digest(outbox.read(full.id)!!)
+        outbox.markRetryCount(full.id, WatchWalkRetryCount(fullDigest, 1))
+        assertThat(outbox.removeIfUnchanged(full.id, fullDigest)).isTrue()
+        assertThat(outbox.waiting()).isEmpty()
+        assertThat(outbox.retryCount(full.id)).isNull()
+        assertThat(outbox.removeIfUnchanged(full.id, fullDigest)).isFalse()
+    }
+
+    @Test
     fun puttingACoveringWalkReplacesAnOlderShorterOneAndClearsItsSidecars() {
         val full = WatchRecordingFixtures.walk(points = 5)
         val shorter = full.copy(points = full.points.take(3), endedAtEpochMillis = full.points[2].timestampEpochMillis)

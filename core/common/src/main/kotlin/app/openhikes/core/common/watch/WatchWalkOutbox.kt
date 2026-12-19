@@ -36,6 +36,14 @@ interface WatchWalkOutbox {
     /** Deletes the walk and what is remembered of it: its rejection and its count of attempts. */
     fun remove(walkId: String)
 
+    /**
+     * [remove]s [walkId] only while its bytes are still the version whose
+     * [WatchWalkCodec.digest] is [digest], checked and deleted as one step against [put]: the
+     * phone's answer for one version never deletes another that took its place meanwhile.
+     * Answers whether it was removed.
+     */
+    fun removeIfUnchanged(walkId: String, digest: String): Boolean
+
     /** What the watch remembers of the phone rejecting [walkId], or `null`. */
     fun rejection(walkId: String): WatchWalkRejection?
 
@@ -58,23 +66,22 @@ interface WatchWalkOutbox {
 /**
  * The id of a valid queued walk in this outbox that already covers [walk], or `null` when none
  * does. Checks [walk]'s own id and any derived id written for a divergent copy of [walk].
+ * [allowingReplayGaps] when [walk] was replayed from a journal that lost records
+ * ([WatchWalk.coversContentsOf]).
  *
  * Propagates [IOException] from listing or reading the outbox: a temporary storage error is not
  * proof that no covering walk is queued.
  */
-fun WatchWalkOutbox.coveringWalkId(walk: WatchWalk): String? {
-    val prefix = WatchWalkCodec.alternateIdPrefix(walk.id)
-    return waiting()
-        .asSequence()
-        .map { it.walkId }
-        .filter { it == walk.id || it.startsWith(prefix) }
-        .firstOrNull { candidateId ->
-            val queued = read(candidateId)?.let(WatchWalkCodec::decode)
-            queued != null &&
-                queued.id == candidateId &&
-                if (candidateId == walk.id) queued.covers(walk) else queued.coversContentsOf(walk)
-        }
-}
+fun WatchWalkOutbox.coveringWalkId(walk: WatchWalk, allowingReplayGaps: Boolean = false): String? = waiting()
+    .asSequence()
+    .map { it.walkId }
+    .filter { WatchWalk.isSameOrDerivedId(it, walk.id) }
+    .firstOrNull { candidateId ->
+        val queued = read(candidateId)?.let(WatchWalkCodec::decode)
+        queued != null &&
+            queued.id == candidateId &&
+            queued.coversContentsOf(walk, allowingReplayGaps)
+    }
 
 /**
  * Stores [walk] using [readExisting] and [writeWalk] according to [WatchWalkOutbox.put]'s

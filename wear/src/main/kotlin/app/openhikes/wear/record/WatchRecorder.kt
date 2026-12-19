@@ -359,22 +359,28 @@ class WatchRecorder @Inject constructor(
                 WatchRecordingState.Idle()
             }
             recovered == null -> WatchRecordingState.Unreadable()
-            else -> resolveRecovered(recovered)
+            else -> resolveRecovered(recovered, lostRecords = read.skippedRecords > 0)
         }
     }
 
-    private suspend fun resolveRecovered(recovered: WatchRecordingSession): WatchRecordingState {
+    /**
+     * Whether the journal's walk, [recovered], is already kept: then the process died between Stop
+     * keeping it and its journal going, and the journal goes now. [lostRecords] when the journal
+     * read back without some of its records, whose replay can only miss fixes the kept walk has.
+     */
+    private suspend fun resolveRecovered(recovered: WatchRecordingSession, lostRecords: Boolean): WatchRecordingState {
         val journalWalk = recovered.finish(recovered.lastRecordedAtEpochMillis)
         val coveredBy = try {
-            withContext(ioDispatcher) { outbox.coveringWalkId(journalWalk) }
+            withContext(ioDispatcher) { outbox.coveringWalkId(journalWalk, allowingReplayGaps = lostRecords) }
         } catch (_: IOException) {
             // A temporary listing/read error is not proof there is no queued version: keep the
             // journal and hold the queue until the outbox can be checked again.
             return WatchRecordingState.Unreadable()
         }
         return if (coveredBy != null) {
-            // Stopped and kept, then the process died before the journal went: it is done.
-            lingeringJournal = coveredBy.takeUnless { write { journal.remove() } }
+            // Stopped and kept, then the process died before the journal went: it is done. Until it
+            // goes, its walk and every version derived from it wait ([WatchQueueHold.Walk]).
+            lingeringJournal = recovered.walkId.takeUnless { write { journal.remove() } }
             WatchRecordingState.Idle()
         } else {
             interrupted = recovered
@@ -397,8 +403,8 @@ class WatchRecorder @Inject constructor(
         val keptId = writeValue { outbox.put(walk) }
         if (keptId != null) {
             // A journal that will not go is found beside its kept walk at the next start, and let go;
-            // until it goes, the walk is not sent.
-            lingeringJournal = keptId.takeUnless { write { journal.remove() } }
+            // until it goes, the walk is not sent, nor the version a Save kept under a derived id.
+            lingeringJournal = walk.id.takeUnless { write { journal.remove() } }
             unsaved = null
             mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(keptId, distance, units.current()))
             sender.reload()

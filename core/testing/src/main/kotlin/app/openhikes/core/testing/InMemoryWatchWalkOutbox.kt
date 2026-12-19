@@ -63,6 +63,11 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
         }
     }
 
+    override fun removeIfUnchanged(walkId: String, digest: String): Boolean = synchronized(walks) {
+        val bytes = walks[walkId]?.second
+        (bytes != null && WatchWalkCodec.digest(bytes) == digest).also { unchanged -> if (unchanged) remove(walkId) }
+    }
+
     private val rejections = mutableMapOf<String, WatchWalkRejection>()
 
     override fun rejection(walkId: String): WatchWalkRejection? = synchronized(walks) { rejections[walkId] }

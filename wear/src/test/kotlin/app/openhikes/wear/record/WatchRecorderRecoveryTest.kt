@@ -307,10 +307,114 @@ class WatchRecorderRecoveryTest {
         assertThat(phone.stored).containsExactly(kept.id)
     }
 
+    @Test
+    fun theAnswerForAnOlderVersionNeverDeletesTheLongerOneASaveRescuedOverIt() = runTest {
+        interruptedJournal()
+        val longerB = WatchRecordingFixtures.walk(id = "walk-b", startedAt = START_MILLIS - 600_000L, points = 6)
+        val shorterB = longerB.copy(
+            endedAtEpochMillis = longerB.points[3].timestampEpochMillis,
+            points = longerB.points.take(4)
+        )
+        outbox.put(shorterB)
+        // The longer walk-b was misfiled under walk-1, the journal's own id.
+        outbox.putRaw("walk-1", START_MILLIS, WatchWalkCodec.encode(longerB))
+        val phone = StoringPhone()
+        val recorder = recorder(walkLink = phone)
+        assertThat(recorder.state.value).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+
+        // The phone stores the shorter walk-b; its answer is still on the way when Save repairs it.
+        phone.delayAnswerFor = "walk-b"
+        sender.send()
+        runCurrent()
+        recorder.saveInterrupted()
+        runCurrent()
+        assertThat(outbox.walk("walk-b")).isEqualTo(longerB)
+
+        phone.releaseAnswer()
+        runCurrent()
+
+        assertThat(phone.storedWalks["walk-b"]).isEqualTo(longerB)
+        assertThat(phone.storedWalks["walk-1"]?.id).isEqualTo("walk-1")
+        assertThat(journal.bytes).isNull()
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun aVersionSavedUnderADerivedIdWaitsWhileItsJournalWillNotGoSoARestartMakesNoSecondHike() = runTest {
+        interruptedJournal()
+        val journalWalk = checkNotNull(WatchRecordingSession.replay(journal.entries)).finish(START_MILLIS + 15_000L)
+        val divergent = journalWalk.copy(
+            points = journalWalk.points.dropLast(1) + journalWalk.points.last().copy(longitude = 19.001)
+        )
+        outbox.put(divergent)
+        val phone = StoringPhone()
+        val recorder = recorder(walkLink = phone)
+
+        // A send asked for between Save keeping the derived version and the journal failing to go.
+        journal.failRemove = true
+        journal.beforeRemove = { sender.send() }
+        recorder.saveInterrupted()
+        runCurrent()
+        journal.beforeRemove = {}
+
+        val kept = (recorder.state.value as WatchRecordingState.Stopped).outcome as WatchStopOutcome.Kept
+        assertThat(kept.walkId).startsWith(WatchWalk.derivedIdPrefix("walk-1"))
+        assertThat(journal.bytes).isNotNull()
+        assertThat(phone.offered).isEmpty()
+
+        journal.failRemove = false
+        val relaunched = recorder(walkLink = phone)
+        sender.send()
+        runCurrent()
+
+        assertThat(relaunched.state.value).isEqualTo(WatchRecordingState.Idle())
+        assertThat(journal.bytes).isNull()
+        assertThat(phone.offered).containsExactly("walk-1", kept.walkId)
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun aJournalThatLostAFixIsCoveredByTheIntactWalkAlreadyKeptAndNotOfferedAgain() = runTest {
+        val fixes = listOf(5_000L to 0.0, 10_000L to 10.0, 15_000L to 20.0, 20_000L to 30.0)
+        journal.bytes = journalBytes(fixes)
+        val intact = checkNotNull(WatchRecordingSession.replay(journal.entries)).finish(START_MILLIS + 25_000L)
+        outbox.put(intact)
+        journal.bytes = journalBytes(fixes, damaged = 1)
+        clock.set(Instant.ofEpochMilli(START_MILLIS + 30_000L))
+        val phone = StoringPhone()
+
+        val recorder = recorder(walkLink = phone)
+        sender.send()
+        runCurrent()
+
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Idle())
+        assertThat(journal.bytes).isNull()
+        assertThat(phone.offered).containsExactly("walk-1")
+        assertThat(phone.storedWalks["walk-1"]).isEqualTo(intact)
+    }
+
+    @Test
+    fun aJournalThatLostAFixButRecordedOneTheKeptWalkLacksIsOfferedAgain() = runTest {
+        val fixes = listOf(5_000L to 0.0, 10_000L to 10.0, 15_000L to 20.0, 20_000L to 30.0)
+        journal.bytes = journalBytes(fixes.take(3))
+        outbox.put(checkNotNull(WatchRecordingSession.replay(journal.entries)).finish(START_MILLIS + 60_000L))
+        journal.bytes = journalBytes(fixes, damaged = 1)
+        clock.set(Instant.ofEpochMilli(START_MILLIS + 30_000L))
+
+        val recorder = recorder()
+
+        assertThat(recorder.state.value).isInstanceOf(WatchRecordingState.Interrupted::class.java)
+        assertThat(journal.bytes).isNotNull()
+    }
+
     private inner class StoringPhone : WearableMessageLink {
         val offered = mutableListOf<String>()
         val stored = mutableListOf<String>()
         val storedWalks = mutableMapOf<String, WatchWalk>()
+
+        /** The next offer of this walk is stored, but its answer waits for [releaseAnswer]. */
+        var delayAnswerFor: String? = null
+        private var delayedAnswer: WatchWalkAnswer? = null
 
         override val messages: Flow<WearableMessage> = emptyFlow()
 
@@ -323,24 +427,44 @@ class WatchRecorderRecoveryTest {
             stored += offer.walkId
             outbox.walk(offer.walkId)?.let { storedWalks[offer.walkId] = it }
             val answer = WatchWalkAnswer.Stored(offer.walkId, offer.digest)
-            sender.receive(
-                WearableMessage(nodeId, WatchLinkPaths.WALK_ANSWER, WatchWalkTransferCodec.encodeAnswer(answer))
-            )
+            if (offer.walkId == delayAnswerFor) {
+                delayAnswerFor = null
+                delayedAnswer = answer
+            } else {
+                answer(answer)
+            }
             return true
+        }
+
+        fun releaseAnswer() {
+            answer(checkNotNull(delayedAnswer))
+            delayedAnswer = null
+        }
+
+        private fun answer(answer: WatchWalkAnswer) {
+            sender.receive(
+                WearableMessage("phone", WatchLinkPaths.WALK_ANSWER, WatchWalkTransferCodec.encodeAnswer(answer))
+            )
         }
     }
 
     private fun interruptedJournal() {
+        journal.bytes = journalBytes(listOf(5_000L to 0.0, 10_000L to 10.0, 15_000L to 20.0))
+        clock.set(Instant.ofEpochMilli(START_MILLIS + 20_000L))
+    }
+
+    /** A journal of walk-1 with a fix at each of [fixes], whose line [damaged] (if any) no longer reads. */
+    private fun journalBytes(fixes: List<Pair<Long, Double>>, damaged: Int? = null): ByteArray {
         val began = WatchJournalEntry.Began("walk-1", START_MILLIS, null)
         val session = WatchRecordingSession.begin(began)
         var bytes = WatchJournalCodec.encodeLine(began)
-        listOf(5_000L to 0.0, 10_000L to 10.0, 15_000L to 20.0).forEach { (at, north) ->
+        val encodeLine = WatchJournalCodec::encodeLine
+        fixes.forEachIndexed { index, (at, north) ->
             val point = checkNotNull(session.admit(fixAt(START_MILLIS + at, north), START_MILLIS + at))
             val entry = WatchJournalEntry.Point(point)
             session.apply(entry)
-            bytes += WatchJournalCodec.encodeLine(entry)
+            bytes += if (index == damaged) "{\"e\":\"point\",\"p\":{\n".encodeToByteArray() else encodeLine(entry)
         }
-        journal.bytes = bytes
-        clock.set(Instant.ofEpochMilli(START_MILLIS + 20_000L))
+        return bytes
     }
 }

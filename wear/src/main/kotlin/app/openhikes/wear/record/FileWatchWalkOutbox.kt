@@ -46,20 +46,31 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
         }
     }
 
-    override fun put(walk: WatchWalk): String = putWatchWalk(
-        walk = walk,
-        readExisting = ::read,
-        writeWalk = { toWrite, replacing -> writeWalkFile(toWrite, clearSidecars = replacing) }
-    )
+    override fun put(walk: WatchWalk): String = synchronized(WRITE_LOCK) {
+        putWatchWalk(
+            walk = walk,
+            readExisting = ::read,
+            writeWalk = { toWrite, replacing -> writeWalkFile(toWrite, clearSidecars = replacing) }
+        )
+    }
 
     override fun remove(walkId: String) {
-        filesOf(walkId).forEach { it.delete() }
-        rejectionFile(walkId).delete()
-        retryCountFile(walkId).delete()
+        synchronized(WRITE_LOCK) {
+            filesOf(walkId).forEach { it.delete() }
+            sidecar(walkId, REJECTED_SUFFIX).delete()
+            sidecar(walkId, RETRIES_SUFFIX).delete()
+        }
+    }
+
+    override fun removeIfUnchanged(walkId: String, digest: String): Boolean = synchronized(WRITE_LOCK) {
+        val bytes = read(walkId)
+        (bytes != null && WatchWalkCodec.digest(bytes) == digest).also { unchanged ->
+            if (unchanged) remove(walkId)
+        }
     }
 
     override fun rejection(walkId: String): WatchWalkRejection? {
-        val lines = runCatching { rejectionFile(walkId).readLines() }.getOrNull() ?: return null
+        val lines = runCatching { sidecar(walkId, REJECTED_SUFFIX).readLines() }.getOrNull() ?: return null
         val digest = lines.getOrNull(0)
         val phoneVersion = lines.getOrNull(1)?.toLongOrNull()
         val watchVersion = lines.getOrNull(2)?.toLongOrNull()
@@ -73,15 +84,15 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
     override fun markRejected(walkId: String, rejection: WatchWalkRejection) {
         if (filesOf(walkId).isEmpty()) return
         val text = listOf(rejection.digest, rejection.phoneVersion, rejection.watchVersion).joinToString("\n")
-        writeAtomicBytes(rejectionFile(walkId), text.encodeToByteArray())
+        writeAtomicBytes(sidecar(walkId, REJECTED_SUFFIX), text.encodeToByteArray())
     }
 
     override fun clearRejection(walkId: String) {
-        rejectionFile(walkId).delete()
+        sidecar(walkId, REJECTED_SUFFIX).delete()
     }
 
     override fun retryCount(walkId: String): WatchWalkRetryCount? {
-        val lines = runCatching { retryCountFile(walkId).readLines() }.getOrNull() ?: return null
+        val lines = runCatching { sidecar(walkId, RETRIES_SUFFIX).readLines() }.getOrNull() ?: return null
         val digest = lines.getOrNull(0)
         val attempts = lines.getOrNull(1)?.toIntOrNull()
         return if (digest != null && attempts != null) WatchWalkRetryCount(digest, attempts) else null
@@ -89,7 +100,7 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
 
     override fun markRetryCount(walkId: String, count: WatchWalkRetryCount) {
         if (filesOf(walkId).isEmpty()) return
-        writeAtomicBytes(retryCountFile(walkId), "${count.digest}\n${count.attempts}".encodeToByteArray())
+        writeAtomicBytes(sidecar(walkId, RETRIES_SUFFIX), "${count.digest}\n${count.attempts}".encodeToByteArray())
     }
 
     private fun writeWalkFile(walk: WatchWalk, clearSidecars: Boolean) {
@@ -103,8 +114,8 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
             }
         }
         if (clearSidecars) {
-            rejectionFile(walk.id).delete()
-            retryCountFile(walk.id).delete()
+            sidecar(walk.id, REJECTED_SUFFIX).delete()
+            sidecar(walk.id, RETRIES_SUFFIX).delete()
         }
         try {
             FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) }
@@ -133,9 +144,8 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
         return directory.listFiles()?.toList() ?: throw IOException("Outbox directory could not be listed")
     }
 
-    private fun rejectionFile(walkId: String) = File(directory, "$walkId$REJECTED_SUFFIX")
-
-    private fun retryCountFile(walkId: String) = File(directory, "$walkId$RETRIES_SUFFIX")
+    /** The small file beside [walkId]'s walk ending in [suffix]. */
+    private fun sidecar(walkId: String, suffix: String) = File(directory, "$walkId$suffix")
 
     private fun filesOf(walkId: String): List<File> = listOutboxFiles().filter { parse(it.name)?.walkId == walkId }
 
@@ -149,6 +159,12 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
 
         /** Beside a walk, the background attempts spent on it. */
         const val RETRIES_SUFFIX = ".retries"
+
+        /**
+         * Held by every write that replaces or deletes a walk, so the phone's answer for one version
+         * ([removeIfUnchanged]) never deletes the version a Save put in its place meanwhile.
+         */
+        val WRITE_LOCK = Any()
 
         fun parse(name: String): WaitingWalk? {
             if (!name.endsWith(SUFFIX)) return null
