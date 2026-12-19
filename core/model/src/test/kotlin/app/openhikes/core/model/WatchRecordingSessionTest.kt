@@ -212,12 +212,16 @@ class WatchRecordingSessionTest {
 
         for (next in listOf(walkedOn, tooFar)) {
             val replayed = checkNotNull(
-                WatchRecordingSession.replay(listOf(began, WatchJournalEntry.Point(first), lost, WatchJournalEntry.Point(next)))
+                WatchRecordingSession.replay(
+                    listOf(began, WatchJournalEntry.Point(first), lost, WatchJournalEntry.Point(next))
+                )
             )
 
             assertThat(replayed.pointCount).isEqualTo(2)
             assertThat(replayed.distanceMeters).isEqualTo(0.0)
-            assertThat(replayed.finish(startMillis + 20_000L).points.last().hasFlag(RecordingPointFlags.RESUMED)).isTrue()
+            assertThat(
+                replayed.finish(startMillis + 20_000L).points.last().hasFlag(RecordingPointFlags.RESUMED)
+            ).isTrue()
         }
     }
 
@@ -234,9 +238,11 @@ class WatchRecordingSessionTest {
         val firstAfter = checkNotNull(session.admit(fix(20, 15.0), startMillis + 20_000L))
         session.apply(WatchJournalEntry.Point(firstAfter))
         val later = checkNotNull(session.admit(fix(25, 20.0), startMillis + 25_000L))
-        val journal = listOf(began, WatchJournalEntry.Point(before), paused, resumed, WatchJournalEntry.Point(firstAfter))
-        val lostAll = journal.mapIndexed { index, entry -> if (index in 2..4) WatchJournalEntry.Unreadable else entry } +
-            WatchJournalEntry.Point(later)
+        val journal =
+            listOf(began, WatchJournalEntry.Point(before), paused, resumed, WatchJournalEntry.Point(firstAfter))
+        val lostAll =
+            journal.mapIndexed { index, entry -> if (index in 2..4) WatchJournalEntry.Unreadable else entry } +
+                WatchJournalEntry.Point(later)
 
         val replayed = checkNotNull(WatchRecordingSession.replay(lostAll))
 
