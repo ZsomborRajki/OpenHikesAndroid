@@ -6,9 +6,11 @@ import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
 import app.openhikes.core.testing.WatchWalkFixtures
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -35,13 +37,16 @@ class WatchWalkSenderDiscardTest {
         }
     }
 
-    private fun TestScope.started(): WatchWalkSender = WatchWalkSender(
+    private fun TestScope.started(
+        outbox: WatchWalkOutbox = this@WatchWalkSenderDiscardTest.outbox,
+        ioDispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
+    ): WatchWalkSender = WatchWalkSender(
         link = link,
         outbox = outbox,
         retryScheduler = FakeWatchWalkRetryScheduler { currentTime },
         recordingCheck = WatchWalkRecordingCheck { false },
         appVersion = WATCH_VERSION,
-        ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        ioDispatcher = ioDispatcher,
         scope = backgroundScope
     ).also {
         it.hold(WatchQueueHold.None)
@@ -94,12 +99,62 @@ class WatchWalkSenderDiscardTest {
         assertThat(sender.waiting.value.discardFailed).isFalse()
         assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
 
+        // Dismissing the note keeps the failed walk as the one Discard offers again, and a reload
+        // neither brings the note back nor forgets that walk.
+        sender.reload()
+        assertThat(sender.waiting.value.discardFailed).isFalse()
+        assertThat(sender.waiting.value.discardFailedWalkId).isEqualTo("walk-1")
+
         outbox.failRemovals = false
         sender.discardRejected("walk-1")
         runCurrent()
         assertThat(outbox.walkIds).isEmpty()
         assertThat(sender.waiting.value.rejectedIds).isEmpty()
         assertThat(sender.waiting.value.discardFailed).isFalse()
+        assertThat(sender.waiting.value.discardFailedWalkId).isNull()
+    }
+
+    @Test
+    fun aPhoneRequestCannotLetARejectionGoBetweenDiscardsCheckAndItsRemoval() = runTest {
+        val walk = WatchWalkFixtures.walk(id = "walk-1")
+        outbox.put(walk)
+        val digest = WatchWalkCodec.digest(WatchWalkCodec.encode(walk))
+        outbox.markRejected(walk.id, WatchWalkRejection(digest, phoneVersion = 7L, watchVersion = WATCH_VERSION))
+        val events = mutableListOf<String>()
+        var onWaiting: (() -> Unit)? = null
+        val gated = object : WatchWalkOutbox by outbox {
+            override fun waiting(): List<WaitingWalk> {
+                onWaiting?.also { onWaiting = null }?.invoke()
+                return outbox.waiting()
+            }
+
+            override fun remove(walkId: String) {
+                events += "remove:$walkId"
+                outbox.remove(walkId)
+            }
+
+            override fun clearRejection(walkId: String) {
+                events += "clear:$walkId"
+                outbox.clearRejection(walkId)
+            }
+        }
+        // Disk work is dispatched, so the request can run between the discard's check and removal.
+        val sender = started(gated, StandardTestDispatcher(testScheduler))
+        sender.reload()
+
+        // A newer phone asks for walks just as the discard reads the outbox for its check.
+        onWaiting = {
+            sender.receive(
+                WearableMessage(PHONE, WatchLinkPaths.WALK_REQUEST, WatchWalkTransferCodec.encodeWalkRequest(8L))
+            )
+        }
+        sender.discardRejected("walk-1")
+        runCurrent()
+
+        // The discard, confirmed while the rejection stood, ends before the request lets it go.
+        assertThat(events).containsExactly("remove:walk-1")
+        assertThat(outbox.walkIds).isEmpty()
+        assertThat(offers).isEmpty()
     }
 
     private companion object {

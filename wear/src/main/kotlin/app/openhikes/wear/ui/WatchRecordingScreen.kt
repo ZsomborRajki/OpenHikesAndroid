@@ -136,8 +136,14 @@ private class RecordConfirmState(
         onKindChange(CONFIRM_DISCARD)
     }
 
+    /**
+     * Captures the walk Discard is for: the one whose last discard failed while it stays rejected,
+     * so the hiker can try that one again, or else the oldest rejected walk.
+     */
     fun askDiscardRejected(waiting: WaitingWalks) {
-        val walkId = waiting.waitingIds.firstOrNull { it in waiting.rejectedIds } ?: return
+        val walkId = waiting.discardFailedWalkId?.takeIf { it in waiting.waitingIds && it in waiting.rejectedIds }
+            ?: waiting.waitingIds.firstOrNull { it in waiting.rejectedIds }
+            ?: return
         onKindChange(CONFIRM_DISCARD_REJECTED)
         onRejectedWalkIdChange(walkId)
         onRejectedStartedAtChange(waiting.startedAtById[walkId])
@@ -201,7 +207,8 @@ private fun RecordConfirmDialogs(
 
 /**
  * Tied to the rejected walk captured on the original tap: if it disappears or is no longer that
- * rejected entry, closes the stale question rather than retargeting another hike.
+ * rejected entry, closes the stale question rather than retargeting another hike. A question
+ * restored while the recorder or the queue is still loading stays hidden until both can say.
  */
 @Composable
 private fun DiscardRejectedConfirmDialog(
@@ -212,9 +219,9 @@ private fun DiscardRejectedConfirmDialog(
     formatTime: (Long) -> String
 ) {
     val target = confirm.rejectedTarget
+    val loading = state is WatchRecordingState.Loading || !waiting.isLoaded
     val targetStillCurrent = state is WatchRecordingState.Idle && target != null && target.isCurrentIn(waiting)
-    val stale = confirm.kind == CONFIRM_DISCARD_REJECTED &&
-        (state !is WatchRecordingState.Idle || target == null || (waiting.isLoaded && !targetStillCurrent))
+    val stale = confirm.kind == CONFIRM_DISCARD_REJECTED && !loading && !targetStillCurrent
     LaunchedEffect(stale) {
         if (stale) confirm.clear()
     }

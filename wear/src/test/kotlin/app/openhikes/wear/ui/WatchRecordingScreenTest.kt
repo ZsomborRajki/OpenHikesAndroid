@@ -362,6 +362,84 @@ class WatchRecordingScreenTest {
     }
 
     @Test
+    fun aRestoredQuestionWaitsForLoadingThenStaysOnItsWalk() {
+        val xStart = WatchRecordingFixtures.START_MILLIS - 3_600_000L
+        val bStart = WatchRecordingFixtures.START_MILLIS + 3_600_000L
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "b"),
+            rejectedIds = setOf("b"),
+            startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
+        )
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            OpenHikesWatchTheme(useDynamicColor = false) {
+                AppScaffold {
+                    WatchRecordingScreen(
+                        state = screenState,
+                        waiting = waiting,
+                        needsPermission = needsPermission,
+                        actions = actions,
+                        nowEpochMillis = { WatchRecordingFixtures.START_MILLIS },
+                        zone = ZoneOffset.UTC
+                    )
+                }
+            }
+        }
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+
+        // A cold recreation starts with the recorder and the queue still loading.
+        screenState = WatchRecordingState.Loading
+        waiting = WaitingWalks()
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
+
+        screenState = WatchRecordingState.Idle()
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("x", "a", "b"),
+            rejectedIds = setOf("x", "b"),
+            startedAtById = mapOf("x" to xStart, "a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
+        )
+        composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+        assertThat(calls).containsExactly("discardRejected:b")
+    }
+
+    @Test
+    fun afterAFailedDiscardTheNextDiscardOffersThatSameWalkAgain() {
+        val xStart = WatchRecordingFixtures.START_MILLIS - 3_600_000L
+        val bStart = WatchRecordingFixtures.START_MILLIS + 3_600_000L
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("b"),
+            rejectedIds = setOf("b"),
+            startedAtById = mapOf("b" to bStart)
+        )
+        show(WatchRecordingState.Idle())
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+
+        // An older rejection appears, and removing b failed: a fresh tap asks about b again.
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("x", "b"),
+            rejectedIds = setOf("x", "b"),
+            startedAtById = mapOf("x" to xStart, "b" to bStart),
+            discardFailedWalkId = "b",
+            discardFailed = true
+        )
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+        assertThat(calls).containsExactly("discardRejected:b", "discardRejected:b").inOrder()
+    }
+
+    @Test
     fun cancellingARejectedWalkDiscardLeavesItUntouched() {
         val bStart = WatchRecordingFixtures.START_MILLIS + 3_600_000L
         waiting = WaitingWalks(
