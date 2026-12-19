@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Route laden…</string>
     <string name="community_preview_failure_title">Kon dit pad niet laden</string>
     <string name="community_preview_failure_body">Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="community_preview_rate_limited_body">Wacht even en probeer het opnieuw.</string>
     <string name="community_preview_elevation_credit">Hoogte van %1$s.</string>
     <string name="community_preview_stats_distance">Afstand</string>
     <string name="community_preview_stats_gain">Hoogtewinst</string>

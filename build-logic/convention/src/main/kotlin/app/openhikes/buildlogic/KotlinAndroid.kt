@@ -28,6 +28,7 @@ internal fun Project.configureKotlinAndroid(commonExtension: CommonExtension) {
         testOptions.unitTests.isIncludeAndroidResources = true
         testOptions.unitTests.all { test ->
             test.maxHeapSize = "2g"
+            configureRecompositionTrace(test)
         }
     }
 

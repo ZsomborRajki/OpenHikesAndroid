@@ -180,8 +180,12 @@ class FakeWeatherReadingStore(var stored: StoredWeatherReading? = null) : Weathe
 class FakeWeatherAlertNotifier(var shouldSucceed: Boolean = true) : WeatherAlertNotifier {
     val postedAlerts = mutableListOf<Pair<WeatherAlertSummary, String?>>()
 
-    override suspend fun notifySevereAlert(alert: WeatherAlertSummary, placeName: String?): Boolean {
+    override suspend fun notifySevereAlert(
+        alert: WeatherAlertSummary,
+        placeName: String?,
+        postIfCurrent: suspend (post: () -> Boolean) -> Boolean
+    ): Boolean = postIfCurrent {
         postedAlerts.add(alert to placeName)
-        return shouldSucceed
+        shouldSucceed
     }
 }

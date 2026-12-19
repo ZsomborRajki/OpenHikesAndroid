@@ -36,25 +36,10 @@ interface KeptTileStore {
     suspend fun read(key: KeptTileKey): ByteArray?
 
     /**
-     * Whether some hike keeps [key], answered from memory without waiting: `false` until [load] has
-     * finished. For deciding, on the thread that loads a tile, whether the tile is kept already.
-     */
-    fun isKept(key: KeptTileKey): Boolean
-
-    /**
      * Claims [key] for [hikeId]. When no hike keeps the tile yet its [bytes] are written first;
      * without them the outcome is [KeepTileOutcome.NEEDS_BYTES] and nothing changes.
      */
     suspend fun keep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?): KeepTileOutcome
-
-    /**
-     * A fresh copy of [key] just downloaded: it replaces the kept bytes, whichever hikes keep the
-     * tile. Nothing happens to a tile no hike keeps. A copy that cannot be written (no room, the
-     * provider's quota, a failed write) leaves the older one, except for a source kept only until
-     * a fresh copy comes ([app.openhikes.core.model.KeptTileSource.keptOnlyUntilFresh]), whose
-     * older copy is then deleted with every claim on it.
-     */
-    suspend fun refresh(key: KeptTileKey, bytes: ByteArray)
 
     /** Lets go of every tile [hikeId] keeps, deleting those no other hike claims. */
     suspend fun releaseHike(hikeId: HikeId): Result<Unit>
@@ -94,9 +79,6 @@ enum class KeepTileOutcome {
 
     /** The hike keeps as many tiles as one hike may. */
     REFUSED_AT_CAP,
-
-    /** The map's provider allows no more on this device. */
-    REFUSED_BY_QUOTA,
 
     /**
      * The hike let go of its tiles this launch (it was deleted, or the tile lies outside its edited

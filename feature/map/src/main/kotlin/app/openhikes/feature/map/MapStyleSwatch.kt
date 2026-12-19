@@ -92,38 +92,6 @@ private val OsmRasterSwatch = SwatchPalette(
     trail = Color(0xFFD65A38)
 )
 
-private val StadiaOutdoorsSwatch = SwatchPalette(
-    ground = Color(0xFFF3F4EB),
-    forest = Color(0xFFC7DFB5),
-    water = Color(0xFF9EC7E0),
-    contour = Color(0xFFC8BCA4),
-    road = Color(0xFFFFFFFF),
-    roadCasing = Color(0xFFC7BDA9),
-    trail = Color(0xFF9A5B32)
-)
-
-private val StamenTerrainSwatch = SwatchPalette(
-    ground = Color(0xFFEAE8DC),
-    forest = Color(0xFFAEC79E),
-    water = Color(0xFF9AC0D9),
-    contour = Color(0xFFB5B09B),
-    reliefLight = Color(0x4DFFFDF0),
-    reliefShadow = Color(0x40292E36),
-    road = Color(0xFFF7F1DC),
-    roadCasing = Color(0xFFC9BE9E),
-    trail = Color(0xFF6B7857)
-)
-
-private val ThunderforestOutdoorsSwatch = SwatchPalette(
-    ground = Color(0xFFF8F6EE),
-    forest = Color(0xFFCFE4B8),
-    water = Color(0xFFB3DCF2),
-    contour = Color(0xFFD4A87E),
-    road = Color(0xFFFDE6A8),
-    roadCasing = Color(0xFFD5A96A),
-    trail = Color(0xFFC94435)
-)
-
 private const val CONTOUR_STROKE_FRACTION = 0.015f
 private const val INDEX_CONTOUR_STROKE_FRACTION = 0.024f
 private const val ROAD_CASING_FRACTION = 0.068f
@@ -230,9 +198,6 @@ private fun swatchPaletteFor(styleId: String): SwatchPalette = when (styleId) {
     MapStyleId.OPENHIKES_TERRAIN_DARK -> OpenHikesTerrainDarkSwatch
     MapStyleId.OPENFREEMAP -> OpenFreeMapSwatch
     MapStyleId.OSM_RASTER -> OsmRasterSwatch
-    MapStyleId.STADIA_OUTDOORS -> StadiaOutdoorsSwatch
-    MapStyleId.STAMEN_TERRAIN -> StamenTerrainSwatch
-    MapStyleId.THUNDERFOREST_OUTDOORS -> ThunderforestOutdoorsSwatch
     else -> OpenHikesLightSwatch
 }
 

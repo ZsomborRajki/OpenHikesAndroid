@@ -258,7 +258,8 @@ internal class GpxImportStore(
             trackDescription = null,
             author = null,
             keywords = null,
-            routePointCount = trail.route.size
+            routePointCount = trail.route.size,
+            rawRoutePointCount = 0
         )
         val chunks = RouteBlobCodec.encodeChunked(trail.route).mapIndexed { index, blob ->
             HikeRouteChunkEntity(hikeId = hikeId, chunkIndex = index, chunkBlob = blob)
@@ -362,7 +363,8 @@ internal class GpxImportStore(
             trackDescription = track.trackDescription,
             author = track.author,
             keywords = track.keywords,
-            routePointCount = track.route.size
+            routePointCount = track.route.size,
+            rawRoutePointCount = 0
         )
         val routeChunks = RouteBlobCodec.encodeChunked(track.route).mapIndexed { index, blob ->
             HikeRouteChunkEntity(hikeId = hikeId, chunkIndex = index, chunkBlob = blob)

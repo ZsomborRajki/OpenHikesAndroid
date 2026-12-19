@@ -43,14 +43,124 @@ class FileWatchWalkOutboxTest {
 
     @Test
     fun keepingAWalkTwiceKeepsItsFirstBytes() {
-        val walk = WatchRecordingFixtures.walk()
-        outbox.put(walk)
+        val walk = WatchRecordingFixtures.walk(points = 5)
+        val firstId = outbox.put(walk)
         val first = outbox.read(walk.id)
 
-        outbox.put(walk.copy(trailName = "Renamed"))
+        val secondId = outbox.put(walk)
+        val shorterId = outbox.put(walk.copy(points = walk.points.take(3)))
 
+        assertThat(firstId).isEqualTo(walk.id)
+        assertThat(secondId).isEqualTo(walk.id)
+        assertThat(shorterId).isEqualTo(walk.id)
         assertThat(outbox.read(walk.id)).isEqualTo(first)
         assertThat(outbox.waiting()).hasSize(1)
+    }
+
+    @Test
+    fun theAnswerForOneVersionRemovesThatVersionAloneWithWhatIsRememberedOfIt() {
+        val full = WatchRecordingFixtures.walk(points = 5)
+        val shorter = full.copy(endedAtEpochMillis = full.points[2].timestampEpochMillis, points = full.points.take(3))
+        outbox.put(shorter)
+        val shorterDigest = WatchWalkCodec.digest(outbox.read(shorter.id)!!)
+        outbox.put(full)
+
+        assertThat(outbox.removeIfUnchanged(full.id, shorterDigest)).isFalse()
+        assertThat(WatchWalkCodec.decode(outbox.read(full.id)!!)).isEqualTo(full)
+
+        val fullDigest = WatchWalkCodec.digest(outbox.read(full.id)!!)
+        outbox.markRetryCount(full.id, WatchWalkRetryCount(fullDigest, 1))
+        assertThat(outbox.removeIfUnchanged(full.id, fullDigest)).isTrue()
+        assertThat(outbox.waiting()).isEmpty()
+        assertThat(outbox.retryCount(full.id)).isNull()
+        assertThat(outbox.removeIfUnchanged(full.id, fullDigest)).isFalse()
+    }
+
+    @Test
+    fun puttingACoveringWalkReplacesAnOlderShorterOneAndClearsItsSidecars() {
+        val full = WatchRecordingFixtures.walk(points = 5)
+        val shorter = full.copy(points = full.points.take(3), endedAtEpochMillis = full.points[2].timestampEpochMillis)
+        outbox.put(shorter)
+        outbox.markRejected(shorter.id, WatchWalkRejection("d".repeat(64), 1L, 1L))
+        outbox.markRetryCount(shorter.id, WatchWalkRetryCount("d".repeat(64), 2))
+
+        val storedId = outbox.put(full)
+
+        assertThat(storedId).isEqualTo(full.id)
+        assertThat(outbox.waiting().map { it.walkId }).containsExactly(full.id)
+        assertThat(WatchWalkCodec.decode(outbox.read(full.id)!!)).isEqualTo(full)
+        assertThat(outbox.rejection(full.id)).isNull()
+        assertThat(outbox.retryCount(full.id)).isNull()
+    }
+
+    @Test
+    fun puttingOverUnreadableBytesReplacesThem() {
+        val walk = WatchRecordingFixtures.walk(id = "walk-1", points = 4)
+        directory.mkdirs()
+        File(directory, "${walk.startedAtEpochMillis - 1_000L}_walk-1.walk").writeBytes("corrupt".encodeToByteArray())
+
+        val storedId = outbox.put(walk)
+
+        assertThat(storedId).isEqualTo(walk.id)
+        assertThat(outbox.waiting().map { it.walkId }).containsExactly(walk.id)
+        assertThat(WatchWalkCodec.decode(outbox.read(walk.id)!!)).isEqualTo(walk)
+    }
+
+    @Test
+    fun puttingOverAWrongIdEntryRescuesItUnderItsOwnId() {
+        val misfiled = WatchRecordingFixtures.walk(id = "other-walk", points = 4)
+        val incoming = WatchRecordingFixtures.walk(id = "walk-1", points = 5)
+        directory.mkdirs()
+        File(directory, "${incoming.startedAtEpochMillis}_walk-1.walk").writeBytes(WatchWalkCodec.encode(misfiled))
+
+        val storedId = outbox.put(incoming)
+
+        assertThat(storedId).isEqualTo("walk-1")
+        assertThat(outbox.waiting().map { it.walkId }).containsExactly("other-walk", "walk-1")
+        assertThat(WatchWalkCodec.decode(outbox.read("other-walk")!!)).isEqualTo(misfiled)
+        assertThat(WatchWalkCodec.decode(outbox.read("walk-1")!!)).isEqualTo(incoming)
+    }
+
+    @Test
+    fun puttingADivergentWalkProtectsBothVersionsAndStaysIdempotent() {
+        val first = WatchRecordingFixtures.walk(id = "walk-1", points = 4)
+        outbox.put(first)
+        val firstBytes = outbox.read(first.id)
+        val divergent = first.copy(trailName = "Renamed")
+
+        val altId = outbox.put(divergent)
+        val altBytes = outbox.read(altId)
+        val retryId = outbox.put(divergent)
+
+        assertThat(altId).isNotEqualTo(first.id)
+        assertThat(retryId).isEqualTo(altId)
+        assertThat(outbox.read(first.id)).isEqualTo(firstBytes)
+        assertThat(outbox.read(altId)).isEqualTo(altBytes)
+        assertThat(WatchWalkCodec.decode(altBytes!!)).isEqualTo(divergent.copy(id = altId))
+        assertThat(outbox.waiting().map { it.walkId }).containsExactly(first.id, altId)
+    }
+
+    @Test
+    fun aListingErrorThrowsInsteadOfLookingEmpty() {
+        directory.writeText("not-a-directory")
+
+        val thrown = runCatching { outbox.waiting() }.exceptionOrNull()
+        assertThat(thrown).isInstanceOf(java.io.IOException::class.java)
+    }
+
+    @Test
+    fun aStorageFailureDuringRepairLeavesTheExistingFileUntouched() {
+        val walk = WatchRecordingFixtures.walk(id = "walk-1", points = 4)
+        directory.mkdirs()
+        val broken = "corrupt".encodeToByteArray()
+        File(directory, "${walk.startedAtEpochMillis}_walk-1.walk").writeBytes(broken)
+        // A directory at the temp-file path forces FileOutputStream to throw IOException on repair.
+        File(directory, "${walk.id}.tmp").mkdirs()
+
+        val thrown = runCatching { outbox.put(walk) }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(java.io.IOException::class.java)
+        assertThat(outbox.read(walk.id)).isEqualTo(broken)
     }
 
     @Test

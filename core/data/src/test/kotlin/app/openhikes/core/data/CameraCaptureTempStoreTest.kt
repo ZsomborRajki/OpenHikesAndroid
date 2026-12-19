@@ -87,4 +87,22 @@ class CameraCaptureTempStoreTest {
         runCurrent()
         assertThat(caughtCancellation).isTrue()
     }
+
+    @Test
+    fun readBytesEnforcesSyntheticBudgetForExactAndOversizedCameraFiles() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val rootDir = tempFolder.newFolder("camera_captures_budget")
+        val store = CameraCaptureTempStore(
+            rootDir = rootDir,
+            clock = TestClock(),
+            ioDispatcher = dispatcher,
+            maxCaptureBytes = 64
+        )
+        val exactBytes = ByteArray(64) { index -> (index + 1).toByte() }
+        val exactFile = File(rootDir, "exact.jpg").apply { writeBytes(exactBytes) }
+        val oversizedFile = File(rootDir, "oversized.jpg").apply { writeBytes(ByteArray(65) { 0x7F }) }
+
+        assertThat(store.readBytes(exactFile)).isEqualTo(exactBytes)
+        assertThat(store.readBytes(oversizedFile)).isNull()
+    }
 }

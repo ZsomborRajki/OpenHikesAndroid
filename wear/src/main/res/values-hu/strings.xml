@@ -68,6 +68,7 @@
     <string name="follow_channel_description">Megjeleníti a követett útvonalat, amíg nem az alkalmazásban van.</string>
     <string name="follow_permission_needed">Engedélyezze a pontos helyadatokat, hogy az órájával követhessen egy útvonalat.</string>
     <string name="follow_permission_allow">Engedélyezés</string>
+    <string name="follow_refusal_service">Az óra nem tudta elindítani ennek az útvonalnak a követését. Próbálja újra.</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Az elágazásnál tartson balra</string>

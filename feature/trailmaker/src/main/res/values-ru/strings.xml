@@ -108,4 +108,15 @@
         <item quantity="many">%1$d фото</item>
         <item quantity="other">%1$d фото</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Не удалось загрузить сохраненный черновик.</string>
+    <string name="trail_restore_failure_read_message">Предыдущий черновик не удалось прочитать, поэтому он остался нетронутым. Повторите попытку или начните новую тропу, чтобы заменить его.</string>
+    <string name="trail_restore_failure_malformed_title">Не удалось открыть сохраненный черновик.</string>
+    <string name="trail_restore_failure_malformed_message">Черновик на этом устройстве не удалось прочитать, и он остался нетронутым. Начните новую тропу, чтобы заменить его, или закройте редактор.</string>
+    <string name="trail_restore_failure_start_fresh">Начать новую тропу</string>
+    <string name="trail_restore_failure_close">Закрыть</string>
+    <string name="trail_restore_failure_start_fresh_failed">Старый черновик не удалось очистить, поэтому ничего не изменилось. Повторите попытку или закройте редактор.</string>
+    <string name="trail_temporary_storage_notice">В этом запуске используется временное хранилище, поэтому этот черновик нельзя сохранить или оставить на потом.</string>
+    <string name="trail_temporary_close_dialog_message">В этом запуске используется временное хранилище, поэтому этот черновик нельзя оставить на потом.</string>
+    <string name="trail_temporary_keep_title">Этот черновик нельзя оставить на потом.</string>
+    <string name="trail_temporary_keep_message">В этом запуске OpenHikes использует временное хранилище, поэтому черновики нельзя оставлять на потом или сохранять. Ваши существующие походы и черновики не тронуты.</string>
 </resources>

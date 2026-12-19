@@ -121,16 +121,16 @@ class WatchWalkSenderDiscardTest {
         val digest = WatchWalkCodec.digest(WatchWalkCodec.encode(walk))
         outbox.markRejected(walk.id, WatchWalkRejection(digest, phoneVersion = 7L, watchVersion = WATCH_VERSION))
         val events = mutableListOf<String>()
-        var onWaiting: (() -> Unit)? = null
+        var onCheck: (() -> Unit)? = null
         val gated = object : WatchWalkOutbox by outbox {
-            override fun waiting(): List<WaitingWalk> {
-                onWaiting?.also { onWaiting = null }?.invoke()
-                return outbox.waiting()
+            override fun rejection(walkId: String): WatchWalkRejection? {
+                onCheck?.also { onCheck = null }?.invoke()
+                return outbox.rejection(walkId)
             }
 
-            override fun remove(walkId: String) {
+            override fun removeIfUnchanged(walkId: String, digest: String): Boolean {
                 events += "remove:$walkId"
-                outbox.remove(walkId)
+                return outbox.removeIfUnchanged(walkId, digest)
             }
 
             override fun clearRejection(walkId: String) {
@@ -142,8 +142,8 @@ class WatchWalkSenderDiscardTest {
         val sender = started(gated, StandardTestDispatcher(testScheduler))
         sender.reload()
 
-        // A newer phone asks for walks just as the discard reads the outbox for its check.
-        onWaiting = {
+        // A newer phone asks for walks just as the discard reads the rejection for its check.
+        onCheck = {
             sender.receive(
                 WearableMessage(PHONE, WatchLinkPaths.WALK_REQUEST, WatchWalkTransferCodec.encodeWalkRequest(8L))
             )

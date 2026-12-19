@@ -68,6 +68,7 @@
     <string name="follow_channel_description">Pokazuje trasę, którą podążasz, gdy nie jesteś w aplikacji.</string>
     <string name="follow_permission_needed">Zezwól na dokładną lokalizację, aby podążać trasą z zegarkiem.</string>
     <string name="follow_permission_allow">Zezwól</string>
+    <string name="follow_refusal_service">Ten zegarek nie mógł rozpocząć podążania tą trasą. Spróbuj ponownie.</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Na rozwidleniu trzymaj się lewej</string>

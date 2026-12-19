@@ -3,8 +3,8 @@
 #
 #   build-bundle.sh app|wear [extra Gradle arguments]
 #
-# It is the only Gradle run in its workflow step, so the phone's run is `:app:bundleRelease` on its
-# own, as the map keys require (app/build.gradle.kts), and the watch's never sees them.
+# It is the only Gradle run in its workflow step: one app's `bundleRelease` on its own, so the
+# upload key reaches nothing but the build that signs with it.
 #
 # - RELEASE_TAG and RELEASE_RUN_NUMBER name the version (build-logic's ReleaseVersions).
 # - The upload key comes from the release's GitHub secrets UPLOAD_KEYSTORE_BASE64 (the keystore file, base64),
@@ -12,7 +12,6 @@
 #   alias is no secret, and a secret's value is masked wherever it appears in the log): the keystore is
 #   written to a temporary file that is deleted when this script ends. Without UPLOAD_KEYSTORE_BASE64, the
 #   OPENHIKES_UPLOAD_* variables must already be set, as make-throwaway-upload-key.sh sets them for a dry run.
-# - The phone's bundle also needs STADIA_API_KEY and THUNDERFOREST_API_KEY in the environment.
 #
 # Gradle runs without a daemon and with Kotlin compiling in its process, so no process holding the
 # secrets outlives the step, and without the build cache, so no output carrying them is stored.

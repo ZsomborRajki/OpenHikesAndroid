@@ -139,8 +139,8 @@ class HikeCommonsPhotoSearchTest {
         val search = createSearch()
         insertHike(line)
         var asks = 0
-        // On when the photo is read; off by the time its row would commit.
-        consentAnswers = { asks++ % 2 == 0 }
+        // On before the search and as the first photo is staged; off by the time its row would commit.
+        consentAnswers = { asks++ < 2 }
 
         search.search(hikeId, line, keeps = { true })
 
@@ -157,8 +157,9 @@ class HikeCommonsPhotoSearchTest {
         source.trailPhotos = emptyList()
         consentAnswers = { false }
 
-        search.search(hikeId, line, keeps = { true })
+        assertThat(search.search(hikeId, line, keeps = { true })).isFalse()
 
+        assertThat(source.trailRequests).isEmpty()
         assertThat(HikeCommonsPhotos.isOwed(loadHike())).isTrue()
     }
 

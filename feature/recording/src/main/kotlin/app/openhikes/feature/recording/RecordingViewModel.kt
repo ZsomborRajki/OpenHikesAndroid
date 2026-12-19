@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -226,8 +227,10 @@ class RecordingViewModel @Inject constructor(
         viewModelScope.launch {
             recordingEntryCoordinator.pendingAutoStart.collect { requested ->
                 val request = if (requested) recordingEntryCoordinator.consumeAutoStartRequest() else null
-                if (request != null && recordingController.state.value.canBeginRecording()) {
-                    dispatchStart(request.seed)
+                if (request != null) {
+                    // The shell can begin its launch check between the handoff and this collector.
+                    val settled = recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
+                    if (settled.canBeginRecording()) dispatchStart(request.seed)
                 }
             }
         }

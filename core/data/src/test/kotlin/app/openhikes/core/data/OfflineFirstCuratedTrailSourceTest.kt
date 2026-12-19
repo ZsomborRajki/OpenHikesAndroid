@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import app.openhikes.core.common.community.TrailCellFile
 import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.CuratedTrail
+import app.openhikes.core.model.CuratedTrailLookup
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.GeoCoordinate
@@ -189,7 +190,7 @@ class OfflineFirstCuratedTrailSourceTest {
             return nextOutcome
         }
 
-        override suspend fun fetchTrail(relationId: Long): CuratedTrail? = null
+        override suspend fun fetchTrail(relationId: Long): CuratedTrailLookup = CuratedTrailLookup.NotFound
 
         override suspend fun readCachedTrails(area: CommunitySearchArea, limit: Int): List<CuratedTrail> =
             cached.take(limit)
