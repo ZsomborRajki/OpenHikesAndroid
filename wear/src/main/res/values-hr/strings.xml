@@ -55,6 +55,7 @@
     <string name="following_label">Pratite</string>
     <string name="remove_action">Ukloni sa sata</string>
     <string name="remove_confirm_title">Ukloniti ovu rutu sa sata?</string>
+    <string name="remove_failed">Ovaj sat nije mogao ukloniti rutu. Pokušajte ponovno.</string>
     <string name="remove_confirm_body">Možete je ponovno poslati s telefona.</string>
     <string name="follow_stop">Prestani pratiti</string>
     <string name="follow_left">Još %1$s</string>

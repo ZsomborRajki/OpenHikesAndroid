@@ -55,6 +55,7 @@
     <string name="following_label">Takip ediliyor</string>
     <string name="remove_action">Saatten kaldır</string>
     <string name="remove_confirm_title">Bu rota saatinizden kaldırılsın mı?</string>
+    <string name="remove_failed">Bu saat rotayı kaldıramadı. Yeniden deneyin.</string>
     <string name="remove_confirm_body">Telefonunuzdan tekrar gönderebilirsiniz.</string>
     <string name="follow_stop">Takibi durdur</string>
     <string name="follow_left">%1$s kaldı</string>

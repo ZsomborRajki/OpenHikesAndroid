@@ -199,6 +199,43 @@ class TrailScreensTest {
     }
 
     @Test
+    fun aRemovalTheWatchCouldNotSaveKeepsTheTrailOpenUntilARetryTakesItAway() {
+        var shown by mutableStateOf<WatchTrail?>(trail)
+        var removeFailed by mutableStateOf(true)
+        var gone = 0
+        var removed = 0
+        content {
+            TrailRoute(
+                trail = shown,
+                isShelfLoaded = true,
+                isFollowing = false,
+                removeFailed = removeFailed,
+                serviceRefused = false,
+                hasPreciseLocation = { true },
+                onFollow = { true },
+                onRemove = { removed++ },
+                onFollowing = {},
+                onGone = { gone++ }
+            )
+        }
+
+        scrollTo(WatchTestTags.REMOVE_FAILED)
+        composeRule.onNodeWithTag(WatchTestTags.REMOVE_FAILED)
+            .assert(hasTextEqualTo("This watch couldn’t remove the trail. Try again."))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+        scrollTo(WatchTestTags.REMOVE_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.REMOVE_BUTTON).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.REMOVE_CONFIRM).performClick()
+        assertThat(removed).isEqualTo(1)
+        assertThat(gone).isEqualTo(0)
+
+        removeFailed = false
+        shown = null
+        composeRule.waitForIdle()
+        assertThat(gone).isEqualTo(1)
+    }
+
+    @Test
     fun withoutPermissionTheTrailSaysWhatFollowingNeeds() {
         content {
             TrailDetailScreen(
@@ -228,6 +265,7 @@ class TrailScreensTest {
                 trail = trail,
                 isShelfLoaded = true,
                 isFollowing = false,
+                removeFailed = false,
                 serviceRefused = serviceRefused,
                 hasPreciseLocation = { true },
                 onFollow = {
@@ -286,6 +324,7 @@ class TrailScreensTest {
                     trail = trail,
                     isShelfLoaded = true,
                     isFollowing = false,
+                    removeFailed = false,
                     serviceRefused = serviceRefused,
                     hasPreciseLocation = { precise },
                     onFollow = {

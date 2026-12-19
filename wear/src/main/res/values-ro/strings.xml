@@ -55,6 +55,7 @@
     <string name="following_label">Urmați traseul</string>
     <string name="remove_action">Eliminați de pe ceas</string>
     <string name="remove_confirm_title">Eliminați acest traseu de pe ceas?</string>
+    <string name="remove_failed">Acest ceas nu a putut elimina traseul. Încercați din nou.</string>
     <string name="remove_confirm_body">Îl puteți trimite din nou de pe telefon.</string>
     <string name="follow_stop">Opriți urmărirea</string>
     <string name="follow_left">Mai sunt %1$s</string>

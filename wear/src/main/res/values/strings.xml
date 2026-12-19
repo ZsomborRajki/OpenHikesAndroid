@@ -63,6 +63,7 @@
     <string name="following_label">Following</string>
     <string name="remove_action">Remove from watch</string>
     <string name="remove_confirm_title">Remove this trail from your watch?</string>
+    <string name="remove_failed">This watch couldn’t remove the trail. Try again.</string>
     <string name="remove_confirm_body">You can send it again from your phone.</string>
     <string name="follow_stop">Stop following</string>
     <string name="follow_left">%1$s left</string>
