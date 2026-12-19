@@ -64,12 +64,11 @@ class DefaultWeatherRepositoryWarningsTest {
         override suspend fun notifySevereAlert(
             alert: WeatherAlertSummary,
             placeName: String?,
-            stillCurrent: suspend () -> Boolean
-        ): Boolean {
-            if (!stillCurrent()) return false
+            postIfCurrent: suspend (post: () -> Boolean) -> Boolean
+        ): Boolean = postIfCurrent {
             attempts.add(alert)
             if (permitted) delivered.add(alert)
-            return permitted
+            permitted
         }
     }
 

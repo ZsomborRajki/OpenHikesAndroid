@@ -5,6 +5,8 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -71,12 +73,37 @@ class AndroidWeatherAlertNotifierTest {
         settingsRepository: UserSettingsRepository = FakeUserSettingsRepository(
             UserSettings(hikeRemindersEnabled = true)
         ),
-        launchConfig: LaunchConfig = LaunchConfig.Production
+        launchConfig: LaunchConfig = LaunchConfig.Production,
+        notifierContext: Context = context
     ) = AndroidWeatherAlertNotifier(
-        context = context,
+        context = notifierContext,
         userSettingsRepository = settingsRepository,
         launchConfigHolder = LaunchConfigHolder(launchConfig)
     )
+
+    /** Settings whose first read waits for [heldRead]; later reads answer at once. */
+    private class HeldFirstRead(heldRead: CompletableDeferred<UserSettings>) {
+        var readCount = 0
+        val settings: Flow<UserSettings> = flow {
+            readCount += 1
+            emit(if (readCount == 1) heldRead.await() else UserSettings(hikeRemindersEnabled = true))
+        }
+    }
+
+    /** Runs [onRead] the first time the notifier reads the notification permission. */
+    private class ControlledSystemReads(base: Context, private val onRead: () -> Unit) : ContextWrapper(base) {
+        var reads = 0
+        override fun checkPermission(permission: String, pid: Int, uid: Int): Int {
+            if (permission == Manifest.permission.POST_NOTIFICATIONS) {
+                reads += 1
+                if (reads == 1) onRead()
+            }
+            return super.checkPermission(permission, pid, uid)
+        }
+    }
+
+    private fun postedAlert() =
+        shadowOf(notificationManager).getNotification(AndroidWeatherAlertNotifier.NOTIFICATION_ID)
 
     private fun repository(
         scope: CoroutineScope,
@@ -302,5 +329,100 @@ class AndroidWeatherAlertNotifierTest {
         poll(repo)
         assertThat(shadowOf(notificationManager).getNotification(AndroidWeatherAlertNotifier.NOTIFICATION_ID))
             .isNotNull()
+    }
+
+    @Test
+    fun restartingSameTrailWhileSettingsReadIsHeldPostsOnceForTheNewWalk() = runTest {
+        val heldRead = CompletableDeferred<UserSettings>()
+        val reads = HeldFirstRead(heldRead)
+        val warnings = FakeWeatherAlertSource()
+        warnings.answer(WeatherAlerts.Active(listOf(storm())))
+        val repo = repository(
+            scope = backgroundScope,
+            warnings = warnings,
+            alertNotifier = notifier(FakeUserSettingsRepository(settingsFlowOverride = reads.settings))
+        )
+
+        repo.updateAlertSession(WeatherAlertSession.Walking(walkedHike))
+        repo.focusOnTrail(walkedHike, "Flatirons", listOf(thumsee))
+        runCurrent()
+        assertThat(reads.readCount).isEqualTo(1)
+
+        // End the walk and start the same trail again before the first walk's read returns.
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        runCurrent()
+        repo.updateAlertSession(WeatherAlertSession.Walking(walkedHike))
+        runCurrent()
+        assertThat(postedAlert()).isNull()
+
+        // The first walk's attempt is stale; the new walk announces the warning once, on its own pass.
+        heldRead.complete(UserSettings(hikeRemindersEnabled = true))
+        runCurrent()
+        assertThat(reads.readCount).isEqualTo(2)
+        assertThat(postedAlert()).isNotNull()
+
+        notificationManager.cancel(AndroidWeatherAlertNotifier.NOTIFICATION_ID)
+        poll(repo)
+        assertThat(postedAlert()).isNull()
+    }
+
+    @Test
+    fun walkEndAndAllClearDuringTheSystemReadCannotSlipBetweenCheckAndPost() = runTest {
+        val warnings = FakeWeatherAlertSource()
+        warnings.answer(WeatherAlerts.Active(listOf(storm())))
+        lateinit var repo: DefaultWeatherRepository
+        var postedBeforeRead = true
+        val systemReads = ControlledSystemReads(context) {
+            postedBeforeRead = postedAlert() != null
+            warnings.answer(WeatherAlerts.Clear)
+            repo.refreshNow()
+            repo.updateAlertSession(WeatherAlertSession.Browsing)
+        }
+        repo = repository(backgroundScope, warnings, notifier(notifierContext = systemReads))
+
+        repo.updateAlertSession(WeatherAlertSession.Walking(walkedHike))
+        repo.focusOnTrail(walkedHike, "Flatirons", listOf(thumsee))
+        runCurrent()
+
+        // The post was checked and made in one step; the walk end and all-clear asked for meanwhile
+        // only took effect after it, so the post was for a warning that still stood.
+        assertThat(systemReads.reads).isEqualTo(1)
+        assertThat(postedBeforeRead).isFalse()
+        assertThat(postedAlert()).isNotNull()
+
+        // That pass was spent by a real post: the next walk under the same warning stays quiet.
+        notificationManager.cancel(AndroidWeatherAlertNotifier.NOTIFICATION_ID)
+        warnings.answer(WeatherAlerts.Active(listOf(storm())))
+        repo.updateAlertSession(WeatherAlertSession.Walking(walkedHike))
+        poll(repo)
+        assertThat(postedAlert()).isNull()
+    }
+
+    @Test
+    fun walkEndQueuedBehindAReleasedSettingsReadSkipsThePost() = runTest {
+        val heldRead = CompletableDeferred<UserSettings>()
+        val reads = HeldFirstRead(heldRead)
+        val warnings = FakeWeatherAlertSource()
+        warnings.answer(WeatherAlerts.Active(listOf(storm())))
+        val systemReads = ControlledSystemReads(context) {}
+        val repo = repository(
+            scope = backgroundScope,
+            warnings = warnings,
+            alertNotifier = notifier(
+                FakeUserSettingsRepository(settingsFlowOverride = reads.settings),
+                notifierContext = systemReads
+            )
+        )
+
+        repo.updateAlertSession(WeatherAlertSession.Walking(walkedHike))
+        repo.focusOnTrail(walkedHike, "Flatirons", listOf(thumsee))
+        runCurrent()
+
+        heldRead.complete(UserSettings(hikeRemindersEnabled = true))
+        repo.updateAlertSession(WeatherAlertSession.Browsing)
+        runCurrent()
+
+        assertThat(systemReads.reads).isEqualTo(0)
+        assertThat(postedAlert()).isNull()
     }
 }

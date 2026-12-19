@@ -25,13 +25,16 @@ interface WeatherAlertNotifier {
      * Posts a severe-weather notification and returns `true` when delivered, or `false` when
      * permission is denied, notifications are disabled, or delivery is suppressed.
      *
-     * [stillCurrent] is checked after any suspended settings read and before posting so a warning
-     * whose outing ended or that cleared while waiting is neither posted nor counted.
+     * After any suspended settings read, the notifier hands its synchronous final step (the system
+     * delivery checks and the post itself) to [postIfCurrent]. The caller runs it only while the
+     * warning still stands for the outing that raised it, with no change to its own state in
+     * between, and answers `false` otherwise, so a warning whose outing ended or that cleared
+     * meanwhile is neither posted nor counted.
      */
     suspend fun notifySevereAlert(
         alert: WeatherAlertSummary,
         placeName: String?,
-        stillCurrent: suspend () -> Boolean = { true }
+        postIfCurrent: suspend (post: () -> Boolean) -> Boolean = { post -> post() }
     ): Boolean
 }
 
@@ -43,14 +46,18 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
 ) : WeatherAlertNotifier {
     private val notificationManager: NotificationManagerCompat = NotificationManagerCompat.from(context)
 
-    @SuppressLint("MissingPermission")
     override suspend fun notifySevereAlert(
         alert: WeatherAlertSummary,
         placeName: String?,
-        stillCurrent: suspend () -> Boolean
+        postIfCurrent: suspend (post: () -> Boolean) -> Boolean
     ): Boolean {
-        val deliverable = remindersAllowed() && stillCurrent() && systemAllowsDelivery()
-        if (!deliverable) return false
+        if (!remindersAllowed()) return false
+        return postIfCurrent { post(alert, placeName) }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun post(alert: WeatherAlertSummary, placeName: String?): Boolean {
+        if (!systemAllowsDelivery()) return false
         val title = if (placeName.isNullOrBlank()) {
             context.getString(R.string.weather_alert_title)
         } else {

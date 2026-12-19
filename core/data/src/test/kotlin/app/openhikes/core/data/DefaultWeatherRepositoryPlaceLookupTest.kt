@@ -224,7 +224,7 @@ class DefaultWeatherRepositoryPlaceLookupTest {
         override suspend fun notifySevereAlert(
             alert: WeatherAlertSummary,
             placeName: String?,
-            stillCurrent: suspend () -> Boolean
+            postIfCurrent: suspend (post: () -> Boolean) -> Boolean
         ): Boolean = true
     }
 }
