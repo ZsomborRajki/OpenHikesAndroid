@@ -121,6 +121,7 @@
     <string name="record_discard">Wanderung verwerfen</string>
     <string name="record_discard_confirm_title">Diese Wanderung verwerfen?</string>
     <string name="record_discard_confirm_body">Sie wurde nirgends gespeichert und kann daher nicht wiederhergestellt werden.</string>
+    <string name="record_discard_rejected_confirm_body">Gestartet um %1$s. Sie wurde nirgends gespeichert und kann daher nicht wiederhergestellt werden.</string>
     <string name="record_discard_failed">Diese Uhr konnte die Wanderung nicht verwerfen. Versuche es später erneut.</string>
     <string name="record_interrupted_title">Wanderung unterbrochen</string>
     <string name="record_interrupted_body">Aufzeichnung um %1$s beendet. Alles davor bleibt erhalten.</string>
