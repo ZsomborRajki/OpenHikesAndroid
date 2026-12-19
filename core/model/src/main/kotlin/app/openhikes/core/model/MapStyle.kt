@@ -266,7 +266,9 @@ object MapStyleCatalog {
      * Never keeps browsed tiles. The OSMF Tile Usage Policy (operations.osmfoundation.org/policies/
      * tiles) lists "bulk downloading ("scraping") and offline use" as prohibited: "Offline use is
      * not permitted on tile.openstreetmap.org." Only re-visits from the ordinary cache, honoring
-     * its caching headers, are allowed.
+     * its caching headers, are allowed. MapLibre's ambient cache does not read its
+     * `stale-if-error`, so offline it can draw an older tile than that allows (see
+     * `useAmbientCache` in `:core:map`, and issue #376).
      */
     val openStreetMapRaster = MapStyle(
         id = MapStyleId.OSM_RASTER,

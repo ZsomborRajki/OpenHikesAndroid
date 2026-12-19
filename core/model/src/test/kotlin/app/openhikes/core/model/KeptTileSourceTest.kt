@@ -54,18 +54,29 @@ class KeptTileSourceTest {
 
     @Test
     fun everyStadiaByteTheAppCanStoreStaysWithinTheHundredMegabytesADeviceStadiaAllows() {
-        val stadiaStyles = MapStyleCatalog.all.filter { style ->
-            KeptTileSource.forRasterStyle(style)?.quota == KeptTileQuota.STADIA
+        val stadiaStyles = MapStyleCatalog.all.filter { KeptTileQuota.of(it) == KeptTileQuota.STADIA }
+        val everyKey = MapProviderKeys(stadiaApiKey = "stadia-test-key", thunderforestApiKey = "thunderforest-test-key")
+        val samplesOnDisk = stadiaStyles.filter { style ->
+            (TilePreviewSource.from(style, everyKey) as? TilePreviewSource.RasterTiles)?.cachedOnDisk != false
         }
-        val sampleTiles = stadiaStyles.size * TilePreviewFrame.TILES_PER_SIDE * TilePreviewFrame.TILES_PER_SIDE
-        // A 256-pixel tile, however its PNG compresses, is at most its raw RGBA pixels and its chunks.
-        val largestSampleTile = 256L * 256L * 4L + 4_096L
-        val stored = KeptTileQuota.STADIA.byteLimit + MAP_CACHE_BYTE_LIMIT + sampleTiles * largestSampleTile
+        // Kept tiles are refused past byteLimit, MapLibre evicts past MAP_CACHE_BYTE_LIMIT, and Map Modes
+        // writes no Stadia sample to disk: each term is a limit the app enforces, none an estimate.
+        val stored = KeptTileQuota.STADIA.byteLimit + MAP_CACHE_BYTE_LIMIT
 
+        assertThat(stadiaStyles.map { it.id }).containsExactly(MapStyleId.STADIA_OUTDOORS, MapStyleId.STAMEN_TERRAIN)
+        assertThat(KeptTileSource.entries.filter { it.quota == KeptTileQuota.STADIA }.map { it.rasterStyleId })
+            .containsExactlyElementsIn(stadiaStyles.map { it.id })
+        assertThat(samplesOnDisk).isEmpty()
         assertThat(KeptTileQuota.STADIA.deviceByteLimit).isEqualTo(100_000_000L)
         assertThat(KeptTileQuota.STADIA.byteLimit).isEqualTo(45_000_000L)
-        assertThat(stadiaStyles.map { it.id }).containsExactly(MapStyleId.STADIA_OUTDOORS, MapStyleId.STAMEN_TERRAIN)
         assertThat(stored).isAtMost(KeptTileQuota.STADIA.deviceByteLimit)
+    }
+
+    @Test
+    fun onlyStylesWithACeilingOnTheirProvidersTilesHaveAQuota() {
+        assertThat(KeptTileQuota.of(MapStyleCatalog.thunderforestOutdoors)).isNull()
+        assertThat(KeptTileQuota.of(MapStyleCatalog.openStreetMapRaster)).isNull()
+        assertThat(KeptTileQuota.of(MapStyleCatalog.openHikes)).isNull()
     }
 
     @Test

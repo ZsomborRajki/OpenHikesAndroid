@@ -64,9 +64,12 @@ class TilePreviewFrameTest {
             .isEqualTo("https://tiles.stadiamaps.com/tiles/outdoors/${tile.z}/${tile.x}/${tile.y}.png?api_key=secret")
         assertThat(stadiaSource.cacheKeyFor(tile))
             .isEqualTo("stadia_outdoors_${tile.z}_${tile.x}_${tile.y}")
+        // Stadia caps its tiles on a device, so its sample stays off the preview HTTP cache.
+        assertThat(stadiaSource.cachedOnDisk).isFalse()
 
         val osmSource = TilePreviewSource.from(MapStyleCatalog.openStreetMapRaster) as TilePreviewSource.RasterTiles
         assertThat(osmSource.urlFor(tile))
             .isEqualTo("https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png")
+        assertThat(osmSource.cachedOnDisk).isTrue()
     }
 }

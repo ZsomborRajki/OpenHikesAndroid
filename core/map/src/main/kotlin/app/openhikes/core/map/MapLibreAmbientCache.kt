@@ -52,15 +52,29 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  * - It can only be resized, cleared whole, or marked expired whole ([offlineStorage]): nothing
  *   deletes one provider's tiles or the expired ones.
  *
- * Each tile host's terms allow that, as read on December 19, 2026. Stadia Maps' offline guide asks
- * a cache to "observe the HTTP cache headers", to "attempt revalidate expired cache entries whenever
- * possible, but may serve a stale tile if the user's device is offline", and says "The MapLibre
- * Native offline storage engine in its default configuration is within our limits": this is that
- * engine at its default size. Thunderforest lets apps "retain tiles beyond the HTTP Expiry date,
- * until fresh tiles are downloaded"; the OSMF tile policy asks for its headers honoured and expired
- * tiles revalidated; OpenFreeMap's terms set nothing on a client's cache. The size is set here, not
- * left to the library, because the Stadia tiles this cache can hold count toward the 100 MB a
- * device Stadia allows ([app.openhikes.core.model.KeptTileQuota.STADIA]).
+ * Against each tile host's terms, as read on December 19, 2026:
+ *
+ * - Stadia Maps: item 5 of section 8 of its terms allows standard client-side caching if "the data
+ *   is not retained for longer than the HTTP caching headers, or 7 days in the case that a header is
+ *   not returned", which an expired tile kept until size eviction does not meet word for word. Its
+ *   offline guide asks a cache to "observe the HTTP cache headers", to "attempt revalidate expired
+ *   cache entries whenever possible, but may serve a stale tile if the user's device is offline",
+ *   and says "The MapLibre Native offline storage engine in its default configuration is within our
+ *   limits": this is that engine at its default size. Covered by the guide's reading; whether item
+ *   5 means the same is a question for Stadia.
+ * - Thunderforest: "Apps may retain tiles beyond the HTTP Expiry date, until fresh tiles are
+ *   downloaded." Covered.
+ * - OpenStreetMap: the OSMF tile policy asks clients to "Honour server caching headers
+ *   (Cache-Control, Expires, Etag)" and says "Offline use is not permitted on tile.openstreetmap.org."
+ *   Its tiles come with `stale-if-error=604800` (a stale tile may stand in for a failed request for 7
+ *   days), which this engine does not read, so offline it draws one however old. Not established as
+ *   allowed. Nothing at this engine version drops OpenStreetMap's tiles alone or by age; issue #376
+ *   covers routing the engine's requests through the app, which would let it decide per host.
+ * - OpenFreeMap: its terms limit offline downloads (at most 3,000 tiles and 50 MB each, started by
+ *   the user) and say nothing about a client's cache of the tiles a map viewed.
+ *
+ * The size is set here, not left to the library, because the Stadia tiles this cache can hold count
+ * toward the 100 MB a device Stadia allows ([app.openhikes.core.model.KeptTileQuota.STADIA]).
  */
 @OptIn(ExperimentalMaplibreComposeApi::class)
 internal fun MapRuntimeOptions.Builder.useAmbientCache(file: File) {

@@ -139,7 +139,8 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   *Clear Map Cache* never does. A write needs 200 MB of free space beyond the
   tile, and Stadia's kept tiles stay within 45 MB together
   (`KeptTileQuota.STADIA`: Stadia's 100 MB a device, less all MapLibre's
-  ambient cache and Map Modes' sample could hold of Stadia's tiles); a refused
+  ambient cache could hold of Stadia's tiles; Map Modes never writes a
+  Stadia sample to disk); a refused
   or failed write leaves the map drawing from the network as before, and a
   delete that fails says so and leaves the amount showing what is left. The
   maps whose tiles are kept are exactly the catalog entries with
@@ -456,19 +457,28 @@ decision diverges them:
   MapLibre Native's default, set by `MapRuntimeConfigurator` because Stadia's
   quota counts it), and past that deletes the least recently drawn: by size,
   never by age. It reads `max-age`, `must-revalidate`, `Expires` and the
-  validators, not `no-store`; draws a stored tile at once unless it expired
-  and must be revalidated, revalidates it online when it expires (at once when
-  it came with no expiry), and offline keeps drawing it however old. MapLibre
-  offers no way to drop one provider's tiles or the expired ones, only to
-  resize, clear or expire the whole cache. Each host's terms allow this:
-  Stadia's offline guide asks for the headers observed and expired entries
-  revalidated whenever possible, allows a stale tile offline, and calls MapLibre
-  Native's storage at its default configuration within its limits;
+  validators, not `no-store` or `stale-if-error`; draws a stored tile at once
+  unless it expired and must be revalidated, revalidates it online when it
+  expires (at once when it came with no expiry), and offline keeps drawing it
+  however old. MapLibre offers no way to drop one provider's tiles or the
+  expired ones, only to resize, clear or expire the whole cache. Per host, as
+  read on December 19, 2026: Stadia's offline guide asks for the headers
+  observed and expired entries revalidated whenever possible, allows a stale
+  tile offline, and calls MapLibre Native's storage at its default
+  configuration within its limits, though its terms' item 5 speaks of data
+  "not retained for longer than the HTTP caching headers, or 7 days";
   Thunderforest lets apps keep tiles past their expiry until fresh ones come;
-  the OSMF tile policy asks for its headers honoured and expired tiles
-  revalidated; OpenFreeMap's terms say nothing of a client's cache. The
-  evidence, with the source lines and quotes, is on `useAmbientCache`
-  (`MapLibreAmbientCache.kt`) and the `MapStyleCatalog` entries.
+  OpenFreeMap's terms limit offline downloads and say nothing about a cache of
+  viewed tiles. For OpenStreetMap it is not established: the OSMF policy asks
+  for its caching headers honoured and does not permit offline use, its tiles
+  allow a stale copy for 7 days (`stale-if-error=604800`), and the engine
+  draws one offline however old. Nothing at this engine version can drop
+  OpenStreetMap's tiles alone or by age; routing the engine's requests through
+  the app (issue #376) would let it decide per host. The engine's own requests
+  also carry `User-Agent: MapLibreNative/1.0` on every host, not the
+  OpenHikes one the app asks for (#376). The evidence, with the source lines
+  and quotes, is on `useAmbientCache` (`MapLibreAmbientCache.kt`) and the
+  `MapStyleCatalog` entries.
 - **Auto-Save Tiles:** while the switch is on and a hike is selected
   (`MapClaimCoordinator`'s top claim), `BrowsedTileKeeper` keeps the tiles the
   map fetches anyway inside that hike's corridor, never one more request. Only
@@ -479,8 +489,9 @@ decision diverges them:
   kept tiles take at most 45 MB), and Thunderforest Outdoors. A kept tile
   carries no date and is drawn only when the network cannot answer, then
   however old, as Stadia's offline guide and Thunderforest's terms allow.
-  OpenStreetMap's tile server forbids offline use and OpenFreeMap's terms say
-  nothing, so neither is kept. A tile a downloaded
+  OpenStreetMap's tile server forbids offline use, and OpenFreeMap's terms
+  allow only offline downloads the hiker starts and say nothing about keeping
+  viewed tiles, so neither is kept. A tile a downloaded
   country covers is never kept, and neither are Hiking Routes squares or
   terrain relief. Vector tiles are kept by `OpenHikesVectorTileProviders`;
   raster tiles go through `KeptRasterTiles`, which takes over MapLibre's
