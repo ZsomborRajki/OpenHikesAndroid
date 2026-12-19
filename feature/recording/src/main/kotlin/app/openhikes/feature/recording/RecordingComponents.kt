@@ -97,10 +97,14 @@ internal fun RecordingHeaderBar(
             )
         }
     ) {
-        RecordingPointBadge(
-            statsFlow = statsFlow,
-            modifier = Modifier.padding(end = SheetHeaderFilledActionEndPadding)
-        )
+        // A kept recording's points are in its journal, not in the live count, which starts again at
+        // zero: a badge reading "0 points" beside it would say the kept hike is empty.
+        if (session.keptRecording == null) {
+            RecordingPointBadge(
+                statsFlow = statsFlow,
+                modifier = Modifier.padding(end = SheetHeaderFilledActionEndPadding)
+            )
+        }
     }
 }
 

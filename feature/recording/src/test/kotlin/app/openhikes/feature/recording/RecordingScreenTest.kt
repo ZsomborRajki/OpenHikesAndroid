@@ -251,6 +251,8 @@ class RecordingScreenTest {
         composeRule.onNodeWithText("You can record another hike then.", substring = true).assertExists()
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_START_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_LIBRARY_UNAVAILABLE_NOTICE).assertDoesNotExist()
+        // The live count starts again at zero; the kept hike's points are not zero.
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_POINT_COUNT).assertDoesNotExist()
         assertThat(actions).isEmpty()
     }
 
