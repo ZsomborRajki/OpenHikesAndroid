@@ -30,18 +30,25 @@ class PhoneRecordingTileLayoutTest {
         .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
         .build()
 
+    private fun build(
+        content: PhoneRecordingTileContent,
+        primaryId: String?,
+        on: DeviceParametersBuilders.DeviceParameters = device
+    ): LayoutElementBuilders.LayoutElement {
+        val openApp = clickable(id = "open")
+        val primary = primaryId?.let { clickable(action = loadAction(), id = it) }
+        return materialScope(context, on, allowDynamicTheme = false) {
+            phoneRecordingTileLayout(content = content, openApp = openApp, primary = primary)
+        }
+    }
+
     private fun render(
         content: PhoneRecordingTileContent,
         primaryId: String?,
         on: DeviceParametersBuilders.DeviceParameters = device
-    ): String {
-        val openApp = clickable(id = "open")
-        val primary = primaryId?.let { clickable(action = loadAction(), id = it) }
-        val element = materialScope(context, on, allowDynamicTheme = false) {
-            phoneRecordingTileLayout(content = content, openApp = openApp, primary = primary)
-        }
-        return LayoutElementBuilders.Layout.fromLayoutElement(element).toByteArray().decodeToString()
-    }
+    ): String = LayoutElementBuilders.Layout.fromLayoutElement(build(content, primaryId, on))
+        .toByteArray()
+        .decodeToString()
 
     @Test
     fun anActiveHikeDrawsItsFiguresAndAOneUsePauseButton() {
@@ -54,7 +61,8 @@ class PhoneRecordingTileLayoutTest {
                 primaryAction = WatchRecordingAction.PAUSE,
                 primaryLabel = "Pause",
                 primaryDescription = "Pause recording on your phone",
-                isClockRunning = true
+                isClockRunning = true,
+                spoken = "Recording on your phone, 1 hour 6 minutes, 5.4 kilometers, Rinnkendlsteig"
             ),
             primaryId = "pause:token"
         )
@@ -76,15 +84,43 @@ class PhoneRecordingTileLayoutTest {
             primaryAction = WatchRecordingAction.PAUSE,
             primaryLabel = "Pause",
             primaryDescription = "Pause recording on this watch",
-            isClockRunning = true
+            isClockRunning = true,
+            spoken = "Recording on this watch, 1 hour 2 minutes, 5.2 kilometers, Kienbergklamm to Thumsee"
         )
 
-        val roomy = render(content, primaryId = "pause:token", on = watch(SMALL_WATCH_DP, fontScale = 1f))
-        val cramped = render(content, primaryId = "pause:token", on = watch(SMALL_WATCH_DP, LARGEST_FONT_SCALE))
+        val roomy = build(content, primaryId = "pause:token", on = watch(SMALL_WATCH_DP, fontScale = 1f))
+        val cramped = build(content, primaryId = "pause:token", on = watch(SMALL_WATCH_DP, LARGEST_FONT_SCALE))
 
-        assertThat(roomy).contains("5.2 km · Kienbergklamm to Thumsee")
-        assertThat(cramped).contains("5.2 km")
-        assertThat(cramped).doesNotContain("Kienbergklamm")
+        assertThat(roomy.drawnTexts()).contains("5.2 km · Kienbergklamm to Thumsee")
+        assertThat(cramped.drawnTexts()).contains("5.2 km")
+        assertThat(cramped.drawnTexts().joinToString()).doesNotContain("Kienbergklamm")
+        // What the screen has no room to draw, TalkBack still reads.
+        assertThat(cramped.describedAround("5.2 km")?.description).isEqualTo(content.spoken)
+    }
+
+    /**
+     * The renderer reads out only an element with a description of its own, and the primary layout
+     * gives none to its main slot: the clock and the detail line are read through the one
+     * description of the column that holds them, the title only within it, and the button on its own.
+     */
+    @Test
+    fun theMainSlotIsReadOnceAndTheButtonOnItsOwn() {
+        val element = build(RECORDING, primaryId = "pause:token")
+        val described = element.tileNodes().filter { it.element.description != null }.toList()
+        val button = described.single { it.element.modifiersOrNull?.clickable?.id == "pause:token" }
+        val main = checkNotNull(element.describedAround(RECORDING.headline))
+
+        assertThat(main.description).isEqualTo(RECORDING.spoken)
+        assertThat(element.describedAround(RECORDING.detail + TileDetailLine.SEPARATOR + RECORDING.trail)?.description)
+            .isEqualTo(RECORDING.spoken)
+        assertThat(main).isInstanceOf(LayoutElementBuilders.Column::class.java)
+        // The stop TalkBack reads opens the app, as a tap outside the button does.
+        assertThat(main.modifiersOrNull?.clickable?.id).isEqualTo("open")
+        assertThat(element.describedAround(RECORDING.title)).isNull()
+        assertThat(button.element.description).isEqualTo(RECORDING.primaryDescription)
+        assertThat(button.ancestors.mapNotNull { it.description }).isEmpty()
+        assertThat(described.map { it.element.description })
+            .containsExactly(RECORDING.spoken, RECORDING.primaryDescription)
     }
 
     /**
@@ -118,27 +154,12 @@ class PhoneRecordingTileLayoutTest {
     /** The text whose value starts with [prefix] in [element], and the elements around it, outermost first. */
     private fun textWithAncestors(
         element: LayoutElementBuilders.LayoutElement,
-        prefix: String,
-        ancestors: List<LayoutElementBuilders.LayoutElement> = emptyList()
-    ): Pair<LayoutElementBuilders.Text, List<LayoutElementBuilders.LayoutElement>>? {
-        if (element is LayoutElementBuilders.Text) {
-            return if (element.text?.value?.startsWith(prefix) == true) element to ancestors else null
-        }
-        val contents = when (element) {
-            is LayoutElementBuilders.Box -> element.contents
-            is LayoutElementBuilders.Column -> element.contents
-            is LayoutElementBuilders.Row -> element.contents
-            else -> emptyList()
-        }
-        return contents.firstNotNullOfOrNull { textWithAncestors(it, prefix, ancestors + element) }
-    }
+        prefix: String
+    ): Pair<LayoutElementBuilders.Text, List<LayoutElementBuilders.LayoutElement>>? = element.tileNodes()
+        .firstOrNull { (it.element as? LayoutElementBuilders.Text)?.text?.value?.startsWith(prefix) == true }
+        ?.let { it.element as LayoutElementBuilders.Text to it.ancestors }
 
-    private fun LayoutElementBuilders.LayoutElement.paddingOrNull() = when (this) {
-        is LayoutElementBuilders.Box -> modifiers?.padding
-        is LayoutElementBuilders.Column -> modifiers?.padding
-        is LayoutElementBuilders.Row -> modifiers?.padding
-        else -> null
-    }
+    private fun LayoutElementBuilders.LayoutElement.paddingOrNull() = modifiersOrNull?.padding
 
     @Test
     fun withoutAHikeTheButtonOpensTheApp() {
@@ -150,7 +171,8 @@ class PhoneRecordingTileLayoutTest {
                 primaryAction = null,
                 primaryLabel = "Open",
                 primaryDescription = "Open",
-                isClockRunning = false
+                isClockRunning = false,
+                spoken = "OpenHikes, Start recording in OpenHikes on your phone, and it’ll show up here."
             ),
             primaryId = null
         )
@@ -175,7 +197,8 @@ class PhoneRecordingTileLayoutTest {
             primaryAction = WatchRecordingAction.PAUSE,
             primaryLabel = "Pause",
             primaryDescription = "Pause recording on this watch",
-            isClockRunning = true
+            isClockRunning = true,
+            spoken = "Recording on this watch, 1 hour 2 minutes, 5.2 kilometers, Thumsee Loop"
         )
     }
 }

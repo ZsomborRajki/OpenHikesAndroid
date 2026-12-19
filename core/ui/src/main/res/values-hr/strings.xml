@@ -247,8 +247,8 @@
     <string name="map_credit_land_cover_prefix">Pokrov zemljišta ©</string>
     <string name="map_credit_hiking_routes_prefix">Planinarske rute ©</string>
     <string name="motion_sensors_action">Senzori pokreta</string>
-    <string name="motion_sensors_disclosure_title">Koristiti senzore pokreta za automatsku pauzu?</string>
-    <string name="motion_sensors_disclosure_body">OpenHikes može tijekom snimanja s uključenom automatskom pauzom čitati brojač koraka i senzor pokreta vašeg telefona kako bi razlikovao odmor od hodanja ondje gdje GPS to ne može, primjerice u zatvorenom ili u klancu. Broj koraka ostaje na ovom telefonu: čuva se otprilike pola minute, nikad se ne sprema uz planinarenje i nikad se nikamo ne šalje.\n\nAko ne želite, snimanje i automatska pauza rade kao i dosad, samo s GPS-om. To možete promijeniti bilo kad u Postavkama.</string>
+    <string name="motion_sensors_disclosure_title">Koristiti senzore pokreta tijekom snimanja?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes može tijekom snimanja s uključenom automatskom pauzom čitati brojač koraka i senzor pokreta vašeg telefona: kako bi razlikovao odmor od hodanja ondje gdje GPS to ne može, primjerice u zatvorenom ili u klancu, i kako bi odredio kojim ste od dvaju putova išli ondje gdje GPS nema signala. Broj koraka ostaje na ovom telefonu: čuva se samo do kraja snimanja, nikad se ne sprema uz planinarenje i nikad se nikamo ne šalje. Spremljena ruta i dalje se crta iz GPS-a i karte.\n\nAko ne želite, snimanje i automatska pauza rade kao i dosad, samo s GPS-om. To možete promijeniti bilo kad u Postavkama.</string>
     <string name="motion_sensors_disclosure_continue">Nastavi</string>
     <string name="motion_sensors_disclosure_not_now">Ne sada</string>
     <string name="photo_viewer_zoom_in">Povećaj</string>

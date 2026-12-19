@@ -5,6 +5,10 @@ plugins {
     id("openhikes.android.screenshot")
 }
 
+// The languages the apps ship, the one list of them (TranslationCatalogTest holds every module's
+// strings to it).
+val localesConfig: File = rootProject.file("app/src/main/res/xml/locales_config.xml")
+
 android {
     namespace = "app.openhikes.wear"
 
@@ -23,6 +27,15 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
+    }
+
+    // The APK carries the shipped languages' resources and no others. The libraries bring about
+    // eighty, and Android picks a language from a watch's list by the resources the APK has: with
+    // Japanese in it, a watch set to Japanese, then German, takes the app's words from the default,
+    // English, where German is shipped and listed. Filtered, it takes German, for every word and
+    // figure (WatchLanguageTest).
+    androidResources {
+        localeFilters += shippedLocaleFilters(localesConfig)
     }
 
     // The tile is ProtoLayout, not Compose: the screenshot engine renders its tile previews through
@@ -53,10 +66,42 @@ dependencies {
     implementation(libs.androidx.wear.protolayout.expression)
     implementation(libs.androidx.wear.protolayout.material3)
     implementation(libs.androidx.wear.tiles)
+    // The bounded background retry of a walk the phone has not stored yet (WatchWalkBackgroundRetry).
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(projects.core.testing)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.robolectric)
+    // The tile renderer a watch draws tiles with, for the unit test that inflates the tile and reads
+    // back what TalkBack is given (PhoneRecordingTileTalkBackTest; unit tests run on debug only). A
+    // debug dependency, as a test one cannot be: a unit test of an app module sees only the
+    // resources of the app's own dependencies, and the renderer does not inflate without its own.
+    // Nothing in the app uses it, and the release build never has it. The debug APK gains with it
+    // Guava, androidx.wear:wear and a few older support libraries, and one line in its manifest
+    // (`uses-library com.google.android.wearable`, not required), which release does not have.
+    debugImplementation(libs.androidx.wear.tiles.renderer)
 }
+
+// WatchLanguageTest reads the locales the app declares, so a locale added there runs it again rather
+// than passing from the build cache.
+tasks.withType<Test>().configureEach {
+    inputs.file(localesConfig)
+        .withPropertyName("localesConfig")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+/**
+ * The resource qualifiers of the locales [config] (a `locales_config.xml`) lists, `pt-BR` as
+ * `pt-rBR`, so that a language added there is packaged without a second list to keep in step.
+ */
+fun shippedLocaleFilters(config: File): List<String> = Regex("""<locale\s+android:name="([^"]+)"""")
+    .findAll(config.readText())
+    .map { match ->
+        val (language, region) = match.groupValues[1].split('-').let { it.first() to it.getOrNull(1) }
+        if (region == null) language else "$language-r$region"
+    }
+    .toList()
+    .also { check(it.isNotEmpty()) { "$config lists no locale" } }

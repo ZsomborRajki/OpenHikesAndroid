@@ -78,7 +78,13 @@ OpenHikes’s `OpenHikesUITests`:
 are pure value types in `:core:model` (Tier 1); its link, tile content and
 layout, ongoing activity, and screen run under Robolectric with
 `FakeWearableMessageLink` and a plain `Application` (Tier 2), so no test touches
-Play services or boots a watch image.
+Play services or boots a watch image. What TalkBack reads on the tile is checked
+twice: from the layout's semantics, read back from the built proto in every
+state and shipped language, and from the tile as a watch draws it, inflated by
+the tiles renderer (`tiles-renderer`) and read through its accessibility nodes.
+The renderer is a `debugImplementation` dependency, used by nothing in the app,
+because a test dependency's resources are not visible to an app module's unit
+tests and the renderer cannot inflate without them.
 
 Its screens and its tile have goldens in the same screenshot suite
 (`wear/src/screenshotTest`), which the gate's

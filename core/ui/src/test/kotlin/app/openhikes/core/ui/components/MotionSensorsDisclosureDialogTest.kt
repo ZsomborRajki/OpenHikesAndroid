@@ -26,9 +26,12 @@ class MotionSensorsDisclosureDialogTest {
             }
         }
 
-        composeRule.onNodeWithText("Use Motion Sensors for Auto-Pause?").assertIsDisplayed()
+        composeRule.onNodeWithText("Use Motion Sensors While Recording?").assertIsDisplayed()
         composeRule.onNodeWithText("step counter", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("which of two paths you took", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Step counts stay on this phone", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("kept only until the recording ends", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("still drawn from GPS and the map", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("on GPS alone", substring = true).assertIsDisplayed()
     }
 
