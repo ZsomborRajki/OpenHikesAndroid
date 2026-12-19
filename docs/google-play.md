@@ -8,8 +8,9 @@
 > anywhere. The store listing in [section 9](#9-store-listing-proposal) is a **proposal** until the
 > owner approves it.
 
-*Written for `main` as of December 19, 2026, with #350’s recording on the watch. Google’s pages, and
-the map providers’ data processing terms, were read on that date (section 12).*
+*Written for `main` as of December 19, 2026, with #350’s recording on the watch and #338’s kept map
+tiles. Google’s pages, and the map providers’ data processing terms, were read on that date
+(section 12).*
 
 ## Contents
 
@@ -66,7 +67,7 @@ sensitive-permission declarations are missing.
 
 1. **Trader status (EEA and UK)** (step 2 below). Recommendation: trader, because Pro is sold
    there, and weigh an organization account first, since a personal trader account shows its phone
-   number and address on the listing from March 1, 2027.
+   number and address on the listing, to users everywhere, from March 1, 2027.
 2. **Precise location declaration** (section 5.12.1). Mandatory from January 27, 2027.
    Recommendation: complete it with the first upload, covering recording on the phone and on the
    watch.
@@ -84,10 +85,13 @@ sensitive-permission declarations are missing.
 
 **Before closed testing.**
 
-7. **Data safety readings** (section 5.7). Recommendation: the answers as written, which rest on
-   Google’s exemptions where they apply:
-   - Health Connect writes **not shared**, on the user-initiated exemption (judgment 6);
-   - search text for the device’s geocoder **not declared**, on the same exemption (judgment 7);
+7. **Data safety readings** (section 5.7). Google exempts internal testing from the Data safety
+   section, so the form first matters for closed testing. Recommendation: the answers as written:
+   - Health Connect writes **shared** (judgment 6). This is the safe answer: one switch turned on
+     in Settings is a weak fit for the “specific user-initiated action” Google exempts. The
+     favorable answer, not shared, removes health and fitness from the listing’s *data shared*;
+   - search text for the device’s geocoder **not declared**, on the user-initiated exemption, since
+     the hiker types it into a search box that shows its results (judgment 7);
    - precise location **shared**, because of the automatic forecast and the Commons search along a
      hike’s line; section 4 names what the app would have to change for that to become not shared;
    - deletion, decided by how long the OpenHikes servers keep request logs (section 5.7, *Security
@@ -95,6 +99,13 @@ sensitive-permission declarations are missing.
 8. **Content rating and audience** (sections 5.4 and 5.5). Recommendation: *Users interact* **Yes**,
    and ages 13–15, 16–17 and 18+.
 9. **OpenHikes Pro’s price in each country, and whether to offer a free trial** (section 6).
+   Before a release that sells Pro, also settle
+   [#368](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/368): Open-Meteo’s free API is
+   for non-commercial use only, and its terms count apps that have subscriptions as commercial.
+   The choice made there (a paid plan behind a first-party proxy, another source, self-hosting, or
+   the forecast only where a licensed source exists) changes section 4’s Open-Meteo row and may
+   change the precise location answer in section 5.7: a first-party proxy makes the forecast a
+   first-party request.
 10. **Reviewer access to Pro** (section 5.2). Recommendation: a subscription promo code if the
     Console offers one, kept only in the Console.
 11. **Listing name, texts, category and screenshots** (sections 9 and 10). Recommendation: as
@@ -117,9 +128,13 @@ IDs, keys, tester addresses, or personal contact details.
 2. **Owner — trader status (EEA and UK).** New accounts declare this when they are created, and
    existing accounts must declare it by February 1, 2027. Google lists “remuneration for your apps
    (for example, paid apps, in-app purchases …)” as a sign of a profit-seeking motive, so selling
-   OpenHikes Pro points to **trader**. For a personal account that is a trader, Google shows a phone
-   number and address on the listing from March 1, 2027. Declaring non-trader means Google tells EEA
-   and UK buyers that consumer-protection rights do not apply.
+   OpenHikes Pro points to **trader**. A trader self-certifies that what it offers complies with
+   the law, and gives each app’s terms of service link (`https://openhikes.app/terms/`). From March
+   1, 2027, Google shows a trader’s contact details to users everywhere: for a personal account
+   that is a trader, “a phone number and address will now be displayed”, and for an organization,
+   its D-U-N-S number. Declaring non-trader means Google tells EEA and UK buyers that
+   consumer-protection rights do not apply, and Google warns that falsely claiming to be a
+   non-trader “may result in global removal”.
 3. **Owner — payments profile.** A merchant payments profile is needed before the subscription can
    be sold (section 6).
 4. **Owner — create the app.** Package name `app.openhikes`, default language English (United
@@ -131,7 +146,7 @@ IDs, keys, tester addresses, or personal contact details.
 6. **Owner — internal testers.** Create the tester list in the Console. Internal testing takes up
    to 100 testers and can start before the rest of the setup is done.
 7. **Monetize — the subscription** (section 6). It can be created once a bundle that holds the
-   billing permission is uploaded.
+   billing permission is uploaded. Before a release that sells it, settle #368 (owner decision 9).
 8. **App content — the forms in section 5**, in the order the Console lists them. **Owner:** record
    the declaration videos (sections 5.12.2 and 5.12.4) and put them on YouTube, unlisted.
 9. **Store presence — main store listing and store settings** (sections 9 and 10). **Owner:** the
@@ -238,9 +253,9 @@ be shared” is not sharing either.
 | `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates | Only after the hiker picks the Liberty or OpenStreetMap style; OpenStreetMap’s Map Modes previews show a fixed valley | User-initiated: the hiker chose a style named for its provider. Not shared | §2 |
 | `api.open-meteo.com` | Open-Meteo | **The hiker’s own position**, and places and trails the hiker opens | The hiker’s position **automatically**, at launch and as they move, once location is allowed; a place or trail when the hiker opens it | **Shared**: no action of the hiker asks for the automatic forecast, and no processing terms bind the provider to the developer | §3 |
 | `api.weather.gov` | U.S. National Weather Service | The same positions, in and near the United States | With each of those forecasts | **Shared**, for the same reason; a public government service is not the developer’s processor | §3 |
-| `overpass-api.de` | The public Overpass API | The searched map area | When the hiker browses community trails, taps *Search This Area* or *Trails nearby*, or opens a trail preview | User-initiated. Not shared | §5 |
-| `commons.wikimedia.org`, `upload.wikimedia.org`, `thumb.wikimedia.org` | Wikimedia Foundation | An area the hiker browses; **stretches of a saved hike’s line** | Area photos when the hiker browses or opens a preview; the hike’s line **automatically**, the first time a hike without photos is opened, while a setting that starts on is on | Area photos user-initiated. The line: **shared**, conservatively: opening a hike does not ask for its line to be sent | §6, §10 |
-| `www.wikidata.org`, `<lang>.wikipedia.org` | Wikimedia Foundation | Nothing: Wikidata ids and article titles | When a place’s description is shown | Not location | §6 |
+| `overpass-api.de` | The public Overpass API | The searched map area; a saved trail’s corridor; the area around the hiker’s recording position (*Places Nearby*, and 150 m for *Add Place*) | Only where the device and `tiles.openhikes.app` cannot answer: when the hiker browses community trails, taps *Search This Area* or *Trails nearby*, opens a trail preview, or opens *Places Around Trail*, *Places Nearby* or *Add Place* | User-initiated. Not shared | §5 |
+| `commons.wikimedia.org`, `upload.wikimedia.org`, `thumb.wikimedia.org` | Wikimedia Foundation | An area the hiker browses; **stretches of a saved hike’s line** | Area photos when the hiker browses community trails, opens a preview, or taps *Search This Area* in Trail Maker; one saved photo’s file name when the hiker taps *Try Again* on it; the hike’s line **automatically**, the first time a hike without photos is opened, while a setting that starts on is on | Area photos and *Try Again* user-initiated. The line: **shared**, conservatively: opening a hike does not ask for its line to be sent | §6, §10 |
+| `www.wikidata.org`, `<lang>.wikipedia.org` (and Commons for the place’s image) | Wikimedia Foundation | Nothing: Wikidata ids, article titles and Commons file titles | When a place’s description is shown | Not location | §6 |
 
 **So precise location is shared** because of two automatic flows: the forecast for the hiker’s own
 position (Open-Meteo, and the National Weather Service in the United States) and Commons searched
@@ -257,7 +272,8 @@ change, not the form:
 
 Rounding the position sent would not do it: rounded to an area of 3 km² or more, it becomes
 *approximate* location, still shared. These are options for the owner, not changes this record
-asks for.
+asks for. Whatever #368 settles for Open-Meteo (owner decision 9) changes its row: a paid plan
+reached through a first-party proxy would make the forecast a first-party request.
 
 Other data goes out through Android or Google services, not through OpenHikes’s own requests:
 
@@ -352,15 +368,16 @@ Google’s definitions decide each answer (section 12, *Data safety section*):
 | Data type | Collected | Shared | Processed ephemerally | Required or optional | Purposes | What, in short | Privacy policy |
 |---|---|---|---|---|---|---|---|
 | Location → Approximate location | Yes | No | No | Optional | App functionality | Map tile and grid-square coordinates, sent to the developer, its processors, and the map providers the hiker picked (section 4). | §2, §5 |
-| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, and Commons searched along a saved hike’s line (section 4). Collected, not shared: positions sent on the hiker’s own action, and a hike the watch recorded, sent to the phone (judgment 5). Neither: the route written to Health Connect at the hiker’s request, which stays on the device (judgment 6). | §3, §4, §5, §6, §9, §10, §18 |
+| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, and Commons searched along a saved hike’s line (section 4). Also shared: the route of each hike written to Health Connect (judgment 6). Collected, not shared: positions sent on the hiker’s own action, and a hike the watch recorded, sent to the phone (judgment 5). | §3, §4, §5, §6, §9, §10, §18 |
 | Financial info → Purchase history | Yes | No | No | Optional | App functionality | Which subscriptions the Google Account holds, and the acknowledgement of a new purchase (judgment 3). | §16 |
-| Health and fitness → Fitness info | Yes | No | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 5). Neither: hiking sessions written to Health Connect at the hiker’s request, which stay on the device (judgment 6). | §9, §12, §18 |
+| Health and fitness → Fitness info | Yes | Yes | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 5). Shared: hiking sessions written to Health Connect once the hiker turns on *Save Hikes to Health Connect* (judgment 6). | §9, §12, §18 |
 | App activity → Other user-generated content | Yes | No | No | Optional | App functionality | A hike’s title sent to the watch, a trail’s name sent back with a watch hike, and a rating or review written in Google Play’s review card (judgment 8). | §12, §14, §18 |
 | App info and performance → Diagnostics | Yes | Yes | No | Required | Analytics | The Play Billing Library’s own logs (judgment 4). | §1, §16 |
 
-On the listing this reads: **data shared** — location, and app info and performance; **data
-collected** — location, financial info, health and fitness, app activity, and app info and
-performance.
+On the listing this reads: **data shared** — location, health and fitness, and app info and
+performance; **data collected** — location, financial info, health and fitness, app activity, and
+app info and performance. With the favorable Health Connect answer (judgment 6), health and fitness
+leaves *data shared*.
 
 **Security practices**
 
@@ -376,14 +393,19 @@ performance.
   Its processors delete theirs within 90 days: Stadia Maps keeps request logs about 7 to 14 days,
   and Thunderforest 45 days (section 12). The rest of what is collected reaches the hiker’s own devices,
   where the hiker deletes it, or the third parties in section 4.
-  - **If the logs go within 90 days, answer Yes.** The listing then says the hiker can ask for
-    data to be deleted. Add the retention to the privacy policy in the same pull request, for
+  Kept map tiles (#338’s *Auto-Save Tiles*) are not collected data: they are what the app
+  downloaded, kept on the phone, where the hiker deletes them in Settings or with the hike.
+  Google’s help pages do not quote what the listing shows for each answer; Google Play’s own data
+  safety pages for published apps, read on the same date, show “You can request that data be
+  deleted” for Yes and “Data can’t be deleted” for No.
+  - **If the logs go within 90 days, answer Yes.** The listing then shows “You can request that
+    data be deleted”. Add the retention to the privacy policy in the same pull request, for
     example in §1: “The OpenHikes servers (`tiles.openhikes.app`, `openhikes.app`) keep request
     logs, with IP addresses, for at most [N] days, then delete them.” A link for deletion requests
     is optional for an app without accounts; if the Console asks, give the privacy policy’s contact
     section (§19).
   - **If they are kept longer, or the owner does not know, answer No.** The listing then shows
-    that data can’t be deleted, on an app whose promise is that it keeps nothing. Setting the logs to
+    “Data can’t be deleted”, on an app whose promise is that it keeps nothing. Setting the logs to
     rotate within 90 days, and then answering Yes, removes that line.
 - *Account creation:* **My app does not allow users to create an account.**
 - *Independent security review:* No.
@@ -400,7 +422,10 @@ performance.
    an action of the hiker. What is left is automatic and precise: the forecast for the hiker’s own
    position (Open-Meteo, and the National Weather Service) and Commons searched along a saved
    hike’s line. That makes precise location shared. Tile coordinates alone never reach a third
-   party without the hiker’s choice, so approximate location is not. Location is *not* ephemeral:
+   party without the hiker’s choice, so approximate location is not. (A tile at the zoom of a
+   trail map covers less than Google’s 3 km², so a map following the hiker also tells the tile
+   hosts a precise position. That changes no answer: precise location is already collected and
+   shared, and every tile host is the developer, its processor, or the hiker’s choice.) Location is *not* ephemeral:
    Google defines ephemeral as data “only stored in memory and retained for no longer than
    necessary to service the specific request in real-time”, and the developer cannot vouch for
    those providers’ logs or, until the deletion question is answered, its own. The privacy policy
@@ -434,34 +459,48 @@ performance.
    install of OpenHikes, on the hiker’s own device. Counting it is what puts health and fitness
    among the data collected on the listing; location and app activity are collected anyway. Not
    counting it would rest on no sentence in Google’s pages.
-6. **Health Connect is not shared.** Google counts a transfer to another app on the device as
-   sharing, unless it is made “based on a specific user-initiated action, where the user reasonably
-   expects the data to be shared, or based on a prominent in-app disclosure and consent”. Nothing
-   reaches Health Connect until the hiker turns on *Save Hikes to Health Connect*, which is off by
-   default and whose summary under the switch says what it does: “Saves each hike you record as a
-   hiking session with its route, distance, climb, and pauses. Editing the hike updates the
-   session, and deleting the hike removes it.” Turning it on is the hiker’s own action, asking for
-   exactly these writes, and Health Connect’s own permission screen then asks the hiker to allow
-   each kind of data, linking the privacy policy (§9); nothing is written without that grant. Each
-   later write is what the hiker asked for, so the user-initiated half of the exemption holds. The
-   consent half is weaker on its own, because the User Data policy wants a disclosure “displayed in
-   the normal usage of the app and not require the user to navigate into a menu or settings”, and
-   this switch lives in Settings. The answer rests on the first half. Hikes recorded on the watch
-   alone are never written (§9, §18), so the summary says more than happens, never less. If the
-   owner prefers **Yes**, Google’s wording permits **No**, and Yes is a choice that adds health and
-   fitness to the listing’s *data shared*. Google’s Health Connect pages (section 12) say nothing
-   on how a write is declared in Data safety.
+6. **Health Connect is shared (the safe answer).** Google counts an “on-device transfer to another
+   app” as sharing “even if your app does not transmit the data off the user’s device”, unless it
+   is made “based on a specific user-initiated action, where the user reasonably expects the data
+   to be shared, or based on a prominent in-app disclosure and consent that meets the requirements
+   described in our User Data policy”. Nothing reaches Health Connect until the hiker turns on
+   *Save Hikes to Health Connect*, which is off by default and whose summary under the switch says
+   what it does: “Saves each hike you record as a hiking session with its route, distance, climb,
+   and pauses. Editing the hike updates the session, and deleting the hike removes it.” Health
+   Connect’s own permission screen then asks the hiker to allow each kind of data, linking the
+   privacy policy (§9).
+   - *The favorable reading*, not shared, treats turning the switch on as the “specific
+     user-initiated action” for every later write. It is doubtful. After that one tap, each hike is
+     written when it is saved, and rewritten when its route is edited, with no further action. The
+     User Data policy’s own example of a user-initiated transfer (where it says what is not a sale)
+     is a single act, “when the user is using a feature of the app to transfer a file to a third
+     party”. Standing permission for
+     transfers to come is what Google’s second half, disclosure and consent, is for. That half does
+     not hold here, because the policy wants the disclosure “displayed in the normal usage of the
+     app and not require the user to navigate into a menu or settings”, and this switch lives in
+     Settings.
+   - *The safe reading*, shared, costs one more category, health and fitness, in the listing’s
+     *data shared* (location is there anyway, so the route adds nothing). Declaring a sharing that
+     a reviewer might call exempt breaks no rule; leaving out one a reviewer calls sharing does.
+   - **Recommendation: shared.** Google’s Health Connect pages (section 12) say nothing on how a
+     write is declared in Data safety. Asking the hiker in the app at the end of each recording, or
+     a disclosure shown in normal use before the first write, would support not shared; neither
+     exists today. Hikes recorded on the watch alone are never written (§9, §18).
 7. **Search text for the geocoder is not declared.** OpenHikes itself sends typed text nowhere: it
    hands it to Android’s geocoder, a platform service that passes it to its provider (§4). Search
    Maps and Trail Maker’s stop search hand it over as the hiker types, after a pause of a fifth or a
-   quarter of a second, to show suggestions, and again when the hiker submits. Typing into a field
-   that searches for places is a specific action of the hiker, and looking up what they type is
-   what they expect it to do, so the user-initiated exemption holds whether or not the geocoder
-   counts as another app. Coordinates handed to it (a forecast sheet’s place name, a stop’s label,
+   quarter of a second (`HomeSearchViewModel`, `TrailMakerViewModel`), to show suggestions, and
+   again when the hiker submits. Search Maps also hands over the bounds of the map on screen, to
+   rank places near it first. Typing into a field that searches for places, and shows the places
+   it finds as the hiker types, is a specific action of the hiker, and looking up what they type
+   is what they expect it to do, so the user-initiated exemption holds for the text and the bounds
+   alike, whether or not the geocoder counts as another app. Coordinates handed to it (a forecast sheet’s place name, a stop’s label,
    a community area’s heading) follow the hiker opening that sheet, adding that stop or browsing
-   that area, and are covered the same way. If the owner reads “specific user-initiated action”
-   strictly, as the press of the search key, the answer becomes In-app search history, shared, and
-   sending text only on submit would remove the doubt.
+   that area, and are covered the same way. This is the recommended answer, and the record would
+   sign it: unlike the Health Connect switch, each lookup answers something the hiker is doing at
+   that moment. The safe answer, if the owner reads “specific user-initiated action” strictly as
+   the press of the search key, is In-app search history, shared; sending text only on submit
+   would remove the doubt.
 8. **The review card is declared.** Google’s Play Core data safety note says the In-App Review
    library collects the rating and review the user enters, and Google publishes the review. Under
    Other user-generated content, that costs nothing more on the label.
@@ -553,10 +592,15 @@ first upload.
 - **Navigation.** Following a saved trail, on the phone or on a Wear OS watch: progress along it,
   the warning when the hiker is about 150 m off it, and the spoken cue or wrist tap before each
   junction. Also My Location, which follows the hiker and turns the map to their heading.
-- **Area-specific actions (geofencing).** Background Trail Tracking: noticing the hiker is within
-  about 150 m of the trail they last opened.
-- **Search nearby and location tagging.** Places Nearby and *Add Place* while recording (within
-  150 m of the hiker), and photos taken in the app placed where the hiker took them.
+- **Area specific actions** (Google’s “triggering an action when a user enters or leaves a
+  specific area (geofencing)”). Background Trail Tracking: noticing the hiker is within about
+  150 m of the trail they last opened.
+
+Do not tick *Search nearby* or *Location tagging by user*. Google names both among the one-time
+uses for which an app targeting Android 17, as OpenHikes does, must use the location button
+instead. In OpenHikes they are not features of their own: Places Nearby, *Add Place* (within
+150 m of the hiker) and photos taken in the app use the positions a recording already has, and
+the explanation below can say so.
 
 **Why approximate location is not enough:** Android’s approximate location is accurate only to a
 few square kilometers. A hike’s track, its distance, a 150 m off-trail warning and a cue before a
@@ -777,60 +821,56 @@ Its tone follows the iOS app and its site: private, local-first, offline maps of
 - **Translation:** for internal and closed testing, write the listing in English (United States)
   only. Play shows other languages a machine translation. Before production, translate it into the
   sixteen languages the app and the privacy policy are translated into. Keep the screenshots in English.
+  The limits hold in every language: the full description is kept near 3,000 characters so a
+  German or Hungarian translation, often a quarter longer, still fits in 4,000, and each
+  language’s name and short description need their own wording within 30 and 80.
 
-**Full description** (3,991 of 4,000 characters):
+**Full description** (3,023 of 4,000 characters, leaving room for languages that run longer
+than English, such as German and Hungarian):
 
 ```text
 OpenHikes is a private hiking app with free offline maps of any country. Record a hike, open a GPX file or draw a trail, then walk it with its elevation profile in hand. There is no account, and your hikes stay on your phone.
 
-Offline maps of any country
-• Download the OpenHikes map of a whole country, or of a state, province or region of the United States, Canada and Russia, free and with no account. It comes down over Wi-Fi and is drawn from your phone, so every path and summit is there with no signal.
-• Add Extra Detail for buildings and small places such as water taps, and Elevation Data for elevation profiles with no signal.
+Offline maps
+• Download the OpenHikes map of any country, or of a US state, Canadian province or Russian region, free over Wi-Fi. Every path and summit is there with no signal.
+• Add Extra Detail for small places such as water taps, and Elevation Data for profiles offline.
+• Auto-Save Tiles keeps the OpenHikes map around the hikes you open.
 
-Record your hikes
-• Record with the screen off, with Auto-Pause, crash recovery, and the phone’s barometer for the climb where it has one.
-• See it in an ongoing notification, a Live Update on Android 16 and later, and on your widgets.
-• The track is matched to OpenStreetMap’s paths and saved when you stop.
-
-Follow a trail
-• Follow any saved hike with your progress along it, the time left, and a reminder when you leave the trail or may finish after dark.
-• Spoken junction warnings say which way to go before each fork.
-• Background Trail Tracking, off until you turn it on in Settings: OpenHikes collects location data to notice when you reach the trail you last opened and to start following it once you set off, even when the app is closed or not in use. The locations it checks stay on your phone: they’re never saved with a hike and never sent anywhere.
+Record and follow
+• Record with the screen off, with Auto-Pause and crash recovery, and see it in a notification, a Live Update on Android 16 and later, and your widgets.
+• Follow any saved hike with your progress, the time left, and a reminder when you leave the trail or may finish after dark. Spoken junction warnings say which way to go.
+• Background Trail Tracking, off until you turn it on in Settings: OpenHikes collects location data to notice when you reach the trail you last opened and to start following it once you set off, even when the app is closed or not in use. The locations it checks stay on your phone and are never sent anywhere.
 
 Plan and edit
-• Draw a trail stop by stop: each leg follows the paths OpenStreetMap has mapped.
-• Trim the ends off a recording, pull a stretch onto another path, or reverse a route.
-• Import GPX files from Files, a download or any share sheet, and share any hike back as GPX, or as an archive with its photos.
+• Draw a trail stop by stop along OpenStreetMap’s paths.
+• Trim a recording, pull a stretch onto another path, or reverse a route.
+• Import GPX files, and share any hike as GPX or as an archive with its photos.
 
 Know the trail
-• An interactive elevation profile, surface and difficulty from OpenStreetMap, totals and a history of every hike and walk.
-• Summits, water, shelters and viewpoints along the way, your own places and photos pinned to where on the trail they were taken, and openly licensed photos from Wikimedia Commons.
-• Community trails: OpenStreetMap’s waymarked routes near you, with photos, and no account needed.
-• The weather where you are, now, for the next twelve hours and for the week, with official warnings in the United States.
+• Elevation profile, surface and difficulty, totals and a history of your hikes.
+• Summits, water and shelters along the way, your photos pinned where you took them, and openly licensed photos from Wikimedia Commons.
+• Community trails: OpenStreetMap’s waymarked routes near you.
+• The weather for the next hours and the week, with official warnings in the United States.
 
 Maps
-• The OpenHikes map, drawn on your phone from OpenStreetMap’s data, and OpenHikes Terrain, with shaded relief and contour lines.
-• OpenFreeMap’s Liberty map and openstreetmap.org’s own map.
-• OpenStreetMap’s marked hiking routes as a layer you can switch off.
+• The OpenHikes map and OpenHikes Terrain, with shaded relief and contour lines, OpenFreeMap’s Liberty, openstreetmap.org’s map, and a hiking routes layer.
 
 Wear OS
-• Record a hike on a Wear OS watch, with or without your phone. It goes to your phone when it’s back in reach.
-• See the hike your phone is recording in the watch app, a tile and an ongoing activity, and pause, resume or stop it from your wrist.
-• Send a trail to the watch and follow it there, with a tap on your wrist before each junction.
+• Record a hike on your watch, with or without your phone; it goes to your phone when it’s in reach.
+• See and control your phone’s recording from a tile, and follow a trail with a tap on your wrist before each junction.
 
 And more
-• Save the hikes you record on your phone to Health Connect, behind a switch that starts off. OpenHikes only writes there and never reads.
-• Back up your whole library to one file you keep, and restore it on a new phone.
-• Trail and Trail Stats widgets, a Quick Settings tile, and shortcuts from the app icon.
-• In English and sixteen more languages, from German and French to Ukrainian and Greek.
+• Save hikes you record on your phone to Health Connect, behind a switch that starts off. OpenHikes only writes there.
+• Back up your library to one file and restore it on a new phone.
+• Widgets, a Quick Settings tile, and translations into sixteen languages.
 
 OpenHikes Pro
-OpenHikes Pro, an optional monthly subscription, unlocks five more map styles: OpenHikes Dark, OpenHikes Terrain Dark, Stadia Outdoors, Stamen Terrain and Thunderforest Outdoors. It renews automatically every month until you cancel it in Google Play. Everything else in OpenHikes is free.
+An optional monthly subscription that unlocks five more map styles: OpenHikes Dark, OpenHikes Terrain Dark, Stadia Outdoors, Stamen Terrain and Thunderforest Outdoors. It renews every month until you cancel it in Google Play. Everything else is free.
 
 Private by design
-No account, no ads and no tracking. Your hikes live on your phone and are left out of Android’s cloud backup. The privacy policy says exactly what each feature sends, and to whom: https://openhikes.app/privacy/
+No account, no ads, no tracking. Your hikes are left out of Android’s cloud backup. The privacy policy says what each feature sends, and to whom: https://openhikes.app/privacy/
 
-OpenHikes is open source: https://github.com/ZsomborRajki/OpenHikesAndroid
+Open source: https://github.com/ZsomborRajki/OpenHikesAndroid
 ```
 
 ## 10. Screenshot plan
@@ -901,10 +941,6 @@ This record describes `main`. Open pull requests that will change parts of it wh
   - this entry is deleted.
 
   The Data safety answers do not change, because step counts still never leave the phone.
-- **#338, kept map tiles.** It keeps tiles the map has already fetched around a hike on the device,
-  with *Auto-Save Tiles*, and changes a paragraph of privacy policy §2. Nothing more is requested or
-  sent, so no Data safety answer changes; check the storage sentences here against it when it
-  merges.
 - **#361, the release workflow.** It adds `docs/releasing.md`, which owns signing, version codes
   and uploads; section 2.2’s step 5 and section 8 already point to it.
 
@@ -915,6 +951,7 @@ All pages were read on **December 19, 2026**.
 | Page | Used for |
 |---|---|
 | [Data safety section](https://support.google.com/googleplay/android-developer/answer/10787469) | Collection, sharing, exemptions, ephemeral, optional, data types, purposes |
+| Google Play’s data safety pages of published apps (`play.google.com/store/apps/datasafety`) | The words the listing shows for each deletion answer (section 5.7) |
 | [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311) | Prominent disclosure and consent; the privacy policy |
 | [Precise location: minimum scope and the location button](https://support.google.com/googleplay/android-developer/answer/17033915) | The precise location declaration and its dates |
 | [Background location](https://support.google.com/googleplay/android-developer/answer/9799150) | One feature, the disclosure template, the benefits, the video |
@@ -930,18 +967,19 @@ All pages were read on **December 19, 2026**.
 | [Target audience and content](https://support.google.com/googleplay/android-developer/answer/9867159) | Section 5.5 |
 | [Prepare your app for review](https://support.google.com/googleplay/android-developer/answer/9859455) | The App content forms and their order |
 | [Advertising ID](https://support.google.com/googleplay/android-developer/answer/6048248) | Section 5.11 |
-| [Testing tracks](https://support.google.com/googleplay/android-developer/answer/9845334), [testing for new personal accounts](https://support.google.com/googleplay/android-developer/answer/14151465) | Section 2 |
+| [Testing tracks](https://support.google.com/googleplay/android-developer/answer/9845334), [testing for new personal accounts](https://support.google.com/googleplay/android-developer/answer/14151465) | Section 2, and internal testing’s exemption from the Data safety section |
 | [Trader status declaration](https://support.google.com/googleplay/android-developer/answer/17594752) | Section 2 |
 | [Store listing](https://support.google.com/googleplay/android-developer/answer/9859152), [preview assets](https://support.google.com/googleplay/android-developer/answer/9866151) | Sections 9 and 10 |
 | [Wear OS app quality](https://developer.android.com/docs/quality-guidelines/wear-app-quality), [packaging Wear OS apps](https://developer.android.com/training/wearables/packaging) | Section 8 |
 
-The map providers’ terms, read on the same day, for whether they are the developer’s service
-providers (sections 4 and 5.7):
+The providers’ terms, read on the same day: whether the map providers are the developer’s service
+providers (sections 4 and 5.7), and Open-Meteo’s terms for its free API (section 2.1):
 
 | Page | What it says |
 |---|---|
-| [Stadia Maps Data Processing Addendum](https://stadiamaps.com/legal/data-processing-addendum/) (last updated March 18, 2026) | Part of Stadia Maps’ terms of service and accepted by using the service; Stadia Maps will “Process Customer Data only in accordance with Customer’s documented instructions”; API request and access logs are kept “approximately 7-14 days”. |
-| [Thunderforest Data Processing Agreement](https://www.thunderforest.com/dpa/) (last updated August 18, 2026) | “This Agreement forms part of, and is incorporated into, our Terms of Service”; “In respect of Service Data we act as your processor for the purpose of delivering the Services in response to requests originating from your website or application”; “We retain request logs, including IP addresses, for 45 days, after which they are deleted.” |
+| [Stadia Maps Data Processing Addendum](https://stadiamaps.com/legal/data-processing-addendum/) (last updated March 18, 2026) | Part of Stadia Maps’ terms of service and accepted by using the service; Stadia Maps will “Process Customer Data only in accordance with Customer’s documented instructions”; API request and access logs are kept “approximately 7-14 days”. It is a controller only for its own “account administration, billing, fraud prevention, security monitoring, and legal compliance”. |
+| [Thunderforest Data Processing Agreement](https://www.thunderforest.com/dpa/) (last updated August 18, 2026) | “This Agreement forms part of, and is incorporated into, our Terms of Service”; “In respect of Service Data we act as your processor for the purpose of delivering the Services in response to requests originating from your website or application”, and a controller of the same data only for preventing fraud and abuse, security, and aggregated usage statistics; “We retain request logs, including IP addresses, for 45 days, after which they are deleted.” |
+| [Open-Meteo terms](https://open-meteo.com/en/terms) and [pricing](https://open-meteo.com/en/pricing) | “You may only use the free API services for non-commercial purposes”, and “Websites or apps that have subscriptions or display advertisements” are listed as commercial use. The app calls only the free forecast endpoint (`HttpOpenMeteoWeatherDataSource`, `api.open-meteo.com/v1/forecast`). The facts and the owner’s options are in #368 (owner decision 9). |
 
-This record does not say whether the free providers’ terms allow OpenHikes’s use now that Pro is
-sold; that question is open as #368.
+Whether the other free sources’ terms allow OpenHikes’s use now that Pro is sold is also open in
+#368.
