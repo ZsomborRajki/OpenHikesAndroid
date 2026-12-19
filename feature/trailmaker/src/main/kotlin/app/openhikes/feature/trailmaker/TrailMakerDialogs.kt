@@ -27,6 +27,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.data.AndroidHikeTitleWords
@@ -44,14 +47,25 @@ private val OverlayButtonSpacing = 8.dp
 @Composable
 internal fun TrailMakerDialogs(
     uiState: TrailMakerUiState,
+    onBack: () -> Unit,
     onDiscardTrail: () -> Unit,
     onKeepForLater: () -> Unit,
     onConfirmSave: () -> Unit,
     onRetryClose: () -> Unit,
     onAction: (TrailMakerAction) -> Unit
 ) {
+    uiState.restoreFailure?.let { failure ->
+        TrailRestoreFailureDialog(
+            failure = failure,
+            startFreshFailed = uiState.startFreshFailed,
+            onTryAgain = { onAction(TrailMakerAction.RetryRestore) },
+            onStartFresh = { onAction(TrailMakerAction.StartFreshAfterRestoreFailure) },
+            onClose = onBack
+        )
+    }
     if (uiState.showCloseDialog) {
         CloseTrailConfirmDialog(
+            isTemporaryStorage = uiState.isTemporaryStorage,
             onDiscard = onDiscardTrail,
             onKeepLater = onKeepForLater,
             onDismiss = { onAction(TrailMakerAction.DismissCloseDialog) }
@@ -76,9 +90,78 @@ internal fun TrailMakerDialogs(
         TrailCloseFailureDialog(
             failure = failure,
             onTryAgain = onRetryClose,
+            onDiscard = onDiscardTrail,
             onDismiss = { onAction(TrailMakerAction.DismissCloseFailure) }
         )
     }
+}
+
+@Composable
+private fun TrailRestoreFailureDialog(
+    failure: TrailDraftRestoreFailure,
+    startFreshFailed: Boolean,
+    onTryAgain: () -> Unit,
+    onStartFresh: () -> Unit,
+    onClose: () -> Unit
+) {
+    val titleRes = when (failure) {
+        TrailDraftRestoreFailure.READ_FAILED -> R.string.trail_restore_failure_read_title
+        TrailDraftRestoreFailure.MALFORMED -> R.string.trail_restore_failure_malformed_title
+    }
+    val messageRes = when (failure) {
+        TrailDraftRestoreFailure.READ_FAILED -> R.string.trail_restore_failure_read_message
+        TrailDraftRestoreFailure.MALFORMED -> R.string.trail_restore_failure_malformed_message
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_DIALOG),
+        title = { Text(text = stringResource(titleRes)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(DialogContentSpacing)) {
+                Text(text = stringResource(messageRes))
+                if (startFreshFailed) {
+                    Text(
+                        text = stringResource(R.string.trail_restore_failure_start_fresh_failed),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH_ERROR)
+                    )
+                }
+                if (failure == TrailDraftRestoreFailure.READ_FAILED) {
+                    TextButton(
+                        onClick = onTryAgain,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = DialogTouchTarget)
+                            .testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_RETRY)
+                    ) {
+                        Text(text = stringResource(R.string.trail_draft_try_again))
+                    }
+                }
+                TextButton(
+                    onClick = onStartFresh,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = DialogTouchTarget)
+                        .testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH)
+                ) {
+                    Text(text = stringResource(R.string.trail_restore_failure_start_fresh))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = DialogTouchTarget)
+                    .testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_CLOSE)
+            ) {
+                Text(text = stringResource(R.string.trail_restore_failure_close))
+            }
+        }
+    )
 }
 
 /**
@@ -95,14 +178,27 @@ private fun drawnTrailPlaceholder(namingStartedAtEpochMillis: Long?): String {
 }
 
 @Composable
-private fun CloseTrailConfirmDialog(onDiscard: () -> Unit, onKeepLater: () -> Unit, onDismiss: () -> Unit) {
+private fun CloseTrailConfirmDialog(
+    isTemporaryStorage: Boolean,
+    onDiscard: () -> Unit,
+    onKeepLater: () -> Unit,
+    onDismiss: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_DIALOG),
         title = { Text(text = stringResource(R.string.trail_close_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(DialogContentSpacing)) {
-                Text(text = stringResource(R.string.trail_close_dialog_message))
+                Text(
+                    text = stringResource(
+                        if (isTemporaryStorage) {
+                            R.string.trail_temporary_close_dialog_message
+                        } else {
+                            R.string.trail_close_dialog_message
+                        }
+                    )
+                )
                 TextButton(
                     onClick = onDiscard,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
@@ -113,14 +209,16 @@ private fun CloseTrailConfirmDialog(onDiscard: () -> Unit, onKeepLater: () -> Un
                 ) {
                     Text(text = stringResource(R.string.trail_close_discard))
                 }
-                TextButton(
-                    onClick = onKeepLater,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = DialogTouchTarget)
-                        .testTag(OpenHikesTestTags.TRAIL_DRAFT_KEEP_LATER)
-                ) {
-                    Text(text = stringResource(R.string.trail_close_keep_later))
+                if (!isTemporaryStorage) {
+                    TextButton(
+                        onClick = onKeepLater,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = DialogTouchTarget)
+                            .testTag(OpenHikesTestTags.TRAIL_DRAFT_KEEP_LATER)
+                    ) {
+                        Text(text = stringResource(R.string.trail_close_keep_later))
+                    }
                 }
             }
         },
@@ -256,14 +354,21 @@ private fun TrailRefusalDialog(refusal: TrailDraftRefusal, onDismiss: () -> Unit
 }
 
 @Composable
-private fun TrailCloseFailureDialog(failure: TrailDraftCloseFailure, onTryAgain: () -> Unit, onDismiss: () -> Unit) {
+private fun TrailCloseFailureDialog(
+    failure: TrailDraftCloseFailure,
+    onTryAgain: () -> Unit,
+    onDiscard: () -> Unit,
+    onDismiss: () -> Unit
+) {
     val titleRes = when (failure) {
         TrailDraftCloseFailure.KEEP_FOR_LATER -> R.string.trail_close_failure_keep_title
+        TrailDraftCloseFailure.KEEP_FOR_LATER_TEMPORARY -> R.string.trail_temporary_keep_title
         TrailDraftCloseFailure.DISCARD -> R.string.trail_close_failure_discard_title
         TrailDraftCloseFailure.CLEAR_AFTER_SAVE -> R.string.trail_close_failure_saved_title
     }
     val messageRes = when (failure) {
         TrailDraftCloseFailure.KEEP_FOR_LATER -> R.string.trail_close_failure_keep_message
+        TrailDraftCloseFailure.KEEP_FOR_LATER_TEMPORARY -> R.string.trail_temporary_keep_message
         TrailDraftCloseFailure.DISCARD -> R.string.trail_close_failure_discard_message
         TrailDraftCloseFailure.CLEAR_AFTER_SAVE -> R.string.trail_close_failure_saved_message
     }
@@ -273,13 +378,25 @@ private fun TrailCloseFailureDialog(failure: TrailDraftCloseFailure, onTryAgain:
         title = { Text(text = stringResource(titleRes)) },
         text = { Text(text = stringResource(messageRes)) },
         confirmButton = {
-            TextButton(
-                onClick = onTryAgain,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = DialogTouchTarget)
-                    .testTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY)
-            ) {
-                Text(text = stringResource(R.string.trail_draft_try_again))
+            if (failure == TrailDraftCloseFailure.KEEP_FOR_LATER_TEMPORARY) {
+                TextButton(
+                    onClick = onDiscard,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = DialogTouchTarget)
+                        .testTag(OpenHikesTestTags.TRAIL_DRAFT_DISCARD)
+                ) {
+                    Text(text = stringResource(R.string.trail_close_discard))
+                }
+            } else {
+                TextButton(
+                    onClick = onTryAgain,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = DialogTouchTarget)
+                        .testTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY)
+                ) {
+                    Text(text = stringResource(R.string.trail_draft_try_again))
+                }
             }
         },
         dismissButton = {

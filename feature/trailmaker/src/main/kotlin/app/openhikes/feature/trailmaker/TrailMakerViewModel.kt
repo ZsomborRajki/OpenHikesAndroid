@@ -9,6 +9,7 @@ import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.StopPlaceSearchSource
+import app.openhikes.core.data.TrailDraftLoadResult
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.data.TrailGraphCoverage
@@ -23,6 +24,7 @@ import app.openhikes.core.map.MapCommonsPhotoPinItem
 import app.openhikes.core.map.MapPlacePin
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.map.MapTrailPlacesOverlay
+import app.openhikes.core.map.PendingTrailPlanDestination
 import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
@@ -126,6 +128,16 @@ class TrailMakerViewModel @Inject constructor(
     private var namingStartedAtEpochMillis: Long? = null
     private var nameDraft: String = ""
     private var isRestoring: Boolean = true
+    private var restoreFailure: TrailDraftRestoreFailure? = null
+    private var startFreshFailed: Boolean = false
+
+    /**
+     * The destination this editor was opened to plan toward, claimed when it opens so it belongs to
+     * this editor alone: applied once the stored drawing is read (or the hiker starts fresh), and
+     * gone with the editor if it closes first, never left for the next one.
+     */
+    private var claimedPlanDestination: PendingTrailPlanDestination? = null
+    private var isTemporaryStorage: Boolean = false
     private var isSaving: Boolean = false
     private var isClosing: Boolean = false
     private var failedExit: TrailMakerExit? = null
@@ -189,7 +201,7 @@ class TrailMakerViewModel @Inject constructor(
     )
 
     private val canMutateDraft: Boolean
-        get() = !isRestoring && !isSaving && !isClosing
+        get() = !isRestoring && restoreFailure == null && !isSaving && !isClosing
 
     private val shadingController = TrailDraftShadingController(
         scope = viewModelScope,
@@ -247,7 +259,7 @@ class TrailMakerViewModel @Inject constructor(
 
     private val mapInteractionHandler = object : TrailDraftMapInteractionHandler {
         override fun onDropPin(coordinate: GeoCoordinate, legEnds: TrailLegEnds?) {
-            if (isRestoring && !isSaving && !isClosing) {
+            if (isIdleRestoring && restoreFailure == null) {
                 pinDroppedWhileRestoring = TrailDraftDroppedPin(coordinate = coordinate, legEnds = legEnds)
                 return
             }
@@ -328,6 +340,7 @@ class TrailMakerViewModel @Inject constructor(
         publishOverlay()
         publishUiState()
         observeSettingsAndRecents()
+        claimedPlanDestination = trailDraftOverlayState.consumePendingPlanDestination()
         restoreInitialDraft()
         viewModelScope.launch {
             // Keeps watching while the screen is in the background, so the line is current on return.
@@ -409,15 +422,31 @@ class TrailMakerViewModel @Inject constructor(
         }
     }
 
+    private val isIdleRestoring: Boolean
+        get() = isRestoring && !isSaving && !isClosing
+
     private fun onDismissAction(action: TrailMakerAction) {
         when (action) {
-            TrailMakerAction.DismissCloseDialog -> showCloseDialog = false
-            TrailMakerAction.DismissNameDialog -> showNameDialog = false
-            TrailMakerAction.DismissRefusal -> refusal = null
-            TrailMakerAction.DismissCloseFailure -> failedExit = null
-            else -> return
+            TrailMakerAction.DismissCloseDialog -> {
+                showCloseDialog = false
+                publishUiState()
+            }
+            TrailMakerAction.DismissNameDialog -> {
+                showNameDialog = false
+                publishUiState()
+            }
+            TrailMakerAction.DismissRefusal -> {
+                refusal = null
+                publishUiState()
+            }
+            TrailMakerAction.DismissCloseFailure -> {
+                failedExit = null
+                publishUiState()
+            }
+            TrailMakerAction.RetryRestore -> retryRestore()
+            TrailMakerAction.StartFreshAfterRestoreFailure -> startFreshAfterRestoreFailure()
+            else -> Unit
         }
-        publishUiState()
     }
 
     /**
@@ -431,10 +460,28 @@ class TrailMakerViewModel @Inject constructor(
         if (previous != null && previous != languageTags && canMutateDraft) publishOverlay()
     }
 
+    /**
+     * Back from the header arrow or the system. A kept drawing leaves as it always has, but one on
+     * temporary storage would be gone without a word, so it asks the same question as Close.
+     */
+    fun onBackRequested(onBack: () -> Unit) {
+        if (!isTemporaryStorage || engine.isEmpty) {
+            onBack()
+        } else if (canMutateDraft) {
+            showCloseDialog = true
+            publishUiState()
+        }
+    }
+
     fun onCloseRequested(onClose: () -> Unit) {
         if (!canMutateDraft) return
         if (engine.isEmpty) {
-            leave(TrailMakerExit.Discard, onClose = onClose, onSaved = {})
+            if (isTemporaryStorage) {
+                clearDraftState()
+                onClose()
+            } else {
+                leave(TrailMakerExit.Discard, onClose = onClose, onSaved = {})
+            }
         } else {
             showCloseDialog = true
             publishUiState()
@@ -444,19 +491,30 @@ class TrailMakerViewModel @Inject constructor(
     fun onDiscardTrail(onClose: () -> Unit) {
         if (!canMutateDraft) return
         showCloseDialog = false
-        leave(TrailMakerExit.Discard, onClose = onClose, onSaved = {})
+        if (isTemporaryStorage) {
+            failedExit = null
+            clearDraftState()
+            onClose()
+        } else {
+            leave(TrailMakerExit.Discard, onClose = onClose, onSaved = {})
+        }
     }
 
     fun onKeepForLater(onClose: () -> Unit) {
         if (!canMutateDraft) return
         showCloseDialog = false
+        if (isTemporaryStorage) {
+            failedExit = TrailMakerExit.KeepForLater
+            publishUiState()
+            return
+        }
         leave(TrailMakerExit.KeepForLater, onClose = onClose, onSaved = {})
     }
 
     /** Try Again on a close failure: finishes the same exit the hiker already chose. */
     fun onRetryClose(onClose: () -> Unit, onSaved: (HikeId) -> Unit) {
         val exit = failedExit ?: return
-        if (!canMutateDraft) return
+        if (!canMutateDraft || (isTemporaryStorage && exit == TrailMakerExit.KeepForLater)) return
         leave(exit, onClose = onClose, onSaved = onSaved)
     }
 
@@ -607,45 +665,103 @@ class TrailMakerViewModel @Inject constructor(
     private fun restoreInitialDraft() {
         viewModelScope.launch {
             draftWriteCoordinator.awaitPendingWrites()
-            val stored = trailDraftRepository.loadDraft()
-            if (!stored.isEmpty) {
-                engine.replace(stored)
-                if (engine.chosenLegs.isNotEmpty()) {
-                    firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
+            when (val result = trailDraftRepository.loadDraft()) {
+                TrailDraftLoadResult.Empty -> {
+                    isTemporaryStorage = false
+                    restoreFailure = null
+                    finishRestore(persistPendingDestination = true)
+                }
+                is TrailDraftLoadResult.Loaded -> {
+                    isTemporaryStorage = false
+                    restoreFailure = null
+                    engine.replace(result.draft)
+                    if (engine.chosenLegs.isNotEmpty()) {
+                        firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
+                    }
+                    finishRestore(persistPendingDestination = true)
+                }
+                TrailDraftLoadResult.TemporaryStorage -> {
+                    isTemporaryStorage = true
+                    restoreFailure = null
+                    finishRestore(persistPendingDestination = false)
+                }
+                is TrailDraftLoadResult.ReadFailed -> {
+                    restoreFailure = TrailDraftRestoreFailure.READ_FAILED
+                    isRestoring = false
+                    pinDroppedWhileRestoring = null
+                    publishUiState()
+                }
+                is TrailDraftLoadResult.Malformed -> {
+                    restoreFailure = TrailDraftRestoreFailure.MALFORMED
+                    isRestoring = false
+                    pinDroppedWhileRestoring = null
+                    publishUiState()
                 }
             }
-            val pendingDestination = trailDraftOverlayState.consumePendingPlanDestination()
-            if (pendingDestination != null) {
-                if (engine.slots.contains(TrailStopSlot.Open(TrailStopRole.End))) {
-                    engine.fill(
-                        role = TrailStopRole.End,
-                        coordinate = pendingDestination.coordinate,
-                        name = pendingDestination.name
-                    )
-                } else {
-                    engine.append(
-                        coordinate = pendingDestination.coordinate,
-                        name = pendingDestination.name
-                    )
-                }
-                persistDraft()
-            }
-            if (!hasFramedDrawing && engine.coordinates.isNotEmpty()) {
-                hasFramedDrawing = true
-                frameCoordinates(engine.coordinates)
-            }
-            isRestoring = false
-            val heldPin = pinDroppedWhileRestoring
-            pinDroppedWhileRestoring = null
-            if (heldPin != null && canMutateDraft) {
-                droppedPin = heldPin
-                selectPlace(TrailDraftSelection.DroppedPin)
-            } else {
-                publishAll()
-            }
-            resolveLegs(retryingRefusals = false)
-            enqueueUnnamedStops()
         }
+    }
+
+    private fun retryRestore() {
+        if (restoreFailure == null || isRestoring || isClosing) return
+        isRestoring = true
+        restoreFailure = null
+        startFreshFailed = false
+        publishUiState()
+        restoreInitialDraft()
+    }
+
+    private fun startFreshAfterRestoreFailure() {
+        if (restoreFailure == null || isRestoring || isClosing) return
+        isClosing = true
+        startFreshFailed = false
+        publishUiState()
+        viewModelScope.launch {
+            val cleared = draftWriteCoordinator.writeAndAwait(trailDraftRepository, StoredTrailDraft.Empty)
+            isClosing = false
+            if (cleared.isFailure) {
+                startFreshFailed = true
+                publishUiState()
+                return@launch
+            }
+            restoreFailure = null
+            isTemporaryStorage = false
+            finishRestore(persistPendingDestination = true)
+        }
+    }
+
+    private fun finishRestore(persistPendingDestination: Boolean) {
+        val pendingDestination = claimedPlanDestination
+        claimedPlanDestination = null
+        if (pendingDestination != null) {
+            if (engine.slots.contains(TrailStopSlot.Open(TrailStopRole.End))) {
+                engine.fill(
+                    role = TrailStopRole.End,
+                    coordinate = pendingDestination.coordinate,
+                    name = pendingDestination.name
+                )
+            } else {
+                engine.append(
+                    coordinate = pendingDestination.coordinate,
+                    name = pendingDestination.name
+                )
+            }
+            if (persistPendingDestination) persistDraft()
+        }
+        if (!hasFramedDrawing && engine.coordinates.isNotEmpty()) {
+            hasFramedDrawing = true
+            frameCoordinates(engine.coordinates)
+        }
+        isRestoring = false
+        val heldPin = pinDroppedWhileRestoring
+        pinDroppedWhileRestoring = null
+        if (heldPin != null && canMutateDraft) {
+            droppedPin = heldPin
+            selectPlace(TrailDraftSelection.DroppedPin)
+        } else {
+            publishAll()
+        }
+        resolveLegs(retryingRefusals = false)
+        enqueueUnnamedStops()
     }
 
     private fun setTravelMode(mode: TrailTravelMode) {
@@ -1183,6 +1299,7 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     private fun persistDraft() {
+        if (restoreFailure != null || isTemporaryStorage) return
         draftWriteCoordinator.enqueueWrite(trailDraftRepository, engine.toStoredDraft())
     }
 
@@ -1344,9 +1461,19 @@ class TrailMakerViewModel @Inject constructor(
                 isMeasuringElevation = elevationController.isMeasuring,
                 canSnapToPaths = trailLegRouter.supportsMode(engine.travelMode),
                 isRestoring = isRestoring,
+                restoreFailure = restoreFailure,
+                startFreshFailed = startFreshFailed,
+                isTemporaryStorage = isTemporaryStorage,
                 isSaving = isSaving,
                 isClosing = isClosing,
-                closeFailure = failedExit?.failure,
+                closeFailure = when (val exit = failedExit) {
+                    TrailMakerExit.KeepForLater -> if (isTemporaryStorage) {
+                        TrailDraftCloseFailure.KEEP_FOR_LATER_TEMPORARY
+                    } else {
+                        TrailDraftCloseFailure.KEEP_FOR_LATER
+                    }
+                    else -> exit?.failure
+                },
                 showCloseDialog = showCloseDialog,
                 showNameDialog = showNameDialog,
                 namingStartedAtEpochMillis = namingStartedAtEpochMillis,
