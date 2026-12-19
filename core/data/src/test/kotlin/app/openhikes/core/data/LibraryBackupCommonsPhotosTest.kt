@@ -12,6 +12,7 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeCommonsPhotos
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryBackupOutcome
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
@@ -38,6 +39,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/**
+ * A hike's Wikimedia Commons answer travels with it through Back Up Library and Restore Library
+ * into a fresh library, also when no photo remains, and an older backup without the answer restores
+ * its hikes as never asked. Hike Detail opening the restored hikes is `RestoredHikeCommonsPhotosTest`
+ * in `:app`.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class LibraryBackupCommonsPhotosTest {
@@ -65,15 +72,15 @@ class LibraryBackupCommonsPhotosTest {
 
         val sourceCommons = FakeCommonsPhotoSource().apply { trailPhotos = emptyList() }
         val sourceSearch = source.commonsPhotoSearch(sourceCommons, dispatcher)
-        assertThat(reopenForCommons(source, emptySearchId, sourceSearch, isEnabled = true)).isTrue()
+        assertThat(sourceSearch.search(emptySearchId, routeOf(source, emptySearchId)) { true }).isTrue()
 
         sourceCommons.trailPhotos = listOf(samplePhoto)
-        assertThat(reopenForCommons(source, deletedPhotoId, sourceSearch, isEnabled = true)).isTrue()
+        assertThat(sourceSearch.search(deletedPhotoId, routeOf(source, deletedPhotoId)) { true }).isTrue()
         val landedPhoto = source.repository.observeHike(deletedPhotoId).first()!!.photos.single()
         source.repository.removePhoto(deletedPhotoId, landedPhoto.id).getOrThrow()
 
         sourceCommons.answersRoutes = false
-        assertThat(reopenForCommons(source, offlineId, sourceSearch, isEnabled = true)).isFalse()
+        assertThat(sourceSearch.search(offlineId, routeOf(source, offlineId)) { true }).isFalse()
 
         assertThat(source.backup.backUp(BACKUP_URI)).isEqualTo(
             LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 0)
@@ -84,14 +91,6 @@ class LibraryBackupCommonsPhotosTest {
             LibraryBackupOutcome.Restored(restoredHikeCount = 3, alreadyPresentCount = 0, unreadableCount = 0)
         )
 
-        val freshStaged = File(fresh.photosDir, "fresh-commons.jpg").apply {
-            writeBytes(SeededPhotoGenerator.generateJpeg(10))
-        }
-        val freshPhoto = CommunityTestFixtures.sampleCommonsPhotos(localFilePath = freshStaged.absolutePath).first()
-        val freshCommons = FakeCommonsPhotoSource().apply { trailPhotos = listOf(freshPhoto) }
-        var switchOn = true
-        val freshSearch = fresh.commonsPhotoSearch(freshCommons, dispatcher) { switchOn }
-
         val restoredEmpty = fresh.repository.observeHike(emptySearchId).first()!!
         val restoredDeleted = fresh.repository.observeHike(deletedPhotoId).first()!!
         val restoredOffline = fresh.repository.observeHike(offlineId).first()!!
@@ -101,38 +100,25 @@ class LibraryBackupCommonsPhotosTest {
         assertThat(restoredDeleted.photos).isEmpty()
         assertThat(restoredOffline.commonsPhotosAsked).isFalse()
         assertThat(restoredOffline.photos).isEmpty()
-
-        // Completed empty search and deleted last photo never re-query Commons on reopen.
-        assertThat(reopenForCommons(fresh, emptySearchId, freshSearch, isEnabled = true)).isNull()
-        assertThat(reopenForCommons(fresh, deletedPhotoId, freshSearch, isEnabled = true)).isNull()
-        assertThat(freshCommons.trailRequests).isEmpty()
-
-        // Switch off prevents all requests even for an unanswered offline hike.
-        switchOn = false
-        assertThat(reopenForCommons(fresh, offlineId, freshSearch, isEnabled = false)).isNull()
-        assertThat(freshCommons.trailRequests).isEmpty()
-        assertThat(fresh.repository.observeHike(offlineId).first()!!.commonsPhotosAsked).isFalse()
-
-        // Switch back on makes the unanswered offline hike eligible again.
-        switchOn = true
-        assertThat(reopenForCommons(fresh, offlineId, freshSearch, isEnabled = true)).isTrue()
-        assertThat(freshCommons.trailRequests).hasSize(1)
-        val answeredOffline = fresh.repository.observeHike(offlineId).first()!!
-        assertThat(answeredOffline.commonsPhotosAsked).isTrue()
-        assertThat(answeredOffline.photos).hasSize(1)
+        assertThat(HikeCommonsPhotos.isOwed(restoredEmpty)).isFalse()
+        assertThat(HikeCommonsPhotos.isOwed(restoredDeleted)).isFalse()
+        assertThat(HikeCommonsPhotos.isOwed(restoredOffline)).isTrue()
     }
 
     @Test
     fun olderArchiveWithoutCommonsPhotosAskedDefaultsToUnansweredAndLeavesLocalHikesUntouched() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newPhone(dispatcher)
-        val localId = importFixture(source.repository, TestFixtures.thumseeLoopFastGpxBytes(), "Local.gpx")
         val sourceCommons = FakeCommonsPhotoSource().apply { trailPhotos = emptyList() }
         val sourceSearch = source.commonsPhotoSearch(sourceCommons, dispatcher)
-        assertThat(reopenForCommons(source, localId, sourceSearch, isEnabled = true)).isTrue()
+        val localId = importFixture(source.repository, TestFixtures.thumseeLoopFastGpxBytes(), "Local.gpx")
+        assertThat(sourceSearch.search(localId, routeOf(source, localId)) { true }).isTrue()
         assertThat(source.backup.backUp(FIRST_BACKUP_URI)).isInstanceOf(LibraryBackupOutcome.BackedUp::class.java)
 
+        // Answered before the backup, so only the missing field can restore it unanswered.
         val olderId = importFixture(source.repository, TestFixtures.thumseeLoopPlacesGpxBytes(), "Older.gpx")
+        assertThat(sourceSearch.search(olderId, routeOf(source, olderId)) { true }).isTrue()
+        assertThat(source.repository.observeHike(olderId).first()!!.commonsPhotosAsked).isTrue()
         assertThat(source.backup.backUp(BACKUP_URI)).isInstanceOf(LibraryBackupOutcome.BackedUp::class.java)
         fileIo.documents[BACKUP_URI] = stripCommonsPhotosAsked(fileIo.documents.getValue(BACKUP_URI))
 
@@ -151,19 +137,8 @@ class LibraryBackupCommonsPhotosTest {
         assertThat(HikeCommonsPhotos.isOwed(olderHike)).isTrue()
     }
 
-    private suspend fun reopenForCommons(
-        phone: Phone,
-        hikeId: HikeId,
-        search: HikeCommonsPhotoSearch,
-        isEnabled: Boolean
-    ): Boolean? {
-        val hike = phone.repository.observeHike(hikeId).first()!!
-        return if (isEnabled && HikeCommonsPhotos.isOwed(hike) && search.isAvailable) {
-            search.search(hike.id, hike.route) { isEnabled }
-        } else {
-            null
-        }
-    }
+    private suspend fun routeOf(phone: Phone, hikeId: HikeId): List<RouteCoordinate> =
+        phone.repository.observeHike(hikeId).first()!!.route
 
     private fun stripCommonsPhotosAsked(zipBytes: ByteArray): ByteArray {
         val out = ByteArrayOutputStream()
@@ -264,8 +239,7 @@ class LibraryBackupCommonsPhotosTest {
 
         fun commonsPhotoSearch(
             source: FakeCommonsPhotoSource,
-            dispatcher: CoroutineDispatcher,
-            consent: () -> Boolean = { true }
+            dispatcher: CoroutineDispatcher
         ): HikeCommonsPhotoSearch = DefaultHikeCommonsPhotoSearch(
             source = source,
             store = HikeCommonsPhotoStore(
@@ -278,7 +252,7 @@ class LibraryBackupCommonsPhotosTest {
             ),
             stagingManager = createTestStagingManager(dispatcher),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            consent = { consent() },
+            consent = { true },
             ioDispatcher = dispatcher,
             defaultDispatcher = dispatcher
         )
