@@ -69,6 +69,7 @@
     <string name="follow_channel_description">Zobrazuje sledovanou trasu, když nejste v aplikaci.</string>
     <string name="follow_permission_needed">Povolte přesnou polohu, abyste mohli sledovat trasu s hodinkami.</string>
     <string name="follow_permission_allow">Povolit</string>
+    <string name="follow_refusal_service">Tyto hodinky nemohly spustit sledování této trasy. Zkuste to znovu.</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Na rozdvojení se držte vlevo</string>

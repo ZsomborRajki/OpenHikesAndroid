@@ -15,7 +15,6 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.PhotoMetadataCodec
-import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.location.HikerPositionFeed
@@ -82,11 +81,9 @@ import app.openhikes.core.model.LibraryLineHitTest
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapBasemapDecision
 import app.openhikes.core.model.MapBasemapNotice
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
-import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopPromptState
@@ -181,7 +178,6 @@ class MapShellViewModel internal constructor(
     private val photoCaptureController: PhotoCaptureController,
     private val addPlaceRequestRelay: AddPlaceRequestRelay,
     private val trailGraphProvider: TrailGraphProvider,
-    private val mapProviderKeys: MapProviderKeys,
     private val weatherRepository: WeatherRepository,
     private val locationFeed: LocationFeed,
     hikerPositionFeed: HikerPositionFeed,
@@ -193,8 +189,7 @@ class MapShellViewModel internal constructor(
     mapViewpointRepository: MapViewpointRepository? = null,
     private val communitySessionStore: CommunitySessionStore? = null,
     private val basemapCoordinator: MapBasemapCoordinator? = null,
-    private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE },
-    proEntitlementRepository: ProEntitlementRepository? = null
+    private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE }
 ) : ViewModel() {
     @Inject
     constructor(
@@ -216,7 +211,6 @@ class MapShellViewModel internal constructor(
         photoCaptureController: PhotoCaptureController,
         addPlaceRequestRelay: AddPlaceRequestRelay,
         trailGraphProvider: TrailGraphProvider,
-        mapProviderKeys: MapProviderKeys,
         weatherRepository: WeatherRepository,
         locationFeed: LocationFeed,
         hikerPositionFeed: HikerPositionFeed,
@@ -228,7 +222,6 @@ class MapShellViewModel internal constructor(
         basemapCoordinator: MapBasemapCoordinator,
         libraryStorage: LibraryStorage,
         appReviewPrompt: AppReviewPrompt,
-        proEntitlementRepository: ProEntitlementRepository,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -249,7 +242,6 @@ class MapShellViewModel internal constructor(
         photoCaptureController = photoCaptureController,
         addPlaceRequestRelay = addPlaceRequestRelay,
         trailGraphProvider = trailGraphProvider,
-        mapProviderKeys = mapProviderKeys,
         weatherRepository = weatherRepository,
         locationFeed = locationFeed,
         hikerPositionFeed = hikerPositionFeed,
@@ -261,8 +253,7 @@ class MapShellViewModel internal constructor(
         mapViewpointRepository = mapViewpointRepository as MapViewpointRepository?,
         communitySessionStore = communitySessionStore as CommunitySessionStore?,
         basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?,
-        libraryStorage = libraryStorage,
-        proEntitlementRepository = proEntitlementRepository as ProEntitlementRepository?
+        libraryStorage = libraryStorage
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val temporaryLibraryNotice = MutableStateFlow(false)
@@ -852,29 +843,20 @@ class MapShellViewModel internal constructor(
         )
     }.flowOn(defaultDispatcher)
 
-    // A test graph without the Pro repository draws as most hikers do: without OpenHikes Pro.
-    private val proEntitlement: Flow<ProEntitlement> =
-        proEntitlementRepository?.entitlement ?: flowOf(ProEntitlement.NOT_ENTITLED)
-
     val chromeUiState: StateFlow<MapChromeUiState> = combine(
-        combine(
-            userSettingsRepository.userSettings.catch { exception ->
-                if (exception is IOException) {
-                    emit(UserSettings())
-                } else {
-                    throw exception
-                }
-            },
-            proEntitlement
-        ) { settings, entitlement -> settings to entitlement },
+        userSettingsRepository.userSettings.catch { exception ->
+            if (exception is IOException) {
+                emit(UserSettings())
+            } else {
+                throw exception
+            }
+        },
         mapClaimCoordinator.activeClaim,
         routeOverlaysFlow,
         showAttributionDialog,
         basemapDecision
-    ) { (settings, entitlement), activeClaim, routeLayers, attributionDialogOpen, basemap ->
-        // A Pro style the hiker no longer holds draws as the free map; the choice stays saved, so it
-        // comes back by itself when Pro does.
-        val resolvedStyleId = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).id
+    ) { settings, activeClaim, routeLayers, attributionDialogOpen, basemap ->
+        val resolvedStyleId = MapStyleCatalog.style(settings.mapStyleId).id
         // The downloaded map may stand in for a chosen style that cannot draw; the credits follow
         // the map actually drawn. A decision made for an earlier choice is ignored.
         val displayedStyleId = basemap?.takeIf { it.chosenStyleId == resolvedStyleId }?.displayedStyleId

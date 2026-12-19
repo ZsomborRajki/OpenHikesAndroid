@@ -180,16 +180,34 @@ object RecordingPreparation {
             .filterNot { it.hasFlag(RecordingPointFlags.WIDGET_SOURCED) }
             .map { it.timestampEpochMillis }
 
+        // A dropped duplicate may be the only fix carrying a pause break; the break moves to the
+        // fix kept in its place (the last kept one when it is that close) or else to the next kept fix.
         val deduplicated = ArrayList<RecordingPoint>(ordered.size)
+        var carriedBreak = false
         for (point in ordered) {
             val duplicateWidget = point.hasFlag(RecordingPointFlags.WIDGET_SOURCED) &&
                 hasNearbyTimestamp(foregroundTimes, point.timestampEpochMillis)
             val duplicateTimestamp = point.timestampEpochMillis == deduplicated.lastOrNull()?.timestampEpochMillis
-            if (!duplicateWidget && !duplicateTimestamp) {
-                deduplicated.add(point)
+            val lastKept = deduplicated.lastOrNull()
+            when {
+                !duplicateWidget && !duplicateTimestamp -> {
+                    deduplicated.add(if (carriedBreak) point.resumed() else point)
+                    carriedBreak = false
+                }
+                !point.hasFlag(RecordingPointFlags.RESUMED) -> Unit
+                lastKept != null &&
+                    point.timestampEpochMillis - lastKept.timestampEpochMillis <= WIDGET_DUPLICATE_TOLERANCE_MILLIS ->
+                    deduplicated[deduplicated.lastIndex] = lastKept.resumed()
+                else -> carriedBreak = true
             }
         }
         return deduplicated
+    }
+
+    private fun RecordingPoint.resumed(): RecordingPoint = if (hasFlag(RecordingPointFlags.RESUMED)) {
+        this
+    } else {
+        copy(flags = flags or RecordingPointFlags.RESUMED)
     }
 
     private fun hasNearbyTimestamp(sortedTimestamps: List<Long>, targetMillis: Long): Boolean {

@@ -82,7 +82,8 @@ internal class RecordingDraftStore(
                     trackDescription = null,
                     author = null,
                     keywords = null,
-                    routePointCount = 0
+                    routePointCount = 0,
+                    rawRoutePointCount = 0
                 )
                 database.withTransaction {
                     hikeDao.insertHike(entity)
@@ -249,7 +250,8 @@ internal class RecordingDraftStore(
             author = existing?.author,
             keywords = existing?.keywords,
             routePointCount = prepared.route.size,
-            routeEditJson = encodeRouteEdit(initialEdit)
+            routeEditJson = encodeRouteEdit(initialEdit),
+            rawRoutePointCount = prepared.rawRoute.size
         )
     }
 

@@ -28,6 +28,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.SwipeToDismissBox
 import app.openhikes.core.model.WatchTrail
+import app.openhikes.core.model.WatchTrailShelf
 import app.openhikes.wear.follow.TrailFollowState
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -89,6 +90,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     var stack by rememberSaveable { mutableStateOf(listOf(HOME)) }
     val shelf by viewModel.shelf.collectAsStateWithLifecycle()
     val following by viewModel.following.collectAsStateWithLifecycle()
+    val followServiceRefusedHikeId by viewModel.followServiceRefusedHikeId.collectAsStateWithLifecycle()
     val phone by viewModel.phone.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
@@ -123,7 +125,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
                 state = following,
                 onStop = viewModel::stopFollowing,
                 onDismissCue = viewModel::dismissCue,
-                onGone = { if (stack.last() == FOLLOW) pop() }
+                onGone = { stack = stackAfterFollowGone(stack, followServiceRefusedHikeId, shelf) }
             )
             else -> {
                 val hikeId = key.removePrefix(TRAIL_PREFIX)
@@ -132,6 +134,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
                     isShelfLoaded = shelf != null,
                     isFollowing = following?.hikeId == hikeId,
                     removeFailed = removeFailedHikeId == hikeId,
+                    serviceRefused = followServiceRefusedHikeId == hikeId,
                     hasPreciseLocation = viewModel::hasPreciseLocation,
                     onFollow = { viewModel.follow(hikeId) },
                     onRemove = { viewModel.remove(hikeId) },
@@ -142,6 +145,15 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
         }
     }
     ScreenStack(stack = stack, onPop = pop, screen = screen)
+}
+
+private fun stackAfterFollowGone(stack: List<String>, refusedHikeId: String?, shelf: WatchTrailShelf?): List<String> {
+    if (stack.lastOrNull() != FOLLOW) return stack
+    return if (refusedHikeId != null && shelf?.trail(refusedHikeId) != null) {
+        stack.dropLast(1) + (TRAIL_PREFIX + refusedHikeId)
+    } else {
+        stack.dropLast(1)
+    }
 }
 
 /** The trail being followed, until the follow is over and [onGone] takes the screen away. */
@@ -188,6 +200,7 @@ internal fun TrailRoute(
     isShelfLoaded: Boolean,
     isFollowing: Boolean,
     removeFailed: Boolean,
+    serviceRefused: Boolean,
     hasPreciseLocation: () -> Boolean,
     onFollow: () -> Boolean,
     onRemove: () -> Unit,
@@ -197,8 +210,9 @@ internal fun TrailRoute(
 ) {
     var needsPermission by rememberSaveable { mutableStateOf(false) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        needsPermission = !(hasPreciseLocation() && onFollow())
-        if (!needsPermission) onFollowing()
+        val hasLocation = hasPreciseLocation()
+        needsPermission = !hasLocation
+        if (hasLocation && onFollow()) onFollowing()
     }
     if (trail == null) {
         if (isShelfLoaded) LaunchedEffect(Unit) { onGone() }
@@ -208,10 +222,15 @@ internal fun TrailRoute(
         trail = trail,
         isFollowing = isFollowing,
         needsPermission = needsPermission,
+        serviceRefused = serviceRefused,
         onFollow = {
             when {
                 !hasPreciseLocation() -> permissions.launch(LOCATION_PERMISSIONS)
-                onFollow() -> onFollowing()
+                else -> {
+                    // Allowed meanwhile in Settings: the earlier prompt no longer applies.
+                    needsPermission = false
+                    if (onFollow()) onFollowing()
+                }
             }
         },
         onOpenFollow = onFollowing,

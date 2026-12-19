@@ -69,6 +69,7 @@
     <string name="follow_channel_description">Toont de route die je volgt terwijl je niet in de app bent.</string>
     <string name="follow_permission_needed">Sta precieze locatie toe om een route te volgen met je horloge.</string>
     <string name="follow_permission_allow">Sta toe</string>
+    <string name="follow_refusal_service">Dit horloge kon het volgen van deze route niet starten. Probeer het opnieuw.</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Houd bij de splitsing links aan</string>

@@ -3,6 +3,7 @@ package app.openhikes.core.datastore
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
+import app.openhikes.core.datastore.di.DataStoreModule
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.MapStyleId
@@ -23,6 +24,7 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -149,6 +151,105 @@ class OpenHikesPreferencesDataSourceTest {
 
         // Every default stands in, except the consent that would send the hiker's line away.
         assertThat(settings).isEqualTo(UserSettings(commonsPhotosEnabled = false))
+    }
+
+    @Test
+    fun productionHandlerRepairsMalformedFileWithCommonsDisabledAcrossReopenUntilOptIn() = runTest {
+        val file = tempFolder.newFile("prefs_corrupt.pb").apply {
+            writeBytes(byteArrayOf(0x00, 0x7F, 0xFF.toByte()))
+        }
+
+        // First read repairs the malformed file with Commons explicitly persisted as off.
+        val firstJob = Job()
+        val firstStore = DataStoreModule.createUserPreferencesDataStore(
+            scope = CoroutineScope(coroutineContext + firstJob),
+            produceFile = { file }
+        )
+        val firstSettings = OpenHikesPreferencesDataSource(firstStore).userSettings.first()
+        assertThat(firstSettings).isEqualTo(UserSettings(commonsPhotosEnabled = false))
+        val persistedAfterRepair = file.inputStream().use { UserPreferences.parseFrom(it) }
+        assertThat(persistedAfterRepair).isEqualTo(UserPreferencesSerializer.unreadableRecoveryValue)
+        assertThat(persistedAfterRepair.hasCommonsPhotosEnabled()).isTrue()
+        assertThat(persistedAfterRepair.commonsPhotosEnabled).isFalse()
+        firstJob.cancelAndJoin()
+
+        // Reopening the repaired file keeps Commons off, including across unrelated edits.
+        val reopenedJob = Job()
+        val reopenedStore = DataStoreModule.createUserPreferencesDataStore(
+            scope = CoroutineScope(coroutineContext + reopenedJob),
+            produceFile = { file }
+        )
+        val reopenedSource = OpenHikesPreferencesDataSource(reopenedStore)
+        assertThat(reopenedSource.userSettings.first()).isEqualTo(UserSettings(commonsPhotosEnabled = false))
+        reopenedSource.setDistanceUnit(DistanceUnit.IMPERIAL)
+        assertThat(reopenedSource.userSettings.first().commonsPhotosEnabled).isFalse()
+
+        // An explicit later opt-in turns Commons back on and persists across reopen.
+        reopenedSource.setCommonsPhotosEnabled(true)
+        assertThat(reopenedSource.userSettings.first().commonsPhotosEnabled).isTrue()
+        reopenedJob.cancelAndJoin()
+
+        val optedInStore = DataStoreModule.createUserPreferencesDataStore(
+            scope = backgroundScope,
+            produceFile = { file }
+        )
+        val optedInSettings = OpenHikesPreferencesDataSource(optedInStore).userSettings.first()
+        assertThat(optedInSettings.commonsPhotosEnabled).isTrue()
+        assertThat(optedInSettings.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+    }
+
+    @Test
+    fun productionHandlerKeepsCommonsDisabledWhenUnrelatedWriteTriggersRepair() = runTest {
+        val file = tempFolder.newFile("prefs_corrupt_write_first.pb").apply {
+            writeBytes(byteArrayOf(0x00, 0x7F, 0xFF.toByte()))
+        }
+        val firstJob = Job()
+        val firstStore = DataStoreModule.createUserPreferencesDataStore(
+            scope = CoroutineScope(coroutineContext + firstJob),
+            produceFile = { file }
+        )
+        val firstSource = OpenHikesPreferencesDataSource(firstStore)
+        firstSource.setDistanceUnit(DistanceUnit.IMPERIAL)
+        assertThat(firstSource.userSettings.first().commonsPhotosEnabled).isFalse()
+        firstJob.cancelAndJoin()
+
+        val reopenedStore = DataStoreModule.createUserPreferencesDataStore(
+            scope = backgroundScope,
+            produceFile = { file }
+        )
+        val reopened = OpenHikesPreferencesDataSource(reopenedStore).userSettings.first()
+        assertThat(reopened.commonsPhotosEnabled).isFalse()
+        assertThat(reopened.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+    }
+
+    @Test
+    fun productionDataStorePreservesFreshInstallAndLegacyCommonsDefault() = runTest {
+        val freshFile = File(tempFolder.root, "prefs_fresh.pb")
+        assertThat(freshFile.exists()).isFalse()
+        val freshJob = Job()
+        val freshStore = DataStoreModule.createUserPreferencesDataStore(
+            scope = CoroutineScope(coroutineContext + freshJob),
+            produceFile = { freshFile }
+        )
+        assertThat(OpenHikesPreferencesDataSource(freshStore).userSettings.first()).isEqualTo(UserSettings())
+        freshJob.cancelAndJoin()
+
+        val legacyProto = UserPreferences.getDefaultInstance().copy {
+            distanceUnit = DistanceUnitProto.DISTANCE_UNIT_IMPERIAL
+            showsHikingRoutes = false
+        }
+        assertThat(legacyProto.hasCommonsPhotosEnabled()).isFalse()
+        val legacyFile = tempFolder.newFile("prefs_legacy.pb").apply {
+            outputStream().use { legacyProto.writeTo(it) }
+        }
+        val legacyStore = DataStoreModule.createUserPreferencesDataStore(
+            scope = backgroundScope,
+            produceFile = { legacyFile }
+        )
+        val legacySettings = OpenHikesPreferencesDataSource(legacyStore).userSettings.first()
+        assertThat(legacySettings.commonsPhotosEnabled).isTrue()
+        assertThat(legacySettings.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+        assertThat(legacySettings.showsHikingRoutes).isFalse()
     }
 
     private fun createDataStore(scope: CoroutineScope, file: File): DataStore<UserPreferences> =

@@ -1,6 +1,7 @@
 package app.openhikes.feature.trailmaker
 
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.TrailDraftLoadResult
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.location.LocationPermissionStatus
@@ -164,7 +165,7 @@ class TrailMakerViewModelTest {
         val loadGate = CompletableDeferred<Unit>()
         val backing = FakeTrailDraftRepository(initialDraft = existingDraft)
         val delayedRepo = object : TrailDraftRepository by backing {
-            override suspend fun loadDraft(): StoredTrailDraft {
+            override suspend fun loadDraft(): TrailDraftLoadResult {
                 loadGate.await()
                 return backing.loadDraft()
             }
@@ -658,7 +659,7 @@ class TrailMakerViewModelTest {
         val vm = createViewModel(draftRepository = draftRepo, overlayState = overlayState)
         advanceUntilIdle()
 
-        val saved = draftRepo.loadDraft()
+        val saved = (draftRepo.loadDraft() as TrailDraftLoadResult.Loaded).draft
         assertThat(saved.waypoints.map { it.name }).containsExactly("Thumsee", "Kaitl", "Overlook").inOrder()
         assertThat(saved.travelMode).isEqualTo(TrailTravelMode.WALKING)
         assertThat(saved.snapsToPaths).isFalse()
@@ -678,7 +679,7 @@ class TrailMakerViewModelTest {
         }
         createViewModel(draftRepository = startOnlyRepo, overlayState = startOnlyOverlay)
         advanceUntilIdle()
-        val filled = startOnlyRepo.loadDraft()
+        val filled = (startOnlyRepo.loadDraft() as TrailDraftLoadResult.Loaded).draft
         assertThat(filled.waypoints.map { it.name }).containsExactly("Thumsee", "Summit").inOrder()
         assertThat(filled.startIsOpen).isFalse()
 
@@ -688,7 +689,7 @@ class TrailMakerViewModelTest {
         }
         createViewModel(draftRepository = emptyRepo, overlayState = emptyOverlay)
         advanceUntilIdle()
-        val fromEmpty = emptyRepo.loadDraft()
+        val fromEmpty = (emptyRepo.loadDraft() as TrailDraftLoadResult.Loaded).draft
         assertThat(fromEmpty.waypoints.map { it.name }).containsExactly("Summit")
         assertThat(fromEmpty.startIsOpen).isTrue()
     }

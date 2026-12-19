@@ -1,7 +1,17 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.data.RecordedHike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RecordingDistanceAccumulator
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
+import app.openhikes.core.model.RecordingPreparation
+import app.openhikes.core.model.RecordingPreparationResult
+import app.openhikes.core.model.TrailGraph
+import app.openhikes.core.model.TrailGraphEdge
+import app.openhikes.core.model.TrailGraphEdgeId
+import app.openhikes.core.model.TrailGraphNode
+import app.openhikes.core.model.TrailMatcher
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -12,6 +22,8 @@ import java.nio.ByteOrder
 import java.time.Duration
 import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -161,6 +173,38 @@ class TrackJournalTest {
         assertThat(recovered.journalFile.length()).isEqualTo(
             (TrackJournalCodec.HEADER_BYTE_COUNT + 2 * TrackJournalCodec.RECORD_BYTE_COUNT).toLong()
         )
+    }
+
+    @Test
+    fun theTornTailBreakSurvivesASecondRecoveryBeforeTheFirstFix() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val journal = newJournal(dispatcher)
+        journal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = clock.now().toEpochMilli())
+        journal.append(pointAt(offsetSeconds = 1L))
+        journal.flush()
+        journal.close()
+        journal.journalFile.appendBytes(byteArrayOf(1, 2, 3))
+
+        val firstRecovery = TrackJournal(journal.directory, clock, dispatcher)
+        firstRecovery.reopenForAppending()
+        firstRecovery.close()
+        val metadataBeforeFirstFix = firstRecovery.metadataFile.readText()
+
+        val secondRecovery = TrackJournal(journal.directory, clock, dispatcher)
+        secondRecovery.reopenForAppending()
+        secondRecovery.append(pointAt(offsetSeconds = 30L))
+        secondRecovery.flush()
+        secondRecovery.close()
+        // The point reached disk before the metadata update.
+        secondRecovery.metadataFile.writeText(metadataBeforeFirstFix)
+
+        val thirdRecovery = TrackJournal(journal.directory, clock, dispatcher)
+        thirdRecovery.reopenForAppending()
+        thirdRecovery.append(pointAt(offsetSeconds = 40L))
+        val session = checkNotNull(thirdRecovery.loadSession())
+        assertThat(session.points.map { it.flags })
+            .containsExactly(RecordingPointFlags.NONE, RecordingPointFlags.RESUMED, RecordingPointFlags.NONE)
+            .inOrder()
     }
 
     @Test
@@ -315,6 +359,539 @@ class TrackJournalTest {
         assertThat(checkNotNull(journal.loadSession()).metadata.sessionId).isEqualTo("next")
     }
 
+    @Test
+    fun lostResumeRecordBreaksSurvivingRunsAcrossPreparationElevationTrailMatchingAndGpx() = runTest {
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        val sessionId = UUID.randomUUID().toString()
+        journal.start(sessionId = sessionId, startedAtEpochMillis = 1_000L, title = "Transfer")
+        transferFixture().forEach { journal.append(it) }
+        journal.flush()
+
+        val intact = checkNotNull(journal.loadSession()).points
+        val intactAcc = RecordingDistanceAccumulator().apply {
+            RecordingPreparation.normalizedPoints(intact).forEach(::append)
+        }
+        assertThat(intactAcc.distanceMeters).isWithin(1.0).of(33.36)
+        assertThat(intactAcc.recordedDurationSeconds).isWithin(0.01).of(30.0)
+
+        corruptRecordDouble(journal.journalFile, recordIndex = 2, byteOffsetInRecord = 0, value = Double.NaN)
+
+        val decoded = checkNotNull(journal.loadSession()).points
+        assertThat(decoded).hasSize(4)
+        assertThat(decoded.map { it.flags }).containsExactly(
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.NON_PEDESTRIAN or RecordingPointFlags.RESUMED,
+            RecordingPointFlags.NONE
+        ).inOrder()
+
+        val normalized = RecordingPreparation.normalizedPoints(decoded)
+        val accumulator = RecordingDistanceAccumulator().apply { normalized.forEach(::append) }
+        assertThat(accumulator.distanceMeters).isWithin(1.0).of(22.24)
+        assertThat(accumulator.recordedDurationSeconds).isWithin(0.01).of(20.0)
+        assertThat(accumulator.elevationGainMeters).isWithin(0.01).of(0.0)
+        assertThat(TrailMatcher.isGap(normalized[1], normalized[2])).isFalse()
+
+        val preparedResult = RecordingPreparation.prepareForSave(normalized, startedAtEpochMillis = 1_000L)
+        val prepared = (preparedResult as RecordingPreparationResult.Success).prepared
+        assertThat(prepared.distanceMeters).isWithin(1.0).of(22.24)
+        assertThat(prepared.routeLengthMeters).isWithin(1.0).of(22.24)
+        assertThat(prepared.recordedSeconds).isWithin(0.01).of(20.0)
+        assertThat(prepared.elevationGainMeters).isWithin(0.01).of(0.0)
+
+        val gpx = RecordedHike.gpx(
+            hikeId = HikeId(sessionId),
+            title = "Transfer",
+            customName = null,
+            startedAtEpochMillis = 1_000L,
+            prepared = prepared
+        )
+        assertThat(Regex("<trkseg>").findAll(gpx.xml).count()).isEqualTo(2)
+    }
+
+    @Test
+    fun outOfRangeTimestampIsALostRecordAndBreaksTheTransfer() = runTest {
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        journal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = 1_000L)
+        transferFixture().forEach { journal.append(it) }
+        journal.flush()
+
+        corruptRecordDouble(journal.journalFile, recordIndex = 2, byteOffsetInRecord = 16, value = 1e20)
+
+        val decoded = checkNotNull(journal.loadSession()).points
+        assertThat(decoded.map { it.timestampEpochMillis })
+            .containsExactly(1_000L, 11_000L, 731_000L, 741_000L)
+            .inOrder()
+        val accumulator = RecordingDistanceAccumulator().apply {
+            RecordingPreparation.normalizedPoints(decoded).forEach(::append)
+        }
+        assertThat(accumulator.distanceMeters).isWithin(1.0).of(22.24)
+        assertThat(accumulator.recordedDurationSeconds).isWithin(0.01).of(20.0)
+    }
+
+    @Test
+    fun betterDuplicateOfTheRecoveredResumeFixKeepsTheBreakThroughTrailMatchedStop() = runTest {
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        journal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = 1_000L)
+        val fixture = transferFixture()
+        fixture.take(4).forEach { journal.append(it) }
+        journal.append(fixture[3].copy(horizontalAccuracyMeters = 1.0, flags = RecordingPointFlags.NONE))
+        journal.append(fixture[4])
+        journal.flush()
+
+        corruptRecordDouble(journal.journalFile, recordIndex = 2, byteOffsetInRecord = 0, value = Double.NaN)
+
+        val decoded = checkNotNull(journal.loadSession()).points
+        val normalized = RecordingPreparation.normalizedPoints(decoded)
+        assertThat(normalized.map { it.timestampEpochMillis })
+            .containsExactly(1_000L, 11_000L, 731_000L, 741_000L)
+            .inOrder()
+        assertThat(normalized[2].horizontalAccuracyMeters).isEqualTo(1.0)
+        assertThat(normalized[2].hasFlag(RecordingPointFlags.RESUMED)).isTrue()
+
+        val result = RecordingPreparation.prepareForSave(
+            decoded,
+            startedAtEpochMillis = 1_000L,
+            graph = northboundTrail()
+        )
+        val prepared = (result as RecordingPreparationResult.Success).prepared
+        assertThat(checkNotNull(prepared.matchResult).points).isNotEmpty()
+        assertThat(prepared.distanceMeters).isWithin(1.0).of(22.24)
+        assertThat(prepared.recordedSeconds).isWithin(0.01).of(20.0)
+        assertThat(prepared.route.count { it.isPauseBoundary }).isEqualTo(1)
+    }
+
+    @Test
+    fun backdatedTrimCarriesTheBreakOfADiscardedResumeFixToTheNextKeptRecord() = runTest {
+        val startMillis = clock.now().toEpochMilli()
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        journal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = startMillis)
+        val beyondTransfer = 0.0100
+        listOf(1L, 2L, 30L, 31L, 25L).forEach { journal.append(pointAt(offsetSeconds = it)) }
+        listOf(5L, 6L).forEach {
+            val point = pointAt(offsetSeconds = it)
+            journal.append(point.copy(latitude = point.latitude + beyondTransfer))
+        }
+        journal.flush()
+        corruptRecordDouble(journal.journalFile, recordIndex = 3, byteOffsetInRecord = 0, value = Double.NaN)
+
+        val cutoff = startMillis + 10_000L
+        journal.pauseDiscardingPointsAfter(atEpochMillis = cutoff, cutoffEpochMillis = cutoff)
+
+        val loaded = checkNotNull(journal.loadSession()).points
+        assertThat(loaded.map { it.timestampEpochMillis - startMillis })
+            .containsExactly(1_000L, 2_000L, 5_000L, 6_000L)
+            .inOrder()
+        assertThat(loaded.map { it.flags }).containsExactly(
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.RESUMED,
+            RecordingPointFlags.NONE
+        ).inOrder()
+        val accumulator = RecordingDistanceAccumulator().apply {
+            RecordingPreparation.normalizedPoints(loaded).forEach(::append)
+        }
+        assertThat(accumulator.distanceMeters).isLessThan(100.0)
+    }
+
+    @Test
+    fun consecutiveBadRecordsAndLeadingBadRecordPreserveSurvivingRunsAndFlags() = runTest {
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        journal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = clock.now().toEpochMilli())
+        journal.append(pointAt(offsetSeconds = 0L))
+        journal.append(pointAt(offsetSeconds = 10L))
+        journal.append(pointAt(offsetSeconds = 20L))
+        journal.append(pointAt(offsetSeconds = 30L))
+        journal.append(pointAt(offsetSeconds = 40L, flags = RecordingPointFlags.NON_PEDESTRIAN))
+        journal.append(pointAt(offsetSeconds = 50L))
+        journal.flush()
+
+        corruptRecordDouble(journal.journalFile, recordIndex = 2, byteOffsetInRecord = 0, value = Double.NaN)
+        corruptRecordDouble(journal.journalFile, recordIndex = 3, byteOffsetInRecord = 16, value = Double.NaN)
+
+        val loaded = checkNotNull(journal.loadSession())
+        assertThat(loaded.points).hasSize(4)
+        assertThat(loaded.points.map { it.flags }).containsExactly(
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.NON_PEDESTRIAN or RecordingPointFlags.RESUMED,
+            RecordingPointFlags.NONE
+        ).inOrder()
+
+        val leadingBadJournal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        leadingBadJournal.start(
+            sessionId = UUID.randomUUID().toString(),
+            startedAtEpochMillis = clock.now().toEpochMilli()
+        )
+        leadingBadJournal.append(pointAt(offsetSeconds = 0L))
+        leadingBadJournal.append(pointAt(offsetSeconds = 10L))
+        leadingBadJournal.append(pointAt(offsetSeconds = 20L))
+        leadingBadJournal.flush()
+
+        corruptRecordDouble(
+            leadingBadJournal.journalFile,
+            recordIndex = 0,
+            byteOffsetInRecord = 0,
+            value = Double.NaN
+        )
+
+        val leadingLoaded = checkNotNull(leadingBadJournal.loadSession())
+        assertThat(leadingLoaded.points).hasSize(2)
+        assertThat(leadingLoaded.points.map { it.flags }).containsExactly(
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.NONE
+        ).inOrder()
+    }
+
+    @Test
+    fun pauseDiscardingPointsAfterUsesPhysicalOffsetsAcrossLostRecord() = runTest {
+        val startMillis = clock.now().toEpochMilli()
+        val cutoff = startMillis + 6_000L
+
+        val inOrderJournal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        inOrderJournal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = startMillis)
+        inOrderJournal.append(pointAt(offsetSeconds = 1L))
+        inOrderJournal.append(pointAt(offsetSeconds = 3L))
+        inOrderJournal.append(pointAt(offsetSeconds = 5L))
+        inOrderJournal.append(pointAt(offsetSeconds = 12L))
+        inOrderJournal.append(pointAt(offsetSeconds = 20L))
+        inOrderJournal.flush()
+        corruptRecordDouble(inOrderJournal.journalFile, recordIndex = 1, byteOffsetInRecord = 0, value = Double.NaN)
+
+        inOrderJournal.pauseDiscardingPointsAfter(atEpochMillis = cutoff, cutoffEpochMillis = cutoff)
+
+        val inOrderLoaded = checkNotNull(inOrderJournal.loadSession())
+        assertThat(inOrderLoaded.points.map { it.timestampEpochMillis - startMillis })
+            .containsExactly(1_000L, 5_000L)
+            .inOrder()
+        assertThat(inOrderLoaded.points.map { it.flags })
+            .containsExactly(RecordingPointFlags.NONE, RecordingPointFlags.RESUMED)
+            .inOrder()
+
+        val outOfOrderJournal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        outOfOrderJournal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = startMillis)
+        outOfOrderJournal.append(pointAt(offsetSeconds = 1L))
+        outOfOrderJournal.append(pointAt(offsetSeconds = 3L))
+        outOfOrderJournal.append(pointAt(offsetSeconds = 12L))
+        outOfOrderJournal.append(pointAt(offsetSeconds = 5L))
+        outOfOrderJournal.append(pointAt(offsetSeconds = 20L))
+        outOfOrderJournal.flush()
+        corruptRecordDouble(outOfOrderJournal.journalFile, recordIndex = 1, byteOffsetInRecord = 0, value = Double.NaN)
+
+        outOfOrderJournal.pauseDiscardingPointsAfter(atEpochMillis = cutoff, cutoffEpochMillis = cutoff)
+
+        val outOfOrderLoaded = checkNotNull(outOfOrderJournal.loadSession())
+        assertThat(outOfOrderLoaded.points.map { it.timestampEpochMillis - startMillis })
+            .containsExactly(1_000L, 5_000L)
+            .inOrder()
+        assertThat(outOfOrderLoaded.points.map { it.flags })
+            .containsExactly(RecordingPointFlags.NONE, RecordingPointFlags.RESUMED)
+            .inOrder()
+    }
+
+    @Test
+    fun tornTailWithNoFollowingPointPreservesRunAndBreaksOnlyOnSubsequentAppend() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val stopDir = tempFolder.newFolder("journal-torn-stop")
+        val stopJournal = TrackJournal(stopDir, clock, dispatcher)
+        val startedAt = clock.now().toEpochMilli()
+        stopJournal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = startedAt)
+        stopJournal.append(pointAt(offsetSeconds = 0L))
+        stopJournal.append(pointAt(offsetSeconds = 10L))
+        stopJournal.flush()
+        stopJournal.close()
+        RandomAccessFile(stopJournal.journalFile, "rw").use { raf ->
+            raf.seek(raf.length())
+            raf.write(byteArrayOf(1, 2, 3, 4, 5))
+        }
+
+        val readBeforeStop = checkNotNull(TrackJournal(stopDir, clock, dispatcher).loadSession())
+        assertThat(readBeforeStop.points.map { it.flags })
+            .containsExactly(RecordingPointFlags.NONE, RecordingPointFlags.NONE)
+            .inOrder()
+
+        val stopped = TrackJournal(stopDir, clock, dispatcher)
+        stopped.reopenForAppending()
+        stopped.finish(atEpochMillis = startedAt + 15_000L)
+        val readAfterStop = checkNotNull(stopped.loadSession())
+        assertThat(readAfterStop.points.map { it.flags })
+            .containsExactly(RecordingPointFlags.NONE, RecordingPointFlags.NONE)
+            .inOrder()
+
+        val appendDir = tempFolder.newFolder("journal-torn-append")
+        val appendJournal = TrackJournal(appendDir, clock, dispatcher)
+        appendJournal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = startedAt)
+        appendJournal.append(pointAt(offsetSeconds = 0L))
+        appendJournal.append(pointAt(offsetSeconds = 10L))
+        appendJournal.flush()
+        appendJournal.close()
+        RandomAccessFile(appendJournal.journalFile, "rw").use { raf ->
+            raf.seek(raf.length())
+            raf.write(byteArrayOf(1, 2, 3, 4, 5))
+        }
+
+        val recovered = TrackJournal(appendDir, clock, dispatcher)
+        recovered.reopenForAppending()
+        recovered.append(pointAt(offsetSeconds = 30L, flags = RecordingPointFlags.NON_PEDESTRIAN))
+        recovered.flush()
+        val readAfterAppend = checkNotNull(recovered.loadSession())
+        assertThat(readAfterAppend.points.map { it.flags }).containsExactly(
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.NON_PEDESTRIAN or RecordingPointFlags.RESUMED
+        ).inOrder()
+    }
+
+    /** The ticket's walk: two short runs 10 s apart either side of a 700 s, 1.1 km paused transfer. */
+    private fun transferFixture(): List<RecordingPoint> = listOf(
+        RecordingPoint(0.0, 0.0, 1_000L, 3.0, elevationMeters = 500.0),
+        RecordingPoint(0.0001, 0.0, 11_000L, 3.0, elevationMeters = 500.0),
+        RecordingPoint(0.0100, 0.0, 721_000L, 3.0, elevationMeters = 800.0, flags = RecordingPointFlags.RESUMED),
+        RecordingPoint(
+            0.0101,
+            0.0,
+            731_000L,
+            3.0,
+            elevationMeters = 800.0,
+            flags = RecordingPointFlags.NON_PEDESTRIAN
+        ),
+        RecordingPoint(0.0102, 0.0, 741_000L, 3.0, elevationMeters = 800.0)
+    )
+
+    /** A footpath due north along longitude 0 under the whole [transferFixture]. */
+    private fun northboundTrail(): TrailGraph {
+        val nodes = (0..12).map { TrailGraphNode(it.toLong() + 1, it * 0.001, 0.0) }
+        val edges = nodes.zipWithNext().mapIndexed { index, (from, to) ->
+            TrailGraphEdge(TrailGraphEdgeId(1, index), from.id, to.id, lengthMeters = 0.0, highway = "path")
+        }
+        return TrailGraph(nodes, edges)
+    }
+
+    private fun corruptRecordDouble(file: File, recordIndex: Int, byteOffsetInRecord: Int, value: Double) {
+        val bytes = file.readBytes()
+        val offset = TrackJournalCodec.HEADER_BYTE_COUNT +
+            recordIndex * TrackJournalCodec.RECORD_BYTE_COUNT +
+            byteOffsetInRecord
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putDouble(offset, value)
+        file.writeBytes(bytes)
+    }
+
+    @Test
+    fun oneShotFlushFailureSchedulesBoundedRetryAndPersistsExactOnce() = runTest {
+        val dir = tempFolder.newFolder("journal-one-shot-retry")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val handleFactory = FaultyHandleFactory(remainingSyncFailures = 1)
+        val journal = TrackJournal(
+            directory = dir,
+            clock = clock,
+            ioDispatcher = dispatcher,
+            handleFactory = handleFactory,
+            flushScope = backgroundScope
+        )
+        val failures = mutableListOf<TrackJournalFlushFailure>()
+        val collectJob = backgroundScope.launch(dispatcher) {
+            journal.backgroundFlushFailures.toList(failures)
+        }
+        val sessionId = UUID.randomUUID().toString()
+        val point = pointAt(offsetSeconds = 1L)
+        journal.start(sessionId = sessionId, startedAtEpochMillis = clock.now().toEpochMilli())
+        journal.append(point)
+        runCurrent()
+
+        val flushError = runCatching { journal.flush() }.exceptionOrNull()
+        assertThat(flushError).isInstanceOf(TrackJournalException.Io::class.java)
+        assertThat(handleFactory.syncAttempts).isEqualTo(1)
+        assertThat(journal.journalFile.length()).isEqualTo(TrackJournalCodec.HEADER_BYTE_COUNT.toLong())
+
+        clock.advanceBy(Duration.ofSeconds(60))
+        advanceTimeBy(60_000L)
+        runCurrent()
+
+        assertThat(handleFactory.syncAttempts).isEqualTo(2)
+        assertThat(journal.journalFile.length()).isEqualTo(
+            (TrackJournalCodec.HEADER_BYTE_COUNT + TrackJournalCodec.RECORD_BYTE_COUNT).toLong()
+        )
+        assertThat(failures).isEmpty()
+
+        val freshReader = TrackJournal(directory = dir, clock = clock, ioDispatcher = dispatcher)
+        val loaded = checkNotNull(freshReader.loadSession())
+        assertThat(loaded.metadata.sessionId).isEqualTo(sessionId)
+        assertThat(loaded.points).hasSize(1)
+        assertThat(loaded.points.single().timestampEpochMillis).isEqualTo(point.timestampEpochMillis)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun sustainedFlushFailureStopsAfterBoundedRetriesAndPreservesPendingForRecovery() = runTest {
+        val dir = tempFolder.newFolder("journal-sustained-failure")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val handleFactory = FaultyHandleFactory(failAllSynchronizes = true)
+        val journal = TrackJournal(
+            directory = dir,
+            clock = clock,
+            ioDispatcher = dispatcher,
+            handleFactory = handleFactory,
+            flushScope = backgroundScope
+        )
+        val failures = mutableListOf<TrackJournalFlushFailure>()
+        val collectJob = backgroundScope.launch(dispatcher) {
+            journal.backgroundFlushFailures.toList(failures)
+        }
+        val sessionId = UUID.randomUUID().toString()
+        val point = pointAt(offsetSeconds = 1L)
+        journal.start(sessionId = sessionId, startedAtEpochMillis = clock.now().toEpochMilli())
+        journal.append(point)
+        runCurrent()
+
+        val flushError = runCatching { journal.flush() }.exceptionOrNull()
+        assertThat(flushError).isInstanceOf(TrackJournalException.Io::class.java)
+
+        clock.advanceBy(Duration.ofSeconds(60))
+        advanceTimeBy(60_000L)
+        runCurrent()
+
+        val expectedAttempts = 1 + TrackJournal.MAX_FLUSH_RETRY_ATTEMPTS
+        assertThat(handleFactory.syncAttempts).isEqualTo(expectedAttempts)
+        assertThat(failures).hasSize(1)
+
+        // Full storage must not retry forever.
+        clock.advanceBy(Duration.ofMinutes(5))
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertThat(handleFactory.syncAttempts).isEqualTo(expectedAttempts)
+
+        val readerDuringFailure = TrackJournal(directory = dir, clock = clock, ioDispatcher = dispatcher)
+        assertThat(checkNotNull(readerDuringFailure.loadSession()).points).isEmpty()
+
+        // Once storage recovers, pending records are still preserved and flush exact-once.
+        assertThat(journal.isUnresolved(failures.single())).isTrue()
+        handleFactory.failAllSynchronizes = false
+        journal.flush()
+        assertThat(journal.isUnresolved(failures.single())).isFalse()
+        val readerAfterRecovery = TrackJournal(directory = dir, clock = clock, ioDispatcher = dispatcher)
+        val recovered = checkNotNull(readerAfterRecovery.loadSession())
+        assertThat(recovered.metadata.sessionId).isEqualTo(sessionId)
+        assertThat(recovered.points).hasSize(1)
+        assertThat(recovered.points.single().timestampEpochMillis).isEqualTo(point.timestampEpochMillis)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun scheduledRetryCannotWriteIntoDiscardedOrSubsequentSession() = runTest {
+        val dir = tempFolder.newFolder("journal-retry-session-isolation")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val handleFactory = FaultyHandleFactory(remainingSyncFailures = 1)
+        val journal = TrackJournal(
+            directory = dir,
+            clock = clock,
+            ioDispatcher = dispatcher,
+            handleFactory = handleFactory,
+            flushScope = backgroundScope
+        )
+        journal.start(sessionId = "discarded-session", startedAtEpochMillis = clock.now().toEpochMilli())
+        journal.append(pointAt(offsetSeconds = 1L))
+        runCurrent()
+        assertThat(runCatching { journal.flush() }.exceptionOrNull()).isInstanceOf(TrackJournalException.Io::class.java)
+
+        clock.advanceBy(Duration.ofSeconds(1))
+        advanceTimeBy(1_000L)
+        journal.discard()
+        clock.advanceBy(Duration.ofSeconds(60))
+        advanceTimeBy(60_000L)
+        runCurrent()
+
+        assertThat(handleFactory.syncAttempts).isEqualTo(1)
+        assertThat(journal.journalFile.exists()).isFalse()
+        assertThat(journal.metadataFile.exists()).isFalse()
+
+        // Repeat with an immediate subsequent session before the failed session's retry would fire.
+        handleFactory.remainingSyncFailures = 1
+        journal.start(sessionId = "old-session", startedAtEpochMillis = clock.now().toEpochMilli())
+        journal.append(pointAt(offsetSeconds = 2L))
+        runCurrent()
+        assertThat(runCatching { journal.flush() }.exceptionOrNull()).isInstanceOf(TrackJournalException.Io::class.java)
+
+        journal.discard()
+        val nextPoint = pointAt(offsetSeconds = 10L)
+        journal.start(sessionId = "new-session", startedAtEpochMillis = clock.now().toEpochMilli())
+        journal.append(nextPoint)
+        runCurrent()
+
+        clock.advanceBy(Duration.ofSeconds(60))
+        advanceTimeBy(60_000L)
+        runCurrent()
+
+        val freshReader = TrackJournal(directory = dir, clock = clock, ioDispatcher = dispatcher)
+        val loaded = checkNotNull(freshReader.loadSession())
+        assertThat(loaded.metadata.sessionId).isEqualTo("new-session")
+        assertThat(loaded.points).hasSize(1)
+        assertThat(loaded.points.single().timestampEpochMillis).isEqualTo(nextPoint.timestampEpochMillis)
+    }
+
+    @Test
+    fun readTriggeredFlushFailureKeepsBoundedRetryScheduled() = runTest {
+        val dir = tempFolder.newFolder("journal-read-flush-retry")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val handleFactory = FaultyHandleFactory(remainingSyncFailures = 2)
+        val journal = TrackJournal(
+            directory = dir,
+            clock = clock,
+            ioDispatcher = dispatcher,
+            handleFactory = handleFactory,
+            flushScope = backgroundScope
+        )
+        val failures = mutableListOf<TrackJournalFlushFailure>()
+        backgroundScope.launch(dispatcher) { journal.backgroundFlushFailures.toList(failures) }
+        val point = pointAt(offsetSeconds = 1L)
+        journal.start(sessionId = "read-session", startedAtEpochMillis = clock.now().toEpochMilli())
+        journal.append(point)
+        runCurrent()
+
+        assertThat(runCatching { journal.flush() }.exceptionOrNull()).isInstanceOf(TrackJournalException.Io::class.java)
+        assertThat(runCatching { journal.loadSession() }.exceptionOrNull())
+            .isInstanceOf(TrackJournalException.Io::class.java)
+        assertThat(handleFactory.syncAttempts).isEqualTo(2)
+
+        clock.advanceBy(Duration.ofSeconds(60))
+        advanceTimeBy(60_000L)
+        runCurrent()
+
+        assertThat(handleFactory.syncAttempts).isEqualTo(3)
+        assertThat(failures).isEmpty()
+        val loaded = checkNotNull(TrackJournal(dir, clock, dispatcher).loadSession())
+        assertThat(loaded.points.map { it.timestampEpochMillis }).containsExactly(point.timestampEpochMillis)
+    }
+
+    @Test
+    fun wallClockRollbackDoesNotDelayQuietFeedScheduledFlush() = runTest {
+        val dir = tempFolder.newFolder("journal-wall-clock-rollback")
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val journal = TrackJournal(
+            directory = dir,
+            clock = clock,
+            ioDispatcher = dispatcher,
+            flushScope = backgroundScope
+        )
+        val initialInstant = clock.now()
+        journal.start(sessionId = "rollback-session", startedAtEpochMillis = initialInstant.toEpochMilli())
+
+        // Roll wall clock back by one hour without rewinding monotonic time.
+        clock.set(initialInstant.minus(Duration.ofHours(1)))
+        val point = pointAt(offsetSeconds = 1L)
+        journal.append(point)
+        runCurrent()
+        assertThat(journal.journalFile.length()).isEqualTo(TrackJournalCodec.HEADER_BYTE_COUNT.toLong())
+
+        clock.advanceBy(Duration.ofMillis(TrackJournal.MAX_FLUSH_INTERVAL_MILLIS))
+        advanceTimeBy(TrackJournal.MAX_FLUSH_INTERVAL_MILLIS)
+        runCurrent()
+
+        val freshReader = TrackJournal(directory = dir, clock = clock, ioDispatcher = dispatcher)
+        val loaded = checkNotNull(freshReader.loadSession())
+        assertThat(loaded.points).hasSize(1)
+        assertThat(loaded.metadata.lastUpdatedAtEpochMillis).isEqualTo(clock.now().toEpochMilli())
+    }
+
     private fun newJournal(dispatcher: kotlinx.coroutines.CoroutineDispatcher): TrackJournal = TrackJournal(
         directory = tempFolder.newFolder(),
         clock = clock,
@@ -337,7 +914,14 @@ class TrackJournalTest {
         flags = flags
     )
 
-    private class FaultyHandleFactory(var failNextSynchronize: Boolean) : TrackJournalHandleFactory {
+    private class FaultyHandleFactory(
+        var failNextSynchronize: Boolean = false,
+        var remainingSyncFailures: Int = 0,
+        var failAllSynchronizes: Boolean = false
+    ) : TrackJournalHandleFactory {
+        var syncAttempts: Int = 0
+            private set
+
         override fun open(file: File): TrackJournalHandle {
             val delegate = FileTrackJournalHandle(file)
             return object : TrackJournalHandle {
@@ -346,10 +930,20 @@ class TrackJournalTest {
                 override fun write(bytes: ByteArray) = delegate.write(bytes)
 
                 override fun synchronize() {
-                    if (failNextSynchronize) {
-                        failNextSynchronize = false
-                        throw IOException("Injected fsync failure")
+                    syncAttempts += 1
+                    val failureMessage = when {
+                        failAllSynchronizes -> "Injected sustained fsync failure"
+                        remainingSyncFailures > 0 -> {
+                            remainingSyncFailures -= 1
+                            "Injected transient fsync failure"
+                        }
+                        failNextSynchronize -> {
+                            failNextSynchronize = false
+                            "Injected fsync failure"
+                        }
+                        else -> null
                     }
+                    if (failureMessage != null) throw IOException(failureMessage)
                     delegate.synchronize()
                 }
 

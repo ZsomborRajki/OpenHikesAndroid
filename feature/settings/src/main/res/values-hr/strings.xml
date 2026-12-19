@@ -135,6 +135,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Podaci o turama i mjesta fotografija ipak su spremljeni bez tih slikovnih datoteka. Prije nego što zamijenite stari telefon, spremite s njega kopije fotografija koje nedostaju ili se ne mogu pročitati — ponovno vraćanje preskače ture koje su već na ovom telefonu ako ih najprije ne obrišete.</string>
     <string name="settings_backup_error_write">Sigurnosnu kopiju nije moguće spremiti. Provjerite ima li odabrano mjesto prostora pa pokušajte ponovno.</string>
     <string name="settings_backup_error_too_large">Vaša biblioteka je prevelika za sigurnosnu kopiju u jednoj datoteci. Spremite pojedinačne ture s njihovih stranica ili uklonite ture koje vam ne trebaju pa pokušajte ponovno.</string>
+    <string name="settings_backup_error_unreadable_route">Nije moguće izraditi sigurnosnu kopiju biblioteke jer jedna od vaših spremljenih tura ima oštećenu rutu. Vaše spremljene ture ostale su netaknute. Spremite ispravne ture s njihovih stranica ili uklonite oštećenu turu pa pokušajte ponovno.</string>
     <string name="settings_restore_error_not_backup">Ova datoteka nije sigurnosna kopija biblioteke OpenHikes.</string>
     <string name="settings_restore_error_newer">Ova sigurnosna kopija dolazi iz novije verzije aplikacije OpenHikes. Ažurirajte aplikaciju pa pokušajte ponovno.</string>
     <string name="settings_restore_error_too_large">Ova sigurnosna kopija je prevelika za vraćanje. Oslobodite prostor pa pokušajte ponovno.</string>
@@ -157,8 +158,4 @@
     <string name="settings_delete_saved_tiles_confirm">Obriši sve</string>
     <string name="settings_delete_saved_tiles_cancel">Poništi</string>
     <string name="settings_delete_saved_tiles_failed">Neke spremljene pločice nije moguće obrisati. Karte tura prikazuju što je ostalo.</string>
-    <string name="settings_section_subscription">Pretplata</string>
-    <string name="settings_pro_subscribed">Pretplaćeno</string>
-    <string name="settings_pro_paywall_hint">Otvara zaslon pretplate, gdje se kupnje mogu i obnoviti.</string>
-    <string name="settings_pro_manage_hint">Otvara postavke pretplate na Google Playu.</string>
 </resources>

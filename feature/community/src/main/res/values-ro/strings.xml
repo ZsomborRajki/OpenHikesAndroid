@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Se încarcă ruta…</string>
     <string name="community_preview_failure_title">Acest traseu nu a putut fi încărcat</string>
     <string name="community_preview_failure_body">Verificați conexiunea și reîncercați.</string>
+    <string name="community_preview_rate_limited_body">Așteptați puțin și reîncercați.</string>
     <string name="community_preview_elevation_credit">Altitudine furnizată de %1$s.</string>
     <string name="community_preview_stats_distance">Distanță</string>
     <string name="community_preview_stats_gain">Urcare totală</string>

@@ -108,4 +108,15 @@
         <item quantity="many">%1$d фото</item>
         <item quantity="other">%1$d фото</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Не вдалося завантажити збережену чернетку.</string>
+    <string name="trail_restore_failure_read_message">Попередню чернетку не вдалося прочитати, тому її залишено без змін. Спробуйте ще раз або почніть нову стежку, щоб замінити її.</string>
+    <string name="trail_restore_failure_malformed_title">Не вдалося відкрити збережену чернетку.</string>
+    <string name="trail_restore_failure_malformed_message">Чернетку на цьому пристрої не вдалося прочитати, і її залишено без змін. Почніть нову стежку, щоб замінити її, або закрийте редактор.</string>
+    <string name="trail_restore_failure_start_fresh">Почати нову стежку</string>
+    <string name="trail_restore_failure_close">Закрити</string>
+    <string name="trail_restore_failure_start_fresh_failed">Стару чернетку не вдалося очистити, тому нічого не змінено. Спробуйте ще раз або закрийте редактор.</string>
+    <string name="trail_temporary_storage_notice">Під час цього запуску використовується тимчасове сховище, тому цю чернетку не можна зберегти або залишити на потім.</string>
+    <string name="trail_temporary_close_dialog_message">Під час цього запуску використовується тимчасове сховище, тому цю чернетку не можна залишити на потім.</string>
+    <string name="trail_temporary_keep_title">Цю чернетку не можна залишити на потім.</string>
+    <string name="trail_temporary_keep_message">Під час цього запуску OpenHikes використовує тимчасове сховище, тому чернетки не можна залишати на потім або зберігати. Ваші наявні походи та чернетки не змінено.</string>
 </resources>

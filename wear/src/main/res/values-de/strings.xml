@@ -69,6 +69,7 @@
     <string name="follow_channel_description">Zeigt die Route, der du folgst, während du nicht in der App bist.</string>
     <string name="follow_permission_needed">Erlaube den genauen Standort, um einer Route mit deiner Uhr zu folgen.</string>
     <string name="follow_permission_allow">Erlauben</string>
+    <string name="follow_refusal_service">Diese Uhr konnte das Folgen dieser Route nicht starten. Versuche es erneut.</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Halte dich an der Gabelung links</string>

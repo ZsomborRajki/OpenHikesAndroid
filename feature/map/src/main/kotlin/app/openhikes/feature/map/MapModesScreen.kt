@@ -33,7 +33,6 @@ private val OfflineTipSpacing = 8.dp
 fun MapModesRoute(
     onClose: () -> Unit,
     onOpenOfflineMaps: () -> Unit,
-    onOpenPaywall: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MapModesViewModel = hiltViewModel()
 ) {
@@ -54,7 +53,6 @@ fun MapModesRoute(
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
         onDismissSaveError = viewModel::onDismissSaveError,
         onDismissOfflineMapsTip = viewModel::onDismissOfflineMapsTip,
-        onOpenPaywall = onOpenPaywall,
         modifier = modifier
     )
 }
@@ -73,8 +71,7 @@ fun MapModesScreen(
     modifier: Modifier = Modifier,
     previews: Map<String, ImageBitmap> = emptyMap(),
     onDismissSaveError: () -> Unit = {},
-    onDismissOfflineMapsTip: () -> Unit = {},
-    onOpenPaywall: () -> Unit = {}
+    onDismissOfflineMapsTip: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         MapModesTopBar(onClose = onClose)
@@ -96,14 +93,8 @@ fun MapModesScreen(
                     selectedStyleId = uiState.selectedStyle.id,
                     selectedIndex = uiState.selectedStyleIndex,
                     previews = previews,
-                    onSelectStyle = onSelectStyle,
-                    onUnlockStyle = onOpenPaywall
+                    onSelectStyle = onSelectStyle
                 )
-            }
-            uiState.lockedChoice?.let { choice ->
-                item(key = "pro-choice-locked") {
-                    MapModesProChoiceNote(styleName = mapStyleDisplayName(choice.id))
-                }
             }
             if (uiState.showsDownloadedMapInstead) {
                 item(key = "downloaded-map-instead") {
@@ -121,8 +112,6 @@ fun MapModesScreen(
             }
             item(key = "footer") {
                 MapModesFooter(
-                    hasMissingApiKeyStyles = uiState.hasMissingApiKeyStyles,
-                    hasLockedStyles = uiState.hasLockedStyles,
                     attribution = uiState.attribution,
                     onOpenUrl = onOpenUrl
                 )

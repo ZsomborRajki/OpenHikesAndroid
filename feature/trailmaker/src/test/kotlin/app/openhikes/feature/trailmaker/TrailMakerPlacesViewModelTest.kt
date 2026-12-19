@@ -38,6 +38,7 @@ import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -361,6 +362,44 @@ class TrailMakerPlacesViewModelTest {
         ViewModelStore().apply { put("maker", viewModel) }.clear()
 
         assertThat(placesOverlay.claimFor(TrailMakerRoute)).isNull()
+    }
+
+    @Test
+    fun failedPlaceKindToggleSurfacesErrorKeepsSavedPinsAndRecoversOnRetryOrDismiss() = runTest(testDispatcher) {
+        val settings = FakeUserSettingsRepository()
+        val viewModel = openMakerWith(settings)
+        tapSearchThisArea()
+        advanceUntilIdle()
+        val pinsBefore = claim.overlay.candidates.map { it.id }
+        val rowsBefore = viewModel.uiState.value.places.rows.map { it.id }
+
+        settings.nextWriteFailure = IOException("storage full")
+        viewModel.onAction(TrailMakerAction.TogglePlaceKind(TrailPlaceSymbol.SHELTER, visible = false))
+        advanceUntilIdle()
+
+        val failed = viewModel.uiState.value.places
+        assertThat(failed.failedSymbols).containsExactly(TrailPlaceSymbol.SHELTER)
+        assertThat(failed.shownSymbols).contains(TrailPlaceSymbol.SHELTER)
+        assertThat(failed.rows.map { it.id }).isEqualTo(rowsBefore)
+        assertThat(claim.overlay.candidates.map { it.id }).isEqualTo(pinsBefore)
+
+        viewModel.onAction(TrailMakerAction.RetryPlaceKindSaves)
+        advanceUntilIdle()
+
+        val retried = viewModel.uiState.value.places
+        assertThat(retried.failedSymbols).isEmpty()
+        assertThat(retried.shownSymbols).doesNotContain(TrailPlaceSymbol.SHELTER)
+        assertThat(claim.overlay.candidates.map { it.id }).doesNotContain("hut")
+
+        settings.nextWriteFailure = IOException("storage full")
+        viewModel.onAction(TrailMakerAction.TogglePlaceKind(TrailPlaceSymbol.WATER, visible = false))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.failedSymbols).containsExactly(TrailPlaceSymbol.WATER)
+
+        viewModel.onAction(TrailMakerAction.DismissPlaceKindSaveError)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.failedSymbols).isEmpty()
+        assertThat(settings.currentSettings.shownSearchPlaceSymbols).contains(TrailPlaceSymbol.WATER)
     }
 
     private fun TestScope.openMakerWith(settings: FakeUserSettingsRepository): TrailMakerViewModel {

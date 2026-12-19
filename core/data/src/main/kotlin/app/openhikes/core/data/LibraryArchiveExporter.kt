@@ -57,11 +57,18 @@ internal class LibraryArchiveExporter(
         for (hikeId in hikeIds) {
             if (failure != null) break
             currentCoroutineContext().ensureActive()
-            val prepared = readSnapshot(hikeId)?.let { prepareHike(it, activeLimits.maxPhotoBytes) }
-            val result = prepared?.let {
-                writer.measureHike(it.archived) { photo -> photo.file?.let(it.originals::get)?.length() }
+            val snapshot = readSnapshot(hikeId)
+            if (snapshot != null) {
+                failure = when (val prepared = prepareHike(snapshot, activeLimits.maxPhotoBytes)) {
+                    is PreparedHikeResult.Failure -> prepared.reason
+                    is PreparedHikeResult.Ready -> {
+                        val result = writer.measureHike(prepared.hike.archived) { photo ->
+                            photo.file?.let(prepared.hike.originals::get)?.length()
+                        }
+                        (result as? LibraryArchiveHikeWriteResult.Failure)?.reason
+                    }
+                }
             }
-            if (result is LibraryArchiveHikeWriteResult.Failure) failure = result.reason
         }
         return failure ?: (writer.writeCompletion() as? LibraryArchiveWriteResult.Failure)?.reason
     }
@@ -87,14 +94,19 @@ internal class LibraryArchiveExporter(
         for ((index, hikeId) in hikeIds.withIndex()) {
             if (failure != null) break
             currentCoroutineContext().ensureActive()
-            val prepared = readSnapshot(hikeId)?.let { prepareHike(it, activeLimits.maxPhotoBytes) }
-            if (prepared != null) {
-                val result = writer.writeHike(prepared.archived) { photo ->
-                    photo.file?.let(prepared.originals::get)?.let(::openStreamOrNull)
-                }
-                when (result) {
-                    is LibraryArchiveHikeWriteResult.Written -> totals.add(prepared, result)
-                    is LibraryArchiveHikeWriteResult.Failure -> failure = result.reason
+            val snapshot = readSnapshot(hikeId)
+            if (snapshot != null) {
+                when (val prepared = prepareHike(snapshot, activeLimits.maxPhotoBytes)) {
+                    is PreparedHikeResult.Failure -> failure = prepared.reason
+                    is PreparedHikeResult.Ready -> {
+                        val result = writer.writeHike(prepared.hike.archived) { photo ->
+                            photo.file?.let(prepared.hike.originals::get)?.let(::openStreamOrNull)
+                        }
+                        when (result) {
+                            is LibraryArchiveHikeWriteResult.Written -> totals.add(prepared.hike, result)
+                            is LibraryArchiveHikeWriteResult.Failure -> failure = result.reason
+                        }
+                    }
                 }
             }
             if (failure == null) onProgress(index + 1, hikeIds.size)
@@ -143,7 +155,13 @@ internal class LibraryArchiveExporter(
         val unavailablePhotoCount: Int
     )
 
-    private suspend fun prepareHike(snapshot: LibraryHikeSnapshot, maxPhotoBytes: Long): PreparedHike {
+    private sealed interface PreparedHikeResult {
+        class Ready(val hike: PreparedHike) : PreparedHikeResult
+
+        data class Failure(val reason: LibraryBackupFailure) : PreparedHikeResult
+    }
+
+    private suspend fun prepareHike(snapshot: LibraryHikeSnapshot, maxPhotoBytes: Long): PreparedHikeResult {
         val originals = LinkedHashMap<String, File>()
         val paths = HashMap<String, String>()
         var oversized = 0
@@ -162,8 +180,9 @@ internal class LibraryArchiveExporter(
                 }
             }
         }
-        val archived = withContext(defaultDispatcher) { snapshot.toArchivedHike(paths) }
-        return PreparedHike(archived, originals, oversized, unavailable)
+        val archived = withContext(defaultDispatcher) { snapshot.toArchivedHikeOrNull(paths) }
+            ?: return PreparedHikeResult.Failure(LibraryBackupFailure.UNREADABLE_ROUTE)
+        return PreparedHikeResult.Ready(PreparedHike(archived, originals, oversized, unavailable))
     }
 
     private class ExportTotals {

@@ -77,6 +77,7 @@
     <string name="follow_channel_description">Shows the trail you’re following while you’re away from the app.</string>
     <string name="follow_permission_needed">Allow precise location to follow a trail with your watch.</string>
     <string name="follow_permission_allow">Allow</string>
+    <string name="follow_refusal_service">This watch couldn’t start following this trail. Try again.</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Keep left at the fork</string>

@@ -69,6 +69,7 @@
     <string name="follow_channel_description">Mostra o percurso que está a seguir enquanto não está na app.</string>
     <string name="follow_permission_needed">Permita a localização exata para seguir um percurso com o relógio.</string>
     <string name="follow_permission_allow">Permitir</string>
+    <string name="follow_refusal_service">Este relógio não conseguiu começar a seguir este percurso. Volte a tentar.</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Mantenha-se à esquerda na bifurcação</string>

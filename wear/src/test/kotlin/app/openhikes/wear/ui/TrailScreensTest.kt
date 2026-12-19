@@ -1,6 +1,12 @@
 package app.openhikes.wear.ui
 
+import android.Manifest
 import android.app.Application
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.AnnotatedString
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.model.DistanceUnit
@@ -175,6 +182,7 @@ class TrailScreensTest {
                 trail = trail,
                 isFollowing = false,
                 needsPermission = false,
+                serviceRefused = false,
                 onFollow = {},
                 onOpenFollow = {},
                 onRemove = { removed++ }
@@ -202,6 +210,7 @@ class TrailScreensTest {
                 isShelfLoaded = true,
                 isFollowing = false,
                 removeFailed = removeFailed,
+                serviceRefused = false,
                 hasPreciseLocation = { true },
                 onFollow = { true },
                 onRemove = { removed++ },
@@ -233,6 +242,7 @@ class TrailScreensTest {
                 trail = trail,
                 isFollowing = false,
                 needsPermission = true,
+                serviceRefused = false,
                 onFollow = {},
                 onOpenFollow = {},
                 onRemove = {}
@@ -243,6 +253,107 @@ class TrailScreensTest {
         composeRule.onNodeWithTag(WatchTestTags.PERMISSION_NOTE)
             .assert(hasTextEqualTo("Allow precise location to follow a trail with your watch."))
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).assertExists()
+    }
+
+    @Test
+    fun failedFollowStartStaysOnTrailDetailShowsRefusalAndAllowsRetry() {
+        var serviceRefused by mutableStateOf(false)
+        var shouldStart = false
+        var navigatedToFollow = 0
+        content {
+            TrailRoute(
+                trail = trail,
+                isShelfLoaded = true,
+                isFollowing = false,
+                removeFailed = false,
+                serviceRefused = serviceRefused,
+                hasPreciseLocation = { true },
+                onFollow = {
+                    if (shouldStart) {
+                        serviceRefused = false
+                        true
+                    } else {
+                        serviceRefused = true
+                        false
+                    }
+                },
+                onRemove = {},
+                onFollowing = { navigatedToFollow++ },
+                onGone = {}
+            )
+        }
+
+        scrollTo(WatchTestTags.FOLLOW_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).performClick()
+        assertThat(navigatedToFollow).isEqualTo(0)
+
+        scrollTo(WatchTestTags.FOLLOW_REFUSAL)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_REFUSAL)
+            .assert(hasTextEqualTo("This watch couldn’t start following this trail. Try again."))
+        scrollTo(WatchTestTags.FOLLOW_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).assert(hasTextEqualTo("Try again"))
+
+        shouldStart = true
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).performClick()
+        assertThat(navigatedToFollow).isEqualTo(1)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_REFUSAL).assertDoesNotExist()
+    }
+
+    @Test
+    fun aRefusalAfterPreciseLocationWasAllowedInSettingsReplacesThePermissionPrompt() {
+        var precise = false
+        var serviceRefused by mutableStateOf(false)
+        var navigatedToFollow = 0
+        val deniedRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?
+            ) {
+                dispatchResult(requestCode, mapOf(Manifest.permission.ACCESS_FINE_LOCATION to false))
+            }
+        }
+        content {
+            CompositionLocalProvider(
+                LocalActivityResultRegistryOwner provides object : ActivityResultRegistryOwner {
+                    override val activityResultRegistry = deniedRegistry
+                }
+            ) {
+                TrailRoute(
+                    trail = trail,
+                    isShelfLoaded = true,
+                    isFollowing = false,
+                    removeFailed = false,
+                    serviceRefused = serviceRefused,
+                    hasPreciseLocation = { precise },
+                    onFollow = {
+                        serviceRefused = true
+                        false
+                    },
+                    onRemove = {},
+                    onFollowing = { navigatedToFollow++ },
+                    onGone = {}
+                )
+            }
+        }
+
+        scrollTo(WatchTestTags.FOLLOW_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).performClick()
+        scrollTo(WatchTestTags.PERMISSION_NOTE)
+        composeRule.onNodeWithTag(WatchTestTags.PERMISSION_NOTE).assertExists()
+
+        // Allowed in Settings while this screen stayed; Android then refuses the follow.
+        precise = true
+        scrollTo(WatchTestTags.FOLLOW_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).performClick()
+
+        assertThat(navigatedToFollow).isEqualTo(0)
+        composeRule.onNodeWithTag(WatchTestTags.PERMISSION_NOTE).assertDoesNotExist()
+        scrollTo(WatchTestTags.FOLLOW_REFUSAL)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_REFUSAL).assertExists()
+        scrollTo(WatchTestTags.FOLLOW_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).assert(hasTextEqualTo("Try again"))
     }
 
     @Test

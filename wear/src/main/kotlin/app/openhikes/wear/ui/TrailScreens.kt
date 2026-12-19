@@ -245,6 +245,7 @@ fun TrailDetailScreen(
     trail: WatchTrail,
     isFollowing: Boolean,
     needsPermission: Boolean,
+    serviceRefused: Boolean,
     onFollow: () -> Unit,
     onOpenFollow: () -> Unit,
     onRemove: () -> Unit,
@@ -266,7 +267,17 @@ fun TrailDetailScreen(
             if (needsPermission) {
                 item { TrailNote(R.string.follow_permission_needed, WatchTestTags.PERMISSION_NOTE) }
             }
-            item { FollowButton(isFollowing, needsPermission, if (isFollowing) onOpenFollow else onFollow) }
+            if (serviceRefused && !needsPermission && !isFollowing) {
+                item { TrailNote(R.string.follow_refusal_service, WatchTestTags.FOLLOW_REFUSAL) }
+            }
+            item {
+                FollowButton(
+                    isFollowing = isFollowing,
+                    needsPermission = needsPermission,
+                    serviceRefused = serviceRefused,
+                    onClick = if (isFollowing) onOpenFollow else onFollow
+                )
+            }
             if (!isFollowing) {
                 if (removeFailed) {
                     item { TrailNote(R.string.remove_failed, WatchTestTags.REMOVE_FAILED) }
@@ -324,10 +335,11 @@ private fun RemoveTrailDialog(visible: Boolean, onDismiss: () -> Unit, onConfirm
 }
 
 @Composable
-private fun FollowButton(isFollowing: Boolean, needsPermission: Boolean, onClick: () -> Unit) {
+private fun FollowButton(isFollowing: Boolean, needsPermission: Boolean, serviceRefused: Boolean, onClick: () -> Unit) {
     val label = when {
         isFollowing -> R.string.following_label
         needsPermission -> R.string.follow_permission_allow
+        serviceRefused -> R.string.record_try_again
         else -> R.string.follow_action
     }
     Button(

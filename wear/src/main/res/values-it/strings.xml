@@ -69,6 +69,7 @@
     <string name="follow_channel_description">Mostra il percorso che segui quando non sei nell’app.</string>
     <string name="follow_permission_needed">Consenti la posizione esatta per seguire un percorso con l’orologio.</string>
     <string name="follow_permission_allow">Consenti</string>
+    <string name="follow_refusal_service">Questo orologio non è riuscito a iniziare a seguire questo percorso. Riprova.</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Al bivio, tieni la sinistra</string>

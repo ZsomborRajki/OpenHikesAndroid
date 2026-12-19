@@ -69,6 +69,7 @@
     <string name="follow_channel_description">Показує маршрут, яким ви йдете, поки ви не в застосунку.</string>
     <string name="follow_permission_needed">Дозвольте точне місцеперебування, щоб іти маршрутом із годинником.</string>
     <string name="follow_permission_allow">Дозволити</string>
+    <string name="follow_refusal_service">Годиннику не вдалося почати рух цим маршрутом. Спробуйте ще раз.</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">На розвилці тримайтеся лівіше</string>

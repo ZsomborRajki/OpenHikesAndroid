@@ -19,7 +19,7 @@ sealed interface CommonsRouteProgress {
 interface CuratedTrailSource {
     suspend fun trails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome
 
-    suspend fun trail(relationId: Long): CuratedTrail?
+    suspend fun trail(relationId: Long): CuratedTrailLookup
 
     suspend fun trailsMatching(query: String, area: CommunitySearchArea? = null, limit: Int): CuratedTrailTitleAnswer
 
