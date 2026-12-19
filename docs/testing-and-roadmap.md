@@ -67,7 +67,11 @@ OpenHikes’s `OpenHikesUITests`:
      push to `main`, in parallel with `verify`. A failing journey or
      accessibility check fails that device’s check and is listed in the job
      summary; reports, JUnit XML, and per-test logcat upload as the
-     `instrumented-<device>` artifact. Like `verify`, these checks report on
+     `instrumented-<device>` artifact, with each device's whole log under
+     `build/emulator-logs/` (`device-logcat-debug.txt`, and
+     `device-logcat-release.txt` for the minified journey): the per-test
+     logcat ends where a test's process dies, so the reason is only there.
+     Like `verify`, these checks report on
      every pull request but are not required status checks for merging.
 
 **The Wear OS companion (`:wear`)** has no Gradle Managed Device. Its decisions

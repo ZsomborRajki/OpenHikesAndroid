@@ -307,6 +307,8 @@ jobs:
         # module's journeys take longer than that, as :app's tablet ones can.
         # The APKs are built in the step above, so only the device tasks wait.
         # --continue still runs a module's journeys after another's failed.
+        # The device's whole log is kept beside the emulator's: the per-test
+        # logcat ends where a test's process dies and says nothing of why.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
@@ -314,6 +316,9 @@ jobs:
           for module in "${modules[@]}"; do
             tasks+=("${module}:${DEVICE}DebugAndroidTest")
           done
+          .github/scripts/record-device-logcat.sh build/emulator-logs/device-logcat-debug.txt > /dev/null 2>&1 &
+          recorder=$!
+          trap 'kill "$recorder" 2> /dev/null || true' EXIT
           ./gradlew "${tasks[@]}" "${flags[@]}" --max-workers=1 --continue --stacktrace
 
       - name: Run the minified release journey
@@ -325,6 +330,9 @@ jobs:
           # The debug journeys' emulator can still be shutting down; make sure
           # it is gone so two 6 GB emulators never share the runner.
           .github/scripts/stop-lingering-emulator.sh
+          .github/scripts/record-device-logcat.sh build/emulator-logs/device-logcat-release.txt > /dev/null 2>&1 &
+          recorder=$!
+          trap 'kill "$recorder" 2> /dev/null || true' EXIT
           ./gradlew ":releasetest:${DEVICE}BenchmarkReleaseAndroidTest" "${flags[@]}" --stacktrace
 
       - name: Verify instrumented tests executed
