@@ -573,11 +573,32 @@ decision diverges them:
   outranks its stillness. Stillness waits for a completed flush of the
   non-wake-up counter and expires without one, and `AutoPauseWatch` ends a still
   run on any other answer, so stale or thin evidence falls back to positions
-  alone. The evidence serves Auto-Pause only: it marks no recording point, so it
-  never changes distance. The running `location` foreground service is what
+  alone. The evidence marks no recording point, so it never changes distance.
+  The running `location` foreground service is what
   lets the sensors deliver in the background, so no other service type is
   declared. Play services activity recognition is not used, keeping
   `com.google.android.gms.*` inside `:core:wearable`.
+- **Step-count distance across GPS gaps:** `StepCounterDistanceEvidenceSource`
+  reads the same shared counter registration under the same conditions, plus
+  the hiker's Continue on the version of the Motion Sensors explanation that
+  names this use (`MotionSensorsDisclosure`, recorded in
+  `motion_disclosure_accepted_version`). Readings stay in memory for the
+  recording under way and are never written to the journal, the hike, GPX,
+  backup, or Health Connect. At Stop, `StepDistanceEvidence` turns the count
+  across each sparse leg into a distance range: `StepCountCredibility` decides
+  whether the count is a walk between the fixes at all, `StrideCalibrator` takes
+  the stride from this recording's own dense, well-fixed blocks within 30
+  minutes of the leg and within 25% of its walking cadence (rests left out), and
+  the range's relative error (30–40%) from how much those blocks vary and how
+  few they are. A gap steeper than every block it is calibrated on gives no
+  evidence. Where GPS alone settles a leg, the count acts only when it rules
+  GPS's path out at twice its stated error; otherwise the leg is saved exactly
+  as GPS alone saves it, so a count never turns a settled save into a review.
+  Where GPS alone leaves a leg open, the count settles it only when no other
+  path fits. A count wrong by up to twice its estimate never leaves a confident
+  path nobody walked where GPS alone was right or would have asked
+  (`TrailMatcherLegs.evidenceThatActs`). The whole answer is bounded by
+  `DISTANCE_EVIDENCE_BUDGET_MILLIS`.
 - **Background Trail Tracking (`BackgroundTrailTracker`, `:core:location`):**
   Off by default. Turning the Settings switch on shows the Play-required
   disclosure, then asks for each grant still missing: precise location while

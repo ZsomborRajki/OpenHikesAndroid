@@ -113,14 +113,31 @@ data class TrailMatcherTransition(
  * always has. A range is what a step count gives ([StepDistanceEvidence]): [TrailMatcher] settles
  * a fork with it only when no more than one of the paths fits inside it, and keeps a walk to a
  * dead end and back only when no path without one fits.
+ *
+ * [wideMinimumMeters]..[wideMaximumMeters] is where the walked distance lies if the measure is
+ * wrong by more than it states: for a step count, by twice its stated error. Evidence for a leg
+ * GPS alone settles acts only when it rules GPS's path out across this wider range; otherwise it
+ * is dropped and GPS alone's save stands ([TrailMatcherLegs.evidenceThatActs]).
  */
-data class GapDistanceEvidence(val distanceMeters: Double, val minimumMeters: Double, val maximumMeters: Double) {
+data class GapDistanceEvidence(
+    val distanceMeters: Double,
+    val minimumMeters: Double,
+    val maximumMeters: Double,
+    val wideMinimumMeters: Double = minimumMeters,
+    val wideMaximumMeters: Double = maximumMeters
+) {
     init {
         require(minimumMeters.isFinite() && maximumMeters.isFinite() && distanceMeters.isFinite())
+        require(wideMinimumMeters.isFinite() && wideMaximumMeters.isFinite())
         require(minimumMeters in 0.0..distanceMeters && distanceMeters <= maximumMeters)
+        require(wideMinimumMeters in 0.0..minimumMeters && maximumMeters <= wideMaximumMeters)
     }
 
     val isExact: Boolean get() = minimumMeters == maximumMeters
+
+    /** This evidence read across its wide range, as though that were the range it stated. */
+    fun widened(): GapDistanceEvidence =
+        GapDistanceEvidence(distanceMeters, wideMinimumMeters, wideMaximumMeters, wideMinimumMeters, wideMaximumMeters)
 
     companion object {
         fun exact(meters: Double): GapDistanceEvidence = GapDistanceEvidence(meters, meters, meters)

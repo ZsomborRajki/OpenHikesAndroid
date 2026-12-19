@@ -62,8 +62,9 @@ interface MotionFeed {
  * the evidence waits on the counter ([MotionReading.flushFromEpochMillis]), the counter is asked
  * to deliver its batch, and only its word that the batch is delivered lets the evidence say still.
  *
- * Steps are read through the one shared [StepCountSensor] registration, so the evidence a
- * recording's distance may one day read comes from the same counter at no extra cost.
+ * Steps are read through the one shared [StepCountSensor] registration, so the distance evidence
+ * a recording reads across its GPS gaps ([StepCounterDistanceEvidenceSource]) comes from the same
+ * counter at no extra cost.
  */
 @Singleton
 internal class SensorMotionFeed @Inject constructor(

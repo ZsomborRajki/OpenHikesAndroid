@@ -243,8 +243,8 @@
     <string name="map_credit_land_cover_prefix">Arazi örtüsü ©</string>
     <string name="map_credit_hiking_routes_prefix">Yürüyüş rotaları ©</string>
     <string name="motion_sensors_action">Hareket Sensörleri</string>
-    <string name="motion_sensors_disclosure_title">Otomatik Duraklatma için hareket sensörleri kullanılsın mı?</string>
-    <string name="motion_sensors_disclosure_body">OpenHikes, Otomatik Duraklatma açıkken kayıt sırasında telefonunuzun adım sayacını ve hareket sensörünü okuyarak GPS’in yetmediği yerlerde, örneğin kapalı alanlarda veya bir kanyonda, molayı yürüyüşten ayırt edebilir. Adım sayıları bu telefonda kalır: yaklaşık yarım dakika tutulur, hiçbir zaman bir yürüyüşle birlikte kaydedilmez ve hiçbir yere gönderilmez.\n\nİstemezseniz kayıt ve Otomatik Duraklatma şimdi olduğu gibi yalnızca GPS ile çalışır. Bunu istediğiniz zaman Ayarlar’dan değiştirebilirsiniz.</string>
+    <string name="motion_sensors_disclosure_title">Kayıt sırasında hareket sensörleri kullanılsın mı?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes, Otomatik Duraklatma açıkken kayıt sırasında telefonunuzun adım sayacını ve hareket sensörünü okuyabilir: GPS’in yetmediği yerlerde, örneğin kapalı alanlarda veya bir kanyonda, molayı yürüyüşten ayırt etmek ve GPS boşluklarında iki yoldan hangisini izlediğinizi anlamak için. Adım sayıları bu telefonda kalır: yalnızca kayıt bitene kadar tutulur, hiçbir zaman bir yürüyüşle birlikte kaydedilmez ve hiçbir yere gönderilmez. Kaydedilen rotanız yine GPS ve haritadan çizilir.\n\nİstemezseniz kayıt ve Otomatik Duraklatma şimdi olduğu gibi yalnızca GPS ile çalışır. Bunu istediğiniz zaman Ayarlar’dan değiştirebilirsiniz.</string>
     <string name="motion_sensors_disclosure_continue">Devam</string>
     <string name="motion_sensors_disclosure_not_now">Şimdi Değil</string>
     <string name="photo_viewer_zoom_in">Yakınlaştır</string>
