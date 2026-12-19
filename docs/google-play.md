@@ -138,6 +138,7 @@ Console form, if any, asks about it. `GooglePlayRecordTest` reads only the rows 
 | Exported | `androidx.work.impl.background.systemjob.SystemJobService` | WorkManager. Only the system binds it (`BIND_JOB_SERVICE`). |
 | Exported | `androidx.work.impl.diagnostics.DiagnosticsReceiver` | WorkManager diagnostics, reachable only through `adb` (`DUMP`). |
 | Exported | `androidx.profileinstaller.ProfileInstallReceiver` | Installs the Baseline Profile, reachable only through `adb` (`DUMP`). |
+| Exported | `app.openhikes.core.wearable.DataLayerListenerService` | Hikes the watch recorded on its own, offered to the phone over the Wearable Data Layer (`/openhikes/watch/v1/walk/offer` and `/walk/chunk` only). Only Google Play services can deliver to it. Data safety (section 5.7, judgment 5). |
 
 <!-- /inventory:phone -->
 
@@ -147,16 +148,17 @@ Console form, if any, asks about it. `GooglePlayRecordTest` reads only the rows 
 
 | Kind | Name | What it is for, and what Play asks |
 |---|---|---|
-| Permission | `android.permission.ACCESS_FINE_LOCATION` | Following a trail on the watch. Precise location declaration (section 5.12.1). |
+| Permission | `android.permission.ACCESS_FINE_LOCATION` | Recording a hike on the watch, and following a trail there. Precise location declaration (section 5.12.1). |
 | Permission | `android.permission.ACCESS_COARSE_LOCATION` | Requested together with precise location. Location permissions. |
-| Permission | `android.permission.FOREGROUND_SERVICE` | The watch’s following service. Foreground service declaration. |
-| Permission | `android.permission.FOREGROUND_SERVICE_LOCATION` | Its `location` type. Foreground service declaration. |
-| Permission | `android.permission.POST_NOTIFICATIONS` | The following notification behind the ongoing activity. No form. |
+| Permission | `android.permission.FOREGROUND_SERVICE` | The watch’s recording and following services. Foreground service declaration. |
+| Permission | `android.permission.FOREGROUND_SERVICE_LOCATION` | Their `location` type. Foreground service declaration. |
+| Permission | `android.permission.POST_NOTIFICATIONS` | The recording and following notifications behind the ongoing activity. No form. |
 | Permission | `android.permission.VIBRATE` | The tap on the wrist before a junction. No form. |
 | Permission | `app.openhikes.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX Core’s own signature permission. No form. |
 | Foreground service | `app.openhikes.wear.follow.TrailFollowService` (`location`) | Following a trail sent from the phone. Foreground service declaration. |
+| Foreground service | `app.openhikes.wear.record.WatchRecordingService` (`location`) | Recording a hike on the watch, started by the hiker’s tap on **Start hike**. Foreground service declaration. |
 | Exported | `app.openhikes.wear.ui.MainActivity` | The watch app’s launcher. |
-| Exported | `app.openhikes.core.wearable.DataLayerListenerService` | Messages from the phone app over the Wearable Data Layer, under `/openhikes/watch/v1`, delivered by Google Play services. |
+| Exported | `app.openhikes.core.wearable.DataLayerListenerService` | Messages from the phone app over the Wearable Data Layer, under `/openhikes/watch/v1`, including the phone’s answers about hikes the watch recorded. Only Google Play services can deliver to it. |
 | Exported | `app.openhikes.wear.tile.PhoneRecordingTileService` | The tile. Only the system binds it (`BIND_TILE_PROVIDER`). |
 | Exported | `androidx.profileinstaller.ProfileInstallReceiver` | Installs the Baseline Profile, reachable only through `adb` (`DUMP`). |
 
