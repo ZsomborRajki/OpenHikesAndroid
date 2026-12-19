@@ -11,22 +11,33 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.time.Instant as JavaInstant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
@@ -40,6 +51,7 @@ import org.junit.Before
 import org.junit.Test
 import org.maplibre.compose.resource.MapResourceKind
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class MapHttpResourcesTest {
     private lateinit var server: MockWebServer
     private val responses = ArrayDeque<MockResponse>()
@@ -53,11 +65,18 @@ class MapHttpResourcesTest {
     private var heldRequests: CountDownLatch? = null
     private val requestArrived = CompletableDeferred<Unit>()
 
+    /** The path of each request the server answered, in the order they came. */
+    private val arrivedPaths = CopyOnWriteArrayList<String>()
+
+    /** The virtual time, in milliseconds, at which each call left the client, sent or lost. */
+    private val callTimes = mutableListOf<Long>()
+
     @Before
     fun startServer() {
         server = MockWebServer().apply {
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
+                    arrivedPaths += request.url.encodedPath
                     requestArrived.complete(Unit)
                     heldRequests?.await()
                     return responses.removeFirstOrNull() ?: MockResponse.Builder().code(500).build()
@@ -75,7 +94,7 @@ class MapHttpResourcesTest {
 
     @Test
     fun aResourceComesWithTheCacheHeadersMapLibreKeepsItBy() = runTest {
-        responses += okResponse(etag = "\"v1\"", maxAgeSeconds = 3_600)
+        responses += okResponse(etag = "\"v1\"", cacheControl = "max-age=3600")
 
         val load = resources().load(MapHttpRequest(OSM_TILE))
 
@@ -87,14 +106,49 @@ class MapHttpResourcesTest {
     }
 
     @Test
-    fun aCopyMapLibreDrewWhileStillFreshIsAnsweredWithoutTheNetwork() = runTest {
+    fun aCopyMapLibreDrewWhileStillFreshIsAskedAboutOnlyOnceItExpires() = runTest {
+        responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60").build()
         val fresh = MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorExpires = now() + 1.days)
 
-        val load = resources().load(fresh)
+        val load = async { resources().load(fresh) }
+        advanceTimeBy(1.days - 1.seconds)
 
-        assertThat(load).isInstanceOf(MapHttpLoad.NotModified::class.java)
-        assertThat((load as MapHttpLoad.NotModified).expires).isEqualTo(now() + 1.days)
+        // As MapLibre's own loader: nothing is asked, and nothing answered, before the copy expires.
+        assertThat(load.isCompleted).isFalse()
         assertThat(server.requestCount).isEqualTo(0)
+
+        advanceTimeBy(2.seconds)
+
+        assertThat(load.await()).isInstanceOf(MapHttpLoad.NotModified::class.java)
+        assertThat(server.takeRequest().headers["If-None-Match"]).isEqualTo("\"v1\"")
+    }
+
+    @Test
+    fun aDrawnCopyWhoseServerSaysItMustBeRevalidatedComesBackWholeWithTheFlag() = runTest {
+        // "Not modified" cannot carry must-revalidate to MapLibre's cache, which would store the copy
+        // as drawable offline past its expiry; the copy is asked for whole instead.
+        responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60, must-revalidate").build()
+        responses += okResponse(cacheControl = "max-age=60, must-revalidate")
+        val drawn = MapHttpRequest(STADIA_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
+
+        val load = resources().load(drawn)
+
+        load as MapHttpLoad.Bytes
+        assertThat(load.bytes).isEqualTo(BODY)
+        assertThat(load.mustRevalidate).isTrue()
+        assertThat(load.expires).isEqualTo(now() + 60.seconds)
+        assertThat(server.takeRequest().headers["If-None-Match"]).isEqualTo("\"v1\"")
+        assertThat(server.takeRequest().headers["If-None-Match"]).isNull()
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun noCacheIsNotReadAsMustRevalidateAsMapLibreNeverReadIt() = runTest {
+        responses += okResponse(cacheControl = "no-cache, max-age=60")
+
+        val load = resources().load(MapHttpRequest(OSM_TILE))
+
+        assertThat((load as MapHttpLoad.Bytes).mustRevalidate).isFalse()
     }
 
     @Test
@@ -197,7 +251,6 @@ class MapHttpResourcesTest {
         assertThat(server.requestCount).isEqualTo(1)
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun withRequestsNotAllowedARequestWaitsAndGoesOutOnceTheyAre() = runTest {
         val policy = MutablePolicy(allowed = false)
@@ -210,11 +263,167 @@ class MapHttpResourcesTest {
         assertThat(load.isCompleted).isFalse()
         assertThat(server.requestCount).isEqualTo(0)
 
-        policy.allow()
+        policy.set(allowed = true)
         runCurrent()
 
         assertThat((load.await() as MapHttpLoad.Bytes).bytes).isEqualTo(BODY)
         assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun dataSaverHoldsEveryRequestEvenWhenNothingElseWatchesTheNetwork() = runTest {
+        // Built while on Wi-Fi; then Data Saver on a metered network, with no one collecting the flow.
+        val policy = AndroidLikePolicy(backgroundScope, TileNetworkConditions(isOnline = true))
+        policy.change(TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true))
+        assertThat(policy.allowsInteractiveRequests.value).isTrue()
+        responses += okResponse()
+        val resources = resources(policy = policy)
+
+        val load = async { resources.load(MapHttpRequest(OSM_TILE)) }
+        advanceTimeBy(1.hours)
+
+        assertThat(load.isCompleted).isFalse()
+        assertThat(server.requestCount).isEqualTo(0)
+
+        // Data Saver off: the parked request goes out by itself, with no new request from the map.
+        policy.change(TileNetworkConditions(isOnline = true, isMetered = true))
+        runCurrent()
+
+        assertThat((load.await() as MapHttpLoad.Bytes).bytes).isEqualTo(BODY)
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun noConnectionHoldsEveryRequestEvenWhenNothingElseWatchesTheNetwork() = runTest {
+        val policy = AndroidLikePolicy(backgroundScope, TileNetworkConditions(isOnline = true))
+        policy.change(TileNetworkConditions(isOnline = false))
+        responses += okResponse()
+        val resources = resources(policy = policy)
+
+        val load = async { resources.load(MapHttpRequest(OSM_TILE)) }
+        advanceTimeBy(1.hours)
+
+        // Nothing went out to fail as a lost connection, which would leave the tile blank.
+        assertThat(load.isCompleted).isFalse()
+        assertThat(callTimes).isEmpty()
+
+        policy.change(TileNetworkConditions(isOnline = true))
+        runCurrent()
+
+        assertThat((load.await() as MapHttpLoad.Bytes).bytes).isEqualTo(BODY)
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aRequestWaitingForTheNetworkEndsWithNothingSentWhenMapLibreDropsIt() = runTest {
+        val policy = MutablePolicy(allowed = false)
+        val resources = resources(policy = policy)
+
+        val load = launch { resources.load(MapHttpRequest(STADIA_TILE)) }
+        runCurrent()
+        // The hiker switched to another map: MapLibre drops the request.
+        load.cancelAndJoin()
+        policy.set(allowed = true)
+        runCurrent()
+
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    @Test
+    fun serverErrorsAreAskedAgainOnMapLibresOwnSchedule() = runTest {
+        repeat(10) { responses += MockResponse.Builder().code(503).build() }
+        responses += okResponse()
+
+        val load = resources().load(MapHttpRequest(OPENFREEMAP_STYLE, kind = MapResourceKind.Style))
+
+        assertThat(load).isInstanceOf(MapHttpLoad.Bytes::class.java)
+        // After a second three times, then 2, 4, 8 … seconds, with no cap short of MapLibre's.
+        assertThat(callTimes).containsExactlyElementsIn(
+            listOf(0L, 1, 2, 3, 5, 9, 17, 33, 65, 129, 257).map { it * 1_000 }
+        ).inOrder()
+    }
+
+    @Test
+    fun aLostConnectionIsAskedAgainOnMapLibresOwnSchedule() = runTest {
+        connectionsToLose.set(8)
+        responses += okResponse()
+
+        val load = resources().load(MapHttpRequest(OPENFREEMAP_GLYPHS, kind = MapResourceKind.Glyphs))
+
+        assertThat(load).isInstanceOf(MapHttpLoad.Bytes::class.java)
+        assertThat(callTimes).containsExactlyElementsIn(
+            listOf(0L, 1, 3, 7, 15, 31, 63, 127, 255).map { it * 1_000 }
+        ).inOrder()
+    }
+
+    @Test
+    fun aLostConnectionIsAskedAgainAsSoonAsTheNetworkComesBack() = runTest {
+        connectionsToLose.set(5)
+        responses += okResponse()
+        val policy = MutablePolicy(allowed = true)
+        val resources = resources(policy = policy)
+
+        val load = async { resources.load(MapHttpRequest(OPENFREEMAP_GLYPHS, kind = MapResourceKind.Glyphs)) }
+        // Lost at 0, 1, 3, 7 and 15 seconds: the next try would wait until 31.
+        advanceTimeBy(20.seconds)
+        policy.set(allowed = false)
+        advanceTimeBy(5.seconds)
+        policy.set(allowed = true)
+        runCurrent()
+
+        assertThat(load.await()).isInstanceOf(MapHttpLoad.Bytes::class.java)
+        assertThat(callTimes).containsExactly(0L, 1_000L, 3_000L, 7_000L, 15_000L, 25_000L).inOrder()
+    }
+
+    @Test
+    fun aRateLimitIsHonouredForAsLongAsTheServerAsks() = runTest {
+        responses += MockResponse.Builder().code(429).addHeader("Retry-After", "3600").build()
+        responses += okResponse()
+
+        val load = async { resources().load(MapHttpRequest(OPENFREEMAP_STYLE, kind = MapResourceKind.Style)) }
+        advanceTimeBy(1.hours - 1.milliseconds)
+
+        assertThat(server.requestCount).isEqualTo(1)
+
+        assertThat(load.await()).isInstanceOf(MapHttpLoad.Bytes::class.java)
+        assertThat(callTimes).containsExactly(0L, 3_600_000L).inOrder()
+    }
+
+    @Test
+    fun aRateLimitUntilADateIsHonoured() = runTest {
+        val twoHoursOn = DateTimeFormatter.RFC_1123_DATE_TIME.format(
+            JavaInstant.ofEpochMilli((now() + 2.hours).toEpochMilliseconds()).atZone(ZoneOffset.UTC)
+        )
+        responses += MockResponse.Builder().code(429).addHeader("Retry-After", twoHoursOn).build()
+        responses += okResponse()
+
+        resources().load(MapHttpRequest(OPENFREEMAP_GLYPHS, kind = MapResourceKind.Glyphs))
+
+        assertThat(callTimes).containsExactly(0L, 7_200_000L).inOrder()
+    }
+
+    @Test
+    fun aRateLimitResetIsHonouredWhenNoRetryAfterIsGiven() = runTest {
+        val resetAt = (now() + 3.hours).epochSeconds
+        responses += MockResponse.Builder().code(429).addHeader("x-rate-limit-reset", resetAt.toString()).build()
+        responses += okResponse()
+
+        resources().load(MapHttpRequest(OPENFREEMAP_STYLE, kind = MapResourceKind.Style))
+
+        assertThat(callTimes).containsExactly(0L, 10_800_000L).inOrder()
+    }
+
+    @Test
+    fun aRetryWaitingItsTurnEndsWhenMapLibreDropsTheRequest() = runTest {
+        repeat(5) { responses += MockResponse.Builder().code(503).build() }
+        val resources = resources()
+
+        val load = launch { resources.load(MapHttpRequest(OPENFREEMAP_STYLE, kind = MapResourceKind.Style)) }
+        advanceTimeBy(1_500.milliseconds)
+        load.cancelAndJoin()
+        advanceTimeBy(1.hours)
+
+        assertThat(server.requestCount).isEqualTo(2)
     }
 
     @Test
@@ -237,7 +446,7 @@ class MapHttpResourcesTest {
     @Test
     fun aKeyedHostIsAskedNothingWithoutPro() = runTest {
         responses += okResponse()
-        val locked = resources(entitlement = ProEntitlement.NOT_ENTITLED)
+        val locked = resources(entitlement = { ProEntitlement.NOT_ENTITLED })
 
         val stadia = locked.load(MapHttpRequest(STADIA_TILE))
         val thunderforest = locked.load(MapHttpRequest(THUNDERFOREST_TILE))
@@ -248,6 +457,85 @@ class MapHttpResourcesTest {
         assertThat(openStreetMap).isInstanceOf(MapHttpLoad.Bytes::class.java)
         // Only OpenStreetMap was asked: the free map draws, and no keyed host hears of the hiker.
         assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aKeyedRequestWaitingForTheNetworkIsNotSentOnceProHasLapsed() = runTest {
+        val policy = MutablePolicy(allowed = false)
+        var entitlement = ProEntitlement.ENTITLED
+        responses += okResponse()
+        val resources = resources(policy = policy, entitlement = { entitlement })
+
+        val load = async { resources.load(MapHttpRequest(STADIA_TILE)) }
+        runCurrent()
+        // A Play check that got no answer while offline locks Pro.
+        entitlement = ProEntitlement.NOT_ENTITLED
+        policy.set(allowed = true)
+        runCurrent()
+
+        assertThat((load.await() as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    @Test
+    fun aKeyedRequestIsNotAskedAgainOnceProHasLapsedBetweenTries() = runTest {
+        var entitlement = ProEntitlement.ENTITLED
+        responses += MockResponse.Builder().code(503).build()
+        responses += okResponse()
+        val resources = resources(entitlement = { entitlement })
+
+        val load = async { resources.load(MapHttpRequest(STADIA_TILE_JSON, kind = MapResourceKind.Source)) }
+        runCurrent()
+        entitlement = ProEntitlement.NOT_ENTITLED
+        advanceTimeBy(1.hours)
+
+        assertThat((load.await() as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aKeyedRequestWaitingForASlotIsNotSentOnceProHasLapsed() = runTest {
+        val held = CountDownLatch(1).also { heldRequests = it }
+        var entitlement = ProEntitlement.ENTITLED
+        responses += okResponse()
+        Executors.newFixedThreadPool(2).asCoroutineDispatcher().use { pool ->
+            val resources = resources(entitlement = { entitlement }, ioDispatcher = pool, maxConcurrentRequests = 1)
+
+            // An OpenStreetMap tile takes the one slot; a Stadia tile waits for it.
+            val first = async { resources.load(MapHttpRequest(OSM_TILE)) }
+            requestArrived.await()
+            val keyed = async { resources.load(MapHttpRequest(STADIA_TILE)) }
+            runCurrent()
+            entitlement = ProEntitlement.NOT_ENTITLED
+            held.countDown()
+
+            assertThat(first.await()).isInstanceOf(MapHttpLoad.Bytes::class.java)
+            assertThat((keyed.await() as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
+            assertThat(arrivedPaths).containsExactly(OSM_PATH)
+        }
+    }
+
+    @Test
+    fun aTileOfANewAreaGoesBeforeARevalidationMapLibreMarkedLow() = runTest {
+        val held = CountDownLatch(1).also { heldRequests = it }
+        repeat(3) { responses += okResponse() }
+        Executors.newFixedThreadPool(2).asCoroutineDispatcher().use { pool ->
+            val resources = resources(ioDispatcher = pool, maxConcurrentRequests = 1)
+
+            val first = async { resources.load(MapHttpRequest(OSM_TILE)) }
+            requestArrived.await()
+            // Queued in this order: the glyphs MapLibre only revalidates, then a tile it needs.
+            val revalidation = async {
+                resources.load(MapHttpRequest(OPENFREEMAP_GLYPHS, kind = MapResourceKind.Glyphs, lowPriority = true))
+            }
+            runCurrent()
+            val tile = async { resources.load(MapHttpRequest(OPENFREEMAP_TILE)) }
+            runCurrent()
+            held.countDown()
+
+            listOf(first, revalidation, tile).forEach { it.await() }
+            assertThat(arrivedPaths).containsExactly(OSM_PATH, OPENFREEMAP_TILE_PATH, OPENFREEMAP_GLYPHS_PATH).inOrder()
+        }
     }
 
     @Test
@@ -270,7 +558,7 @@ class MapHttpResourcesTest {
             repeat(3) { add(resources.load(MapHttpRequest(THUNDERFOREST_TILE))) }
             connectionsToLose.set(1)
             add(resources.load(MapHttpRequest(THUNDERFOREST_TILE)))
-            add(resources(entitlement = ProEntitlement.NOT_ENTITLED).load(MapHttpRequest(THUNDERFOREST_TILE)))
+            add(resources(entitlement = { ProEntitlement.NOT_ENTITLED }).load(MapHttpRequest(THUNDERFOREST_TILE)))
         }
 
         assertThat(failures).hasSize(5)
@@ -292,12 +580,14 @@ class MapHttpResourcesTest {
     private fun TestScope.resources(
         policy: TileNetworkPolicy = MutablePolicy(allowed = true),
         keys: MapProviderKeys = this@MapHttpResourcesTest.keys,
-        entitlement: ProEntitlement = ProEntitlement.ENTITLED,
-        ioDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler)
+        entitlement: () -> ProEntitlement = { ProEntitlement.ENTITLED },
+        ioDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
+        maxConcurrentRequests: Int = MapHttpFetcher.MAX_CONCURRENT_REQUESTS
     ) = MapHttpResources(
         fetcher = MapHttpFetcher(
-            httpClient = OkHttpClient.Builder()
+            tileClient = OkHttpClient.Builder()
                 .addInterceptor { chain ->
+                    synchronized(callTimes) { callTimes += testScheduler.currentTime }
                     if (connectionsToLose.getAndUpdate { (it - 1).coerceAtLeast(0) } > 0) {
                         throw IOException("Connection lost")
                     }
@@ -310,34 +600,67 @@ class MapHttpResourcesTest {
                 }
                 .build(),
             clock = clock,
-            ioDispatcher = ioDispatcher
+            ioDispatcher = ioDispatcher,
+            maxConcurrentRequests = maxConcurrentRequests
         ),
         tileNetworkPolicy = policy,
         mapProviderKeys = keys,
-        entitlement = { entitlement }
+        entitlement = entitlement
     )
 
-    private fun okResponse(etag: String = "\"v1\"", maxAgeSeconds: Int = 86_400): MockResponse = MockResponse.Builder()
-        .code(200)
-        .addHeader("ETag", etag)
-        .addHeader("Cache-Control", "max-age=$maxAgeSeconds")
-        .body(Buffer().write(BODY))
-        .build()
+    private fun okResponse(etag: String = "\"v1\"", cacheControl: String = "max-age=86400"): MockResponse =
+        MockResponse.Builder()
+            .code(200)
+            .addHeader("ETag", etag)
+            .addHeader("Cache-Control", cacheControl)
+            .body(Buffer().write(BODY))
+            .build()
 
     private fun now(): Instant = Instant.fromEpochMilliseconds(clock.nowEpochMillis())
 
-    /** Network conditions a test turns on, as Android's would when a connection comes back. */
+    /** Network conditions a test changes, as Android's would, with the flow following them at once. */
     private class MutablePolicy(allowed: Boolean) : TileNetworkPolicy {
         override val conditions = MutableStateFlow(TileNetworkConditions(isOnline = allowed))
         override val allowsInteractiveRequests = MutableStateFlow(allowed)
 
-        fun allow() {
-            conditions.value = TileNetworkConditions(isOnline = true)
-            allowsInteractiveRequests.value = true
+        fun set(allowed: Boolean) {
+            conditions.value = TileNetworkConditions(isOnline = allowed)
+            allowsInteractiveRequests.value = allowed
         }
 
         override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
             TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value)
+    }
+
+    /**
+     * Built as the app's policy is: [decide] reads Android's answer now, while the flows are
+     * `WhileSubscribed`, so with no one collecting them they hold what they last saw, and catch up
+     * only once collected again.
+     */
+    private class AndroidLikePolicy(scope: CoroutineScope, initial: TileNetworkConditions) : TileNetworkPolicy {
+        private val android = MutableStateFlow(initial)
+
+        override val conditions: StateFlow<TileNetworkConditions> =
+            android.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initial)
+
+        override val allowsInteractiveRequests: StateFlow<Boolean> = android
+            .map { TileNetworkPolicyEvaluator.evaluate(TileNetworkPurpose.INTERACTIVE, it).isAllowed }
+            .stateIn(
+                scope,
+                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                TileNetworkPolicyEvaluator.evaluate(TileNetworkPurpose.INTERACTIVE, initial).isAllowed
+            )
+
+        fun change(now: TileNetworkConditions) {
+            android.value = now
+        }
+
+        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
+            TileNetworkPolicyEvaluator.evaluate(purpose, android.value)
+
+        private companion object {
+            const val STOP_TIMEOUT_MILLIS = 5_000L
+        }
     }
 
     private companion object {
@@ -345,7 +668,14 @@ class MapHttpResourcesTest {
         const val OSM_TILE = "https://tile.openstreetmap.org/15/17000/11000.png"
         const val OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
         const val OPENFREEMAP_GLYPHS = "https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf"
+        const val OPENFREEMAP_TILE = "https://tiles.openfreemap.org/planet/20261214_190122_pt/14/8780/5714.pbf"
         const val STADIA_TILE = "https://tiles.stadiamaps.com/tiles/outdoors/15/17000/11000.png?api_key=demo-key"
+
+        /** A request to a keyed host that is not a tile, which MapLibre would ask again after a failure. */
+        const val STADIA_TILE_JSON = "https://tiles.stadiamaps.com/data/outdoors.json?api_key=demo-key"
+        const val OSM_PATH = "/15/17000/11000.png"
+        const val OPENFREEMAP_TILE_PATH = "/planet/20261214_190122_pt/14/8780/5714.pbf"
+        const val OPENFREEMAP_GLYPHS_PATH = "/fonts/Noto%20Sans%20Regular/0-255.pbf"
         const val THUNDERFOREST_TILE = "https://tile.thunderforest.com/outdoors/15/17000/11000.png?apikey=demo-key"
     }
 }

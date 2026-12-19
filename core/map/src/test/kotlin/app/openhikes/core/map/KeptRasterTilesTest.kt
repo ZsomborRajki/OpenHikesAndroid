@@ -309,7 +309,7 @@ class KeptRasterTilesTest {
     ) = KeptRasterTiles(
         keeper = keeper,
         fetcher = MapHttpFetcher(
-            httpClient = OkHttpClient.Builder()
+            tileClient = OkHttpClient.Builder()
                 .addInterceptor { chain ->
                     // Every provider host is answered by the local server; nothing leaves the machine.
                     val request = chain.request()

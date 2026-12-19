@@ -131,7 +131,7 @@ class OpenHikesMapResourceProviderTest {
                 chain.proceed(request.newBuilder().url(local).build())
             }
             .build()
-        val fetcher = MapHttpFetcher(httpClient = httpClient, clock = clock, ioDispatcher = dispatcher)
+        val fetcher = MapHttpFetcher(tileClient = httpClient, clock = clock, ioDispatcher = dispatcher)
         val entitlement = { ProEntitlement.ENTITLED }
         return OpenHikesMapResourceProvider(
             relief = OpenHikesReliefResourceProvider(

@@ -106,7 +106,8 @@ private fun MapResourceLoadRequest.toMapHttpRequest(): MapHttpRequest = MapHttpR
     priorEtag = priorEtag,
     priorModified = priorModified,
     priorExpires = priorExpires,
-    priorData = priorData
+    priorData = priorData,
+    lowPriority = priority == MapResourceLoadRequest.Priority.Low
 )
 
 internal fun MapHttpLoad.toMapResourceLoad(): MapResourceLoad = when (this) {

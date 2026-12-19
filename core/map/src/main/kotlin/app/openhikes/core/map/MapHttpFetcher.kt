@@ -8,6 +8,7 @@ import java.time.Instant as JavaInstant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Date
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.seconds
@@ -18,8 +19,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
 import okhttp3.OkHttpClient
@@ -36,7 +35,9 @@ internal class MapHttpRequest(
     val priorEtag: String? = null,
     val priorModified: Instant? = null,
     val priorExpires: Instant? = null,
-    val priorData: ByteArray? = null
+    val priorData: ByteArray? = null,
+    /** MapLibre only revalidates a copy it drew already (see [MapRequestSlots]). */
+    val lowPriority: Boolean = false
 ) {
     /** MapLibre drew the resource from its cache already and only asks whether it changed. */
     val hasDrawnCopy: Boolean
@@ -69,7 +70,10 @@ internal class MapHttpResponse(
     val code: Int,
     val bytes: ByteArray?,
     val etag: String?,
+    /** `Cache-Control: must-revalidate`, the one flag MapLibre's own loader reads. */
     val mustRevalidate: Boolean,
+    /** `Cache-Control: no-cache` (or `Pragma: no-cache`), which MapLibre's own loader ignores. */
+    val noCache: Boolean,
     val modified: Instant?,
     val expires: Instant?,
     val retryAfter: Instant?
@@ -83,20 +87,30 @@ internal class MapHttpResponse(
         const val HTTP_TOO_MANY_REQUESTS = 429
         val HTTP_SERVER_ERRORS = 500..599
 
-        /** Reads [response]'s caching headers as MapLibre's own loader does: `max-age` first, then `Expires`. */
+        /**
+         * Reads [response]'s headers as MapLibre Native's own loader does (`http::CacheControl::parse`,
+         * `http::parseRetryHeaders`): the expiry from `max-age`, else from `Expires`; `must-revalidate`;
+         * and when to ask again from `Retry-After` (seconds to wait, or the date to wait until), else
+         * from `x-rate-limit-reset` (the second since the epoch to wait until).
+         */
         fun of(response: Response, now: Instant): MapHttpResponse {
             val cacheControl = CacheControl.parse(response.headers)
             val maxAge = cacheControl.maxAgeSeconds.takeIf { it >= 0 }
             val expires = maxAge?.let { now + it.seconds } ?: response.headers.getDate("Expires")?.toTimeInstant()
-            // Seconds to wait, or the date to wait until.
-            val retryAfter = response.header("Retry-After")?.trim()?.toLongOrNull()?.let { now + it.seconds }
-                ?: response.headers.getDate("Retry-After")?.toTimeInstant()
+            val retryAfterHeader = response.header("Retry-After")?.trim()
+            val retryAfter = if (retryAfterHeader != null) {
+                retryAfterHeader.toLongOrNull()?.let { now + it.seconds }
+                    ?: response.headers.getDate("Retry-After")?.toTimeInstant()
+            } else {
+                response.header("x-rate-limit-reset")?.trim()?.toLongOrNull()?.let(Instant::fromEpochSeconds)
+            }
             val hasBody = response.code == HTTP_OK || response.code == HTTP_PARTIAL
             return MapHttpResponse(
                 code = response.code,
                 bytes = if (hasBody) response.body.bytes() else null,
                 etag = response.header("ETag"),
-                mustRevalidate = cacheControl.mustRevalidate || cacheControl.noCache,
+                mustRevalidate = cacheControl.mustRevalidate,
+                noCache = cacheControl.noCache,
                 modified = response.headers.getDate("Last-Modified")?.toTimeInstant(),
                 expires = expires,
                 retryAfter = retryAfter
@@ -113,27 +127,61 @@ internal class MapHttpResponse(
  * sends `MapLibreNative/1.0` and, at the engine version this build runs, rejects any other: a
  * request it sends cannot say it comes from OpenHikes.
  *
- * The client keeps no cache of its own, so what is fetched here lives only where MapLibre's own
- * loader would have put it: in MapLibre's ambient cache (and in the kept tiles, for a tile kept).
+ * The client is the tile client's own ([OkHttpClient.newBuilder]: the same `User-Agent`, the same
+ * connection pool, and no cache of its own, so what is fetched here lives only where MapLibre's own
+ * loader would have put it: in MapLibre's ambient cache, and in the kept tiles for a tile kept). Only
+ * its timeouts are MapLibre's rather than the tile client's 10 seconds, so a weak signal fails no
+ * more map requests than it did when MapLibre sent them:
  *
- * At most [MAX_CONCURRENT_REQUESTS] are in flight, as with MapLibre's own loader, and a request
- * MapLibre drops, as when the map moves on, stops downloading. Runs on the IO dispatcher, never on
- * MapLibre's render thread.
+ * - [CONNECT_TIMEOUT_SECONDS] to connect, MapLibre's own (`HTTP_CONNECT_TIMEOUT_SECONDS`);
+ * - no read, write or call timeout, as MapLibre set none: a download that is slow but still moving
+ *   completes however long it takes. On a weak signal the twenty requests in flight share one
+ *   HTTP/2 connection, so a stream can go minutes between two frames while the link is busy with
+ *   the others; any bound on that would fail tiles MapLibre's own transport finished, and a tile
+ *   that fails is not asked again until the map moves. A request on a connection that died holds
+ *   its slot until MapLibre drops it, as it did with MapLibre's own transport.
+ *
+ * At most [MAX_CONCURRENT_REQUESTS] are in flight, as with MapLibre's own loader, handed out by
+ * [MapRequestSlots] with MapLibre's priorities, and a request MapLibre drops, as when the map moves
+ * on, stops waiting or downloading. Runs on the IO dispatcher, never on MapLibre's render thread.
  */
 @Singleton
-internal class MapHttpFetcher @Inject constructor(
-    @TileOkHttpClient private val httpClient: OkHttpClient,
+internal class MapHttpFetcher(
+    tileClient: OkHttpClient,
     private val clock: OpenHikesClock,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    private val ioDispatcher: CoroutineDispatcher,
+    maxConcurrentRequests: Int = MAX_CONCURRENT_REQUESTS
 ) {
-    private val permits = Semaphore(MAX_CONCURRENT_REQUESTS)
+    @Inject
+    constructor(
+        @TileOkHttpClient tileClient: OkHttpClient,
+        clock: OpenHikesClock,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ) : this(tileClient, clock, ioDispatcher, MAX_CONCURRENT_REQUESTS)
+
+    /** Visible to tests, which check its timeouts. */
+    internal val httpClient: OkHttpClient = tileClient.newBuilder()
+        .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.SECONDS)
+        .writeTimeout(0, TimeUnit.SECONDS)
+        .callTimeout(0, TimeUnit.SECONDS)
+        .build()
+
+    private val slots = MapRequestSlots(maxConcurrentRequests)
 
     /**
-     * Fetches [request], with its validators when [conditional]. Throws [IOException] when no answer
-     * came, and cancels the download when the caller is cancelled.
+     * Fetches [request], with its validators when [conditional], once it has a slot and only if
+     * [maySend] still says yes then, immediately before it goes out; `null` when it said no and
+     * nothing was sent. Throws [IOException] when no answer came, and cancels the download when
+     * the caller is cancelled.
      */
-    suspend fun fetch(request: MapHttpRequest, conditional: Boolean): MapHttpResponse = permits.withPermit {
+    suspend fun fetch(
+        request: MapHttpRequest,
+        conditional: Boolean,
+        maySend: () -> Boolean = { true }
+    ): MapHttpResponse? = slots.withSlot(request.lowPriority) {
         withContext(ioDispatcher) {
+            if (!maySend()) return@withContext null
             val call = httpClient.newCall(request.toOkHttpRequest(conditional))
             // The call blocks this thread, so a cancellation cannot reach it: this watch cancels it.
             val cancelWhenDropped = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -167,9 +215,12 @@ internal class MapHttpFetcher @Inject constructor(
         return builder.build()
     }
 
-    private companion object {
+    internal companion object {
         /** MapLibre Native's own `DEFAULT_MAXIMUM_CONCURRENT_REQUESTS`. */
         const val MAX_CONCURRENT_REQUESTS = 20
+
+        /** MapLibre Native's own HTTP transport's `HTTP_CONNECT_TIMEOUT_SECONDS`. */
+        const val CONNECT_TIMEOUT_SECONDS = 30L
 
         fun httpDate(instant: Instant): String = DateTimeFormatter.RFC_1123_DATE_TIME.format(
             JavaInstant.ofEpochMilli(instant.toEpochMilliseconds()).atZone(ZoneOffset.UTC)

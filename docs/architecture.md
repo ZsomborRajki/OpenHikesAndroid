@@ -447,21 +447,40 @@ decision diverges them:
   every request: the `openhikes-relief://` and `openhikes-glyphs://` ones are
   answered in process, and every web request (OpenStreetMap, OpenFreeMap,
   Stadia Maps, Thunderforest tiles, styles, TileJSON, sprites, glyphs) is
-  fetched by `MapHttpResources` through `MapHttpFetcher` on the
-  `@TileOkHttpClient`, with the OpenHikes `User-Agent`. That client has no
-  cache: what it fetches is stored only in MapLibre's ambient cache (and, for
-  kept tiles, `BrowsedTileKeeper`'s store). `MapHttpResources` does what
-  MapLibre's loader did: one request per request asked, a still-fresh cached
-  copy answered without the network, an expired one revalidated with its
-  validators, statuses read as MapLibre reads them (401/403 a refusal, 429 a
-  rate limit with its wait, a failed connection a lost connection), requests
-  held while interactive ones are not allowed, styles, TileJSON, sprites and
-  glyphs asked again after MapLibre's back-off, a tile asked once, and a
-  request MapLibre drops cancelled. It asks nothing of a host only keyed maps
-  use (Stadia Maps, Thunderforest) unless one of them passes
-  `MapStyleCatalog.renderable`. MapLibre's log lines, which can name a
-  request's URL, go through `KeyRedactingMapLogger`, so no provider key
-  reaches logcat.
+  fetched by `MapHttpResources` through `MapHttpFetcher`, on a client derived
+  from the `@TileOkHttpClient` (the OpenHikes `User-Agent`, no cache) with
+  MapLibre's own timeouts (30 s to connect, no read, write or call
+  timeout). What it fetches is stored only in
+  MapLibre's ambient cache (and, for kept tiles, `BrowsedTileKeeper`'s store).
+  `MapHttpResources` does what MapLibre's loader did, read from its source: one
+  request per request asked; a copy MapLibre drew while still fresh revalidated
+  only once it expires; validators on every revalidation; statuses and caching
+  headers read as MapLibre reads them (401/403 a refusal, 429 a rate limit, a
+  failed connection a lost connection; `must-revalidate` kept, `no-cache` not a
+  flag); a *not modified* answer for a drawn copy whose server says
+  `must-revalidate` answered in full instead, since MapLibre Compose's
+  `NotModified` cannot carry the flag; styles, TileJSON, sprites and glyphs
+  asked again on MapLibre's own schedule (`http::errorRetryTimeout`, never
+  before a server's `Retry-After` or `x-rate-limit-reset`); a tile asked once;
+  at most 20 in flight, MapLibre's low-priority revalidations after everything
+  else (`MapRequestSlots`); and a request MapLibre drops cancelled, whether it
+  waits or downloads. Nothing is sent while interactive requests are not
+  allowed: `TileNetworkPolicy.decide` is read live immediately before every
+  request (the policy's `WhileSubscribed` flow only wakes a waiting request),
+  and a held request goes out by itself once they are. It asks nothing of a
+  host only keyed maps use (Stadia Maps, Thunderforest) unless one of them
+  passes `MapStyleCatalog.renderable`, checked again immediately before each
+  request goes out. MapLibre's log lines, which can name a request's URL, go
+  through `KeyRedactingMapLogger`, so no provider key reaches logcat.
+- **OpenStreetMap tiles in the ambient cache:** MapLibre's ambient cache reads
+  only `max-age`, `Expires` and `must-revalidate`, evicts by size alone, and
+  draws a stored tile offline however old unless it was stored
+  `must-revalidate`. OpenStreetMap sends no `must-revalidate` (its tiles carry
+  `max-age`, `stale-while-revalidate=604800` and `stale-if-error=604800`), so
+  offline an OpenStreetMap tile is drawn from the cache past the seven days
+  `stale-if-error` allows, until the cache evicts it. Routing the engine's
+  requests through the app leaves that exactly as the engine's own loader left
+  it; whether to change it is #381's decision.
 - **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands

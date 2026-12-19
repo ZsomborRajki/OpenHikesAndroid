@@ -45,7 +45,9 @@ import kotlinx.coroutines.flow.stateIn
  * - a tile near the hike that is not kept yet is revalidated without validators, so the one request
  *   MapLibre makes brings its bytes back to keep rather than a bare *not modified*;
  * - with no connection, or when the request fails, a kept tile answers it. This is how a kept map
- *   draws on a launch with no signal.
+ *   draws on a launch with no signal;
+ * - a server's `no-cache` counts as `must-revalidate`, so such a tile is not drawn from MapLibre's
+ *   cache offline past its expiry (MapLibre's own loader reads only `must-revalidate`).
  *
  * MapLibre's own cache is never read: it is MapLibre's database, written by its own copy of SQLite,
  * and a second reader in the process could see a page mid-write. So a tile MapLibre draws from that
@@ -92,6 +94,8 @@ internal class KeptRasterTiles(
         .firstNotNullOfOrNull { it.match(url) }
         ?.takeIf { mayDraw(it.style) }
 
+    private fun requestsAllowed(): Boolean = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
+
     private fun mayDraw(style: MapStyle): Boolean =
         MapStyleCatalog.renderable(style.id, mapProviderKeys, entitlement()).id == style.id
 
@@ -106,7 +110,7 @@ internal class KeptRasterTiles(
         val key = match.key
         val hikeId = keeper.claimingHike(key)
         return when {
-            !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed -> answerOffline(request, match, hikeId)
+            !requestsAllowed() -> answerOffline(request, match, hikeId)
             request.hasDrawnCopy && request.priorExpires?.let { it > now() } == true -> {
                 hikeId?.let { claimIfKept(it, key) }
                 MapHttpLoad.NotModified(modified = request.priorModified, expires = request.priorExpires)
@@ -141,24 +145,37 @@ internal class KeptRasterTiles(
         // leave nothing to keep. Still the one request MapLibre made.
         val needsBytes = hikeId != null && request.priorData == null && !keeper.isKept(match.key)
         val response = try {
-            fetcher.fetch(request, conditional = !needsBytes)
+            // Asked again once the request has its slot, immediately before it goes out: Pro can
+            // lapse, and Data Saver come on, while it waits behind others.
+            fetcher.fetch(request, conditional = !needsBytes) { mayDraw(match.style) && requestsAllowed() }
         } catch (_: IOException) {
-            return answerOffline(request, match, hikeId)
+            null
         }
-        return when (response.code) {
-            MapHttpResponse.HTTP_OK -> fresh(response, match, hikeId)
-
-            MapHttpResponse.HTTP_NOT_MODIFIED -> notModified(request, response, match, hikeId)
-            MapHttpResponse.HTTP_NO_CONTENT, MapHttpResponse.HTTP_NOT_FOUND ->
-                MapHttpLoad.Failed(MapHttpLoad.Reason.NOT_FOUND, "No tile here")
-            MapHttpResponse.HTTP_TOO_MANY_REQUESTS ->
-                MapHttpLoad.Failed(MapHttpLoad.Reason.RATE_LIMIT, "Rate limited", response.retryAfter)
-
-            in MapHttpResponse.HTTP_SERVER_ERRORS -> keeper.read(match.key)?.let { MapHttpLoad.Bytes(it) }
-                ?: MapHttpLoad.Failed(MapHttpLoad.Reason.SERVER, "Server error ${response.code}")
-
-            else -> MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "HTTP ${response.code}")
+        return when {
+            response != null -> answer(request, response, match, hikeId)
+            mayDraw(match.style) -> answerOffline(request, match, hikeId)
+            else -> MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "Not a raster tile this map may keep now")
         }
+    }
+
+    private suspend fun answer(
+        request: MapHttpRequest,
+        response: MapHttpResponse,
+        match: RasterMatch,
+        hikeId: HikeId?
+    ): MapHttpLoad = when (response.code) {
+        MapHttpResponse.HTTP_OK -> fresh(response, match, hikeId)
+
+        MapHttpResponse.HTTP_NOT_MODIFIED -> notModified(request, response, match, hikeId)
+        MapHttpResponse.HTTP_NO_CONTENT, MapHttpResponse.HTTP_NOT_FOUND ->
+            MapHttpLoad.Failed(MapHttpLoad.Reason.NOT_FOUND, "No tile here")
+        MapHttpResponse.HTTP_TOO_MANY_REQUESTS ->
+            MapHttpLoad.Failed(MapHttpLoad.Reason.RATE_LIMIT, "Rate limited", response.retryAfter)
+
+        in MapHttpResponse.HTTP_SERVER_ERRORS -> keeper.read(match.key)?.let { MapHttpLoad.Bytes(it) }
+            ?: MapHttpLoad.Failed(MapHttpLoad.Reason.SERVER, "Server error ${response.code}")
+
+        else -> MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "HTTP ${response.code}")
     }
 
     /** A 200: the map gets its tile, and keeping its bytes is queued after. */
@@ -170,7 +187,7 @@ internal class KeptRasterTiles(
         return MapHttpLoad.Bytes(
             bytes = bytes,
             etag = response.etag,
-            mustRevalidate = response.mustRevalidate,
+            mustRevalidate = response.mustRevalidate || response.noCache,
             modified = response.modified,
             expires = response.expires
         )
@@ -193,7 +210,7 @@ internal class KeptRasterTiles(
             MapHttpLoad.Bytes(
                 bytes = priorData,
                 etag = response.etag ?: request.priorEtag,
-                mustRevalidate = response.mustRevalidate,
+                mustRevalidate = response.mustRevalidate || response.noCache,
                 modified = modified,
                 expires = response.expires
             )
