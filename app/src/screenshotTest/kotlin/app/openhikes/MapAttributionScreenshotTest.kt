@@ -53,7 +53,7 @@ fun CreditsTerrainLandscapeFontScale200Preview() {
 @Composable
 fun CreditsProviderNarrowSplitFontScale200DarkPreview() {
     CreditsDialogPreviewHost(
-        attribution = MapAttribution.forStamenTerrain(showsHikingRoutes = true),
+        attribution = MapAttribution.forOpenFreeMap(showsHikingRoutes = true),
         darkTheme = true
     )
 }
