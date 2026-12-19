@@ -543,7 +543,7 @@ class WatchWalkSender @Inject constructor(
                     val rejection = outbox.rejection(walkId) ?: fallbackRejections[walkId]
                     val bytes = rejection?.let { outbox.read(walkId) }
                     val digest = bytes?.let(WatchWalkCodec::digest)
-                    if (digest != null && rejection?.holds(digest, appVersion) == true) {
+                    if (digest != null && rejection.holds(digest, appVersion)) {
                         walkId to digest
                     } else {
                         null
