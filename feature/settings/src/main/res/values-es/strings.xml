@@ -147,6 +147,15 @@
         <item quantity="many">No se pudieron guardar %1$d de ajustes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
         <item quantity="other">No se pudieron guardar %1$d ajustes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Mapas de las excursiones</string>
+    <string name="settings_auto_save_tiles_title">Guardado automático de teselas</string>
+    <string name="settings_auto_save_tiles_summary">Guarda el mapa alrededor de una excursión mientras lo exploras, para que esté disponible sin cobertura. «Mapas sin conexión» descarga un país entero.</string>
+    <string name="settings_delete_saved_tiles">Eliminar todas las teselas guardadas</string>
+    <string name="settings_delete_saved_tiles_dialog_title">¿Eliminar todas las teselas de mapa guardadas?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Tus excursiones perderán sus mapas sin conexión, y también se borrará la caché de mapas. Las teselas se volverán a descargar cuando vuelvas a ver mapas con conexión.</string>
+    <string name="settings_delete_saved_tiles_confirm">Eliminar todo</string>
+    <string name="settings_delete_saved_tiles_cancel">Cancelar</string>
+    <string name="settings_delete_saved_tiles_failed">No se han podido eliminar algunas teselas guardadas. «Mapas de las excursiones» muestra lo que queda.</string>
     <string name="settings_section_subscription">Suscripción</string>
     <string name="settings_pro_subscribed">Suscripción activa</string>
     <string name="settings_pro_paywall_hint">Abre la pantalla de suscripción, donde también se pueden restaurar las compras.</string>

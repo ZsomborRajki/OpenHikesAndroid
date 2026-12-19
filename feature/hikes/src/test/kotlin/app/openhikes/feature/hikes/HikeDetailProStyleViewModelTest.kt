@@ -25,6 +25,7 @@ import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
@@ -88,6 +89,7 @@ class HikeDetailProStyleViewModelTest {
         return HikeDetailViewModel(
             rawHikeId = hike.id.value,
             photoPinWords = EnglishPhotoPinWords,
+            keptTileStore = FakeKeptTileStore(),
             hikeRepository = FakeHikeRepository(listOf(hike)),
             userSettingsRepository = FakeUserSettingsRepository(
                 initialSettings = UserSettings(mapStyleId = mapStyleId)

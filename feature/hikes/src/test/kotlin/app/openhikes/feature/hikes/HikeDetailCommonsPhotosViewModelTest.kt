@@ -23,6 +23,7 @@ import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
@@ -102,6 +103,7 @@ class HikeDetailCommonsPhotosViewModelTest {
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
         appReviewPrompt = FakeAppReviewPrompt(),
+        keptTileStore = FakeKeptTileStore(),
         hikeRepository = FakeHikeRepository(listOf(hike)),
         userSettingsRepository = userSettingsRepository,
         offlineCountryRepository = FakeOfflineCountryRepository(),

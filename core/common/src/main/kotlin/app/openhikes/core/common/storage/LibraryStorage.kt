@@ -33,6 +33,9 @@ package app.openhikes.core.common.storage
  *   stand-in lacks;
  * - the first-run tips, which would otherwise read the empty stand-in as a new hiker's library, and
  *   a tap on Record or Make a Trail would keep the hiker as a new one for every later launch.
+ * - the map tiles hikes keep: deleting or editing a stand-in hike lets go of no kept tile, and the
+ *   browsed-tile keeper keeps nothing for the stand-in's hikes. Deleting the tiles from a hike's
+ *   page or Settings still works, since the tiles are outside the databases.
  *
  * ## Nothing is added that would look saved
  *

@@ -135,6 +135,15 @@
         <item quantity="one">Δεν αποθηκεύτηκε %1$d ρύθμιση. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</item>
         <item quantity="other">Δεν αποθηκεύτηκαν %1$d ρυθμίσεις. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Χάρτες αποθηκευμένοι με πεζοπορίες</string>
+    <string name="settings_auto_save_tiles_title">Αυτόματη αποθήκευση πλακιδίων</string>
+    <string name="settings_auto_save_tiles_summary">Αποθηκεύει τον χάρτη γύρω από μια πεζοπορία καθώς τον περιηγείστε, ώστε να είναι διαθέσιμος χωρίς σήμα. Οι Χάρτες εκτός σύνδεσης κάνουν λήψη ολόκληρης χώρας.</string>
+    <string name="settings_delete_saved_tiles">Διαγραφή όλων των αποθηκευμένων πλακιδίων</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Διαγραφή κάθε αποθηκευμένου πλακιδίου χάρτη;</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Οι πεζοπορίες σας χάνουν τους χάρτες εκτός σύνδεσης και εκκαθαρίζεται επίσης η κρυφή μνήμη χάρτη. Γίνεται ξανά λήψη των πλακιδίων όταν βλέπετε ξανά χάρτες με σύνδεση.</string>
+    <string name="settings_delete_saved_tiles_confirm">Διαγραφή όλων</string>
+    <string name="settings_delete_saved_tiles_cancel">Ακύρωση</string>
+    <string name="settings_delete_saved_tiles_failed">Ορισμένα αποθηκευμένα πλακίδια δεν ήταν δυνατό να διαγραφούν. Όσα απέμειναν φαίνονται στους Χάρτες αποθηκευμένους με πεζοπορίες.</string>
     <string name="settings_section_subscription">Συνδρομή</string>
     <string name="settings_pro_subscribed">Ενεργή συνδρομή</string>
     <string name="settings_pro_paywall_hint">Ανοίγει την οθόνη συνδρομής, όπου μπορεί να γίνει και επαναφορά αγορών.</string>

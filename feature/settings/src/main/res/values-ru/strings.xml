@@ -159,6 +159,15 @@
         <item quantity="many">Не удалось сохранить %1$d параметров. Проверьте свободное место и попробуйте снова.</item>
         <item quantity="other">Не удалось сохранить %1$d параметра. Проверьте свободное место и попробуйте снова.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Карты походов</string>
+    <string name="settings_auto_save_tiles_title">Автосохранение тайлов</string>
+    <string name="settings_auto_save_tiles_summary">Сохраняет карту вокруг похода, пока вы ее просматриваете, чтобы она была доступна без сигнала. Целую страну можно загрузить в разделе «Офлайн-карты».</string>
+    <string name="settings_delete_saved_tiles">Удалить все сохраненные тайлы</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Удалить все сохраненные тайлы карты?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Ваши походы лишатся офлайн-карт, и кэш карт тоже будет очищен. Тайлы загрузятся заново, когда вы снова откроете карты в сети.</string>
+    <string name="settings_delete_saved_tiles_confirm">Удалить все</string>
+    <string name="settings_delete_saved_tiles_cancel">Отменить</string>
+    <string name="settings_delete_saved_tiles_failed">Не удалось удалить некоторые сохраненные тайлы. Оставшиеся видны в разделе «Карты походов».</string>
     <string name="settings_section_subscription">Подписка</string>
     <string name="settings_pro_subscribed">Подписка активна</string>
     <string name="settings_pro_paywall_hint">Открывает экран подписки, где также можно восстановить покупки.</string>

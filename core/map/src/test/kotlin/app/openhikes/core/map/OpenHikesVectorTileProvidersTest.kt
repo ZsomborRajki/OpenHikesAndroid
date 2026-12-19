@@ -174,7 +174,7 @@ class OpenHikesVectorTileProvidersTest {
             clock = TestClock(),
             ioDispatcher = dispatcher
         )
-        return OpenHikesBasemapTileProvider(offlineSource, networkClient, policy)
+        return OpenHikesBasemapTileProvider(offlineSource, networkClient, policy, KeptVectorTiles.None)
     }
 
     private fun stubOfflineSource(vararg tiles: Pair<TileAddress, ByteArray>): OfflineTileArchiveSource {
