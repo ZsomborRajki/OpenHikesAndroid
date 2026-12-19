@@ -74,10 +74,14 @@ class DefaultWeatherRepositoryWarningsTest {
     private class RecordingAlertNotifier(var permitted: Boolean = true) : WeatherAlertNotifier {
         val attempts = mutableListOf<WeatherAlertSummary>()
         val delivered = mutableListOf<WeatherAlertSummary>()
-        override suspend fun notifySevereAlert(alert: WeatherAlertSummary, placeName: String?): Boolean {
+        override suspend fun notifySevereAlert(
+            alert: WeatherAlertSummary,
+            placeName: String?,
+            postIfCurrent: suspend (post: () -> Boolean) -> Boolean
+        ): Boolean = postIfCurrent {
             attempts.add(alert)
             if (permitted) delivered.add(alert)
-            return permitted
+            permitted
         }
     }
 

@@ -10,7 +10,9 @@ import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertOrigin
+import app.openhikes.core.model.WeatherAlertPolicy
 import app.openhikes.core.model.WeatherAlertSession
+import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlertWatch
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherFocus
@@ -100,6 +102,10 @@ class DefaultWeatherRepository internal constructor(
     private val alertWatches = LinkedHashMap<String, WeatherAlertWatch>()
     private val inFlightSubjects = HashMap<String, WeatherSubject>()
     private var alertSession: WeatherAlertSession = WeatherAlertSession.Browsing
+
+    // Bumped on every session change, so an attempt raised before a walk ended never posts for the
+    // next one, even on the same trail.
+    private var outingGeneration = 0L
 
     // Town lookups out now, by the reading source they are about; a lookup of the same place joins.
     private val placeLookups = HashMap<WeatherSubject, CompletableDeferred<Unit>>()
@@ -207,56 +213,11 @@ class DefaultWeatherRepository internal constructor(
         done.await()
     }
 
-    override fun placeForecast(place: WeatherSubject.Place): Flow<PlaceForecastState> = flow {
-        val cached = cacheSnapshot.lastOrNull { it.subject.key == place.key }
-        val initialBadgeState = cached?.let { WeatherBadgeState.Reading(it.snapshotFor(place), place) }
-            ?: WeatherBadgeState.Loading(place)
-        emit(PlaceForecastState(badgeState = initialBadgeState, refreshStatus = WeatherRefreshStatus.REFRESHING))
-        var forecastFirst = false
-        // A collector that fails while the early forecast is handed to it is not a failed request:
-        // that failure goes back to it, never answered with another emission.
-        var collectorFailed = false
-        val result = try {
-            Result.success(
-                readingSource.fetchReading(place.coordinate) { forecast ->
-                    // Shown at once; its warnings follow (see WeatherReadingSource.fetchReading).
-                    forecastFirst = true
-                    val early = forecast.keepingStandingAlertsOf(cached, place.coordinate, clock.nowEpochMillis())
-                    start()
-                    commands.trySend(WeatherCommand.Answered(place, Result.success(early)))
-                    try {
-                        emit(
-                            PlaceForecastState(
-                                badgeState = WeatherBadgeState.Reading(early, place),
-                                refreshStatus = WeatherRefreshStatus.IDLE
-                            )
-                        )
-                    } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
-                        collectorFailed = true
-                        throw failure
-                    }
-                }
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
-            if (collectorFailed) throw error
-            Result.failure(error)
+    override fun placeForecast(place: WeatherSubject.Place): Flow<PlaceForecastState> =
+        placeForecastFlow(place, readingSource, clock, { cacheSnapshot }) { command ->
+            start()
+            commands.trySend(command)
         }
-        val finalResult = result.map { raw ->
-            raw.keepingStandingAlertsOf(cached, place.coordinate, clock.nowEpochMillis())
-        }
-        // The reading joins the shared cache through the command loop, which publishes it only if
-        // the place is already what the badge shows.
-        start()
-        val rawAnswered = result.getOrNull()
-        if (forecastFirst && rawAnswered != null) {
-            commands.trySend(WeatherCommand.WarningsFollowed(place, rawAnswered))
-        } else {
-            commands.trySend(WeatherCommand.Answered(place, finalResult))
-        }
-        emit(finalPlaceForecastState(place, cached, finalResult))
-    }
 
     override suspend fun describePlace(place: WeatherSubject.Place): WeatherPlaceDescription? {
         placesSnapshot[place.key]?.takeIf { it.source == place }?.let { return it.description }
@@ -346,6 +307,7 @@ class DefaultWeatherRepository internal constructor(
             is WeatherCommand.UpdateSession -> {
                 if (alertSession != command.session) {
                     alertSession = command.session
+                    outingGeneration += 1
                     announceStandingAlerts(loopScope)
                 }
             }
@@ -356,6 +318,7 @@ class DefaultWeatherRepository internal constructor(
             is WeatherCommand.ResolvePlace -> handleResolvePlace(command.completion, loopScope)
             is WeatherCommand.PlaceResolved -> handlePlaceResolved(command)
             is WeatherCommand.RetractAlertPass -> alertWatches[command.key]?.retract(command.passId)
+            is WeatherCommand.DeliverAlert -> handleDeliverAlert(command, loopScope)
             else -> Unit
         }
     }
@@ -648,17 +611,42 @@ class DefaultWeatherRepository internal constructor(
         val passId = UUID.randomUUID().toString()
         val worst = watch.observed(alerts, passId = passId).firstOrNull() ?: return
         val placeLabel = placedBadgeFlow.value.cityName ?: current.subject.placeName
+        val attempt = AlertAttempt(
+            key = key,
+            alertId = worst.id,
+            origin = origin,
+            passId = passId,
+            outing = outingGeneration
+        )
         loopScope.launch {
-            val posted = try {
-                alertNotifier.notifySevereAlert(worst, placeLabel)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
-                false
-            }
-            if (!posted) {
-                commands.trySend(WeatherCommand.RetractAlertPass(key = key, passId = passId))
-            }
+            val posted = alertNotifier.notifyOrRefuse(worst, placeLabel) { post -> deliverIfCurrent(attempt, post) }
+            if (!posted) commands.trySend(WeatherCommand.RetractAlertPass(key = key, passId = passId))
+        }
+    }
+
+    /** Hands the notifier's final step to the command loop, so no state update lands between check and post. */
+    private suspend fun deliverIfCurrent(attempt: AlertAttempt, post: () -> Boolean): Boolean {
+        val answer = CompletableDeferred<Boolean>()
+        return commands.trySend(WeatherCommand.DeliverAlert(attempt, post, answer)).isSuccess && answer.await()
+    }
+
+    /**
+     * Posts only while the warning still stands for the outing that raised it. A refused post gives
+     * its pass back; a stale one also announces again whatever stands now, because a walk restarted
+     * meanwhile found the warning still marked by the stale pass.
+     */
+    private fun handleDeliverAlert(command: WeatherCommand.DeliverAlert, loopScope: CoroutineScope) {
+        val attempt = command.attempt
+        val reading = badgeStateFlow.value as? WeatherBadgeState.Reading
+        val current = attempt.outing == outingGeneration &&
+            reading != null &&
+            reading.subject == focusState.subject &&
+            reading.stillWarns(attempt, alertSession, clock.nowEpochMillis(), policy)
+        val delivered = current && postOrRefuse(command.post)
+        command.done.complete(delivered)
+        if (!delivered) {
+            alertWatches[attempt.key]?.retract(attempt.passId)
+            if (!current) announceStandingAlerts(loopScope)
         }
     }
 
@@ -738,6 +726,60 @@ private sealed interface WeatherCommand {
     data class PlaceResolved(val key: String, val source: WeatherSubject, val description: WeatherPlaceDescription?) :
         WeatherCommand
     data class RetractAlertPass(val key: String, val passId: String) : WeatherCommand
+    data class DeliverAlert(
+        val attempt: AlertAttempt,
+        val post: () -> Boolean,
+        val done: CompletableDeferred<Boolean>
+    ) : WeatherCommand
+}
+
+/** One announcement of [alertId] for [key], raised during the outing numbered [outing]. */
+private data class AlertAttempt(
+    val key: String,
+    val alertId: String,
+    val origin: WeatherAlertOrigin,
+    val passId: String,
+    val outing: Long
+)
+
+/** Asks the notifier for [alert], counting any failure but cancellation as a refused post. */
+private suspend fun WeatherAlertNotifier.notifyOrRefuse(
+    alert: WeatherAlertSummary,
+    placeName: String?,
+    postIfCurrent: suspend (post: () -> Boolean) -> Boolean
+): Boolean = try {
+    notifySevereAlert(alert, placeName, postIfCurrent)
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+    false
+}
+
+/** Runs the notifier's final step on the command loop, which a throwing post must never stop. */
+private fun postOrRefuse(post: () -> Boolean): Boolean = try {
+    post()
+} catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+    false
+}
+
+/** Whether this fresh reading, covered by [session], still carries [attempt]'s severe warning. */
+private fun WeatherBadgeState.Reading.stillWarns(
+    attempt: AlertAttempt,
+    session: WeatherAlertSession,
+    now: Long,
+    policy: WeatherPollingPolicy
+): Boolean {
+    val origin = snapshot.alertOrigin
+    val eligible = subject.key == attempt.key &&
+        session.covers(subject) &&
+        origin != null &&
+        origin == attempt.origin &&
+        origin.covers(subject.coordinate) &&
+        !snapshot.areAlertsStale(now, policy)
+    if (!eligible) return false
+    return snapshot.standingAlertsAt(now)?.summaries?.any {
+        it.id == attempt.alertId && it.severity.rank >= WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank
+    } == true
 }
 
 private fun finalPlaceForecastState(
@@ -759,3 +801,58 @@ private fun finalPlaceForecastState(
         )
     }
 )
+
+private fun placeForecastFlow(
+    place: WeatherSubject.Place,
+    readingSource: WeatherReadingSource,
+    clock: OpenHikesClock,
+    cache: () -> List<StoredWeatherReading>,
+    send: (WeatherCommand) -> Unit
+): Flow<PlaceForecastState> = flow {
+    val cached = cache().lastOrNull { it.subject.key == place.key }
+    val initialBadgeState = cached?.let { WeatherBadgeState.Reading(it.snapshotFor(place), place) }
+        ?: WeatherBadgeState.Loading(place)
+    emit(PlaceForecastState(badgeState = initialBadgeState, refreshStatus = WeatherRefreshStatus.REFRESHING))
+    var forecastFirst = false
+    // A collector that fails while the early forecast is handed to it is not a failed request:
+    // that failure goes back to it, never answered with another emission.
+    var collectorFailed = false
+    val result = try {
+        Result.success(
+            readingSource.fetchReading(place.coordinate) { forecast ->
+                // Shown at once; its warnings follow (see WeatherReadingSource.fetchReading).
+                forecastFirst = true
+                val early = forecast.keepingStandingAlertsOf(cached, place.coordinate, clock.nowEpochMillis())
+                send(WeatherCommand.Answered(place, Result.success(early)))
+                try {
+                    emit(
+                        PlaceForecastState(
+                            badgeState = WeatherBadgeState.Reading(early, place),
+                            refreshStatus = WeatherRefreshStatus.IDLE
+                        )
+                    )
+                } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+                    collectorFailed = true
+                    throw failure
+                }
+            }
+        )
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
+        if (collectorFailed) throw error
+        Result.failure(error)
+    }
+    val finalResult = result.map { raw ->
+        raw.keepingStandingAlertsOf(cached, place.coordinate, clock.nowEpochMillis())
+    }
+    // The reading joins the shared cache through the command loop, which publishes it only if
+    // the place is already what the badge shows.
+    val rawAnswered = result.getOrNull()
+    if (forecastFirst && rawAnswered != null) {
+        send(WeatherCommand.WarningsFollowed(place, rawAnswered))
+    } else {
+        send(WeatherCommand.Answered(place, finalResult))
+    }
+    emit(finalPlaceForecastState(place, cached, finalResult))
+}
