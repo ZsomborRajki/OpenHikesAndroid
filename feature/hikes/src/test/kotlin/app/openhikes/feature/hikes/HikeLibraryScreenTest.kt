@@ -61,7 +61,6 @@ class HikeLibraryScreenTest {
                     onClearSearch = {},
                     onSearchFocusChanged = {},
                     onOpenSettings = {},
-                    onImportGpxClick = {},
                     onOpenHike = {},
                     onRequestDelete = {},
                     onConfirmDelete = {},
@@ -87,7 +86,7 @@ class HikeLibraryScreenTest {
             )
         )
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(OpenHikesTestTags.IMPORT_GPX_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIBRARY_TITLE).assertIsDisplayed()
         composeRule.onNodeWithText(
             listOf(
                 "Imported 1 hike.",
@@ -123,7 +122,6 @@ class HikeLibraryScreenTest {
                         onClearSearch = {},
                         onSearchFocusChanged = {},
                         onOpenSettings = {},
-                        onImportGpxClick = {},
                         onOpenHike = {},
                         onRequestDelete = {},
                         onConfirmDelete = {},
@@ -134,8 +132,8 @@ class HikeLibraryScreenTest {
             }
         }
 
-        // The hundred lines scroll inside the banner: Import and Dismiss stay on the screen.
-        composeRule.onNodeWithTag(OpenHikesTestTags.IMPORT_GPX_BUTTON).assertIsDisplayed()
+        // The hundred lines scroll inside the banner: the title and Dismiss stay on the screen.
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIBRARY_TITLE).assertIsDisplayed()
         composeRule.onNodeWithText("Dismiss").assertIsDisplayed().performClick()
         assertThat(dismissed).isTrue()
     }
@@ -184,7 +182,6 @@ class HikeLibraryScreenTest {
                     onClearSearch = { searchQuery = "" },
                     onSearchFocusChanged = {},
                     onOpenSettings = {},
-                    onImportGpxClick = {},
                     onOpenHike = { openedId = it },
                     onRequestDelete = { uiState = uiState.copy(pendingDeleteHike = it) },
                     onConfirmDelete = { confirmedDelete = true },
@@ -241,7 +238,6 @@ class HikeLibraryScreenTest {
                     onClearSearch = {},
                     onSearchFocusChanged = {},
                     onOpenSettings = {},
-                    onImportGpxClick = {},
                     onOpenHike = {},
                     onRequestDelete = { uiState = uiState.copy(pendingDeleteHike = it) },
                     onConfirmDelete = { confirmedDelete = true },
@@ -289,7 +285,6 @@ class HikeLibraryScreenTest {
                     onClearSearch = {},
                     onSearchFocusChanged = {},
                     onOpenSettings = {},
-                    onImportGpxClick = {},
                     onOpenHike = {},
                     onRequestDelete = {},
                     onConfirmDelete = {},
@@ -327,7 +322,6 @@ class HikeLibraryScreenTest {
                     onSearchFocusChanged = {},
                     onOpenSettings = {},
                     onOpenTotals = { openedTotals = true },
-                    onImportGpxClick = {},
                     onOpenHike = {},
                     onRequestDelete = {},
                     onConfirmDelete = {},
@@ -380,7 +374,6 @@ class HikeLibraryScreenTest {
                     onClearSearch = {},
                     onSearchFocusChanged = {},
                     onOpenSettings = {},
-                    onImportGpxClick = {},
                     onOpenHike = {},
                     onRequestDelete = {},
                     onConfirmDelete = {},
@@ -442,7 +435,6 @@ class HikeLibraryScreenTest {
                             onClearSearch = {},
                             onSearchFocusChanged = {},
                             onOpenSettings = {},
-                            onImportGpxClick = {},
                             onOpenHike = {},
                             onRequestDelete = {},
                             onConfirmDelete = {},
