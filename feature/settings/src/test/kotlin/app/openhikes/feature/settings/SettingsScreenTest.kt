@@ -522,6 +522,18 @@ class SettingsScreenTest {
 
         uiState = uiState.copy(
             libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.UNREADABLE_ROUTE)
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals(
+                "Couldn’t back up your library because one of your saved hikes has a damaged route. " +
+                    "Your saved hikes were left untouched. Save working hikes from their pages or " +
+                    "remove the damaged hike, then try again."
+            )
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
                 LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.TOO_LARGE)
             )
         )

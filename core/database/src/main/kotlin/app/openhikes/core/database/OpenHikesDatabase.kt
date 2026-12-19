@@ -33,7 +33,7 @@ import app.openhikes.core.database.entity.TrailPointEntity
         HikePhotoEntity::class,
         PendingCommonsPhotoEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class OpenHikesDatabase : RoomDatabase() {

@@ -243,6 +243,7 @@ private fun failureMessage(outcome: LibraryBackupOutcome.Failed): Int = when (ou
         LibraryBackupOperation.RESTORE -> R.string.settings_restore_error_too_large
     }
     LibraryBackupFailure.UNREADABLE -> R.string.settings_restore_error_unreadable
+    LibraryBackupFailure.UNREADABLE_ROUTE -> R.string.settings_backup_error_unreadable_route
     LibraryBackupFailure.SAVE_FAILED -> R.string.settings_restore_error_save
     LibraryBackupFailure.LIBRARY_UNAVAILABLE -> R.string.settings_library_unavailable_error
 }
