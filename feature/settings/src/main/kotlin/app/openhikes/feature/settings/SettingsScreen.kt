@@ -454,7 +454,12 @@ private fun SettingsRecordingSection(
         )
         if (motionSensors.isSupported) {
             SectionDivider()
-            SettingsMotionSensorsRow(isGranted = motionSensors.isGranted, onClick = onMotionSensorsClick)
+            val tap = MotionSensorsAsk.onTap(motionSensors.isGranted, settings.motionDisclosureAcceptedVersion)
+            SettingsMotionSensorsRow(
+                isGranted = motionSensors.isGranted,
+                onClick = onMotionSensorsClick,
+                opensSystemSettings = tap == MotionSensorsAsk.Tap.OPEN_SYSTEM_SETTINGS
+            )
         }
         SectionDivider()
         SettingsSwitchRow(

@@ -26,6 +26,7 @@ import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -71,6 +72,31 @@ class RecordingViewModelReviewPromptTest {
         advanceUntilIdle()
 
         assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
+    }
+
+    /**
+     * The saved hike's screen replaces this one as soon as the save is published, which clears
+     * this ViewModel; a `stop` whose answer has not reached the main thread by then must not take
+     * the rating's ask down with it.
+     */
+    @Test
+    fun aSaveStillAsksWhenTheSavedHikesScreenTakesOverBeforeStopAnswers() = runTest {
+        val viewModel = openScreen()
+        startRecordingWithALine(viewModel)
+        viewModel.onAction(RecordingAction.Stop)
+        advanceUntilIdle()
+
+        val answer = CompletableDeferred<Unit>()
+        controller.savedAnswerGate = answer
+        viewModel.onAction(RecordingAction.ConfirmStopSave)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.savedHikeId).isNotNull()
+
+        store.clear() // the hand-over to the saved hike
+        answer.complete(Unit)
+        advanceUntilIdle()
+
         assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
     }
 

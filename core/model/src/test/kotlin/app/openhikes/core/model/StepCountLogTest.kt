@@ -24,6 +24,23 @@ class StepCountLogTest {
     }
 
     @Test
+    fun walkingTimeLeavesOutARestBetweenReadings() {
+        // 9 steps every 5 s for a minute, two minutes without a step, then a minute more.
+        val log = StepCountLog()
+        val run = log.begin(t0)
+        var count = 1_000L
+        for (second in (0..60 step 5) + (185..240 step 5)) {
+            log.add(run, StepCountSample(t0 + second * 1_000L, count))
+            count += 9
+        }
+        val trace = log.snapshot(nowEpochMillis = t0 + 240_000)
+
+        assertThat(trace.walkingMillisBetween(t0, t0 + 60_000)).isEqualTo(60_000L)
+        assertThat(trace.walkingMillisBetween(t0, t0 + 240_000)).isEqualTo(60_000L + 55_000L)
+        assertThat(trace.walkingMillisBetween(t0 - 1, t0 + 60_000)).isNull()
+    }
+
+    @Test
     fun silenceTheHardwareNeverConfirmedCoversNothing() {
         val log = StepCountLog()
         val run = log.begin(t0)

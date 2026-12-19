@@ -9,6 +9,7 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.UserSettings
@@ -120,6 +121,8 @@ class RecordingMotionAccessTest {
             assertThat(asking.requestMotionAccess).isTrue()
             assertThat(asking.offerMotionAccess).isFalse()
             assertThat(settings.currentSettings.motionAccessAsked).isTrue()
+            assertThat(settings.currentSettings.motionDisclosureAcceptedVersion)
+                .isEqualTo(MotionSensorsDisclosure.CURRENT_VERSION)
 
             viewModel.onAction(RecordingAction.MotionAccessPromptShown)
             advanceUntilIdle()
@@ -152,6 +155,7 @@ class RecordingMotionAccessTest {
             assertThat(declined.offerMotionAccess).isFalse()
             assertThat(declined.session.phase).isEqualTo(RecordingPhase.RECORDING)
             assertThat(settings.currentSettings.motionAccessAsked).isTrue()
+            assertThat(settings.currentSettings.motionDisclosureAcceptedVersion).isEqualTo(0)
             cancelAndIgnoreRemainingEvents()
         }
     }

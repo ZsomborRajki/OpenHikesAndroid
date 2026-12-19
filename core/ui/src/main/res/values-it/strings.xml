@@ -247,8 +247,8 @@
     <string name="map_credit_land_cover_prefix">Copertura del suolo ©</string>
     <string name="map_credit_hiking_routes_prefix">Percorsi escursionistici ©</string>
     <string name="motion_sensors_action">Sensori di movimento</string>
-    <string name="motion_sensors_disclosure_title">Usare i sensori di movimento per la pausa automatica?</string>
-    <string name="motion_sensors_disclosure_body">OpenHikes può leggere il contapassi e il sensore di movimento del telefono mentre registri con la pausa automatica attiva, per distinguere una sosta da una camminata dove il GPS non ci riesce, ad esempio al chiuso o in una gola. I conteggi dei passi restano su questo telefono: vengono conservati per circa mezzo minuto, non vengono mai salvati con un’escursione e non vengono mai inviati da nessuna parte.\n\nSe preferisci di no, la registrazione e la pausa automatica funzionano come ora, solo con il GPS. Puoi cambiare idea in qualsiasi momento nelle Impostazioni.</string>
+    <string name="motion_sensors_disclosure_title">Usare i sensori di movimento durante la registrazione?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes può leggere il contapassi e il sensore di movimento del telefono mentre registri con la pausa automatica attiva: per distinguere una sosta da una camminata dove il GPS non ci riesce, ad esempio al chiuso o in una gola, e per capire quale di due sentieri hai preso quando il segnale GPS si è interrotto. I conteggi dei passi restano su questo telefono: vengono conservati solo fino alla fine della registrazione, non vengono mai salvati con un’escursione e non vengono mai inviati da nessuna parte. Il percorso salvato resta tracciato dal GPS e dalla mappa.\n\nSe preferisci di no, la registrazione e la pausa automatica funzionano come ora, solo con il GPS. Puoi cambiare idea in qualsiasi momento nelle Impostazioni.</string>
     <string name="motion_sensors_disclosure_continue">Continua</string>
     <string name="motion_sensors_disclosure_not_now">Non ora</string>
     <string name="photo_viewer_zoom_in">Ingrandisci</string>
