@@ -337,4 +337,14 @@
     <string name="shared_hike_already_saved">Ta wędrówka jest już dodana.</string>
     <string name="shared_hike_notes_heading">Notatki</string>
     <string name="shared_hike_adding">Dodawanie do moich wędrówek…</string>
+    <string name="hike_detail_offline_tiles">Kafelki offline</string>
+    <string name="hike_detail_delete_offline_tiles">Usuń kafelki offline tej wędrówki</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Nie udało się usunąć kafelków offline tej wędrówki. Spróbuj ponownie.</string>
+    <string name="hike_detail_auto_saving_tiles">Automatyczne zapisywanie kafelków w pobliżu szlaku podczas przeglądania (dotąd: %1$s).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Automatycznie zapisano %1$s kafelek w pobliżu szlaku – osiągnięto limit miejsca.</item>
+        <item quantity="few">Automatycznie zapisano %1$s kafelki w pobliżu szlaku – osiągnięto limit miejsca.</item>
+        <item quantity="many">Automatycznie zapisano %1$s kafelków w pobliżu szlaku – osiągnięto limit miejsca.</item>
+        <item quantity="other">Automatycznie zapisano %1$s kafelka w pobliżu szlaku – osiągnięto limit miejsca.</item>
+    </plurals>
 </resources>

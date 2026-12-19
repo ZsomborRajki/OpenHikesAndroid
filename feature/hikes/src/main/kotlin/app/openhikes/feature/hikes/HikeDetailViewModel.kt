@@ -12,6 +12,7 @@ import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.common.walkWasEndedAndSaved
 import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
@@ -144,7 +145,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     @ApplicationScope applicationScope: CoroutineScope,
     watchTrailSender: WatchTrailSender,
     private val photoPinWords: PhotoPinWords,
-    private val appReviewPrompt: AppReviewPrompt
+    private val appReviewPrompt: AppReviewPrompt,
+    private val keptTileStore: KeptTileStore
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -393,23 +395,25 @@ class HikeDetailViewModel @AssistedInject constructor(
         )
     }
 
+    private val settingsAndKeptTiles = combine(
+        userSettingsRepository.userSettings.catch { exception ->
+            if (exception is IOException) {
+                emit(UserSettings())
+            } else {
+                throw exception
+            }
+        },
+        proEntitlementRepository.entitlement,
+        keptTileStore.usage
+    ) { settings, entitlement, usage -> Triple(settings, entitlement, usage) }
+
     val uiState: StateFlow<HikeDetailUiState> = combine(
         hikeFlow,
         preparedFlow,
-        combine(
-            userSettingsRepository.userSettings.catch { exception ->
-                if (exception is IOException) {
-                    emit(UserSettings())
-                } else {
-                    throw exception
-                }
-            },
-            proEntitlementRepository.entitlement,
-            ::Pair
-        ),
+        settingsAndKeptTiles,
         editUiStateFlow,
         offlineAndWalkFlow
-    ) { hike: Hike?, prepared, (settings, entitlement), transient, bundle ->
+    ) { hike: Hike?, prepared, (settings, entitlement, keptTileUsage), transient, bundle ->
         HikeDetailUiState(
             hikeId = hikeId,
             hike = hike,
@@ -460,7 +464,14 @@ class HikeDetailViewModel @AssistedInject constructor(
             difficultyBreakdown = hike?.difficultyBreakdown,
             isReadingElevation = transient.isReadingElevation,
             isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos,
-            mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).chrome
+            mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).chrome,
+            keptTiles = HikeKeptTilesState(
+                tileCount = keptTileUsage.tileCount(hikeId),
+                bytes = keptTileUsage.bytes(hikeId),
+                isSaving = settings.autoSaveTilesEnabled &&
+                    MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).keepsBrowsedTiles,
+                isAtCap = keptTileUsage.isAtCap(hikeId)
+            )
         )
     }.stateIn(
         scope = viewModelScope,
@@ -480,6 +491,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     init {
+        viewModelScope.launch { keptTileStore.load() }
         mapClaimCoordinator.registerClaim(
             MapClaim(
                 routeKey = routeKey,
@@ -1267,6 +1279,12 @@ class HikeDetailViewModel @AssistedInject constructor(
 
             is HikeOfflineAction.Cancel -> viewModelScope.launch {
                 offlineCountryRepository.cancelDownload(action.countryId)
+            }
+
+            HikeOfflineAction.DeleteKeptTiles -> viewModelScope.launch {
+                if (keptTileStore.releaseHike(hikeId).isFailure) {
+                    actionErrorState.value = HikeDetailError.KEPT_TILES_DELETE_FAILED
+                }
             }
         }
     }

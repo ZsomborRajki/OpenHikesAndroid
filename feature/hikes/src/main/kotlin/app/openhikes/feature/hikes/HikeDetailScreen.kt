@@ -300,6 +300,7 @@ fun HikeDetailScreen(
                     onShareAction = onShareAction,
                     watchSend = watchSend,
                     onOpenOfflineDialog = { onOfflineAction(HikeOfflineAction.OpenDialog) },
+                    onDeleteKeptTiles = { onOfflineAction(HikeOfflineAction.DeleteKeptTiles) },
                     onOpenRouteStyle = onOpenRouteStyle,
                     onOpenRouteEdit = onOpenRouteEdit,
                     onStartRename = {
@@ -381,6 +382,7 @@ private data class DetailListCallbacks(
     val onShareAction: (HikeShareAction) -> Unit,
     val watchSend: HikeWatchSendControl,
     val onOpenOfflineDialog: () -> Unit,
+    val onDeleteKeptTiles: () -> Unit,
     val onOpenRouteStyle: () -> Unit,
     val onOpenRouteEdit: () -> Unit,
     val onStartRename: () -> Unit,
@@ -514,14 +516,7 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
             onPhotoAction = callbacks.onPhotoAction
         )
     }
-    addDetailSecondaryItems(
-        uiState = uiState,
-        onOpenRouteStyle = callbacks.onOpenRouteStyle,
-        onOpenRouteEdit = callbacks.onOpenRouteEdit,
-        onStartRename = callbacks.onStartRename,
-        onRequestDelete = callbacks.onRequestDelete,
-        onPlaceAction = callbacks.onPlaceAction
-    )
+    addDetailSecondaryItems(uiState = uiState, callbacks = callbacks)
 }
 
 private fun LazyListScope.addElevationItem(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
@@ -564,14 +559,7 @@ private fun LazyListScope.addHistoryTabItems(uiState: HikeDetailUiState, onOpenW
     }
 }
 
-private fun LazyListScope.addDetailSecondaryItems(
-    uiState: HikeDetailUiState,
-    onOpenRouteStyle: () -> Unit,
-    onOpenRouteEdit: () -> Unit,
-    onStartRename: () -> Unit,
-    onRequestDelete: () -> Unit,
-    onPlaceAction: (HikePlaceAction) -> Unit
-) {
+private fun LazyListScope.addDetailSecondaryItems(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
     val hike = uiState.hike ?: return
     val statistics = uiState.statistics
     val distanceUnit = uiState.distanceUnit
@@ -585,7 +573,7 @@ private fun LazyListScope.addDetailSecondaryItems(
                 showsPlacePins = uiState.showsPlacePins,
                 canSearchPlaces = uiState.canSearchPlaces,
                 distanceUnit = distanceUnit,
-                onPlaceAction = onPlaceAction
+                onPlaceAction = callbacks.onPlaceAction
             )
         }
     }
@@ -610,14 +598,20 @@ private fun LazyListScope.addDetailSecondaryItems(
         }
     }
     item(key = "on_map") {
-        HikeOnMapCard(hike = hike, mapChrome = uiState.mapChrome, onOpenRouteStyle = onOpenRouteStyle)
+        HikeOnMapCard(
+            hike = hike,
+            mapChrome = uiState.mapChrome,
+            onOpenRouteStyle = callbacks.onOpenRouteStyle,
+            keptTiles = uiState.keptTiles,
+            onDeleteKeptTiles = callbacks.onDeleteKeptTiles
+        )
     }
     item(key = "closing_actions") {
         HikeClosingActionsCard(
-            onStartRename = onStartRename,
-            onRequestDelete = onRequestDelete,
+            onStartRename = callbacks.onStartRename,
+            onRequestDelete = callbacks.onRequestDelete,
             showEditRoute = hike.route.size > 1,
-            onOpenRouteEdit = onOpenRouteEdit
+            onOpenRouteEdit = callbacks.onOpenRouteEdit
         )
     }
 }
@@ -675,6 +669,8 @@ private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Uni
         error == HikeDetailError.EXPORT_FAILED -> stringResource(R.string.hikes_export_failed_error)
         error == HikeDetailError.SHARE_FAILED -> stringResource(R.string.hikes_share_failed_error)
         error == HikeDetailError.ARCHIVE_TOO_LARGE -> stringResource(R.string.hikes_archive_too_large_error)
+        error == HikeDetailError.KEPT_TILES_DELETE_FAILED ->
+            stringResource(R.string.hike_detail_delete_offline_tiles_failed)
         permissionIssue == TrailWalkPermissionIssue.LOCATION_DENIED ->
             stringResource(R.string.walk_error_location_denied)
         permissionIssue == TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED ->

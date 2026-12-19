@@ -16,4 +16,6 @@ object EnglishHikeTitleWords : HikeTitleWords {
     override fun importedHike(): String = "Imported Hike"
 
     override fun restoredHike(): String = "Restored Hike"
+
+    override fun watchHike(recordedOn: String): String = "Watch Hike, $recordedOn"
 }

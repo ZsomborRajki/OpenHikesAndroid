@@ -337,4 +337,14 @@
     <string name="shared_hike_already_saved">Tuto túru jste už přidali.</string>
     <string name="shared_hike_notes_heading">Poznámky</string>
     <string name="shared_hike_adding">Přidávání do Mých túr…</string>
+    <string name="hike_detail_offline_tiles">Offline dlaždice</string>
+    <string name="hike_detail_delete_offline_tiles">Smazat offline dlaždice této túry</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Offline dlaždice této túry se nepodařilo smazat. Zkuste to znovu.</string>
+    <string name="hike_detail_auto_saving_tiles">Při procházení se automaticky ukládají dlaždice poblíž trasy (zatím %1$s).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Automaticky uložena %1$s dlaždice poblíž trasy – bylo dosaženo limitu úložiště.</item>
+        <item quantity="few">Automaticky uloženy %1$s dlaždice poblíž trasy – bylo dosaženo limitu úložiště.</item>
+        <item quantity="many">Automaticky uloženo %1$s dlaždice poblíž trasy – bylo dosaženo limitu úložiště.</item>
+        <item quantity="other">Automaticky uloženo %1$s dlaždic poblíž trasy – bylo dosaženo limitu úložiště.</item>
+    </plurals>
 </resources>

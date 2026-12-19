@@ -111,11 +111,43 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   database file excluded from `<device-transfer>`.
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
   archives, atomic offline index, `TrackJournal` files, tile/routing caches,
-  first-run tip retirement, the map's last viewpoint, which says roughly
-  where the hiker has been, Google Play's last "no" to OpenHikes Pro, and the
-  trail Background Trail Tracking is armed for, `datastore/armed_trail.pb`) in
-  `Context.noBackupFilesDir` (or cache dir where
+  map tiles kept with hikes, first-run tip retirement, the map's last
+  viewpoint, which says roughly where the hiker has been, Google Play's last
+  "no" to OpenHikes Pro, and the trail Background Trail Tracking is armed for,
+  `datastore/armed_trail.pb`) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
+- **Map tiles kept with hikes (*Auto-Save Tiles*):** `FileKeptTileStore`
+  (`:core:data`) keeps them in `noBackupFilesDir/kept-map-tiles/`: each tile once
+  under `tiles/<source>/<z>/<x>/<y>.tile`, and each hike's claims in
+  `claims/<hex hike id>.claims`, one `<source> <z> <x> <y>` line per tile. No
+  Room table, so a schema reset or a library that reads empty cannot touch
+  them. A tile is written to a temporary file, synced and renamed; a claim is
+  appended and synced after its tile, and `load()` drops claims whose tile is
+  missing and sweeps tiles no claim holds. The rules (`KeptTileRules`,
+  `KeptTileCorridor`, `KeptTileClaims`, `KeptTileSource` in `:core:model`) are
+  iPhone's: a 1.5 km corridor around the route, cut at pauses; 3,000 tiles a
+  hike; claims per source, tile and hike, shared by overlapping hikes. Deleting
+  a hike or its recording draft releases its claims, and a saved or reverted
+  route edit releases those outside the new corridor
+  (`KeptTileAwareHikeRepository`, inside `DurableLibraryHikeRepository`'s
+  refusal and only on a durable launch); a tile goes only when no hike claims
+  it. A released hike keeps nothing more, even from a tile queued before the
+  delete, until it is selected again and the library still holds it; an edited
+  route keeps nothing outside its new corridor. Nothing lets go of tiles
+  because a library read lacks their hike. Only the hiker's
+  *Delete All Saved Tiles* or a hike's delete button removes them otherwise;
+  *Clear Map Cache* never does. A write needs 200 MB of free space beyond the
+  tile, and Stadia's tiles stay under 100 MB together; a refused or failed
+  write leaves the map drawing from the network as before, and a delete that
+  fails says so and leaves the amount showing what is left. The maps whose
+  tiles are kept are exactly the catalog entries with `keepsBrowsedTiles`:
+  OpenHikes (in all four palettes, which share one tile set), and the Pro
+  styles Stadia Outdoors, Stamen Terrain and Thunderforest Outdoors; a style
+  added later keeps nothing unless its entry says so. A Pro style's tiles are
+  kept and served only while `MapStyleCatalog.renderable` lets that style
+  draw: while OpenHikes Pro is locked they are neither kept nor answered, and
+  never answer another style's requests, but they stay on the device and in
+  the Storage amount, and draw again when Pro comes back.
 - **Schema changes never drop the library:** both Room schemas are exported
   to `core/database/schemas/` and frozen (see *Settled decisions* in
   `AGENTS.md`). Release builds carry migrations only (`OpenHikesMigrations`);
@@ -415,7 +447,36 @@ decision diverges them:
   the open file) and the square, trail, Overpass, Commons, and map-style preview
   caches (`NetworkCacheModule`). *Clear Map Cache* empties only those. Never
   bind a store holding anything that cannot be fetched again (downloaded
-  countries, hikes, photos, journals, drafts) as one.
+  countries, hikes, photos, journals, drafts, map tiles kept with hikes) as
+  one.
+- **Auto-Save Tiles:** while the switch is on and a hike is selected
+  (`MapClaimCoordinator`'s top claim), `BrowsedTileKeeper` keeps the tiles the
+  map fetches anyway inside that hike's corridor, never one more request. Only
+  maps whose terms allow keeping tiles on the device do it, each answer cited
+  next to its `MapStyleCatalog` entry (`MapStyle.keepsBrowsedTiles`): the
+  OpenHikes maps (basemap and extras to z15, the zoom a trail is read at), Stadia
+  Outdoors and Stamen Terrain (Stadia's terms §8: up to 100 MB a device), and
+  Thunderforest Outdoors. OpenStreetMap's tile server forbids offline use and
+  OpenFreeMap's terms say nothing, so neither is kept. A tile a downloaded
+  country covers is never kept, and neither are Hiking Routes squares or
+  terrain relief. Vector tiles are kept by `OpenHikesVectorTileProviders`;
+  raster tiles go through `KeptRasterTiles`, which takes over MapLibre's
+  network loading for those maps' URLs (through the same
+  `MapResourceProvider`) only while the switch is on or tiles are kept. It
+  answers fresh drawn tiles without a request, revalidates the rest with
+  `If-None-Match`/`If-Modified-Since` (asking for the whole tile instead when
+  the selected hike needs it kept), and with no signal answers from kept
+  tiles. The map gets each tile first; keeping it is queued after, on the
+  keeper's own worker. Nothing reads MapLibre's ambient cache: a tile MapLibre
+  draws from it is kept the next time MapLibre asks for it. Fresh bytes of a
+  kept tile replace the kept copy whatever hike is selected and whether the
+  switch is on (Thunderforest's are dropped, not kept stale, when they cannot
+  be). Offline, an OpenHikes tile not kept is drawn from a kept or downloaded
+  parent up to four zooms out (`MvtOverzoom`) rather than left blank. A raster
+  map with tiles kept is not treated as a cold miss offline where kept tiles
+  lie under the camera at about the zoom shown
+  (`MapBasemapSession.keptStyleIds`); elsewhere the downloaded map is
+  offered.
 - **Attribution:** Render OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0),
   Waymarked Trails style credit, and any enabled optional tile provider
   attributions visibly in map chrome and Map Modes.
@@ -562,9 +623,10 @@ decision diverges them:
 The watch is a second application module (`openhikes.android.wear.application`)
 with the phone's SDK floor (`minSdk 35`, Wear OS 5.1+), the same package name
 (the Data Layer only connects apps that share one and a signing key), and no
-Gradle Managed Devices. It is built in slices: the first mirrors and drives the
-phone's recording, the second follows a trail sent from the phone with junction
-haptics. Recording on the watch alone with its own journal is a later slice.
+Gradle Managed Devices. It was built in three slices: the first mirrors and
+drives the phone's recording, the second follows a trail sent from the phone
+with junction haptics, and the third records a hike on the watch alone with its
+own crash-safe journal and hands it to the phone's library.
 
 - **Transport:** `WearableMessageLink` (`:core:common`) over `MessageClient`
   (`:core:wearable`), to `Node.isNearby` peers found by capability
@@ -578,7 +640,10 @@ haptics. Recording on the watch alone with its own journal is a later slice.
   retried), `trail` (phone sends one hike's `WatchTrail`, ≤ 96 KiB),
   `trail/received` (the watch's receipt, before the phone says "Sent"),
   `trail/check` (the watch names its kept trails and revisions) answered by a
-  refreshed `trail` or `trail/gone`.
+  refreshed `trail` or `trail/gone`, and the walk transfer (encoded by
+  `WatchWalkTransferCodec`): `walk/offer` and `walk/chunk` from the watch,
+  `walk/answer` from the phone, and `walk/request` (the phone asks the watch to
+  offer what it keeps).
 - **Phone half (`:app` `WatchRecordingMirror`):** a live listener while the
   process runs (always, while a recording does), no exported component. Pause
   and resume go to `RecordingController` against the session; Stop goes through
@@ -612,12 +677,68 @@ haptics. Recording on the watch alone with its own journal is a later slice.
   `JunctionAnnouncer`) to fixes from the platform fused provider every 5 s,
   inside a `location` foreground service (`TrailFollowService`, not exported)
   that runs only while following and stops at the trail's end. Following
-  records nothing. Its ongoing activity steps aside while the phone records.
+  records nothing. Its ongoing activity steps aside while the phone or the
+  watch records.
+- **Recording on the watch (`WatchRecorder`):** the watch owns the walk from
+  Start to Stop. Start asks the phone first and refuses while it records or has
+  not answered (`WatchStartRefusal`), so there are never two owners of one
+  walk. Fixes come from the follow's source and cadence, pass the phone's
+  `RecordingFixPolicy` (`WatchRecordingSession`, `:core:model`), and are
+  appended to `FileWatchJournalStore` (`noBackupFilesDir/recording`, one JSON
+  line each) before the walk counts them; a pause is a journal entry, never
+  distance. Writer and readers share one rule for a point
+  (`WatchWalk.isValidPoint`, a course of 360 kept as 0). Reading never changes
+  the file: a torn last line is left out, a whole line that no longer reads
+  costs that record alone, and the point after it always starts a new piece of
+  line, since the lost record may have been a pause. A journal found at launch is an interrupted
+  walk to continue (the gap becomes a pause), save, or discard; one that cannot
+  be read is never taken for none. `WatchRecordingService` (`location`, not
+  exported) carries an ongoing activity whose stopwatch runs from the walk's
+  clock, and stops itself when the walk is no longer active. Start and Continue
+  start it on the tap, before waiting for the phone, and Resume again; a start
+  Android refuses begins nothing and says so, and a service lost under a walk
+  pauses it and says why, so a walk is never shown recording without it. Stop always asks,
+  writes the walk whole to `FileWatchWalkOutbox` (`noBackupFilesDir/walks`),
+  and only then lets the journal go. The sender never offers a walk the
+  recorder may still replace (`WatchQueueHold`, ported from iOS #1572): none
+  until the journal is read, and never the walk recorded, saved, or waited on.
+- **Hand-over (`WatchWalkSender` → `WatchWalkReceiver`):** gzipped JSON
+  (`WatchWalkCodec`) named by its SHA-256, offered then sent in 48 KiB chunks,
+  each answered by the phone with the next index it wants, so a lost message or
+  a restart on either side resumes where it stopped. The phone (`:app`, woken
+  by a manifest listener for `walk/offer` and `walk/chunk` only) stages chunks
+  in `noBackupFilesDir/watch-walks`, checks the digest, and saves the walk with
+  `HikeRepository.saveWatchWalk`, as a hike whose id is the walk's id and
+  digest (`WatchWalkReceiver.hikeIdOf`), in one transaction that does nothing
+  if the hike exists. A ledger of stored versions (id and digest, synced before
+  the answer) answers a resend `stored` even after the hike was deleted; the
+  same id with other bytes is another version and becomes a hike of its own,
+  never `stored` for the first. An intent written before the save, settled by
+  whether the hike exists at the next offer or launch, makes every crash point
+  end in one hike and a remembered version. Only `stored`
+  lets the watch delete its copy; `unavailable` (the library is not durable or
+  the save failed) keeps it for the next round (60 s, doubling to 30 min, and
+  whenever the phone comes back in reach or asks); `rejected` (a walk the
+  phone cannot read or that is too short) keeps it on the watch, shown, with
+  its rejection written beside it (`WatchWalkRejection`: the walk's digest,
+  the phone app's version the answer named, and the watch app's version), and
+  those bytes are not offered again until the phone asks for walks
+  (`WALK_REQUEST`, naming its app's version) from another version, the watch
+  app is updated, or the hiker taps Try again; Discard hike, confirmed,
+  deletes it. Storing a walk changes no
+  recording, writes nothing to Health Connect, and asks for no Play rating.
 - **Surfaces:** the recording's ongoing activity is a plain local-only ongoing notification
   (no foreground service: mirroring holds no sensor) whose stopwatch runs from
   the reading's `elapsedRealtime` anchor. The tile shows minute-precision time,
   distance, and trail, and offers Pause or Resume through one-use clickable ids
-  (`TileClickTokens`); Stop asks for confirmation in the app.
+  (`TileClickTokens`); Stop asks for confirmation in the app. Its title says
+  which device records, and the watch's own walk, when there is one, is the one
+  it shows. With neither recording, a walk of the watch's that waits on the
+  hiker (interrupted when the app died, unreadable, or not saved) shows there,
+  and the tile opens the app on it, one tap from Continue and Save; a tile
+  request in a fresh process reads the journal first. No ongoing activity is
+  posted for it: nothing records, and nothing runs to post one until the
+  process is started again.
 
 ---
 

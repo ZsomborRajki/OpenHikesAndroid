@@ -1,6 +1,7 @@
 package app.openhikes.core.map
 
 import android.content.Context
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import app.openhikes.core.common.storage.RefetchableCache
@@ -80,9 +81,18 @@ internal class MapLibreAmbientCache(
  * allows a second connection beside MapLibre's own, so this never disturbs the map. When the
  * database cannot be read (MapLibre mid-migration, a corrupt file) it answers `true`: offering a
  * Clear that turns out to do nothing is better than hiding one that would free space.
+ *
+ * The database is MapLibre's, so its error handler does nothing: the platform's default deletes a
+ * database it finds corrupt, and this read must never be able to delete MapLibre's file. It runs
+ * once when Settings measures, never while tiles load.
  */
 internal fun mapLibreCacheHasEntries(databaseFile: File): Boolean = try {
-    SQLiteDatabase.openDatabase(databaseFile.path, null, SQLiteDatabase.OPEN_READONLY).use { database ->
+    SQLiteDatabase.openDatabase(
+        databaseFile.path,
+        null,
+        SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+        DatabaseErrorHandler { }
+    ).use { database ->
         database.rawQuery(HAS_ENTRIES_QUERY, null).use { cursor -> cursor.moveToFirst() && cursor.getInt(0) != 0 }
     }
 } catch (_: SQLiteException) {

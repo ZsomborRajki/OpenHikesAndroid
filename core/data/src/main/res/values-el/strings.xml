@@ -12,4 +12,5 @@
     <string name="hike_title_file_track">%1$s, ίχνος %2$d</string>
     <string name="hike_title_imported">Εισηγμένη πεζοπορία</string>
     <string name="hike_title_restored">Πεζοπορία από επαναφορά</string>
+    <string name="hike_title_watch_hike">Πεζοπορία με το ρολόι, %1$s</string>
 </resources>
