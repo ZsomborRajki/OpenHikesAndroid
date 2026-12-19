@@ -309,4 +309,6 @@
         <item quantity="one">%1$s tegel bij het pad automatisch bewaard – opslaglimiet bereikt.</item>
         <item quantity="other">%1$s tegels bij het pad automatisch bewaard – opslaglimiet bereikt.</item>
     </plurals>
+    <string name="hike_detail_stadia_tiles_allowance_full">Een deel van de kaart rond deze wandeling is niet bewaard: Stadia Outdoors en Stamen Terrain delen %1$s voor bewaarde tegels op dit apparaat, en die ruimte is vol. Als je de bewaarde tegels van een andere wandeling verwijdert, komt er ruimte vrij.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Een deel van de kaart rond deze wandeling is nog niet bewaard. Er is weer ruimte voor: bekijk de kaart bij het pad in Stadia Outdoors of Stamen Terrain met ‘Bewaar tegels automatisch’ aan om het te bewaren.</string>
 </resources>

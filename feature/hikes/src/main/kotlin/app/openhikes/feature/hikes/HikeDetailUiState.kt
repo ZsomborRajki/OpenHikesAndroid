@@ -12,6 +12,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.KeptTileShortfall
 import app.openhikes.core.model.MapChrome
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryDownload
@@ -174,19 +175,21 @@ sealed interface HikeOfflineAction {
 
 /**
  * The map tiles *Auto-Save Tiles* kept around this hike: how many and what they take, whether the
- * map is keeping more as the hiker browses (the switch is on and the map shown keeps tiles), and
- * whether the hike holds as many as one hike may.
+ * map is keeping more as the hiker browses (the switch is on and the map shown keeps tiles),
+ * whether the hike holds as many as one hike may, and the part of its map a map's allowance had no
+ * room for ([shortfall]), shown only for a map the hiker can use now.
  */
 @Immutable
 data class HikeKeptTilesState(
     val tileCount: Int = 0,
     val bytes: Long = 0L,
     val isSaving: Boolean = false,
-    val isAtCap: Boolean = false
+    val isAtCap: Boolean = false,
+    val shortfall: KeptTileShortfall? = null
 ) {
-    /** The row shows while there is something kept to delete, or something being kept. */
+    /** The row shows while there is something kept to delete, something being kept, or something missing. */
     val isShown: Boolean
-        get() = tileCount > 0 || isSaving
+        get() = tileCount > 0 || isSaving || shortfall != null
 }
 
 sealed interface HikeWalkAction {

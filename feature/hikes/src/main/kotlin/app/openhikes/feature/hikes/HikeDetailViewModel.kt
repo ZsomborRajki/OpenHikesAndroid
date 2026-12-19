@@ -470,7 +470,9 @@ class HikeDetailViewModel @AssistedInject constructor(
                 bytes = keptTileUsage.bytes(hikeId),
                 isSaving = settings.autoSaveTilesEnabled &&
                     MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).keepsBrowsedTiles,
-                isAtCap = keptTileUsage.isAtCap(hikeId)
+                isAtCap = keptTileUsage.isAtCap(hikeId),
+                // Only for a map the hiker can use now: a lapsed Pro's tiles are neither kept nor missed.
+                shortfall = keptTileUsage.shortfall(hikeId) { it.isDrawable(mapProviderKeys, entitlement) }
             )
         )
     }.stateIn(

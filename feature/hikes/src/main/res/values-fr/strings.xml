@@ -328,4 +328,6 @@
         <item quantity="many">%1$s tuiles enregistrées automatiquement près du sentier – limite de stockage atteinte.</item>
         <item quantity="other">%1$s tuiles enregistrées automatiquement près du sentier – limite de stockage atteinte.</item>
     </plurals>
+    <string name="hike_detail_stadia_tiles_allowance_full">Une partie de la carte autour de cette randonnée n’est pas enregistrée : Stadia Outdoors et Stamen Terrain se partagent %1$s pour les tuiles enregistrées sur cet appareil, et cet espace est plein. Supprimer les tuiles enregistrées d’une autre randonnée libère de la place.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Une partie de la carte autour de cette randonnée n’est pas encore enregistrée. Il y a de nouveau de la place : consultez la carte près du sentier sur Stadia Outdoors ou Stamen Terrain avec l’enregistrement automatique des tuiles activé pour l’enregistrer.</string>
 </resources>

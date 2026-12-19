@@ -63,6 +63,18 @@ enum class KeptTileQuota(val deviceByteLimit: Long, val byteLimit: Long, val pro
         provider = MapApiKeySlot.STADIA
     );
 
+    /** The maps whose kept tiles share this allowance, in catalog order. */
+    val styles: List<MapStyle>
+        get() = MapStyleCatalog.all.filter { it.keepsBrowsedTiles && of(it) == this }
+
+    /**
+     * Whether one of [styles] draws for this hiker now ([MapStyleCatalog.renderable]), so tiles are
+     * kept, and refused, under this allowance. While none does (OpenHikes Pro locked, or a build
+     * without the provider's key) nothing is kept under it, and nothing is said about it.
+     */
+    fun isDrawable(keys: MapProviderKeys, entitlement: ProEntitlement): Boolean =
+        styles.any { MapStyleCatalog.renderable(it.id, keys, entitlement).id == it.id }
+
     companion object {
         /** The ceiling on [style]'s tiles on one device, by its provider, or `null` when there is none. */
         fun of(style: MapStyle): KeptTileQuota? = style.apiKeySlot?.let { slot ->
@@ -163,17 +175,27 @@ data class KeptTileKey(val source: KeptTileSource, val z: Int, val x: Int, val y
 }
 
 /**
- * What the kept tiles take on this device: in all, per hike, and per map.
+ * What the kept tiles take on this device: in all, per hike, and per map; and what an allowance
+ * ([KeptTileQuota]) refused to keep.
  *
  * A tile two hikes share is one file, so it counts once in [totalBytes] and once for each hike in
  * [bytesByHike]. [isMeasured] is false until the store has read what is on disk.
+ *
+ * [refusedByHike] counts, per hike and allowance, the tiles the map drew near the hike that were
+ * not kept because the allowance had no room for them, and that the hike has not kept since: the
+ * part of the map around it that is missing for that reason alone. A hike whose tiles were all kept
+ * before the allowance filled has none. [fullQuotas] are the allowances that would refuse every one
+ * of those tiles still now; an allowance near its limit that has refused nothing is not in it, as
+ * nothing is missing yet.
  */
 data class KeptTileUsage(
     val totalBytes: Long = 0L,
     val tilesByHike: Map<HikeId, Int> = emptyMap(),
     val bytesByHike: Map<HikeId, Long> = emptyMap(),
     val bytesBySource: Map<KeptTileSource, Long> = emptyMap(),
-    val isMeasured: Boolean = false
+    val isMeasured: Boolean = false,
+    val refusedByHike: Map<HikeId, Map<KeptTileQuota, Int>> = emptyMap(),
+    val fullQuotas: Set<KeptTileQuota> = emptySet()
 ) {
     fun tileCount(hikeId: HikeId): Int = tilesByHike[hikeId] ?: 0
 
@@ -185,4 +207,26 @@ data class KeptTileUsage(
 
     /** What every source sharing [quota] keeps on this device. */
     fun bytes(quota: KeptTileQuota): Long = bytesBySource.entries.filter { it.key.quota == quota }.sumOf { it.value }
+
+    /** The tiles near [hikeId] that [quota] refused and the hike has not kept since. */
+    fun refusedTileCount(hikeId: HikeId, quota: KeptTileQuota): Int = refusedByHike[hikeId]?.get(quota) ?: 0
+
+    fun isFull(quota: KeptTileQuota): Boolean = quota in fullQuotas
+
+    /**
+     * What is missing around [hikeId] because an allowance [isDrawable] lets the hiker use had no
+     * room, or `null` when nothing is. A hike at [KeptTileRules.TILE_CAP_PER_HIKE] has nothing
+     * missing for that reason: whatever more it was refused, the cap would refuse too.
+     */
+    fun shortfall(hikeId: HikeId, isDrawable: (KeptTileQuota) -> Boolean): KeptTileShortfall? = KeptTileQuota.entries
+        .firstOrNull { !isAtCap(hikeId) && refusedTileCount(hikeId, it) > 0 && isDrawable(it) }
+        ?.let { KeptTileShortfall(quota = it, tileCount = refusedTileCount(hikeId, it), isFull = isFull(it)) }
 }
+
+/**
+ * Part of the map around a hike that is not saved because [quota] had no room for it: [tileCount]
+ * tiles the hike has not kept since. While [isFull] none of them would fit even now, so room has to
+ * be freed first (deleting another hike's tiles); once it is not, there is room again and they are
+ * kept as the hiker views them.
+ */
+data class KeptTileShortfall(val quota: KeptTileQuota, val tileCount: Int, val isFull: Boolean)

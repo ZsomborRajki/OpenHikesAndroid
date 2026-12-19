@@ -157,6 +157,7 @@
     <string name="settings_delete_saved_tiles_confirm">Apagar tudo</string>
     <string name="settings_delete_saved_tiles_cancel">Cancelar</string>
     <string name="settings_delete_saved_tiles_failed">Não foi possível apagar alguns blocos guardados. Mapas guardados com caminhadas mostra o que resta.</string>
+    <string name="settings_stadia_tiles_allowance_full">O Stadia Outdoors e o Stamen Terrain partilham %1$s para blocos guardados neste dispositivo, e esse espaço está cheio, por isso parte do mapa à volta de algumas caminhadas não está guardada. Apagar os blocos guardados de uma caminhada em No mapa liberta espaço.</string>
     <string name="settings_section_subscription">Assinatura</string>
     <string name="settings_pro_subscribed">Assinatura ativa</string>
     <string name="settings_pro_paywall_hint">Abre o ecrã de assinatura, onde também é possível restaurar compras.</string>

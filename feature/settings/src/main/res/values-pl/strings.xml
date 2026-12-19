@@ -169,6 +169,7 @@
     <string name="settings_delete_saved_tiles_confirm">Usuń wszystkie</string>
     <string name="settings_delete_saved_tiles_cancel">Anuluj</string>
     <string name="settings_delete_saved_tiles_failed">Nie udało się usunąć części zapisanych kafelków. „Mapy wędrówek” pokazują, co zostało.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors i Stamen Terrain dzielą %1$s na zapisane kafelki na tym urządzeniu i to miejsce jest pełne, więc część mapy wokół niektórych wędrówek nie jest zapisana. Usunięcie zapisanych kafelków wędrówki w sekcji „Na mapie” zwolni miejsce.</string>
     <string name="settings_section_subscription">Subskrypcja</string>
     <string name="settings_pro_subscribed">Subskrypcja aktywna</string>
     <string name="settings_pro_paywall_hint">Otwiera ekran subskrypcji, na którym można też przywrócić zakupy.</string>

@@ -10,12 +10,15 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.KeptTileQuota
+import app.openhikes.core.model.KeptTileShortfall
 import app.openhikes.core.model.MapChrome
 import com.android.tools.screenshot.PreviewTest
 
 /*
  * The hike's On the Map card with the map tiles Auto-Save Tiles kept around it: what they take,
- * the delete button, and the note while more are being kept or the hike holds all one hike may.
+ * the delete button, and the note while more are being kept or the hike holds all one hike may,
+ * or when Stadia's allowance had no room for part of the map around it.
  */
 
 @PreviewTest
@@ -45,6 +48,52 @@ fun HikeKeptTilesLargeFontPreview() {
     HikeKeptTilesPreviewSurface(
         darkTheme = false,
         keptTiles = HikeKeptTilesState(tileCount = 86, bytes = 3_200_000L)
+    )
+}
+
+@PreviewTest
+@Preview(name = "On the Map Stadia Allowance Full Light", showBackground = true, widthDp = 411)
+@Composable
+fun HikeKeptTilesAllowanceFullPreview() {
+    HikeKeptTilesPreviewSurface(
+        darkTheme = false,
+        keptTiles = HikeKeptTilesState(
+            tileCount = 412,
+            bytes = 18_400_000L,
+            isSaving = true,
+            shortfall = KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 37, isFull = true)
+        )
+    )
+}
+
+@PreviewTest
+@Preview(name = "On the Map Stadia Room Again Dark", showBackground = true, widthDp = 411)
+@Composable
+fun HikeKeptTilesRoomAgainDarkPreview() {
+    HikeKeptTilesPreviewSurface(
+        darkTheme = true,
+        keptTiles = HikeKeptTilesState(
+            tileCount = 12,
+            bytes = 640_000L,
+            shortfall = KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 37, isFull = false)
+        )
+    )
+}
+
+@PreviewTest
+@Preview(
+    name = "On the Map Stadia Allowance Full Large Font 200%",
+    showBackground = true,
+    widthDp = 411,
+    fontScale = 2.0f
+)
+@Composable
+fun HikeKeptTilesAllowanceFullLargeFontPreview() {
+    HikeKeptTilesPreviewSurface(
+        darkTheme = false,
+        keptTiles = HikeKeptTilesState(
+            shortfall = KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 37, isFull = true)
+        )
     )
 }
 

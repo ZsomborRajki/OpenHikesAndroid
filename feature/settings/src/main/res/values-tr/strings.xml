@@ -145,6 +145,7 @@
     <string name="settings_delete_saved_tiles_confirm">Tümünü Sil</string>
     <string name="settings_delete_saved_tiles_cancel">Vazgeç</string>
     <string name="settings_delete_saved_tiles_failed">Kayıtlı bazı karolar silinemedi. Kalanlar Yürüyüşlerle Kaydedilen Haritalar’da görünür.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors ve Stamen Terrain bu cihazda kayıtlı karolar için %1$s alanı paylaşır ve bu alan dolu; bu yüzden bazı yürüyüşlerin çevresindeki haritanın bir kısmı kaydedilmedi. Bir yürüyüşün kayıtlı karolarını Haritada bölümünden silmek yer açar.</string>
     <string name="settings_section_subscription">Abonelik</string>
     <string name="settings_pro_subscribed">Abone Olundu</string>
     <string name="settings_pro_paywall_hint">Satın alımların da geri yüklenebildiği abonelik ekranını açar.</string>

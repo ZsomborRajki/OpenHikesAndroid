@@ -20,6 +20,12 @@ import kotlinx.coroutines.flow.StateFlow
  * Every write may fail (a full disk, a folder that cannot be made). A failed keep leaves the map
  * as it was: the tile is simply not kept.
  *
+ * A new tile its map's allowance has no room for ([KeepTileOutcome.REFUSED_BY_QUOTA]) is remembered
+ * for the hike that was refused it, across launches, until that hike keeps it after all or lets go
+ * of it ([KeptTileUsage.refusedByHike]): so the hike can say that part of the map around it is not
+ * saved, and a hike whose tiles were all kept says nothing. A larger fresh copy the allowance
+ * refuses is not remembered, as the older copy stays and nothing is missing.
+ *
  * A hike that let go of its tiles takes no new claims for the rest of the launch, whatever was
  * queued for it before: a deleted hike's offers in flight, or, after a route edit, offers for ground
  * outside its new line. Only [readmit], once the hike was read back from the library afresh, lets it
@@ -95,7 +101,10 @@ enum class KeepTileOutcome {
     /** The hike keeps as many tiles as one hike may. */
     REFUSED_AT_CAP,
 
-    /** The map's provider allows no more on this device. */
+    /**
+     * The map's provider allows no more on this device. The store remembers the tile for the hike
+     * ([KeptTileUsage.refusedByHike]) until it keeps it or lets go of it.
+     */
     REFUSED_BY_QUOTA,
 
     /**

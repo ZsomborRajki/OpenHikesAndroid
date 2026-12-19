@@ -12,9 +12,12 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileKey
+import app.openhikes.core.model.KeptTileQuota
+import app.openhikes.core.model.KeptTileShortfall
 import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -139,18 +142,107 @@ class HikeDetailKeptTilesViewModelTest {
         }
     }
 
+    @Test
+    fun aHikeTheFullAllowanceRefusedSaysPartOfItsMapIsMissingAndOneKeptBeforeSaysNothing() = runTest {
+        val settings = FakeUserSettingsRepository().apply {
+            setAutoSaveTilesEnabled(true)
+            setMapStyleId(MapStyleId.STADIA_OUTDOORS)
+        }
+        val store = FakeKeptTileStore(quotaLimit = { 2L * TILE_BYTES })
+        store.keep(HikeId("other"), stadia(x = 1), ByteArray(TILE_BYTES))
+        store.keep(HikeId("other"), stadia(x = 2), ByteArray(TILE_BYTES))
+        store.keep(hike.id, stadia(x = 3), ByteArray(TILE_BYTES))
+        val refused = createViewModel(settings = settings, store = store, keys = STADIA_KEYS, entitlement = entitled())
+        val complete = createViewModel(
+            settings = settings,
+            store = store,
+            keys = STADIA_KEYS,
+            entitlement = entitled(),
+            hikeId = HikeId("other")
+        )
+
+        refused.uiState.test {
+            advanceUntilIdle()
+            val kept = expectMostRecentItem().keptTiles
+            assertThat(kept.shortfall).isEqualTo(KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 1, isFull = true))
+            assertThat(kept.isShown).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+        complete.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().keptTiles.shortfall).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun freeingRoomSaysThereIsRoomAgainAndKeepingTheTileEndsTheNotice() = runTest {
+        val store = FakeKeptTileStore(quotaLimit = { TILE_BYTES.toLong() })
+        store.keep(HikeId("other"), stadia(x = 1), ByteArray(TILE_BYTES))
+        store.keep(hike.id, stadia(x = 2), ByteArray(TILE_BYTES))
+        val viewModel = createViewModel(store = store, keys = STADIA_KEYS, entitlement = entitled())
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().keptTiles.shortfall?.isFull).isTrue()
+
+            store.releaseHike(HikeId("other"))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().keptTiles.shortfall?.isFull).isFalse()
+
+            store.keep(hike.id, stadia(x = 2), ByteArray(TILE_BYTES))
+            advanceUntilIdle()
+            val kept = expectMostRecentItem().keptTiles
+            assertThat(kept.shortfall).isNull()
+            assertThat(kept.tileCount).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aMapTheHikerCannotUseNowSaysNothingOfWhatItMisses() = runTest {
+        val store = FakeKeptTileStore(quotaLimit = { TILE_BYTES.toLong() })
+        store.keep(HikeId("other"), stadia(x = 1), ByteArray(TILE_BYTES))
+        store.keep(hike.id, stadia(x = 2), ByteArray(TILE_BYTES))
+        val pro = FakeProEntitlementRepository()
+        val lapsed = createViewModel(store = store, keys = STADIA_KEYS, entitlement = pro)
+        val keyless = createViewModel(store = store, keys = MapProviderKeys.Empty, entitlement = entitled())
+
+        lapsed.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().keptTiles.shortfall).isNull()
+
+            pro.setEntitlement(ProEntitlement.ENTITLED)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().keptTiles.shortfall).isNotNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+        keyless.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().keptTiles.shortfall).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun tile(x: Int): KeptTileKey = KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 14, x = x, y = 5_748)
+
+    private fun stadia(x: Int): KeptTileKey = KeptTileKey(KeptTileSource.STADIA_OUTDOORS, z = 15, x = x, y = 11_496)
+
+    private fun entitled() = FakeProEntitlementRepository().apply { setEntitlement(ProEntitlement.ENTITLED) }
 
     private fun createViewModel(
         settings: FakeUserSettingsRepository = FakeUserSettingsRepository(),
-        store: FakeKeptTileStore = FakeKeptTileStore()
+        store: FakeKeptTileStore = FakeKeptTileStore(),
+        keys: MapProviderKeys = MapProviderKeys.Empty,
+        entitlement: FakeProEntitlementRepository = FakeProEntitlementRepository(),
+        hikeId: HikeId = hike.id
     ): HikeDetailViewModel = HikeDetailViewModel(
-        rawHikeId = hike.id.value,
+        rawHikeId = hikeId.value,
         photoPinWords = EnglishPhotoPinWords,
         keptTileStore = store,
-        proEntitlementRepository = FakeProEntitlementRepository(),
+        proEntitlementRepository = entitlement,
         appReviewPrompt = FakeAppReviewPrompt(),
-        hikeRepository = FakeHikeRepository(listOf(hike)),
+        hikeRepository = FakeHikeRepository(listOf(hike, hike.copy(id = HikeId("other"), title = "Ridge"))),
         userSettingsRepository = settings,
         offlineCountryRepository = FakeOfflineCountryRepository(),
         trailWalkController = FakeTrailWalkController(),
@@ -165,10 +257,15 @@ class HikeDetailKeptTilesViewModelTest {
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         routeElevationSource = FakeRouteElevationSource(isAvailable = false),
         hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
-        mapProviderKeys = MapProviderKeys.Empty,
+        mapProviderKeys = keys,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher),
         watchTrailSender = FakeWatchTrailSender()
     )
+
+    private companion object {
+        const val TILE_BYTES = 4_096
+        val STADIA_KEYS = MapProviderKeys(stadiaApiKey = "demo-key")
+    }
 }

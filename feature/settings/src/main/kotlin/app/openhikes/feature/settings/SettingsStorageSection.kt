@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.KeptTileQuota
 import app.openhikes.core.model.StorageBreakdown
 import app.openhikes.core.model.StorageBreakdown.Part
 import app.openhikes.core.ui.format.storageSizeText
@@ -75,6 +76,10 @@ internal class SettingsStorageActions(
  * Each figure is `null` until measured, and the cache is `null` again while a clear is under way,
  * which also disables the button. The total and the bar wait for every figure: a total of two
  * figures and a placeholder would be a number the rows under it do not add up to.
+ *
+ * Under *Maps Saved with Hikes*, read with it, a line for each allowance in [fullKeptTileQuotas]:
+ * which maps share it and how much, that it is full so part of the map around some hikes is not
+ * saved, and that deleting a hike's saved tiles frees room.
  */
 @Composable
 internal fun SettingsStorageSection(
@@ -85,7 +90,8 @@ internal fun SettingsStorageSection(
     keptTileBytes: Long?,
     autoSavesTiles: Boolean,
     actions: SettingsStorageActions,
-    keptTilesDeleteFailed: Boolean = false
+    keptTilesDeleteFailed: Boolean = false,
+    fullKeptTileQuotas: Set<KeptTileQuota> = emptySet()
 ) {
     val breakdown = storageBreakdown(offlineMapsBytes, photoBytes, mapCacheBytes, keptTileBytes)
     var confirmsDeleteAll by rememberSaveable { mutableStateOf(false) }
@@ -98,6 +104,7 @@ internal fun SettingsStorageSection(
         StorageAmountRows(
             offlineMapsBytes = offlineMapsBytes,
             keptTileBytes = keptTileBytes,
+            fullKeptTileQuotas = fullKeptTileQuotas,
             photoBytes = photoBytes,
             mapCacheBytes = mapCacheBytes,
             onOpenOfflineMaps = actions.onOpenOfflineMaps
@@ -144,6 +151,7 @@ internal fun SettingsStorageSection(
 private fun ColumnScope.StorageAmountRows(
     offlineMapsBytes: Long,
     keptTileBytes: Long?,
+    fullKeptTileQuotas: Set<KeptTileQuota>,
     photoBytes: Long?,
     mapCacheBytes: Long?,
     onOpenOfflineMaps: () -> Unit
@@ -154,7 +162,8 @@ private fun ColumnScope.StorageAmountRows(
         part = Part.HIKE_MAPS,
         title = stringResource(R.string.settings_hike_maps_title),
         bytes = keptTileBytes,
-        testTag = OpenHikesTestTags.SETTINGS_HIKE_MAPS_ROW
+        testTag = OpenHikesTestTags.SETTINGS_HIKE_MAPS_ROW,
+        notes = fullKeptTileQuotas.map { quota -> allowanceFullNote(quota) }
     )
     SectionDivider()
     StorageAmountRow(
@@ -325,27 +334,60 @@ private fun OfflineMapsStorageRow(bytes: Long, onClick: () -> Unit) {
     }
 }
 
+/**
+ * One amount with its marker, and under it [notes] about that amount, all one element so a screen
+ * reader reads them once, together.
+ */
 @Composable
-private fun StorageAmountRow(part: Part, title: String, bytes: Long?, testTag: String) {
-    Row(
+private fun StorageAmountRow(
+    part: Part,
+    title: String,
+    bytes: Long?,
+    testTag: String,
+    notes: List<String> = emptyList()
+) {
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = InfoRowMinHeight)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding)
             .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RowSpacing)
+        // Without notes the amount sits centered in the row's least height, as it always has.
+        verticalArrangement = Arrangement.spacedBy(RowSpacing, Alignment.CenterVertically)
     ) {
-        StorageMarker(color = part.markerColor())
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        StorageAmount(bytes = bytes, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RowSpacing)
+        ) {
+            StorageMarker(color = part.markerColor())
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            StorageAmount(bytes = bytes, style = MaterialTheme.typography.bodyMedium)
+        }
+        for (note in notes) {
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(OpenHikesTestTags.SETTINGS_KEPT_TILES_ALLOWANCE_FULL)
+            )
+        }
     }
+}
+
+/** Which maps share [quota] and how much (written as Storage writes sizes), that it is full, and what frees room. */
+@Composable
+private fun allowanceFullNote(quota: KeptTileQuota): String = when (quota) {
+    KeptTileQuota.STADIA -> stringResource(
+        R.string.settings_stadia_tiles_allowance_full,
+        storageSizeText(quota.byteLimit)
+    )
 }
 
 @Composable

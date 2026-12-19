@@ -328,4 +328,6 @@
         <item quantity="few">S-au salvat automat %1$s dale lângă traseu – limita de spațiu a fost atinsă.</item>
         <item quantity="other">S-au salvat automat %1$s de dale lângă traseu – limita de spațiu a fost atinsă.</item>
     </plurals>
+    <string name="hike_detail_stadia_tiles_allowance_full">O parte din harta din jurul acestei drumeții nu este salvată: Stadia Outdoors și Stamen Terrain împart %1$s pentru dalele salvate pe acest dispozitiv, iar spațiul este plin. Ștergerea dalelor salvate ale altei drumeții eliberează spațiu.</string>
+    <string name="hike_detail_stadia_tiles_room_again">O parte din harta din jurul acestei drumeții nu este încă salvată. Există din nou spațiu: explorați harta de lângă traseu în Stadia Outdoors sau Stamen Terrain cu salvarea automată a dalelor activată pentru a o salva.</string>
 </resources>

@@ -328,4 +328,6 @@
         <item quantity="many">%1$s blocos salvos automaticamente perto da trilha — limite de armazenamento atingido.</item>
         <item quantity="other">%1$s blocos salvos automaticamente perto da trilha — limite de armazenamento atingido.</item>
     </plurals>
+    <string name="hike_detail_stadia_tiles_allowance_full">Parte do mapa ao redor desta trilha não está salva: o Stadia Outdoors e o Stamen Terrain compartilham %1$s para blocos salvos neste dispositivo, e esse espaço está cheio. Apagar os blocos salvos de outra trilha libera espaço.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Parte do mapa ao redor desta trilha ainda não está salva. Há espaço de novo: veja o mapa perto da trilha no Stadia Outdoors ou no Stamen Terrain com Salvar Blocos Automaticamente ativado para salvá-la.</string>
 </resources>

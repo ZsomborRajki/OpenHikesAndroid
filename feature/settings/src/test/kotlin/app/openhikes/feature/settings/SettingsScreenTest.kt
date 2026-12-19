@@ -34,6 +34,7 @@ import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
@@ -368,7 +369,8 @@ class SettingsScreenTest {
             proEntitlementRepository = FakeProEntitlementRepository(),
             motionSensorAccess = FakeMotionSensorAccess(),
             backgroundTrailTracking = FakeBackgroundTrailTracking(),
-            keptTileStore = FakeKeptTileStore()
+            keptTileStore = FakeKeptTileStore(),
+            mapProviderKeys = MapProviderKeys.Empty
         )
 
         composeRule.setContent {

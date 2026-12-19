@@ -325,4 +325,6 @@
         <item quantity="one">Auto-saved %1$s tile near the trail — storage limit reached.</item>
         <item quantity="other">Auto-saved %1$s tiles near the trail — storage limit reached.</item>
     </plurals>
+    <string name="hike_detail_stadia_tiles_allowance_full">Part of the map around this hike isn’t saved: Stadia Outdoors and Stamen Terrain share %1$s for saved tiles on this device, and it’s full. Deleting another hike’s saved tiles frees room.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Part of the map around this hike isn’t saved yet. There’s room for it again: view the map near the trail on Stadia Outdoors or Stamen Terrain with Auto-Save Tiles on to save it.</string>
 </resources>

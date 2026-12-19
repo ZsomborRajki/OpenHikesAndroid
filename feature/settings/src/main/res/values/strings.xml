@@ -156,6 +156,7 @@
     <string name="settings_delete_saved_tiles_confirm">Delete All</string>
     <string name="settings_delete_saved_tiles_cancel">Cancel</string>
     <string name="settings_delete_saved_tiles_failed">Some saved tiles couldn’t be deleted. Maps Saved with Hikes shows what’s left.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors and Stamen Terrain share %1$s for saved tiles on this device, and it’s full, so part of the map around some hikes isn’t saved. Deleting a hike’s saved tiles under On the Map frees room.</string>
     <string name="settings_section_subscription">Subscription</string>
     <string name="settings_pro_title" translatable="false">OpenHikes Pro</string>
     <string name="settings_pro_subscribed">Subscribed</string>

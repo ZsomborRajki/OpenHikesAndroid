@@ -197,7 +197,8 @@ class OpenHikesLiveResizeTest {
             proEntitlementRepository = FakeProEntitlementRepository(),
             motionSensorAccess = FakeMotionSensorAccess(),
             backgroundTrailTracking = FakeBackgroundTrailTracking(),
-            keptTileStore = FakeKeptTileStore()
+            keptTileStore = FakeKeptTileStore(),
+            mapProviderKeys = MapProviderKeys.Empty
         )
         return { navigator ->
             entry<SettingsRoute> {

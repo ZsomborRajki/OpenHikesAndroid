@@ -6,6 +6,7 @@ import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileKey
+import app.openhikes.core.model.KeptTileQuota
 import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditOutcome
@@ -167,6 +168,28 @@ class KeptTileAwareHikeRepositoryTest {
         assertThat(tiles.usage.value.tileCount(hike.id)).isEqualTo(2)
         assertThat(tiles.usage.value.tileCount(draft.id)).isEqualTo(1)
     }
+
+    @Test
+    fun aDeletedHikeForgetsWhatItsAllowanceRefusedItButNotOnATemporaryLaunch() = runTest {
+        val tiles = FakeKeptTileStore(quotaLimit = { TILE_BYTES.size.toLong() })
+        tiles.keep(neighbor, stadia(x = 1), TILE_BYTES)
+        assertThat(tiles.keep(hike.id, stadia(x = 2), TILE_BYTES)).isEqualTo(KeepTileOutcome.REFUSED_BY_QUOTA)
+        val standIn = FakeHikeRepository(listOf(hike))
+        val temporary = KeptTileAwareHikeRepository(standIn, tiles, LibraryStorage { LibraryStorageState.TEMPORARY })
+
+        assertThat(temporary.deleteHike(hike.id).isSuccess).isTrue()
+
+        // The stand-in's deletion says nothing about the hike on disk, which still misses that tile.
+        assertThat(tiles.usage.value.refusedTileCount(hike.id, KeptTileQuota.STADIA)).isEqualTo(1)
+
+        val durable = KeptTileAwareHikeRepository(FakeHikeRepository(listOf(hike)), tiles, LibraryStorage.Durable)
+        assertThat(durable.deleteHike(hike.id).isSuccess).isTrue()
+
+        assertThat(tiles.usage.value.refusedTileCount(hike.id, KeptTileQuota.STADIA)).isEqualTo(0)
+        assertThat(tiles.usage.value.tileCount(neighbor)).isEqualTo(1)
+    }
+
+    private fun stadia(x: Int) = KeptTileKey(KeptTileSource.STADIA_OUTDOORS, z = 15, x = x, y = 1)
 
     private fun tileAt(latitude: Double, longitude: Double, z: Int = 14): KeptTileKey {
         val n = (1 shl z).toDouble()

@@ -328,4 +328,6 @@
         <item quantity="few">Automatski spremljene %1$s pločice uz stazu – dosegnuto je ograničenje memorije.</item>
         <item quantity="other">Automatski spremljeno %1$s pločica uz stazu – dosegnuto je ograničenje memorije.</item>
     </plurals>
+    <string name="hike_detail_stadia_tiles_allowance_full">Dio karte oko ove ture nije spremljen: Stadia Outdoors i Stamen Terrain dijele %1$s za spremljene pločice na ovom uređaju, a taj je prostor pun. Brisanjem spremljenih pločica druge ture oslobađa se prostor.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Dio karte oko ove ture još nije spremljen. Opet ima mjesta za njega: pregledajte kartu uz stazu u stilu Stadia Outdoors ili Stamen Terrain s uključenim automatskim spremanjem pločica kako biste ga spremili.</string>
 </resources>

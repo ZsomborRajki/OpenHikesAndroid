@@ -119,8 +119,9 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   appropriate) as defense in depth alongside `dataExtractionRules`.
 - **Map tiles kept with hikes (*Auto-Save Tiles*):** `FileKeptTileStore`
   (`:core:data`) keeps them in `noBackupFilesDir/kept-map-tiles/`: each tile once
-  under `tiles/<source>/<z>/<x>/<y>.tile`, and each hike's claims in
-  `claims/<hex hike id>.claims`, one `<source> <z> <x> <y>` line per tile. No
+  under `tiles/<source>/<z>/<x>/<y>.tile`, each hike's claims in
+  `claims/<hex hike id>.claims`, one `<source> <z> <x> <y>` line per tile, and
+  the tiles an allowance refused it in `refused/` (below). No
   Room table, so a schema reset or a library that reads empty cannot touch
   them. A tile is written to a temporary file, synced and renamed; a claim is
   appended and synced after its tile, and `load()` drops claims whose tile is
@@ -143,7 +144,21 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   ambient cache could hold of Stadia's tiles; Map Modes never writes a
   Stadia sample to disk); a refused
   or failed write leaves the map drawing from the network as before, and a
-  delete that fails says so and leaves the amount showing what is left. The
+  delete that fails says so and leaves the amount showing what is left. A new
+  tile Stadia's allowance has no room for is remembered for the hike it was
+  kept for, in `refused/<hex hike id>.refused` (one `<source> <z> <x> <y>
+  <bytes>` line per tile, no more than the hike's tile cap leaves room for),
+  until that hike keeps it, lets go of it as above, or *Delete All Saved
+  Tiles* runs; a fresh copy too large for the allowance is not, as the older
+  copy still draws. `KeptTileUsage` carries each hike's refused tiles and the
+  allowances that are full: some tile is still missing and none of the
+  missing tiles would fit now. The hike's *On the Map* row says part of the map
+  around it is not saved (`KeptTileShortfall`), with either "full, deleting
+  another hike's tiles frees room" or "there is room again", and Settings'
+  *Maps Saved with Hikes* says the allowance is full; both say it only while a
+  style sharing the allowance can be drawn (`KeptTileQuota.isDrawable`), so a
+  lapsed Pro or a keyless build shows nothing, and a hike that kept all its
+  tiles before the allowance filled shows nothing either. The
   maps whose tiles are kept are exactly the catalog entries with
   `keepsBrowsedTiles`: OpenHikes (in all four palettes, which share one tile
   set), and the Pro styles Stadia Outdoors, Stamen Terrain and Thunderforest

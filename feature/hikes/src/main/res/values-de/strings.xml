@@ -309,4 +309,6 @@
         <item quantity="one">%1$s Kachel nahe dem Weg automatisch gespeichert – Speichergrenze erreicht.</item>
         <item quantity="other">%1$s Kacheln nahe dem Weg automatisch gespeichert – Speichergrenze erreicht.</item>
     </plurals>
+    <string name="hike_detail_stadia_tiles_allowance_full">Ein Teil der Karte rund um diese Wanderung ist nicht gespeichert: Stadia Outdoors und Stamen Terrain teilen sich %1$s für gespeicherte Kacheln auf diesem Gerät, und dieser Platz ist voll. Wenn du die gespeicherten Kacheln einer anderen Wanderung löschst, wird Platz frei.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Ein Teil der Karte rund um diese Wanderung ist noch nicht gespeichert. Jetzt ist wieder Platz dafür: Sieh dir mit „Kacheln automatisch speichern“ die Karte nahe dem Weg in Stadia Outdoors oder Stamen Terrain an, um ihn zu speichern.</string>
 </resources>

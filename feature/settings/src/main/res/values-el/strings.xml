@@ -145,6 +145,7 @@
     <string name="settings_delete_saved_tiles_confirm">Διαγραφή όλων</string>
     <string name="settings_delete_saved_tiles_cancel">Ακύρωση</string>
     <string name="settings_delete_saved_tiles_failed">Ορισμένα αποθηκευμένα πλακίδια δεν ήταν δυνατό να διαγραφούν. Όσα απέμειναν φαίνονται στους Χάρτες αποθηκευμένους με πεζοπορίες.</string>
+    <string name="settings_stadia_tiles_allowance_full">Τα Stadia Outdoors και Stamen Terrain μοιράζονται %1$s για αποθηκευμένα πλακίδια σε αυτήν τη συσκευή, και ο χώρος αυτός είναι γεμάτος, οπότε μέρος του χάρτη γύρω από ορισμένες πεζοπορίες δεν έχει αποθηκευτεί. Η διαγραφή των αποθηκευμένων πλακιδίων μιας πεζοπορίας στην ενότητα «Στον χάρτη» ελευθερώνει χώρο.</string>
     <string name="settings_section_subscription">Συνδρομή</string>
     <string name="settings_pro_subscribed">Ενεργή συνδρομή</string>
     <string name="settings_pro_paywall_hint">Ανοίγει την οθόνη συνδρομής, όπου μπορεί να γίνει και επαναφορά αγορών.</string>

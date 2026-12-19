@@ -2,9 +2,15 @@ package app.openhikes.feature.settings
 
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
+import app.openhikes.core.data.KeepTileOutcome
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.KeptTileKey
+import app.openhikes.core.model.KeptTileQuota
+import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.KeptTileUsage
+import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
@@ -113,10 +119,77 @@ class SettingsKeptTilesViewModelTest {
         }
     }
 
+    @Test
+    fun aFullStadiaAllowanceIsSaidUntilDeletingAHikesTilesFreesRoom() = runTest {
+        val keptTiles = fullStadiaAllowance()
+        val viewModel = createViewModel(keptTiles = keptTiles, keys = STADIA_KEYS, pro = entitled())
+
+        viewModel.uiState.test {
+            awaitState { it.fullKeptTileQuotas == setOf(KeptTileQuota.STADIA) }
+
+            keptTiles.releaseHike(FILLER)
+
+            assertThat(awaitState { it.fullKeptTileQuotas.isEmpty() }.keptTileBytes).isEqualTo(0L)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aFullAllowanceForAMapTheHikerCannotUseNowIsNotSaid() = runTest {
+        val pro = FakeProEntitlementRepository()
+        val lapsed = createViewModel(keptTiles = fullStadiaAllowance(), keys = STADIA_KEYS, pro = pro)
+        val keyless = createViewModel(keptTiles = fullStadiaAllowance(), keys = MapProviderKeys.Empty, pro = entitled())
+
+        lapsed.uiState.test {
+            assertThat(awaitState { it.keptTileBytes == TILE_BYTES.toLong() }.fullKeptTileQuotas).isEmpty()
+
+            pro.setEntitlement(ProEntitlement.ENTITLED)
+
+            awaitState { it.fullKeptTileQuotas == setOf(KeptTileQuota.STADIA) }
+            cancelAndIgnoreRemainingEvents()
+        }
+        keyless.uiState.test {
+            assertThat(awaitState { it.keptTileBytes == TILE_BYTES.toLong() }.fullKeptTileQuotas).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun deletingAllSavedTilesEndsTheNotice() = runTest {
+        val keptTiles = fullStadiaAllowance()
+        val viewModel = createViewModel(keptTiles = keptTiles, keys = STADIA_KEYS, pro = entitled())
+
+        viewModel.uiState.test {
+            awaitState { it.fullKeptTileQuotas.isNotEmpty() }
+
+            viewModel.onDeleteAllKeptTiles()
+
+            val deleted = awaitState { it.keptTileBytes == 0L }
+            assertThat(deleted.fullKeptTileQuotas).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(keptTiles.usage.value.refusedByHike).isEmpty()
+    }
+
+    /** One hike filled the allowance; the ridge was refused the tile next to it. */
+    private suspend fun fullStadiaAllowance(): FakeKeptTileStore {
+        val store = FakeKeptTileStore(quotaLimit = { TILE_BYTES.toLong() })
+        store.keep(FILLER, stadia(x = 1), ByteArray(TILE_BYTES))
+        assertThat(store.keep(HikeId("ridge"), stadia(x = 2), ByteArray(TILE_BYTES)))
+            .isEqualTo(KeepTileOutcome.REFUSED_BY_QUOTA)
+        return store
+    }
+
+    private fun stadia(x: Int) = KeptTileKey(KeptTileSource.STADIA_OUTDOORS, z = 15, x = x, y = 11_496)
+
+    private fun entitled() = FakeProEntitlementRepository().apply { setEntitlement(ProEntitlement.ENTITLED) }
+
     private fun createViewModel(
         settings: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         keptTiles: FakeKeptTileStore = FakeKeptTileStore(),
-        cache: FakeMapCacheRepository = FakeMapCacheRepository()
+        cache: FakeMapCacheRepository = FakeMapCacheRepository(),
+        keys: MapProviderKeys = MapProviderKeys.Empty,
+        pro: FakeProEntitlementRepository = FakeProEntitlementRepository()
     ): SettingsViewModel = SettingsViewModel(
         userSettingsRepository = settings,
         offlineCountryRepository = FakeOfflineCountryRepository(),
@@ -125,10 +198,11 @@ class SettingsKeptTilesViewModelTest {
         mapCacheRepository = cache,
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
         healthConnectGateway = FakeHealthConnectGateway(),
-        proEntitlementRepository = FakeProEntitlementRepository(),
+        proEntitlementRepository = pro,
         motionSensorAccess = FakeMotionSensorAccess(),
         backgroundTrailTracking = FakeBackgroundTrailTracking(),
-        keptTileStore = keptTiles
+        keptTileStore = keptTiles,
+        mapProviderKeys = keys
     )
 
     private suspend fun ReceiveTurbine<SettingsUiState>.awaitState(
@@ -138,5 +212,11 @@ class SettingsKeptTilesViewModelTest {
             val state = awaitItem()
             if (predicate(state)) return state
         }
+    }
+
+    private companion object {
+        const val TILE_BYTES = 4_096
+        val FILLER = HikeId("filler")
+        val STADIA_KEYS = MapProviderKeys(stadiaApiKey = "demo-key")
     }
 }

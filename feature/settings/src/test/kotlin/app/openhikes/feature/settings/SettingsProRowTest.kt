@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.AppBuildInfo
+import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.ProStatus
 import app.openhikes.core.model.ProStoreAvailability
@@ -118,7 +119,8 @@ class SettingsProRowTest {
             motionSensorAccess = FakeMotionSensorAccess(),
             proEntitlementRepository = repository,
             backgroundTrailTracking = FakeBackgroundTrailTracking(),
-            keptTileStore = FakeKeptTileStore()
+            keptTileStore = FakeKeptTileStore(),
+            mapProviderKeys = MapProviderKeys.Empty
         )
         composeRule.setContent {
             CompositionLocalProvider(LocalUriHandler provides uriHandler) {

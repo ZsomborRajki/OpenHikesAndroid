@@ -32,11 +32,16 @@ import kotlinx.coroutines.withContext
  * - `claims/<hike>.claims` lists, a line per tile, what one hike claims (`<source> <z> <x> <y>`).
  *   A claim is appended only after its tile landed; a claim file that changes otherwise is written
  *   whole beside it and renamed over it.
+ * - `refused/<hike>.refused` lists, a line per tile, what its map's allowance refused one hike
+ *   (`<source> <z> <x> <y> <bytes>`). A line is appended at the refusal. Once the hike keeps the
+ *   tile its line is stale and [load] skips it; the file is written whole again when the hike's line
+ *   is edited, and deleted when it lets go of every tile. A hike never holds more refusals than its
+ *   claims leave room for under the tile cap, which would refuse the rest whatever the allowance.
  *
  * A crash between two of those steps leaves at worst a tile no claim names, or a claim line whose
  * tile never landed. [load] sweeps both: a claim without its tile is skipped, and a tile no claim
- * names is deleted. The store never compares claims with the hike library itself, so a launch that
- * could not open the library leaves every kept tile alone.
+ * names is deleted. The store never compares claims or refusals with the hike library itself, so a
+ * launch that could not open the library leaves every kept tile, and every refusal, alone.
  *
  * What a hike let go of this launch is remembered in memory only: a deleted hike cannot come back
  * in the same launch except through [readmit], and offers queued before the release die with the
@@ -47,7 +52,7 @@ class FileKeptTileStore(
     private val root: File,
     private val ioDispatcher: CoroutineDispatcher,
     private val freeBytes: (File) -> Long = ::usableBytes,
-    tileCap: Int = KeptTileRules.TILE_CAP_PER_HIKE,
+    private val tileCap: Int = KeptTileRules.TILE_CAP_PER_HIKE,
     private val quotaLimit: (KeptTileQuota) -> Long = { it.byteLimit }
 ) : KeptTileStore {
     private val mutex = Mutex()
@@ -55,6 +60,9 @@ class FileKeptTileStore(
 
     /** Every kept tile and its size; read without the lock by [isKept], so concurrent. */
     private val sizes = ConcurrentHashMap<KeptTileKey, Long>()
+
+    /** Per hike, the tiles its allowance refused and it has not kept since, each with its size. */
+    private val refused = HashMap<HikeId, LinkedHashMap<KeptTileKey, Long>>()
     private val released: MutableSet<HikeId> = ConcurrentHashMap.newKeySet()
     private val fences = ConcurrentHashMap<HikeId, KeptTileCorridor>()
     private val bytesBySource = HashMap<KeptTileSource, Long>()
@@ -69,6 +77,9 @@ class FileKeptTileStore(
 
     private val claimsDir: File
         get() = File(root, CLAIMS_DIR)
+
+    private val refusedDir: File
+        get() = File(root, REFUSED_DIR)
 
     override suspend fun load() {
         withLoaded { }
@@ -124,7 +135,10 @@ class FileKeptTileStore(
         released += hikeId
         fences -= hikeId
         val file = claimFileOf(hikeId) ?: return@withLoaded Result.success(Unit)
-        if (file.exists() && !file.delete()) {
+        // The refusals go first: a hike whose tiles were deleted must not go on saying some are missing.
+        val refusalsGone = forgetRefusals(hikeId)
+        if (!refusalsGone || file.exists() && !file.delete()) {
+            publish()
             return@withLoaded Result.failure(IOException("Could not delete the kept-tile claims of ${hikeId.value}"))
         }
         val held = claims.claimsOf(hikeId)
@@ -138,26 +152,30 @@ class FileKeptTileStore(
     override suspend fun releaseOutside(hikeId: HikeId, corridor: KeptTileCorridor): Result<Unit> = withLoaded {
         // Whatever was queued for the old line before this, outside the new one, is refused from now.
         if (hikeId !in released) fences[hikeId] = corridor
+        // What was refused away from the new line is no longer missing from around the hike.
+        val refusals = forgetRefusalsOutside(hikeId, corridor)
         val held = claims.claimsOf(hikeId)
         val leaving = held.filterTo(LinkedHashSet()) { !corridor.contains(it) }
-        if (leaving.isEmpty()) return@withLoaded Result.success(Unit)
-        val rewritten = rewriteClaimFile(hikeId, held - leaving)
-        if (rewritten.isFailure) return@withLoaded rewritten
-        val orphaned = claims.releaseWhere(hikeId) { it in leaving }
-        forgetHikeBytes(hikeId, leaving)
-        deleteTiles(orphaned)
+        val rewritten = if (leaving.isEmpty()) Result.success(Unit) else rewriteClaimFile(hikeId, held - leaving)
+        if (leaving.isNotEmpty() && rewritten.isSuccess) {
+            val orphaned = claims.releaseWhere(hikeId) { it in leaving }
+            forgetHikeBytes(hikeId, leaving)
+            deleteTiles(orphaned)
+        }
         publish()
-        Result.success(Unit)
+        if (rewritten.isFailure) rewritten else refusals
     }
 
     override suspend fun clear(): Result<Unit> = withLoaded {
         val claimsCleared = claimsDir.deleteRecursively()
+        val refusalsCleared = refusedDir.deleteRecursively()
         val tilesCleared = tilesDir.deleteRecursively()
         claims.clear()
+        refused.clear()
         sizes.clear()
         bytesBySource.clear()
         bytesByHike.clear()
-        val cleared = claimsCleared && tilesCleared
+        val cleared = claimsCleared && refusalsCleared && tilesCleared
         // What could not be deleted is read back, so the amount shown is what is really left.
         if (!cleared) readFromDisk()
         publish()
@@ -183,7 +201,10 @@ class FileKeptTileStore(
         if (bytes == null || bytes.isEmpty()) return KeepTileOutcome.NEEDS_BYTES
         val quota = key.source.quota
         return when {
-            quota != null && bytesUnder(quota) + bytes.size > quotaLimit(quota) -> KeepTileOutcome.REFUSED_BY_QUOTA
+            quota != null && bytesUnder(quota) + bytes.size > quotaLimit(quota) -> {
+                noteRefusal(hikeId, key, bytes.size.toLong())
+                KeepTileOutcome.REFUSED_BY_QUOTA
+            }
 
             freeBytesOrZero() - bytes.size < KeptTileRules.FREE_SPACE_RESERVE_BYTES -> KeepTileOutcome.NO_ROOM
             else -> try {
@@ -207,6 +228,7 @@ class FileKeptTileStore(
             }
             claims.claim(hikeId, key)
             bytesByHike.merge(hikeId, sizes[key] ?: 0L, Long::plus)
+            settleRefusal(hikeId, key)
             publish()
             KeepTileOutcome.KEPT
         } catch (_: IOException) {
@@ -260,16 +282,86 @@ class FileKeptTileStore(
     }
 
     /** Writes [hikeId]'s claims as [staying], deleting its claim file when nothing stays. */
-    private fun rewriteClaimFile(hikeId: HikeId, staying: Set<KeptTileKey>): Result<Unit> {
-        val file = claimFileOf(hikeId) ?: return Result.success(Unit)
-        return runCatching {
-            if (staying.isEmpty()) {
-                if (file.exists() && !file.delete()) throw IOException("Could not delete ${file.name}")
-            } else {
-                writeWhole(file, staying.joinToString(separator = "") { claimLine(it) }.toByteArray())
-            }
+    private fun rewriteClaimFile(hikeId: HikeId, staying: Set<KeptTileKey>): Result<Unit> =
+        rewriteLines(claimFileOf(hikeId), staying.map(::claimLine))
+
+    /** Writes [lines] whole over [file], deleting it when there are none. */
+    private fun rewriteLines(file: File?, lines: List<String>): Result<Unit> = runCatching {
+        when {
+            file == null -> Unit
+            lines.isEmpty() -> if (file.exists() && !file.delete()) throw IOException("Could not delete ${file.name}")
+            else -> writeWhole(file, lines.joinToString(separator = "").toByteArray())
         }
     }
+
+    /**
+     * Remembers that [hikeId]'s allowance refused [key], so the hike can say part of its map is not
+     * saved. Never more than its claims leave room for under the tile cap: past that, a tile would
+     * be refused at the cap whatever the allowance. A line that could not be written still counts
+     * until the app starts again.
+     */
+    private fun noteRefusal(hikeId: HikeId, key: KeptTileKey, size: Long) {
+        val held = refused[hikeId].orEmpty()
+        val file = refusedFileOf(hikeId)
+        if (file == null || key in held || claims.claimCount(hikeId) + held.size >= tileCap) return
+        try {
+            file.parentFile?.mkdirs()
+            FileOutputStream(file, true).use { out ->
+                out.write(refusalLine(key, size).toByteArray())
+                out.fd.sync()
+            }
+        } catch (_: IOException) {
+            // Counted all the same: it is missing from around the hike whether or not this was written.
+        }
+        refused.getOrPut(hikeId) { LinkedHashMap() }[key] = size
+        publish()
+    }
+
+    /** [hikeId] kept [key] after all, so it is no longer missing from around the hike. */
+    private fun settleRefusal(hikeId: HikeId, key: KeptTileKey) {
+        val held = refused[hikeId] ?: return
+        if (held.remove(key) != null && held.isEmpty()) {
+            refused -= hikeId
+            // Every line left in it names a tile the hike now keeps, which load would skip anyway.
+            refusedFileOf(hikeId)?.delete()
+        }
+    }
+
+    /** Forgets every refusal of [hikeId]; `false` when its file would not go, and then nothing is forgotten. */
+    private fun forgetRefusals(hikeId: HikeId): Boolean {
+        val file = refusedFileOf(hikeId)
+        val gone = file == null || !file.exists() || file.delete()
+        if (gone) refused -= hikeId
+        return gone
+    }
+
+    /**
+     * Forgets [hikeId]'s refusals outside [corridor], its edited line's: that ground is no longer
+     * around the hike. They are forgotten for this launch even when the file cannot be written
+     * again, which the result says.
+     */
+    private fun forgetRefusalsOutside(hikeId: HikeId, corridor: KeptTileCorridor): Result<Unit> {
+        val held = refused[hikeId].orEmpty()
+        val staying = held.filterKeys { corridor.contains(it) }
+        if (staying.size == held.size) return Result.success(Unit)
+        if (staying.isEmpty()) refused -= hikeId else refused[hikeId] = LinkedHashMap(staying)
+        return rewriteLines(refusedFileOf(hikeId), staying.map { (key, size) -> refusalLine(key, size) })
+    }
+
+    /**
+     * Whether [quota] would refuse every tile it refused that is still missing: none is kept already
+     * for another hike, which would cost no room, and none fits in what is left. `false` while nothing
+     * is missing, however near its limit the allowance is.
+     */
+    private fun isFull(quota: KeptTileQuota): Boolean {
+        val room = quotaLimit(quota) - bytesUnder(quota)
+        val missing = refused.values.flatMap { it.entries }.filter { it.key.source.quota == quota }
+        return missing.isNotEmpty() && missing.none { sizes.containsKey(it.key) || it.value <= room }
+    }
+
+    private fun refusedCounts(): Map<HikeId, Map<KeptTileQuota, Int>> = refused
+        .mapValues { (_, held) -> held.keys.mapNotNull { it.source.quota }.groupingBy { it }.eachCount() }
+        .filterValues { it.isNotEmpty() }
 
     private fun bytesUnder(quota: KeptTileQuota): Long =
         bytesBySource.entries.filter { it.key.quota == quota }.sumOf { it.value }
@@ -300,6 +392,40 @@ class FileKeptTileStore(
     private fun readFromDisk() {
         claimsDir.listFiles().orEmpty().forEach(::readClaimFile)
         sweepUnclaimedTiles()
+        // After the claims, so a tile a hike kept since it was refused it is no longer missing.
+        refusedDir.listFiles().orEmpty().forEach(::readRefusalFile)
+    }
+
+    /**
+     * One hike's refusals, as [readClaimFile] reads its claims: a file no hike can be read from is
+     * deleted, one that cannot be read now is left for the next launch.
+     */
+    private fun readRefusalFile(file: File) {
+        val hikeId = hikeIdOf(file, REFUSED_SUFFIX)
+        if (hikeId == null) {
+            file.delete()
+        } else {
+            val lines = try {
+                file.readLines()
+            } catch (_: IOException) {
+                emptyList()
+            }
+            lines.mapNotNull(::parseRefusalLine).forEach { (key, size) -> restoreRefusal(hikeId, key, size) }
+        }
+    }
+
+    /**
+     * A refusal read back from disk, skipped when the hike has kept the tile since, when its map has
+     * no allowance any more, and past what the hike's claims leave room for under the tile cap.
+     */
+    private fun restoreRefusal(hikeId: HikeId, key: KeptTileKey, size: Long) {
+        val held = refused[hikeId].orEmpty()
+        val isNew = key.source.quota != null && key !in held
+        val keptSince = claims.decide(hikeId, key) == KeptTileClaimDecision.ALREADY_CLAIMED
+        val fits = claims.claimCount(hikeId) + held.size < tileCap
+        if (isNew && !keptSince && fits) {
+            refused.getOrPut(hikeId) { LinkedHashMap() }[key] = size
+        }
     }
 
     /**
@@ -307,7 +433,7 @@ class FileKeptTileStore(
      * does not decode) is deleted; one that cannot be read now is left for the next launch.
      */
     private fun readClaimFile(file: File) {
-        val hikeId = file.name.takeIf { it.endsWith(CLAIMS_SUFFIX) }?.let { hikeIdOf(it.removeSuffix(CLAIMS_SUFFIX)) }
+        val hikeId = hikeIdOf(file, CLAIMS_SUFFIX)
         if (hikeId == null) {
             file.delete()
         } else {
@@ -349,7 +475,9 @@ class FileKeptTileStore(
             tilesByHike = claims.hikes.associateWith { claims.claimCount(it) },
             bytesByHike = HashMap(bytesByHike),
             bytesBySource = HashMap(bytesBySource),
-            isMeasured = true
+            isMeasured = true,
+            refusedByHike = refusedCounts(),
+            fullQuotas = KeptTileQuota.entries.filterTo(LinkedHashSet(), ::isFull)
         )
     }
 
@@ -379,11 +507,20 @@ class FileKeptTileStore(
         }
     }
 
-    private fun claimFileOf(hikeId: HikeId): File? {
+    private fun claimFileOf(hikeId: HikeId): File? = hikeFileOf(claimsDir, hikeId, CLAIMS_SUFFIX)
+
+    private fun refusedFileOf(hikeId: HikeId): File? = hikeFileOf(refusedDir, hikeId, REFUSED_SUFFIX)
+
+    /** [hikeId]'s file in [directory], named by its id in hex, or `null` for an id too long to name a file. */
+    private fun hikeFileOf(directory: File, hikeId: HikeId, suffix: String): File? {
         val encoded = hikeId.value.toByteArray(Charsets.UTF_8)
             .joinToString(separator = "") { "%02x".format(Locale.ROOT, it) }
-        return if (encoded.length > MAX_ENCODED_HIKE_LENGTH) null else File(claimsDir, encoded + CLAIMS_SUFFIX)
+        return if (encoded.length > MAX_ENCODED_HIKE_LENGTH) null else File(directory, encoded + suffix)
     }
+
+    /** The hike a file named by [hikeFileOf] belongs to, or `null` for any other file. */
+    private fun hikeIdOf(file: File, suffix: String): HikeId? =
+        file.name.takeIf { it.endsWith(suffix) }?.let { hikeIdOf(it.removeSuffix(suffix)) }
 
     private fun hikeIdOf(encoded: String): HikeId? {
         val pairs = if (encoded.length % 2 == 0) encoded.chunked(2) else emptyList()
@@ -395,6 +532,17 @@ class FileKeptTileStore(
     private fun claimLine(key: KeptTileKey): String = "${key.source.storageName} ${key.z} ${key.x} ${key.y}\n"
 
     private fun parseClaimLine(line: String): KeptTileKey? = keyOf(line.trim().split(' '))
+
+    private fun refusalLine(key: KeptTileKey, size: Long): String =
+        "${key.source.storageName} ${key.z} ${key.x} ${key.y} $size\n"
+
+    /** A refusal from its five fields, `<source> <z> <x> <y> <bytes>`, or `null` when any does not parse. */
+    private fun parseRefusalLine(line: String): Pair<KeptTileKey, Long>? {
+        val fields = line.trim().split(' ')
+        val key = if (fields.size == CLAIM_FIELDS + 1) keyOf(fields.take(CLAIM_FIELDS)) else null
+        val size = fields.getOrNull(CLAIM_FIELDS)?.toLongOrNull()?.takeIf { it > 0L }
+        return if (key != null && size != null) key to size else null
+    }
 
     /** Writes [bytes] beside [file] and renames them over it, so [file] is never half written. */
     private fun writeWhole(file: File, bytes: ByteArray) {
@@ -419,8 +567,10 @@ class FileKeptTileStore(
         const val DIRECTORY_NAME = "kept-map-tiles"
         private const val TILES_DIR = "tiles"
         private const val CLAIMS_DIR = "claims"
+        private const val REFUSED_DIR = "refused"
         private const val TILE_SUFFIX = ".tile"
         private const val CLAIMS_SUFFIX = ".claims"
+        private const val REFUSED_SUFFIX = ".refused"
         private const val TEMPORARY_SUFFIX = ".tmp"
         private const val CLAIM_FIELDS = 4
         private const val HEX_RADIX = 16

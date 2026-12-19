@@ -19,6 +19,8 @@ import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
+import app.openhikes.core.model.KeptTileQuota
+import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.UserSettings
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -57,7 +60,8 @@ class SettingsViewModel @Inject constructor(
     private val keptTileStore: KeptTileStore,
     private val motionSensorAccess: MotionSensorAccess,
     proEntitlementRepository: ProEntitlementRepository,
-    private val backgroundTrailTracking: BackgroundTrailTracking
+    private val backgroundTrailTracking: BackgroundTrailTracking,
+    mapProviderKeys: MapProviderKeys
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
     private val writeTokenGenerator = AtomicLong(0L)
@@ -101,11 +105,29 @@ class SettingsViewModel @Inject constructor(
         usage.totalBytes.takeIf { usage.isMeasured && !deleting }
     }
 
+    /**
+     * The allowances with no room left for what they refused, among those whose maps the hiker can
+     * use now: a lapsed Pro's tiles are neither kept nor missed, so nothing is said of them. Locked
+     * until Google Play's remembered answer is read, as the map itself is.
+     */
+    private val fullKeptTileQuotas = combine(
+        keptTileStore.usage,
+        deletingKeptTilesState,
+        proEntitlementRepository.entitlement.onStart { emit(ProEntitlement.NOT_ENTITLED) }
+    ) { usage, deleting, entitlement ->
+        if (!usage.isMeasured || deleting) {
+            emptySet()
+        } else {
+            usage.fullQuotas.filterTo(LinkedHashSet()) { it.isDrawable(mapProviderKeys, entitlement) }
+        }
+    }.distinctUntilChanged()
+
     private val measuredStorage = combine(
         photoStorageBytesState,
         mapCacheState,
         keptTileBytes,
         keptTilesDeleteFailedState,
+        fullKeptTileQuotas,
         ::MeasuredStorage
     )
 
@@ -165,6 +187,7 @@ class SettingsViewModel @Inject constructor(
             canClearMapCache = storage.mapCache?.hasClearableEntries == true,
             keptTileBytes = storage.keptTileBytes,
             keptTilesDeleteFailed = storage.keptTilesDeleteFailed,
+            fullKeptTileQuotas = storage.fullKeptTileQuotas,
             isLoaded = true,
             saveError = saveError,
             libraryBackup = libraryBackup,
@@ -577,7 +600,8 @@ class SettingsViewModel @Inject constructor(
         val photoBytes: Long?,
         val mapCache: MapCacheUsage?,
         val keptTileBytes: Long?,
-        val keptTilesDeleteFailed: Boolean
+        val keptTilesDeleteFailed: Boolean,
+        val fullKeptTileQuotas: Set<KeptTileQuota>
     )
 
     private data class SettingsExtras(

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.KeptTileQuota
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
@@ -189,6 +190,36 @@ class SettingsStorageSectionTest {
             .assertIsNotEnabled()
     }
 
+    @Test
+    fun aFullStadiaAllowanceIsReadOnceWithTheMapsSavedWithHikes() {
+        showSettings(
+            uiState = loadedState(offlineBytes = 0L, photoBytes = 0L, cacheBytes = 0L, keptBytes = 45_000_000L)
+                .copy(fullKeptTileQuotas = setOf(KeptTileQuota.STADIA)),
+            onClearMapCache = {}
+        )
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HIKE_MAPS_ROW)
+            .performScrollTo()
+            .assert(hasText("Maps Saved with Hikes") and hasText("45.0 MB") and hasText(STADIA_FULL))
+        assertThat(composeRule.onAllNodes(hasText(STADIA_FULL)).fetchSemanticsNodes()).hasSize(1)
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_KEPT_TILES_ALLOWANCE_FULL, useUnmergedTree = true)
+            .assertExists()
+    }
+
+    @Test
+    fun anAllowanceWithRoomSaysNothing() {
+        showSettings(
+            uiState = loadedState(offlineBytes = 0L, photoBytes = 0L, cacheBytes = 0L, keptBytes = 45_000_000L),
+            onClearMapCache = {}
+        )
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HIKE_MAPS_ROW)
+            .performScrollTo()
+            .assert(hasText("45.0 MB"))
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_KEPT_TILES_ALLOWANCE_FULL, useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
     private fun loadedState(
         offlineBytes: Long,
         photoBytes: Long?,
@@ -234,5 +265,11 @@ class SettingsStorageSectionTest {
             }
         }
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("storage")
+    }
+
+    private companion object {
+        const val STADIA_FULL = "Stadia Outdoors and Stamen Terrain share 45.0 MB for saved tiles on this " +
+            "device, and it’s full, so part of the map around some hikes isn’t saved. Deleting a hike’s saved " +
+            "tiles under On the Map frees room."
     }
 }

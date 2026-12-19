@@ -309,4 +309,6 @@
         <item quantity="one">Automatikusan mentve %1$s csempe az útvonal közelében – a tárhelykorlát betelt.</item>
         <item quantity="other">Automatikusan mentve %1$s csempe az útvonal közelében – a tárhelykorlát betelt.</item>
     </plurals>
+    <string name="hike_detail_stadia_tiles_allowance_full">A túra körüli térkép egy része nincs mentve: a Stadia Outdoors és a Stamen Terrain mentett csempéi ezen az eszközön közösen legfeljebb %1$s helyet foglalhatnak, és ez megtelt. Egy másik túra mentett csempéinek törlésével hely szabadul fel.</string>
+    <string name="hike_detail_stadia_tiles_room_again">A túra körüli térkép egy része még nincs mentve. Újra van hely: a mentéshez bekapcsolt Csempék automatikus mentése mellett nézze meg a térképet az útvonal közelében a Stadia Outdoors vagy a Stamen Terrain térképen.</string>
 </resources>

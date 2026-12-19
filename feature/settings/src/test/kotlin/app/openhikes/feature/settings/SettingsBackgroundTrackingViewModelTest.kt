@@ -7,6 +7,7 @@ import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailArming
 import app.openhikes.core.testing.FakeMotionSensorAccess
@@ -193,7 +194,8 @@ class SettingsBackgroundTrackingViewModelTest {
             motionSensorAccess = FakeMotionSensorAccess(),
             proEntitlementRepository = FakeProEntitlementRepository(),
             backgroundTrailTracking = tracking,
-            keptTileStore = FakeKeptTileStore()
+            keptTileStore = FakeKeptTileStore(),
+            mapProviderKeys = MapProviderKeys.Empty
         )
         backgroundScope.launch { viewModel.uiState.collect {} }
         advanceUntilIdle()

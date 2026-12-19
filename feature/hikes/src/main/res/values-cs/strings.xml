@@ -347,4 +347,6 @@
         <item quantity="many">Automaticky uloženo %1$s dlaždice poblíž trasy – bylo dosaženo limitu úložiště.</item>
         <item quantity="other">Automaticky uloženo %1$s dlaždic poblíž trasy – bylo dosaženo limitu úložiště.</item>
     </plurals>
+    <string name="hike_detail_stadia_tiles_allowance_full">Část mapy kolem této túry není uložená: Stadia Outdoors a Stamen Terrain mají v tomto zařízení společně %1$s pro uložené dlaždice a to místo je plné. Smazáním uložených dlaždic jiné túry uvolníte místo.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Část mapy kolem této túry ještě není uložená. Místo pro ni je zase volné: prohlédněte si mapu poblíž trasy ve stylu Stadia Outdoors nebo Stamen Terrain se zapnutým automatickým ukládáním dlaždic a uloží se.</string>
 </resources>

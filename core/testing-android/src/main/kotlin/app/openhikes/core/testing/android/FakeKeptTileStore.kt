@@ -5,6 +5,7 @@ import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileCorridor
 import app.openhikes.core.model.KeptTileKey
+import app.openhikes.core.model.KeptTileQuota
 import app.openhikes.core.model.KeptTileUsage
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,12 +16,21 @@ import kotlinx.coroutines.flow.asStateFlow
  * In-memory [KeptTileStore] for Settings, hike screen and shell tests: every tile is one byte
  * array, claimed per hike as the real store claims it, with no disk.
  *
+ * [quotaLimit] stands in for each allowance's size, so a test reaches "full" with a few tiles: a new
+ * tile the allowance has no room for is refused and remembered for its hike, as the real store
+ * remembers it, until the hike keeps it or lets go of it.
+ *
  * [failsReleases] makes every deletion fail, for a screen that must say so or carry on.
  */
-class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true)) : KeptTileStore {
+@Suppress("TooManyFunctions") // KeptTileStore's surface, plus the allowance arithmetic the real store does.
+class FakeKeptTileStore(
+    usage: KeptTileUsage = KeptTileUsage(isMeasured = true),
+    private val quotaLimit: (KeptTileQuota) -> Long = { it.byteLimit }
+) : KeptTileStore {
     private val usageState = MutableStateFlow(usage)
     private val tiles = LinkedHashMap<KeptTileKey, ByteArray>()
     private val claims = LinkedHashMap<HikeId, MutableSet<KeptTileKey>>()
+    private val refused = LinkedHashMap<HikeId, MutableMap<KeptTileKey, Long>>()
     private val released = LinkedHashSet<HikeId>()
 
     var failsReleases = false
@@ -44,16 +54,22 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
     override suspend fun keep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?): KeepTileOutcome {
         if (hikeId in released) return KeepTileOutcome.REFUSED_RELEASED
         val held = claims.getOrPut(hikeId) { LinkedHashSet() }
-        return when {
+        val outcome = when {
             key in held -> KeepTileOutcome.ALREADY_KEPT
             key !in tiles && bytes == null -> KeepTileOutcome.NEEDS_BYTES
-            else -> {
-                if (bytes != null && key !in tiles) tiles[key] = bytes
-                held += key
-                publish()
-                KeepTileOutcome.KEPT
-            }
+            key !in tiles && bytes != null && hasNoRoomFor(key, bytes) -> KeepTileOutcome.REFUSED_BY_QUOTA
+            else -> KeepTileOutcome.KEPT
         }
+        if (outcome == KeepTileOutcome.KEPT) {
+            if (bytes != null && key !in tiles) tiles[key] = bytes
+            held += key
+            refused[hikeId]?.remove(key)
+            publish()
+        } else if (outcome == KeepTileOutcome.REFUSED_BY_QUOTA && bytes != null) {
+            refused.getOrPut(hikeId) { LinkedHashMap() }[key] = bytes.size.toLong()
+            publish(force = true)
+        }
+        return outcome
     }
 
     override suspend fun refresh(key: KeptTileKey, bytes: ByteArray) {
@@ -71,12 +87,14 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
         if (failsReleases) return Result.failure(IOException("Release refused by the test"))
         released += hikeId
         releasedHikes += hikeId
-        if (claims.remove(hikeId) == null) {
+        val hadRefusals = refused.remove(hikeId) != null
+        if (claims.remove(hikeId) == null && !hadRefusals) {
             val current = usageState.value
             usageState.value = current.copy(
                 totalBytes = (current.totalBytes - current.bytes(hikeId)).coerceAtLeast(0L),
                 tilesByHike = current.tilesByHike - hikeId,
-                bytesByHike = current.bytesByHike - hikeId
+                bytesByHike = current.bytesByHike - hikeId,
+                refusedByHike = current.refusedByHike - hikeId
             )
         } else {
             dropUnclaimed()
@@ -88,6 +106,7 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
     override suspend fun releaseOutside(hikeId: HikeId, corridor: KeptTileCorridor): Result<Unit> {
         if (failsReleases) return Result.failure(IOException("Release refused by the test"))
         claims[hikeId]?.removeAll { !corridor.contains(it) }
+        refused[hikeId]?.keys?.removeAll { !corridor.contains(it) }
         dropUnclaimed()
         publish()
         return Result.success(Unit)
@@ -98,8 +117,24 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
         if (failsReleases) return Result.failure(IOException("Clear refused by the test"))
         tiles.clear()
         claims.clear()
+        refused.clear()
         usageState.value = KeptTileUsage(isMeasured = true)
         return Result.success(Unit)
+    }
+
+    private fun hasNoRoomFor(key: KeptTileKey, bytes: ByteArray): Boolean {
+        val quota = key.source.quota ?: return false
+        return bytesUnder(quota) + bytes.size > quotaLimit(quota)
+    }
+
+    private fun bytesUnder(quota: KeptTileQuota): Long =
+        tiles.entries.filter { it.key.source.quota == quota }.sumOf { it.value.size.toLong() }
+
+    /** As the real store: every tile still missing under [quota] would be refused again now. */
+    private fun isFull(quota: KeptTileQuota): Boolean {
+        val room = quotaLimit(quota) - bytesUnder(quota)
+        val missing = refused.values.flatMap { it.entries }.filter { it.key.source.quota == quota }
+        return missing.isNotEmpty() && missing.none { it.key in tiles || it.value <= room }
     }
 
     private fun dropUnclaimed() {
@@ -108,7 +143,8 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
     }
 
     private fun publish(force: Boolean = false) {
-        if (!force && tiles.isEmpty() && claims.values.all { it.isEmpty() }) return
+        val nothingHeld = tiles.isEmpty() && claims.values.all { it.isEmpty() } && refused.values.all { it.isEmpty() }
+        if (!force && nothingHeld) return
         usageState.value = KeptTileUsage(
             totalBytes = tiles.values.sumOf { it.size.toLong() },
             tilesByHike = claims.filterValues { it.isNotEmpty() }.mapValues { it.value.size },
@@ -116,7 +152,11 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
             bytesBySource = tiles.entries.groupBy { it.key.source }.mapValues { (_, entries) ->
                 entries.sumOf { it.value.size.toLong() }
             },
-            isMeasured = true
+            isMeasured = true,
+            refusedByHike = refused
+                .mapValues { (_, held) -> held.keys.mapNotNull { it.source.quota }.groupingBy { it }.eachCount() }
+                .filterValues { it.isNotEmpty() },
+            fullQuotas = KeptTileQuota.entries.filterTo(LinkedHashSet(), ::isFull)
         )
     }
 }

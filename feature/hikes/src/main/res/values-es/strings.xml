@@ -328,4 +328,6 @@
         <item quantity="many">%1$s teselas guardadas automáticamente cerca del sendero: se ha alcanzado el límite de almacenamiento.</item>
         <item quantity="other">%1$s teselas guardadas automáticamente cerca del sendero: se ha alcanzado el límite de almacenamiento.</item>
     </plurals>
+    <string name="hike_detail_stadia_tiles_allowance_full">Parte del mapa alrededor de esta excursión no está guardada: Stadia Outdoors y Stamen Terrain comparten %1$s para teselas guardadas en este dispositivo, y ese espacio está lleno. Eliminar las teselas guardadas de otra excursión libera espacio.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Parte del mapa alrededor de esta excursión aún no está guardada. Vuelve a haber espacio: explora el mapa cerca del sendero en Stadia Outdoors o Stamen Terrain con el guardado automático de teselas activado para guardarla.</string>
 </resources>

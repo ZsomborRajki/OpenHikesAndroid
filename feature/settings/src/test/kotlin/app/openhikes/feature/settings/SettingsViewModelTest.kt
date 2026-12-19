@@ -14,6 +14,7 @@ import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeMotionSensorAccess
@@ -533,7 +534,8 @@ class SettingsViewModelTest {
         proEntitlementRepository = FakeProEntitlementRepository(),
         motionSensorAccess = motionSensorAccess,
         backgroundTrailTracking = FakeBackgroundTrailTracking(),
-        keptTileStore = keptTileStore
+        keptTileStore = keptTileStore,
+        mapProviderKeys = MapProviderKeys.Empty
     )
 
     @Test

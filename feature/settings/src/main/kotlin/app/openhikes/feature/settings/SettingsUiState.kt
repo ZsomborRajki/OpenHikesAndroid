@@ -3,6 +3,7 @@ package app.openhikes.feature.settings
 import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.HealthConnectAvailability
+import app.openhikes.core.model.KeptTileQuota
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
 
@@ -105,6 +106,11 @@ data class SettingsUiState(
     val keptTileBytes: Long? = null,
     /** The last *Delete All Saved Tiles* left some tiles behind; [keptTileBytes] is what is left. */
     val keptTilesDeleteFailed: Boolean = false,
+    /**
+     * The allowances for kept tiles that had no room for part of the map around some hikes and have
+     * none now, among those whose maps the hiker can use; empty while the tiles are being deleted.
+     */
+    val fullKeptTileQuotas: Set<KeptTileQuota> = emptySet(),
     val isLoaded: Boolean = false,
     val saveError: SettingsSaveError? = null,
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,

@@ -157,6 +157,7 @@
     <string name="settings_delete_saved_tiles_confirm">Eliminar todo</string>
     <string name="settings_delete_saved_tiles_cancel">Cancelar</string>
     <string name="settings_delete_saved_tiles_failed">No se han podido eliminar algunas teselas guardadas. «Mapas de las excursiones» muestra lo que queda.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors y Stamen Terrain comparten %1$s para teselas guardadas en este dispositivo, y ese espacio está lleno, así que parte del mapa alrededor de algunas excursiones no está guardada. Eliminar las teselas guardadas de una excursión en «En el mapa» libera espacio.</string>
     <string name="settings_section_subscription">Suscripción</string>
     <string name="settings_pro_subscribed">Suscripción activa</string>
     <string name="settings_pro_paywall_hint">Abre la pantalla de suscripción, donde también se pueden restaurar las compras.</string>

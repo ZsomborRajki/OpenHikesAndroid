@@ -443,7 +443,8 @@ internal fun HikeAboutCard(hike: Hike) {
 /**
  * The Route Style row, with the hike's line as the map draws it: in a border nobody picked drawn
  * the map's way, on the map's own land, so a white border for a dark map reads on a light sheet.
- * Under it, while the hike keeps map tiles or is keeping them, the [HikeKeptTilesRow].
+ * Under it, while the hike keeps map tiles, is keeping them, or misses some a map's allowance had no
+ * room for, the [HikeKeptTilesRow].
  */
 @Composable
 internal fun HikeOnMapCard(
