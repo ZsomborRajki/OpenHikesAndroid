@@ -1,17 +1,10 @@
 package app.openhikes.core.ui.components
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -20,32 +13,33 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class ActivityStopDialogsTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    // The question is a dialog window, so the window's own size is what it has to fit.
     @Test
+    @Config(qualifiers = "w700dp-h320dp-land")
     fun shortLandscapeWindowAtDoubleFontScaleKeepsAllSaveDialogActionsReachable() {
         var discardClicks = 0
         var keepClicks = 0
         var saveClicks = 0
 
+        // The window's own font scale: the dialog window takes its density from its configuration.
+        RuntimeEnvironment.setFontScale(2.0f)
         composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 2.0f)) {
-                OpenHikesTheme(dynamicColor = false) {
-                    Box(modifier = Modifier.size(width = 700.dp, height = 320.dp)) {
-                        RecordingStopSaveDialog(
-                            nameDraft = "Morning Ridge Hike",
-                            onNameDraftChange = {},
-                            onSave = { saveClicks += 1 },
-                            onDiscard = { discardClicks += 1 },
-                            onKeepRecording = { keepClicks += 1 }
-                        )
-                    }
-                }
+            OpenHikesTheme(dynamicColor = false) {
+                RecordingStopSaveDialog(
+                    nameDraft = "Morning Ridge Hike",
+                    onNameDraftChange = {},
+                    onSave = { saveClicks += 1 },
+                    onDiscard = { discardClicks += 1 },
+                    onKeepRecording = { keepClicks += 1 }
+                )
             }
         }
 
@@ -79,23 +73,21 @@ class ActivityStopDialogsTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h640dp-port")
     fun narrowPortraitWindowAtDoubleFontScaleKeepsAllSaveDialogActionsReachable() {
         var discardClicks = 0
 
+        // The window's own font scale: the dialog window takes its density from its configuration.
+        RuntimeEnvironment.setFontScale(2.0f)
         composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 2.0f)) {
-                OpenHikesTheme(dynamicColor = false) {
-                    Box(modifier = Modifier.size(width = 360.dp, height = 640.dp)) {
-                        RecordingStopSaveDialog(
-                            nameDraft = "Morning Ridge Hike",
-                            onNameDraftChange = {},
-                            onSave = {},
-                            onDiscard = { discardClicks += 1 },
-                            onKeepRecording = {}
-                        )
-                    }
-                }
+            OpenHikesTheme(dynamicColor = false) {
+                RecordingStopSaveDialog(
+                    nameDraft = "Morning Ridge Hike",
+                    onNameDraftChange = {},
+                    onSave = {},
+                    onDiscard = { discardClicks += 1 },
+                    onKeepRecording = {}
+                )
             }
         }
 
