@@ -7,6 +7,10 @@ import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingPreparationResult
+import app.openhikes.core.model.TrailGraph
+import app.openhikes.core.model.TrailGraphEdge
+import app.openhikes.core.model.TrailGraphEdgeId
+import app.openhikes.core.model.TrailGraphNode
 import app.openhikes.core.model.TrailMatcher
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -326,28 +330,7 @@ class TrackJournalTest {
         val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
         val sessionId = UUID.randomUUID().toString()
         journal.start(sessionId = sessionId, startedAtEpochMillis = 1_000L, title = "Transfer")
-        val fixture = listOf(
-            RecordingPoint(0.0, 0.0, 1_000L, 3.0, elevationMeters = 500.0),
-            RecordingPoint(0.0001, 0.0, 11_000L, 3.0, elevationMeters = 500.0),
-            RecordingPoint(
-                0.0100,
-                0.0,
-                721_000L,
-                3.0,
-                elevationMeters = 800.0,
-                flags = RecordingPointFlags.RESUMED
-            ),
-            RecordingPoint(
-                0.0101,
-                0.0,
-                731_000L,
-                3.0,
-                elevationMeters = 800.0,
-                flags = RecordingPointFlags.NON_PEDESTRIAN
-            ),
-            RecordingPoint(0.0102, 0.0, 741_000L, 3.0, elevationMeters = 800.0)
-        )
-        fixture.forEach { journal.append(it) }
+        transferFixture().forEach { journal.append(it) }
         journal.flush()
 
         val intact = checkNotNull(journal.loadSession()).points
@@ -390,6 +373,91 @@ class TrackJournalTest {
             prepared = prepared
         )
         assertThat(Regex("<trkseg>").findAll(gpx.xml).count()).isEqualTo(2)
+    }
+
+    @Test
+    fun outOfRangeTimestampIsALostRecordAndBreaksTheTransfer() = runTest {
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        journal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = 1_000L)
+        transferFixture().forEach { journal.append(it) }
+        journal.flush()
+
+        corruptRecordDouble(journal.journalFile, recordIndex = 2, byteOffsetInRecord = 16, value = 1e20)
+
+        val decoded = checkNotNull(journal.loadSession()).points
+        assertThat(decoded.map { it.timestampEpochMillis })
+            .containsExactly(1_000L, 11_000L, 731_000L, 741_000L)
+            .inOrder()
+        val accumulator = RecordingDistanceAccumulator().apply {
+            RecordingPreparation.normalizedPoints(decoded).forEach(::append)
+        }
+        assertThat(accumulator.distanceMeters).isWithin(1.0).of(22.24)
+        assertThat(accumulator.recordedDurationSeconds).isWithin(0.01).of(20.0)
+    }
+
+    @Test
+    fun betterDuplicateOfTheRecoveredResumeFixKeepsTheBreakThroughTrailMatchedStop() = runTest {
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        journal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = 1_000L)
+        val fixture = transferFixture()
+        fixture.take(4).forEach { journal.append(it) }
+        journal.append(fixture[3].copy(horizontalAccuracyMeters = 1.0, flags = RecordingPointFlags.NONE))
+        journal.append(fixture[4])
+        journal.flush()
+
+        corruptRecordDouble(journal.journalFile, recordIndex = 2, byteOffsetInRecord = 0, value = Double.NaN)
+
+        val decoded = checkNotNull(journal.loadSession()).points
+        val normalized = RecordingPreparation.normalizedPoints(decoded)
+        assertThat(normalized.map { it.timestampEpochMillis })
+            .containsExactly(1_000L, 11_000L, 731_000L, 741_000L)
+            .inOrder()
+        assertThat(normalized[2].horizontalAccuracyMeters).isEqualTo(1.0)
+        assertThat(normalized[2].hasFlag(RecordingPointFlags.RESUMED)).isTrue()
+
+        val result = RecordingPreparation.prepareForSave(
+            decoded,
+            startedAtEpochMillis = 1_000L,
+            graph = northboundTrail()
+        )
+        val prepared = (result as RecordingPreparationResult.Success).prepared
+        assertThat(checkNotNull(prepared.matchResult).points).isNotEmpty()
+        assertThat(prepared.distanceMeters).isWithin(1.0).of(22.24)
+        assertThat(prepared.recordedSeconds).isWithin(0.01).of(20.0)
+        assertThat(prepared.route.count { it.isPauseBoundary }).isEqualTo(1)
+    }
+
+    @Test
+    fun backdatedTrimCarriesTheBreakOfADiscardedResumeFixToTheNextKeptRecord() = runTest {
+        val startMillis = clock.now().toEpochMilli()
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        journal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = startMillis)
+        val beyondTransfer = 0.0100
+        listOf(1L, 2L, 30L, 31L, 25L).forEach { journal.append(pointAt(offsetSeconds = it)) }
+        listOf(5L, 6L).forEach {
+            val point = pointAt(offsetSeconds = it)
+            journal.append(point.copy(latitude = point.latitude + beyondTransfer))
+        }
+        journal.flush()
+        corruptRecordDouble(journal.journalFile, recordIndex = 3, byteOffsetInRecord = 0, value = Double.NaN)
+
+        val cutoff = startMillis + 10_000L
+        journal.pauseDiscardingPointsAfter(atEpochMillis = cutoff, cutoffEpochMillis = cutoff)
+
+        val loaded = checkNotNull(journal.loadSession()).points
+        assertThat(loaded.map { it.timestampEpochMillis - startMillis })
+            .containsExactly(1_000L, 2_000L, 5_000L, 6_000L)
+            .inOrder()
+        assertThat(loaded.map { it.flags }).containsExactly(
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.NONE,
+            RecordingPointFlags.RESUMED,
+            RecordingPointFlags.NONE
+        ).inOrder()
+        val accumulator = RecordingDistanceAccumulator().apply {
+            RecordingPreparation.normalizedPoints(loaded).forEach(::append)
+        }
+        assertThat(accumulator.distanceMeters).isLessThan(100.0)
     }
 
     @Test
@@ -538,6 +606,31 @@ class TrackJournalTest {
             RecordingPointFlags.NONE,
             RecordingPointFlags.NON_PEDESTRIAN or RecordingPointFlags.RESUMED
         ).inOrder()
+    }
+
+    /** The ticket's walk: two short runs 10 s apart either side of a 700 s, 1.1 km paused transfer. */
+    private fun transferFixture(): List<RecordingPoint> = listOf(
+        RecordingPoint(0.0, 0.0, 1_000L, 3.0, elevationMeters = 500.0),
+        RecordingPoint(0.0001, 0.0, 11_000L, 3.0, elevationMeters = 500.0),
+        RecordingPoint(0.0100, 0.0, 721_000L, 3.0, elevationMeters = 800.0, flags = RecordingPointFlags.RESUMED),
+        RecordingPoint(
+            0.0101,
+            0.0,
+            731_000L,
+            3.0,
+            elevationMeters = 800.0,
+            flags = RecordingPointFlags.NON_PEDESTRIAN
+        ),
+        RecordingPoint(0.0102, 0.0, 741_000L, 3.0, elevationMeters = 800.0)
+    )
+
+    /** A footpath due north along longitude 0 under the whole [transferFixture]. */
+    private fun northboundTrail(): TrailGraph {
+        val nodes = (0..12).map { TrailGraphNode(it.toLong() + 1, it * 0.001, 0.0) }
+        val edges = nodes.zipWithNext().mapIndexed { index, (from, to) ->
+            TrailGraphEdge(TrailGraphEdgeId(1, index), from.id, to.id, lengthMeters = 0.0, highway = "path")
+        }
+        return TrailGraph(nodes, edges)
     }
 
     private fun corruptRecordDouble(file: File, recordIndex: Int, byteOffsetInRecord: Int, value: Double) {

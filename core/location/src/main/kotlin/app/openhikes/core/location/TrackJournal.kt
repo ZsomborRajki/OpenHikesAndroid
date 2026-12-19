@@ -461,11 +461,22 @@ class TrackJournal(
         if (firstDiscardedPosition < 0) return
 
         val cutPhysicalIndex = decoded[firstDiscardedPosition].physicalIndex
+        // A discarded record may hold the only break the decoder found after an unreadable slot,
+        // which is discarded too; the next retained record takes that break over.
         val kept = ByteArrayOutputStream()
+        var carriedBreak = false
         for (position in firstDiscardedPosition until decoded.size) {
-            val record = decoded[position]
-            if (record.point.timestampEpochMillis <= cutoffEpochMillis) {
-                kept.write(TrackJournalCodec.encodePoint(record.point))
+            val point = decoded[position].point
+            if (point.timestampEpochMillis <= cutoffEpochMillis) {
+                val retained = if (carriedBreak) {
+                    point.copy(flags = point.flags or RecordingPointFlags.RESUMED)
+                } else {
+                    point
+                }
+                carriedBreak = false
+                kept.write(TrackJournalCodec.encodePoint(retained))
+            } else if (point.hasFlag(RecordingPointFlags.RESUMED)) {
+                carriedBreak = true
             }
         }
         val cutOffset = TrackJournalCodec.HEADER_BYTE_COUNT +

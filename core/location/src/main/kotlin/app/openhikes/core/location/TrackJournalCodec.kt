@@ -153,7 +153,8 @@ internal object TrackJournalCodec {
                 lon.isFinite() &&
                 lat in MIN_LATITUDE..MAX_LATITUDE &&
                 lon in MIN_LONGITUDE..MAX_LONGITUDE &&
-                timestampMillisDouble.isFinite()
+                timestampMillisDouble > Long.MIN_VALUE.toDouble() &&
+                timestampMillisDouble < Long.MAX_VALUE.toDouble()
             if (!isValid) {
                 lostSinceLast = true
                 continue
