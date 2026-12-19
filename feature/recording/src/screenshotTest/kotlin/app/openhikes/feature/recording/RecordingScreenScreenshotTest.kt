@@ -131,11 +131,7 @@ fun RecordingLargeFontPreview() {
 }
 
 @Composable
-private fun RecordingPreviewHost(
-    darkTheme: Boolean,
-    uiState: RecordingUiState,
-    stats: RecordingStatsSnapshot
-) {
+private fun RecordingPreviewHost(darkTheme: Boolean, uiState: RecordingUiState, stats: RecordingStatsSnapshot) {
     val statsFlow = remember(stats) { MutableStateFlow(stats) }
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.surface) {

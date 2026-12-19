@@ -62,7 +62,13 @@ fun MapSearchFallbackDarkPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Unified Map Search Large Font 200%", showBackground = true, widthDp = 411, heightDp = 760, fontScale = 2f)
+@Preview(
+    name = "Unified Map Search Large Font 200%",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 760,
+    fontScale = 2f
+)
 @Composable
 fun MapSearchResultsLargeFontPreview() {
     OpenHikesTheme(darkTheme = false, dynamicColor = false) {

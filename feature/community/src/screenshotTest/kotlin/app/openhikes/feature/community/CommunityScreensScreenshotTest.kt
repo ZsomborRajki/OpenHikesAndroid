@@ -209,7 +209,13 @@ fun CommunityBrowseDarkPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Community Browse 200% Font Scale", showBackground = true, widthDp = 411, heightDp = 1100, fontScale = 2.0f)
+@Preview(
+    name = "Community Browse 200% Font Scale",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 1100,
+    fontScale = 2.0f
+)
 @Composable
 fun CommunityBrowseLargeFontPreview() {
     OpenHikesTheme(darkTheme = false, dynamicColor = false) {
@@ -310,7 +316,13 @@ fun CommunityTrailPreviewLightPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Community Preview 200% Font Scale", showBackground = true, widthDp = 411, heightDp = 1100, fontScale = 2.0f)
+@Preview(
+    name = "Community Preview 200% Font Scale",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 1100,
+    fontScale = 2.0f
+)
 @Composable
 fun CommunityTrailPreviewLargeFontPreview() {
     val profile = RouteProfile.from(PreviewRoute)

@@ -92,11 +92,23 @@ private fun sampleLines(outline: MapLineOutline): List<SampleLine> {
         buildWalkedRouteRenderPlan(selectedHike(borderHex), outline)
     }
     return buildList {
-        add(SampleLine(library.lineColor, library.lineWidthDp, library.opacity, library.borderColor, library.borderWidthDp))
+        add(
+            SampleLine(
+                library.lineColor,
+                library.lineWidthDp,
+                library.opacity,
+                library.borderColor,
+                library.borderWidthDp
+            )
+        )
         community.forEach { plan ->
-            add(SampleLine(plan.lineColor, plan.lineWidth.value, plan.opacity, plan.borderColor, plan.borderWidth.value))
+            add(
+                SampleLine(plan.lineColor, plan.lineWidth.value, plan.opacity, plan.borderColor, plan.borderWidth.value)
+            )
         }
-        hikes.forEach { plan -> add(SampleLine(plan.lineColor, plan.lineWidthDp, 1f, plan.borderColor, plan.borderWidthDp)) }
+        hikes.forEach { plan ->
+            add(SampleLine(plan.lineColor, plan.lineWidthDp, 1f, plan.borderColor, plan.borderWidthDp))
+        }
         add(
             SampleLine(
                 lineColor = TrailDraftAccentColor,

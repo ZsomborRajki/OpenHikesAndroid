@@ -206,7 +206,10 @@ private fun point(latitude: Double, longitude: Double) =
 private fun line(network: RouteNetwork, routes: List<Int>, vararg points: Pair<Double, Double>) =
     RouteSquareFile.Line(network, routes, points.map { (latitude, longitude) -> point(latitude, longitude) })
 
-/** By Thumsee: an E-path along a national route, a regional route along it and alone, a local loop, an untagged route. */
+/**
+ * By Thumsee: an E-path along a national route, a regional route along it and alone, a local loop, an
+ * untagged route.
+ */
 private val thumsee = RouteSquareFile(
     coordinateScale = 1_000_000,
     routes = listOf(
@@ -224,7 +227,14 @@ private val thumsee = RouteSquareFile(
         line(RouteNetwork.INTERNATIONAL, listOf(0, 1), 47.7300 to 12.8600, 47.7230 to 12.8450, 47.7180 to 12.8300),
         line(RouteNetwork.NATIONAL, listOf(1, 2), 47.7300 to 12.8600, 47.7360 to 12.8750, 47.7420 to 12.8900),
         line(RouteNetwork.REGIONAL, listOf(2), 47.7420 to 12.8900, 47.7380 to 12.9050, 47.7300 to 12.9200),
-        line(RouteNetwork.LOCAL, listOf(3), 47.7180 to 12.8300, 47.7240 to 12.8250, 47.7280 to 12.8350, 47.7230 to 12.8450),
+        line(
+            RouteNetwork.LOCAL,
+            listOf(3),
+            47.7180 to 12.8300,
+            47.7240 to 12.8250,
+            47.7280 to 12.8350,
+            47.7230 to 12.8450
+        ),
         line(RouteNetwork.LOCAL, listOf(3, 4), 47.7230 to 12.8450, 47.7200 to 12.8400),
         line(RouteNetwork.OTHER, listOf(4), 47.7200 to 12.8400, 47.7150 to 12.8420, 47.7100 to 12.8380)
     )

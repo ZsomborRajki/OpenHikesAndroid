@@ -55,7 +55,10 @@ fun HomeChipsFontScale200Preview() {
 @Preview(name = "Map Scale Bar Light", showBackground = true, widthDp = 160, heightDp = 64)
 @Composable
 fun MapScaleBarLightPreview() {
-    MapScaleBarPreviewHost(darkTheme = false, bar = MapScaleBar(value = 200, unit = MapScaleUnit.METERS, widthDp = 80.0))
+    MapScaleBarPreviewHost(
+        darkTheme = false,
+        bar = MapScaleBar(value = 200, unit = MapScaleUnit.METERS, widthDp = 80.0)
+    )
 }
 
 @PreviewTest

@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -114,32 +113,8 @@ private fun WaterwaysTilePreviewCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val scale = size.width / WaterwayTileFixture.EXTENT.toFloat()
 
-            // 1. Ground & vegetation (strictly below relief and waterways).
-            drawRect(color = palette.earth)
-            drawMvtPolygon(WaterwayTileFixture.FOREST_POLYGON, scale, palette.forest.copy(alpha = 0.85f))
-            drawMvtPolygon(WaterwayTileFixture.MEADOW_POLYGON, scale, palette.meadow.copy(alpha = 0.85f))
-
-            // 2. Real hillshade & contour relief.
-            drawImage(
-                image = scene.shadingBitmap,
-                srcOffset = IntOffset(GRID_MARGIN, GRID_MARGIN),
-                srcSize = IntSize(GRID_SIDE, GRID_SIDE),
-                dstOffset = IntOffset.Zero,
-                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
-            )
-            for (run in scene.contours) {
-                val contourColor = palette.contourLine.copy(
-                    alpha = if (run.isIndex) palette.contourIndexAlpha else palette.contourPlainAlpha
-                )
-                val strokeDp = if (run.isIndex) 0.85f else 0.45f
-                val contourPath = Path()
-                run.points.forEachIndexed { idx, pt ->
-                    val px = ((pt.x - GRID_MARGIN) / GRID_SIDE.toFloat()) * size.width
-                    val py = ((pt.y - GRID_MARGIN) / GRID_SIDE.toFloat()) * size.height
-                    if (idx == 0) contourPath.moveTo(px, py) else contourPath.lineTo(px, py)
-                }
-                drawPath(path = contourPath, color = contourColor, style = Stroke(width = strokeDp.dp.toPx()))
-            }
+            // 1. Ground & vegetation, 2. real hillshade & contour relief.
+            drawGroundAndRelief(scene, palette, scale)
 
             // 3. Waterway glows, solid strokes, intermittent dashes, 3-pass culverts, water polygons.
             drawWaterLines(scene.waterLines, palette, scale)
@@ -149,37 +124,7 @@ private fun WaterwaysTilePreviewCanvas(
             drawIntermittentWaterPolygons(scene.intermittentAreas, scale, patternPainter)
 
             // 4. Bridges, roads, paths, hike route overlay, and POI dot strictly ABOVE waterways.
-            if (includeExtras) {
-                drawPolyline(WaterwayTileFixture.PATH_POINTS, scale, palette.bridgeArea, 2.8f, StrokeCap.Butt)
-            }
-            drawPolyline(WaterwayTileFixture.ROAD_POINTS, scale, palette.roadCasing, 2.4f, StrokeCap.Round)
-            drawPolyline(WaterwayTileFixture.ROAD_POINTS, scale, palette.roadSurface, 1.5f, StrokeCap.Round)
-            if (includeExtras) {
-                drawDashedPolyline(
-                    points = WaterwayTileFixture.PATH_POINTS,
-                    scale = scale,
-                    color = palette.footpath,
-                    widthDp = 1.2f,
-                    dashDp = 2.2f,
-                    gapDp = 1.6f,
-                    cap = StrokeCap.Round
-                )
-            }
-            val hikeOverlayColor = Color(0xFF0B8F6A)
-            drawPolyline(
-                points = listOf(MvtPoint(700, 1900), MvtPoint(1400, 1600), MvtPoint(2200, 1300)),
-                scale = scale,
-                color = hikeOverlayColor.copy(alpha = 0.32f),
-                widthDp = 4.2f,
-                cap = StrokeCap.Round
-            )
-
-            val springPx = Offset(
-                WaterwayTileFixture.SPRING_POINT.x * scale,
-                WaterwayTileFixture.SPRING_POINT.y * scale
-            )
-            drawCircle(color = palette.poiHalo, radius = 5.dp.toPx(), center = springPx)
-            drawCircle(color = palette.poiWater, radius = 3.2.dp.toPx(), center = springPx)
+            drawAboveWaterways(palette, scale, includeExtras)
         }
 
         Text(
@@ -199,11 +144,67 @@ private fun WaterwaysTilePreviewCanvas(
     }
 }
 
-private fun DrawScope.drawWaterLines(
-    waterLines: List<MvtFeature>,
-    palette: OpenHikesVectorPalette,
-    scale: Float
-) {
+private fun DrawScope.drawGroundAndRelief(scene: PreviewScene, palette: OpenHikesVectorPalette, scale: Float) {
+    // 1. Ground & vegetation (strictly below relief and waterways).
+    drawRect(color = palette.earth)
+    drawMvtPolygon(WaterwayTileFixture.FOREST_POLYGON, scale, palette.forest.copy(alpha = 0.85f))
+    drawMvtPolygon(WaterwayTileFixture.MEADOW_POLYGON, scale, palette.meadow.copy(alpha = 0.85f))
+
+    // 2. Real hillshade & contour relief.
+    drawImage(
+        image = scene.shadingBitmap,
+        srcOffset = IntOffset(GRID_MARGIN, GRID_MARGIN),
+        srcSize = IntSize(GRID_SIDE, GRID_SIDE),
+        dstOffset = IntOffset.Zero,
+        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
+    )
+    for (run in scene.contours) {
+        val contourColor = palette.contourLine.copy(
+            alpha = if (run.isIndex) palette.contourIndexAlpha else palette.contourPlainAlpha
+        )
+        val strokeDp = if (run.isIndex) 0.85f else 0.45f
+        val contourPath = Path()
+        run.points.forEachIndexed { idx, pt ->
+            val px = ((pt.x - GRID_MARGIN) / GRID_SIDE.toFloat()) * size.width
+            val py = ((pt.y - GRID_MARGIN) / GRID_SIDE.toFloat()) * size.height
+            if (idx == 0) contourPath.moveTo(px, py) else contourPath.lineTo(px, py)
+        }
+        drawPath(path = contourPath, color = contourColor, style = Stroke(width = strokeDp.dp.toPx()))
+    }
+}
+
+private fun DrawScope.drawAboveWaterways(palette: OpenHikesVectorPalette, scale: Float, includeExtras: Boolean) {
+    if (includeExtras) {
+        drawPolyline(WaterwayTileFixture.PATH_POINTS, scale, palette.bridgeArea, 2.8f, StrokeCap.Butt)
+    }
+    drawPolyline(WaterwayTileFixture.ROAD_POINTS, scale, palette.roadCasing, 2.4f, StrokeCap.Round)
+    drawPolyline(WaterwayTileFixture.ROAD_POINTS, scale, palette.roadSurface, 1.5f, StrokeCap.Round)
+    if (includeExtras) {
+        drawDashedPolyline(
+            points = WaterwayTileFixture.PATH_POINTS,
+            scale = scale,
+            color = palette.footpath,
+            stroke = DashedStroke(widthDp = 1.2f, dashDp = 2.2f, gapDp = 1.6f, cap = StrokeCap.Round)
+        )
+    }
+    val hikeOverlayColor = Color(0xFF0B8F6A)
+    drawPolyline(
+        points = listOf(MvtPoint(700, 1900), MvtPoint(1400, 1600), MvtPoint(2200, 1300)),
+        scale = scale,
+        color = hikeOverlayColor.copy(alpha = 0.32f),
+        widthDp = 4.2f,
+        cap = StrokeCap.Round
+    )
+
+    val springPx = Offset(
+        WaterwayTileFixture.SPRING_POINT.x * scale,
+        WaterwayTileFixture.SPRING_POINT.y * scale
+    )
+    drawCircle(color = palette.poiHalo, radius = 5.dp.toPx(), center = springPx)
+    drawCircle(color = palette.poiWater, radius = 3.2.dp.toPx(), center = springPx)
+}
+
+private fun DrawScope.drawWaterLines(waterLines: List<MvtFeature>, palette: OpenHikesVectorPalette, scale: Float) {
     val lines = waterLines.mapNotNull { feature ->
         val kind = (feature.properties[OpenHikesWaterTileComposer.PROP_KIND] as? MvtValue.Text)?.value
             ?: return@mapNotNull null
@@ -214,9 +215,15 @@ private fun DrawScope.drawWaterLines(
         val polylines = MvtGeometryCodec.decodeLines(feature.geometry)
         DecodedWaterLine(kind, intermittent, culvert, polylines)
     }
+    drawWaterGlows(lines.filter { !it.culvert }, palette, scale)
+    drawOpenWaterLines(lines.filter { !it.intermittent && !it.culvert }, palette, scale)
+    drawIntermittentWaterLines(lines.filter { it.intermittent && !it.culvert }, palette, scale)
+    drawCulverts(lines.filter { it.culvert }, palette, scale)
+}
 
-    // Glows under open & seasonal reaches (never culverts at z14 or rivers).
-    for (line in lines.filter { !it.culvert }) {
+/** Glows under open & seasonal reaches (never culverts at z14 or rivers). */
+private fun DrawScope.drawWaterGlows(lines: List<DecodedWaterLine>, palette: OpenHikesVectorPalette, scale: Float) {
+    for (line in lines) {
         val glow = OpenHikesWaterRenderPlan.glowSpec(line.kind, FIXTURE_ZOOM) ?: continue
         val glowColor = palette.waterGlow.copy(alpha = glow.alpha)
         for (poly in line.polylines) {
@@ -225,43 +232,47 @@ private fun DrawScope.drawWaterLines(
                     points = poly,
                     scale = scale,
                     color = glowColor,
-                    widthDp = glow.widthDp,
-                    dashDp = glow.dashDp,
-                    gapDp = glow.gapDp,
-                    cap = StrokeCap.Butt
+                    stroke = DashedStroke(glow.widthDp, glow.dashDp, glow.gapDp, StrokeCap.Butt)
                 )
             } else {
                 drawPolyline(poly, scale, glowColor, glow.widthDp, StrokeCap.Round)
             }
         }
     }
+}
 
-    // Solid open reaches.
-    for (line in lines.filter { !it.intermittent && !it.culvert }) {
+/** Solid open reaches. */
+private fun DrawScope.drawOpenWaterLines(lines: List<DecodedWaterLine>, palette: OpenHikesVectorPalette, scale: Float) {
+    for (line in lines) {
         val width = OpenHikesWaterRenderPlan.widthDp(line.kind, FIXTURE_ZOOM) ?: continue
         for (poly in line.polylines) {
             drawPolyline(poly, scale, palette.water, width, StrokeCap.Round)
         }
     }
+}
 
-    // Intermittent dashed reaches.
-    for (line in lines.filter { it.intermittent && !it.culvert }) {
+/** Intermittent dashed reaches. */
+private fun DrawScope.drawIntermittentWaterLines(
+    lines: List<DecodedWaterLine>,
+    palette: OpenHikesVectorPalette,
+    scale: Float
+) {
+    for (line in lines) {
         val dash = OpenHikesWaterRenderPlan.intermittentDash(line.kind, FIXTURE_ZOOM) ?: continue
         for (poly in line.polylines) {
             drawDashedPolyline(
                 points = poly,
                 scale = scale,
                 color = palette.water,
-                widthDp = dash.widthDp,
-                dashDp = dash.dashDp,
-                gapDp = dash.gapDp,
-                cap = StrokeCap.Butt
+                stroke = DashedStroke(dash.widthDp, dash.dashDp, dash.gapDp, StrokeCap.Butt)
             )
         }
     }
+}
 
-    // 3-pass culverts.
-    for (line in lines.filter { it.culvert }) {
+/** 3-pass culverts. */
+private fun DrawScope.drawCulverts(lines: List<DecodedWaterLine>, palette: OpenHikesVectorPalette, scale: Float) {
+    for (line in lines) {
         val culvert = OpenHikesWaterRenderPlan.culvertSpec(line.kind, FIXTURE_ZOOM) ?: continue
         for (poly in line.polylines) {
             drawPolyline(poly, scale, palette.waterTunnelFill, culvert.outerWidthDp, StrokeCap.Butt)
@@ -269,10 +280,7 @@ private fun DrawScope.drawWaterLines(
                 points = poly,
                 scale = scale,
                 color = palette.water,
-                widthDp = culvert.outerWidthDp,
-                dashDp = culvert.dashDp,
-                gapDp = culvert.gapDp,
-                cap = StrokeCap.Butt
+                stroke = DashedStroke(culvert.outerWidthDp, culvert.dashDp, culvert.gapDp, StrokeCap.Butt)
             )
             if (culvert.innerWidthDp > 0f) {
                 drawPolyline(poly, scale, palette.waterTunnelFill, culvert.innerWidthDp, StrokeCap.Butt)
@@ -309,13 +317,7 @@ private fun DrawScope.drawIntermittentWaterPolygons(
     }
 }
 
-private fun DrawScope.drawPolyline(
-    points: List<MvtPoint>,
-    scale: Float,
-    color: Color,
-    widthDp: Float,
-    cap: StrokeCap
-) {
+private fun DrawScope.drawPolyline(points: List<MvtPoint>, scale: Float, color: Color, widthDp: Float, cap: StrokeCap) {
     if (points.size < 2) return
     drawPath(
         path = points.toComposePath(scale),
@@ -324,27 +326,22 @@ private fun DrawScope.drawPolyline(
     )
 }
 
-private fun DrawScope.drawDashedPolyline(
-    points: List<MvtPoint>,
-    scale: Float,
-    color: Color,
-    widthDp: Float,
-    dashDp: Float,
-    gapDp: Float,
-    cap: StrokeCap
-) {
+private fun DrawScope.drawDashedPolyline(points: List<MvtPoint>, scale: Float, color: Color, stroke: DashedStroke) {
     if (points.size < 2) return
     drawPath(
         path = points.toComposePath(scale),
         color = color,
         style = Stroke(
-            width = widthDp.dp.toPx(),
-            cap = cap,
+            width = stroke.widthDp.dp.toPx(),
+            cap = stroke.cap,
             join = StrokeJoin.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashDp.dp.toPx(), gapDp.dp.toPx()), 0f)
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(stroke.dashDp.dp.toPx(), stroke.gapDp.dp.toPx()), 0f)
         )
     )
 }
+
+/** A dashed line's width, dash and gap in dp, and its caps. */
+private class DashedStroke(val widthDp: Float, val dashDp: Float, val gapDp: Float, val cap: StrokeCap)
 
 private fun List<MvtPoint>.toComposePath(scale: Float): Path = Path().apply {
     forEachIndexed { index, pt ->
