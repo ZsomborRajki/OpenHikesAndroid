@@ -20,8 +20,18 @@ interface WatchWalkOutbox {
     /** The walk's encoded bytes, fixed since it was saved; `null` when it is not here. */
     fun read(walkId: String): ByteArray?
 
-    /** Keeps [walk], whole or not at all. Keeping one already here changes nothing. */
-    fun put(walk: WatchWalk)
+    /**
+     * Keeps [walk], whole or not at all, and returns the walk id it is waiting under.
+     *
+     * When an entry already waits under [walk]'s id:
+     * - If it decodes as a valid walk covering [walk], its bytes stay untouched (idempotent retry).
+     * - If its bytes are unreadable or [walk] covers it, it is replaced atomically with [walk].
+     * - If it decodes as a valid walk with another id, that walk is preserved under its own id
+     *   before [walk] takes its slot.
+     * - If it decodes as a valid divergent walk under the same id, it stays untouched and [walk]
+     *   is kept under a deterministic derived id so neither version is lost.
+     */
+    fun put(walk: WatchWalk): String
 
     /** Deletes the walk and what is remembered of it: its rejection and its count of attempts. */
     fun remove(walkId: String)
@@ -43,4 +53,87 @@ interface WatchWalkOutbox {
 
     /** Writes down, whole or not at all and across restarts, the attempts spent on [walkId]. */
     fun markRetryCount(walkId: String, count: WatchWalkRetryCount)
+}
+
+/**
+ * The id of a valid queued walk in this outbox that already covers [walk], or `null` when none
+ * does. Checks [walk]'s own id and any derived id written for a divergent copy of [walk].
+ *
+ * Propagates [IOException] from listing or reading the outbox: a temporary storage error is not
+ * proof that no covering walk is queued.
+ */
+fun WatchWalkOutbox.coveringWalkId(walk: WatchWalk): String? {
+    val prefix = WatchWalkCodec.alternateIdPrefix(walk.id)
+    return waiting()
+        .asSequence()
+        .map { it.walkId }
+        .filter { it == walk.id || it.startsWith(prefix) }
+        .firstOrNull { candidateId ->
+            val queued = read(candidateId)?.let(WatchWalkCodec::decode)
+            queued != null &&
+                queued.id == candidateId &&
+                if (candidateId == walk.id) queued.covers(walk) else queued.coversContentsOf(walk)
+        }
+}
+
+/**
+ * Stores [walk] using [readExisting] and [writeWalk] according to [WatchWalkOutbox.put]'s
+ * conflict rules, returning the walk id it is waiting under.
+ */
+fun putWatchWalk(
+    walk: WatchWalk,
+    readExisting: (walkId: String) -> ByteArray?,
+    writeWalk: (walk: WatchWalk, replacing: Boolean) -> Unit
+): String {
+    fun store(candidate: WatchWalk, visited: Set<String>): String {
+        val existingBytes = readExisting(candidate.id)
+        if (existingBytes == null) {
+            writeWalk(candidate, false)
+            return candidate.id
+        }
+        val existing = WatchWalkCodec.decode(existingBytes)
+        return when {
+            existing == null -> {
+                writeWalk(candidate, true)
+                candidate.id
+            }
+            existing.id != candidate.id -> {
+                if (existing.id in visited) {
+                    storeDivergent(existing, visited + candidate.id, ::store)
+                } else {
+                    store(existing, visited + candidate.id)
+                }
+                writeWalk(candidate, true)
+                candidate.id
+            }
+            existing.covers(candidate) -> candidate.id
+            candidate.covers(existing) -> {
+                writeWalk(candidate, true)
+                candidate.id
+            }
+            else -> storeDivergent(candidate, visited + candidate.id, ::store)
+        }
+    }
+
+    return store(walk, emptySet())
+}
+
+private fun storeDivergent(
+    candidate: WatchWalk,
+    visited: Set<String>,
+    store: (WatchWalk, Set<String>) -> String
+): String {
+    var attempt = 0
+    while (true) {
+        val altId = WatchWalkCodec.alternateId(candidate.id, candidate, attempt)
+        if (altId !in visited) {
+            val altWalk = candidate.copy(id = altId)
+            val storedId = store(altWalk, visited + altId)
+            if (storedId == altId) return altId
+            // If altId itself collided with a different walk, store() already placed altWalk under
+            // a further derived id and returned it.
+            return storedId
+        }
+        attempt += 1
+    }
 }

@@ -188,7 +188,7 @@ class WatchWalkSender @Inject constructor(
 
     private suspend fun forgetRejections(which: (WatchWalkRejection) -> Boolean) {
         withContext(ioDispatcher) {
-            outbox.waiting().forEach { walk ->
+            runCatching { outbox.waiting() }.getOrDefault(emptyList()).forEach { walk ->
                 val rejection = runCatching { outbox.rejection(walk.walkId) }.getOrNull()
                 if (rejection != null && which(rejection)) runCatching { outbox.clearRejection(walk.walkId) }
             }
@@ -368,8 +368,8 @@ class WatchWalkSender @Inject constructor(
     /** One round, asked for by the hiker or the phone when [asked]. */
     private suspend fun sendWaiting(asked: Boolean): RoundOutcome {
         synchronized(lock) {
-            heldBack = false
-            heldBackAsked = false
+            heldBack = currentHold == WatchQueueHold.Everything
+            heldBackAsked = heldBack && asked
         }
         val pending = reload().filter { offers(it.walkId, asked) }
         val phone = if (pending.isEmpty()) null else link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).firstOrNull()
@@ -494,11 +494,18 @@ class WatchWalkSender @Inject constructor(
     /** Reads the outbox again and publishes what waits, and which of it the phone rejected. */
     suspend fun reload(): List<WaitingWalk> {
         val (walks, rejected) = withContext(ioDispatcher) {
-            val walks = outbox.waiting()
+            val walks = try {
+                outbox.waiting()
+            } catch (_: IOException) {
+                emptyList()
+            }
             walks to walks.map { it.walkId }.filter { outbox.rejectionStands(it, appVersion) }.toSet()
         }
         val ids = walks.map { it.walkId }
-        val thisRun = synchronized(lock) { rejectedThisRun.toSet() }
+        val thisRun = synchronized(lock) {
+            digests.clear()
+            rejectedThisRun.toSet()
+        }
         mutableWaiting.value = WaitingWalks(
             isLoaded = true,
             waitingIds = ids,

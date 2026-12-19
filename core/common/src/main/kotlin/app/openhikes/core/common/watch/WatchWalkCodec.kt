@@ -101,6 +101,41 @@ object WatchWalkCodec {
     /** The SHA-256 of [bytes] in lower-case hex: what a transfer names the walk's bytes by. */
     fun digest(bytes: ByteArray): String = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))
 
+    /**
+     * The SHA-256 of [walk]'s recorded contents (start time, trail name, and points), independent
+     * of its [WatchWalk.id] and stop time so recovery after a restart derives the same id.
+     */
+    fun contentDigest(walk: WatchWalk): String {
+        val lastPointTime = walk.points.lastOrNull()?.timestampEpochMillis ?: walk.startedAtEpochMillis
+        val canonical = walk.copy(
+            id = "0",
+            endedAtEpochMillis = maxOf(walk.startedAtEpochMillis, lastPointTime)
+        )
+        return digest(encode(canonical))
+    }
+
+    /** The prefix shared by every derived id created for a divergent copy of [baseId]. */
+    fun alternateIdPrefix(baseId: String): String = "${baseId.take(MAX_ALTERNATE_BASE_LENGTH)}-"
+
+    /**
+     * A valid, deterministic walk id for a divergent copy of [walk] when [baseId] is already
+     * occupied by a different walk. Always differs from [baseId] and starts with
+     * [alternateIdPrefix].
+     */
+    fun alternateId(baseId: String, walk: WatchWalk, attempt: Int = 0): String {
+        val content = contentDigest(walk)
+        val suffix = if (attempt == 0) {
+            content.take(ALTERNATE_ID_SUFFIX_LENGTH)
+        } else {
+            digest("$content:$attempt".encodeToByteArray()).take(ALTERNATE_ID_SUFFIX_LENGTH)
+        }
+        val candidate = "${alternateIdPrefix(baseId)}$suffix"
+        return if (candidate == baseId) alternateId(baseId, walk, attempt + 1) else candidate
+    }
+
+    private const val ALTERNATE_ID_SUFFIX_LENGTH = 16
+    private const val MAX_ALTERNATE_BASE_LENGTH = WatchWalk.MAX_ID_LENGTH - 1 - ALTERNATE_ID_SUFFIX_LENGTH
+
     private fun inflate(bytes: ByteArray): ByteArray? = try {
         GZIPInputStream(ByteArrayInputStream(bytes)).use { input ->
             val out = ByteArrayOutputStream()

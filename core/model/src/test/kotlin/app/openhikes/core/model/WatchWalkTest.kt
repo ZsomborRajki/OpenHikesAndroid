@@ -41,4 +41,26 @@ class WatchWalkTest {
         assertThat(WatchWalk.isValidId("a".repeat(WatchWalk.MAX_ID_LENGTH))).isTrue()
         assertThat(WatchWalk.isValidId("a".repeat(WatchWalk.MAX_ID_LENGTH + 1))).isFalse()
     }
+
+    @Test
+    fun aWalkCoversAnIdenticalOrPrefixWalkAndNotAShorterDivergentOrWrongIdOne() {
+        val two = listOf(point(5, 47.0), point(10, 47.0001))
+        val three = two + point(15, 47.0002)
+        val divergent = two + point(15, 47.0003)
+        val shortWalk = walk(two).copy(endedAtEpochMillis = startMillis + 10_000L)
+        val fullWalk = walk(three).copy(endedAtEpochMillis = startMillis + 15_000L)
+
+        assertThat(fullWalk.covers(fullWalk)).isTrue()
+        assertThat(fullWalk.copy(endedAtEpochMillis = startMillis + 20_000L).covers(fullWalk)).isTrue()
+        assertThat(fullWalk.covers(shortWalk)).isTrue()
+
+        assertThat(shortWalk.covers(fullWalk)).isFalse()
+        assertThat(walk(divergent).covers(fullWalk)).isFalse()
+        assertThat(fullWalk.copy(id = "other").covers(fullWalk)).isFalse()
+        assertThat(fullWalk.copy(id = "other").coversContentsOf(fullWalk)).isTrue()
+        assertThat(fullWalk.copy(endedAtEpochMillis = startMillis + 14_000L).covers(fullWalk)).isFalse()
+        assertThat(fullWalk.copy(trailName = "Ridge").covers(fullWalk)).isFalse()
+        assertThat(fullWalk.copy(startedAtEpochMillis = startMillis + 1_000L).covers(fullWalk)).isFalse()
+        assertThat(walk(listOf(point(5, 47.0))).covers(walk(listOf(point(5, 47.0))))).isFalse()
+    }
 }

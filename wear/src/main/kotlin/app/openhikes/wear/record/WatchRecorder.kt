@@ -6,6 +6,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.watch.WatchJournalRead
 import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.common.watch.WatchWalkSender
+import app.openhikes.core.common.watch.coveringWalkId
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.WatchJournalEntry
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
@@ -358,19 +359,30 @@ class WatchRecorder @Inject constructor(
                 WatchRecordingState.Idle()
             }
             recovered == null -> WatchRecordingState.Unreadable()
-            withContext(ioDispatcher) { outbox.waiting() }.any { it.walkId == recovered.walkId } -> {
-                // Stopped and kept, then the process died before the journal went: it is done.
-                lingeringJournal = recovered.walkId.takeUnless { write { journal.remove() } }
-                WatchRecordingState.Idle()
-            }
-            else -> {
-                interrupted = recovered
-                WatchRecordingState.Interrupted(
-                    distanceMeters = recovered.distanceMeters,
-                    distanceUnit = units.current(),
-                    stoppedAtEpochMillis = recovered.lastRecordedAtEpochMillis
-                )
-            }
+            else -> resolveRecovered(recovered)
+        }
+    }
+
+    private suspend fun resolveRecovered(recovered: WatchRecordingSession): WatchRecordingState {
+        val journalWalk = recovered.finish(recovered.lastRecordedAtEpochMillis)
+        val coveredBy = try {
+            withContext(ioDispatcher) { outbox.coveringWalkId(journalWalk) }
+        } catch (_: IOException) {
+            // A temporary listing/read error is not proof there is no queued version: keep the
+            // journal and hold the queue until the outbox can be checked again.
+            return WatchRecordingState.Unreadable()
+        }
+        return if (coveredBy != null) {
+            // Stopped and kept, then the process died before the journal went: it is done.
+            lingeringJournal = coveredBy.takeUnless { write { journal.remove() } }
+            WatchRecordingState.Idle()
+        } else {
+            interrupted = recovered
+            WatchRecordingState.Interrupted(
+                distanceMeters = recovered.distanceMeters,
+                distanceUnit = units.current(),
+                stoppedAtEpochMillis = recovered.lastRecordedAtEpochMillis
+            )
         }
     }
 
@@ -382,12 +394,13 @@ class WatchRecorder @Inject constructor(
             mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.TooShort)
             return
         }
-        if (write { outbox.put(walk) }) {
+        val keptId = writeValue { outbox.put(walk) }
+        if (keptId != null) {
             // A journal that will not go is found beside its kept walk at the next start, and let go;
             // until it goes, the walk is not sent.
-            lingeringJournal = walk.id.takeUnless { write { journal.remove() } }
+            lingeringJournal = keptId.takeUnless { write { journal.remove() } }
             unsaved = null
-            mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(walk.id, distance, units.current()))
+            mutableState.value = WatchRecordingState.Stopped(WatchStopOutcome.Kept(keptId, distance, units.current()))
             sender.reload()
             sender.send()
         } else {
@@ -443,12 +456,14 @@ class WatchRecorder @Inject constructor(
     }
 
     /** Runs [block] on the disk's dispatcher; `false` when it failed. */
-    private suspend fun write(block: () -> Unit): Boolean = withContext(ioDispatcher) {
+    private suspend fun write(block: () -> Unit): Boolean = writeValue(block) != null
+
+    /** Runs [block] on the disk's dispatcher; `null` when it failed. */
+    private suspend fun <T> writeValue(block: () -> T): T? = withContext(ioDispatcher) {
         try {
             block()
-            true
         } catch (_: IOException) {
-            false
+            null
         }
     }
 

@@ -26,6 +26,25 @@ data class WatchWalk(
     val isWorthKeeping: Boolean
         get() = RecordingPreparation.hasDrawableLeg(RecordingPreparation.normalizedPoints(points))
 
+    /**
+     * Whether this walk already holds everything in [other]: the same walk ([id],
+     * [startedAtEpochMillis], [trailName]), ending at least as late, with [other]'s fixes as an
+     * exact prefix of [points], and worth keeping on its own.
+     */
+    fun covers(other: WatchWalk): Boolean = id == other.id && coversContentsOf(other)
+
+    /**
+     * Whether this walk holds every fix and detail of [other] regardless of [id]: used when a
+     * divergent copy had to be queued under a derived id so neither version would displace the
+     * other.
+     */
+    fun coversContentsOf(other: WatchWalk): Boolean = isWorthKeeping &&
+        startedAtEpochMillis == other.startedAtEpochMillis &&
+        endedAtEpochMillis >= other.endedAtEpochMillis &&
+        trailName == other.trailName &&
+        points.size >= other.points.size &&
+        other.points.indices.all { index -> points[index] == other.points[index] }
+
     companion object {
         /**
          * The most points a walk may carry: a fix every five seconds for eleven days, far beyond a
