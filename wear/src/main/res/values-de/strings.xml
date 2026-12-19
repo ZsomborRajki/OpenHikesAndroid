@@ -35,6 +35,7 @@
     <string name="refusal_finish_on_phone">Schließe diese Wanderung auf deinem Telefon ab.</string>
     <string name="refusal_phone_unreachable">Dein Telefon ist nicht erreichbar. Versuche es erneut.</string>
     <string name="refusal_recording_changed">Diese Wanderung wurde auf deinem Telefon beendet.</string>
+    <string name="refusal_kept_unsaved">Dein Telefon konnte seine gespeicherten Wanderungen nicht öffnen und behält diese Wanderung, um sie später zu sichern.</string>
     <string name="refusal_stale_button">Diese Taste war veraltet. Prüfe die Wanderung und versuche es erneut.</string>
     <string name="refusal_dismiss">Schließen</string>
     <string name="ongoing_channel_name">Wanderung auf deinem Telefon</string>

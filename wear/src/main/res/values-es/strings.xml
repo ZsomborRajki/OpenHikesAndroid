@@ -35,6 +35,7 @@
     <string name="refusal_finish_on_phone">Termina esta excursión en tu teléfono.</string>
     <string name="refusal_phone_unreachable">No se pudo contactar con tu teléfono. Vuelve a intentarlo.</string>
     <string name="refusal_recording_changed">Esa excursión ha terminado en tu teléfono.</string>
+    <string name="refusal_kept_unsaved">Tu teléfono no ha podido abrir sus excursiones guardadas, así que conserva esta excursión para guardarla más tarde.</string>
     <string name="refusal_stale_button">Ese botón estaba desactualizado. Revisa la excursión y vuelve a intentarlo.</string>
     <string name="refusal_dismiss">Cerrar</string>
     <string name="ongoing_channel_name">Excursión en tu teléfono</string>

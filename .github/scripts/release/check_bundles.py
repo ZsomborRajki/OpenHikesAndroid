@@ -12,6 +12,9 @@ For each bundle (app/ and wear/build/outputs/bundle/release/) it checks:
   (https://developer.android.com/google/play/requirements/target-sdk), not debuggable, not
   test-only, and the watch's Wear OS declarations
   (https://developer.android.com/training/wearables/packaging);
+- network trust: the manifest names no network security config and allows no cleartext traffic,
+  and nothing in the bundle carries the release journey's test anchor or its config, which only the
+  phone's benchmarkRelease build trusts (build-logic's ReleaseJourneyConventionPlugin);
 - the upload signature: jarsigner verifies every entry, both bundles carry the same signer, and,
   given --signer-sha256, that it is the upload key Play knows;
 - the R8 mapping: the bundle carries it for Play, and it matches the mapping.txt uploaded beside it;
@@ -42,6 +45,10 @@ MAPPING_IN_BUNDLE = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguar
 # Google Play's target API level floor for new apps and updates from August 31, 2026: Android 16
 # for phones, Android 15 for Wear OS. Raise these when Play raises its floor.
 MIN_TARGET_SDK = {"phone": 36, "watch": 35}
+
+# What the release journey's test anchor and network security config carry, in the build that trusts
+# them (benchmarkRelease): the anchor's subject and both resources' names. A shipping bundle holds none.
+RELEASE_JOURNEY_MARKERS = (b"OpenHikes release journey test anchor", b"release_journey")
 
 # Declared permissions that Play Console asks about under Policy > App content before it reviews a
 # release. The Health apps declaration itself is asked of every app, whatever it declares.
@@ -123,6 +130,29 @@ def declarations_needed(permissions):
     return needed
 
 
+def check_network_trust(report, bundle, application_attributes):
+    """Android's own certificate authorities only, over TLS only, and nothing of the release journey's."""
+    config = application_attributes.get(f"{ANDROID}networkSecurityConfig")
+    report.check(config is None, "names no network security config", f"names {config}")
+    report.check(
+        application_attributes.get(f"{ANDROID}usesCleartextTraffic", "false") == "false",
+        "allows no cleartext traffic",
+        "android:usesCleartextTraffic is true",
+    )
+    with zipfile.ZipFile(bundle) as archive:
+        carrying = sorted(
+            name
+            for name in archive.namelist()
+            if not name.startswith("BUNDLE-METADATA/")
+            and any(marker in name.encode() or marker in archive.read(name) for marker in RELEASE_JOURNEY_MARKERS)
+        )
+    report.check(
+        not carrying,
+        "carries nothing of the release journey's test trust",
+        f"found in {', '.join(carrying)}: only benchmarkRelease may trust the journey's anchor",
+    )
+
+
 def sha256_of(path):
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
@@ -193,6 +223,7 @@ def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map
         "not test-only",
         "android:testOnly is true",
     )
+    check_network_trust(report, bundle, attributes)
 
     watch_features = [
         element

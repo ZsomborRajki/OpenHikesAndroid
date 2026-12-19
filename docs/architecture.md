@@ -170,9 +170,9 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   evidence any hike is gone, so every consumer that reconciles against the
   library asks `LibraryStorage.isDurable()` first and leaves alone what it
   would otherwise delete: the orphaned-photo sweep is skipped, photos go to a
-  folder of their own in the cache, the recording engine neither recovers nor
-  starts a recording (the hiker sees why, and a journal under way waits on
-  disk for a launch that can save it), Health Connect is neither filed with
+  folder of their own in the cache, the recording engine records into its
+  journal alone and keeps a stopped recording there, untouched, for the first
+  launch that can save it (see below), Health Connect is neither filed with
   nor written to, the Trail widget's selected and pinned snapshots and the
   launcher's recent-hike shortcuts are left as they are, a paired watch is
   offered no trail and its trail check goes unanswered, and *Back Up Library*
@@ -180,7 +180,36 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   tips do not take the hiker for a new one. Nor is a hike added to the
   stand-in, where it would look saved and be gone at the next launch: GPX and
   hike-archive imports, shared links, community trails and Trail Maker saves
-  are refused, each saying so. SQLite's corruption report later in a launch
+  are refused, each saying so. A recording is the exception, because a hike
+  under way cannot wait for a fixed library: `DefaultRecordingController`
+  starts, pauses, resumes and recovers it from the `TrackJournal` alone, with
+  no draft and no orphan sweep, and offers no photo or place, which would have
+  no hike to join. Stop finishes the journal as it always does (end, pauses,
+  the name asked for or the one the save would take) and then keeps it rather
+  than saving: `stop` answers `RecordingKeptException`, the state carries
+  `KeptRecording`, the recording screen, the map's Stop, the Quick Settings
+  tile and the watch each say the hike is kept. A hike can still be recorded,
+  one at a time: Stop keeps it on the device rather than saving it, no new
+  recording starts until it is saved or the hiker discards it, and the first
+  launch that opens the library saves it once, as the Stop that kept it would
+  have, before anything can start a recording and without the rating prompt.
+  That save is the interrupted-recording recovery that runs at launch and
+  before every start, exactly as it saves a Stop the process died during: the
+  same hike, recorded walk, History entry and Health Connect filing. A stopped
+  hike's journal is left byte for byte as it is by every later temporary
+  launch (a recording still under way is resumed and appended to, as on any
+  launch), and by every recovery that cannot save it (a draft that cannot be
+  written, a journal that cannot be read): that keeps it as `KeptRecording`
+  waiting for `SAVE_RETRY`, tried again at the next launch, the next start and
+  the hiker's *Try again*. Nothing but its save or the hiker's *Discard*
+  overwrites or deletes it, and `TrackJournal.start` refuses to. The kept
+  hike's card on the recording screen shows its name, date, distance and time,
+  shares it with *Share GPX File* (the file its save will make, built from the
+  journal by `RecordedHike.gpx` and written by `prepareGpxShareFile` into the
+  share cache, the library untouched) and deletes it with *Discard* behind a
+  question that names it. A save marks the journal saved (`markSaved`) before
+  deleting it, so a journal whose deletion fails is let go of at the next
+  launch, never saved again over the hiker's rename or deletion. SQLite's corruption report later in a launch
   that opened the files on disk closes the file and fails that launch's
   database work like any other error; nothing deletes it. The full list lives
   in `LibraryStorage`'s KDoc.
@@ -497,7 +526,41 @@ decision diverges them:
   more). `MapHttpResources` is the one seam to delete once the app runs a
   MapLibre release whose runtime takes the app's `User-Agent`
   (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose
-  0.22.0); its KDoc lists what goes and what stays.
+  0.22.0); its KDoc lists what goes and what stays, refused maps among them.
+- **Refused maps:** a map whose server refuses it (an account or key it no
+  longer accepts, a blocked client, a rate limit that does not lift) draws
+  nothing new, which looked the same as no signal. `MapHttpFetcher` numbers
+  each request as it goes out and tells every status a server answers to
+  `MapTileRefusalWatch`, which names the catalog map by its tile address
+  (never by key). Refused: a tile, style or TileJSON answered 401, 403 or 429
+  (a style or TileJSON counts as four tiles). Served: a tile answered 2xx, 304
+  or 404 (a tile outside coverage: not drawn, but the server answered this
+  client, so it ends a run of refusals). Never counted: a lost connection, a
+  timeout, a 5xx, a request never sent offline or under Data Saver, a refused
+  revalidation of a copy MapLibre already drew (the ambient cache keeps
+  drawing it), sprites and glyphs. Refusals of one map make a run, ordered by
+  when each request was sent (a served tile sent after the run's first
+  refusal ends it, however late its answer; one sent before does not), and
+  bounded in time (a refusal over 60 s after the last starts a new run). A
+  run tells after four outright refusals, or 429s still coming 30 s after the
+  first, or, for a map that has served nothing since it was chosen, 30 s after
+  a first screen limited all at once, checked once by a delayed check so a
+  hiker who does not move the map is told too; and it is told only once it
+  has held 3 s with nothing served, so nothing flashes up. `RefusedMapPolicy`
+  (`:core:model`) then has `MapBasemapCoordinator` show
+  `MapBasemapNotice.TilesRefused` for the map drawn, only when no offline
+  notice is showing: *This map can’t load right now* with *Switch Map*, which
+  opens Map Modes (never closes it). `MapRefusalTelling`, the rule the watch
+  and `FakeMapTileRefusals` share, tells a map once each time the hiker puts
+  it on screen: the coordinator reports the chosen style, as drawn, so only a
+  switch to another map and back, or a new launch, is a new showing; a lost
+  connection, a rotation or the downloaded map standing in is not. The notice
+  goes when a tile comes through or requests stop being allowed (the map then
+  draws what it holds, or the offline notices speak), and does not come back
+  in that showing; closing it keeps it closed for that map this session.
+  Nothing drawn or stored changes: `MapStyleCatalog.renderable` still decides
+  the map. The OpenHikes maps' tiles come from OpenHikes's own server through
+  `VectorTileNetworkClient`, not MapLibre's requests, and are not watched.
 - **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands

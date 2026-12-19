@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">Randonnées enregistrées indisponibles</string>
     <string name="library_storage_temporary_body">OpenHikes n’a pas pu ouvrir ses randonnées enregistrées. Ce lancement utilise un stockage temporaire : les modifications seront perdues au prochain lancement. Les données existantes n’ont pas été modifiées.</string>
+    <string name="library_storage_temporary_recording">Une exception : une randonnée que vous enregistrez maintenant reste sur cet appareil et rejoindra d’elle-même vos randonnées enregistrées quand OpenHikes pourra de nouveau les ouvrir. Une seule randonnée peut attendre ainsi : aucune autre ne peut être enregistrée avant qu’elle ait rejoint vos randonnées ou que vous l’ayez supprimée.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Rechercher dans cette zone</string>
     <string name="map_search_area_searching">Recherche…</string>
@@ -117,5 +118,7 @@
     <string name="map_basemap_offer_action">Utiliser la carte téléchargée</string>
     <string name="map_basemap_unreadable_title">Impossible d’ouvrir vos cartes téléchargées</string>
     <string name="map_basemap_unreadable_action">Ouvrir Cartes hors ligne</string>
+    <string name="map_basemap_refused_title">Cette carte ne peut pas se charger pour le moment</string>
+    <string name="map_basemap_refused_action">Changer de carte</string>
     <string name="map_basemap_notice_dismiss_description">Fermer l’avis de la carte</string>
 </resources>

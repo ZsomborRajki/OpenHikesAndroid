@@ -1,6 +1,7 @@
 package app.openhikes.core.map
 
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
@@ -10,6 +11,7 @@ import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import java.time.Duration
 import java.time.Instant as JavaInstant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -71,6 +73,10 @@ class MapHttpResourcesTest {
 
     /** The virtual time, in milliseconds, at which each call left the client, sent or lost. */
     private val callTimes = mutableListOf<Long>()
+
+    /** What the map hears of refused tiles from every answer the server gives. */
+    private val refusalScope = TestScope()
+    private val refusals = MapTileRefusalWatch(clock, refusalScope)
 
     @Before
     fun startServer() {
@@ -609,6 +615,95 @@ class MapHttpResourcesTest {
     }
 
     @Test
+    fun aMapWhoseServerRefusesItsTilesIsHeardAsRefusedUntilATileComesThrough() = runTest {
+        repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { responses += MockResponse.Builder().code(403).build() }
+        responses += okResponse()
+        val resources = resources()
+        refusals.onMapShown(MapStyleId.OSM_RASTER, requestsAllowed = true)
+
+        repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { resources.load(MapHttpRequest(osmTile(it))) }
+        letRefusalsHold(MapTileRefusalWatch.TELL_HOLD_MILLIS)
+        assertThat(refusals.refusedStyleIds.value).containsExactly(MapStyleId.OSM_RASTER)
+
+        resources.load(MapHttpRequest(OSM_TILE))
+        assertThat(refusals.refusedStyleIds.value).isEmpty()
+    }
+
+    @Test
+    fun noLostConnectionServerErrorMissingTileOrHeldRequestIsEverHeardAsARefusal() = runTest {
+        val resources = resources()
+        refusals.onMapShown(MapStyleId.OSM_RASTER, requestsAllowed = true)
+        connectionsToLose.set(10)
+        repeat(10) { resources.load(MapHttpRequest(osmTile(it))) }
+        repeat(10) { responses += MockResponse.Builder().code(503).build() }
+        repeat(10) { resources.load(MapHttpRequest(osmTile(it))) }
+        repeat(10) { responses += MockResponse.Builder().code(404).build() }
+        repeat(10) { resources.load(MapHttpRequest(osmTile(it))) }
+        // With no connection, or Data Saver, nothing is sent, so nothing is answered.
+        val offline = resources(policy = MutablePolicy(allowed = false))
+        val held = List(10) { async { offline.load(MapHttpRequest(osmTile(it))) } }
+        advanceTimeBy(1.hours)
+
+        assertThat(held.none { it.isCompleted }).isTrue()
+        held.forEach { it.cancel() }
+        letRefusalsHold(MapTileRefusalWatch.RATE_LIMIT_HOLD_MILLIS)
+        assertThat(server.requestCount).isEqualTo(20)
+        assertThat(refusals.refusedStyleIds.value).isEmpty()
+    }
+
+    @Test
+    fun aBurstOfRateLimitsIsNoRefusedMapButRateLimitsThatGoOnAre() = runTest {
+        responses += okResponse()
+        repeat(20) { responses += MockResponse.Builder().code(429).addHeader("Retry-After", "1").build() }
+        val resources = resources()
+        refusals.onMapShown(MapStyleId.OSM_RASTER, requestsAllowed = true)
+        resources.load(MapHttpRequest(OSM_TILE))
+
+        // Panning fast over a map that drew: tile after tile limited within seconds of each other.
+        repeat(10) {
+            resources.load(MapHttpRequest(osmTile(it)))
+            letRefusalsHold(1_000)
+        }
+        assertThat(refusals.refusedStyleIds.value).isEmpty()
+
+        // Still limited, with nothing let through, once the hold has passed since the first.
+        letRefusalsHold(MapTileRefusalWatch.RATE_LIMIT_HOLD_MILLIS)
+        resources.load(MapHttpRequest(osmTile(11)))
+        letRefusalsHold(MapTileRefusalWatch.TELL_HOLD_MILLIS)
+
+        assertThat(refusals.refusedStyleIds.value).containsExactly(MapStyleId.OSM_RASTER)
+    }
+
+    @Test
+    fun aRefusedRevalidationOfATileMapLibreAlreadyDrewIsNotHeard() = runTest {
+        repeat(10) { responses += MockResponse.Builder().code(403).build() }
+        val resources = resources()
+        refusals.onMapShown(MapStyleId.OSM_RASTER, requestsAllowed = true)
+
+        // A map drawing from MapLibre's own cache: it only asks whether each copy changed.
+        repeat(10) {
+            resources.load(MapHttpRequest(osmTile(it), priorEtag = "\"v1\"", priorExpires = now() - 1.days))
+        }
+
+        letRefusalsHold(MapTileRefusalWatch.RATE_LIMIT_HOLD_MILLIS)
+        assertThat(server.requestCount).isEqualTo(10)
+        assertThat(refusals.refusedStyleIds.value).isEmpty()
+    }
+
+    @Test
+    fun aRefusedMapIsHeardByItsNameNeverByTheKeyItsRequestsCarried() = runTest {
+        repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { responses += MockResponse.Builder().code(401).build() }
+        val resources = resources()
+        refusals.onMapShown(MapStyleId.THUNDERFOREST_OUTDOORS, requestsAllowed = true)
+
+        repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { resources.load(MapHttpRequest(THUNDERFOREST_TILE)) }
+        letRefusalsHold(MapTileRefusalWatch.TELL_HOLD_MILLIS)
+
+        assertThat(refusals.refusedStyleIds.value).containsExactly(MapStyleId.THUNDERFOREST_OUTDOORS)
+        assertThat(refusals.refusedStyleIds.value.toString()).doesNotContain("demo-key")
+    }
+
+    @Test
     fun onlyWebAddressesAreTaken() = runTest {
         val resources = resources()
 
@@ -616,6 +711,13 @@ class MapHttpResourcesTest {
         assertThat(resources.accepts("http://tile.example.org/1/2/3.png")).isTrue()
         assertThat(resources.accepts("openhikes-glyphs://v1/OpenHikes%20Sans/0-255.pbf")).isFalse()
         assertThat(resources.accepts("asset://style.json")).isFalse()
+    }
+
+    /** Time passes for the refusal watch: on the clock it reads and the one its check waits on. */
+    private fun letRefusalsHold(millis: Long) {
+        clock.advanceBy(Duration.ofMillis(millis))
+        refusalScope.advanceTimeBy(millis)
+        refusalScope.runCurrent()
     }
 
     private fun TestScope.resources(
@@ -642,7 +744,8 @@ class MapHttpResourcesTest {
                 .build(),
             clock = clock,
             ioDispatcher = ioDispatcher,
-            maxConcurrentRequests = maxConcurrentRequests
+            maxConcurrentRequests = maxConcurrentRequests,
+            refusalWatch = refusals
         ),
         tileNetworkPolicy = policy,
         mapProviderKeys = keys,
@@ -658,6 +761,8 @@ class MapHttpResourcesTest {
             .build()
 
     private fun now(): Instant = Instant.fromEpochMilliseconds(clock.nowEpochMillis())
+
+    private fun osmTile(index: Int): String = "https://tile.openstreetmap.org/15/17000/$index.png"
 
     /** Network conditions a test changes, as Android's would, with the flow following them at once. */
     private class MutablePolicy(allowed: Boolean) : TileNetworkPolicy {

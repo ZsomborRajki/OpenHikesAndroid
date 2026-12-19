@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    benchmarkRelease alone, the build the minified release journey (:releasetest) installs: the
+    journey's closed network answers the app's own hosts with a certificate made for each build, and
+    this config trusts it for those hosts alone, beside Android's own certificate authorities.
+    build-logic's ReleaseJourneyConventionPlugin writes the config and the anchor; release declares
+    no network security config, and its build fails if it ever does.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application android:networkSecurityConfig="@xml/release_journey_network_security_config" />
+
+</manifest>

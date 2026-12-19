@@ -156,6 +156,16 @@ class HikeRecordingTileService : TileService() {
                 requestCode = REQUEST_CODE_STOP_DISCARD
             )
 
+            // Not saved, though Stop from the shade saves: the recording screen says why, and that
+            // the hike is kept.
+            QuickSettingsToggleOutcome.StoppedKept -> {
+                refreshTileFromStore()
+                launchCommandFromTile(
+                    command = QuickSettingsCommand.SHOW_KEPT_RECORDING,
+                    requestCode = REQUEST_CODE_SHOW_KEPT_RECORDING
+                )
+            }
+
             QuickSettingsToggleOutcome.NeedsSaveRetry,
             QuickSettingsToggleOutcome.NeedsDiscardRetry -> {
                 refreshTileFromStore()
@@ -199,5 +209,6 @@ class HikeRecordingTileService : TileService() {
         const val REQUEST_CODE_WALK_CONFLICT = 4102
         const val REQUEST_CODE_STOP_DISCARD = 4103
         const val REQUEST_CODE_SAVE_RETRY = 4104
+        const val REQUEST_CODE_SHOW_KEPT_RECORDING = 4105
     }
 }

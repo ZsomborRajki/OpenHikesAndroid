@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">A mentett túrák nem érhetők el</string>
     <string name="library_storage_temporary_body">Az OpenHikes nem tudta megnyitni a mentett túráit. Ez az indítás ideiglenes tárhelyet használ, ezért a módosítások nem maradnak meg az újraindítás után. A meglévő adatok érintetlenek maradtak.</string>
+    <string name="library_storage_temporary_recording">Egy kivétel van: a most rögzített túra ezen a készüléken marad, és magától bekerül a mentett túrák közé, amikor az OpenHikes újra meg tudja nyitni őket. Egyszerre csak egy túra várhat így, ezért másikat csak azután rögzíthet, hogy ez bekerült a mentett túrák közé, vagy elvetette.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Keresés ezen a területen</string>
     <string name="map_search_area_searching">Keresés…</string>
@@ -117,5 +118,7 @@
     <string name="map_basemap_offer_action">A letöltött térkép használata</string>
     <string name="map_basemap_unreadable_title">A letöltött térképek nem nyithatók meg</string>
     <string name="map_basemap_unreadable_action">Offline térképek megnyitása</string>
+    <string name="map_basemap_refused_title">Ez a térkép most nem tölthető be</string>
+    <string name="map_basemap_refused_action">Váltás másik térképre</string>
     <string name="map_basemap_notice_dismiss_description">A térképértesítés bezárása</string>
 </resources>

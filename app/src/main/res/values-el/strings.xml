@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">ΟΚ</string>
     <string name="library_storage_temporary_title">Οι αποθηκευμένες πεζοπορίες δεν είναι διαθέσιμες</string>
     <string name="library_storage_temporary_body">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του. Αυτή η εκκίνηση χρησιμοποιεί προσωρινό χώρο αποθήκευσης, οπότε οι αλλαγές δεν θα διατηρηθούν μετά από επανεκκίνηση. Τα υπάρχοντα δεδομένα δεν άλλαξαν.</string>
+    <string name="library_storage_temporary_recording">Μία εξαίρεση: μια πεζοπορία που καταγράφετε τώρα μένει σε αυτήν τη συσκευή και προστίθεται αυτόματα στις αποθηκευμένες πεζοπορίες σας όταν το OpenHikes μπορέσει να τις ανοίξει ξανά. Μόνο μία πεζοπορία μπορεί να περιμένει έτσι, οπότε δεν μπορείτε να καταγράψετε άλλη μέχρι να αποθηκευτεί ή να την απορρίψετε.</string>
     <string name="library_storage_temporary_dismiss">ΟΚ</string>
     <string name="map_search_area_label">Αναζήτηση σε αυτήν την περιοχή</string>
     <string name="map_search_area_searching">Αναζήτηση…</string>
@@ -117,5 +118,7 @@
     <string name="map_basemap_offer_action">Χρήση ληφθέντος χάρτη</string>
     <string name="map_basemap_unreadable_title">Δεν είναι δυνατό το άνοιγμα των ληφθέντων χαρτών</string>
     <string name="map_basemap_unreadable_action">Άνοιγμα Χαρτών εκτός σύνδεσης</string>
+    <string name="map_basemap_refused_title">Δεν είναι δυνατή η φόρτωση αυτού του χάρτη αυτή τη στιγμή</string>
+    <string name="map_basemap_refused_action">Αλλαγή χάρτη</string>
     <string name="map_basemap_notice_dismiss_description">Κλείσιμο ειδοποίησης χάρτη</string>
 </resources>

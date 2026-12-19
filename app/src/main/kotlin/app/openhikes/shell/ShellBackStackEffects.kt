@@ -96,6 +96,7 @@ private fun handleActivityEnding(controllers: ShellNavControllers, ending: Activ
             }
             controllers.navigator.navigate(HikeDetailRoute(ending.hikeId))
         }
+        ActivityEnding.RecordingKept -> showKeptRecording(controllers, onExitSearch)
         is ActivityEnding.RecordingDiscarded -> {
             ending.hikeId?.let { controllers.navigator.removeRoutesForHike(it) }
             controllers.navigator.removeRoutesMatching { it == RecordingRoute }
@@ -114,6 +115,19 @@ private fun handleActivityEnding(controllers: ShellNavControllers, ending: Activ
             }
             controllers.navigator.navigate(WalkSummaryRoute(ending.hikeId, ending.walkId))
         }
+    }
+}
+
+/** No hike exists yet to open: the recording screen says the stopped recording is kept, and why. */
+private fun showKeptRecording(controllers: ShellNavControllers, onExitSearch: () -> Unit) {
+    if (controllers.isSearchActive) onExitSearch()
+    if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
+    controllers.navigator.removeRoutesMatching { route ->
+        route is RecordingAddPlaceRoute || route is PlacesNearbyRoute
+    }
+    if (controllers.backStack.lastOrNull() != RecordingRoute) {
+        controllers.navigator.removeRoutesMatching { it == RecordingRoute }
+        controllers.navigator.navigate(RecordingRoute)
     }
 }
 

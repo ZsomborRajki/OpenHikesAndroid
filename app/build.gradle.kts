@@ -8,6 +8,8 @@ plugins {
     id("openhikes.android.screenshot")
     id("openhikes.hilt")
     id("openhikes.lint")
+    // benchmarkRelease alone trusts the release journey's per-build test certificate.
+    id("openhikes.release.journey")
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -249,6 +251,8 @@ dependencies {
     testImplementation(projects.core.testingAndroid)
     testImplementation(libs.androidx.glance.testing)
     testImplementation(libs.androidx.glance.appwidget.testing)
+    // A journey that stands its own library in for the app's builds the Room databases itself.
+    testImplementation(libs.androidx.room.runtime)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.robolectric)
     androidTestImplementation(projects.core.testingAndroid)

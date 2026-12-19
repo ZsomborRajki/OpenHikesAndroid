@@ -10,6 +10,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
+import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
@@ -87,6 +88,7 @@ class RecordingViewModel @Inject constructor(
     private val motionSensorAccess: MotionSensorAccess
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
+    private val keptActions = KeptRecordingActions(recordingController, hikeRepository, viewModelScope)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
     private var pendingSaveSessionId: String? = null
@@ -150,7 +152,7 @@ class RecordingViewModel @Inject constructor(
             if (exception is IOException) emit(UserSettings()) else throw exception
         },
         launchConfigHolder.current,
-        dialogState,
+        combine(dialogState, keptActions.state, ::Pair),
         combine(
             activeDraftFlow,
             pendingOpenPlaceIdState,
@@ -166,7 +168,7 @@ class RecordingViewModel @Inject constructor(
                 motionAccessGranted = motionAccessGranted
             )
         }
-    ) { session, settings, launchConfig, dialog, extras ->
+    ) { session, settings, launchConfig, (dialog, keptCard), extras ->
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
@@ -193,7 +195,8 @@ class RecordingViewModel @Inject constructor(
             pendingOpenPlaceId = extras.pendingOpenPlaceId,
             photos = extras.draft.photos,
             pendingOpenPhotoId = extras.pendingOpenPhotoId,
-            showAddPlaceTip = session.phase == RecordingPhase.RECORDING && extras.isAddPlaceTipDue
+            showAddPlaceTip = session.offersAddPlace() && extras.isAddPlaceTipDue,
+            keptCard = keptCard
         )
     }.stateIn(
         scope = viewModelScope,
@@ -201,7 +204,7 @@ class RecordingViewModel @Inject constructor(
         initialValue = RecordingUiState(
             session = recordingController.state.value,
             isSimulatedLocationEnabled = launchConfigHolder.current.value.enableSimulatedLocation,
-            showAddPlaceTip = recordingController.state.value.phase == RecordingPhase.RECORDING &&
+            showAddPlaceTip = recordingController.state.value.offersAddPlace() &&
                 firstRunTipsRepository.state.value.currentRecordingTip == FirstRunTip.ADD_PLACE
         )
     )
@@ -223,7 +226,7 @@ class RecordingViewModel @Inject constructor(
         viewModelScope.launch {
             recordingEntryCoordinator.pendingAutoStart.collect { requested ->
                 val request = if (requested) recordingEntryCoordinator.consumeAutoStartRequest() else null
-                if (request != null && !recordingController.state.value.isActive) {
+                if (request != null && recordingController.state.value.canBeginRecording()) {
                     dispatchStart(request.seed)
                 }
             }
@@ -282,6 +285,9 @@ class RecordingViewModel @Inject constructor(
 
     fun currentElapsedSeconds(): Double = recordingController.elapsedSeconds()
 
+    /** The kept hike's GPX file went to the share sheet ([opened]), or nothing could take it. */
+    fun onKeptShareOpened(opened: Boolean) = keptActions.onShareSheetOpened(opened)
+
     fun consumeNavigation() {
         dialogState.update { it.copy(savedHikeId = null, discardCompleted = false, discardedHikeId = null) }
     }
@@ -290,7 +296,9 @@ class RecordingViewModel @Inject constructor(
     fun onAction(action: RecordingAction) {
         when (action) {
             // The screen's Start is where a failed *Record Instead* was explained, so it is the retry.
-            RecordingAction.Start -> dispatchStart(recordingController.unclaimedSeed)
+            RecordingAction.Start -> if (recordingController.state.value.canBeginRecording()) {
+                dispatchStart(recordingController.unclaimedSeed)
+            }
             is RecordingAction.PermissionResult -> handlePermissionResult(action.grantedFine)
             RecordingAction.Pause -> {
                 val sessionId = recordingController.state.value.sessionId
@@ -331,6 +339,11 @@ class RecordingViewModel @Inject constructor(
             RecordingAction.DismissMotionAccess -> dialogState.update { it.copy(showMotionAccessDisclosure = false) }
             RecordingAction.MotionAccessPromptShown -> dialogState.update { it.copy(requestMotionAccess = false) }
             RecordingAction.MotionAccessAnswered -> motionSensorAccess.refresh()
+            RecordingAction.ShareKeptRecording -> keptActions.share()
+            RecordingAction.RequestDiscardKeptRecording -> keptActions.requestDiscard()
+            RecordingAction.ConfirmDiscardKeptRecording -> keptActions.confirmDiscard()
+            RecordingAction.DismissDiscardKeptRecording -> keptActions.dismissDiscard()
+            RecordingAction.TryAgainKeptRecording -> keptActions.tryAgain()
         }
     }
 
@@ -422,7 +435,10 @@ class RecordingViewModel @Inject constructor(
     private fun observePhotoCaptureSubject() {
         viewModelScope.launch {
             recordingController.state
-                .map { session -> session.sessionId?.takeIf { session.isActive }?.let(::HikeId) }
+                // A recording on a launch that could not open the library has no hike to take one.
+                .map { session ->
+                    session.sessionId?.takeIf { session.isActive && !session.libraryUnavailable }?.let(::HikeId)
+                }
                 .distinctUntilChanged()
                 .collect { activeHikeId ->
                     if (activeHikeId == null) {
@@ -619,6 +635,16 @@ class RecordingViewModel @Inject constructor(
             recordingController.retrySave()
         }
     }
+
+    /**
+     * No recording under way, and none kept unsaved in the journal a new one would replace: the
+     * kept one's card says why there is no Start, and no location prompt goes up for nothing.
+     */
+    private fun RecordingSessionState.canBeginRecording(): Boolean = !isActive && keptRecording == null
+
+    /** Add Place's tip points at a chip that is there: not while the recording has no hike to join. */
+    private fun RecordingSessionState.offersAddPlace(): Boolean =
+        phase == RecordingPhase.RECORDING && !libraryUnavailable
 
     private data class DraftKeepsakes(
         val places: List<TrailPoint> = emptyList(),

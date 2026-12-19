@@ -235,7 +235,12 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    runs are refused unless `-Popenhikes.releasetest.connectedDevices=true`).
    It depends on no project module: it keeps its own copies of the test tags
    and map colors it reads (`releasetest/src/appContract`), which `:core:map`'s
-   unit tests compile and check against the app's.
+   unit tests compile and check against the app's. `benchmarkRelease` alone
+   trusts the journey's test anchor, made for each build and never committed,
+   and only for the hosts the journey serves; `release` and the Play bundles
+   carry no network security config and allow no cleartext traffic, which
+   `:app`'s `GooglePlayRecordTest` and the release workflow's bundle check
+   enforce.
 
 ### Storage & backup policy
 
@@ -345,9 +350,12 @@ contracts across every slice:
   library deletes, overwrites, or reports as gone what the empty stand-in lacks.
   Each such consumer asks `LibraryStorage.isDurable()` first; a new one joins
   the list in `LibraryStorage`’s KDoc. Nor is anything added to the stand-in
-  that would look saved and be gone at the next launch: imports, saves and
-  recording are refused, and the journal of a recording under way waits for a
-  launch that can save it.
+  that would look saved and be gone at the next launch: imports and saves are
+  refused. A hike can still be recorded, one at a time: Stop keeps it on the
+  device rather than saving it, no new recording starts until it is saved or
+  the hiker discards it, and the first launch that opens the library saves it
+  once, as the Stop that kept it would have, before anything can start a
+  recording and without the rating prompt.
 - **Recording outranks trail following** on notifications, Live Updates,
   widgets, and launcher shortcuts.
 - **Health Connect is opt-in and write-only:** nothing is written until the

@@ -757,6 +757,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile> =
         withHike(hikeId) { hikePhotoImportStore.prepareShareFile(it, format) }
 
+    override suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
+        hikePhotoImportStore.prepareGpxShareFile(exported)
+
     private suspend fun <T> withHike(hikeId: HikeId, block: suspend (Hike) -> Result<T>): Result<T> =
         observeHike(hikeId).first()?.let { block(it) }
             ?: Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))

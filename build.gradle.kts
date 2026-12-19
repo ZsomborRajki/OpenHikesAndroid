@@ -12,6 +12,7 @@ plugins {
     alias(libs.plugins.protobuf) apply false
     alias(libs.plugins.room) apply false
     id("openhikes.release")
+    id("openhikes.release.journey")
 }
 
 // build-logic is an included build, so `./gradlew test` would skip its tests (version numbers and

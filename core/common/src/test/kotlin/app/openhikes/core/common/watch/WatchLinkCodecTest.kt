@@ -8,6 +8,9 @@ import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.core.model.WatchRecordingCommand
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Test
 
 class WatchLinkCodecTest {
@@ -100,5 +103,65 @@ class WatchLinkCodecTest {
         val blank = WatchLinkCodec.encodeRecording(recording.copy(trailName = "  "))
 
         assertThat(WatchLinkCodec.decodeRecording(blank)?.trailName).isNull()
+    }
+
+    /**
+     * A Stop the phone kept unsaved reads as kept on a watch that knows the refusal, and as the
+     * hike having ended on the phone on a watch built before it, which knows neither the refusal
+     * nor its flag: never as an answer it throws away and reports as a phone out of reach.
+     */
+    @Test
+    fun aKeptStopReadsAsKeptOnThisWatchAndAsAnEndedHikeOnAWatchFromBeforeIt() {
+        val kept = WatchCommandOutcome(
+            commandId = "press-1",
+            recording = recording.copy(state = WatchPhoneRecordingState.IDLE, recordingToken = null),
+            refusal = WatchCommandRefusal.KEPT_UNSAVED
+        )
+        val payload = WatchLinkCodec.encodeOutcome(kept)
+
+        assertThat(WatchLinkCodec.decodeOutcome(payload)).isEqualTo(kept)
+
+        val asAnOlderWatchReadsIt = previousWatchJson.decodeFromString<PreviousOutcomeWire>(payload.decodeToString())
+        assertThat(asAnOlderWatchReadsIt.schemaVersion).isEqualTo(WatchCommandOutcome.SCHEMA_VERSION)
+        assertThat(asAnOlderWatchReadsIt.commandId).isEqualTo("press-1")
+        assertThat(asAnOlderWatchReadsIt.refusal).isIn(PREVIOUS_REFUSAL_KEYS)
+        assertThat(WatchCommandRefusal.fromWireKey(checkNotNull(asAnOlderWatchReadsIt.refusal)))
+            .isEqualTo(WatchCommandRefusal.RECORDING_CHANGED)
+    }
+
+    /** An answer from a phone built before the kept refusal has no flag, and reads as it always did. */
+    @Test
+    fun anAnswerFromAPhoneBeforeTheKeptRefusalReadsAsItAlwaysDid() {
+        PREVIOUS_REFUSAL_KEYS.forEach { key ->
+            val fromAnOlderPhone = WatchLinkCodec.encodeOutcome(WatchCommandOutcome("a", recording))
+                .decodeToString()
+                .replace("\"refusal\":null", "\"refusal\":\"$key\"")
+                .replace(",\"keptUnsaved\":false", "")
+            assertThat(fromAnOlderPhone).doesNotContain("keptUnsaved")
+
+            val decoded = WatchLinkCodec.decodeOutcome(fromAnOlderPhone.toByteArray())
+
+            assertThat(decoded?.refusal).isEqualTo(WatchCommandRefusal.fromWireKey(key))
+            assertThat(decoded?.refusal).isNotEqualTo(WatchCommandRefusal.KEPT_UNSAVED)
+        }
+    }
+
+    /** The outcome as the watch decoded it before the kept refusal: these fields, all others ignored. */
+    @Serializable
+    private data class PreviousOutcomeWire(
+        val schemaVersion: Int,
+        val commandId: String,
+        val refusal: String? = null,
+        val recording: JsonObject
+    )
+
+    private companion object {
+        /** Every refusal key a watch built before the kept refusal can read. */
+        val PREVIOUS_REFUSAL_KEYS = listOf("noActiveRecording", "busyFinishing", "recordingChanged", "finishOnPhone")
+
+        val previousWatchJson = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
     }
 }

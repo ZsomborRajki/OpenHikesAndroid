@@ -523,7 +523,11 @@ leaves *data shared*.
   Photos the hiker shares, exports or backs up go only where the hiker sends them, by a
   user-initiated action (§8, §11).
 - **Files and docs.** GPX files, archives and library backups also go out only by a user-initiated
-  action (§8, §11).
+  action (§8, §11). That includes *Share GPX File* on a hike kept unsaved because the saved hikes
+  could not be opened: its file goes to the app the hiker picks, as a saved hike's does (§1, §8).
+  A recording's crash-recovery file never leaves the phone: it sits in no-backup storage, excluded
+  from cloud backup and device transfer, and is deleted once the hike is saved or the hiker
+  discards it (§1).
 - **Search text** handed to the device’s geocoder (judgment 7).
 - **Personal info, contacts, messages, calendar, audio, web browsing, device or other ids, crash
   logs.** Nothing of these is sent. OpenHikes has no crash reporting.

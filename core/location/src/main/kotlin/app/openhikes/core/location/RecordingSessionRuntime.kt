@@ -120,6 +120,18 @@ internal class RecordingSessionRuntime(
     var onRecordingEnded: (() -> Unit)? = null
     var hasParkedPausedSensors: Boolean = false
 
+    /** Published as [RecordingSessionState.libraryUnavailable] on every state, the idle one included. */
+    var libraryUnavailable: Boolean = false
+
+    /** Published as [RecordingSessionState.keptRecording]; outlives the session it ended. */
+    var keptRecording: KeptRecording? = null
+
+    /**
+     * The session came back from its journal on a launch that could not open the library: a draft
+     * it may have there, with photos or places, cannot be read, so it counts as holding them.
+     */
+    var hasUnreadableDraft: Boolean = false
+
     /** The seed the start under way begins with, until the session that takes it is made. */
     @Volatile
     var carriedSeed: RecordingSeed? = null
@@ -297,10 +309,11 @@ internal class RecordingSessionRuntime(
         currentTrail = null
         isCurrentTrailStale = false
         dominantTrailName = null
+        hasUnreadableDraft = false
         if (!preserveCompletedSave) {
             completedSaveFlow.value = null
         }
-        stateFlow.value = RecordingSessionState()
+        stateFlow.value = RecordingSessionState(libraryUnavailable = libraryUnavailable, keptRecording = keptRecording)
         statsFlow.value = RecordingStatsSnapshot()
         traceFlow.value = RecordingTraceSnapshot()
         notificationController.endRecording()

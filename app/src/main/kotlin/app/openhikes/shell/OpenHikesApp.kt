@@ -474,7 +474,11 @@ private fun buildFloatingChromeBundle(
     searchAreaPill = searchAreaPill,
     communityChrome = communityChrome,
     weatherChrome = weatherChrome.copy(onOpenWeather = navHostState.onOpenWeather),
-    basemapChrome = basemapChrome.copy(onOpenOfflineMaps = navHostState.onOpenOfflineMaps),
+    basemapChrome = basemapChrome.copy(
+        onOpenOfflineMaps = navHostState.onOpenOfflineMaps,
+        // The floating Map Modes button toggles it; the notice only opens it, and leaves it open.
+        onOpenMapModes = { if (!navHostState.isMapModesOpen) navHostState.onOpenMapModes() }
+    ),
     activityChrome = activityChrome.copy(
         recordingOnTop = navHostState.isRecordingOnTop,
         hikeOnTop = navHostState.topHikeId,
