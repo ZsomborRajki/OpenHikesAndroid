@@ -20,7 +20,11 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # After a change to build-logic every task misses the build cache: the
+    # stages then take about 44 minutes, and main's run still has to save the
+    # Gradle cache for everyone else. At 45 minutes that save was cut off with
+    # every stage green, so the next run missed again and was cut off again.
+    timeout-minutes: 60
 
     steps:
       - name: Check out repository
