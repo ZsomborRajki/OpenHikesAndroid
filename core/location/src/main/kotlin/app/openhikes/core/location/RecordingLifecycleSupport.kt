@@ -359,7 +359,8 @@ internal class RecordingLifecycleSupport(
                 title = resolvedTitle,
                 customName = resolvedCustomName
             )
-            val session = journal.loadSession() ?: throw TrackJournalException.Io("Missing track journal at Stop")
+            val session = journal.loadSession()?.takeUnless { it.metadata.isSettled }
+                ?: throw TrackJournalException.Io("Missing track journal at Stop")
             finishPreparedSession(
                 session = session,
                 customName = resolvedCustomName

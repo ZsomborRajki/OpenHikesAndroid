@@ -440,6 +440,8 @@ internal class DefaultRecordingController @Inject constructor(
     override fun dismissFailure() {
         val current = runtime.stateFlow.value
         if (current.phase != RecordingPhase.FAILED || current.canRetrySave) return
+        // A discard the hiker confirmed waits to be finished, never to carry on as a recording.
+        if (current.failure is RecordingFailure.Discard && current.sessionId != null) return
         if (current.sessionId == null) {
             runtime.resetSession()
         } else {

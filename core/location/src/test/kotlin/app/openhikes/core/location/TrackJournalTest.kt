@@ -4,6 +4,7 @@ import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -18,6 +19,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -438,6 +441,147 @@ class TrackJournalTest {
         assertThat(cleanReader.loadSession()).isNull()
         assertThat(cleanReader.journalFile.exists()).isFalse()
         assertThat(cleanReader.metadataFile.exists()).isFalse()
+    }
+
+    @Test
+    fun journalFilesThatCannotBeLookedUpAreNeverTakenAsAbsent() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val dir = tempFolder.newFolder("journal-unsearchable")
+        val journal = TrackJournal(dir, clock, dispatcher)
+        val sessionA = UUID.randomUUID().toString()
+        journal.start(sessionA, clock.now().toEpochMilli(), carryingPoints = listOf(pointAt(offsetSeconds = 0L)))
+        journal.close()
+        val trackBytes = journal.journalFile.readBytes()
+        val metadataBytes = journal.metadataFile.readBytes()
+
+        assumeTrue(dir.setExecutable(false, false))
+        try {
+            // A process that may look inside anyway (root) cannot show the failure.
+            assumeFalse(journal.journalFile.exists())
+            val blocked = TrackJournal(dir, clock, dispatcher)
+            assertThat(blocked.hasSession()).isTrue()
+            assertThat(blocked.holdsUnsavedSession()).isTrue()
+            assertThrows(TrackJournalException.Io::class.java) {
+                kotlinx.coroutines.runBlocking { blocked.loadSession() }
+            }
+            assertThrows(TrackJournalException.Io::class.java) {
+                kotlinx.coroutines.runBlocking { blocked.start("session-b", clock.now().toEpochMilli()) }
+            }
+        } finally {
+            dir.setExecutable(true, false)
+        }
+
+        assertThat(journal.journalFile.readBytes()).isEqualTo(trackBytes)
+        assertThat(journal.metadataFile.readBytes()).isEqualTo(metadataBytes)
+        assertThat(checkNotNull(TrackJournal(dir, clock, dispatcher).loadSession()).metadata.sessionId)
+            .isEqualTo(sessionA)
+    }
+
+    @Test
+    fun settledSidecarNeverSpeaksForAnotherSessionsOrAnUnreadableTrack() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val owner = TrackJournal(tempFolder.newFolder("journal-owner"), clock, dispatcher)
+        val sessionA = UUID.randomUUID().toString()
+        owner.start(sessionA, clock.now().toEpochMilli(), carryingPoints = listOf(pointAt(offsetSeconds = 0L)))
+        owner.close()
+        val foreignTracks = mapOf(
+            "foreign" to owner.journalFile.readBytes(),
+            "unreadable" to byteArrayOf(1, 2, 3)
+        )
+        val settledFields = listOf(
+            "\"savedAtEpochMillis\": 1",
+            "\"discardedAtEpochMillis\": 1",
+            "\"isStarting\": true"
+        )
+
+        for ((trackKind, trackBytes) in foreignTracks) {
+            for (settledField in settledFields) {
+                val dir = tempFolder.newFolder()
+                val sidecar = """
+                    {
+                      "sessionId": "${UUID.randomUUID()}",
+                      "startedAtEpochMillis": ${clock.now().toEpochMilli() + 1_000L},
+                      "lastUpdatedAtEpochMillis": ${clock.now().toEpochMilli()},
+                      $settledField
+                    }
+                """.trimIndent().toByteArray()
+                File(dir, TrackJournal.JOURNAL_FILE_NAME).writeBytes(trackBytes)
+                File(dir, TrackJournal.METADATA_FILE_NAME).writeBytes(sidecar)
+
+                val journal = TrackJournal(dir, clock, dispatcher)
+                assertWithMessage("$trackKind / $settledField").that(journal.holdsUnsavedSession()).isTrue()
+                assertThrows(TrackJournalException::class.java) {
+                    kotlinx.coroutines.runBlocking { journal.loadSession() }
+                }
+                assertThrows(TrackJournalException.Io::class.java) {
+                    kotlinx.coroutines.runBlocking { journal.start("session-c", clock.now().toEpochMilli()) }
+                }
+                assertThat(journal.journalFile.readBytes()).isEqualTo(trackBytes)
+                assertThat(journal.metadataFile.readBytes()).isEqualTo(sidecar)
+            }
+        }
+    }
+
+    @Test
+    fun discardWhoseTrackCannotBeDeletedLeavesASettledPairNothingCanReopen() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val dir = tempFolder.newFolder("journal-failed-discard")
+        var trackDeletionFails = true
+        val journal = TrackJournal(
+            directory = dir,
+            clock = clock,
+            ioDispatcher = dispatcher,
+            deleteFile = { file ->
+                !(trackDeletionFails && file.name == TrackJournal.JOURNAL_FILE_NAME) && file.delete()
+            }
+        )
+        val sessionA = UUID.randomUUID().toString()
+        journal.start(sessionA, clock.now().toEpochMilli(), carryingPoints = listOf(pointAt(offsetSeconds = 0L)))
+
+        assertThrows(TrackJournalException.Io::class.java) {
+            kotlinx.coroutines.runBlocking { journal.discard() }
+        }
+
+        assertThat(journal.journalFile.exists()).isTrue()
+        assertThat(checkNotNull(journal.loadSession()).metadata.discardedAtEpochMillis).isNotNull()
+        assertThat(TrackJournal(dir, clock, dispatcher).holdsUnsavedSession()).isFalse()
+        assertThrows(TrackJournalException.Io::class.java) {
+            kotlinx.coroutines.runBlocking { journal.reopenForAppending() }
+        }
+        assertThrows(TrackJournalException.Io::class.java) {
+            kotlinx.coroutines.runBlocking { journal.pause(clock.now().toEpochMilli()) }
+        }
+        assertThrows(TrackJournalException.Io::class.java) {
+            kotlinx.coroutines.runBlocking { journal.markSaved(sessionA) }
+        }
+        assertThat(checkNotNull(journal.loadSession()).metadata.discardedAtEpochMillis).isNotNull()
+
+        trackDeletionFails = false
+        journal.start("after-discard", clock.now().toEpochMilli())
+        assertThat(checkNotNull(journal.loadSession()).metadata.sessionId).isEqualTo("after-discard")
+    }
+
+    @Test
+    fun abortedStartWhoseTrackCannotBeDeletedKeepsItsStagingProof() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val dir = tempFolder.newFolder("journal-aborted-start")
+        val failing = TrackJournal(
+            directory = dir,
+            clock = clock,
+            ioDispatcher = dispatcher,
+            handleFactory = TrackJournalHandleFactory { throw IOException("Injected open failure") },
+            deleteFile = { file -> file.name != TrackJournal.JOURNAL_FILE_NAME && file.delete() }
+        )
+        assertThrows(TrackJournalException.Io::class.java) {
+            kotlinx.coroutines.runBlocking { failing.start("aborted", clock.now().toEpochMilli()) }
+        }
+        assertThat(failing.journalFile.exists()).isTrue()
+
+        val next = TrackJournal(dir, clock, dispatcher)
+        assertThat(next.holdsUnsavedSession()).isFalse()
+        assertThat(checkNotNull(next.loadSession()).metadata.isStarting).isTrue()
+        next.start("fresh", clock.now().toEpochMilli())
+        assertThat(checkNotNull(next.loadSession()).metadata.sessionId).isEqualTo("fresh")
     }
 
     private fun newJournal(dispatcher: kotlinx.coroutines.CoroutineDispatcher): TrackJournal = TrackJournal(
