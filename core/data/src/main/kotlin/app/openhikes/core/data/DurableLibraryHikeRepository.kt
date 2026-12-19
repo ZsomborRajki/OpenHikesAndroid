@@ -11,6 +11,7 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPoint
@@ -23,10 +24,11 @@ import javax.inject.Singleton
  * ([LibraryStorage]) no hike is added to it.
  *
  * A hike imported from a GPX file or a hike archive, kept from a shared link, added from the
- * community trails, or drawn in Trail Maker would go into the temporary stand-in and look saved,
- * and be gone at the next launch without a word. So each of those is refused before anything is
- * read or written, and the screen that asked says it did not happen: a GPX import fails with
- * [GpxImportFailure.LIBRARY_UNAVAILABLE], the others with [LibraryUnavailableException]. A
+ * community trails, drawn in Trail Maker, or recorded on a paired watch would go into the temporary
+ * stand-in and look saved, and be gone at the next launch without a word. So each of those is
+ * refused before anything is read or written, and the screen that asked says it did not happen: a
+ * GPX import fails with [GpxImportFailure.LIBRARY_UNAVAILABLE], the others with
+ * [LibraryUnavailableException]; a watch walk stays on the watch, which offers it again later. A
  * recording is refused by the recording engine itself, and a library restore by its own repository.
  */
 @Singleton
@@ -77,6 +79,18 @@ internal class DurableLibraryHikeRepository(
         } else {
             Result.failure(LibraryUnavailableException())
         }
+
+    override suspend fun saveWatchWalk(
+        hikeId: HikeId,
+        title: String,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording
+    ): Result<Hike?> = if (libraryStorage.isDurable()) {
+        library.saveWatchWalk(hikeId, title, startedAtEpochMillis, endedAtEpochMillis, prepared)
+    } else {
+        Result.failure(LibraryUnavailableException())
+    }
 
     override suspend fun importCommunityTrail(
         listing: CommunityListing,

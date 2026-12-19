@@ -37,14 +37,19 @@ object LocationFixPolicy {
     private const val MIN_LONGITUDE = -180.0
     private const val MAX_LONGITUDE = 180.0
     private const val MILLIS_PER_SECOND = 1000.0
+    private const val FULL_TURN_DEGREES = 360.0
 
+    /**
+     * The fix's course when it can be trusted, as a bearing in `[0, 360)`: a reported 360 is due
+     * north, 0, so every course a point carries reads back by the same rule it was kept by.
+     */
     fun course(fix: LocationFix): Double? {
         val speed = fix.speedMps
         val bearing = fix.courseDegrees
         val speedValid = speed != null && speed.isFinite() && speed >= MINIMUM_COURSE_SPEED_MPS
         val bearingValid = bearing != null && bearing.isFinite() && bearing >= 0.0
         val accuracyAcceptable = isCourseAccuracyAcceptable(fix.courseAccuracyDegrees)
-        return if (speedValid && bearingValid && accuracyAcceptable) bearing else null
+        return if (speedValid && bearingValid && accuracyAcceptable) bearing % FULL_TURN_DEGREES else null
     }
 
     private fun isCourseAccuracyAcceptable(accuracy: Double?): Boolean =

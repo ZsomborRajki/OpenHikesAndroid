@@ -27,6 +27,7 @@ class AndroidHikeTitleWordsTest {
         assertThat(words.fileTrack("alps", 3)).isEqualTo(EnglishHikeTitleWords.fileTrack("alps", 3))
         assertThat(words.importedHike()).isEqualTo(EnglishHikeTitleWords.importedHike())
         assertThat(words.restoredHike()).isEqualTo(EnglishHikeTitleWords.restoredHike())
+        assertThat(words.watchHike(madeOn)).isEqualTo(EnglishHikeTitleWords.watchHike(madeOn))
     }
 
     @Test
@@ -46,6 +47,8 @@ class AndroidHikeTitleWordsTest {
         assertThat(HikeTitle.imported(null, null, trackNumber = 2, words = french)).isEqualTo("Trace 2")
         assertThat(HikeTitle.imported(null, "alpes.gpx", trackNumber = 2, words = french)).isEqualTo("alpes, trace 2")
         assertThat(french.restoredHike()).isEqualTo("Randonnée restaurée")
+        assertThat(HikeTitle.watchRecording(null, 0L, french, ZoneOffset.UTC, Locale.FRENCH))
+            .startsWith("Randonnée avec la montre, ")
     }
 
     @Test

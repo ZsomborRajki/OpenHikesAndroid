@@ -12,4 +12,5 @@
     <string name="hike_title_file_track">%1$s, %2$d. nyomvonal</string>
     <string name="hike_title_imported">Importált túra</string>
     <string name="hike_title_restored">Visszaállított túra</string>
+    <string name="hike_title_watch_hike">Óráról rögzített túra, %1$s</string>
 </resources>

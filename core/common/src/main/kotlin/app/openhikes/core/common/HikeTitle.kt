@@ -31,6 +31,9 @@ interface HikeTitleWords {
 
     /** “Restored Hike”: a hike from a backup whose record carries no title. */
     fun restoredHike(): String
+
+    /** “Watch Hike, {date and time}”: a hike recorded on the watch alone, along no trail. */
+    fun watchHike(recordedOn: String): String
 }
 
 /**
@@ -85,6 +88,27 @@ object HikeTitle {
             .withZone(zoneId)
             .format(Instant.ofEpochMilli(madeOnEpochMillis))
         return bounded(words.drawnTrail(stamp)).orEmpty()
+    }
+
+    /**
+     * The title of a hike recorded on the watch alone: the trail it was recorded along, bounded, or
+     * `"Watch Hike, <abbreviated date>, <short time>"` from when it began, as the iPhone names an
+     * Apple Watch walk. Named on the phone as the walk arrives, in the phone's language.
+     */
+    fun watchRecording(
+        trailName: String?,
+        recordedAtEpochMillis: Long,
+        words: HikeTitleWords,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault()
+    ): String {
+        val trail = bounded(trailName)
+        if (trail != null) return trail
+        val stamp = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            .withLocale(locale)
+            .withZone(zoneId)
+            .format(Instant.ofEpochMilli(recordedAtEpochMillis))
+        return bounded(words.watchHike(stamp)).orEmpty()
     }
 
     private fun extractFileStem(fileName: String?): String? {

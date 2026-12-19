@@ -123,6 +123,13 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
 
     /** Fails the next [saveSharedHike] with this, once. */
     var nextSharedHikeSaveFailure: Throwable? = null
+
+    /** Fails the next [saveWatchWalk] with this, once. */
+    var nextWatchWalkSaveFailure: Throwable? = null
+
+    /** How many times [saveWatchWalk] wrote a hike, so a test can tell a walk was stored once. */
+    var watchWalkSaveCount: Int = 0
+        private set
     var nextWalkPersistFailure: Throwable? = null
     var nextWalkFinishFailure: Throwable? = null
     var nextPlaceSaveFailure: Throwable? = null
@@ -1008,6 +1015,26 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             failure != null -> Result.failure(failure)
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
             else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places))
+        }
+    }
+
+    override suspend fun saveWatchWalk(
+        hikeId: HikeId,
+        title: String,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording
+    ): Result<Hike?> {
+        val failure = nextWatchWalkSaveFailure?.also { nextWatchWalkSaveFailure = null }
+        return when {
+            failure != null -> Result.failure(failure)
+            hikesState.value.any { it.id == hikeId } -> Result.success(null)
+            else -> {
+                watchWalkSaveCount += 1
+                Result.success(
+                    commitFinalizedDraft(hikeId, title, null, startedAtEpochMillis, prepared, existing = null)
+                )
+            }
         }
     }
 

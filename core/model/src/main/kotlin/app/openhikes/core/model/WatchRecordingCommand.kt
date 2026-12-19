@@ -4,8 +4,8 @@ package app.openhikes.core.model
  * A button on the watch that drives the phone's recording.
  *
  * There is no Start. Android forbids starting a `location` foreground service from the background,
- * and the phone is in a pocket when the watch asks, so a hike is started on the phone (or, in a
- * later slice, recorded on the watch alone).
+ * and the phone is in a pocket when the watch asks, so a hike is started on the phone, or recorded
+ * on the watch alone (`WatchWalk`).
  */
 enum class WatchRecordingAction(val wireKey: String) {
     PAUSE("pause"),
