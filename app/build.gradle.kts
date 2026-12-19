@@ -31,6 +31,7 @@ fun readLocalSecret(key: String): String {
  *   `bundleRelease` (and `clean`), named in full. Any other run, including assembleRelease, every
  *   test task and the release-like benchmark build, gets empty keys whatever the environment holds.
  *   Asking for the bundle together with anything else fails, so tests never run against a keyed build.
+ *   `:wear:bundleRelease` names the watch's bundle alone, which has no map, so it needs no keys.
  * - A release bundle without both keys can never be made: asking for it without them fails, and
  *   `VerifyPlayBundleKeysTask` stands between the bundle and everything that takes it, failing a
  *   bundle built any other way (an abbreviation such as `bR`, or a task that depends on the bundle,
@@ -45,8 +46,12 @@ fun readLocalSecret(key: String): String {
  *
  * Nothing here prints a key; a build without keys compiles, runs, and draws the free maps.
  */
-val requestedTasks = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
-val buildsPlayBundle = "bundleRelease" in requestedTasks
+val requestedTaskPaths = gradle.startParameter.taskNames
+val requestedTasks = requestedTaskPaths.map { it.substringAfterLast(':') }
+// A bare `bundleRelease` runs in every module that has one, this one included; a path names one module.
+val buildsPlayBundle = requestedTaskPaths.any {
+    it == "bundleRelease" || it.removePrefix(":") == "${path.removePrefix(":")}:bundleRelease"
+}
 check(!buildsPlayBundle || requestedTasks.all { it == "bundleRelease" || it == "clean" }) {
     "The Play bundle carries the map provider keys, so build it on its own: ./gradlew :app:bundleRelease"
 }
@@ -119,8 +124,7 @@ android {
 
     defaultConfig {
         applicationId = "app.openhikes"
-        versionCode = 1
-        versionName = "0.1.0"
+        // Version name and code come from the release tag and run number (build-logic's ReleaseVersions).
         testInstrumentationRunner = "app.openhikes.core.testing.android.OpenHikesTestRunner"
     }
 
@@ -148,10 +152,11 @@ android {
             )
         }
         // The release build exactly as R8 and resource shrinking leave it, signed with the debug
-        // key so a managed device can install it; :releasetest drives it. Release itself stays
-        // unsigned until it has a key of its own. The name is the one the AndroidX Baseline
-        // Profile plugin gives this build type, so that plugin adopts it rather than adding a
-        // second one.
+        // key so a managed device can install it; :releasetest drives it. Release takes the upload
+        // key only when the release workflow provides one (build-logic's UploadSigning), and this
+        // build type keeps the debug key whatever release gets. The name is the one the AndroidX
+        // Baseline Profile plugin gives this build type, so that plugin adopts it rather than
+        // adding a second one.
         create("benchmarkRelease") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
