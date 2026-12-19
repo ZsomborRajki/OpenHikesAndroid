@@ -35,6 +35,10 @@ private val StoneLightSurfaceContainer = Color(0xFFEAEFE8)
 private val StoneLightSurfaceContainerHigh = Color(0xFFE5EAE3)
 private val StoneLightSurfaceContainerHighest = Color(0xFFDFE4DD)
 
+// The watch keeps its own copy of the dark scheme, which it cannot depend on: `PineWatchPalette` in
+// `:wear` repeats the pine, moss and blaze roles below, StoneDarkOnSurfaceVariant and
+// StoneDarkOutline, and derives its surfaces from the same neutral palette (HCT hue 160, chroma 6
+// and 8). A change to any of them belongs in that copy too.
 private val PineDarkPrimary = Color(0xFF8BD5A5)
 private val PineDarkOnPrimary = Color(0xFF00391D)
 private val PineDarkPrimaryContainer = Color(0xFF00522C)
