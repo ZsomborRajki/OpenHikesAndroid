@@ -22,8 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     # After a change to build-logic every task misses the build cache: the
     # stages then take about 44 minutes, and main's run still has to save the
-    # Gradle cache for everyone else. At 45 minutes that save was cut off with
-    # every stage green, so the next run missed again and was cut off again.
+    # Gradle cache for everyone else. At 45 minutes that save was cancelled
+    # part-way with every stage green, and its large entries were lost.
     timeout-minutes: 60
 
     steps:
@@ -65,7 +65,7 @@ jobs:
       # at a time in the daemon's 4 GB heap. Two workers halve what runs at
       # once; when the cache hits the stage takes about a minute either way.
       # The stages would also share one daemon, and static analysis leaves
-      # about 0.4 GB live in its heap (415 MB measured after a full
+      # about 0.4 GB live in its heap (405 MiB measured after a full
       # collection), so each build stage starts with a fresh one, which takes
       # two seconds, and the log keeps what the old one held.
       - name: Give the debug build a fresh Gradle daemon

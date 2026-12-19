@@ -14,6 +14,7 @@ import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.SharedRecordingSnapshot
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
 
 /**
  * Single authority coordinating Quick Settings tile reads and start/stop actions, and the Start a
@@ -52,51 +53,15 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
     }
 
     suspend fun toggleRecording(presentedControlState: HikeRecordingControlState? = null): QuickSettingsToggleOutcome {
-        val stateBeforeRecovery = recordingController.state.value
-        val storedBeforeRecovery = if (
-            stateBeforeRecovery.phase == RecordingPhase.IDLE &&
-            stateBeforeRecovery.sessionId == null &&
-            !stateBeforeRecovery.recoverySettled
-        ) {
-            snapshotStore.loadRecording()
-        } else {
-            null
-        }
+        val storedBeforeRecovery = loadUnsettledStoredSnapshot()
         val tapPresentedAsStop = presentedControlState?.offersStop == true ||
             (storedBeforeRecovery != null && HikeRecordingControlState.fromSnapshot(storedBeforeRecovery).offersStop)
 
         settleColdRecoveryIfNeeded()
         val state = recordingController.state.value
         return when (state.phase) {
-            RecordingPhase.IDLE -> {
-                if (tapPresentedAsStop) {
-                    reconcileStaleStopTap(storedBeforeRecovery?.sessionId, state)
-                } else {
-                    startFromTile()
-                }
-            }
-            RecordingPhase.FAILED -> {
-                val sessionId = state.sessionId
-                if (sessionId != null && state.failure is RecordingFailure.Discard) {
-                    // The hiker already discarded this recording; finish that, never save it.
-                    if (recordingController.discardSession(sessionId)) {
-                        QuickSettingsToggleOutcome.StoppedEmpty
-                    } else {
-                        QuickSettingsToggleOutcome.NeedsDiscardRetry
-                    }
-                } else if (state.sessionId != null && !state.canRetrySave) {
-                    recordingController.dismissFailure()
-                    stopActiveRecording()
-                } else if (state.sessionId == null) {
-                    if (tapPresentedAsStop) {
-                        reconcileStaleStopTap(storedBeforeRecovery?.sessionId, state)
-                    } else {
-                        startFromTile()
-                    }
-                } else {
-                    QuickSettingsToggleOutcome.NeedsSaveRetry
-                }
-            }
+            RecordingPhase.IDLE -> handleInactiveToggle(tapPresentedAsStop, storedBeforeRecovery?.sessionId, state)
+            RecordingPhase.FAILED -> handleFailedToggle(tapPresentedAsStop, storedBeforeRecovery?.sessionId, state)
             RecordingPhase.WAITING_FOR_FIX,
             RecordingPhase.RECORDING,
             RecordingPhase.PAUSED -> stopActiveRecording()
@@ -105,11 +70,58 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         }
     }
 
+    private suspend fun loadUnsettledStoredSnapshot(): SharedRecordingSnapshot? {
+        val state = recordingController.state.value
+        return if (state.phase == RecordingPhase.IDLE && state.sessionId == null && !state.recoverySettled) {
+            snapshotStore.loadRecording()
+        } else {
+            null
+        }
+    }
+
+    private suspend fun handleInactiveToggle(
+        tapPresentedAsStop: Boolean,
+        staleSessionId: String?,
+        state: RecordingSessionState
+    ): QuickSettingsToggleOutcome = if (tapPresentedAsStop) {
+        reconcileStaleStopTap(staleSessionId, state)
+    } else {
+        startFromTile()
+    }
+
+    private suspend fun handleFailedToggle(
+        tapPresentedAsStop: Boolean,
+        staleSessionId: String?,
+        state: RecordingSessionState
+    ): QuickSettingsToggleOutcome {
+        val sessionId = state.sessionId
+        return when {
+            sessionId != null && state.failure is RecordingFailure.Discard -> {
+                // The hiker already discarded this recording; finish that, never save it.
+                if (recordingController.discardSession(sessionId)) {
+                    QuickSettingsToggleOutcome.StoppedEmpty
+                } else {
+                    QuickSettingsToggleOutcome.NeedsDiscardRetry
+                }
+            }
+            sessionId != null && !state.canRetrySave -> {
+                recordingController.dismissFailure()
+                stopActiveRecording()
+            }
+            sessionId == null -> handleInactiveToggle(tapPresentedAsStop, staleSessionId, state)
+            else -> QuickSettingsToggleOutcome.NeedsSaveRetry
+        }
+    }
+
     private suspend fun reconcileStaleStopTap(
         staleSessionId: String?,
         state: RecordingSessionState
     ): QuickSettingsToggleOutcome {
-        if (staleSessionId != null && snapshotStore.clearRecording(staleSessionId)) {
+        val candidateId = staleSessionId ?: snapshotStore.loadRecording()?.sessionId
+        val live = recordingController.state.value
+        val inactiveNow = live.sessionId == null &&
+            (live.phase == RecordingPhase.IDLE || live.phase == RecordingPhase.FAILED)
+        if (candidateId != null && inactiveNow && snapshotStore.clearRecording(candidateId)) {
             updateDispatcher.requestTrailWidgetUpdate()
             updateDispatcher.requestQuickSettingsTileUpdate()
         }
@@ -130,7 +142,8 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
      */
     suspend fun foregroundStartHandoff(): RecordingStartHandoff {
         settleColdRecoveryIfNeeded(automaticallyResume = true)
-        val state = recordingController.state.value
+        // The shell can already be opening the journal. Only its settled state decides the handoff.
+        val state = recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
         return when {
             // A stopped recording kept for a launch that can save it holds the journal a new one
             // would replace: the recording screen says so.

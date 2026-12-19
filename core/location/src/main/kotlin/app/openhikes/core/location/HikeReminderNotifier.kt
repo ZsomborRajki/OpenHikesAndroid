@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.isNotificationChannelEnabled
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
@@ -239,14 +240,7 @@ internal class AndroidHikeReminderNotifier @Inject constructor(
 
     private fun isChannelEnabled(channelId: String): Boolean {
         ensureChannels()
-        val manager = context.getSystemService(NotificationManager::class.java)
-        val channel = manager?.getNotificationChannel(channelId)
-        return if (channel == null) {
-            true
-        } else {
-            val groupBlocked = channel.group?.let { manager.getNotificationChannelGroup(it)?.isBlocked == true } == true
-            channel.importance != NotificationManager.IMPORTANCE_NONE && !groupBlocked
-        }
+        return context.isNotificationChannelEnabled(channelId)
     }
 
     @SuppressLint("MissingPermission")

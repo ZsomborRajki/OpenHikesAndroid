@@ -171,6 +171,11 @@ class FakeWidgetUpdateDispatcher @Inject constructor(private val snapshotStore: 
         recordingClockRedrawCount += 1
     }
 
+    /** Whether a trail widget is on the home screen: one is, unless a test takes it off. */
+    var trailWidgetPlaced: Boolean = true
+
+    override suspend fun isTrailWidgetPlaced(): Boolean = trailWidgetPlaced
+
     override fun requestQuickSettingsTileUpdate() {
         quickSettingsTileUpdateCount += 1
     }

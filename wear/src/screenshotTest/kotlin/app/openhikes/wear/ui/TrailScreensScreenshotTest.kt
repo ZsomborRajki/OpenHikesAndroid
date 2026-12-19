@@ -58,6 +58,7 @@ fun TrailDetailPreview() {
             trail = WatchScreenshotFixtures.ridgeTrail,
             isFollowing = false,
             needsPermission = false,
+            serviceRefused = false,
             onFollow = {},
             onOpenFollow = {},
             onRemove = {}

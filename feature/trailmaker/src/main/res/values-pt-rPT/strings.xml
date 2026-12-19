@@ -107,4 +107,15 @@
         <item quantity="many">%1$d fotografias</item>
         <item quantity="other">%1$d fotografias</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Não foi possível carregar o rascunho guardado.</string>
+    <string name="trail_restore_failure_read_message">Não foi possível ler o rascunho anterior, pelo que ficou intacto. Tente novamente ou comece um novo trilho para o substituir.</string>
+    <string name="trail_restore_failure_malformed_title">Não foi possível abrir o rascunho guardado.</string>
+    <string name="trail_restore_failure_malformed_message">O rascunho guardado neste dispositivo não pôde ser lido e ficou intacto. Comece um novo trilho para o substituir ou feche o editor.</string>
+    <string name="trail_restore_failure_start_fresh">Começar novo trilho</string>
+    <string name="trail_restore_failure_close">Fechar</string>
+    <string name="trail_restore_failure_start_fresh_failed">Não foi possível apagar o rascunho antigo, pelo que nada foi alterado. Tente novamente ou feche o editor.</string>
+    <string name="trail_temporary_storage_notice">Esta abertura está a usar armazenamento temporário, por isso este rascunho não pode ser guardado nem mantido para mais tarde.</string>
+    <string name="trail_temporary_close_dialog_message">Esta abertura está a usar armazenamento temporário, por isso este rascunho não pode ser mantido para mais tarde.</string>
+    <string name="trail_temporary_keep_title">Este rascunho não pode ser mantido para mais tarde.</string>
+    <string name="trail_temporary_keep_message">O OpenHikes está a usar armazenamento temporário nesta abertura, por isso os rascunhos não podem ser mantidos nem guardados. As suas caminhadas e rascunhos existentes não foram alterados.</string>
 </resources>

@@ -7,6 +7,41 @@ class RecordingPreparationTest {
     private val baseMillis = 1_767_225_600_000L
 
     @Test
+    fun droppedDuplicateHandsItsPauseBreakToTheFixKeptInItsPlace() {
+        fun fix(seconds: Long, accuracy: Double = 5.0, flags: Int = RecordingPointFlags.NONE) = RecordingPoint(
+            latitude = 47.71800 + seconds * 0.00001,
+            longitude = 12.83100,
+            timestampEpochMillis = baseMillis + seconds * 1_000L,
+            horizontalAccuracyMeters = accuracy,
+            flags = flags
+        )
+        val widgetResumed = RecordingPointFlags.WIDGET_SOURCED or RecordingPointFlags.RESUMED
+        val points = listOf(
+            fix(0),
+            fix(10),
+            fix(600, accuracy = 6.0, flags = RecordingPointFlags.RESUMED),
+            fix(600, accuracy = 2.0),
+            fix(610),
+            fix(900),
+            fix(903, flags = widgetResumed),
+            fix(910),
+            fix(1_197, flags = widgetResumed),
+            fix(1_200),
+            fix(1_210)
+        )
+
+        val normalized = RecordingPreparation.normalizedPoints(points)
+
+        assertThat(normalized.map { (it.timestampEpochMillis - baseMillis) / 1_000L })
+            .containsExactly(0L, 10L, 600L, 610L, 900L, 910L, 1_200L, 1_210L)
+            .inOrder()
+        assertThat(normalized[2].horizontalAccuracyMeters).isEqualTo(2.0)
+        assertThat(normalized.map { it.hasFlag(RecordingPointFlags.RESUMED) })
+            .containsExactly(false, false, true, false, true, false, true, false)
+            .inOrder()
+    }
+
+    @Test
     fun normalizesOrderDeduplicatesWidgetFixesAndPreparesFinalStats() {
         val points = listOf(
             RecordingPoint(47.71900, 12.83100, baseMillis + 20_000L, 6.0, elevationMeters = 512.0),

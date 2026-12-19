@@ -7,6 +7,7 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
@@ -33,7 +34,7 @@ import java.io.File
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -80,6 +81,10 @@ class HikeRecordingTileServiceTest {
 
     @Inject
     lateinit var userSettingsRepository: UserSettingsRepository
+
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
 
     @Inject
     @RecordingJournalDir
@@ -254,14 +259,7 @@ class HikeRecordingTileServiceTest {
         service.refreshTileFromStore()
         assertThat(service.qsTile.state).isEqualTo(Tile.STATE_ACTIVE)
         assertThat(service.qsTile.label.toString()).isEqualTo("Stop Hike")
-        val beforePinned = TrailGlanceWidget.loadWidgetData(
-            pinnedHikeId = pinnedHikeId,
-            snapshotStore = widgetSnapshotStore,
-            settingsRepository = userSettingsRepository,
-            clock = clock,
-            ioDispatcher = Dispatchers.Unconfined
-        )
-        assertThat(beforePinned.entry.recording?.sessionId).isEqualTo("rec-stale-a")
+        assertThat(loadTrailWidgetData(pinnedHikeId).entry.recording?.sessionId).isEqualTo("rec-stale-a")
 
         // Tapping Stop Hike settles recovery, clears stale recording, refreshes tile & widgets, and never starts.
         service.clickAndAwait()
@@ -273,28 +271,24 @@ class HikeRecordingTileServiceTest {
         assertThat(service.qsTile.label.toString()).isEqualTo("Start Hike")
         assertThat(widgetUpdateDispatcher.trailWidgetUpdateCount).isGreaterThan(0)
 
-        val afterPinned = TrailGlanceWidget.loadWidgetData(
-            pinnedHikeId = pinnedHikeId,
-            snapshotStore = widgetSnapshotStore,
-            settingsRepository = userSettingsRepository,
-            clock = clock,
-            ioDispatcher = Dispatchers.Unconfined
-        )
+        val afterPinned = loadTrailWidgetData(pinnedHikeId)
         assertThat(afterPinned.entry.recording).isNull()
         assertThat(afterPinned.entry.trail).isEqualTo(pinnedTrail)
 
-        val afterUnpinnedEmpty = TrailGlanceWidget.loadWidgetData(
-            pinnedHikeId = null,
-            snapshotStore = widgetSnapshotStore,
-            settingsRepository = userSettingsRepository,
-            clock = clock,
-            ioDispatcher = Dispatchers.Unconfined
-        )
+        val afterUnpinnedEmpty = loadTrailWidgetData(pinnedHikeId = null)
         assertThat(afterUnpinnedEmpty.entry.recording).isNull()
         assertThat(afterUnpinnedEmpty.entry.trail).isNull()
 
         service.onStopListening()
     }
+
+    private suspend fun loadTrailWidgetData(pinnedHikeId: HikeId?) = TrailGlanceWidget.loadWidgetData(
+        pinnedHikeId = pinnedHikeId,
+        snapshotStore = widgetSnapshotStore,
+        settingsRepository = userSettingsRepository,
+        clock = clock,
+        ioDispatcher = ioDispatcher
+    )
 
     private suspend fun emitFix(latitude: Double) {
         locationFeed.emitFix(

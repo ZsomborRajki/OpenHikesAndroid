@@ -35,9 +35,6 @@
     <string name="map_style_openhikes_terrain_name">OpenHikes relief</string>
     <string name="map_style_openhikes_terrain_dark_name">OpenHikes relief sombre</string>
     <string name="map_style_osm_raster_name">OpenStreetMap</string>
-    <string name="map_style_stadia_outdoors_name">Stadia Outdoors</string>
-    <string name="map_style_stamen_terrain_name">Stamen Terrain</string>
-    <string name="map_style_thunderforest_outdoors_name">Thunderforest Outdoors</string>
     <string name="map_style_other_name">une autre carte</string>
     <string name="place_kind_none">Aucun</string>
     <string name="place_unnamed_fallback">Lieu</string>
@@ -264,4 +261,8 @@
     <string name="photo_caption_license_only">Photo · %1$s</string>
     <string name="photo_viewer_position">Photo %1$d sur %2$d</string>
     <string name="photo_viewer_position_credit">Photo %1$d sur %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">Impossible d’enregistrer « %1$s ». Vérifiez l’espace disponible et réessayez.</string>
+    <string name="place_filter_save_failed_multiple">Impossible d’enregistrer vos modifications. Veuillez réessayer.</string>
+    <string name="place_filter_save_dismiss">Fermer</string>
+    <string name="place_filter_save_try_again">Réessayer</string>
 </resources>

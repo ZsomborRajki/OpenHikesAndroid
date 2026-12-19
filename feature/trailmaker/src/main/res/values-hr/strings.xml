@@ -107,4 +107,15 @@
         <item quantity="few">%1$d fotografije</item>
         <item quantity="other">%1$d fotografija</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Nije moguće učitati spremljeni nacrt.</string>
+    <string name="trail_restore_failure_read_message">Prethodni nacrt nije bilo moguće pročitati pa je ostao netaknut. Pokušajte ponovno ili započnite novu stazu da ga zamijenite.</string>
+    <string name="trail_restore_failure_malformed_title">Spremljeni nacrt nije moguće otvoriti.</string>
+    <string name="trail_restore_failure_malformed_message">Nacrt spremljen na ovom uređaju nije bilo moguće pročitati i ostao je netaknut. Započnite novu stazu da ga zamijenite ili zatvorite uređivač.</string>
+    <string name="trail_restore_failure_start_fresh">Započni novu stazu</string>
+    <string name="trail_restore_failure_close">Zatvori</string>
+    <string name="trail_restore_failure_start_fresh_failed">Stari nacrt nije bilo moguće izbrisati pa ništa nije promijenjeno. Pokušajte ponovno ili zatvorite uređivač.</string>
+    <string name="trail_temporary_storage_notice">Ovo pokretanje koristi privremenu pohranu, pa se ovaj nacrt ne može spremiti niti zadržati za kasnije.</string>
+    <string name="trail_temporary_close_dialog_message">Ovo pokretanje koristi privremenu pohranu, pa se ovaj nacrt ne može zadržati za kasnije.</string>
+    <string name="trail_temporary_keep_title">Ovaj nacrt nije moguće zadržati za kasnije.</string>
+    <string name="trail_temporary_keep_message">OpenHikes u ovom pokretanju koristi privremenu pohranu, pa se nacrti ne mogu zadržati ni spremiti. Vaše postojeće ture i nacrti ostali su netaknuti.</string>
 </resources>

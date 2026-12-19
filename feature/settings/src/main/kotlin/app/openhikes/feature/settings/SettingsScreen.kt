@@ -81,7 +81,6 @@ fun SettingsRoute(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenOfflineMaps: () -> Unit = {},
-    onOpenPaywall: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -147,7 +146,6 @@ fun SettingsRoute(
         onDeleteAllKeptTiles = viewModel::onDeleteAllKeptTiles,
         modifier = modifier,
         onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange,
-        onOpenPro = { openPro(uiState.isProSubscribed, viewModel.manageSubscriptionUrl, uriHandler, onOpenPaywall) },
         onMotionSensorsClick = rememberMotionSensorsClick(uiState, viewModel),
         backgroundTracking = backgroundTracking
     )
@@ -189,7 +187,6 @@ fun SettingsScreen(
     onCommonsPhotosChange: (Boolean) -> Unit = {},
     onAutoSaveTilesChange: (Boolean) -> Unit = {},
     onDeleteAllKeptTiles: () -> Unit = {},
-    onOpenPro: () -> Unit = {},
     onMotionSensorsClick: () -> Unit = {},
     backgroundTracking: BackgroundTrackingActions = BackgroundTrackingActions()
 ) {
@@ -229,7 +226,6 @@ fun SettingsScreen(
             onClearMapCache = onClearMapCache,
             onAutoSaveTilesChange = onAutoSaveTilesChange,
             onDeleteAllKeptTiles = onDeleteAllKeptTiles,
-            onOpenPro = onOpenPro,
             onMotionSensorsClick = onMotionSensorsClick,
             backgroundTracking = backgroundTracking,
             modifier = Modifier.weight(1f)
@@ -258,7 +254,6 @@ private fun SettingsPreferenceList(
     onClearMapCache: () -> Unit,
     onAutoSaveTilesChange: (Boolean) -> Unit,
     onDeleteAllKeptTiles: () -> Unit,
-    onOpenPro: () -> Unit,
     onMotionSensorsClick: () -> Unit,
     backgroundTracking: BackgroundTrackingActions,
     modifier: Modifier = Modifier
@@ -329,9 +324,6 @@ private fun SettingsPreferenceList(
                 onRestoreLibrary = onRestoreLibrary,
                 onDismissOutcome = onDismissLibraryBackupOutcome
             )
-        }
-        item(key = "pro") {
-            SettingsProSection(isSubscribed = uiState.isProSubscribed, onOpenPro = onOpenPro)
         }
         item(key = "about") {
             SettingsAboutSection(

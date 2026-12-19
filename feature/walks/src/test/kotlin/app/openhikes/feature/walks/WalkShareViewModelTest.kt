@@ -22,6 +22,7 @@ import app.openhikes.core.model.WalkShareVector
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
@@ -465,8 +466,8 @@ class WalkShareViewModelTest {
     fun aSlowLibraryPhotoKeepsTheCardOnItsPictureAndLandsAfterARotation() = runTest {
         val hikeId = HikeId("h6")
         val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w6")
-        val deferredBytes = CompletableDeferred<ByteArray?>()
-        val reader = WalkSharePhotoReader { deferredBytes.await() }
+        val deferredBitmap = CompletableDeferred<Bitmap?>()
+        val reader = WalkSharePhotoReader { _, _ -> deferredBitmap.await() }
         val viewModel =
             mainDispatcherRule.createWalkShareViewModel(
                 hikeId,
@@ -490,7 +491,7 @@ class WalkShareViewModelTest {
         }
 
         // Complete the delayed stream while the UI composition is detached (simulating rotation).
-        deferredBytes.complete(sampleJpegBytes())
+        deferredBitmap.complete(PhotoBitmapDecoder.decodeUprightBitmap(sampleJpegBytes(), 2688))
         advanceUntilIdle()
 
         viewModel.uiState.test {
@@ -499,6 +500,44 @@ class WalkShareViewModelTest {
             assertThat(opened.pictureSource).isEqualTo(WalkSharePictureSource.Library)
             assertThat(opened.loadingSource).isNull()
             assertThat(opened.isRouteShown).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun anUnreadableLibraryPhotoKeepsThePreviousCardAndReportsFailure() = runTest {
+        val hikeId = HikeId("h6-fail")
+        val walkStart = 1_800_000_000_000L
+        val existingPhoto = HikePhoto(id = "existing", hikeId = hikeId, capturedAtEpochMillis = walkStart + 600_000L)
+        val repo = seedWalkShareRepository(
+            hikeId = hikeId,
+            walkId = "w6-fail",
+            photos = listOf(existingPhoto),
+            walkStart = walkStart
+        ).apply { putPhotoBytesForTest(existingPhoto.id, sampleJpegBytes()) }
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId = hikeId,
+            walkId = "w6-fail",
+            repo = repo,
+            settingsRepo = FakeUserSettingsRepository(),
+            exporter = FakeWalkShareExporter(),
+            photoReader = WalkSharePhotoReader { _, _ -> null }
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val before = expectMostRecentItem()
+            assertThat(before.pictureSource).isEqualTo(WalkSharePictureSource.Photo("existing"))
+            assertThat(before.picture).isNotNull()
+
+            viewModel.onAction(WalkShareAction.SelectLibraryPhoto("content://media/picker/oversized"))
+            advanceUntilIdle()
+            val after = expectMostRecentItem()
+            assertThat(after.pictureSource).isEqualTo(WalkSharePictureSource.Photo("existing"))
+            assertThat(after.picture).isSameInstanceAs(before.picture)
+            assertThat(after.loadingSource).isNull()
+            assertThat(after.photoLoadFailed).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }

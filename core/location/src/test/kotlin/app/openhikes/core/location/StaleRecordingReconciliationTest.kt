@@ -55,8 +55,8 @@ class StaleRecordingReconciliationTest {
     fun coldTileStopTapWithNoJournalClearsStaleSnapshotAndNeverStarts() = runTest {
         val journalDir = tempFolder.newFolder("no-journal-tile")
         val clock = TestClock(startInstant)
-        val store = LocalFakeWidgetSnapshotStore()
-        val dispatcher = LocalFakeWidgetUpdateDispatcher(store)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
         store.saveRecording(staleSnapshot("rec-a", clock.nowEpochMillis()))
 
         val launch = launchRecordingEngine(
@@ -100,8 +100,8 @@ class StaleRecordingReconciliationTest {
         val journalDir = tempFolder.newFolder("saved-journal-tile")
         val clock = TestClock(startInstant)
         seedSavedJournal(journalDir, "rec-a", clock)
-        val store = LocalFakeWidgetSnapshotStore()
-        val dispatcher = LocalFakeWidgetUpdateDispatcher(store)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
         store.saveRecording(staleSnapshot("rec-a", clock.nowEpochMillis()))
 
         val launch = launchRecordingEngine(
@@ -140,8 +140,8 @@ class StaleRecordingReconciliationTest {
         val journalDir = tempFolder.newFolder("foreground-launch")
         val clock = TestClock(startInstant)
         seedSavedJournal(journalDir, "rec-a", clock)
-        val store = LocalFakeWidgetSnapshotStore()
-        val dispatcher = LocalFakeWidgetUpdateDispatcher(store)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
         store.saveRecording(staleSnapshot("rec-a", clock.nowEpochMillis()))
 
         val launch = launchRecordingEngine(
@@ -154,7 +154,7 @@ class StaleRecordingReconciliationTest {
             startWidgetSync(launch, store, dispatcher, clock)
             runCurrent()
             // Before recoverOpenSession runs, recording.json is retained and not read by sync.
-            assertThat(store.loadRecordingCount).isEqualTo(0)
+            assertThat(store.loadRecordingCalls).isEqualTo(0)
 
             launch.controller.recoverOpenSession(automaticallyResume = true)
             runCurrent()
@@ -162,12 +162,12 @@ class StaleRecordingReconciliationTest {
             assertThat(store.loadRecording()).isNull()
             assertThat(dispatcher.trailUpdates).isEqualTo(1)
             assertThat(dispatcher.tileUpdates).isGreaterThan(0)
-            val readsAfterSettle = store.loadRecordingCount
+            val readsAfterSettle = store.loadRecordingCalls
 
             // Calling recoverOpenSession again must not poll loadRecording again.
             launch.controller.recoverOpenSession(automaticallyResume = true)
             runCurrent()
-            assertThat(store.loadRecordingCount).isEqualTo(readsAfterSettle)
+            assertThat(store.loadRecordingCalls).isEqualTo(readsAfterSettle)
         } finally {
             launch.end()
         }
@@ -178,8 +178,8 @@ class StaleRecordingReconciliationTest {
         val journalDir = tempFolder.newFolder("recoverable-temp-library")
         val clock = TestClock(startInstant)
         seedOpenJournal(journalDir, "rec-a", clock)
-        val store = LocalFakeWidgetSnapshotStore()
-        val dispatcher = LocalFakeWidgetUpdateDispatcher(store)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
         store.saveRecording(staleSnapshot("rec-a", clock.nowEpochMillis()))
 
         // Empty temporary library: must never be used as evidence that rec-a stopped.
@@ -212,8 +212,8 @@ class StaleRecordingReconciliationTest {
         val clock = TestClock(startInstant)
         File(journalDir, TrackJournal.JOURNAL_FILE_NAME).writeBytes(byteArrayOf(1, 2, 3))
         File(journalDir, TrackJournal.METADATA_FILE_NAME).writeText("{not-json")
-        val store = LocalFakeWidgetSnapshotStore()
-        val dispatcher = LocalFakeWidgetUpdateDispatcher(store)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
         store.saveRecording(staleSnapshot("rec-a", clock.nowEpochMillis()))
 
         val launch = launchRecordingEngine(
@@ -250,8 +250,8 @@ class StaleRecordingReconciliationTest {
     fun keptRecordingWaitingForLibraryClearsStaleSnapshotAndStopTapReturnsStoppedKept() = runTest {
         val journalDir = tempFolder.newFolder("kept-recording")
         val clock = TestClock(startInstant)
-        val store = LocalFakeWidgetSnapshotStore()
-        val dispatcher = LocalFakeWidgetUpdateDispatcher(store)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
 
         // First process: start and stop on a temporary library so the journal is kept on disk.
         val firstLaunch = launchRecordingEngine(
@@ -309,8 +309,8 @@ class StaleRecordingReconciliationTest {
 
     private fun TestScope.startWidgetSync(
         launch: RecordingEngineLaunch,
-        store: LocalFakeWidgetSnapshotStore,
-        dispatcher: LocalFakeWidgetUpdateDispatcher,
+        store: SyncWidgetStore,
+        dispatcher: SyncWidgetDispatcher,
         clock: TestClock
     ): RecordingWidgetSync = RecordingWidgetSync(
         recordingController = launch.controller,

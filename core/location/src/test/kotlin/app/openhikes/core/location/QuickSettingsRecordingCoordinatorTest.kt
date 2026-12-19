@@ -22,6 +22,8 @@ import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.TrailWalkPhase
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,8 +35,8 @@ class QuickSettingsRecordingCoordinatorTest {
         recording: TileRecordingFake = TileRecordingFake(),
         walk: TileWalkFake = TileWalkFake(),
         launchConfig: LaunchConfig = LaunchConfig(disableAutomaticRecovery = true),
-        snapshotStore: LocalFakeWidgetSnapshotStore = LocalFakeWidgetSnapshotStore(),
-        updateDispatcher: LocalFakeWidgetUpdateDispatcher = LocalFakeWidgetUpdateDispatcher(snapshotStore)
+        snapshotStore: SyncWidgetStore = SyncWidgetStore(),
+        updateDispatcher: SyncWidgetDispatcher = SyncWidgetDispatcher(snapshotStore)
     ) = QuickSettingsRecordingCoordinator(
         recordingController = recording,
         trailWalkController = walk,
@@ -246,8 +248,8 @@ class QuickSettingsRecordingCoordinatorTest {
     @Test
     fun coldStopTapWithStaleSnapshotAndNoJournalClearsSnapshotAndNeverBecomesStart() = runTest {
         val recording = TileRecordingFake()
-        val store = LocalFakeWidgetSnapshotStore()
-        val dispatcher = LocalFakeWidgetUpdateDispatcher(store)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
         val staleA = SharedRecordingSnapshot(
             sessionId = "rec-stale-a",
             startedAtEpochMillis = 1_750_000_000_000L,
@@ -288,8 +290,8 @@ class QuickSettingsRecordingCoordinatorTest {
                 keptRecording = KeptRecording(sessionId = null, waitsFor = KeptRecordingWait.SAVE_RETRY)
             )
         }
-        val store = LocalFakeWidgetSnapshotStore()
-        val dispatcher = LocalFakeWidgetUpdateDispatcher(store)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
         val staleA = SharedRecordingSnapshot(
             sessionId = "rec-stale-a",
             startedAtEpochMillis = 1_750_000_000_000L,
@@ -325,7 +327,7 @@ class QuickSettingsRecordingCoordinatorTest {
                 sessionStartedAtEpochMillis = 1_750_000_000_000L
             )
         }
-        val store = LocalFakeWidgetSnapshotStore()
+        val store = SyncWidgetStore()
         val staleA = SharedRecordingSnapshot(
             sessionId = "rec-a",
             startedAtEpochMillis = 1_750_000_000_000L,
@@ -357,6 +359,19 @@ class QuickSettingsRecordingCoordinatorTest {
         val outcome = coordinator.toggleRecording(presentedControlState = HikeRecordingControlState.RECORDING)
 
         assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.AlreadyStopped)
+    }
+
+    @Test
+    fun foregroundStartWaitsForRecoveryAlreadyRunningInTheShell() = runTest {
+        val recording = TileRecordingFake(RecordingPhase.RECOVERING)
+        val coordinator = createCoordinator(recording = recording, launchConfig = LaunchConfig())
+
+        val handoff = async(start = CoroutineStart.UNDISPATCHED) { coordinator.foregroundStartHandoff() }
+        assertThat(handoff.isCompleted).isFalse()
+        recording.discard()
+
+        assertThat(handoff.await()).isEqualTo(RecordingStartHandoff.START)
+        assertThat(recording.recoverCalls).isEmpty()
     }
 
     @Test
@@ -430,8 +445,8 @@ class QuickSettingsRecordingCoordinatorTest {
     )
 
     @Suppress("TooManyFunctions")
-    private class TileRecordingFake : RecordingController {
-        private val stateFlow = MutableStateFlow(RecordingSessionState())
+    private class TileRecordingFake(phase: RecordingPhase = RecordingPhase.IDLE) : RecordingController {
+        private val stateFlow = MutableStateFlow(RecordingSessionState(phase = phase))
         override val state: StateFlow<RecordingSessionState> = stateFlow.asStateFlow()
         override val stats: StateFlow<RecordingStatsSnapshot> = MutableStateFlow(RecordingStatsSnapshot())
         override val trace: StateFlow<RecordingTraceSnapshot> = MutableStateFlow(RecordingTraceSnapshot())

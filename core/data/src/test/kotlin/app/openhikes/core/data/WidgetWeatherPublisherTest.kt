@@ -177,6 +177,7 @@ class WidgetWeatherPublisherTest {
         }
         override fun requestQuickSettingsTileUpdate() = Unit
         override fun requestRecordingClockRedraw() = Unit
+        override suspend fun isTrailWidgetPlaced(): Boolean = true
         override fun scheduleWeatherExpiryRefresh(expiresAtEpochMillis: Long) {
             scheduledExpiry = expiresAtEpochMillis
         }
