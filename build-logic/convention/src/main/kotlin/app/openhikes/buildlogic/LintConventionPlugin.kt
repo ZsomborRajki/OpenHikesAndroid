@@ -234,11 +234,13 @@ class LintConventionPlugin : Plugin<Project> {
             val testedKotlinCompile = tasks.named<KotlinJvmCompile>("compile${testedSuffix}Kotlin")
             classpath.from(
                 kotlinCompile.flatMap { it.destinationDirectory },
-                kotlinCompile.map { it.libraries },
+                // The collection itself, not a provider of it: through `map` its artifact transforms
+                // are not this task's inputs, which Gradle deprecates (and will refuse in Gradle 10).
+                kotlinCompile.get().libraries,
                 javaCompile.flatMap { it.destinationDirectory },
                 testedKotlinCompile.flatMap { it.destinationDirectory },
             )
-            friendPaths.from(kotlinCompile.map { it.friendPaths })
+            friendPaths.from(kotlinCompile.get().friendPaths)
             val compilerOptions = kotlinCompile.map { it.compilerOptions }
             jvmTarget.set(compilerOptions.flatMap { options -> options.jvmTarget.map { it.target } })
             languageVersion.set(compilerOptions.flatMap { options -> options.languageVersion.map { it.version } })
