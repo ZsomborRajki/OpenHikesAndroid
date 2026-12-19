@@ -255,8 +255,9 @@ object OpenHikesLabelTileComposer {
                 language = language
             )
         }
-        val namesByText = labels.mapNotNull { label -> label.name?.let { it to (label.x to label.y) } }
-            .groupBy({ it.first }, { it.second })
+        val namesByText = labels.mapNotNull { label ->
+            label.name?.let { it to OpenHikesAddressLabelComposer.NamedPoint(label.x, label.y, label.minZoom) }
+        }.groupBy({ it.first }, { it.second })
         val buildingNames = OpenHikesAddressLabelComposer.buildingNamesLayer(
             buildingNames = extras?.layers?.get(OpenHikesAddressLabelComposer.LAYER_BUILDING_NAMES),
             language = language,

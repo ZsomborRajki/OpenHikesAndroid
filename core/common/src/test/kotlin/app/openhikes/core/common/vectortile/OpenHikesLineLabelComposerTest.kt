@@ -203,6 +203,39 @@ class OpenHikesLineLabelComposerTest {
     }
 
     @Test
+    fun keepsAWaterwayNameOnItsRiverWhenTheWaterLayerUsesAnotherExtent() {
+        val water = MvtLayer(
+            name = "water",
+            extent = 8_192,
+            features = listOf(
+                way(
+                    "kind" to "river",
+                    "name" to "Aare",
+                    points = listOf(MvtPoint(4_096, 4_096), MvtPoint(8_000, 6_000))
+                )
+            )
+        )
+        val roads = MvtLayer(
+            name = "roads",
+            extent = 4_096,
+            features = listOf(
+                way(
+                    "kind" to "minor_road",
+                    "name" to "Weg"
+                )
+            )
+        )
+
+        val layer = OpenHikesLineLabelComposer.layers(roads = roads, water = water, language = "de")
+            .single { it.name == OpenHikesLineLabelComposer.OUTPUT_LINE_LABELS }
+        val river = layer.features.single { it.string(OpenHikesLineLabelComposer.PROP_LABEL) == "Aare" }
+
+        assertThat(layer.extent).isEqualTo(4_096)
+        assertThat(MvtGeometryCodec.decodeLines(river.geometry))
+            .containsExactly(listOf(MvtPoint(2_048, 2_048), MvtPoint(4_000, 3_000)))
+    }
+
+    @Test
     fun theLabelTileCarriesTheLineNamesBesideThePlaceNames() {
         val basemap = MapboxVectorTile.encode(
             MapboxVectorTile(

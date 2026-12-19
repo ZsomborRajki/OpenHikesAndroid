@@ -18,6 +18,7 @@ class OpenHikesLabelStyleTest {
             assertThat(named).containsNoDuplicates()
             assertThat(OpenHikesLabelCategory.entries.map { it.key }).containsAtLeastElementsIn(named)
         }
+        assertThat(OpenHikesLabelStyle.DETAILS).containsNoDuplicates()
     }
 
     @Test

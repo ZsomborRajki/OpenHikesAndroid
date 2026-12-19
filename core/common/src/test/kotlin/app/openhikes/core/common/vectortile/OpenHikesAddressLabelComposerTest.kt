@@ -61,7 +61,7 @@ class OpenHikesAddressLabelComposerTest {
         )
         val existing = mapOf(
             // At (2020, 2010), distance from (2000, 2000) in style-px is ~2.8px (< 48px).
-            "Grand Hotel" to listOf(2020 to 2010)
+            "Grand Hotel" to listOf(OpenHikesAddressLabelComposer.NamedPoint(2020, 2010, minZoom = 15))
         )
 
         val layer = OpenHikesAddressLabelComposer.buildingNamesLayer(
@@ -110,6 +110,39 @@ class OpenHikesAddressLabelComposerTest {
 
         assertThat(feature.string(OpenHikesAddressLabelComposer.PROP_LABEL)).isEqualTo("Inside Hall")
         assertThat(feature.geometry.toList()).containsExactly(9, 2048 shl 1, 2048 shl 1).inOrder()
+    }
+
+    @Test
+    fun keepsALargeBuildingNameUntilTheSameNamedPointLabelIsWritten() {
+        val basemap = tile(
+            "pois" to listOf(
+                point(2000, 2000, "kind" to "restaurant", "name" to "Seerose"),
+                point(3000, 3000, "kind" to "hotel", "name" to "Bären")
+            )
+        )
+        val extras = tile(
+            "building_names" to listOf(
+                // Large enough for z14, but the restaurant's own name only appears from z16.
+                point(2010, 2005, "name" to "Seerose", "area" to 0.00002),
+                // Written from z15, where the hotel already names itself.
+                point(3010, 3005, "name" to "Bären", "area" to 0.000005)
+            )
+        )
+
+        val layers = MapboxVectorTile.decode(
+            OpenHikesLabelTileComposer.compose(
+                basemapBytes = basemap,
+                extrasBytes = extras,
+                language = "en",
+                heightText = { "" }
+            )
+        ).layers
+        val feature = layers.getValue(OpenHikesAddressLabelComposer.OUTPUT_BUILDING_NAMES).features.single()
+        fun zoom(key: String) = (feature.properties.getValue(key) as MvtValue.IntNum).value
+
+        assertThat(feature.string(OpenHikesAddressLabelComposer.PROP_LABEL)).isEqualTo("Seerose")
+        assertThat(zoom(OpenHikesAddressLabelComposer.PROP_MIN_ZOOM)).isEqualTo(14L)
+        assertThat(zoom(OpenHikesAddressLabelComposer.PROP_MAX_ZOOM)).isEqualTo(16L)
     }
 
     @Test

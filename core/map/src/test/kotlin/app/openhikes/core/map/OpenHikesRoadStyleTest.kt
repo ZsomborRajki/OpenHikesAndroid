@@ -62,7 +62,11 @@ class OpenHikesRoadStyleTest {
                 OpenHikesRoadStyle.RAILWAY_MINIATURE_DETAIL
             )
         assertThat(railDetails).containsNoDuplicates()
-
+        assertThat(OpenHikesRoadStyle.RAILWAY_MAIN_DETAILS).contains("")
+        assertThat(OpenHikesRoadStyle.RAILWAY_NOT_LIGHT_DETAILS).containsNoDuplicates()
+        assertThat(OpenHikesRoadStyle.RAILWAY_NOT_LIGHT_DETAILS)
+            .containsNoneIn(OpenHikesRoadStyle.RAILWAY_LIGHT_DETAILS)
+        assertThat(OpenHikesRoadStyle.PEDESTRIAN_PATH_DETAILS).containsExactly("pedestrian", "pier")
         assertThat(OpenHikesPoiStyle.PRIMARY_KINDS).containsNoDuplicates()
         assertThat(OpenHikesPoiStyle.AMENITY_KINDS).containsNoDuplicates()
         assertThat(OpenHikesPoiStyle.PRIMARY_KINDS + OpenHikesPoiStyle.AMENITY_KINDS + OpenHikesPoiStyle.MICRO_KINDS)

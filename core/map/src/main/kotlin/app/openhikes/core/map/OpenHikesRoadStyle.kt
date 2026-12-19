@@ -16,8 +16,17 @@ internal object OpenHikesRoadStyle {
     /** Casing width on each side of a surfaced road, in dp, from [SURFACED_ROAD_ZOOM]. */
     val CASING_SIDE_STOPS: List<Pair<Int, Float>> = listOf(12 to 0.5f, 14 to 0.75f, 16 to 1.0f, 20 to 2.0f)
 
-    /** Main railway line (`rail`, `preserved`): solid bed + dashed sleeper center from z12. */
-    val RAILWAY_MAIN_DETAILS: List<String> = listOf("rail", "preserved")
+    /**
+     * The basemap's `path` details drawn as streets rather than paths: a pedestrian street and a
+     * pier's deck. The path layers leave them to the roads (`OpenHikesPathTileComposer.BASEMAP_NOT_PATHS`).
+     */
+    val PEDESTRIAN_PATH_DETAILS: List<String> = listOf("pedestrian", "pier")
+
+    /**
+     * Main railway line (`rail`, `preserved`, or a railway the archive gives no detail):
+     * solid bed + dashed sleeper center from z12.
+     */
+    val RAILWAY_MAIN_DETAILS: List<String> = listOf("rail", "preserved", "")
     val RAILWAY_MAIN_WIDTHS: List<Pair<Int, Float>> = listOf(
         10 to 0.5f,
         11 to 1.0f,
@@ -51,6 +60,13 @@ internal object OpenHikesRoadStyle {
     /** Miniature railway (thin pale line from z15). */
     const val RAILWAY_MINIATURE_DETAIL = "miniature"
     val RAILWAY_MINIATURE_WIDTHS: List<Pair<Int, Float>> = listOf(15 to 1.0f, 17 to 2.0f)
+
+    /**
+     * The details drawn by a look other than the light one. A railway of any other detail, one
+     * the archive adds later among them, is drawn light rather than not at all.
+     */
+    val RAILWAY_NOT_LIGHT_DETAILS: List<String> = RAILWAY_MAIN_DETAILS +
+        listOf(RAILWAY_TRAM_DETAIL, RAILWAY_SUBWAY_DETAIL, RAILWAY_DISUSED_DETAIL, RAILWAY_MINIATURE_DETAIL)
 
     /** Ferry routes. */
     val FERRY_WIDTHS: List<Pair<Int, Float>> = listOf(8 to 0.5f, 12 to 1.0f, 16 to 2.0f)

@@ -242,8 +242,14 @@ internal enum class OpenHikesVectorLayerSlot {
     PATHS,
 
     /**
+     * House numbers and building names ([OpenHikesAddressLabelLayers]): placed after every other
+     * symbol, so they only fill the room left.
+     */
+    ADDRESSES,
+
+    /**
      * Protected areas' names along the inside of their edges ([OpenHikesProtectedAreaNameLayer]):
-     * placed after every other name, so they give way to all of them.
+     * placed after every other name but house numbers and building names, so they give way to the rest.
      */
     AREA_NAMES,
 
@@ -253,6 +259,13 @@ internal enum class OpenHikesVectorLayerSlot {
      * route's sign, a point's icon and a place's name.
      */
     LINE_LABELS,
+
+    /**
+     * The town's everyday points: pharmacies, bus stops, hotels, restaurants and cafés by icon
+     * ([OpenHikesAmenityPoiLayers]), and the names of those and of hospitals, camps and car parks
+     * ([OpenHikesDetailLabelLayers]). Under the hiking routes, so none takes a route sign's place.
+     */
+    DETAILS,
 
     /** The hiking routes and their signs, when shown. */
     HIKING_ROUTES,
@@ -364,6 +377,10 @@ internal fun OpenHikesVectorBaseLayers(
                     OpenHikesPathLayers(source = pathSource, palette = palette)
                     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = true)
                 }
+                OpenHikesVectorLayerSlot.ADDRESSES -> OpenHikesAddressLabelLayers(
+                    source = labelSource,
+                    palette = palette
+                )
                 OpenHikesVectorLayerSlot.AREA_NAMES -> OpenHikesProtectedAreaNameLayer(
                     source = labelSource,
                     palette = palette
@@ -373,6 +390,19 @@ internal fun OpenHikesVectorBaseLayers(
                     extrasSource = extrasSource,
                     palette = palette
                 )
+                OpenHikesVectorLayerSlot.DETAILS -> {
+                    OpenHikesAmenityPoiLayers(
+                        source = basemapSource,
+                        idPrefix = "openhikes-basemap-pois",
+                        palette = palette
+                    )
+                    OpenHikesAmenityPoiLayers(
+                        source = extrasSource,
+                        idPrefix = "openhikes-extras-pois",
+                        palette = palette
+                    )
+                    OpenHikesDetailLabelLayers(source = labelSource, palette = palette)
+                }
                 OpenHikesVectorLayerSlot.HIKING_ROUTES -> hikingRoutes?.let {
                     HikingRoutesLayers(provider = it, lines = hikingRoutesLines)
                 }
@@ -747,7 +777,6 @@ private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikes
 @MaplibreComposable
 private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: OpenHikesVectorPalette) {
     val primarySize = DpSize(POI_ICON_SIZE_DP.dp, POI_ICON_SIZE_DP.dp)
-    val amenitySize = DpSize(AMENITY_POI_ICON_SIZE_DP.dp, AMENITY_POI_ICON_SIZE_DP.dp)
     val microSize = DpSize(MICRO_POI_ICON_SIZE_DP.dp, MICRO_POI_ICON_SIZE_DP.dp)
     val waterIcon = image(openHikesIconPainter(OpenHikesIcons.PoiWater), size = primarySize, drawAsSdf = true)
     val toiletsIcon = image(openHikesIconPainter(OpenHikesIcons.PoiToilets), size = primarySize, drawAsSdf = true)
@@ -757,11 +786,6 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
     val campIcon = image(openHikesIconPainter(OpenHikesIcons.PoiCamp), size = primarySize, drawAsSdf = true)
     val hospitalIcon = image(openHikesIconPainter(OpenHikesIcons.PoiHospital), size = primarySize, drawAsSdf = true)
     val trainIcon = image(openHikesIconPainter(OpenHikesIcons.PoiTrain), size = primarySize, drawAsSdf = true)
-    val pharmacyIcon = image(openHikesIconPainter(OpenHikesIcons.PoiPharmacy), size = amenitySize, drawAsSdf = true)
-    val busIcon = image(openHikesIconPainter(OpenHikesIcons.PoiBus), size = amenitySize, drawAsSdf = true)
-    val hotelIcon = image(openHikesIconPainter(OpenHikesIcons.PoiHotel), size = amenitySize, drawAsSdf = true)
-    val restaurantIcon = image(openHikesIconPainter(OpenHikesIcons.PoiRestaurant), size = amenitySize, drawAsSdf = true)
-    val cafeIcon = image(openHikesIconPainter(OpenHikesIcons.PoiCafe), size = amenitySize, drawAsSdf = true)
     val benchIcon = image(openHikesIconPainter(OpenHikesIcons.PoiBench), size = microSize, drawAsSdf = true)
 
     SymbolLayer(
@@ -776,37 +800,6 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
         ),
         iconImage = benchIcon,
         iconColor = const(palette.poiBench),
-        iconHaloColor = const(palette.poiHalo),
-        iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)
-    )
-    SymbolLayer(
-        id = "$idPrefix-amenities",
-        source = source,
-        sourceLayer = "pois",
-        minZoom = AMENITY_POIS_MIN_ZOOM,
-        filter = switch(
-            input = feature["kind"],
-            case(label = OpenHikesPoiStyle.AMENITY_KINDS, output = const(true)),
-            fallback = const(false)
-        ),
-        iconImage = switch(
-            input = feature["kind"],
-            case(label = OpenHikesPoiStyle.PHARMACY_KINDS, output = pharmacyIcon),
-            case(label = OpenHikesPoiStyle.BUS_STOP_KINDS, output = busIcon),
-            case(label = OpenHikesPoiStyle.HOTEL_KINDS, output = hotelIcon),
-            case(label = OpenHikesPoiStyle.RESTAURANT_KINDS, output = restaurantIcon),
-            case(label = OpenHikesPoiStyle.CAFE_KINDS, output = cafeIcon),
-            fallback = restaurantIcon
-        ),
-        iconColor = switch(
-            input = feature["kind"],
-            case(label = OpenHikesPoiStyle.PHARMACY_KINDS, output = const(palette.poiMedical)),
-            case(label = OpenHikesPoiStyle.BUS_STOP_KINDS, output = const(palette.poiTransit)),
-            case(label = OpenHikesPoiStyle.HOTEL_KINDS, output = const(palette.poiLodging)),
-            case(label = OpenHikesPoiStyle.RESTAURANT_KINDS, output = const(palette.poiFood)),
-            case(label = OpenHikesPoiStyle.CAFE_KINDS, output = const(palette.poiFood)),
-            fallback = const(palette.poiFood)
-        ),
         iconHaloColor = const(palette.poiHalo),
         iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)
     )
@@ -843,6 +836,52 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
             case(label = OpenHikesPoiStyle.HOSPITAL_KINDS, output = const(palette.poiMedical)),
             case(label = OpenHikesPoiStyle.TRANSIT_STATION_KINDS, output = const(palette.poiTransit)),
             fallback = const(palette.poiWater)
+        ),
+        iconHaloColor = const(palette.poiHalo),
+        iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)
+    )
+}
+
+/**
+ * Pharmacies, bus stops, hotels, restaurants and cafés by icon, in [OpenHikesVectorLayerSlot.DETAILS]
+ * under the hiking routes, so a town's everyday points never take a route sign's place.
+ */
+@Composable
+@MaplibreComposable
+private fun OpenHikesAmenityPoiLayers(source: VectorSource, idPrefix: String, palette: OpenHikesVectorPalette) {
+    val amenitySize = DpSize(AMENITY_POI_ICON_SIZE_DP.dp, AMENITY_POI_ICON_SIZE_DP.dp)
+    val pharmacyIcon = image(openHikesIconPainter(OpenHikesIcons.PoiPharmacy), size = amenitySize, drawAsSdf = true)
+    val busIcon = image(openHikesIconPainter(OpenHikesIcons.PoiBus), size = amenitySize, drawAsSdf = true)
+    val hotelIcon = image(openHikesIconPainter(OpenHikesIcons.PoiHotel), size = amenitySize, drawAsSdf = true)
+    val restaurantIcon = image(openHikesIconPainter(OpenHikesIcons.PoiRestaurant), size = amenitySize, drawAsSdf = true)
+    val cafeIcon = image(openHikesIconPainter(OpenHikesIcons.PoiCafe), size = amenitySize, drawAsSdf = true)
+    SymbolLayer(
+        id = "$idPrefix-amenities",
+        source = source,
+        sourceLayer = "pois",
+        minZoom = AMENITY_POIS_MIN_ZOOM,
+        filter = switch(
+            input = feature["kind"],
+            case(label = OpenHikesPoiStyle.AMENITY_KINDS, output = const(true)),
+            fallback = const(false)
+        ),
+        iconImage = switch(
+            input = feature["kind"],
+            case(label = OpenHikesPoiStyle.PHARMACY_KINDS, output = pharmacyIcon),
+            case(label = OpenHikesPoiStyle.BUS_STOP_KINDS, output = busIcon),
+            case(label = OpenHikesPoiStyle.HOTEL_KINDS, output = hotelIcon),
+            case(label = OpenHikesPoiStyle.RESTAURANT_KINDS, output = restaurantIcon),
+            case(label = OpenHikesPoiStyle.CAFE_KINDS, output = cafeIcon),
+            fallback = restaurantIcon
+        ),
+        iconColor = switch(
+            input = feature["kind"],
+            case(label = OpenHikesPoiStyle.PHARMACY_KINDS, output = const(palette.poiMedical)),
+            case(label = OpenHikesPoiStyle.BUS_STOP_KINDS, output = const(palette.poiTransit)),
+            case(label = OpenHikesPoiStyle.HOTEL_KINDS, output = const(palette.poiLodging)),
+            case(label = OpenHikesPoiStyle.RESTAURANT_KINDS, output = const(palette.poiFood)),
+            case(label = OpenHikesPoiStyle.CAFE_KINDS, output = const(palette.poiFood)),
+            fallback = const(palette.poiFood)
         ),
         iconHaloColor = const(palette.poiHalo),
         iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)

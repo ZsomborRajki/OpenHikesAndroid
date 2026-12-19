@@ -177,8 +177,8 @@ private fun OpenHikesRailwayLayers(
             isRail,
             switch(
                 input = detail,
-                case(label = OpenHikesRoadStyle.RAILWAY_LIGHT_DETAILS, output = const(true)),
-                fallback = const(false)
+                case(label = OpenHikesRoadStyle.RAILWAY_NOT_LIGHT_DETAILS, output = const(false)),
+                fallback = const(true)
             )
         ),
         color = const(palette.railwayMinor),
@@ -304,8 +304,19 @@ private fun roadClassFilter(roadClass: OpenHikesRoadClass): Expression<BooleanVa
     val kind = feature["kind"].asString(const(""))
     val detail = feature["kind_detail"].asString(const(""))
     return when (roadClass) {
-        OpenHikesRoadClass.SERVICE -> all(kind eq const("minor_road"), detail eq const("service"))
-        OpenHikesRoadClass.PEDESTRIAN -> all(kind eq const("path"), detail eq const("pedestrian"))
+        OpenHikesRoadClass.SERVICE -> any(
+            all(kind eq const("minor_road"), detail eq const("service")),
+            // The archive's other ways, never sorted into a class, stay drawn as the plainest road.
+            all(kind eq const("other"), detail neq const("living_street"))
+        )
+        OpenHikesRoadClass.PEDESTRIAN -> all(
+            kind eq const("path"),
+            switch(
+                input = detail,
+                case(label = OpenHikesRoadStyle.PEDESTRIAN_PATH_DETAILS, output = const(true)),
+                fallback = const(false)
+            )
+        )
         OpenHikesRoadClass.LIVING_STREET -> all(kind eq const("other"), detail eq const("living_street"))
         OpenHikesRoadClass.MINOR -> all(kind eq const("minor_road"), detail neq const("service"))
         OpenHikesRoadClass.TERTIARY -> all(

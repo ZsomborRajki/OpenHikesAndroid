@@ -183,7 +183,7 @@ object OpenHikesLineLabelComposer {
         val labels = ArrayList<MvtFeature>()
         val numbers = ArrayList<MvtFeature>()
         roads?.let { collectRoadLabels(it, language, labels, numbers) }
-        water?.let { collectWaterwayLabels(it, language, labels) }
+        water?.let { collectWaterwayLabels(it, language, extent, labels) }
         return listOfNotNull(
             labels.takeIf { it.isNotEmpty() }?.let { MvtLayer(OUTPUT_LINE_LABELS, extent, it) },
             numbers.takeIf { it.isNotEmpty() }?.let { MvtLayer(OUTPUT_ROAD_NUMBERS, extent, it) }
@@ -217,7 +217,11 @@ object OpenHikesLineLabelComposer {
         }
     }
 
-    private fun collectWaterwayLabels(water: MvtLayer, language: String, labels: MutableList<MvtFeature>) {
+    /**
+     * The names along [water]'s rivers, canals and streams, their lines brought to the output's
+     * [extent] where the archive wrote the water layer at another, so a name lies on its river.
+     */
+    private fun collectWaterwayLabels(water: MvtLayer, language: String, extent: Int, labels: MutableList<MvtFeature>) {
         water.features.forEach { feature ->
             if (feature.type == MvtGeometryType.LINE_STRING && feature.geometry.isNotEmpty()) {
                 val category = OpenHikesLineLabelCategory.waterway(
@@ -225,12 +229,29 @@ object OpenHikesLineLabelComposer {
                     detail = feature.string(KEY_DETAIL)
                 )
                 val name = category?.let { OpenHikesLabelTileComposer.name(feature, language)?.let(::oneLine) }
-                if (category != null && !name.isNullOrEmpty()) {
-                    labels += lineLabel(name, category, feature.geometry)
+                val geometry = if (category != null && !name.isNullOrEmpty()) {
+                    rescaledLines(feature.geometry, from = water.extent, to = extent)
+                } else {
+                    IntArray(0)
+                }
+                if (category != null && !name.isNullOrEmpty() && geometry.isNotEmpty()) {
+                    labels += lineLabel(name, category, geometry)
                 }
             }
         }
     }
+
+    private fun rescaledLines(geometry: IntArray, from: Int, to: Int): IntArray = if (from == to) {
+        geometry
+    } else {
+        MvtGeometryCodec.encodeLines(
+            MvtGeometryCodec.decodeLines(geometry).map { line ->
+                line.map { MvtPoint(rescaled(it.x, from, to), rescaled(it.y, from, to)) }
+            }
+        )
+    }
+
+    private fun rescaled(value: Int, from: Int, to: Int): Int = Math.round(value.toDouble() * to / from).toInt()
 
     private fun lineLabel(text: String, category: OpenHikesLineLabelCategory, geometry: IntArray) = MvtFeature(
         type = MvtGeometryType.LINE_STRING,
