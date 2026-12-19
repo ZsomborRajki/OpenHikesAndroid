@@ -10,7 +10,9 @@ import app.openhikes.core.model.RouteEditOutcome
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * [HealthConnectAwareHikeRepository], with the map tiles kept around a hike let go of when it no
@@ -20,6 +22,9 @@ import kotlinx.coroutines.flow.first
  * that no longer lie near it, as its corridor moved with it. Either way a tile another hike also
  * keeps stays. Letting go happens after the change landed, never before, and a failure to let go
  * does not undo the change: the tiles stay until the hike is deleted or the hiker deletes them.
+ * Once the change landed, letting go runs to the end even if the caller is cancelled meanwhile (the
+ * hiker leaving the screen that saved it): nothing at a later launch would let go of what a deleted
+ * hike or a moved line left, nor of what their map's allowance noted it refused them.
  *
  * A recording draft lets go only when the library really deleted it: the library answers success
  * for a hike it does not hold and for one that is no longer a draft, and neither has lost anything.
@@ -43,14 +48,14 @@ internal class KeptTileAwareHikeRepository(
 
     override suspend fun deleteHike(hikeId: HikeId): Result<Unit> {
         val deleted = library.deleteHike(hikeId)
-        if (deleted.isSuccess && libraryStorage.isDurable()) keptTiles.releaseHike(hikeId)
+        if (deleted.isSuccess) letGo { if (libraryStorage.isDurable()) keptTiles.releaseHike(hikeId) }
         return deleted
     }
 
     override suspend fun deleteRecordingDraft(hikeId: HikeId): Result<Unit> {
         val wasDraft = libraryStorage.isDurable() && isRecordingDraft(hikeId)
         val deleted = library.deleteRecordingDraft(hikeId)
-        if (deleted.isSuccess && wasDraft && isGone(hikeId)) keptTiles.releaseHike(hikeId)
+        if (deleted.isSuccess && wasDraft) letGo { if (isGone(hikeId)) keptTiles.releaseHike(hikeId) }
         return deleted
     }
 
@@ -70,9 +75,18 @@ internal class KeptTileAwareHikeRepository(
     }
 
     private suspend fun releaseOutsideTheNewLine(hikeId: HikeId, outcome: RouteEditOutcome) {
-        if (outcome is RouteEditOutcome.Saved && libraryStorage.isDurable()) {
-            keptTiles.releaseOutside(hikeId, KeptTileCorridor.around(outcome.route))
+        if (outcome is RouteEditOutcome.Saved) {
+            letGo {
+                if (libraryStorage.isDurable()) {
+                    keptTiles.releaseOutside(hikeId, KeptTileCorridor.around(outcome.route))
+                }
+            }
         }
+    }
+
+    /** Runs [release], after a change that landed, to its end whether or not the caller is cancelled. */
+    private suspend fun letGo(release: suspend () -> Unit) {
+        withContext(NonCancellable) { release() }
     }
 
     /** Whether the library holds [hikeId] as a recording draft; `false` when it cannot tell. */

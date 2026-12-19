@@ -348,7 +348,7 @@
         <item quantity="other">Automatycznie zapisano %1$s kafelka w pobliżu szlaku – osiągnięto limit miejsca.</item>
     </plurals>
     <string name="hike_detail_stadia_tiles_allowance_full">Część mapy wokół tej wędrówki nie jest zapisana: Stadia Outdoors i Stamen Terrain dzielą %1$s na zapisane kafelki na tym urządzeniu i nie ma już na nią miejsca. Usunięcie zapisanych kafelków innych wędrówek zwolni miejsce.</string>
-    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">Część mapy wokół tej wędrówki nie jest zapisana: Stadia Outdoors i Stamen Terrain dzielą %1$s na zapisane kafelki na tym urządzeniu i nie ma już na nią miejsca. To miejsce zajmują tylko zapisane kafelki tej wędrówki.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">Część mapy wokół tej wędrówki nie jest zapisana: Stadia Outdoors i Stamen Terrain dzielą %1$s na zapisane kafelki na tym urządzeniu, a zapisane kafelki tej wędrówki zajmują całe to miejsce, więc reszty nie da się zapisać z tymi mapami.</string>
     <string name="hike_detail_stadia_tiles_room_again">Część mapy wokół tej wędrówki nie jest jeszcze zapisana. Teraz jest na nią miejsce: może zostać zapisana, gdy mapa następnym razem pobierze ją w stylu %1$s, kiedy ta wędrówka jest otwarta, a automatyczne zapisywanie kafelków jest włączone.</string>
     <string name="hike_detail_stadia_tiles_room_for_some">Część mapy wokół tej wędrówki nie jest jeszcze zapisana. Teraz jest miejsce na jej fragment: ten fragment może zostać zapisany, gdy mapa następnym razem pobierze go w stylu %1$s, kiedy ta wędrówka jest otwarta, a automatyczne zapisywanie kafelków jest włączone.</string>
     <string name="hike_detail_kept_tiles_either_map">%1$s lub %2$s</string>

@@ -386,10 +386,16 @@ class FileKeptTileStore(
         false
     }
 
-    /** Per hike and allowance, what is missing and how much of it the room left now would hold. */
+    /**
+     * Per hike and allowance, what is missing and how much of it the room left now would hold. Only
+     * as many refusals count as the hike's claims leave room for under the tile cap now: claims made
+     * since a tile was refused can leave the cap with room for fewer than were noted, and the rest
+     * would be refused at the cap whatever the allowance.
+     */
     private fun refusals(): Map<HikeId, Map<KeptTileQuota, KeptTileRefusal>> = refused
         .mapValues { (hikeId, held) ->
             held.entries
+                .take((tileCap - claims.claimCount(hikeId)).coerceAtLeast(0))
                 .mapNotNull { entry -> entry.key.source.quota?.let { it to entry } }
                 .groupBy(keySelector = { it.first }, valueTransform = { it.second })
                 .mapValues { (quota, missing) -> refusalOf(hikeId, quota, missing) }

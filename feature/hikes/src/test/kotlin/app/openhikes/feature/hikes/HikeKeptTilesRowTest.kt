@@ -192,8 +192,8 @@ class HikeKeptTilesRowTest {
             "Terrain share 45.0 MB for saved tiles on this device, and there’s no room left for it. Deleting " +
             "other hikes’ saved tiles frees room."
         const val ONLY_THIS_HIKE_NOTICE = "Part of the map around this hike isn’t saved: Stadia Outdoors and " +
-            "Stamen Terrain share 45.0 MB for saved tiles on this device, and there’s no room left for it. Only " +
-            "this hike’s own saved tiles use that space."
+            "Stamen Terrain share 45.0 MB for saved tiles on this device, and this hike’s own saved tiles fill all " +
+            "of it, so the rest can’t be saved with these maps."
         const val ROOM_NOTICE = "Part of the map around this hike isn’t saved yet. There’s room for it now: it " +
             "can be saved the next time the map downloads it from Stadia Outdoors or Stamen Terrain while this " +
             "hike is open and Auto-Save Tiles is on."

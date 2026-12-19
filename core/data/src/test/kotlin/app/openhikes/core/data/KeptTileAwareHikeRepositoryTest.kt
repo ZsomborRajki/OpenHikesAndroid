@@ -19,11 +19,20 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.tan
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /** The hike library letting go of the map tiles a hike kept once the hike no longer needs them. */
 class KeptTileAwareHikeRepositoryTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     private val route = listOf(
         RouteCoordinate(47.0, 11.0),
         RouteCoordinate(47.1, 11.0),
@@ -187,6 +196,58 @@ class KeptTileAwareHikeRepositoryTest {
 
         assertThat(tiles.usage.value.refusedTileCount(hike.id, KeptTileQuota.STADIA)).isEqualTo(0)
         assertThat(tiles.usage.value.tileCount(neighbor)).isEqualTo(1)
+    }
+
+    @Test
+    fun aChangeThatLandedLetsGoEvenWhenItsCallerIsCancelledMeanwhile() = runTest {
+        val tiles = FileKeptTileStore(
+            root = tempFolder.newFolder("kept"),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            freeBytes = { Long.MAX_VALUE },
+            quotaLimit = { TILE_BYTES.size.toLong() }
+        )
+        val start = tileAt(47.0, 11.0)
+        val cutEnd = tileAt(47.3, 11.0)
+        tiles.keep(hike.id, start, TILE_BYTES)
+        tiles.keep(hike.id, cutEnd, TILE_BYTES)
+        val refusedNearTheStart = tileAt(47.0, 11.0, z = 15).copy(source = KeptTileSource.STADIA_OUTDOORS)
+        tiles.keep(neighbor, stadia(x = 1), TILE_BYTES)
+        assertThat(tiles.keep(hike.id, refusedNearTheStart, TILE_BYTES)).isEqualTo(KeepTileOutcome.REFUSED_BY_QUOTA)
+        // The hiker leaves the screen that saved the change as it lands.
+        val library = CancelsItsCallerOnceChanged(FakeHikeRepository(listOf(hike)))
+        val repository = KeptTileAwareHikeRepository(library, tiles, LibraryStorage.Durable)
+        val distances = RouteTrim.distances(route)
+        val edited = EditedLine.build(
+            whole = route,
+            distances = distances,
+            cuts = EditedLine.Cuts(range = 0.0..distances[1]),
+            replacing = route
+        ) ?: error("No edited line")
+
+        launch { repository.applyRouteEdit(hike.id, route, edited) }.join()
+
+        assertThat(tiles.read(cutEnd)).isNull()
+        assertThat(tiles.usage.value.tileCount(hike.id)).isEqualTo(1)
+        assertThat(tiles.usage.value.refusedTileCount(hike.id, KeptTileQuota.STADIA)).isEqualTo(1)
+
+        launch { repository.deleteHike(hike.id) }.join()
+
+        assertThat(tiles.usage.value.tileCount(hike.id)).isEqualTo(0)
+        assertThat(tiles.usage.value.refusedByHike).isEmpty()
+    }
+
+    /** A library whose route edits and deletions land, and then cancel whoever asked for them. */
+    private class CancelsItsCallerOnceChanged(private val library: HikeRepository) : HikeRepository by library {
+        override suspend fun applyRouteEdit(
+            hikeId: HikeId,
+            expectedCurrentRoute: List<RouteCoordinate>,
+            edited: EditedLine
+        ): RouteEditOutcome = library.applyRouteEdit(hikeId, expectedCurrentRoute, edited).also {
+            currentCoroutineContext().cancel()
+        }
+
+        override suspend fun deleteHike(hikeId: HikeId): Result<Unit> =
+            library.deleteHike(hikeId).also { currentCoroutineContext().cancel() }
     }
 
     private fun stadia(x: Int) = KeptTileKey(KeptTileSource.STADIA_OUTDOORS, z = 15, x = x, y = 1)

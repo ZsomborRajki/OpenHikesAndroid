@@ -158,6 +158,27 @@ class FileKeptTileStoreAllowanceTest {
     }
 
     @Test
+    fun refusalsCountOnlyAsFarAsClaimsMadeSinceLeaveTheCapRoom() = runTest {
+        val store = store(tempFolder.newFolder("kept"), tileCap = 3, quotaBytes = 3L * TILE_BYTES.size)
+        val third = HikeId("third-hike")
+        store.keep(later, stadia(x = 1), TILE_BYTES)
+        store.keep(earlier, stadia(x = 2), TILE_BYTES)
+        store.keep(third, stadia(x = 5), TILE_BYTES)
+        store.keep(later, stadia(x = 3), TILE_BYTES)
+        store.keep(later, stadia(x = 4), TILE_BYTES)
+        // A tile of a map with no allowance takes the cap's last place but one.
+        store.keep(later, KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 14, x = 1, y = 1), TILE_BYTES)
+
+        store.releaseHike(earlier)
+        store.releaseHike(third)
+
+        // Room for both refused tiles in the allowance, but the cap lets the hike keep only one more.
+        val shortfall = store.usage.value.shortfall(later) { true }
+        assertThat(shortfall?.tileCount).isEqualTo(1)
+        assertThat(shortfall?.room).isEqualTo(KeptTileRoom.ALL)
+    }
+
+    @Test
     fun deletingAHikesTilesOrEveryTileForgetsItsRefusals() = runTest {
         val root = tempFolder.newFolder("kept")
         val store = store(root)

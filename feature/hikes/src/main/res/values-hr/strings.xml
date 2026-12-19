@@ -329,7 +329,7 @@
         <item quantity="other">Automatski spremljeno %1$s pločica uz stazu – dosegnuto je ograničenje memorije.</item>
     </plurals>
     <string name="hike_detail_stadia_tiles_allowance_full">Dio karte oko ove ture nije spremljen: Stadia Outdoors i Stamen Terrain dijele %1$s za spremljene pločice na ovom uređaju, a za njega više nema mjesta. Brisanjem spremljenih pločica drugih tura oslobađa se prostor.</string>
-    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">Dio karte oko ove ture nije spremljen: Stadia Outdoors i Stamen Terrain dijele %1$s za spremljene pločice na ovom uređaju, a za njega više nema mjesta. Taj prostor zauzimaju samo spremljene pločice ove ture.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">Dio karte oko ove ture nije spremljen: Stadia Outdoors i Stamen Terrain dijele %1$s za spremljene pločice na ovom uređaju, a spremljene pločice ove ture zauzimaju sav taj prostor, pa se ostatak s tim kartama ne može spremiti.</string>
     <string name="hike_detail_stadia_tiles_room_again">Dio karte oko ove ture još nije spremljen. Sada ima mjesta za njega: može se spremiti sljedeći put kad ga karta preuzme u stilu %1$s dok je ova tura otvorena i automatsko spremanje pločica uključeno.</string>
     <string name="hike_detail_stadia_tiles_room_for_some">Dio karte oko ove ture još nije spremljen. Sada ima mjesta za dio njega: taj se dio može spremiti sljedeći put kad ga karta preuzme u stilu %1$s dok je ova tura otvorena i automatsko spremanje pločica uključeno.</string>
     <string name="hike_detail_kept_tiles_either_map">%1$s ili %2$s</string>

@@ -310,7 +310,7 @@
         <item quantity="other">Parkurun yakınında %1$s karo otomatik kaydedildi – saklama sınırına ulaşıldı.</item>
     </plurals>
     <string name="hike_detail_stadia_tiles_allowance_full">Bu yürüyüşün çevresindeki haritanın bir kısmı kaydedilmedi: Stadia Outdoors ve Stamen Terrain bu cihazda kayıtlı karolar için %1$s alanı paylaşır ve bu alanda ona yer kalmadı. Diğer yürüyüşlerin kayıtlı karolarını silmek yer açar.</string>
-    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">Bu yürüyüşün çevresindeki haritanın bir kısmı kaydedilmedi: Stadia Outdoors ve Stamen Terrain bu cihazda kayıtlı karolar için %1$s alanı paylaşır ve bu alanda ona yer kalmadı. Bu alanı yalnızca bu yürüyüşün kayıtlı karoları kullanıyor.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">Bu yürüyüşün çevresindeki haritanın bir kısmı kaydedilmedi: Stadia Outdoors ve Stamen Terrain bu cihazda kayıtlı karolar için %1$s alanı paylaşır ve bu alanın tamamını bu yürüyüşün kayıtlı karoları kullanıyor, bu yüzden kalanı bu haritalarla kaydedilemez.</string>
     <string name="hike_detail_stadia_tiles_room_again">Bu yürüyüşün çevresindeki haritanın bir kısmı henüz kaydedilmedi. Artık ona yer var: bu yürüyüş açıkken ve Karoları Otomatik Kaydet açıkken harita onu %1$s üzerinden bir sonraki indirdiğinde kaydedilebilir.</string>
     <string name="hike_detail_stadia_tiles_room_for_some">Bu yürüyüşün çevresindeki haritanın bir kısmı henüz kaydedilmedi. Artık bir bölümüne yer var: bu yürüyüş açıkken ve Karoları Otomatik Kaydet açıkken harita o bölümü %1$s üzerinden bir sonraki indirdiğinde kaydedilebilir.</string>
     <string name="hike_detail_kept_tiles_either_map">%1$s veya %2$s</string>
