@@ -10,6 +10,7 @@ import android.icu.text.ListFormatter
 import android.icu.util.MeasureUnit
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
+import app.openhikes.core.model.ClockPattern
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionManeuver
@@ -184,7 +185,7 @@ object WatchFigureFormatter {
             null -> "jm"
         }
         val skeleton = if (at.toLocalDate() == today) hourSkeleton else "yyMMdd$hourSkeleton"
-        val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
+        val pattern = ClockPattern.keepDayPeriodTogether(DateFormat.getBestDateTimePattern(locale, skeleton))
         return DateTimeFormatter.ofPattern(pattern, locale).format(at)
     }
 

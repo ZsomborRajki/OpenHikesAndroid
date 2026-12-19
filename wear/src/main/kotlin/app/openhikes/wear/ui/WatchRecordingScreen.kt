@@ -46,6 +46,8 @@ import java.time.ZoneId
  * Discard ask first, because a tap on a wet wrist must not end or lose a walk; Pause and Resume do
  * not. A walk the process lost mid-recording comes back as interrupted, and Start waits until the
  * hiker carries it on, saves it, or discards it. The running clock is read only by its own leaf.
+ * [is24Hour] is the watch's clock setting; `null` uses the locale's own clock, for previews that
+ * have no system setting to read.
  */
 @Composable
 fun WatchRecordingScreen(
@@ -56,7 +58,7 @@ fun WatchRecordingScreen(
     modifier: Modifier = Modifier,
     nowEpochMillis: () -> Long = System::currentTimeMillis,
     zone: ZoneId = ZoneId.systemDefault(),
-    is24Hour: Boolean = rememberWatchIs24HourClock()
+    is24Hour: Boolean? = rememberWatchIs24HourClock()
 ) {
     var confirming by rememberSaveable { mutableStateOf<String?>(null) }
     val listState = rememberWatchListState()
