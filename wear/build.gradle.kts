@@ -60,4 +60,10 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(libs.robolectric)
+    // The tile renderer a watch draws tiles with, for the unit test that inflates the tile and reads
+    // back what TalkBack is given (PhoneRecordingTileTalkBackTest; unit tests run on debug only). A
+    // debug dependency, as a test one cannot be: a unit test of an app module sees only the
+    // resources of the app's own dependencies, and the renderer does not inflate without its own.
+    // Nothing in the app uses it, and the release build never has it.
+    debugImplementation(libs.androidx.wear.tiles.renderer)
 }

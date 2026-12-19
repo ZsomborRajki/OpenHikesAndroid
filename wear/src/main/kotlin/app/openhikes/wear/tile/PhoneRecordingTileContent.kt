@@ -24,6 +24,13 @@ import app.openhikes.wear.record.WatchRecordingState
  * nothing, and the walk's [trail] follows it only where the whole line fits the screen
  * ([TileDetailLine]), which the layout knows and these words do not. [watchWalkId] names the
  * watch's own walk when the button acts on it.
+ *
+ * [spoken] is what TalkBack reads for all of it but the button, once and in the order it is drawn:
+ * what records, in full words where the title has only room for a few (`Recording on your phone`
+ * for `On phone`), the clock and the distance in the phone's spoken words (`1 hour 5 minutes,
+ * 5.4 kilometers`), and the trail's name whole, whether or not the screen has room to draw it. The
+ * tile's clock is a text fixed when the tile is drawn and drawn again each minute, never a clock
+ * ProtoLayout ticks, so the spoken one, read from the same moment, says the minute it shows.
  */
 data class PhoneRecordingTileContent(
     val title: String,
@@ -33,6 +40,7 @@ data class PhoneRecordingTileContent(
     val primaryLabel: String,
     val primaryDescription: String,
     val isClockRunning: Boolean,
+    val spoken: String,
     val trail: String? = null,
     val watchWalkId: String? = null,
     val opensWatchWalk: Boolean = watchWalkId != null
@@ -62,23 +70,32 @@ data class PhoneRecordingTileContent(
         /** A walk of the watch's [watch] that waits on the hiker, opening the app on it. */
         fun waitingOnHiker(resources: Resources, watch: WatchRecordingState): PhoneRecordingTileContent {
             val openLabel = resources.getString(R.string.tile_open)
-            val (headline, distance) = when (watch) {
-                is WatchRecordingState.Interrupted ->
-                    R.string.record_interrupted_title to
-                        WatchFigureFormatter.distance(resources, watch.distanceMeters, watch.distanceUnit)
-                is WatchRecordingState.Unsaved ->
-                    R.string.record_unsaved_title to
-                        WatchFigureFormatter.distance(resources, watch.distanceMeters, watch.distanceUnit)
-                else -> R.string.record_interrupted_title to null
+            val title = resources.getString(R.string.app_name)
+            val headline = resources.getString(
+                if (watch is WatchRecordingState.Unsaved) {
+                    R.string.record_unsaved_title
+                } else {
+                    R.string.record_interrupted_title
+                }
+            )
+            val walked = when (watch) {
+                is WatchRecordingState.Interrupted -> watch.distanceMeters to watch.distanceUnit
+                is WatchRecordingState.Unsaved -> watch.distanceMeters to watch.distanceUnit
+                else -> null
             }
             return PhoneRecordingTileContent(
-                title = resources.getString(R.string.app_name),
-                headline = resources.getString(headline),
-                detail = distance,
+                title = title,
+                headline = headline,
+                detail = walked?.let { (meters, unit) -> WatchFigureFormatter.distance(resources, meters, unit) },
                 primaryAction = null,
                 primaryLabel = openLabel,
                 primaryDescription = openLabel,
                 isClockRunning = false,
+                spoken = spokenParts(
+                    title,
+                    headline,
+                    walked?.let { (meters, unit) -> WatchFigureFormatter.spokenDistance(resources, meters, unit) }
+                ),
                 opensWatchWalk = true
             )
         }
@@ -88,16 +105,13 @@ data class PhoneRecordingTileContent(
             active: WatchRecordingState.Active,
             nowEpochMillis: Long
         ): PhoneRecordingTileContent {
-            val distance = WatchFigureFormatter.distance(resources, active.distanceMeters, active.distanceUnit)
+            val elapsedSeconds = active.clock.activeMillisAt(nowEpochMillis) / MILLIS_PER_SECOND
             return PhoneRecordingTileContent(
                 title = resources.getString(
                     if (active.isPaused) R.string.tile_watch_paused_title else R.string.tile_watch_recording_title
                 ),
-                headline = WatchFigureFormatter.minutes(
-                    resources,
-                    active.clock.activeMillisAt(nowEpochMillis) / MILLIS_PER_SECOND
-                ),
-                detail = distance,
+                headline = WatchFigureFormatter.minutes(resources, elapsedSeconds),
+                detail = WatchFigureFormatter.distance(resources, active.distanceMeters, active.distanceUnit),
                 trail = active.trailName,
                 primaryAction = if (active.isPaused) WatchRecordingAction.RESUME else WatchRecordingAction.PAUSE,
                 primaryLabel = resources.getString(
@@ -111,6 +125,14 @@ data class PhoneRecordingTileContent(
                     }
                 ),
                 isClockRunning = !active.isPaused,
+                spoken = spokenParts(
+                    resources.getString(
+                        if (active.isPaused) R.string.watch_paused_title else R.string.watch_recording_title
+                    ),
+                    WatchFigureFormatter.spokenMinutes(resources, elapsedSeconds),
+                    WatchFigureFormatter.spokenDistance(resources, active.distanceMeters, active.distanceUnit),
+                    active.trailName?.let(TileDetailLine::shownName)
+                ),
                 watchWalkId = active.walkId
             )
         }
@@ -148,7 +170,8 @@ data class PhoneRecordingTileContent(
             primaryAction = null,
             primaryLabel = openLabel,
             primaryDescription = openLabel,
-            isClockRunning = false
+            isClockRunning = false,
+            spoken = spokenParts(title, headline)
         )
 
         private fun active(
@@ -158,35 +181,57 @@ data class PhoneRecordingTileContent(
             nowMonotonicMillis: Long
         ): PhoneRecordingTileContent {
             val recording = display.recording
-            val distance = WatchFigureFormatter.distance(resources, recording.distanceMeters, recording.distanceUnit)
-            val trail = WatchFigureFormatter.trailLine(resources, recording)
+            val meters = recording.distanceMeters
+            val unit = recording.distanceUnit
+            val elapsedSeconds = display.held.elapsedSecondsAt(nowMonotonicMillis)
             val refusal = state.wait.refusal?.let { WatchFigureFormatter.refusal(resources, it) }
+            // A refusal takes the whole line: it says why the press did nothing.
+            val trail = WatchFigureFormatter.trailLine(resources, recording).takeIf { refusal == null }
             val pending = display.pendingAction
             val action = display.primaryAction.takeIf { pending == null }
-            val label = when {
-                pending == WatchRecordingAction.PAUSE -> R.string.action_pausing
-                pending == WatchRecordingAction.RESUME -> R.string.action_resuming
-                pending == WatchRecordingAction.STOP -> R.string.action_stopping
-                display.isPaused -> R.string.action_resume
-                else -> R.string.action_pause
-            }
+            val label = resources.getString(
+                when {
+                    pending == WatchRecordingAction.PAUSE -> R.string.action_pausing
+                    pending == WatchRecordingAction.RESUME -> R.string.action_resuming
+                    pending == WatchRecordingAction.STOP -> R.string.action_stopping
+                    display.isPaused -> R.string.action_resume
+                    else -> R.string.action_pause
+                }
+            )
             return PhoneRecordingTileContent(
                 title = resources.getString(
                     if (display.isPaused) R.string.tile_paused_title else R.string.tile_recording_title
                 ),
-                headline = WatchFigureFormatter.minutes(resources, display.held.elapsedSecondsAt(nowMonotonicMillis)),
-                detail = refusal ?: distance,
-                // A refusal takes the whole line: it says why the press did nothing.
-                trail = trail.takeIf { refusal == null },
+                headline = WatchFigureFormatter.minutes(resources, elapsedSeconds),
+                detail = refusal ?: WatchFigureFormatter.distance(resources, meters, unit),
+                trail = trail,
                 primaryAction = action,
-                primaryLabel = resources.getString(label),
-                primaryDescription = resources.getString(
-                    if (display.isPaused) R.string.action_resume_description else R.string.action_pause_description
-                ),
-                isClockRunning = !display.isPaused
+                primaryLabel = label,
+                // While a press waits the button says so, and opens the app rather than pressing again.
+                primaryDescription = if (pending != null) {
+                    label
+                } else {
+                    resources.getString(
+                        if (display.isPaused) R.string.action_resume_description else R.string.action_pause_description
+                    )
+                },
+                isClockRunning = !display.isPaused,
+                spoken = spokenParts(
+                    resources.getString(
+                        if (display.isPaused) R.string.ongoing_paused_title else R.string.ongoing_recording_title
+                    ),
+                    WatchFigureFormatter.spokenMinutes(resources, elapsedSeconds),
+                    refusal ?: WatchFigureFormatter.spokenDistance(resources, meters, unit),
+                    trail?.let(TileDetailLine::shownName)
+                )
             )
         }
+
+        /** The parts TalkBack reads one after another, as the phone's widgets join theirs. */
+        private fun spokenParts(vararg parts: String?): String =
+            parts.filterNot { it.isNullOrBlank() }.joinToString(separator = SPOKEN_SEPARATOR)
     }
 }
 
 private const val MILLIS_PER_SECOND = 1000.0
+private const val SPOKEN_SEPARATOR = ", "

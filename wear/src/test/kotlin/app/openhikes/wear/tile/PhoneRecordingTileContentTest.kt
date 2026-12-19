@@ -50,6 +50,8 @@ class PhoneRecordingTileContentTest {
         assertThat(content.primaryDescription).isEqualTo("Pause recording on your phone")
         assertThat(content.isClockRunning).isTrue()
         assertThat(content.watchWalkId).isNull()
+        assertThat(content.spoken)
+            .isEqualTo("Recording on your phone, 1 hour 6 minutes, 5.4 kilometers, Rinnkendlsteig")
     }
 
     @Test
@@ -66,6 +68,8 @@ class PhoneRecordingTileContentTest {
         assertThat(content.trail).isEqualTo("Last on Rinnkendlsteig")
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.RESUME)
         assertThat(content.isClockRunning).isFalse()
+        assertThat(content.spoken)
+            .isEqualTo("Paused on your phone, 1 hour 5 minutes, 5.4 kilometers, Last on Rinnkendlsteig")
     }
 
     @Test
@@ -77,6 +81,8 @@ class PhoneRecordingTileContentTest {
 
         assertThat(content.primaryAction).isNull()
         assertThat(content.primaryLabel).isEqualTo("Pausing…")
+        // The button now opens the app, so it is not read as Pause.
+        assertThat(content.primaryDescription).isEqualTo("Pausing…")
     }
 
     @Test
@@ -88,6 +94,8 @@ class PhoneRecordingTileContentTest {
 
         assertThat(content.detail).isEqualTo("Finish this hike on your phone.")
         assertThat(content.trail).isNull()
+        assertThat(content.spoken)
+            .isEqualTo("Recording on your phone, 1 hour 5 minutes, Finish this hike on your phone.")
     }
 
     @Test
@@ -103,6 +111,9 @@ class PhoneRecordingTileContentTest {
         assertThat(away.title).isEqualTo("OpenHikes")
         assertThat(away.headline).isEqualTo("Bring your phone closer to see its hike here.")
         assertThat(away.detail).isNull()
+        assertThat(notRecording.spoken)
+            .isEqualTo("OpenHikes, Start recording in OpenHikes on your phone, and it’ll show up here.")
+        assertThat(away.spoken).isEqualTo("OpenHikes, Bring your phone closer to see its hike here.")
     }
 
     @Test
@@ -129,6 +140,8 @@ class PhoneRecordingTileContentTest {
         assertThat(content.primaryDescription).isEqualTo("Pause recording on this watch")
         assertThat(content.watchWalkId).isEqualTo("walk-1")
         assertThat(content.isClockRunning).isTrue()
+        assertThat(content.spoken)
+            .isEqualTo("Recording on this watch, 1 hour 5 minutes, 5.4 kilometers, Rinnkendlsteig")
     }
 
     @Test
@@ -142,6 +155,7 @@ class PhoneRecordingTileContentTest {
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.RESUME)
         assertThat(content.primaryDescription).isEqualTo("Resume recording on this watch")
         assertThat(content.isClockRunning).isFalse()
+        assertThat(content.spoken).isEqualTo("Paused on this watch, 12 minutes, 0 meters")
     }
 
     @Test
@@ -181,6 +195,7 @@ class PhoneRecordingTileContentTest {
         assertThat(content.primaryLabel).isEqualTo("Open")
         assertThat(content.opensWatchWalk).isTrue()
         assertThat(content.isClockRunning).isFalse()
+        assertThat(content.spoken).isEqualTo("OpenHikes, Hike interrupted, 2.4 kilometers")
     }
 
     @Test
@@ -205,6 +220,8 @@ class PhoneRecordingTileContentTest {
         assertThat(unreadable.headline).isEqualTo("Hike interrupted")
         assertThat(unreadable.detail).isNull()
         assertThat(unreadable.opensWatchWalk).isTrue()
+        assertThat(unsaved.spoken).isEqualTo("OpenHikes, Hike not saved, 1.0 kilometers")
+        assertThat(unreadable.spoken).isEqualTo("OpenHikes, Hike interrupted")
     }
 
     @Test

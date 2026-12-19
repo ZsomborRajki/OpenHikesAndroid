@@ -9,13 +9,24 @@ import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.material3.textEdgeButton
 import androidx.wear.protolayout.modifiers.LayoutModifier
+import androidx.wear.protolayout.modifiers.clearSemantics
 import androidx.wear.protolayout.modifiers.contentDescription
+import androidx.wear.protolayout.modifiers.toProtoLayoutModifiers
 import androidx.wear.protolayout.types.layoutString
 
 /**
  * Draws [content] as a Material 3 tile: the title, the walk's clock or a short sentence, its
  * distance and, where the whole line fits this screen ([TileDetailLine]), its trail, and one edge
  * button.
+ *
+ * **What TalkBack reads.** ProtoLayout's renderer makes every text it draws invisible to a screen
+ * reader unless the element carries a description of its own, and Material 3's primary layout gives
+ * one to the title and the bottom slot, but nothing in the main slot (protolayout-renderer and
+ * protolayout-material3 1.4.2): the clock and the distance were never read. So the main slot's
+ * column carries [PhoneRecordingTileContent.spoken], which reads the title's words, the clock, the
+ * distance and the trail once, in that order, and the title gives up its own description so it is
+ * not read twice. The edge button, outside that column, keeps its own description and is focused
+ * on its own.
  *
  * @param openApp opens the watch app; the whole tile does this outside its button.
  * @param primary the button's own action, or `null` to make it open the app too.
@@ -25,7 +36,7 @@ internal fun MaterialScope.phoneRecordingTileLayout(
     openApp: Clickable,
     primary: Clickable?
 ): LayoutElement = primaryLayout(
-    titleSlot = { text(content.title.layoutString) },
+    titleSlot = { text(content.title.layoutString, modifier = LayoutModifier.clearSemantics()) },
     mainSlot = {
         // In the scheme's primary color: left to its default, a text takes Material 3's baseline
         // purple whatever the scheme, the app's pine palette and the watch's dynamic colors alike.
@@ -45,6 +56,7 @@ internal fun MaterialScope.phoneRecordingTileLayout(
         }
         LayoutElementBuilders.Column.Builder()
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .setModifiers(LayoutModifier.contentDescription(content.spoken).toProtoLayoutModifiers())
             .addContent(headline)
             .apply { if (detail != null) addContent(detail) }
             .build()
