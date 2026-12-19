@@ -170,8 +170,4 @@
     <string name="settings_delete_saved_tiles_confirm">Видалити всі</string>
     <string name="settings_delete_saved_tiles_cancel">Скасувати</string>
     <string name="settings_delete_saved_tiles_failed">Не вдалося видалити деякі збережені тайли. Те, що лишилося, видно в розділі «Карти походів».</string>
-    <string name="settings_section_subscription">Підписка</string>
-    <string name="settings_pro_subscribed">Підписка активна</string>
-    <string name="settings_pro_paywall_hint">Відкриває екран підписки, де також можна відновити покупки.</string>
-    <string name="settings_pro_manage_hint">Відкриває параметри підписок у Google Play.</string>
 </resources>

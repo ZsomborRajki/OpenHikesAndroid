@@ -146,8 +146,4 @@
     <string name="settings_delete_saved_tiles_confirm">Összes törlése</string>
     <string name="settings_delete_saved_tiles_cancel">Mégsem</string>
     <string name="settings_delete_saved_tiles_failed">Néhány mentett csempét nem sikerült törölni. A Túrákkal mentett térképek mutatja, mi maradt.</string>
-    <string name="settings_section_subscription">Előfizetés</string>
-    <string name="settings_pro_subscribed">Előfizetve</string>
-    <string name="settings_pro_paywall_hint">Megnyitja az előfizetési képernyőt, ahol a vásárlások vissza is állíthatók.</string>
-    <string name="settings_pro_manage_hint">Megnyitja a Google Play előfizetési beállításait.</string>
 </resources>

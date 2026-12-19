@@ -39,8 +39,6 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
 
     override suspend fun read(key: KeptTileKey): ByteArray? = tiles[key]
 
-    override fun isKept(key: KeptTileKey): Boolean = key in tiles
-
     override suspend fun keep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?): KeepTileOutcome {
         if (hikeId in released) return KeepTileOutcome.REFUSED_RELEASED
         val held = claims.getOrPut(hikeId) { LinkedHashSet() }
@@ -54,11 +52,6 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
                 KeepTileOutcome.KEPT
             }
         }
-    }
-
-    override suspend fun refresh(key: KeptTileKey, bytes: ByteArray) {
-        if (key in tiles) tiles[key] = bytes
-        publish()
     }
 
     override fun hasReleased(hikeId: HikeId): Boolean = hikeId in released

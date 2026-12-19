@@ -38,9 +38,6 @@
     <string name="map_style_openhikes_terrain_dark_name">OpenHikes Terrain Dark</string>
     <string name="map_style_openfreemap_name" translatable="false">OpenFreeMap</string>
     <string name="map_style_osm_raster_name">OpenStreetMap</string>
-    <string name="map_style_stadia_outdoors_name">Stadia Outdoors</string>
-    <string name="map_style_stamen_terrain_name">Stamen Terrain</string>
-    <string name="map_style_thunderforest_outdoors_name">Thunderforest Outdoors</string>
     <string name="map_style_other_name">another map</string>
     <string name="place_kind_none">None</string>
     <string name="place_unnamed_fallback">Place</string>

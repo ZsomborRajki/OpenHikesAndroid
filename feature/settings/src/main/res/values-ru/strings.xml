@@ -170,8 +170,4 @@
     <string name="settings_delete_saved_tiles_confirm">Удалить все</string>
     <string name="settings_delete_saved_tiles_cancel">Отменить</string>
     <string name="settings_delete_saved_tiles_failed">Не удалось удалить некоторые сохраненные тайлы. Оставшиеся видны в разделе «Карты походов».</string>
-    <string name="settings_section_subscription">Подписка</string>
-    <string name="settings_pro_subscribed">Подписка активна</string>
-    <string name="settings_pro_paywall_hint">Открывает экран подписки, где также можно восстановить покупки.</string>
-    <string name="settings_pro_manage_hint">Открывает настройки подписок в Google Play.</string>
 </resources>

@@ -1,20 +1,12 @@
 package app.openhikes.core.map
 
-import app.openhikes.core.common.ApplicationScope
-import app.openhikes.core.data.ProEntitlementRepository
-import app.openhikes.core.model.MapProviderKeys
-import app.openhikes.core.model.MapStyle
-import app.openhikes.core.model.MapStyleCatalog
-import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import java.io.IOException
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -24,9 +16,8 @@ import org.maplibre.compose.resource.MapResourceKind
 /**
  * Every request MapLibre makes of a server, fetched through the app's own client by
  * [MapHttpFetcher], so each identifies OpenHikes: the tiles, styles, TileJSON, sprites and glyphs of
- * OpenStreetMap, OpenFreeMap, Stadia Maps and Thunderforest. (The OpenHikes maps' own tiles and
- * glyphs never reach MapLibre's loader at all.) Tiles of a map whose tiles are kept go through
- * [KeptRasterTiles] instead, while it has something to keep or to answer from.
+ * OpenStreetMap and OpenFreeMap. (The OpenHikes maps' own tiles and glyphs never reach MapLibre's
+ * loader at all.)
  *
  * Taking a request over from MapLibre Native's own loader (`OnlineFileSource`), this does what that
  * loader did, read from its source at the version this build runs:
@@ -63,80 +54,38 @@ import org.maplibre.compose.resource.MapResourceKind
  * refuses another `User-Agent`. Once the app runs a release whose runtime takes the app's
  * `User-Agent` (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose 0.22.0), and
  * a test at the `:core:map` seam shows MapLibre's own requests carrying it, delete this class and
- * its test and the `web` route of [OpenHikesMapResourceProvider] (which then declines every web
- * request [KeptRasterTiles] does not take, so MapLibre fetches it itself), and set the `User-Agent` in
- * `MapRuntimeConfigurator`. [MapHttpFetcher] and its [MapRequestSlots] stay for [KeptRasterTiles],
- * and [KeyRedactingMapLogger] stays: MapLibre's log lines name keyed URLs whoever fetches them.
- * Before deleting it, find another way for [MapTileRefusalWatch] to hear a refused map's statuses
- * (MapLibre Compose's map events report no failed request at 0.20.0): without one, it hears only
- * kept tiles, and a refused map no longer tells the hiker.
- *
- * OpenHikes Pro's gate holds here too: nothing is asked of a host that only keyed maps are drawn
- * from (Stadia Maps, Thunderforest) unless one of those maps passes [MapStyleCatalog.renderable]
- * for this hiker, asked again immediately before every request goes out, after every wait, so a
- * build without the key, or a hiker whose Pro lapsed while a request waited, never asks it anything.
- * Such a request is still taken here and refused, since a request this declined would go out
- * through MapLibre's own loader.
+ * its test, [MapHttpFetcher] and its [MapRequestSlots], and the `web` route of
+ * [OpenHikesMapResourceProvider] (which then declines every web request, so MapLibre fetches it
+ * itself), and set the `User-Agent` in `MapRuntimeConfigurator`. Before deleting it, find another
+ * way for [MapTileRefusalWatch] to hear a refused map's statuses (MapLibre Compose's map events
+ * report no failed request at 0.20.0): without one, a refused map no longer tells the hiker.
  */
 @Singleton
-internal class MapHttpResources(
+internal class MapHttpResources @Inject constructor(
     private val fetcher: MapHttpFetcher,
-    private val tileNetworkPolicy: TileNetworkPolicy,
-    private val mapProviderKeys: MapProviderKeys,
-    private val entitlement: () -> ProEntitlement
+    private val tileNetworkPolicy: TileNetworkPolicy
 ) {
-    @Inject
-    constructor(
-        fetcher: MapHttpFetcher,
-        tileNetworkPolicy: TileNetworkPolicy,
-        mapProviderKeys: MapProviderKeys,
-        proEntitlementRepository: ProEntitlementRepository,
-        @ApplicationScope scope: CoroutineScope
-    ) : this(
-        fetcher = fetcher,
-        tileNetworkPolicy = tileNetworkPolicy,
-        mapProviderKeys = mapProviderKeys,
-        entitlement = latestEntitlement(proEntitlementRepository, scope)
-    )
-
-    /** The hosts only keyed maps are drawn from, each with those maps. */
-    private val keyedHosts: Map<String, List<MapStyle>> = MapStyleCatalog.all
-        .filter { it.apiKeySlot != null }
-        .mapNotNull { style -> style.urlTemplate?.let { templateHost(it) to style } }
-        .groupBy(keySelector = { it.first }, valueTransform = { it.second })
-
     /** Every web address: a request this declined would go out as MapLibre's own. */
     fun accepts(url: String): Boolean = url.toHttpUrlOrNull() != null
 
     suspend fun load(request: MapHttpRequest): MapHttpLoad {
-        val host = request.url.toHttpUrlOrNull()?.host
-        return when {
-            host == null -> MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "Not a web address")
-            !mayAsk(host) -> refused()
-            else -> {
-                awaitExpiryOfDrawnCopy(request)
-                fetchUntilAnswered(request, host)
-            }
+        if (request.url.toHttpUrlOrNull() == null) {
+            return MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "Not a web address")
         }
+        awaitExpiryOfDrawnCopy(request)
+        return fetchUntilAnswered(request)
     }
 
-    private suspend fun fetchUntilAnswered(request: MapHttpRequest, host: String): MapHttpLoad {
+    private suspend fun fetchUntilAnswered(request: MapHttpRequest): MapHttpLoad {
         var failures = 0
-        var load = fetchOnce(request, host, conditional = true)
-        var wait = load?.let { retryWait(request, it, ++failures) }
-        while (load != null && wait != null) {
+        var load = fetchOnce(request, conditional = true)
+        var wait = retryWait(request, load, ++failures)
+        while (wait != null) {
             backOff(wait, load)
-            load = fetchOnce(request, host, conditional = true)
-            wait = load?.let { retryWait(request, it, ++failures) }
+            load = fetchOnce(request, conditional = true)
+            wait = retryWait(request, load, ++failures)
         }
-        return load ?: refused()
-    }
-
-    private fun refused() = MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "A map this hiker may not draw now")
-
-    private fun mayAsk(host: String): Boolean {
-        val styles = keyedHosts[host] ?: return true
-        return styles.any { MapStyleCatalog.renderable(it.id, mapProviderKeys, entitlement()).id == it.id }
+        return load
     }
 
     private fun requestsAllowedNow(): Boolean = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
@@ -152,15 +101,14 @@ internal class MapHttpResources(
     }
 
     /**
-     * Sends [request] once requests are allowed, asking again whether they are and whether [host]
-     * may be asked once it has its slot, immediately before it goes out; `null` when the host may
-     * no longer be asked. Waiting for its slot or for the network, a request can wait minutes.
+     * Sends [request] once requests are allowed, asking again whether they are once it has its
+     * slot, immediately before it goes out. Waiting for its slot or for the network, a request can
+     * wait minutes.
      */
-    private suspend fun send(request: MapHttpRequest, host: String, conditional: Boolean): MapHttpResponse? {
+    private suspend fun send(request: MapHttpRequest, conditional: Boolean): MapHttpResponse {
         while (true) {
-            if (!mayAsk(host)) return null
             awaitRequestsAllowed()
-            fetcher.fetch(request, conditional) { mayAsk(host) && requestsAllowedNow() }?.let { return it }
+            fetcher.fetch(request, conditional) { requestsAllowedNow() }?.let { return it }
         }
     }
 
@@ -183,47 +131,42 @@ internal class MapHttpResources(
         }
     }
 
-    /** `null` when [host] may no longer be asked, and nothing was sent. */
-    private suspend fun fetchOnce(request: MapHttpRequest, host: String, conditional: Boolean): MapHttpLoad? {
+    private suspend fun fetchOnce(request: MapHttpRequest, conditional: Boolean): MapHttpLoad {
         val response = try {
-            send(request, host, conditional)
+            send(request, conditional)
         } catch (_: IOException) {
             return MapHttpLoad.Failed(MapHttpLoad.Reason.CONNECTION, "No connection")
         }
-        return response?.let { read(request, it, host, conditional) }
+        return read(request, response, conditional)
     }
 
-    private suspend fun read(
-        request: MapHttpRequest,
-        response: MapHttpResponse,
-        host: String,
-        conditional: Boolean
-    ): MapHttpLoad? = when (response.code) {
-        MapHttpResponse.HTTP_OK, MapHttpResponse.HTTP_PARTIAL -> MapHttpLoad.Bytes(
-            bytes = response.bytes ?: ByteArray(0),
-            etag = response.etag,
-            mustRevalidate = response.mustRevalidate,
-            modified = response.modified,
-            expires = response.expires
-        )
+    private suspend fun read(request: MapHttpRequest, response: MapHttpResponse, conditional: Boolean): MapHttpLoad =
+        when (response.code) {
+            MapHttpResponse.HTTP_OK, MapHttpResponse.HTTP_PARTIAL -> MapHttpLoad.Bytes(
+                bytes = response.bytes ?: ByteArray(0),
+                etag = response.etag,
+                mustRevalidate = response.mustRevalidate,
+                modified = response.modified,
+                expires = response.expires
+            )
 
-        MapHttpResponse.HTTP_NO_CONTENT -> MapHttpLoad.NoContent(response.modified, response.expires)
-        MapHttpResponse.HTTP_NOT_MODIFIED -> notModified(request, response, host, conditional)
-        // A tile the server has none of is drawn empty, as MapLibre's own loader draws it.
-        MapHttpResponse.HTTP_NOT_FOUND -> if (request.kind == MapResourceKind.Tile) {
-            MapHttpLoad.NoContent(response.modified, response.expires)
-        } else {
-            MapHttpLoad.Failed(MapHttpLoad.Reason.NOT_FOUND, "Not found")
+            MapHttpResponse.HTTP_NO_CONTENT -> MapHttpLoad.NoContent(response.modified, response.expires)
+            MapHttpResponse.HTTP_NOT_MODIFIED -> notModified(request, response, conditional)
+            // A tile the server has none of is drawn empty, as MapLibre's own loader draws it.
+            MapHttpResponse.HTTP_NOT_FOUND -> if (request.kind == MapResourceKind.Tile) {
+                MapHttpLoad.NoContent(response.modified, response.expires)
+            } else {
+                MapHttpLoad.Failed(MapHttpLoad.Reason.NOT_FOUND, "Not found")
+            }
+
+            MapHttpResponse.HTTP_TOO_MANY_REQUESTS ->
+                MapHttpLoad.Failed(MapHttpLoad.Reason.RATE_LIMIT, "Rate limited", response.retryAfter)
+
+            in MapHttpResponse.HTTP_SERVER_ERRORS ->
+                MapHttpLoad.Failed(MapHttpLoad.Reason.SERVER, "Server error ${response.code}")
+
+            else -> MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "HTTP ${response.code}")
         }
-
-        MapHttpResponse.HTTP_TOO_MANY_REQUESTS ->
-            MapHttpLoad.Failed(MapHttpLoad.Reason.RATE_LIMIT, "Rate limited", response.retryAfter)
-
-        in MapHttpResponse.HTTP_SERVER_ERRORS ->
-            MapHttpLoad.Failed(MapHttpLoad.Reason.SERVER, "Server error ${response.code}")
-
-        else -> MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "HTTP ${response.code}")
-    }
 
     /**
      * A 304. MapLibre's ambient cache stores a *not modified* answer's `must-revalidate` with it,
@@ -238,9 +181,8 @@ internal class MapHttpResources(
     private suspend fun notModified(
         request: MapHttpRequest,
         response: MapHttpResponse,
-        host: String,
         conditional: Boolean
-    ): MapHttpLoad? {
+    ): MapHttpLoad {
         val modified = response.modified ?: request.priorModified
         val priorData = request.priorData
         return when {
@@ -254,7 +196,7 @@ internal class MapHttpResources(
                 expires = response.expires
             )
 
-            response.mustRevalidate && conditional -> fetchOnce(request, host, conditional = false)
+            response.mustRevalidate && conditional -> fetchOnce(request, conditional = false)
             else -> MapHttpLoad.NotModified(modified = modified, expires = response.expires)
         }
     }
@@ -307,9 +249,5 @@ internal class MapHttpResources(
         val CATCH_UP = 1.seconds
 
         fun doubling(times: Int): Duration = (1L shl times.coerceIn(0, MAX_DOUBLINGS)).seconds
-
-        /** The host of a catalog URL template, which holds `{z}`-style placeholders a URL parser refuses. */
-        fun templateHost(template: String): String =
-            template.substringAfter("://").substringBefore('/').substringBefore('?').lowercase(Locale.ROOT)
     }
 }

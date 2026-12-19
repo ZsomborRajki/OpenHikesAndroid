@@ -1,6 +1,5 @@
 package app.openhikes.core.map
 
-import app.openhikes.core.model.MAP_CACHE_BYTE_LIMIT
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
@@ -98,7 +97,7 @@ class MapLibreAmbientCacheTest {
 
     @OptIn(ExperimentalMaplibreComposeApi::class)
     @Test
-    fun mapLibreGetsTheFileSettingsMeasuresAtTheSizeStadiasQuotaCounts() {
+    fun mapLibreGetsTheFileSettingsMeasuresAtTheSizeTheAppSets() {
         val database = File(tempFolder.root, "maplibre-cache.db")
 
         val options = MapRuntimeOptions(MapRuntimeOptions.Standard) { useAmbientCache(database) }

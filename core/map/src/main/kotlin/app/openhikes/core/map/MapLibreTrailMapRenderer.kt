@@ -21,16 +21,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.OfflineTileArchiveSource
-import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleKind
 import app.openhikes.core.model.OpenHikesVectorPaletteId
-import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import javax.inject.Inject
@@ -80,26 +77,17 @@ internal data class MapStylePlan(
 
 /**
  * An online style draws while a connection is allowed, and also without one once it has drawn this
- * session ([loadedRemoteStyleIds]): MapLibre keeps what it showed. A raster style with tiles kept
- * on this device ([keptStyleIds]) draws without one from any launch: its tiles are asked for as
- * ever, and [KeptRasterTiles] answers them from what was kept, with no network. One never drawn and
- * with nothing kept shows nothing offline; [MapBasemapCoordinator] then offers the downloaded map
- * in its place.
+ * session ([loadedRemoteStyleIds]): MapLibre keeps what it showed. One never drawn shows nothing
+ * offline; [MapBasemapCoordinator] then offers the downloaded map in its place. A stored id the
+ * catalog does not know draws the default map ([MapStyleCatalog.style]).
  */
 internal fun resolveMapStylePlan(
     overlayState: MapOverlayState,
     allowRemoteRequests: Boolean,
-    loadedRemoteStyleIds: Set<String>,
-    entitlement: ProEntitlement,
-    mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty,
-    keptStyleIds: Set<String> = emptySet()
+    loadedRemoteStyleIds: Set<String>
 ): MapStylePlan {
-    // The one gate (MapStyleCatalog.renderable), here too: whoever handed the map this id, a style
-    // never draws without its key, nor a Pro style for a hiker OpenHikes Pro does not unlock. Tiles
-    // kept for a locked Pro style therefore never draw: the free style drawn instead is not theirs.
-    val style = MapStyleCatalog.renderable(overlayState.mapStyleId, mapProviderKeys, entitlement)
-    val keptOffline = style.kind == MapStyleKind.RASTER_TILES && style.keepsBrowsedTiles && style.id in keptStyleIds
-    val remoteAllowed = allowRemoteRequests || style.id in loadedRemoteStyleIds || keptOffline
+    val style = MapStyleCatalog.style(overlayState.mapStyleId)
+    val remoteAllowed = allowRemoteRequests || style.id in loadedRemoteStyleIds
     val showsHikingRoutes = overlayState.showsHikingRoutes
     val backdrop = mapBackdropFor(style)
     return when (style.kind) {
@@ -113,7 +101,7 @@ internal fun resolveMapStylePlan(
         )
 
         MapStyleKind.REMOTE_VECTOR_STYLE -> {
-            val remoteStyleUrl = style.resolvedUrl(mapProviderKeys)
+            val remoteStyleUrl = style.urlTemplate
             val usableUrl = remoteStyleUrl?.takeIf { remoteAllowed }
             MapStylePlan(
                 baseStyle = usableUrl?.let(BaseStyle::Uri) ?: BaseStyle.Empty,
@@ -124,7 +112,7 @@ internal fun resolveMapStylePlan(
         }
 
         MapStyleKind.RASTER_TILES -> {
-            val rasterUrl = if (remoteAllowed) style.resolvedUrl(mapProviderKeys) else null
+            val rasterUrl = if (remoteAllowed) style.urlTemplate else null
             MapStylePlan(
                 // The same base as the OpenHikes maps, so switching between them keeps the style
                 // and only swaps layers, as it did before the OpenHikes maps named glyphs.
@@ -154,11 +142,9 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val pathTileProviderFactory: OpenHikesPathTileProviderFactory,
     private val offlineTileArchives: OfflineTileArchiveSource,
     private val vectorTileArchivesManager: VectorTileArchivesManager,
-    private val mapProviderKeys: MapProviderKeys,
     private val hikingRoutesTileProvider: HikingRoutesTileProvider,
     private val basemapCoordinator: MapBasemapCoordinator,
     private val browsedTileKeeper: BrowsedTileKeeper,
-    private val proEntitlementRepository: ProEntitlementRepository,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -202,9 +188,6 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         }
         val allowRemoteRequests by mapNetworkPolicy.allowsInteractiveMapRequests.collectAsStateWithLifecycle()
         val basemapSession by basemapCoordinator.session.collectAsStateWithLifecycle()
-        // Locked until the entitlement is read: the shell hands over a Pro style only once it is.
-        val entitlement by proEntitlementRepository.entitlement
-            .collectAsStateWithLifecycle(initialValue = ProEntitlement.NOT_ENTITLED)
         var isPanLocked by remember { mutableStateOf(false) }
 
         val sourceSpec = rememberOpenHikesVectorSourceSpec(
@@ -216,10 +199,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         val stylePlan = resolveMapStylePlan(
             overlayState = overlayState,
             allowRemoteRequests = allowRemoteRequests,
-            loadedRemoteStyleIds = basemapSession.loadedRemoteStyleIds,
-            entitlement = entitlement,
-            mapProviderKeys = mapProviderKeys,
-            keptStyleIds = basemapSession.keptStyleIds
+            loadedRemoteStyleIds = basemapSession.loadedRemoteStyleIds
         )
         val mapState = rememberTrailMapState(
             stylePlan = stylePlan,
@@ -454,7 +434,7 @@ private fun rememberTrailMapState(
     initialCameraPosition = initialCameraState.toMapLibreCameraPosition()
 ) {
     // The hiking routes are cased over a map drawn dark, read like the lines' outline below from
-    // the map drawn (the style after MapStyleCatalog.renderable), never from the phone's theme.
+    // the map drawn, never from the phone's theme.
     val hikingRoutesLines = stylePlan.backdrop.hikingRoutesLines()
     if (stylePlan.usesOpenHikesVector) {
         OpenHikesVectorBaseLayers(

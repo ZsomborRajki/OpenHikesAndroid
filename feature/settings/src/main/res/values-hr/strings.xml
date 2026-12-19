@@ -158,8 +158,4 @@
     <string name="settings_delete_saved_tiles_confirm">Obriši sve</string>
     <string name="settings_delete_saved_tiles_cancel">Poništi</string>
     <string name="settings_delete_saved_tiles_failed">Neke spremljene pločice nije moguće obrisati. Karte tura prikazuju što je ostalo.</string>
-    <string name="settings_section_subscription">Pretplata</string>
-    <string name="settings_pro_subscribed">Pretplaćeno</string>
-    <string name="settings_pro_paywall_hint">Otvara zaslon pretplate, gdje se kupnje mogu i obnoviti.</string>
-    <string name="settings_pro_manage_hint">Otvara postavke pretplate na Google Playu.</string>
 </resources>

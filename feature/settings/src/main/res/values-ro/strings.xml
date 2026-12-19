@@ -158,8 +158,4 @@
     <string name="settings_delete_saved_tiles_confirm">Ștergeți tot</string>
     <string name="settings_delete_saved_tiles_cancel">Anulați</string>
     <string name="settings_delete_saved_tiles_failed">Unele dale salvate nu au putut fi șterse. „Hărțile drumețiilor” arată ce a rămas.</string>
-    <string name="settings_section_subscription">Abonament</string>
-    <string name="settings_pro_subscribed">Abonament activ</string>
-    <string name="settings_pro_paywall_hint">Deschide ecranul abonamentului, unde pot fi restaurate și achizițiile.</string>
-    <string name="settings_pro_manage_hint">Deschide configurările abonamentelor din Google Play.</string>
 </resources>
