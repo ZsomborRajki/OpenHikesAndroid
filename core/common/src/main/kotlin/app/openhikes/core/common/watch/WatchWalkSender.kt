@@ -225,9 +225,7 @@ class WatchWalkSender @Inject constructor(
         val armLeft = synchronized(lock) {
             (armLeftToAttempt && backgroundAttempts == 0).also { if (it) armLeftToAttempt = false }
         }
-        if (armLeft && !outcome.triesAgain && reload().any { isOffered(it.walkId) && hasAttemptsLeft(it.walkId) }) {
-            retryScheduler.arm()
-        }
+        if (armLeft && !outcome.triesAgain && anyOfferedWithAttemptsLeft()) retryScheduler.arm()
         return outcome
     }
 
@@ -329,8 +327,12 @@ class WatchWalkSender @Inject constructor(
      */
     private suspend fun letRetryGoIfSpent() {
         if (synchronized(lock) { backgroundAttempts > 0 }) return
-        if (reload().none { isOffered(it.walkId) && hasAttemptsLeft(it.walkId) }) retryScheduler.disarm()
+        if (!anyOfferedWithAttemptsLeft()) retryScheduler.disarm()
     }
+
+    /** Whether a walk waits that a round offers and that has background attempts left. */
+    private suspend fun anyOfferedWithAttemptsLeft(): Boolean =
+        reload().any { isOffered(it.walkId) && hasAttemptsLeft(it.walkId) }
 
     /** After rounds that left a walk unsent, the process's own next try; under [lock]. */
     private fun scheduleOwnRetry() {
