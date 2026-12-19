@@ -15,7 +15,8 @@ name: Release
 #   that touches the release path, it is a dry run (the `dry-run` job): the same scripts with a
 #   throwaway upload key made in the job and placeholder map keys, no secret, and no upload. Its
 #   bundles are kept for a week, named not-for-play: Play would take the throwaway key as the app's
-#   upload key, so never upload one.
+#   upload key, so never upload one. That a release built without the upload key stays unsigned is
+#   checked by ci.yml, on the release apps it already builds.
 #
 # Least privilege: no permissions by default, each job asks for its own; secrets reach only the
 # step that uses them, and every Gradle run in a step that holds them runs without a daemon and
@@ -46,7 +47,9 @@ on:
       - app/build.gradle.kts
       - app/proguard-rules.pro
       - wear/build.gradle.kts
-      - '**/AndroidManifest.xml'
+      # The merged manifests check_bundles.py reads; test-only and the release journey's are not.
+      - '**/src/main/AndroidManifest.xml'
+      - '!releasetest/**'
 
 permissions: {}
 
@@ -125,10 +128,6 @@ jobs:
             app/build/outputs/mapping/release/mapping.txt
             wear/build/outputs/bundle/release/wear-release.aab
             wear/build/outputs/mapping/release/mapping.txt
-
-      # After the bundles are kept: this rebuilds the phone's release keyless, rewriting its mapping.
-      - name: Check a release built with no upload key stays unsigned
-        run: .github/scripts/release/check-unsigned-release.sh --stacktrace
 
   # Before the release job asks for approval: a tag on a commit that is not on main, or a malformed
   # tag, fails here with no secret in reach, and the summary shows the approver what they approve.

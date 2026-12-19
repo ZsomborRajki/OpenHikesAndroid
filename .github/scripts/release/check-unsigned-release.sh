@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Builds both release APKs with no upload key in the environment, the way every local and
-# pull-request build runs, and checks they come out unsigned: the build succeeds, AGP names them
-# *-release-unsigned.apk, and apksigner finds no signature. Extra arguments go to Gradle.
+# Checks that both release APKs built with no upload key in the environment, the way every local
+# and pull-request build runs, came out unsigned: AGP named them *-release-unsigned.apk, wrote no
+# signed one, and apksigner finds no signature. It builds nothing: run it after
+# `./gradlew :app:assembleRelease :wear:assembleRelease`, as ci.yml's verify job does.
 set -euo pipefail
 
-rm -rf app/build/outputs/apk/release wear/build/outputs/apk/release
-env -u OPENHIKES_UPLOAD_STORE_FILE -u OPENHIKES_UPLOAD_STORE_PASSWORD \
-    -u OPENHIKES_UPLOAD_KEY_ALIAS -u OPENHIKES_UPLOAD_KEY_PASSWORD \
-    ./gradlew --no-daemon :app:assembleRelease :wear:assembleRelease "$@"
+for name in OPENHIKES_UPLOAD_STORE_FILE OPENHIKES_UPLOAD_STORE_PASSWORD OPENHIKES_UPLOAD_KEY_ALIAS \
+    OPENHIKES_UPLOAD_KEY_PASSWORD; do
+    if [[ -n "${!name:-}" ]]; then
+        echo "::error::$name is set, so these release APKs say nothing about a build with no upload key."
+        exit 1
+    fi
+done
 
 build_tools=$(find "${ANDROID_HOME:?}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
 if [[ ! -x "$build_tools/apksigner" ]]; then
@@ -19,12 +23,12 @@ for module in app wear; do
     directory="$module/build/outputs/apk/release"
     unsigned="$directory/$module-release-unsigned.apk"
     if [[ ! -f "$unsigned" ]]; then
-        echo "::error::$module built no $unsigned: $(ls "$directory" 2>/dev/null | tr '\n' ' ')"
+        echo "::error::$module has no $unsigned: $(ls "$directory" 2>/dev/null | tr '\n' ' ')"
         status=1
         continue
     fi
     if [[ -f "$directory/$module-release.apk" ]]; then
-        echo "::error::$module also wrote a signed $directory/$module-release.apk with no upload key set."
+        echo "::error::$module also has a signed $directory/$module-release.apk with no upload key set."
         status=1
     fi
     verdict=$("$build_tools/apksigner" verify "$unsigned" 2>&1 || true)
