@@ -3,6 +3,7 @@ package app.openhikes.core.location
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.SharedRecordingSnapshot
@@ -12,6 +13,7 @@ import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -101,6 +103,73 @@ class RecordingWidgetCadenceTest {
             harness.scope.cancel()
         }
     }
+
+    /**
+     * The process recording a hike dies with the hike on the widgets. The next launch's recovery
+     * keeps the hike unsaved (its draft cannot be written): the widgets stop showing a recording
+     * under way. A launch whose recovery carries the recording on shows it still.
+     */
+    @Test
+    fun aRecordingKeptAtTheNextLaunchNoLongerShowsAsUnderWay() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val journalDir = tempFolder.newFolder()
+        val clock = TestClock()
+        val store = SyncWidgetStore()
+        val widgets = SyncWidgetDispatcher(store)
+
+        val dying = launchRecordingEngine(dispatcher, journalDir, LibraryStorage.Durable, clock)
+        val ticks = SyncMinuteTicks()
+        startSync(dying, store, widgets, ticks, dispatcher)
+        dying.walkWithAPause()
+        ticks.tick()
+        val sessionId = checkNotNull(dying.controller.state.value.sessionId)
+        assertThat(store.loadRecording()?.sessionId).isEqualTo(sessionId)
+        dying.end()
+        assertThat(store.loadRecording()?.isCapturingFixes).isTrue()
+
+        // A launch that brings the recording back shows it as before.
+        val resumed = launchRecordingEngine(dispatcher, journalDir, LibraryStorage.Durable, clock)
+        try {
+            startSync(resumed, store, widgets, SyncMinuteTicks(), dispatcher)
+            resumed.controller.recoverOpenSession(automaticallyResume = true)
+            assertThat(resumed.controller.state.value.sessionId).isEqualTo(sessionId)
+            assertThat(store.loadRecording()?.sessionId).isEqualTo(sessionId)
+        } finally {
+            resumed.end()
+        }
+
+        // A launch that keeps it unsaved: a hike waits, and no recording is under way.
+        val library = LocalFakeHikeRepository().apply { failingDraftClaims = 1 }
+        val keeping = launchRecordingEngine(dispatcher, journalDir, LibraryStorage.Durable, clock, library)
+        try {
+            startSync(keeping, store, widgets, SyncMinuteTicks(), dispatcher)
+            val updates = widgets.trailUpdates
+            keeping.controller.recoverOpenSession(automaticallyResume = true)
+            val state = keeping.controller.state.value
+            assertThat(state.phase).isEqualTo(RecordingPhase.IDLE)
+            assertThat(state.keptRecording?.sessionId).isEqualTo(sessionId)
+            assertThat(store.loadRecording()).isNull()
+            assertThat(widgets.trailUpdates).isEqualTo(updates + 1)
+        } finally {
+            keeping.end()
+        }
+    }
+
+    private fun startSync(
+        launch: RecordingEngineLaunch,
+        store: SyncWidgetStore,
+        widgets: SyncWidgetDispatcher,
+        ticks: SyncMinuteTicks,
+        dispatcher: CoroutineDispatcher
+    ) = RecordingWidgetSync(
+        recordingController = launch.controller,
+        snapshotStore = store,
+        updateDispatcher = widgets,
+        clock = launch.clock,
+        minuteTicks = ticks,
+        defaultDispatcher = dispatcher,
+        applicationScope = launch.scope
+    ).start()
 
     private fun TestScope.createHarness(): Harness {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)

@@ -109,7 +109,7 @@ class RecordingWidgetSync @Inject constructor(
         val phaseChanged = state.phase != lastPhase || sessionId != lastSessionId
 
         if (state.phase == RecordingPhase.IDLE || sessionId == null) {
-            handleInactive(phaseChanged)
+            handleInactive(phaseChanged, hikeKept = state.phase == RecordingPhase.IDLE && state.keptRecording != null)
             return@withLock
         }
 
@@ -229,7 +229,14 @@ class RecordingWidgetSync @Inject constructor(
         }
     }
 
-    private suspend fun handleInactive(phaseChanged: Boolean) {
+    /**
+     * No recording under way. One this process wrote is cleared from the widgets. So is one an
+     * earlier process wrote and never cleared, once a hike is kept unsaved ([hikeKept]): a launch
+     * whose recovery keeps the recording that process died in shows it neither as under way nor
+     * as saved. Before that, an earlier process's snapshot may yet be the recording a recovery
+     * brings back, and is left alone.
+     */
+    private suspend fun handleInactive(phaseChanged: Boolean, hikeKept: Boolean) {
         val previousSession = lastSessionId
         lastSessionId = null
         lastPhase = RecordingPhase.IDLE
@@ -240,6 +247,10 @@ class RecordingWidgetSync @Inject constructor(
         latestInput = null
         if (previousSession != null) {
             snapshotStore.clearRecording(previousSession)
+            updateDispatcher.requestTrailWidgetUpdate()
+            updateDispatcher.requestQuickSettingsTileUpdate()
+        } else if (hikeKept && snapshotStore.loadRecording() != null) {
+            snapshotStore.clearRecording(sessionId = null)
             updateDispatcher.requestTrailWidgetUpdate()
             updateDispatcher.requestQuickSettingsTileUpdate()
         } else if (phaseChanged) {
