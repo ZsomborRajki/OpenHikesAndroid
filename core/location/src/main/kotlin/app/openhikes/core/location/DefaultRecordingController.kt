@@ -104,6 +104,7 @@ internal class DefaultRecordingController @Inject constructor(
         userSettingsRepository = userSettingsRepository,
         launchConfigHolder = launchConfigHolder,
         hikeReminderController = hikeReminderController,
+        motionFeed = motionFeed,
         scope = applicationScope,
         onReplayFix = { fix, receivedAt -> lifecycleSupport.acceptFix(fix, receivedAt) },
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
@@ -175,6 +176,7 @@ internal class DefaultRecordingController @Inject constructor(
             motionFeed.motionState.collect { motion ->
                 engineMutex.withLock {
                     runtime.latestMotionState = motion
+                    autoPauseSupport.motionChanged()
                 }
             }
         }
@@ -411,6 +413,8 @@ internal class DefaultRecordingController @Inject constructor(
             runtime.stateFlow.value = current.copy(recoveryState = RecordingRecoveryState.Absent)
         }
     }
+
+    override suspend fun hasUnsettledRecording(): Boolean = state.value.isActive || journal.hasSession()
 
     override suspend fun recoverOpenSession(automaticallyResume: Boolean) = withContext(engineContext) {
         engineMutex.withLock {

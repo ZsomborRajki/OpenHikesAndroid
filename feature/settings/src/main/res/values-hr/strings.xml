@@ -7,8 +7,27 @@
     <string name="settings_section_recording">Snimanje i staza</string>
     <string name="settings_auto_pause_title">Automatska pauza</string>
     <string name="settings_auto_pause_summary">Pauzira snimanje kad stanete na pet minuta i nastavlja ga kad krenete dalje.</string>
+    <string name="settings_motion_sensors_title">Senzori pokreta</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes tijekom snimanja s uključenom automatskom pauzom čita brojač koraka kako bi razlikovao odmor od hodanja i kad GPS to ne može.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Dopustite aplikaciji OpenHikes da tijekom snimanja s uključenom automatskom pauzom čita brojač koraka kako bi razlikovala odmor od hodanja i kad GPS to ne može.</string>
+    <string name="settings_motion_sensors_allow">Dopusti</string>
+    <string name="settings_motion_sensors_open_system_settings">Otvara se u postavkama sustava</string>
     <string name="settings_hike_reminders_title">Podsjetnici za ture</string>
     <string name="settings_hike_reminders_summary">Obavještava vas kad krenete dok je tura pauzirana, kad stanete na 15 minuta tijekom snimanja ili na 30 minuta uz Automatsku pauzu, kad napustite stazu koju pratite ili kad biste mogli završiti po mraku.</string>
+    <string name="settings_background_tracking_title">Praćenje staze u pozadini</string>
+    <string name="settings_background_tracking_summary">OpenHikes može povremeno provjeravati vašu lokaciju dok je aplikacija zatvorena kako bi počeo pratiti stazu koju ste zadnju otvorili čim krenete njome.</string>
+    <string name="settings_background_tracking_needs_all_the_time">OpenHikes nema dopuštenje stalno koristiti vašu lokaciju, pa se ovo ne može izvoditi.</string>
+    <string name="settings_background_tracking_needs_precise">OpenHikes smije koristiti samo vašu približnu lokaciju, pa ne može znati kada stignete do staze.</string>
+    <string name="settings_background_tracking_needs_notifications">OpenHikes nema dopuštenje prikazivati obavijesti, pa se ovo ne može izvoditi.</string>
+    <string name="settings_background_tracking_battery_restricted">Potrošnja baterije za OpenHikes je ograničena, pa ovo možda neće raditi dok je OpenHikes zatvoren.</string>
+    <string name="settings_background_tracking_open_settings">Otvori Postavke</string>
+    <string name="settings_background_tracking_waiting">Otvorite stazu s uključenom opcijom “Prati ovu stazu” da biste je odabrali.</string>
+    <string name="settings_background_tracking_watching">Čeka se staza %1$s</string>
+    <string name="settings_background_tracking_disclosure_title">Koristiti vašu lokaciju dok je aplikacija zatvorena?</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes prikuplja podatke o lokaciji kako bi prepoznao kad stignete do staze koju ste zadnju otvorili i počeo je pratiti čim krenete, čak i kad je aplikacija zatvorena ili se ne koristi. Provjerene lokacije ostaju na ovom telefonu: nikad se ne spremaju uz planinarenje i nikad se nikamo ne šalju.\n\nAko ne želite, stazu i dalje možete sami pratiti, kao i dosad. To možete promijeniti bilo kad u Postavkama.</string>
+    <string name="settings_background_tracking_disclosure_steps">Da biste ga uključili, dopustite lokaciju i obavijesti kad Android pita, a zatim u postavkama koje otvori odaberite “%1$s”.</string>
+    <string name="settings_background_tracking_disclosure_continue">Nastavi</string>
+    <string name="settings_background_tracking_disclosure_not_now">Ne sad</string>
     <string name="settings_live_updates_title">Ažuriranja uživo</string>
     <string name="settings_live_updates_summary">Prikazuje udaljenost, proteklo vrijeme i napredak na stazi u stalnoj obavijesti tijekom snimanja ili praćenja.</string>
     <string name="settings_keep_screen_awake_title">Drži zaslon uključenim</string>
@@ -137,4 +156,8 @@
     <string name="settings_delete_saved_tiles_confirm">Obriši sve</string>
     <string name="settings_delete_saved_tiles_cancel">Poništi</string>
     <string name="settings_delete_saved_tiles_failed">Neke spremljene pločice nije moguće obrisati. Karte tura prikazuju što je ostalo.</string>
+    <string name="settings_section_subscription">Pretplata</string>
+    <string name="settings_pro_subscribed">Pretplaćeno</string>
+    <string name="settings_pro_paywall_hint">Otvara zaslon pretplate, gdje se kupnje mogu i obnoviti.</string>
+    <string name="settings_pro_manage_hint">Otvara postavke pretplate na Google Playu.</string>
 </resources>

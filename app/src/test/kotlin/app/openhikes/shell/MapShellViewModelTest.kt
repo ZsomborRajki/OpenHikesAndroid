@@ -51,6 +51,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -511,7 +512,8 @@ class MapShellViewModelTest {
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         weatherRepository: FakeWeatherRepository = FakeWeatherRepository(),
         locationFeed: FakeLocationFeed = FakeLocationFeed(),
-        firstRunTipsRepository: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository()
+        firstRunTipsRepository: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
+        proEntitlementRepository: FakeProEntitlementRepository? = null
     ): MapShellViewModel = MapShellViewModel(
         userSettingsRepository = userSettingsRepository,
         hikeRepository = hikeRepository,
@@ -538,7 +540,8 @@ class MapShellViewModelTest {
         clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
-        appReviewPrompt = FakeAppReviewPrompt()
+        appReviewPrompt = FakeAppReviewPrompt(),
+        proEntitlementRepository = proEntitlementRepository
     )
 
     @Test
@@ -554,7 +557,9 @@ class MapShellViewModelTest {
             hikes = emptyList(),
             claimCoordinator = MapClaimCoordinator(),
             editOverlayState = RouteEditOverlayState(),
-            userSettingsRepository = settingsRepo
+            userSettingsRepository = settingsRepo,
+            // OpenHikes Terrain Dark is a Pro map: this hiker subscribes.
+            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
         )
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             shellVm.chromeUiState.collect {}

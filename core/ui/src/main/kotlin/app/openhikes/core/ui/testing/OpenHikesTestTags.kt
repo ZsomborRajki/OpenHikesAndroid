@@ -40,6 +40,20 @@ object OpenHikesTestTags {
     const val MAP_MODES_API_KEY_NOTE = "map-modes-api-key-note"
     const val MAP_MODES_SAVE_ERROR = "map-modes-save-error"
     const val MAP_MODES_DOWNLOADED_MAP_NOTE = "map-modes-downloaded-map-note"
+    const val MAP_MODES_PRO_NOTE = "map-modes-pro-note"
+    const val MAP_MODES_PRO_CHOICE_NOTE = "map-modes-pro-choice-note"
+    const val PRO_PAYWALL_SCREEN = "map-paywall"
+    const val PRO_PAYWALL_CLOSE = "map-paywall-close"
+    const val PRO_PAYWALL_PRICE = "paywall-price"
+    const val PRO_PAYWALL_SUBSCRIBE = "paywall-subscribe-button"
+    const val PRO_PAYWALL_RESTORE = "paywall-restore-button"
+    const val PRO_PAYWALL_MANAGE = "paywall-manage-button"
+    const val PRO_PAYWALL_MESSAGE = "paywall-message"
+    const val PRO_PAYWALL_TERMS = "paywall-terms-link"
+    const val PRO_PAYWALL_PRIVACY = "paywall-privacy-link"
+    const val PRO_PAYWALL_NOTHING_TO_RESTORE = "paywall-nothing-to-restore"
+    const val PRO_PAYWALL_KEEPS_OSM_FREE = "paywall-feature-keeps-osm-free"
+    const val SETTINGS_PRO_ROW = "settings-pro-row"
     const val MAP_ZOOM_IN_BUTTON = "map-zoom-in-button"
     const val MAP_ZOOM_OUT_BUTTON = "map-zoom-out-button"
     const val MAP_RESET_NORTH_BUTTON = "map-reset-north-button"
@@ -60,6 +74,11 @@ object OpenHikesTestTags {
     const val DISTANCE_UNIT_METRIC = "distance-unit-metric"
     const val DISTANCE_UNIT_IMPERIAL = "distance-unit-imperial"
     const val AUTO_PAUSE_TOGGLE = "auto-pause-toggle"
+    const val MOTION_SENSORS_ROW = "motion-sensors-row"
+    const val MOTION_SENSORS_CHIP = "motion-sensors-chip"
+    const val MOTION_SENSORS_DISCLOSURE = "motion-sensors-disclosure"
+    const val MOTION_SENSORS_DISCLOSURE_CONTINUE = "motion-sensors-disclosure-continue"
+    const val MOTION_SENSORS_DISCLOSURE_NOT_NOW = "motion-sensors-disclosure-not-now"
     const val HIKE_REMINDERS_TOGGLE = "hike-reminders-toggle"
     const val LIVE_UPDATES_TOGGLE = "live-updates-toggle"
     const val KEEP_SCREEN_AWAKE_TOGGLE = "keep-screen-awake-toggle"
@@ -82,6 +101,12 @@ object OpenHikesTestTags {
     const val HIKE_ORDER_DONE_BUTTON = "hike-order-done-button"
     const val HIKE_ORDER_REORDER_ACTION = "hike-order-reorder-action"
     const val LIBRARY_TOTALS_BUTTON = "library-totals-button"
+    const val LIBRARY_HISTORY_BUTTON = "library-history-button"
+    const val LIBRARY_HISTORY_LIST = "library-history-list"
+    const val LIBRARY_HISTORY_LOADING = "library-history-loading"
+    const val LIBRARY_HISTORY_EMPTY = "library-history-empty"
+    const val LIBRARY_HISTORY_ERROR = "library-history-error"
+    const val LIBRARY_HISTORY_RETRY = "library-history-retry"
     const val LIBRARY_TOTALS_SCREEN = "library-totals-screen"
     const val LIBRARY_TOTALS_BACK = "library-totals-back"
     const val LIBRARY_TOTALS_RETRY = "library-totals-retry"
@@ -610,6 +635,8 @@ object OpenHikesTestTags {
 
     fun mapStyleCard(styleId: String): String = "provider-row-$styleId"
 
+    fun proPaywallFeature(styleId: String): String = "paywall-feature-$styleId"
+
     fun mapPlaceSuggestion(index: Int): String = "map-place-suggestion-$index"
 
     fun hikeSegment(number: Int): String = "$HIKE_SEGMENT-$number"
@@ -637,6 +664,14 @@ object OpenHikesTestTags {
     fun hikeRowMoveUp(hikeId: String): String = "hike-row-move-up-$hikeId"
 
     fun hikeRowMoveDown(hikeId: String): String = "hike-row-move-down-$hikeId"
+
+    /** A row of the library's History, named by its entry's key (`walk:{id}` or `hike:{id}`). */
+    fun libraryHistoryRow(entryKey: String): String = "library-history-row-$entryKey"
+
+    fun libraryHistoryRowLine(entryKey: String): String = "library-history-row-line-$entryKey"
+
+    /** A month's header in the library's History, named by its key (`month:{yyyy-MM}`). */
+    fun libraryHistoryMonth(monthKey: String): String = "library-history-$monthKey"
 
     fun hikeSortOption(rawValue: String): String = "hike-sort-$rawValue"
 

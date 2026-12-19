@@ -26,6 +26,9 @@ package app.openhikes.core.common.storage
  *   being told every trail it keeps is gone;
  * - library backup and restore: a backup of the stand-in could replace a real one, and a restore
  *   keeps the archive's photo IDs, which are the kept library's own photo files;
+ * - *Background Trail Tracking*, which neither forgets its armed trail because the hike reads as
+ *   gone, nor arms another, nor confirms an arrival at the line, so it starts no walk on a hike the
+ *   stand-in lacks;
  * - the first-run tips, which would otherwise read the empty stand-in as a new hiker's library, and
  *   a tap on Record or Make a Trail would keep the hiker as a new one for every later launch.
  * - the map tiles hikes keep: deleting or editing a stand-in hike lets go of no kept tile, and the

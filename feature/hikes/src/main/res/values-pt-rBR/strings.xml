@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">OK</string>
     <string name="hikes_reorder_hint">Use as setas para organizar sua biblioteca.</string>
     <string name="hikes_totals_button">Totais</string>
+    <string name="hikes_history_button">Histórico</string>
+    <string name="hikes_history_empty_title">Nenhuma trilha ainda</string>
+    <string name="hikes_history_error_title">Não foi possível carregar seu histórico</string>
+    <string name="hikes_history_row_hiked">%1$s percorridos</string>
     <string name="library_totals_title">Totais</string>
     <string name="library_totals_all_time">Desde Sempre</string>
     <string name="library_totals_records">Recordes</string>

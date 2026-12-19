@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Gotowe</string>
     <string name="hikes_reorder_hint">Uporządkuj bibliotekę za pomocą strzałek.</string>
     <string name="hikes_totals_button">Podsumowanie</string>
+    <string name="hikes_history_button">Historia</string>
+    <string name="hikes_history_empty_title">Nie ma jeszcze wędrówek</string>
+    <string name="hikes_history_error_title">Nie udało się wczytać Twojej historii</string>
+    <string name="hikes_history_row_hiked">Przebyto %1$s</string>
     <string name="library_totals_title">Podsumowanie</string>
     <string name="library_totals_all_time">Od zawsze</string>
     <string name="library_totals_records">Rekordy</string>

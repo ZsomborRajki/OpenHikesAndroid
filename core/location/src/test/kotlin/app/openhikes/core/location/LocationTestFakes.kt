@@ -32,14 +32,12 @@ import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.SettledRecordingStop
-import app.openhikes.core.model.StepCountSample
 import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.testing.EnglishRecordingTitleWords
-import app.openhikes.core.testing.TestClock
 import java.io.IOException
 import java.util.Collections
 import javax.inject.Inject
@@ -296,6 +294,9 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
     override suspend fun setAutoSaveTilesEnabled(enabled: Boolean) = Unit
     override suspend fun setSavePhotosToLibrary(enabled: Boolean) = Unit
     override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) = Unit
+    override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) {
+        state.update { it.copy(backgroundTrailTrackingEnabled = enabled) }
+    }
 
     override suspend fun setCommonsPhotosEnabled(enabled: Boolean) = Unit
     override suspend fun setMapStyleId(styleId: String) = Unit
@@ -319,6 +320,10 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
 
     override suspend fun setTrailPhotosShown(shown: Boolean) {
         state.update { it.copy(trailPhotosShown = shown) }
+    }
+
+    override suspend fun setMotionAccessAsked(asked: Boolean) {
+        state.update { it.copy(motionAccessAsked = asked) }
     }
 
     override suspend fun setPlaceSymbolVisible(symbol: app.openhikes.core.model.TrailPlaceSymbol, visible: Boolean) {
@@ -360,6 +365,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override val mapRoutes: Flow<List<HikeMapRoute>> = MutableStateFlow(emptyList())
     override val libraryLines: Flow<List<app.openhikes.core.model.LibraryLine>> = MutableStateFlow(emptyList())
     override val totalsInvalidation: Flow<Long> = MutableStateFlow(0L)
+
+    override val libraryOutingsInvalidation: Flow<Long> = MutableStateFlow(0L)
 
     fun setLocalStateForTest(localState: HikeLocalState) {
         localStateMap.update { it + (localState.hikeId to localState) }
@@ -517,6 +524,11 @@ internal class LocalFakeHikeRepository : HikeRepository {
         asOfEpochMillis: Long,
         zoneId: java.time.ZoneId
     ): Result<app.openhikes.core.model.LibraryTotals> = error("Unused")
+
+    override suspend fun computeLibraryHistory(
+        asOfEpochMillis: Long,
+        zoneId: java.time.ZoneId
+    ): Result<app.openhikes.core.model.LibraryHistory> = error("Unused")
     override suspend fun seedFixtureIfConfigured(): HikeId? = null
 
     fun getHike(hikeId: HikeId): Hike? = hikesState.value.firstOrNull { it.id == hikeId }
@@ -822,47 +834,5 @@ internal class FakeJunctionSpeechBackendFactory(
             created.completeInit(autoStatus)
         }
         return created
-    }
-}
-
-/**
- * [StepCountSensor] fake playing cumulative counts stamped on the test clock; readings sent while
- * it is not listening are lost, like a stopped hardware sensor's.
- */
-internal class LocalFakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
-    var isAvailable: Boolean = true
-    var startCount: Int = 0
-        private set
-    var stopCount: Int = 0
-        private set
-
-    /** While set and open, flushes never complete: nothing confirms the batch was delivered. */
-    var flushGate: CompletableDeferred<Unit>? = null
-    private var listener: StepCountSensor.Listener? = null
-
-    val isListening: Boolean
-        get() = listener != null
-
-    override fun start(listener: StepCountSensor.Listener): Boolean {
-        if (!isAvailable) return false
-        startCount += 1
-        this.listener = listener
-        return true
-    }
-
-    override suspend fun flush() {
-        flushGate?.await()
-        listener?.onDelivered(clock.now().toEpochMilli())
-    }
-
-    override fun stop() {
-        stopCount += 1
-        // Stopping flushes the batch first; a hanging flush never confirms it.
-        if (flushGate?.isCompleted != false) listener?.onDelivered(clock.now().toEpochMilli())
-        listener = null
-    }
-
-    fun emit(cumulativeSteps: Long, atEpochMillis: Long = clock.now().toEpochMilli()) {
-        listener?.onReading(StepCountSample(epochMillis = atEpochMillis, cumulativeSteps = cumulativeSteps))
     }
 }

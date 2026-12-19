@@ -112,4 +112,5 @@ private fun SettingsPreference.titleResId(): Int = when (this) {
     SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT -> R.string.settings_health_connect_title
     SettingsPreference.COMMONS_PHOTOS -> R.string.settings_commons_photos_title
     SettingsPreference.AUTO_SAVE_TILES -> R.string.settings_auto_save_tiles_title
+    SettingsPreference.BACKGROUND_TRAIL_TRACKING -> R.string.settings_background_tracking_title
 }

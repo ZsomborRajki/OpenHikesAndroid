@@ -114,7 +114,8 @@ fun HikePhotoViewerRoute(
  * credit bar names a Commons copy's author with links to its page and license, someone else's
  * photo by its author, and the hiker's own by when it was taken in [zoneId].
  *
- * [decodedPhotos] stands in for pictures already decoded, so previews can show a loaded photo.
+ * [decodedPhotos] stands in for pictures already decoded, so previews can show a loaded photo, and
+ * [barsInitiallyVisible] `false` shows it with the bars cleared away, as a tap leaves it.
  */
 @Composable
 fun HikePhotoViewerScreen(
@@ -125,7 +126,8 @@ fun HikePhotoViewerScreen(
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
     zoneId: ZoneId = ZoneId.systemDefault(),
-    decodedPhotos: Map<String, ImageBitmap> = emptyMap()
+    decodedPhotos: Map<String, ImageBitmap> = emptyMap(),
+    barsInitiallyVisible: Boolean = true
 ) {
     val photos = uiState.photos
     val photoIds = remember(photos) { photos.map { it.id } }
@@ -155,6 +157,7 @@ fun HikePhotoViewerScreen(
         onOpenUrl = onOpenUrl,
         pageKey = { index -> photoIds[index] },
         modifier = modifier.testTag(OpenHikesTestTags.PHOTO_VIEWER),
+        barsInitiallyVisible = barsInitiallyVisible,
         actions = {
             if (current != null) {
                 PhotoViewerActions(
@@ -213,7 +216,7 @@ private fun PhotoViewerActions(
             contentDescription = stringResource(R.string.photos_action_delete),
             onClick = { onAction(HikePhotoViewerAction.RequestDeletePhoto(currentPhotoId)) },
             enabled = !isDeleting,
-            tint = MaterialTheme.colorScheme.errorContainer,
+            tint = ViewerDestructiveContent,
             modifier = Modifier.testTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON)
         )
     }

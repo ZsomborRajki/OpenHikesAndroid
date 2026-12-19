@@ -8,6 +8,9 @@
     <string name="recording_notification_state_paused">In pausa</string>
     <string name="recording_notification_state_saving">Salvataggio dell’escursione…</string>
     <string name="recording_notification_state_following">Segue il sentiero</string>
+    <string name="following_notification_state_near_trail">Vicino al sentiero</string>
+    <string name="following_notification_near_trail_text">Il sentiero verrà seguito appena ti incammini.</string>
+    <string name="following_notification_action_not_now">Non ora</string>
     <string name="recording_notification_chip_paused">In pausa</string>
     <string name="recording_notification_chip_saving">Salvataggio in corso</string>
     <string name="recording_notification_action_pause">Pausa</string>
@@ -32,6 +35,8 @@
     <string name="reminder_long_auto_pause_body">La registrazione è in pausa automatica da %1$s e usa ancora la tua posizione. Se l’escursione è finita, interrompi la registrazione.</string>
     <string name="reminder_pause_recording_title">Stai facendo una pausa?</string>
     <string name="reminder_pause_recording_body">Non ti muovi da %1$s. Metti in pausa la registrazione per escludere la sosta dal tempo in movimento.</string>
+    <string name="trail_arrival_title">Hai raggiunto %1$s</string>
+    <string name="trail_arrival_body">Apri OpenHikes per iniziare a seguire il sentiero.</string>
     <string name="junction_warnings_enabled_announcement">Avvisi agli incroci attivati</string>
     <string name="junction_cue_keep_left_at_fork">Al bivio, tieni la sinistra</string>
     <string name="junction_cue_keep_left_at_fork_in">Tra %1$s, al bivio tieni la sinistra</string>

@@ -3,10 +3,17 @@
 
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Background Trail Tracking only, asked for when the hiker turns it on in Settings. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Asks Android again for Background Trail Tracking's location request after a restart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- The step counter, read during a recording for Auto-Pause. Asked for in context, never at
+         launch; the recording foreground service reads it, so no other service type is needed. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
     <queries>
         <intent>
@@ -23,6 +30,23 @@
         <receiver
             android:name=".HikeReminderActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".TrailArrivalReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".ArrivalGiveUpReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".BackgroundTrailTrackingRestartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

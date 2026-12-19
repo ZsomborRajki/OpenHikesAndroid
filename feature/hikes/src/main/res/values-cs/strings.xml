@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Hotovo</string>
     <string name="hikes_reorder_hint">Šipkami uspořádejte svou knihovnu.</string>
     <string name="hikes_totals_button">Souhrn</string>
+    <string name="hikes_history_button">Historie</string>
+    <string name="hikes_history_empty_title">Zatím žádné túry</string>
+    <string name="hikes_history_error_title">Vaši historii se nepodařilo načíst</string>
+    <string name="hikes_history_row_hiked">Ujito %1$s</string>
     <string name="library_totals_title">Souhrn</string>
     <string name="library_totals_all_time">Za celou dobu</string>
     <string name="library_totals_records">Rekordy</string>

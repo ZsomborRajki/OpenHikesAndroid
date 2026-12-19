@@ -7,8 +7,27 @@
     <string name="settings_section_recording">Registrazione e sentiero</string>
     <string name="settings_auto_pause_title">Pausa automatica</string>
     <string name="settings_auto_pause_summary">Mette in pausa una registrazione quando ti fermi per cinque minuti e la riprende quando riparti.</string>
+    <string name="settings_motion_sensors_title">Sensori di movimento</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes legge il contapassi mentre registri con la pausa automatica attiva, così può distinguere una sosta da una camminata anche quando il GPS non ci riesce.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Consenti a OpenHikes di leggere il contapassi mentre registri con la pausa automatica attiva, così può distinguere una sosta da una camminata anche quando il GPS non ci riesce.</string>
+    <string name="settings_motion_sensors_allow">Consenti</string>
+    <string name="settings_motion_sensors_open_system_settings">Si apre nelle impostazioni di sistema</string>
     <string name="settings_hike_reminders_title">Promemoria per le escursioni</string>
     <string name="settings_hike_reminders_summary">Ti avvisa quando riparti mentre un’escursione è in pausa, quando ti fermi per 15 minuti durante una registrazione o per 30 in pausa automatica, quando lasci il sentiero che stai seguendo o quando potresti arrivare con il buio.</string>
+    <string name="settings_background_tracking_title">Monitoraggio del sentiero in background</string>
+    <string name="settings_background_tracking_summary">OpenHikes può controllare la tua posizione ogni tanto mentre è chiusa, per iniziare a seguire l’ultimo sentiero che hai aperto appena ti ci incammini.</string>
+    <string name="settings_background_tracking_needs_all_the_time">OpenHikes non è autorizzata a usare sempre la tua posizione, quindi questa funzione non può essere eseguita.</string>
+    <string name="settings_background_tracking_needs_precise">OpenHikes può usare solo la tua posizione approssimativa, quindi non può capire quando raggiungi un sentiero.</string>
+    <string name="settings_background_tracking_needs_notifications">OpenHikes non è autorizzata a mostrare notifiche, quindi questa funzione non può essere eseguita.</string>
+    <string name="settings_background_tracking_battery_restricted">L’utilizzo della batteria di OpenHikes è limitato, quindi questa funzione potrebbe non funzionare mentre OpenHikes è chiusa.</string>
+    <string name="settings_background_tracking_open_settings">Apri Impostazioni</string>
+    <string name="settings_background_tracking_waiting">Apri un sentiero con «Segui questo sentiero» attivo per sceglierlo.</string>
+    <string name="settings_background_tracking_watching">In attesa di %1$s</string>
+    <string name="settings_background_tracking_disclosure_title">Usare la tua posizione quando l’app è chiusa?</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes raccoglie dati sulla posizione per capire quando raggiungi l’ultimo sentiero che hai aperto e iniziare a seguirlo appena ti incammini, anche quando l’app è chiusa o non in uso. Le posizioni controllate restano su questo telefono: non vengono mai salvate con un’escursione e non vengono mai inviate da nessuna parte.\n\nSe preferisci di no, puoi comunque seguire un sentiero da te, come ora. Puoi cambiare idea in qualsiasi momento nelle Impostazioni.</string>
+    <string name="settings_background_tracking_disclosure_steps">Per attivarlo, consenti la posizione e le notifiche quando Android lo chiede, poi scegli «%1$s» nelle impostazioni che apre.</string>
+    <string name="settings_background_tracking_disclosure_continue">Continua</string>
+    <string name="settings_background_tracking_disclosure_not_now">Non ora</string>
     <string name="settings_live_updates_title">Aggiornamenti in tempo reale</string>
     <string name="settings_live_updates_summary">Mostra distanza, tempo trascorso e avanzamento sul sentiero in una notifica continua mentre registri o segui un sentiero.</string>
     <string name="settings_keep_screen_awake_title">Mantieni lo schermo acceso</string>
@@ -137,4 +156,8 @@
     <string name="settings_delete_saved_tiles_confirm">Elimina tutto</string>
     <string name="settings_delete_saved_tiles_cancel">Annulla</string>
     <string name="settings_delete_saved_tiles_failed">Non è stato possibile eliminare alcuni tasselli salvati. «Mappe delle escursioni» mostra cosa resta.</string>
+    <string name="settings_section_subscription">Abbonamento</string>
+    <string name="settings_pro_subscribed">Abbonamento attivo</string>
+    <string name="settings_pro_paywall_hint">Apre la schermata dell’abbonamento, dove puoi anche ripristinare gli acquisti.</string>
+    <string name="settings_pro_manage_hint">Apre le impostazioni degli abbonamenti di Google Play.</string>
 </resources>

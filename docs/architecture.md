@@ -38,7 +38,8 @@ OpenHikesAndroid/
 │   │                            #   import/export, file stores, orphan sweeps
 │   ├── location/                # Location feed abstraction, FGS recording engine,
 │   │                            #   crash-safe TrackJournal, AutoPauseWatch,
-│   │                            #   RecordingFixPolicy, Live Updates controller
+│   │                            #   motion sensors, RecordingFixPolicy,
+│   │                            #   Live Updates controller
 │   ├── map/                     # Map surface contract + MapLibre Compose adapter,
 │   │                            #   PMTiles/offline country source, route renderers
 │   ├── wearable/                # The only Play services module: Wearable Data
@@ -51,12 +52,16 @@ OpenHikesAndroid/
 │                                #   phone-recording mirror, tile, ongoing activity
 │                                #   (depends on :core:model, :core:common,
 │                                #   :core:wearable only)
+├── releasetest/                 # Test-only module: UiAutomator journeys that
+│                                #   drive the installed, minified :app build
+│                                #   (benchmarkRelease) from their own process
 └── feature/
     ├── community/               # Community trail browse/search, trail preview &
     │                            #   import, Wikimedia Commons area photos & viewer
     ├── hikes/                   # Hike library (list, sort, search, GPX import),
     │                            #   hike detail (stats, rename/delete, walk
     │                            #   controls, export), route style, library totals
+    │                            #   & History
     ├── map/                     # Map Modes sheet (styles, hiking-routes toggle),
     │                            #   map search results pane, searched-place sheet
     ├── offlinemaps/             # Country/region catalog, Extra Detail & Elevation
@@ -106,10 +111,11 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   database file excluded from `<device-transfer>`.
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
   archives, atomic offline index, `TrackJournal` files, tile/routing caches,
-  map tiles kept with hikes, first-run tip retirement, and the map's last
-  viewpoint, which says roughly where the hiker has been) in
-  `Context.noBackupFilesDir` (or cache dir where appropriate) as defense in
-  depth alongside `dataExtractionRules`.
+  map tiles kept with hikes, first-run tip retirement, the map's last
+  viewpoint, which says roughly where the hiker has been, Google Play's last
+  "no" to OpenHikes Pro, and the trail Background Trail Tracking is armed for,
+  `datastore/armed_trail.pb`) in `Context.noBackupFilesDir` (or cache dir where
+  appropriate) as defense in depth alongside `dataExtractionRules`.
 - **Map tiles kept with hikes (*Auto-Save Tiles*):** `FileKeptTileStore`
   (`:core:data`) keeps them in `noBackupFilesDir/kept-map-tiles/`: each tile once
   under `tiles/<source>/<z>/<x>/<y>.tile`, and each hike's claims in
@@ -133,7 +139,15 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   *Clear Map Cache* never does. A write needs 200 MB of free space beyond the
   tile, and Stadia's tiles stay under 100 MB together; a refused or failed
   write leaves the map drawing from the network as before, and a delete that
-  fails says so and leaves the amount showing what is left.
+  fails says so and leaves the amount showing what is left. The maps whose
+  tiles are kept are exactly the catalog entries with `keepsBrowsedTiles`:
+  OpenHikes (in all four palettes, which share one tile set), and the Pro
+  styles Stadia Outdoors, Stamen Terrain and Thunderforest Outdoors; a style
+  added later keeps nothing unless its entry says so. A Pro style's tiles are
+  kept and served only while `MapStyleCatalog.renderable` lets that style
+  draw: while OpenHikes Pro is locked they are neither kept nor answered, and
+  never answer another style's requests, but they stay on the device and in
+  the Storage amount, and draw again when Pro comes back.
 - **Schema changes never drop the library:** both Room schemas are exported
   to `core/database/schemas/` and frozen (see *Settled decisions* in
   `AGENTS.md`). Release builds carry migrations only (`OpenHikesMigrations`);
@@ -212,6 +226,100 @@ bound alone in `HealthConnectModule` so test graphs swap in
   owes nothing more. The rationale `activity-alias` Health Connect requires
   opens the privacy policy (see *Privacy policy, terms & support page*), which
   lists exactly what a session carries.
+
+## OpenHikes Pro & Google Play Billing
+
+One monthly subscription (`ProSubscription.PRODUCT_ID`,
+`app.openhikes.pro.maps.monthly`, base plan `monthly`, `P1M`) unlocks the styles
+`MapStyleCatalog` marks `requiresPro`: OpenHikes Dark, OpenHikes Terrain Dark,
+Stadia Outdoors, Stamen Terrain, and Thunderforest Outdoors. The layers, from
+Play to pixels:
+
+- **Seam (`:core:common`):** `SubscriptionStore` asks what the account owns,
+  what the product's offers are, launches a purchase, acknowledges one, and
+  streams purchase updates, in plain value types (`StorePurchase`,
+  `StoreSubscriptionOffer`, `StoreAnswer`). `ProOfferSelection` picks what the
+  paywall sells: the `monthly` base plan's auto-renewing `P1M` price, or a free
+  trial offer on that plan ending in the same price. Nothing else is sold.
+- **Play (`:app` only):** `PlayBillingSubscriptionStore` is the only code that
+  imports `com.android.billingclient` (Play Billing Library 9, pending
+  purchases on, automatic service reconnection), bound alone in the release
+  source set's `BillingModule`. It launches the purchase flow over the screen
+  in front (`ScreenInFront`, shared with the rating prompt), queries
+  subscriptions with suspended ones included, and answers "unavailable" when
+  the phone has no Play Store (checked before connecting, so no connection is
+  attempted), Play billing is missing, or a UI-test launch is running. It
+  connects at every foreground and not only once the hiker touches Pro:
+  purchases also arrive outside the app (a promo code redeemed in the Play
+  Store, a resubscription from Play's subscription center, a new phone), and
+  Play refunds and revokes any purchase not acknowledged within three days.
+  The debug source set's `BillingModule` binds `LaunchGrantedSubscriptionStore`
+  instead: Play, unless the debug-only `ui_test_grants_pro` launch extra
+  (`LaunchConfig.grantsPro`) grants Pro for a manual check. Release has no
+  reader for it, and `ReleaseProGrantContractTest` fails if `src/main` or
+  `src/release` ever names it. `TestBillingModule` / `AndroidTestBillingModule`
+  bind `FakeSubscriptionStore`, which owns nothing: a test that picks a Pro
+  style grants it (`ownsPro()`, `FakeProEntitlementRepository.subscribed()`).
+- **Entitlement (`:core:data`):** `ProEntitlementRepository` turns Play's
+  answers into `ProEntitlement` (`ENTITLED`, `NOT_ENTITLED`, `UNKNOWN`) and the
+  paywall's `ProStatus`. A purchase grants Pro only once `PURCHASED` and not
+  suspended (an account hold or pause locks it; a grace period keeps it);
+  `PENDING` is shown, never granted. Unacknowledged purchases are acknowledged,
+  and retried on every refresh until Play takes it. Answers are applied in the
+  order they were asked, so a slow old answer never overwrites a newer one.
+  Refreshes run from `MainActivity.onStart`, when the paywall opens, and after
+  every purchase update, which covers restore on a new install, renewals,
+  revocations, and refunds. A purchase sheet that never reports back ends
+  after `PURCHASE_OUTCOME_TIMEOUT_MILLIS` (ten minutes) by reading what the
+  account owns, and Restore ends it at once, so Subscribe and Try Again never
+  stay disabled until the process dies. A failure (Play unreachable, a
+  transient error, no Play Store) is never an answer: it is never remembered,
+  gives way to Play's next real answer, and while nothing is known this run it
+  locks, except that a failed check keeps waiting when Play said "yes" within
+  `UNANSWERED_GRACE_MILLIS` (three days). So nobody but a recent subscriber can
+  hold the `UNKNOWN` window open by keeping Play from answering. Offline is not a
+  failure: Play answers from its own cache. An account on hold gets no Subscribe button, only the line that its
+  payment needs fixing and Google Play's subscription page.
+- **Memory (`:core:datastore`):** Play's last real answer
+  (`ProEntitlementMemoryStore`, `noBackupFilesDir/datastore/pro_entitlement.pb`,
+  excluded from backup and device transfer): a "no", or the time of a "yes".
+  A relaunch after a "no" starts locked and asks no billed provider for a tile
+  before Play answers; a "yes" only lets a failed check wait out its grace, and
+  never unlocks a launch by itself. Until the memory is read, `entitlement`
+  emits nothing.
+- **Gate (`:core:model`):** `ProEntitlement.allows(style)` and
+  `tapAction(style)`. `UNKNOWN` allows drawing a stored Pro style (the last
+  answer was not a "no") but makes its Map Modes card wait. Every place that
+  turns `UserSettings.mapStyleId` into a drawn style goes through
+  `MapStyleCatalog.renderable(id, keys, entitlement)`: `MapBasemapCoordinator`,
+  `MapShellViewModel`, `MapModesViewModel`, `OfflineMapsViewModel`,
+  `HikeDetailViewModel`, `RouteStyleViewModel` (the ground under the line's
+  swatches), `WalkShareViewModel` (the share card's dark look), and
+  `MapLibreTrailMapRenderer`'s `resolveMapStylePlan`, which gates again on the
+  entitlement it collects itself, so a keyed tile URL cannot reach MapLibre
+  without Pro whatever id a caller hands it. The map's backdrop, country
+  outlines, status bar and floating chrome follow the drawn style, never the
+  stored one, so a locked dark choice draws the light map in light chrome.
+  The stored choice is never overwritten, so a lapsed style comes back with
+  Pro. The widgets and the watch draw no basemap, and a library backup carries
+  no settings, so none of them can restore a Pro style.
+- **Screens (`:feature:map`, `:feature:settings`):** Map Modes locks a Pro card
+  (`MapStyleTapAction.UNLOCK`) and opens `ProPaywallRoute`, which the shell
+  raises to the expanded detent; billed Pro previews load only for a
+  subscriber. A stored Pro choice the hiker cannot draw stays their selected
+  card, locked, and `MapModesUiState.lockedChoice` adds one line under the
+  cards saying the free map is shown until they subscribe; the card of the map
+  actually drawn is not marked selected. Choosing a free map replaces the
+  stored choice. Nothing else tells them: no dialog, no banner over the map,
+  nothing at launch. The paywall lists `MapStyleCatalog.proStyles(keys)`
+  with each style's Map Modes name and summary, so it sells exactly what the
+  gate locks and nothing a build without keys cannot draw. Settings' OpenHikes
+  Pro row always shows: it opens the paywall, or Google Play's subscription page
+  (`ProSubscription.manageUrl`) for a subscriber.
+
+Adding a Pro style (such as a Stadia satellite style) is a catalog entry with
+`requiresPro = true` and its key slot, its `MapStyleId`, name and summary
+strings, attribution, and swatch; the gate, paywall, and Map Modes follow.
 
 ---
 
@@ -411,6 +519,58 @@ decision diverges them:
     reports that promotion is unavailable.
   - Rate-limit notification updates and expose Pause/Resume actions only — never
     a one-tap destructive Stop from the lock screen.
+- **Auto-Pause motion evidence:** `SensorMotionFeed` reads the platform step
+  counter (`ACTIVITY_RECOGNITION`, offered from a chip under the recording
+  sheet's title or the Settings row, after an in-app explanation) and the
+  significant-motion trigger while a recording captures fixes with Auto-Pause
+  on, through the `StepCountSensor`, `SignificantMotionSensor`, and
+  `MotionSensorAccess` seams in `:core:common`. `MotionEvidence` (`:core:model`)
+  turns them into on foot, moving, stationary, or unknown. It never reports a
+  vehicle, which stays a GPS-speed decision in `AutoPauseWatch`, and GPS speed
+  outranks its stillness. Stillness waits for a completed flush of the
+  non-wake-up counter and expires without one, and `AutoPauseWatch` ends a still
+  run on any other answer, so stale or thin evidence falls back to positions
+  alone. The evidence serves Auto-Pause only: it marks no recording point, so it
+  never changes distance. The running `location` foreground service is what
+  lets the sensors deliver in the background, so no other service type is
+  declared. Play services activity recognition is not used, keeping
+  `com.google.android.gms.*` inside `:core:wearable`.
+- **Background Trail Tracking (`BackgroundTrailTracker`, `:core:location`):**
+  Off by default. Turning the Settings switch on shows the Play-required
+  disclosure, then asks for each grant still missing: precise location while
+  in use, notifications, then *Allow all the time* in the app's settings page.
+  The trail last opened with *Follow This Trail* on is armed as a
+  `TrailArrivalFence` (walked pieces, never bridging a pause, at most 1,000
+  points, or no fence at all) in `armed_trail.pb`. `TrailArming`,
+  `TrailArrivalDecision`, and `ArrivalConfirmation` (`:core:model`) hold every
+  rule; Android sits behind `TrailArrivalWatch`, `ArmedTrailStore`,
+  `BackgroundLocationAccessSource`, and `BackgroundAllowancesSource` (fakes in
+  `:core:testing`). `AndroidTrailArrivalWatch` asks the platform
+  `LocationManager` (fused provider when present, never Play services) for
+  balanced-power updates delivered to the non-exported `TrailArrivalReceiver`
+  through a `PendingIntent`. Android throttles them to a few an hour for a
+  closed app, and a restricted battery may stop them; Settings promises no
+  start time. A delivery at the line is not a walk: once the hiker has been
+  seen away from the trail since it was armed (`ArmedTrail.seenAway`), it
+  starts `TrailWalkController.confirmArrival` in the `location` service, which
+  says *Near the trail* and watches GPS for up to 15 minutes. Only the same
+  evidence the in-app auto-start needs (`PendingWalkStart`: two steps and
+  100 m along the line, on foot) turns it into the walk, in the service
+  already running; otherwise it gives up and leaves nothing, and the next
+  arrival needs the hiker seen away again. A GPS fix well away from the line
+  (a drive past) gives up at once, and the notification's *Not Now* ends it.
+  On a launch whose library could not be opened (`LibraryStorage`), the
+  tracker keeps the stored arming and confirms no arrival. A walk started this way reads
+  junctions only from the phone until the app is opened. Starting the service
+  from a closed app rests on AOSP's location-delivery allowlist
+  (`LocationProviderManager`), which is not documented for apps and which a
+  phone maker could change; see `BackgroundTrailTracker`'s KDoc. When Android
+  refuses the service, `TrailArrivalNotifier` posts a *You’re at* notice that
+  opens the trail. `BackgroundTrailTrackingRestartReceiver` re-arms after
+  `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`; every process start re-arms too.
+  A walk starting on the trail, Follow turned off, the hike deleted, or the
+  switch turned off clears the arming and stops the updates; notifications or
+  location taken back keep the arming and stop the updates.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.

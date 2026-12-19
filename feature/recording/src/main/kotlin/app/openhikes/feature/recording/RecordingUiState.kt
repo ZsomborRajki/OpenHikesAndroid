@@ -30,6 +30,17 @@ data class RecordingUiState(
     val discardCompleted: Boolean = false,
     val discardedHikeId: HikeId? = null,
     val requestLocationPermission: Boolean = false,
+    /**
+     * Offer Auto-Pause's motion sensors from the sheet's chip row: while a recording is under way
+     * (its first fix in, so the location prompt is long answered) with Auto-Pause on, on a phone
+     * with a step counter OpenHikes may not read yet, until the hiker has answered once. Nothing
+     * is put up by itself: the chip waits for a tap.
+     */
+    val offerMotionAccess: Boolean = false,
+    /** The in-app explanation of what the motion sensors read, shown before Android's prompt. */
+    val showMotionAccessDisclosure: Boolean = false,
+    /** The hiker chose Continue in the explanation: put up Android's physical activity prompt once. */
+    val requestMotionAccess: Boolean = false,
     val places: List<TrailPoint> = emptyList(),
     val pendingOpenPlaceId: String? = null,
     val photos: List<HikePhoto> = emptyList(),
@@ -66,6 +77,24 @@ sealed interface RecordingAction {
 
     /** Start placing a new place at the hiker's latest position, from the sheet's action row. */
     data object AddPlace : RecordingAction
+
+    /** The Motion Sensors chip was tapped: explain what is read before anything is asked. */
+    data object OpenMotionAccess : RecordingAction
+
+    /** The hiker chose Continue in the explanation; Android's prompt goes up next. */
+    data object MotionAccessContinue : RecordingAction
+
+    /** The hiker chose Not Now: the chip is not offered again, and recording goes on as it is. */
+    data object MotionAccessNotNow : RecordingAction
+
+    /** The explanation was closed without an answer (Back, or a tap outside). */
+    data object DismissMotionAccess : RecordingAction
+
+    /** Android's prompt is going up; it is not put up again. */
+    data object MotionAccessPromptShown : RecordingAction
+
+    /** The hiker answered Android's prompt. */
+    data object MotionAccessAnswered : RecordingAction
 }
 
 /**
@@ -79,6 +108,8 @@ internal fun RecordingUiState.sheetContextActions(onAction: (RecordingAction) ->
         onTakePhoto = { onAction(RecordingAction.TakePhoto) },
         onAddPhotosFromLibrary = { onAction(RecordingAction.AddPhotosFromLibrary) },
         showAddPlace = isRecordingHike,
-        onAddPlace = { onAction(RecordingAction.AddPlace) }
+        onAddPlace = { onAction(RecordingAction.AddPlace) },
+        showMotionSensors = isRecordingHike && offerMotionAccess,
+        onMotionSensors = { onAction(RecordingAction.OpenMotionAccess) }
     )
 }

@@ -7,8 +7,27 @@
     <string name="settings_section_recording">Aufzeichnung und Weg</string>
     <string name="settings_auto_pause_title">Automatisch anhalten</string>
     <string name="settings_auto_pause_summary">Pausiert eine Aufzeichnung, wenn du fünf Minuten stehen bleibst, und setzt sie fort, wenn du weitergehst.</string>
+    <string name="settings_motion_sensors_title">Bewegungssensoren</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes liest beim Aufzeichnen mit eingeschaltetem automatischem Anhalten deinen Schrittzähler, damit es eine Rast vom Gehen unterscheiden kann, auch wenn GPS das nicht kann.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Erlaube OpenHikes, beim Aufzeichnen mit eingeschaltetem automatischem Anhalten deinen Schrittzähler zu lesen, damit es eine Rast vom Gehen unterscheiden kann, auch wenn GPS das nicht kann.</string>
+    <string name="settings_motion_sensors_allow">Zulassen</string>
+    <string name="settings_motion_sensors_open_system_settings">Wird in den Systemeinstellungen geöffnet</string>
     <string name="settings_hike_reminders_title">Erinnerungen beim Wandern</string>
     <string name="settings_hike_reminders_summary">Benachrichtigt dich, wenn du bei einer pausierten Wanderung losgehst, beim Aufzeichnen 15 Minuten oder mit „Automatisch anhalten“ 30 Minuten stehen bleibst, den Weg verlässt, dem du folgst, oder erst nach Einbruch der Dunkelheit ankommen könntest.</string>
+    <string name="settings_background_tracking_title">Wegverfolgung im Hintergrund</string>
+    <string name="settings_background_tracking_summary">OpenHikes kann deinen Standort ab und zu prüfen, während es geschlossen ist, damit es dem zuletzt geöffneten Weg folgt, sobald du auf ihm losgehst.</string>
+    <string name="settings_background_tracking_needs_all_the_time">OpenHikes darf deinen Standort nicht immer verwenden, daher kann dies nicht laufen.</string>
+    <string name="settings_background_tracking_needs_precise">OpenHikes darf nur deinen ungefähren Standort verwenden und kann daher nicht erkennen, wann du einen Weg erreichst.</string>
+    <string name="settings_background_tracking_needs_notifications">OpenHikes darf keine Benachrichtigungen anzeigen, daher kann dies nicht laufen.</string>
+    <string name="settings_background_tracking_battery_restricted">Die Akkunutzung von OpenHikes ist eingeschränkt, daher funktioniert dies möglicherweise nicht, solange OpenHikes geschlossen ist.</string>
+    <string name="settings_background_tracking_open_settings">Einstellungen öffnen</string>
+    <string name="settings_background_tracking_waiting">Öffne einen Weg mit aktiviertem „Diesem Weg folgen“, um ihn auszuwählen.</string>
+    <string name="settings_background_tracking_watching">Wartet auf %1$s</string>
+    <string name="settings_background_tracking_disclosure_title">Standort auch bei geschlossener App verwenden?</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes erfasst Standortdaten, um zu erkennen, wann du den zuletzt geöffneten Weg erreichst, und ihm zu folgen, sobald du losgehst – auch wenn die App geschlossen ist oder nicht verwendet wird. Die geprüften Standorte bleiben auf diesem Telefon: Sie werden nie mit einer Wanderung gespeichert und nie irgendwohin gesendet.\n\nWenn du das nicht möchtest, kannst du einem Weg weiterhin selbst folgen, wie bisher. Du kannst das jederzeit in den Einstellungen ändern.</string>
+    <string name="settings_background_tracking_disclosure_steps">Erlaube dazu Standort und Benachrichtigungen, wenn Android fragt, und wähle dann in den geöffneten Einstellungen „%1$s“.</string>
+    <string name="settings_background_tracking_disclosure_continue">Weiter</string>
+    <string name="settings_background_tracking_disclosure_not_now">Nicht jetzt</string>
     <string name="settings_live_updates_title">Live-Updates</string>
     <string name="settings_live_updates_summary">Zeigt Distanz, Dauer und Fortschritt auf dem Weg als laufende Benachrichtigung, während du aufzeichnest oder einem Weg folgst.</string>
     <string name="settings_keep_screen_awake_title">Bildschirm eingeschaltet lassen</string>
@@ -125,4 +144,8 @@
     <string name="settings_delete_saved_tiles_confirm">Alle löschen</string>
     <string name="settings_delete_saved_tiles_cancel">Abbrechen</string>
     <string name="settings_delete_saved_tiles_failed">Einige gespeicherte Kacheln konnten nicht gelöscht werden. „Karten der Wanderungen“ zeigt, was übrig ist.</string>
+    <string name="settings_section_subscription">Abo</string>
+    <string name="settings_pro_subscribed">Abonniert</string>
+    <string name="settings_pro_paywall_hint">Öffnet die Abo-Seite, auf der auch Käufe wiederhergestellt werden können.</string>
+    <string name="settings_pro_manage_hint">Öffnet die Abo-Einstellungen in Google Play.</string>
 </resources>

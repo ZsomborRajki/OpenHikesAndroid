@@ -34,8 +34,10 @@ import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.testing.FakeAppReviewPrompt
+import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
@@ -45,6 +47,7 @@ import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.testing.android.FakeTrailWalkController
@@ -191,6 +194,9 @@ class OpenHikesLiveResizeTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
+            proEntitlementRepository = FakeProEntitlementRepository(),
+            motionSensorAccess = FakeMotionSensorAccess(),
+            backgroundTrailTracking = FakeBackgroundTrailTracking(),
             keptTileStore = FakeKeptTileStore()
         )
         return { navigator ->

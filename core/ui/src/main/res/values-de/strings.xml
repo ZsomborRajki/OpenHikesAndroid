@@ -242,6 +242,11 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Landbedeckung ©</string>
     <string name="map_credit_hiking_routes_prefix">Wanderrouten ©</string>
+    <string name="motion_sensors_action">Bewegungssensoren</string>
+    <string name="motion_sensors_disclosure_title">Bewegungssensoren für das automatische Anhalten nutzen?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes kann beim Aufzeichnen mit eingeschaltetem automatischem Anhalten den Schrittzähler und den Bewegungssensor deines Telefons lesen, um eine Rast vom Gehen zu unterscheiden, wo GPS das nicht kann, etwa in Gebäuden oder in einer Schlucht. Schrittzahlen bleiben auf diesem Telefon: Sie werden etwa eine halbe Minute behalten, nie mit einer Wanderung gespeichert und nie irgendwohin gesendet.\n\nWenn du das nicht möchtest, funktionieren Aufzeichnung und automatisches Anhalten wie bisher, allein mit GPS. Du kannst das jederzeit in den Einstellungen ändern.</string>
+    <string name="motion_sensors_disclosure_continue">Weiter</string>
+    <string name="motion_sensors_disclosure_not_now">Nicht jetzt</string>
     <string name="photo_viewer_zoom_in">Vergrößern</string>
     <string name="photo_viewer_zoom_out">Verkleinern</string>
     <string name="photo_viewer_next">Nächstes Foto</string>

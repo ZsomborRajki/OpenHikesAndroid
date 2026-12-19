@@ -3,6 +3,7 @@ package app.openhikes.feature.map
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
+import app.openhikes.core.ui.navigation.ProPaywallRoute
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -10,7 +11,8 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 
 /**
- * Contributes the Map Modes destination into the shared Navigation 3 entry provider graph.
+ * Contributes the Map Modes destination, and the OpenHikes Pro paywall its locked cards and
+ * Settings open, into the shared Navigation 3 entry provider graph.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -21,7 +23,15 @@ object MapModesNavigationModule {
         entry<MapModesRoute> {
             MapModesRoute(
                 onClose = { navigator.pop() },
-                onOpenOfflineMaps = { navigator.replaceTop(OfflineMapsRoute(overMap = true)) }
+                onOpenOfflineMaps = { navigator.replaceTop(OfflineMapsRoute(overMap = true)) },
+                // The shell raises the sheet to full height for the paywall.
+                onOpenPaywall = { navigator.navigate(ProPaywallRoute) }
+            )
+        }
+        entry<ProPaywallRoute> {
+            ProPaywallRoute(
+                onClose = { navigator.pop() },
+                onUnlocked = { navigator.removeRoutesMatching { it == ProPaywallRoute } }
             )
         }
     }

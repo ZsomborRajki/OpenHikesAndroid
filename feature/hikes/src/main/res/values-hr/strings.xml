@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Gotovo</string>
     <string name="hikes_reorder_hint">Strelicama posložite svoju biblioteku.</string>
     <string name="hikes_totals_button">Ukupno</string>
+    <string name="hikes_history_button">Povijest</string>
+    <string name="hikes_history_empty_title">Još nema tura</string>
+    <string name="hikes_history_error_title">Nije moguće učitati vašu povijest</string>
+    <string name="hikes_history_row_hiked">Prepješačeno %1$s</string>
     <string name="library_totals_title">Ukupno</string>
     <string name="library_totals_all_time">Cijelo vrijeme</string>
     <string name="library_totals_records">Rekordi</string>

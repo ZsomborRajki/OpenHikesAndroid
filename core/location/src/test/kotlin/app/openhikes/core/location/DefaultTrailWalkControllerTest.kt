@@ -30,6 +30,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -492,6 +493,20 @@ class DefaultTrailWalkControllerTest {
     }
 
     @Test
+    fun anOpenTrailScreenLeftBehindHomeStopsWatchingGpsUntilTheAppComesBack() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+
+        // With location allowed all the time, a screen left open would otherwise keep GPS on.
+        controller.onAppBackgrounded()
+        assertThat(locationFeed.activeProfile.value).isNull()
+
+        controller.onAppForegrounded()
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+    }
+
+    @Test
     fun ignoresStaleAndLowConfidenceFixesForAutoStartAndGuidance() = runTest {
         val controller = createController()
         controller.attachForegroundHike(hike, profile)
@@ -830,9 +845,16 @@ class DefaultTrailWalkControllerTest {
         override val totalsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
             kotlinx.coroutines.flow.MutableStateFlow(0L)
 
-        override fun observeHike(hikeId: HikeId) = kotlinx.coroutines.flow.flowOf(
-            hikesFlow.value.firstOrNull { it.id == hikeId }
-        )
+        override val libraryOutingsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
+            kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+        override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> =
+            hikesFlow.map { hikes -> hikes.firstOrNull { it.id == hikeId } }
+
+        /** The library as it is now: a hike left out reads as deleted, one changed as edited. */
+        fun replaceHikes(hikes: List<Hike>) {
+            hikesFlow.value = hikes
+        }
 
         override fun observeLocalState(hikeId: HikeId) = kotlinx.coroutines.flow.flowOf(null)
 
@@ -981,6 +1003,11 @@ class DefaultTrailWalkControllerTest {
             asOfEpochMillis: Long,
             zoneId: java.time.ZoneId
         ): Result<app.openhikes.core.model.LibraryTotals> = error("Unused")
+
+        override suspend fun computeLibraryHistory(
+            asOfEpochMillis: Long,
+            zoneId: java.time.ZoneId
+        ): Result<app.openhikes.core.model.LibraryHistory> = error("Unused")
         override suspend fun addCameraPhoto(
             hikeId: HikeId,
             rawBytes: ByteArray,

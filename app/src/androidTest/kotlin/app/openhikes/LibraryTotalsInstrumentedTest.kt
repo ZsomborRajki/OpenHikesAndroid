@@ -60,7 +60,7 @@ class LibraryTotalsInstrumentedTest {
             composeRule.awaitAtLeastOne(hasText("Malerwinkel Loop"))
             showFullLibrary(scenario.shellLayout())
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertIsDisplayed()
-            composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).performClick()
@@ -69,6 +69,11 @@ class LibraryTotalsInstrumentedTest {
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON).performClick()
+            // Totals stands where the order does while the History is on.
+            composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).performClick()
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.LIBRARY_HISTORY_LIST))
+            composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).assertIsDisplayed()
+            composeRule.onRoot().tryPerformAccessibilityChecks()
             composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).performClick()
             composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.LIBRARY_TOTALS_SCREEN))
             val totalsList = composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_SCREEN)

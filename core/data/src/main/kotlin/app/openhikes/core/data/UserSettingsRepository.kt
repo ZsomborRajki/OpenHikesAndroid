@@ -33,6 +33,8 @@ interface UserSettingsRepository {
 
     suspend fun setSavesHikesToHealthConnect(enabled: Boolean)
 
+    suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean)
+
     suspend fun setCommonsPhotosEnabled(enabled: Boolean)
 
     suspend fun setMapStyleId(styleId: String)
@@ -49,6 +51,9 @@ interface UserSettingsRepository {
 
     /** Trail Maker's *Photos* chip; see [app.openhikes.core.model.UserSettings.trailPhotosShown]. */
     suspend fun setTrailPhotosShown(shown: Boolean)
+
+    /** See [app.openhikes.core.model.UserSettings.motionAccessAsked]. */
+    suspend fun setMotionAccessAsked(asked: Boolean)
 
     suspend fun setHikeListSort(sort: HikeListSort)
 

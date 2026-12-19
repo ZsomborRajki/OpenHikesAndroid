@@ -198,6 +198,8 @@ class WidgetWeatherPublisherTest {
         override suspend fun setSavePhotosToLibrary(enabled: Boolean) = Unit
         override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) = Unit
 
+        override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) = Unit
+
         override suspend fun setCommonsPhotosEnabled(enabled: Boolean) = Unit
         override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) = Unit
         override suspend fun setOfflineCountriesElevationData(enabled: Boolean) = Unit
@@ -207,6 +209,8 @@ class WidgetWeatherPublisherTest {
         override suspend fun setShowsPlacePins(enabled: Boolean) = Unit
         override suspend fun setPlaceSymbolVisible(symbol: TrailPlaceSymbol, visible: Boolean) = Unit
         override suspend fun setTrailPhotosShown(shown: Boolean) = Unit
+
+        override suspend fun setMotionAccessAsked(asked: Boolean) = Unit
         override suspend fun setHikeListSort(sort: HikeListSort) = Unit
         override suspend fun setRouteColoring(coloring: RouteColoring) = Unit
         override suspend fun setWalkShareLayout(layout: WalkShareLayout) = Unit

@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import android.app.Notification
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -28,6 +29,8 @@ import kotlinx.coroutines.launch
 /**
  * Location [Service] keeping active GPS trail recording and background trail following alive
  * across background transitions while hosting the ongoing Android 16.0-safe Live Update notification.
+ * It also runs, with an ordinary ongoing notification, while an arrival at the armed trail noticed
+ * with the app closed waits for the hiker to set off, and goes when that gives up.
  */
 @AndroidEntryPoint
 class RecordingForegroundService : Service() {
@@ -74,6 +77,13 @@ class RecordingForegroundService : Service() {
                     trailWalkController.resume()
                 }
             }
+            ACTION_DISMISS_ARRIVAL -> serviceScope?.launch {
+                trailWalkController.dismissArrival()
+                // Started only for this action (the notification outlived the service): nothing to keep it.
+                if (!recordingController.state.value.isActive && !trailWalkController.sessionState.value.isWalkActive) {
+                    stopForegroundService()
+                }
+            }
             ACTION_STOP_SERVICE -> stopForegroundService()
             else -> handleStart()
         }
@@ -92,26 +102,11 @@ class RecordingForegroundService : Service() {
     private fun handleStart() {
         val state = recordingController.state.value
         val walkSession = trailWalkController.sessionState.value
-        val notification = if (!state.isActive && walkSession.isWalkActive) {
-            val walkProgress = trailWalkController.progressState.value
-            val hikeId = walkSession.walkedHikeId?.value
-            notificationController.buildInitialFollowingForegroundNotification(
-                LiveUpdatePayload(
-                    kind = LiveUpdateKind.FOLLOWING,
-                    sessionId = "walk-${hikeId.orEmpty()}",
-                    title = walkSession.walkedHikeTitle,
-                    runState = if (walkSession.phase == TrailWalkPhase.PAUSED) {
-                        LiveUpdateRunState.PAUSED
-                    } else {
-                        LiveUpdateRunState.FOLLOWING
-                    },
-                    distanceMeters = walkProgress.metersLeft,
-                    isOnRoute = walkProgress.isOnRoute,
-                    progressPercent = (walkProgress.coveredFraction * PERCENT_SCALE).roundToInt(),
-                    remainingSeconds = walkProgress.secondsLeft,
-                    hikeId = hikeId
-                )
-            )
+        val arriving = walkSession.arrivingTrail
+        val notification = if (!state.isActive && !walkSession.isWalkActive && arriving != null) {
+            nearTrailNotification(arriving)
+        } else if (!state.isActive && walkSession.isWalkActive) {
+            followingNotification(walkSession)
         } else {
             val stats = recordingController.stats.value
             val title = state.draftTitle
@@ -149,6 +144,41 @@ class RecordingForegroundService : Service() {
         observeSessionCompletion()
     }
 
+    private fun followingNotification(walkSession: TrailWalkSessionState): Notification {
+        val walkProgress = trailWalkController.progressState.value
+        val hikeId = walkSession.walkedHikeId?.value
+        return notificationController.buildInitialFollowingForegroundNotification(
+            LiveUpdatePayload(
+                kind = LiveUpdateKind.FOLLOWING,
+                sessionId = "walk-${hikeId.orEmpty()}",
+                title = walkSession.walkedHikeTitle,
+                runState = if (walkSession.phase == TrailWalkPhase.PAUSED) {
+                    LiveUpdateRunState.PAUSED
+                } else {
+                    LiveUpdateRunState.FOLLOWING
+                },
+                distanceMeters = walkProgress.metersLeft,
+                isOnRoute = walkProgress.isOnRoute,
+                progressPercent = (walkProgress.coveredFraction * PERCENT_SCALE).roundToInt(),
+                remainingSeconds = walkProgress.secondsLeft,
+                hikeId = hikeId
+            )
+        )
+    }
+
+    /** An arrival noticed with the app closed: near the trail, following starts when the hiker sets off. */
+    private fun nearTrailNotification(arriving: ArrivingTrail): Notification =
+        notificationController.buildInitialFollowingForegroundNotification(
+            LiveUpdatePayload(
+                kind = LiveUpdateKind.FOLLOWING,
+                sessionId = "walk-${arriving.hikeId.value}",
+                title = arriving.title,
+                runState = LiveUpdateRunState.NEAR_TRAIL,
+                distanceMeters = 0.0,
+                hikeId = arriving.hikeId.value
+            )
+        )
+
     private fun toFallbackRunState(state: RecordingSessionState): LiveUpdateRunState? = when (state.phase) {
         RecordingPhase.WAITING_FOR_FIX -> LiveUpdateRunState.FINDING_GPS
         RecordingPhase.RECORDING -> LiveUpdateRunState.RECORDING
@@ -166,7 +196,7 @@ class RecordingForegroundService : Service() {
                 recordingController.state,
                 trailWalkController.sessionState
             ) { recState, walkState ->
-                recState.isActive || walkState.isWalkActive
+                recState.isActive || walkState.isWalkActive || walkState.isConfirmingArrival
             }.collect { anyActive ->
                 if (!anyActive) {
                     stopForegroundService()
@@ -186,6 +216,7 @@ class RecordingForegroundService : Service() {
         const val ACTION_PAUSE = "app.openhikes.location.action.PAUSE_RECORDING"
         const val ACTION_RESUME = "app.openhikes.location.action.RESUME_RECORDING"
         const val ACTION_STOP_SERVICE = "app.openhikes.location.action.STOP_SERVICE"
+        const val ACTION_DISMISS_ARRIVAL = "app.openhikes.location.action.DISMISS_ARRIVAL"
         const val EXTRA_OPEN_RECORDING = "app.openhikes.location.extra.OPEN_RECORDING"
         const val EXTRA_OPEN_WALK_HIKE_ID = "app.openhikes.location.extra.OPEN_WALK_HIKE_ID"
     }

@@ -15,14 +15,17 @@ hike library private on your device.
   auto-pause, barometric elevation filtering, live trail matching, trail
   following with pace-calibrated ETA and hike reminders, Android 16+ Live
   Updates (standard ongoing notifications on Android 15), home screen Trail
-  and Trail Stats widgets, and a Quick Settings tile.
+  and Trail Stats widgets, and a Quick Settings tile. Optional Background Trail
+  Tracking starts following the trail you last opened once you set off along
+  it, even with the app closed.
 - **Launcher shortcuts & Assistant links:** Long-press the app icon to record
   a hike, make a trail, or reopen one of your two most recently opened hikes.
   Asking the Assistant to start, pause, resume, or stop a hike opens the
   recording screen, which asks before it starts or stops anything.
 - **Personal hike library & GPX:** Local hike library with GPX 1.1 import and
   export, interactive elevation profiles, surface and difficulty analysis,
-  route coloring, sorting, and library totals.
+  route coloring, sorting, library totals, and a History of every hike and
+  walk you made, month by month.
 - **Sharing & library backup:** Share a hike’s GPX file, or its archive with
   photos, through the Android share sheet or Save to Files, and open a hike
   someone shared as an `openhikes.app` link. Back Up Library and Restore
@@ -90,9 +93,21 @@ Debug builds use the `app.openhikes.debug` application ID so they install side
 by side with release builds (`app.openhikes`). You can also open the repository
 in Android Studio and run the `app` configuration directly.
 
-Optional local debug map styles (Stadia Maps, Thunderforest) can read
-`STADIA_API_KEY` or `THUNDERFOREST_API_KEY` from gitignored `secrets.properties`
-or `local.properties`; release builds never embed local developer keys.
+The OpenHikes Pro map styles from Stadia Maps and Thunderforest need
+`STADIA_API_KEY` and `THUNDERFOREST_API_KEY`. A debug build reads them from
+gitignored `secrets.properties` or `local.properties`. Only the Google Play
+bundle, built on its own with `./gradlew :app:bundleRelease`, carries them in
+a release build: from those files on your machine, and from Gradle properties
+or environment variables of the same names on CI (with `--no-build-cache`).
+Asking for the bundle without both keys fails, as does building it any other
+way, so a keyless bundle never reaches Google Play. Every other release build is
+keyless. A build without them still compiles, runs, and shows the free maps,
+and neither shows nor sells the styles it cannot draw.
+
+A debug build can start as a UI-test launch with OpenHikes Pro granted, for
+checking the Pro maps without a purchase:
+`adb shell am start -n app.openhikes.debug/app.openhikes.MainActivity --es ui_testing true --es ui_test_grants_pro true`.
+A release build has no such switch.
 
 ## Wear OS companion (optional)
 
@@ -143,6 +158,7 @@ the link works.
 | `wear/` | Wear OS companion composition root (watch app, tile, ongoing activity). |
 | `core/` | Shared pure-JVM domain/codecs (`:core:model`, `:core:common`), storage/network/data, location, MapLibre seam, Wearable Data Layer link (`:core:wearable`), design system, UI components, and test fakes. |
 | `feature/` | Independent vertical feature slices (maps, hikes, recording, walks, trail maker, route editing, offline maps, places, photos, community, weather, settings). |
+| `releasetest/` | A journey that launches the minified release build on a managed emulator. |
 | `build-logic/` | Composite-build Gradle convention plugins. |
 | `gradle/libs.versions.toml` | Single dependency and plugin version catalog. |
 | `docs/` | Architecture, testing/roadmap, and the Android record of the privacy policy and terms. |

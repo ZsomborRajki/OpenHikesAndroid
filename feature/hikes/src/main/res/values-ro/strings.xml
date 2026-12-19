@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">OK</string>
     <string name="hikes_reorder_hint">Folosiți săgețile pentru a vă ordona biblioteca.</string>
     <string name="hikes_totals_button">Totaluri</string>
+    <string name="hikes_history_button">Istoric</string>
+    <string name="hikes_history_empty_title">Încă nicio drumeție</string>
+    <string name="hikes_history_error_title">Nu s-a putut încărca istoricul</string>
+    <string name="hikes_history_row_hiked">Parcurs: %1$s</string>
     <string name="library_totals_title">Totaluri</string>
     <string name="library_totals_all_time">Tot timpul</string>
     <string name="library_totals_records">Recorduri</string>

@@ -9,8 +9,9 @@ enum class MapApiKeySlot {
 }
 
 /**
- * Optional provider credentials injected from local build configuration (`local.properties` /
- * `secrets.properties` in local debug builds only; distributed APKs keep these empty).
+ * Provider credentials the build carries: `secrets.properties` / `local.properties` for a local
+ * build, and for a release build also Gradle properties or environment variables, which is how a
+ * Google Play build gets them. A build without them still draws every free style.
  */
 data class MapProviderKeys(val stadiaApiKey: String? = null, val thunderforestApiKey: String? = null) {
     fun keyFor(slot: MapApiKeySlot?): String? = when (slot) {
@@ -97,7 +98,8 @@ enum class MapReliefStyle {
  * Selectable base map definition shown in Map Modes and resolved by `:core:map`.
  *
  * Provider terms such as [supportsBulkDownload] and [attribution] live directly on catalog entries
- * so downstream code projects licensing invariants rather than duplicating them.
+ * so downstream code projects licensing invariants rather than duplicating them. [requiresPro]
+ * marks the styles OpenHikes Pro unlocks: what [ProEntitlement] gates, and what the paywall lists.
  *
  * [keepsBrowsedTiles] says whether *Auto-Save Tiles* may keep the tiles this style draws near a
  * selected hike for offline use (see [KeptTileRules]). It is true only where the provider's
@@ -116,6 +118,7 @@ data class MapStyle(
     val chrome: MapChrome = MapChrome.LIGHT,
     val vectorPalette: OpenHikesVectorPaletteId? = null,
     val reliefStyle: MapReliefStyle? = null,
+    val requiresPro: Boolean = false,
     val keepsBrowsedTiles: Boolean = false
 ) {
     val requiresApiKey: Boolean
@@ -146,7 +149,12 @@ data class MapStyle(
  *
  * Mirrors iOS OpenHikes's `TileProvider` catalog while adapting native map styles to MapLibre
  * Compose on Android: free OpenHikes vector (offline-capable default), free OpenFreeMap vector,
- * classic OpenStreetMap raster, plus optional local-key commercial outdoor providers.
+ * classic OpenStreetMap raster, plus the OpenHikes Pro styles: OpenHikes Dark, OpenHikes Terrain
+ * Dark, and the commercial outdoor providers, which also need their key in the build.
+ *
+ * Adding a Pro style is one entry here with `requiresPro = true` (and its key slot, if it has one),
+ * its [MapStyleId], a name and a Map Modes summary, its attribution, and a swatch: the gate, the
+ * locked card and the paywall's list all follow from the entry.
  */
 object MapStyleCatalog {
     private const val OPENHIKES_MAX_ZOOM = 15
@@ -200,6 +208,7 @@ object MapStyleCatalog {
         chrome = MapChrome.DARK,
         vectorPalette = OpenHikesVectorPaletteId.DARK,
         reliefStyle = null,
+        requiresPro = true,
         keepsBrowsedTiles = true
     )
 
@@ -232,6 +241,7 @@ object MapStyleCatalog {
         chrome = MapChrome.DARK,
         vectorPalette = OpenHikesVectorPaletteId.DARK,
         reliefStyle = MapReliefStyle.DARK,
+        requiresPro = true,
         keepsBrowsedTiles = true
     )
 
@@ -284,6 +294,7 @@ object MapStyleCatalog {
         supportsOfflineCountries = false,
         supportsBulkDownload = true,
         apiKeySlot = MapApiKeySlot.STADIA,
+        requiresPro = true,
         keepsBrowsedTiles = true
     )
 
@@ -297,6 +308,7 @@ object MapStyleCatalog {
         supportsOfflineCountries = false,
         supportsBulkDownload = true,
         apiKeySlot = MapApiKeySlot.STADIA,
+        requiresPro = true,
         keepsBrowsedTiles = true
     )
 
@@ -316,6 +328,7 @@ object MapStyleCatalog {
         supportsOfflineCountries = false,
         supportsBulkDownload = false,
         apiKeySlot = MapApiKeySlot.THUNDERFOREST,
+        requiresPro = true,
         keepsBrowsedTiles = true
     )
 
@@ -339,15 +352,24 @@ object MapStyleCatalog {
     fun style(id: String?): MapStyle = all.firstOrNull { it.id == id } ?: default
 
     /**
-     * Resolves the style the map can actually render for a persisted [id] given [keys].
+     * Resolves the style the map can actually render for a persisted [id] given [keys] and the
+     * hiker's [entitlement]: every place a style is drawn or acted on goes through here.
      *
-     * Key-gated styles whose key is missing fall back to [default] without overwriting the stored
-     * preference so the map never renders blank 401 tiles.
+     * A style whose key is missing, or a Pro style the entitlement does not allow, falls back to
+     * [default] without overwriting the stored preference: the map never renders blank 401 tiles or
+     * tiles nobody pays for, and a Pro style comes back by itself once Pro does.
      */
-    fun renderable(id: String?, keys: MapProviderKeys = MapProviderKeys.Empty): MapStyle {
+    fun renderable(id: String?, keys: MapProviderKeys, entitlement: ProEntitlement): MapStyle {
         val stored = style(id)
-        return if (stored.isUsable(keys)) stored else default
+        return if (stored.isUsable(keys) && entitlement.allows(stored)) stored else default
     }
 
     fun usableStyles(keys: MapProviderKeys = MapProviderKeys.Empty): List<MapStyle> = all.filter { it.isUsable(keys) }
+
+    /**
+     * The Pro styles this build can draw, in catalog order: exactly what OpenHikes Pro unlocks here,
+     * so exactly what the paywall lists. A style whose key is not in the build is left out, because
+     * it cannot be drawn, so it is never sold.
+     */
+    fun proStyles(keys: MapProviderKeys): List<MapStyle> = all.filter { it.requiresPro && it.isUsable(keys) }
 }

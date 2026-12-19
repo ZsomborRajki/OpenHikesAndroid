@@ -20,6 +20,7 @@ import app.openhikes.core.data.BundledGpxFixtureSource
 import app.openhikes.core.data.BundledTrailGraphFixtureSource
 import app.openhikes.core.data.CommonsPhotoRefetchRepository
 import app.openhikes.core.data.CommonsPhotosConsent
+import app.openhikes.core.data.DataStoreArmedTrailStore
 import app.openhikes.core.data.DataStoreMapViewpointRepository
 import app.openhikes.core.data.DefaultCommonsPhotoRefetchRepository
 import app.openhikes.core.data.DefaultFirstRunTipsRepository
@@ -86,6 +87,7 @@ import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WorkManagerOfflineCountryDownloadScheduler
 import app.openhikes.core.data.WorkManagerShareCacheSweepScheduler
+import app.openhikes.core.model.ArmedTrailStore
 import app.openhikes.core.model.CommonsPhotoRefetchSource
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CuratedTrailSource
@@ -306,6 +308,10 @@ abstract class TipsDataModule {
     @Binds
     @Singleton
     internal abstract fun bindMapViewpointRepository(impl: DataStoreMapViewpointRepository): MapViewpointRepository
+
+    @Binds
+    @Singleton
+    internal abstract fun bindArmedTrailStore(impl: DataStoreArmedTrailStore): ArmedTrailStore
 }
 
 @Module

@@ -5,13 +5,16 @@ import app.cash.turbine.test
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileUsage
+import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
@@ -122,6 +125,9 @@ class SettingsKeptTilesViewModelTest {
         mapCacheRepository = cache,
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
         healthConnectGateway = FakeHealthConnectGateway(),
+        proEntitlementRepository = FakeProEntitlementRepository(),
+        motionSensorAccess = FakeMotionSensorAccess(),
+        backgroundTrailTracking = FakeBackgroundTrailTracking(),
         keptTileStore = keptTiles
     )
 

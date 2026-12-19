@@ -156,5 +156,12 @@ interface RecordingController {
 
     suspend fun recoverOpenSession(automaticallyResume: Boolean = true)
 
+    /**
+     * Whether a recording is under way, or was cut off with the process and still waits to be
+     * recovered: a process started in the background has not recovered it yet, and reading the
+     * journal is how it can tell, without recovering it there.
+     */
+    suspend fun hasUnsettledRecording(): Boolean = state.value.isActive
+
     suspend fun flushJournal()
 }

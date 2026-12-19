@@ -104,9 +104,100 @@ Its screens and its tile have goldens in the same screenshot suite
   golden that differs by less than the 0.1% limit). Open every golden it
   writes: the point is to see clipped text, content under the bezel, and
   buttons cut by the curve.
-- **In CI:** the step that checks tests ran counts the watch's screenshot
-  results on their own, so the suite cannot stop running unnoticed behind the
-  phone's goldens.
+
+### The minified release journey (`:releasetest`)
+
+Every other test runs a debug build. Release turns on R8 (full mode) and
+resource shrinking, and what they break (a renamed Proto DataStore field, a
+serialized route key, a Hilt entry point, a Room database, a Glance or
+WorkManager class looked up by name, MapLibre's native bridge) fails only at
+run time, and only in that build. One journey therefore launches it.
+
+- **The build under test is `:app`'s `benchmarkRelease` build type:**
+  `initWith(release)`, so it gets release's R8 rules, resource shrinking,
+  application ID, and release-only sources (`src/release/kotlin`, which has no
+  launch test hooks), but is signed with the debug key so a managed device can
+  install it. `release` itself stays unsigned; its signing, version codes, and
+  bundles belong to the release pipeline, and this build type keeps the debug
+  key whatever release gets. The name is the one the AndroidX Baseline Profile
+  plugin gives its release-like build type: when that plugin is applied to
+  `:app`, it adopts this one, marking it profileable, rather than adding a
+  second.
+- **`:releasetest` drives it from outside.** It is a `com.android.test` module
+  (`openhikes.android.test`) with `targetProjectPath = ":app"` that builds only
+  its `benchmarkRelease` variant. It is self-instrumenting, so the test process
+  lives in its own package and outlives a force-stop of the app, and it runs
+  without the Test Orchestrator, whose `clearPackageData` would clear the test
+  package's own data. A benchmark or Baseline Profile module can be another
+  module of this kind, on the same build type and managed devices.
+- **What `MinifiedReleaseJourneyTest` does:** grants the app's permissions up
+  front, takes the device out of signal (`NoSignal`: airplane mode, Wi-Fi and
+  mobile data off, checked through `ConnectivityManager`), replaces GPS with a
+  test provider walking north from Thumsee once a second (`WalkingGps`),
+  launches the app, and waits until MapLibre has drawn the default style's own
+  background across the middle of the map. It records three points, stops and
+  saves the hike under a title, and turns the phone on its side and back with
+  the hike's details open (the activity is recreated and the back stack's route
+  keys are serialized and read back); on its side it waits until the map
+  beside the panel shows the hike's line, in one of the app's route tints
+  (`RouteTint.palette`), drawn over that background. It finds the hike in My
+  Hikes, force-stops the app, launches it cold, finds the hike again, hosts the
+  app's trail widget (`TrailGlanceWidgetReceiver`, found by its manifest name
+  among the app's widgets) in an `AppWidgetHost` of its own, picks the hike on
+  the widget's setup screen, and waits until the widget shows its title. Any
+  crash the app logged on the way fails the journey, even one the next screen
+  hid.
+- **It reads no server, but runs on the real clock.** The minified app keeps
+  no test hooks, so nothing can point it at fakes: with no signal it runs its
+  real no-signal path (its tile sources refuse to fetch, and MapLibre still
+  calls them), so what the journey checks on the map, the style's background
+  and the app's own layers, comes from the build alone, and an outage of
+  `tiles.openhikes.app` cannot fail it. The app has no clock seam either, and a
+  build that added one would no longer be the one testers install, so the walk
+  is the bounded exception to the deterministic-seam rule in `AGENTS.md`: each
+  fix carries the device's own time, as a GPS chip's does, the walk is paced by
+  it, and the journey checks nothing that depends on the time.
+- **Steps live in `OpenHikesDevice`** and find leaves by test tags, which
+  Compose exposes as resource ids where a root sets `testTagsAsResourceId` (the
+  shell, and the widget's setup activity). No class of the app's is on the test
+  APK's classpath, so the journeys keep their own copies of the tags and map
+  colors they read in `releasetest/src/appContract` (`AppTestTags`,
+  `AppMapLook`); `:core:map`'s unit tests compile that folder, and
+  `ReleaseJourneyContractTest` fails when a copy no longer matches the app. A
+  new journey reuses these steps and adds the tags it needs there; a screen on
+  a new Compose root needs that semantics flag before UiAutomator can see its
+  tags.
+- **A missing keep rule goes in the module that owns the code** as a consumer
+  rule (`consumer-rules.pro`, wired through `consumerProguardFiles`) with the
+  reason beside it, like `:core:datastore`'s rule for protobuf-lite fields.
+  A failing run's stack traces name R8's short class names; retrace them with
+  `app/build/outputs/mapping/benchmarkRelease/mapping.txt`.
+- **Run it locally** with
+  `./gradlew :releasetest:pixelPhoneApi36BenchmarkReleaseAndroidTest`. Results,
+  logcat, and the window dumped on a failure land under
+  `releasetest/build/outputs/androidTest-results/managedDevice/benchmarkrelease/`.
+- **Managed devices only.** On a phone plugged in for `connectedCheck` the
+  journey would install the app under its release ID (AGP uninstalls the tested
+  APKs afterwards, taking a debug-signed install's hikes with them), turn
+  location on, replace GPS for every app, and turn the radios off. So
+  `connectedCheck` and `connectedAndroidTest` leave `:releasetest` out, and
+  asking for `:releasetest:connectedBenchmarkReleaseAndroidTest` fails before
+  anything builds unless `-Popenhikes.releasetest.connectedDevices=true` is
+  passed. `verify` checks both by dry run
+  (`.github/scripts/check-release-journey-device-guard.sh`). Android Studio's
+  run button on the test class asks for that connected-device run, so it
+  fails the same way; run the managed-device task above instead.
+- **In CI:** `verify` builds `:app:assembleRelease :wear:assembleRelease` in a
+  stage of their own, so R8 or resource shrinking failing breaks the gate. The
+  phone leg of `instrumented` alone (an R8 break does not depend on the screen)
+  builds the minified app and `:releasetest` after the debug APKs, before any
+  emulator boots, and runs the journey after the debug journeys, even when one
+  of those failed, once the debug journeys' emulator is gone
+  (`.github/scripts/stop-lingering-emulator.sh` ends it if it lingers, and
+  fails the step if it cannot). Its result joins the job summary, and on
+  failure the R8 mapping uploads as the `release-journey-r8-mapping` artifact.
+  The watch's release build is built but never launched, since it has no
+  managed device.
 
 ---
 
@@ -159,7 +250,9 @@ Its screens and its tile have goldens in the same screenshot suite
   descriptions, and Android API safety with `warningsAsErrors = true`.
 - **No silent skips:** CI must verify test tasks actually executed tests
   (including both `test` and `testDebugUnitTest`) and never silently matched
-  zero classes.
+  zero classes. Screenshot tests are checked module by module: every module
+  with a `src/screenshotTest` source set, the watch's included, must have run
+  some of its own.
 
 ---
 

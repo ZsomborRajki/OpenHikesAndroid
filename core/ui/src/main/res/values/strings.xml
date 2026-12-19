@@ -258,6 +258,11 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Land cover ©</string>
     <string name="map_credit_hiking_routes_prefix">Hiking routes ©</string>
+    <string name="motion_sensors_action">Motion Sensors</string>
+    <string name="motion_sensors_disclosure_title">Use Motion Sensors for Auto-Pause?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes can read your phone’s step counter and motion sensor while you record with Auto-Pause on, to tell a rest from a walk where GPS can’t, such as indoors or in a gorge. Step counts stay on this phone: they’re kept for about half a minute, never saved with a hike, and never sent anywhere.\n\nIf you’d rather not, recording and Auto-Pause work just as they do now, on GPS alone. You can change this anytime in Settings.</string>
+    <string name="motion_sensors_disclosure_continue">Continue</string>
+    <string name="motion_sensors_disclosure_not_now">Not Now</string>
     <string name="photo_viewer_zoom_in">Zoom in</string>
     <string name="photo_viewer_zoom_out">Zoom out</string>
     <string name="photo_viewer_next">Next photo</string>

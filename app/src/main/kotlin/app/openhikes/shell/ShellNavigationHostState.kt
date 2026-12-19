@@ -44,8 +44,10 @@ import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
 import app.openhikes.core.ui.navigation.PlaceWeatherRoute
+import app.openhikes.core.ui.navigation.ProPaywallRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
+import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import app.openhikes.feature.map.SearchedPlaceRoute
 
@@ -74,7 +76,8 @@ internal data class ShellNavigationHostState(
     val onOpenWeather: () -> Unit,
     val onOpenOfflineMaps: () -> Unit,
     val onDropPin: (MapPlaceSuggestion) -> Unit,
-    val navigationContent: @Composable () -> Unit
+    /** The one `NavDisplay`, told the home screen's [FitHomeToItsSheet] shortfall where it is drawn. */
+    val navigationContent: @Composable (homeShortfall: () -> Int) -> Unit
 )
 
 /**
@@ -96,6 +99,7 @@ private data class ShellNavActions(
     val onOpenSettings: () -> Unit,
     val onOpenTotals: () -> Unit,
     val onOpenHike: (HikeId) -> Unit,
+    val onOpenWalk: (HikeId, String) -> Unit,
     val onOpenPlace: (MapPlaceSuggestion) -> Unit,
     val onDropPin: (MapPlaceSuggestion) -> Unit,
     val onOpenCommunityPreview: (String) -> Unit,
@@ -114,7 +118,8 @@ private data class ShellNavActions(
 internal class SheetDetentMemory(
     val beforeSettingsState: MutableState<SheetDetent?>,
     val beforeMapModesState: MutableState<SheetDetent?>,
-    val beforeWeatherState: MutableState<SheetDetent?>
+    val beforeWeatherState: MutableState<SheetDetent?>,
+    val beforePaywallState: MutableState<SheetDetent?>
 )
 
 @Stable
@@ -150,6 +155,12 @@ internal class ShellNavControllers(
             detentMemory.beforeWeatherState.value = value
         }
 
+    var detentBeforePaywall: SheetDetent?
+        get() = detentMemory.beforePaywallState.value
+        set(value) {
+            detentMemory.beforePaywallState.value = value
+        }
+
     var isSearchActive: Boolean
         get() = isSearchActiveState.value
         set(value) {
@@ -172,6 +183,7 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
     val detentBeforeSettingsState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val detentBeforeMapModesState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val detentBeforeWeatherState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
+    val detentBeforePaywallState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val isSearchActiveState = rememberSaveable { mutableStateOf(false) }
     val isCommunitySelectedState = rememberSaveable { mutableStateOf(false) }
     val backStack = rememberNavBackStack(MapHomeRoute)
@@ -187,12 +199,14 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
     val detentMemory = remember(
         detentBeforeSettingsState,
         detentBeforeMapModesState,
-        detentBeforeWeatherState
+        detentBeforeWeatherState,
+        detentBeforePaywallState
     ) {
         SheetDetentMemory(
             beforeSettingsState = detentBeforeSettingsState,
             beforeMapModesState = detentBeforeMapModesState,
-            beforeWeatherState = detentBeforeWeatherState
+            beforeWeatherState = detentBeforeWeatherState,
+            beforePaywallState = detentBeforePaywallState
         )
     }
     return remember(
@@ -335,6 +349,7 @@ private fun ShellNavActions.toHomeScope(
     onOpenSettings = onOpenSettings,
     onOpenTotals = onOpenTotals,
     onOpenHike = onOpenHike,
+    onOpenWalk = onOpenWalk,
     onOpenPlace = onOpenPlace,
     onOpenCommunityPreview = onOpenCommunityPreview,
     onOpenRecording = onOpenRecording,
@@ -346,7 +361,7 @@ private fun buildShellNavigationHostState(
     activeRecordingHikeId: HikeId?,
     actions: ShellNavActions,
     homeScope: ShellHomeScope,
-    navigationContent: @Composable () -> Unit
+    navigationContent: @Composable (homeShortfall: () -> Int) -> Unit
 ): ShellNavigationHostState {
     val topRoute = controllers.backStack.lastOrNull()
     val showAddPlaceButton = topRoute is HikeDetailRoute ||
@@ -423,6 +438,9 @@ private fun rememberShellNavActions(
         onOpenSettings = { controllers.openSettings(exitSearch) },
         onOpenTotals = { controllers.openTotals(exitSearch, clearFocus) },
         onOpenHike = { hikeId -> controllers.openRouteFromSearch(HikeDetailRoute(hikeId), clearFocus) },
+        onOpenWalk = { hikeId, walkId ->
+            controllers.openRouteFromSearch(WalkSummaryRoute(hikeId, walkId), clearFocus)
+        },
         onOpenPlace = { place -> controllers.openRouteFromSearch(place.toRoute(), clearFocus) },
         onDropPin = { pin -> controllers.dropPin(pin.toRoute(), clearFocus) },
         onOpenCommunityPreview = { id -> controllers.openRouteFromSearch(CommunityTrailPreviewRoute(id), clearFocus) },
@@ -498,12 +516,28 @@ internal fun ShellNavControllers.openActiveActivityRoute(
     }
 }
 
+/**
+ * Routes that set the sheet's height when they come on top: placing a stop keeps the map in view at half,
+ * and the OpenHikes Pro paywall opens expanded so its price and Subscribe are on screen. Leaving the
+ * paywall gives back the height it found (Map Modes' half, say), as Settings and the weather do.
+ */
 @Composable
-private fun KeepPlacementSheetHalfDetent(controllers: ShellNavControllers) {
+private fun SetSheetDetentForTopRoute(controllers: ShellNavControllers) {
     val topRoute = controllers.backStack.lastOrNull()
     LaunchedEffect(topRoute) {
-        if (topRoute is AddHikePlaceRoute && controllers.sheetDetent != SheetDetent.HALF) {
-            controllers.sheetDetent = SheetDetent.HALF
+        when {
+            topRoute is AddHikePlaceRoute && controllers.sheetDetent != SheetDetent.HALF ->
+                controllers.sheetDetent = SheetDetent.HALF
+            topRoute == ProPaywallRoute -> {
+                if (controllers.detentBeforePaywall == null) {
+                    controllers.detentBeforePaywall = controllers.sheetDetent
+                }
+                controllers.sheetDetent = SheetDetent.EXPANDED
+            }
+            ProPaywallRoute !in controllers.backStack -> controllers.detentBeforePaywall?.let { previous ->
+                controllers.sheetDetent = previous
+                controllers.detentBeforePaywall = null
+            }
         }
     }
 }
@@ -528,7 +562,7 @@ private fun CoordinateShellNavigation(
     onExitSearch: () -> Unit,
     onClearSearch: () -> Unit
 ) {
-    KeepPlacementSheetHalfDetent(controllers)
+    SetSheetDetentForTopRoute(controllers)
     ClearSearchWhenPlaceCloses(controllers = controllers, onClearSearch = onClearSearch)
     HandleExternalNavigationRequests(
         controllers = controllers,
@@ -565,13 +599,14 @@ private fun rememberNavigationContent(
     homeScope: ShellHomeScope,
     placeCallbacks: SearchedPlaceCallbacks,
     homeContent: @Composable (ShellHomeScope) -> Unit
-): @Composable () -> Unit {
+): @Composable (homeShortfall: () -> Int) -> Unit {
     val currentHomeScope by rememberUpdatedState(homeScope)
     val currentHomeContent by rememberUpdatedState(homeContent)
     val currentPlaceCallbacks by rememberUpdatedState(placeCallbacks)
 
     return remember(backStack, navigator, entryProviderInstallers) {
-        movableContentOf {
+        movableContentOf { homeShortfall: () -> Int ->
+            val currentHomeShortfall by rememberUpdatedState(homeShortfall)
             NavDisplay(
                 backStack = backStack,
                 onBack = { navigator.pop() },
@@ -583,7 +618,12 @@ private fun rememberNavigationContent(
                 popTransitionSpec = FullWindowTransitions.pop,
                 predictivePopTransitionSpec = FullWindowTransitions.predictivePop,
                 entryProvider = entryProvider<NavKey> {
-                    entry<MapHomeRoute> { currentHomeContent(currentHomeScope) }
+                    entry<MapHomeRoute> {
+                        // Never measured taller than its own sheet, under a route too; see FitHomeToItsSheet.
+                        FitHomeToItsSheet(shortfall = { currentHomeShortfall() }) {
+                            currentHomeContent(currentHomeScope)
+                        }
+                    }
                     entry<SearchedPlaceRoute> { route ->
                         SearchedPlaceRoute(
                             route = route,

@@ -85,6 +85,11 @@ class FakeUserSettingsRepository(
         settingsState.update { it.copy(savesHikesToHealthConnect = enabled) }
     }
 
+    override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) {
+        consumeWriteFailureIfPresent()
+        settingsState.update { it.copy(backgroundTrailTrackingEnabled = enabled) }
+    }
+
     override suspend fun setCommonsPhotosEnabled(enabled: Boolean) {
         consumeWriteFailureIfPresent()
         settingsState.update { it.copy(commonsPhotosEnabled = enabled) }
@@ -122,6 +127,11 @@ class FakeUserSettingsRepository(
     override suspend fun setTrailPhotosShown(shown: Boolean) {
         consumeWriteFailureIfPresent()
         settingsState.update { it.copy(trailPhotosShown = shown) }
+    }
+
+    override suspend fun setMotionAccessAsked(asked: Boolean) {
+        consumeWriteFailureIfPresent()
+        settingsState.update { it.copy(motionAccessAsked = asked) }
     }
 
     override suspend fun setPlaceSymbolVisible(symbol: TrailPlaceSymbol, visible: Boolean) {

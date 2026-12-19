@@ -10,10 +10,31 @@
     <string name="settings_section_recording">Recording &amp; Trail</string>
     <string name="settings_auto_pause_title">Auto-Pause</string>
     <string name="settings_auto_pause_summary">Pauses a recording when you stop for five minutes, and resumes when you walk on.</string>
+    <string name="settings_motion_sensors_title">Motion Sensors</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes reads your step counter while you record with Auto-Pause on, so it can tell a rest from a walk even when GPS can’t.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Allow OpenHikes to read your step counter while you record with Auto-Pause on, so it can tell a rest from a walk even when GPS can’t.</string>
+    <string name="settings_motion_sensors_allow">Allow</string>
+    <string name="settings_motion_sensors_open_system_settings">Opens system settings</string>
     <string name="settings_hike_reminders_title">Hike Reminders</string>
     <string name="settings_hike_reminders_summary">Notifies you when you set off while a hike is paused, stop for 15 minutes while recording or 30 minutes on Auto-Pause, leave the trail you’re following, or may finish after dark.</string>
     <string name="settings_live_updates_title">Live Updates</string>
     <string name="settings_live_updates_summary">Asks Android 16+ to promote your hike notification to the status bar and lock screen while recording or following. When turned off or unavailable, a regular ongoing notification still shows distance, time, and progress.</string>
+    <string name="settings_background_tracking_title">Background Trail Tracking</string>
+    <string name="settings_background_tracking_summary">OpenHikes can check your location now and then while it’s closed, so it starts following the trail you last opened once you set off along it.</string>
+    <string name="settings_background_tracking_needs_all_the_time">OpenHikes isn’t allowed to use your location all the time, so this can’t run.</string>
+    <string name="settings_background_tracking_needs_precise">OpenHikes may only use your approximate location, so this can’t tell when you reach a trail.</string>
+    <string name="settings_background_tracking_needs_notifications">OpenHikes isn’t allowed to show notifications, so this can’t run.</string>
+    <string name="settings_background_tracking_battery_restricted">Battery use for OpenHikes is restricted, so this may not work while OpenHikes is closed.</string>
+    <string name="settings_background_tracking_open_settings">Open Settings</string>
+    <string name="settings_background_tracking_waiting">Open a trail with Follow This Trail on to choose the one to watch for.</string>
+    <!-- %1$s is the name of the trail Background Trail Tracking watches for. -->
+    <string name="settings_background_tracking_watching">Watching for %1$s</string>
+    <string name="settings_background_tracking_disclosure_title">Use Your Location When the App Is Closed?</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes collects location data to notice when you reach the trail you last opened and to start following it once you set off, even when the app is closed or not in use. The locations it checks stay on this phone: they’re never saved with a hike and never sent anywhere.\n\nIf you’d rather not, you can still start following a trail yourself, just as you do now. You can change this anytime in Settings.</string>
+    <!-- %1$s is Android’s own name for the “Allow all the time” choice on this phone. -->
+    <string name="settings_background_tracking_disclosure_steps">To turn it on, allow location and notifications when Android asks, then choose “%1$s” in the settings it opens.</string>
+    <string name="settings_background_tracking_disclosure_continue">Continue</string>
+    <string name="settings_background_tracking_disclosure_not_now">Not Now</string>
     <string name="settings_keep_screen_awake_title">Keep the Screen On</string>
     <string name="settings_keep_screen_awake_summary">Keeps the display awake while a hike is active in the foreground. Uses more battery.</string>
 
@@ -134,4 +155,9 @@
     <string name="settings_delete_saved_tiles_confirm">Delete All</string>
     <string name="settings_delete_saved_tiles_cancel">Cancel</string>
     <string name="settings_delete_saved_tiles_failed">Some saved tiles couldn’t be deleted. Maps Saved with Hikes shows what’s left.</string>
+    <string name="settings_section_subscription">Subscription</string>
+    <string name="settings_pro_title" translatable="false">OpenHikes Pro</string>
+    <string name="settings_pro_subscribed">Subscribed</string>
+    <string name="settings_pro_paywall_hint">Opens the subscription screen, where purchases can also be restored.</string>
+    <string name="settings_pro_manage_hint">Opens the Google Play subscription settings.</string>
 </resources>

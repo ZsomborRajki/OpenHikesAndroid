@@ -2,6 +2,7 @@ package app.openhikes.feature.recording
 
 import androidx.compose.runtime.Composable
 import app.openhikes.core.model.RecordingStopStep
+import app.openhikes.core.ui.components.MotionSensorsDisclosureDialog
 import app.openhikes.core.ui.components.RecordingDiscardConfirmationDialog
 import app.openhikes.core.ui.components.RecordingStopConfirmDiscardDialog
 import app.openhikes.core.ui.components.RecordingStopSaveDialog
@@ -28,6 +29,14 @@ internal fun RecordingDialogs(uiState: RecordingUiState, onAction: (RecordingAct
         RecordingDiscardConfirmationDialog(
             onConfirmDiscard = { onAction(RecordingAction.ConfirmDiscard) },
             onKeepRecording = { onAction(RecordingAction.DismissDiscardDialog) }
+        )
+    }
+
+    if (uiState.showMotionAccessDisclosure) {
+        MotionSensorsDisclosureDialog(
+            onContinue = { onAction(RecordingAction.MotionAccessContinue) },
+            onNotNow = { onAction(RecordingAction.MotionAccessNotNow) },
+            onDismiss = { onAction(RecordingAction.DismissMotionAccess) }
         )
     }
 }

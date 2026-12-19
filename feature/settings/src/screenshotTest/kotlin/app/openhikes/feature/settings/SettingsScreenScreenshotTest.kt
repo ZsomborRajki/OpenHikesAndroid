@@ -46,7 +46,8 @@ private fun SettingsPreviewSurface(darkTheme: Boolean) {
                     appVersion = "0.1.0 (1)",
                     photoStorageBytes = 0L,
                     mapCacheBytes = 0L,
-                    isLoaded = true
+                    isLoaded = true,
+                    motionSensors = MotionSensorsSetting(isSupported = true, isGranted = false)
                 ),
                 onClose = {},
                 onDistanceUnitChange = {},

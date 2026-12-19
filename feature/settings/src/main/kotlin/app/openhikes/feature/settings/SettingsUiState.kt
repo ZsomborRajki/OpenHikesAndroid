@@ -1,6 +1,7 @@
 package app.openhikes.feature.settings
 
 import androidx.compose.runtime.Immutable
+import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
@@ -17,7 +18,8 @@ enum class SettingsPreference {
     SAVE_PHOTOS_TO_LIBRARY,
     SAVES_HIKES_TO_HEALTH_CONNECT,
     COMMONS_PHOTOS,
-    AUTO_SAVE_TILES
+    AUTO_SAVE_TILES,
+    BACKGROUND_TRAIL_TRACKING
 }
 
 /**
@@ -55,6 +57,35 @@ data class HealthConnectPrompt(val id: Long, val kind: Kind) {
 }
 
 /**
+ * *Background Trail Tracking* as Settings shows it: what stops it running, or which trail it
+ * watches for, and whether the explanation Android's location prompts must follow is open.
+ */
+@Immutable
+data class BackgroundTrackingSetting(
+    val status: BackgroundTrailTrackingStatus = BackgroundTrailTrackingStatus.OFF,
+    val watchedTrailTitle: String? = null,
+    val showsDisclosure: Boolean = false
+)
+
+/**
+ * Android's prompts for *Background Trail Tracking*, launched once by [SettingsRoute] and reported
+ * back through `SettingsViewModel.onBackgroundLocationPromptHandled`. The route asks for each one
+ * OpenHikes does not hold yet, in this order: location while in use (Android grants all the time
+ * only on top of it), notifications (a walk started with the app closed must be seen), then
+ * location all the time, which Android answers by opening its settings.
+ */
+@Immutable
+data class BackgroundLocationPrompt(val id: Long)
+
+/**
+ * Whether Auto-Pause may read the phone's step counter, checked when Settings opens and each time
+ * it comes back to the front, since the hiker can change it in system settings at any time.
+ * [isSupported] is false on a phone without a step counter, where Settings shows no row for it.
+ */
+@Immutable
+data class MotionSensorsSetting(val isSupported: Boolean = false, val isGranted: Boolean = false)
+
+/**
  * Immutable UI state rendered by [SettingsScreen].
  */
 @Immutable
@@ -79,7 +110,12 @@ data class SettingsUiState(
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,
     val hasHikes: Boolean = false,
     val healthConnect: HealthConnectSetting = HealthConnectSetting(),
-    val healthConnectPrompt: HealthConnectPrompt? = null
+    val healthConnectPrompt: HealthConnectPrompt? = null,
+    /** Google Play says this account holds OpenHikes Pro; until it says so, the row opens the paywall. */
+    val isProSubscribed: Boolean = false,
+    val motionSensors: MotionSensorsSetting = MotionSensorsSetting(),
+    val backgroundTracking: BackgroundTrackingSetting = BackgroundTrackingSetting(),
+    val backgroundLocationPrompt: BackgroundLocationPrompt? = null
 ) {
     /**
      * The switch reads as on only while hikes would actually be saved: the hiker turned it on and
