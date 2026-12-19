@@ -43,7 +43,8 @@ class PhoneRecordingTileContentTest {
 
         assertThat(content.title).isEqualTo("On phone")
         assertThat(content.headline).isEqualTo("1\u00A0h 06\u00A0min")
-        assertThat(content.detail).isEqualTo("5.4\u00A0km · Rinnkendlsteig")
+        assertThat(content.detail).isEqualTo("5.4\u00A0km")
+        assertThat(content.trail).isEqualTo("Rinnkendlsteig")
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.PAUSE)
         assertThat(content.primaryLabel).isEqualTo("Pause")
         assertThat(content.primaryDescription).isEqualTo("Pause recording on your phone")
@@ -61,7 +62,8 @@ class PhoneRecordingTileContentTest {
 
         assertThat(content.title).isEqualTo("Phone paused")
         assertThat(content.headline).isEqualTo("1\u00A0h 05\u00A0min")
-        assertThat(content.detail).isEqualTo("5.4\u00A0km · Last on Rinnkendlsteig")
+        assertThat(content.detail).isEqualTo("5.4\u00A0km")
+        assertThat(content.trail).isEqualTo("Last on Rinnkendlsteig")
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.RESUME)
         assertThat(content.isClockRunning).isFalse()
     }
@@ -85,6 +87,7 @@ class PhoneRecordingTileContentTest {
         val content = PhoneRecordingTileContent.from(resources, state, 0L)
 
         assertThat(content.detail).isEqualTo("Finish this hike on your phone.")
+        assertThat(content.trail).isNull()
     }
 
     @Test
@@ -120,7 +123,8 @@ class PhoneRecordingTileContentTest {
 
         assertThat(content.title).isEqualTo("On watch")
         assertThat(content.headline).isEqualTo("1\u00A0h 05\u00A0min")
-        assertThat(content.detail).isEqualTo("5.4\u00A0km · Rinnkendlsteig")
+        assertThat(content.detail).isEqualTo("5.4\u00A0km")
+        assertThat(content.trail).isEqualTo("Rinnkendlsteig")
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.PAUSE)
         assertThat(content.primaryDescription).isEqualTo("Pause recording on this watch")
         assertThat(content.watchWalkId).isEqualTo("walk-1")
