@@ -8,18 +8,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -36,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class ElevationProfileChartTest {
@@ -208,77 +208,46 @@ class ElevationProfileChartTest {
     }
 
     @Test
-    fun frequentScrubUpdatesMoveReadoutAndAccessibleValueWithoutRecomposingParent() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real layers, so a redraw of the plot can be counted.
+    fun scrubbingRedrawsOnlyTheCursorAndReadoutNeverTheStaticPlot() {
         val profile = longSyntheticProfile()
         val scrubDistance = mutableDoubleStateOf(0.0)
-        var parentCompositions = 0
-
+        var plotDraws = 0
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SideEffect { parentCompositions += 1 }
                 Box(modifier = Modifier.width(360.dp)) {
                     ElevationProfileChart(
                         profile = profile,
                         distanceUnit = DistanceUnit.METRIC,
                         tintHex = "#1B7F3B",
                         scrubDistanceProvider = { scrubDistance.doubleValue },
-                        onScrubDistance = { scrubDistance.doubleValue = it }
+                        onScrubDistance = { scrubDistance.doubleValue = it },
+                        // Drawn in the same layer as the plot: it runs whenever the plot is drawn again.
+                        modifier = Modifier.drawWithContent {
+                            plotDraws += 1
+                            drawContent()
+                        }
                     )
                 }
             }
         }
-
-        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
-        val readout = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_READOUT)
-        chart.assertIsDisplayed()
-        readout.assertIsDisplayed()
-        val initialCompositions = parentCompositions
-
-        fun readoutText(): String = readout.fetchSemanticsNode().children
-            .flatMap { it.config[SemanticsProperties.Text] }
-            .joinToString("") { it.text }
-
-        fun spokenState(): String = chart.fetchSemanticsNode()
-            .config[SemanticsProperties.StateDescription]
-
-        chart.performTouchInput {
-            down(Offset(width * 0.2f, centerY))
-            moveTo(Offset(width * 0.25f, centerY))
-            up()
-        }
+        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
         composeRule.waitForIdle()
-        val textAt25 = readoutText()
-        val leftAt25 = readout.getUnclippedBoundsInRoot().left
-        val spokenAt25 = spokenState()
+        val drawsBefore = plotDraws
+        assertThat(drawsBefore).isGreaterThan(0)
 
-        chart.performTouchInput {
-            down(Offset(width * 0.3f, centerY))
-            moveTo(Offset(width * 0.55f, centerY))
-            moveTo(Offset(width * 0.85f, centerY))
-            up()
+        // Far apart, so the readout changes width as well as place ("1.1 km", "10.1 km").
+        chart.performTouchInput { down(Offset(width * 0.5f, centerY)) }
+        val distances = listOf(0.9f, 0.1f, 0.6f, 0.95f).map { fraction ->
+            chart.performTouchInput { moveTo(Offset(width * fraction, centerY)) }
+            composeRule.waitForIdle()
+            scrubDistance.doubleValue
         }
+        chart.performTouchInput { up() }
         composeRule.waitForIdle()
-        val textAt85 = readoutText()
-        val leftAt85 = readout.getUnclippedBoundsInRoot().left
-        val spokenAt85 = spokenState()
 
-        chart.performTouchInput {
-            down(Offset(width * 0.8f, centerY))
-            moveTo(Offset(width * 0.4f, centerY))
-            up()
-        }
-        composeRule.waitForIdle()
-        val textAt40 = readoutText()
-        val leftAt40 = readout.getUnclippedBoundsInRoot().left
-        val spokenAt40 = spokenState()
-
-        assertThat(textAt85).isNotEqualTo(textAt25)
-        assertThat(textAt40).isNotEqualTo(textAt85)
-        assertThat(leftAt85).isGreaterThan(leftAt25)
-        assertThat(leftAt40).isLessThan(leftAt85)
-        assertThat(spokenAt85).isNotEqualTo(spokenAt25)
-        assertThat(spokenAt40).isNotEqualTo(spokenAt85)
-        assertThat(parentCompositions).isEqualTo(initialCompositions)
+        assertThat(distances).containsNoDuplicates()
+        assertThat(plotDraws).isEqualTo(drawsBefore)
     }
 
     private fun sampleProfile(): RouteProfile = RouteProfile.from(

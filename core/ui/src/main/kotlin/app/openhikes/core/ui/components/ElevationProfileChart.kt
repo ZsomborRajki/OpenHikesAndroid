@@ -519,13 +519,10 @@ private fun ElevationScrubOverlay(
     val ruleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = SCRUB_RULE_ALPHA)
     val scrubDash = remember { PathEffect.dashPathEffect(floatArrayOf(SCRUB_DASH_ON_PX, SCRUB_DASH_OFF_PX), 0f) }
 
-    Box(modifier = modifier) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                // Own graphics layer so moving the scrub cursor never invalidates ElevationProfilePlot.
-                .graphicsLayer {}
-        ) {
+    // Own graphics layer: the moving cursor and the readout re-record only this layer, never the
+    // chart's static plot, even when the readout's width changes.
+    Box(modifier = modifier.graphicsLayer {}) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
             val topPad = AxisPaddingTop.toPx()
             val bottomPad = AxisPaddingBottom.toPx()
             val plotHeight = (size.height - topPad - bottomPad).coerceAtLeast(1f)

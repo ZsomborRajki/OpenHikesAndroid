@@ -3,12 +3,14 @@ package app.openhikes
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
@@ -34,11 +36,18 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.data.ElevationScenarios
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.CommunityIdentity
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationCredit
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.testing.android.ElevationCursorPictures
+import app.openhikes.core.testing.android.ElevationScrubReadings
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.launch.LaunchConfigReader
@@ -47,6 +56,8 @@ import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -54,6 +65,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -72,6 +84,11 @@ class CommunityJourneyTest {
     @Inject
     lateinit var communitySessionStore: CommunitySessionStore
 
+    @Inject
+    lateinit var hikeRepository: HikeRepository
+
+    private var appRuns: ComposableRunWatch? = null
+
     @Before
     fun setUp() {
         hiltRule.inject()
@@ -79,6 +96,7 @@ class CommunityJourneyTest {
 
     @After
     fun tearDown() {
+        appRuns?.close()
         communitySessionStore.stopBrowsing()
     }
 
@@ -209,80 +227,112 @@ class CommunityJourneyTest {
     }
 
     @Test
-    fun scrubbingElevationChartMovesReadoutPinAndAccessibleValueWithoutRecomposingMapOnCommunityAndSavedHike() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real pixels, so the drawn cursor can be found.
+    fun scrubbingTheElevationChartMovesCursorReadoutSpokenValueAndPinOnCommunityTrailAndSavedHike() {
         ActivityScenario.launch<MainActivity>(
             baseIntent(
                 communityScenario = CommunityScenarios.CURATED,
-                elevationScenario = ElevationScenarios.SEEDED
+                elevationScenario = ElevationScenarios.SEEDED,
+                expandedSheet = false
             )
         ).use { _ ->
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             val loopId = CommunityIdentity.curated(4_811_001L)
             openCommunityTab()
+            composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
+                runCatching {
+                    composeRule.onNode(hasScrollToKeyAction()).performScrollToKey(loopId)
+                }.isSuccess
+            }
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)),
                 JOURNEY_WAIT_MILLIS
             )
 
-            // Community trail detail in the compact half-open sheet.
+            // The community trail's preview, in the half-open compact sheet.
             composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMUNITY_PREVIEW_SCREEN), 5_000L)
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_CHART), 5_000L)
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_READOUT), 5_000L)
-            verifyElevationScrubMovesSheetAndPinWithoutMapRecomposition(renderer)
+            val onPreview = scrubOnceAcrossTheChart(renderer)
 
-            // Import into My Hikes and verify the saved hike detail path as well.
+            // The same trail saved to My Hikes, on the hike's own screen.
             composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_CHART), 5_000L)
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_READOUT), 5_000L)
-            verifyElevationScrubMovesSheetAndPinWithoutMapRecomposition(renderer)
+            val onSavedHike = scrubOnceAcrossTheChart(renderer)
+
+            val profile = runBlocking {
+                val saved = hikeRepository.hikes.first { it.isNotEmpty() }.single()
+                RouteProfile.from(checkNotNull(hikeRepository.observeHike(saved.id).first()).route)
+            }
+            val resources = ApplicationProvider.getApplicationContext<Context>().resources
+            for (reading in onPreview + onSavedHike) {
+                val distance = ElevationScrubReadings.distanceUnder(profile, reading.fraction)
+                assertThat(
+                    reading.readout
+                ).isEqualTo(ElevationScrubReadings.readout(profile, distance, DistanceUnit.METRIC))
+                assertThat(reading.spoken)
+                    .isEqualTo(ElevationScrubReadings.spokenPosition(resources, profile, distance, DistanceUnit.METRIC))
+                val expectedPin = checkNotNull(profile.coordinateAt(distance))
+                assertThat(reading.pin.latitude).isWithin(DEGREES_TOLERANCE).of(expectedPin.latitude)
+                assertThat(reading.pin.longitude).isWithin(DEGREES_TOLERANCE).of(expectedPin.longitude)
+            }
         }
     }
 
-    private fun verifyElevationScrubMovesSheetAndPinWithoutMapRecomposition(renderer: FakeTrailMapRenderer) {
-        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
-        val readout = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_READOUT)
-        chart.assertIsDisplayed()
-        readout.assertIsDisplayed()
+    /**
+     * Drags one finger across the chart on screen, reading it at two points along the way, and
+     * checks the cursor was drawn under the finger each time while nothing but the readout's label
+     * composed again: not the sheet's screen, the chart, its plot, or the map.
+     */
+    private fun scrubOnceAcrossTheChart(renderer: FakeTrailMapRenderer): List<ScrubReading> {
+        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).performScrollTo().assertIsDisplayed()
+        val readout = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_READOUT).assertIsDisplayed()
+        val chartWidth = chart.fetchSemanticsNode().size.width
         composeRule.waitForIdle()
-        val renderCountBeforeScrub = renderer.renderCount.value
+        val rendersBefore = renderer.renderCount.value
+        val runs = ComposableRunWatch.open(APP_PACKAGE).also { watch -> appRuns = watch }
 
-        fun readoutText(): String = readout.fetchSemanticsNode().children
-            .flatMap { it.config[SemanticsProperties.Text] }
-            .joinToString("") { it.text }
-
-        fun spokenState(): String = chart.fetchSemanticsNode()
-            .config[SemanticsProperties.StateDescription]
-
-        chart.performTouchInput {
-            down(Offset(width * 0.2f, centerY))
-            moveTo(Offset(width * 0.85f, centerY))
-            up()
+        chart.performTouchInput { down(Offset(width * 0.15f, centerY)) }
+        val pictures = ArrayList<ImageBitmap>()
+        val readings = SCRUB_FRACTIONS.map { fraction ->
+            chart.performTouchInput { moveTo(Offset(width * fraction, centerY)) }
+            composeRule.waitForIdle()
+            pictures += chart.captureToImage()
+            ScrubReading(
+                fraction = fraction,
+                readout = readout.fetchSemanticsNode().children
+                    .flatMap { child -> child.config[SemanticsProperties.Text] }
+                    .joinToString("") { text -> text.text },
+                readoutLeft = readout.getUnclippedBoundsInRoot().left,
+                spoken = chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+                pin = checkNotNull(renderer.lastHighlight.value).coordinate
+            )
         }
+        chart.performTouchInput { up() }
         composeRule.waitForIdle()
-        val textAt85 = readoutText()
-        val leftAt85 = readout.getUnclippedBoundsInRoot().left
-        val spokenAt85 = spokenState()
-        val pinAt85 = requireNotNull(renderer.lastHighlight.value).coordinate
+        runs.close()
 
-        chart.performTouchInput {
-            down(Offset(width * 0.8f, centerY))
-            moveTo(Offset(width * 0.25f, centerY))
-            up()
-        }
-        composeRule.waitForIdle()
-        val textAt25 = readoutText()
-        val leftAt25 = readout.getUnclippedBoundsInRoot().left
-        val spokenAt25 = spokenState()
-        val pinAt25 = requireNotNull(renderer.lastHighlight.value).coordinate
-
-        assertThat(textAt25).isNotEqualTo(textAt85)
-        assertThat(leftAt25).isLessThan(leftAt85)
-        assertThat(spokenAt25).isNotEqualTo(spokenAt85)
-        assertThat(pinAt25).isNotEqualTo(pinAt85)
-        assertThat(renderer.renderCount.value).isEqualTo(renderCountBeforeScrub)
+        ElevationCursorPictures.assertCursorMoved(
+            before = pictures[0],
+            after = pictures[1],
+            fromX = chartWidth * SCRUB_FRACTIONS[0],
+            toX = chartWidth * SCRUB_FRACTIONS[1],
+            density = composeRule.density.density
+        )
+        assertThat(readings[1].readoutLeft).isGreaterThan(readings[0].readoutLeft)
+        assertThat(runs.runs.filterNot { run -> run.startsWith(READOUT_LABEL) }).isEmpty()
+        assertThat(renderer.renderCount.value).isEqualTo(rendersBefore)
+        return readings
     }
+
+    private class ScrubReading(
+        val fraction: Float,
+        val readout: String,
+        val readoutLeft: Dp,
+        val spoken: String,
+        val pin: GeoCoordinate
+    )
 
     @Test
     fun trailPhotoShownOnTheMapClosesOntoThePreviewWithItsPinOpenAboveTheHalfSheet() {
@@ -410,18 +460,28 @@ class CommunityJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
     }
 
-    private fun baseIntent(communityScenario: String?, elevationScenario: String? = null): Intent =
-        Intent(ApplicationProvider.getApplicationContext<Context>(), MainActivity::class.java).apply {
-            putExtra(LaunchConfigReader.EXTRA_UI_TESTING, true)
-            putExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET, true)
-            putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, true)
-            putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, true)
-            putExtra(LaunchConfigReader.EXTRA_MAP_START, "47.7215,12.8250")
-            if (communityScenario != null) {
-                putExtra(LaunchConfigReader.EXTRA_COMMUNITY, communityScenario)
-            }
-            if (elevationScenario != null) {
-                putExtra(LaunchConfigReader.EXTRA_ELEVATION, elevationScenario)
-            }
+    private fun baseIntent(
+        communityScenario: String?,
+        elevationScenario: String? = null,
+        expandedSheet: Boolean = true
+    ): Intent = Intent(ApplicationProvider.getApplicationContext<Context>(), MainActivity::class.java).apply {
+        putExtra(LaunchConfigReader.EXTRA_UI_TESTING, true)
+        putExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET, expandedSheet)
+        putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, true)
+        putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, true)
+        putExtra(LaunchConfigReader.EXTRA_MAP_START, "47.7215,12.8250")
+        if (communityScenario != null) {
+            putExtra(LaunchConfigReader.EXTRA_COMMUNITY, communityScenario)
         }
+        if (elevationScenario != null) {
+            putExtra(LaunchConfigReader.EXTRA_ELEVATION, elevationScenario)
+        }
+    }
+
+    private companion object {
+        const val APP_PACKAGE = "app.openhikes."
+        const val READOUT_LABEL = "app.openhikes.core.ui.components.ElevationReadoutBadge"
+        const val DEGREES_TOLERANCE = 1e-6
+        val SCRUB_FRACTIONS = listOf(0.3f, 0.8f)
+    }
 }
