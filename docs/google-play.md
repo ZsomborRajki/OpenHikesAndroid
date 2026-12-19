@@ -400,6 +400,10 @@ leaves *data shared*.
   where the hiker deletes it, or the third parties in section 4.
   Kept map tiles (#338’s *Auto-Save Tiles*) are not collected data: they are what the app
   downloaded, kept on the phone, where the hiker deletes them in Settings or with the hike.
+  Nor are the notes of tiles a map’s allowance refused a hike (#377: the map source, tile
+  position and size), kept beside them in no-backup storage and sent nowhere; a note goes when the
+  hike keeps the tile, when the hike or its tiles are deleted (*Delete All Saved Tiles* too), or
+  when its line is edited away from the tile.
   Google’s help pages do not quote what the listing shows for each answer; Google Play’s own data
   safety pages for published apps, read on the same date, show “You can request that data be
   deleted” for Yes and “Data can’t be deleted” for No.
