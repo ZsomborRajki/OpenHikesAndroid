@@ -105,6 +105,7 @@
     <string name="record_refusal_storage">V těchto hodinkách došlo úložiště. Uvolněte trochu místa a zkuste to znovu.</string>
     <string name="record_refusal_service">Tyto hodinky nemohly spustit záznam. Zkuste to znovu.</string>
     <string name="record_paused_service">Pozastaveno, protože hodinky nemohly zaznamenávat při vypnuté obrazovce. Pokračujte obnovením záznamu.</string>
+    <string name="record_paused_location">Pozastaveno, protože hodinky nemohly zjistit vaši polohu. Obnovte záznam a zkuste to znovu.</string>
     <string name="record_storage_full">V těchto hodinkách došlo úložiště, nové polohy se proto neukládají.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d túra čeká na telefon</item>

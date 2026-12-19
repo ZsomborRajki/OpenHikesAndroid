@@ -77,8 +77,13 @@ fun WatchRecordingScreen(
                     actions = actions,
                     onDiscardRejected = { confirming = CONFIRM_DISCARD_REJECTED }
                 )
-                is WatchRecordingState.Active ->
-                    activeItems(state, nowEpochMillis, actions, onStop = { confirming = CONFIRM_STOP })
+                is WatchRecordingState.Active -> activeItems(
+                    state = state,
+                    needsPermission = needsPermission,
+                    nowEpochMillis = nowEpochMillis,
+                    actions = actions,
+                    onStop = { confirming = CONFIRM_STOP }
+                )
                 is WatchRecordingState.Interrupted -> interruptedItems(
                     state = state,
                     stoppedAt = WatchFigureFormatter.timeOfDay(
@@ -229,6 +234,7 @@ private fun ScalingLazyListScope.idleItems(
 
 private fun ScalingLazyListScope.activeItems(
     state: WatchRecordingState.Active,
+    needsPermission: Boolean,
     nowEpochMillis: () -> Long,
     actions: WatchRecordingActions,
     onStop: () -> Unit
@@ -250,6 +256,19 @@ private fun ScalingLazyListScope.activeItems(
     if (state.serviceRefused) {
         item { RecordNote(stringResource(R.string.record_paused_service), tag = WatchTestTags.RECORD_SERVICE_NOTE) }
     }
+    // Resume was refused precise location: the walk waits for it, and says how, below Stop.
+    val permissionRefused = state.isPaused && needsPermission
+    val saysWhyPaused = state.serviceRefused || state.locationUnavailable || permissionRefused
+    if (permissionRefused) {
+        item {
+            RecordNote(
+                stringResource(R.string.record_refusal_needs_location),
+                tag = WatchTestTags.RECORD_PERMISSION_NOTE
+            )
+        }
+    } else if (state.locationUnavailable) {
+        item { RecordNote(stringResource(R.string.record_paused_location), tag = WatchTestTags.RECORD_LOCATION_NOTE) }
+    }
     if (!state.isPaused && !state.hasFix) item { RecordNote(stringResource(R.string.follow_finding)) }
     state.trailName?.let { trail ->
         item {
@@ -262,7 +281,9 @@ private fun ScalingLazyListScope.activeItems(
             )
         }
     }
-    if (state.isPaused && !state.serviceRefused) item { RecordNote(stringResource(R.string.paused_by_hand_note)) }
+    if (state.isPaused && !saysWhyPaused) {
+        item { RecordNote(stringResource(R.string.paused_by_hand_note)) }
+    }
 }
 
 private fun ScalingLazyListScope.interruptedItems(

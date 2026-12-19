@@ -84,7 +84,8 @@ class WatchRecordingService : Service() {
         } else if (!current.needsService) {
             stopRecordingService()
         } else if (notificationJob?.isActive != true) {
-            notificationJob = serviceScope?.launch { keepNotificationCurrent() }
+            val scope = serviceScope ?: CoroutineScope(SupervisorJob() + mainDispatcher).also { serviceScope = it }
+            notificationJob = scope.launch { keepNotificationCurrent() }
         }
         return START_NOT_STICKY
     }

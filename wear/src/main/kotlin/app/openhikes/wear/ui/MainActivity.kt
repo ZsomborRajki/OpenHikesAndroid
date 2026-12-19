@@ -257,7 +257,11 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         needsPermission = !viewModel.hasPreciseLocation()
         if (!needsPermission) {
-            if (afterPermission == AFTER_PERMISSION_CONTINUE) viewModel.continueInterrupted() else viewModel.start()
+            when (afterPermission) {
+                AFTER_PERMISSION_CONTINUE -> viewModel.continueInterrupted()
+                AFTER_PERMISSION_RESUME -> viewModel.resume()
+                else -> viewModel.start()
+            }
         }
         afterPermission = null
     }
@@ -275,7 +279,7 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
         WatchRecordingActions(
             onStart = { withLocation(AFTER_PERMISSION_START, viewModel::start) },
             onPause = viewModel::pause,
-            onResume = viewModel::resume,
+            onResume = { withLocation(AFTER_PERMISSION_RESUME, viewModel::resume) },
             onStop = viewModel::stop,
             onContinue = { withLocation(AFTER_PERMISSION_CONTINUE, viewModel::continueInterrupted) },
             onSaveInterrupted = viewModel::saveInterrupted,
@@ -298,6 +302,7 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
 
 private const val AFTER_PERMISSION_START = "start"
 private const val AFTER_PERMISSION_CONTINUE = "continue"
+private const val AFTER_PERMISSION_RESUME = "resume"
 
 /**
  * Collects the phone's hike for [PhoneRecordingScreen] and keeps the phone's watching lease open

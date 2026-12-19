@@ -1,0 +1,170 @@
+package app.openhikes.wear.record
+
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
+import app.openhikes.core.common.watch.WatchWalkSender
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.LocationFix
+import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
+import app.openhikes.core.testing.FakeWearableMessageLink
+import app.openhikes.core.testing.InMemoryWatchWalkOutbox
+import app.openhikes.core.testing.TestClock
+import app.openhikes.wear.follow.FollowServiceStarter
+import app.openhikes.wear.follow.TrailFollowController
+import app.openhikes.wear.follow.WatchLocationSource
+import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WatchRecordingFixtures.START_MILLIS
+import app.openhikes.wear.record.WatchRecordingFixtures.fixAt
+import app.openhikes.wear.trail.InMemoryWatchTrailStore
+import app.openhikes.wear.trail.WatchTrailRepository
+import com.google.common.truth.Truth.assertThat
+import java.time.Duration
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "w227dp-h227dp-round-watch")
+class WatchRecordingServiceTest {
+    private val context: Application = ApplicationProvider.getApplicationContext()
+    private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private val clock = TestClock(START_MILLIS)
+    private val link = FakeWearableMessageLink()
+
+    private class ScriptedLocation(var nextFlow: () -> Flow<LocationFix>) : WatchLocationSource {
+        override fun hasPreciseLocation(): Boolean = true
+
+        override fun fixes(): Flow<LocationFix> = nextFlow()
+    }
+
+    private fun TestScope.recorderWith(location: WatchLocationSource): WatchRecorder {
+        val io = UnconfinedTestDispatcher(testScheduler)
+        val outbox = InMemoryWatchWalkOutbox()
+        val phone = PhoneRecordingRepository(link, clock, backgroundScope)
+        val sender = WatchWalkSender(link, outbox, FakeWatchWalkRetryScheduler(), { false }, 1L, io, backgroundScope)
+        val trails = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, backgroundScope)
+        val follow = TrailFollowController(
+            trails = trails,
+            location = location,
+            tapper = {},
+            service = object : FollowServiceStarter {
+                override fun start(sessionId: Long) = true
+
+                override fun stop() = Unit
+            },
+            clock = clock,
+            scope = backgroundScope
+        )
+        return WatchRecorder(
+            journal = InMemoryWatchJournalStore(),
+            outbox = outbox,
+            location = location,
+            service = FakeRecordingServiceStarter(),
+            phone = phone,
+            follow = follow,
+            sender = sender,
+            units = { DistanceUnit.METRIC },
+            clock = clock,
+            ioDispatcher = io,
+            scope = backgroundScope
+        ).also {
+            it.load()
+            runCurrent()
+        }
+    }
+
+    private fun TestScope.buildService(recorder: WatchRecorder): WatchRecordingService =
+        Robolectric.buildService(WatchRecordingService::class.java).get().apply {
+            this.recorder = recorder
+            this.clock = this@WatchRecordingServiceTest.clock
+            this.mainDispatcher = UnconfinedTestDispatcher(testScheduler)
+        }
+
+    private fun stopwatchOf(notification: Notification): Status.StopwatchPart {
+        val ongoing = checkNotNull(OngoingActivity.recoverOngoingActivity(context) { true })
+        val status = checkNotNull(ongoing.status)
+        val part = status.getPart(status.partNames.single()) as Status.StopwatchPart
+        assertThat(notification.flags and Notification.FLAG_ONGOING_EVENT).isNotEqualTo(0)
+        return part
+    }
+
+    @Test
+    fun emptyLocationFeedAtStartShowsPausedNotificationAndFrozenOngoingActivity() = runTest {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val recorder = recorderWith(ScriptedLocation { emptyFlow() })
+
+        recorder.start()
+        runCurrent()
+
+        val service = buildService(recorder)
+        service.onStartCommand(Intent(context, WatchRecordingService::class.java), 0, 1)
+        runCurrent()
+
+        val notification = shadowOf(manager).getNotification(WatchRecordingService.NOTIFICATION_ID)
+            ?: shadowOf(service).lastForegroundNotification
+        assertThat(notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            .isEqualTo("Paused on this watch")
+        assertThat(stopwatchOf(notification).isPaused).isTrue()
+
+        service.onDestroy()
+    }
+
+    @Test
+    fun locationFeedClosingAfterTwoGoodFixesUpdatesServiceNotificationAndOngoingActivityToPaused() = runTest {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val channel = Channel<LocationFix>(Channel.UNLIMITED)
+        val recorder = recorderWith(ScriptedLocation { channel.consumeAsFlow() })
+
+        recorder.start()
+        runCurrent()
+
+        val service = buildService(recorder)
+        service.onStartCommand(Intent(context, WatchRecordingService::class.java), 0, 1)
+        runCurrent()
+
+        clock.advanceBy(Duration.ofSeconds(5))
+        channel.trySend(fixAt(clock.nowEpochMillis(), 0.0))
+        clock.advanceBy(Duration.ofSeconds(5))
+        channel.trySend(fixAt(clock.nowEpochMillis(), 10.0))
+        runCurrent()
+
+        val recordingNotification = shadowOf(manager).getNotification(WatchRecordingService.NOTIFICATION_ID)
+        assertThat(recordingNotification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            .isEqualTo("Recording on this watch")
+        assertThat(stopwatchOf(recordingNotification).isPaused).isFalse()
+
+        channel.close()
+        runCurrent()
+
+        val pausedNotification = shadowOf(manager).getNotification(WatchRecordingService.NOTIFICATION_ID)
+        assertThat(pausedNotification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            .isEqualTo("Paused on this watch")
+        assertThat(stopwatchOf(pausedNotification).isPaused).isTrue()
+
+        recorder.stop()
+        runCurrent()
+        assertThat(shadowOf(service).isStoppedBySelf).isTrue()
+
+        service.onDestroy()
+    }
+}
