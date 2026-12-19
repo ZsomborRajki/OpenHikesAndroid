@@ -48,6 +48,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -67,8 +68,7 @@ data class PlacesNearbyUiState(
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val entries: List<PlacesNearbyEntry> = emptyList(),
     val selectedCard: SelectedAroundCard? = null,
-    val showSaveRefusal: Boolean = false,
-    val pendingLongPressCoordinate: GeoCoordinate? = null
+    val showSaveRefusal: Boolean = false
 )
 
 @Suppress("LongParameterList", "TooManyFunctions")
@@ -104,6 +104,13 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private val wikidataState = MutableStateFlow<WikidataPlace?>(null)
     private val showSaveRefusalState = MutableStateFlow(false)
     private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
+
+    /**
+     * A long press dropped on the map, waiting for the route to open Add Place. Kept apart from
+     * [uiState], which waits for the hike and the saved settings, so a drop made before they are
+     * read opens Add Place at once.
+     */
+    val pendingLongPressCoordinate: StateFlow<GeoCoordinate?> = pendingLongPressState.asStateFlow()
     private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
     private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
         override fun onTapPlacePin(placeId: String) = onSelectPlace(placeId)
@@ -139,10 +146,9 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         selectedIdState,
         wikidataState,
         showSaveRefusalState,
-        pendingLongPressState,
         filterSavesFlow
-    ) { selectedId, wikidata, refusal, longPress, filterState ->
-        NearbySelectionBundle(selectedId, wikidata, refusal, longPress, filterState)
+    ) { selectedId, wikidata, refusal, filterState ->
+        NearbySelectionBundle(selectedId, wikidata, refusal, filterState)
     }
 
     val uiState: StateFlow<PlacesNearbyUiState> = combine(
@@ -190,8 +196,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             distanceUnit = settings.distanceUnit,
             entries = entries,
             selectedCard = selectedCard,
-            showSaveRefusal = sel.showSaveRefusal,
-            pendingLongPressCoordinate = sel.longPressCoordinate
+            showSaveRefusal = sel.showSaveRefusal
         )
     }.stateIn(
         scope = viewModelScope,
@@ -475,7 +480,6 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         val selectedId: String?,
         val wikidata: WikidataPlace?,
         val showSaveRefusal: Boolean,
-        val longPressCoordinate: GeoCoordinate?,
         val filterSaves: NearbyFilterSavesBundle = NearbyFilterSavesBundle()
     )
 

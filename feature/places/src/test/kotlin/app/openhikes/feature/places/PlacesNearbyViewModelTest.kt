@@ -326,7 +326,7 @@ class PlacesNearbyViewModelTest {
         overlayState.claims.value.values.single().overlay.candidates.map { it.id }
 
     @Test
-    fun longPressWhileSettingsAreStillReadingIsKeptAndPinsFollowOnceRead() = runTest {
+    fun longPressWhileSettingsAreStillReadingOpensAddPlaceAtOnceAndPinsFollowOnceRead() = runTest {
         val hikeId = HikeId("rec-3")
         val here = GeoCoordinate(47.7188, 12.8311)
         val heldSettings = MutableSharedFlow<UserSettings>(replay = 1)
@@ -369,10 +369,16 @@ class PlacesNearbyViewModelTest {
             val dropped = GeoCoordinate(47.7200, 12.8330)
             checkNotNull(early.handler).onLongPressMap(dropped)
 
+            // Add Place opens from the drop before the settings have been read.
+            assertThat(viewModel.pendingLongPressCoordinate.value).isEqualTo(dropped)
+            viewModel.consumeLongPressCoordinate()
+            assertThat(viewModel.pendingLongPressCoordinate.value).isNull()
+
             heldSettings.emit(UserSettings())
             advanceUntilIdle()
 
-            assertThat(expectMostRecentItem().pendingLongPressCoordinate).isEqualTo(dropped)
+            expectMostRecentItem()
+            assertThat(viewModel.pendingLongPressCoordinate.value).isNull()
             val loaded = checkNotNull(overlayState.claimFor(routeKey))
             assertThat(loaded.overlay.pins.map { it.id }).containsExactly("own-1")
             assertThat(loaded.handler).isSameInstanceAs(early.handler)
