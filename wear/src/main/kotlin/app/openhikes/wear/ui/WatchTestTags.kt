@@ -1,7 +1,7 @@
 package app.openhikes.wear.ui
 
 /**
- * Leaf tags for the watch screen's tests.
+ * Leaf tags for the watch screens' tests.
  */
 object WatchTestTags {
     const val CLOCK = "watch_phone_recording_clock"
@@ -11,6 +11,30 @@ object WatchTestTags {
     const val REFUSAL = "watch_phone_recording_refusal"
     const val STOP_CONFIRM = "watch_phone_recording_stop_confirm"
 
+    const val RECORD_CLOCK = "watch_record_clock"
+    const val RECORD_DISTANCE = "watch_record_distance"
+    const val RECORD_PRIMARY = "watch_record_primary"
+    const val RECORD_STOP = "watch_record_stop"
+    const val RECORD_STOP_CONFIRM = "watch_record_stop_confirm"
+    const val RECORD_START = "watch_record_start"
+    const val RECORD_PERMISSION_NOTE = "watch_record_permission_note"
+    const val RECORD_REFUSAL = "watch_record_refusal"
+    const val RECORD_WAITING = "watch_record_waiting"
+    const val RECORD_SERVICE_NOTE = "watch_record_service_note"
+    const val RECORD_REJECTED = "watch_record_rejected"
+    const val RECORD_RETRY_REJECTED = "watch_record_retry_rejected"
+    const val RECORD_DISCARD_REJECTED = "watch_record_discard_rejected"
+    const val RECORD_DISCARD_REJECTED_CONFIRM = "watch_record_discard_rejected_confirm"
+    const val RECORD_STORAGE_NOTE = "watch_record_storage_note"
+    const val RECORD_CONTINUE = "watch_record_continue"
+    const val RECORD_SAVE = "watch_record_save"
+    const val RECORD_RETRY = "watch_record_retry"
+    const val RECORD_DISCARD = "watch_record_discard"
+    const val RECORD_DISCARD_CONFIRM = "watch_record_discard_confirm"
+    const val RECORD_STATUS = "watch_record_status"
+    const val RECORD_DONE = "watch_record_done"
+
+    const val RECORD_HIKE = "watch_home_record_hike"
     const val PHONE_HIKE = "watch_home_phone_hike"
     const val FOLLOWING = "watch_home_following"
     const val TRAILS_EMPTY = "watch_home_trails_empty"

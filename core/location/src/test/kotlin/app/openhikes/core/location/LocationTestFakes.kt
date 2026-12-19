@@ -420,6 +420,13 @@ internal class LocalFakeHikeRepository : HikeRepository {
         hikeId: HikeId,
         dateEpochMillis: Long
     ): Result<Hike?> = error("Unused")
+    override suspend fun saveWatchWalk(
+        hikeId: HikeId,
+        title: String,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording
+    ): Result<Hike?> = error("Unused")
     override suspend fun saveDrawnTrail(
         title: String,
         distanceMeters: Double,

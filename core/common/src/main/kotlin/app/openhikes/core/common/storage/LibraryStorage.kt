@@ -24,6 +24,8 @@ package app.openhikes.core.common.storage
  * - the launcher's recent-hike shortcuts, which are neither reordered, removed, nor disabled;
  * - a paired watch, which is offered no trail and whose trail check goes unanswered rather than
  *   being told every trail it keeps is gone;
+ * - the walks a paired watch recorded on its own, which are neither stored nor acknowledged: an
+ *   acknowledgment lets the watch delete its only copy, so it keeps each and offers it again;
  * - library backup and restore: a backup of the stand-in could replace a real one, and a restore
  *   keeps the archive's photo IDs, which are the kept library's own photo files;
  * - *Background Trail Tracking*, which neither forgets its armed trail because the hike reads as
@@ -31,14 +33,17 @@ package app.openhikes.core.common.storage
  *   stand-in lacks;
  * - the first-run tips, which would otherwise read the empty stand-in as a new hiker's library, and
  *   a tap on Record or Make a Trail would keep the hiker as a new one for every later launch.
+ * - the map tiles hikes keep: deleting or editing a stand-in hike lets go of no kept tile, and the
+ *   browsed-tile keeper keeps nothing for the stand-in's hikes. Deleting the tiles from a hike's
+ *   page or Settings still works, since the tiles are outside the databases.
  *
  * ## Nothing is added that would look saved
  *
  * The other way round, a hike added on a temporary launch would be shown as saved and be gone at
  * the next one. The hike repository the app binds refuses every way a hike comes in (a GPX file or
- * hike archive, a shared link, a community trail, Trail Maker) and says so, the recording engine
- * refuses to record, and a restore refuses as above. Settings, offline maps, and other state kept
- * outside the library's databases are real and stay.
+ * hike archive, a shared link, a community trail, Trail Maker, a walk recorded on a paired watch)
+ * and says so, the recording engine refuses to record, and a restore refuses as above. Settings,
+ * offline maps, and other state kept outside the library's databases are real and stay.
  *
  * ## Adding a consumer
  *

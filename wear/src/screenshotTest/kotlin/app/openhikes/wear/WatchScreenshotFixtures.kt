@@ -13,6 +13,10 @@ import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchTrail
 import app.openhikes.wear.follow.ShownJunctionCue
 import app.openhikes.wear.follow.TrailFollowState
+import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.record.WatchWalkClock
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 /**
  * What the watch's goldens show: a hike past the hour on the Thumsee trails, with a trail name as
@@ -21,6 +25,11 @@ import app.openhikes.wear.follow.TrailFollowState
 object WatchScreenshotFixtures {
     /** The watch's monotonic clock in every golden; readings arrive at it, so clocks stand still. */
     const val NOW_MONOTONIC_MILLIS = 0L
+
+    /** The wall clock in every golden of the watch's own walk: 10:10 UTC, as the curved time shows. */
+    const val NOW_EPOCH_MILLIS = 1_781_518_200_000L
+
+    val zone: ZoneId = ZoneOffset.UTC
 
     fun phoneHike(state: WatchPhoneRecordingState, isAutoPaused: Boolean = false): WatchPhoneLinkState =
         WatchPhoneLinkState().received(
@@ -35,6 +44,20 @@ object WatchScreenshotFixtures {
             ),
             atMonotonicMillis = NOW_MONOTONIC_MILLIS
         )
+
+    /** The same walk recorded on the watch alone, its clock read at [NOW_EPOCH_MILLIS]. */
+    fun watchWalk(isPaused: Boolean = false): WatchRecordingState.Active = WatchRecordingState.Active(
+        walkId = "walk-1",
+        clock = WatchWalkClock(
+            activeMillisAtAnchor = 3_754_000L,
+            anchorEpochMillis = NOW_EPOCH_MILLIS,
+            isRunning = !isPaused
+        ),
+        distanceMeters = 5_230.0,
+        distanceUnit = DistanceUnit.METRIC,
+        trailName = "Kienbergklamm to Thumsee",
+        hasFix = true
+    )
 
     val phoneOutOfReach: WatchPhoneLinkState = WatchPhoneLinkState(reach = WatchPhoneReach.OUT_OF_REACH)
 

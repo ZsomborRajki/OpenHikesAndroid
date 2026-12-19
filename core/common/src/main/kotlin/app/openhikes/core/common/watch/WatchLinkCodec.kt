@@ -29,6 +29,11 @@ import kotlinx.serialization.json.Json
  *   [TRAIL_RECEIVED] so the phone says it arrived only when it did.
  * - [TRAIL_CHECK] is the watch naming the trails it keeps and the revision of each; the phone
  *   answers with a newer [TRAIL] for one that changed and [TRAIL_GONE] for those it no longer has.
+ * - [WALK_OFFER] and [WALK_CHUNK] carry a hike recorded on the watch to the phone in pieces, each
+ *   answered on [WALK_ANSWER] ([app.openhikes.core.model.WatchWalkTransfer]); [WALK_REQUEST] is
+ *   the phone asking the watch to offer what it keeps. The phone receives [WALK_OFFER] and
+ *   [WALK_CHUNK] even while OpenHikes is not running: its manifest listens for those two paths
+ *   alone.
  */
 object WatchLinkPaths {
     private const val ROOT = "/openhikes/watch/v1"
@@ -40,6 +45,10 @@ object WatchLinkPaths {
     const val TRAIL_RECEIVED = "$ROOT/trail/received"
     const val TRAIL_CHECK = "$ROOT/trail/check"
     const val TRAIL_GONE = "$ROOT/trail/gone"
+    const val WALK_OFFER = "$ROOT/walk/offer"
+    const val WALK_CHUNK = "$ROOT/walk/chunk"
+    const val WALK_ANSWER = "$ROOT/walk/answer"
+    const val WALK_REQUEST = "$ROOT/walk/request"
 
     /** Declared by the phone app. */
     const val PHONE_CAPABILITY = "openhikes_phone_recording"
