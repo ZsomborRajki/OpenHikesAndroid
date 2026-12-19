@@ -3,6 +3,7 @@ package app.openhikes.core.location
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.RecordingPauseInterval
 import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.TrackJournalMetadata
 import app.openhikes.core.model.TrackJournalSession
 import java.io.ByteArrayOutputStream
@@ -63,6 +64,7 @@ class TrackJournal(
     private var fileHandle: TrackJournalHandle? = null
     private var committedByteCount: Long = 0L
     private var hasTornTail: Boolean = false
+    private var pendingBreakOnNextAppend: Boolean = false
     private val pending = ArrayList<RecordingPoint>()
     private var metadata: TrackJournalMetadata? = null
     private var lastFlushAtMonotonicMillis: Long? = null
@@ -98,6 +100,7 @@ class TrackJournal(
                 fileHandle = newHandle
                 committedByteCount = newHandle.seekToEnd()
                 hasTornTail = false
+                pendingBreakOnNextAppend = false
                 sessionGeneration += 1
                 consecutiveFlushFailures = 0
 
@@ -125,7 +128,13 @@ class TrackJournal(
         withContext(ioDispatcher) {
             runIo {
                 val wasEmpty = pending.isEmpty()
-                pending.add(point)
+                val pointToAppend = if (pendingBreakOnNextAppend) {
+                    pendingBreakOnNextAppend = false
+                    point.copy(flags = point.flags or RecordingPointFlags.RESUMED)
+                } else {
+                    point
+                }
+                pending.add(pointToAppend)
                 val nowMonotonicMillis = clock.monotonicMillis()
                 val elapsedMillis = lastFlushAtMonotonicMillis?.let { (nowMonotonicMillis - it).coerceAtLeast(0L) }
                     ?: Long.MAX_VALUE
@@ -327,13 +336,22 @@ class TrackJournal(
                     val fileSize = handle.seekToEnd()
                     val completeSize = TrackJournalCodec.HEADER_BYTE_COUNT +
                         TrackJournalCodec.pointCount(fileSize).toLong() * TrackJournalCodec.RECORD_BYTE_COUNT
-                    if (fileSize != completeSize) {
-                        handle.truncate(completeSize)
+                    val tornTail = fileSize != completeSize
+                    val recoveredMeta = if (
+                        tornTail && TrackJournalCodec.decodeIndexedRecords(journalBytes).isNotEmpty()
+                    ) {
+                        // Remember the gap before erasing the bytes that prove it existed.
+                        reopenedMeta.copy(tornTailBreakOffset = completeSize).also(::writeMetadata)
+                    } else {
+                        reopenedMeta
                     }
-                    committedByteCount = handle.seekToEnd()
+                    if (tornTail) handle.truncate(completeSize)
+                    committedByteCount = completeSize
                     hasTornTail = false
+                    // If the first point was already synced, its break flag is already on disk.
+                    pendingBreakOnNextAppend = recoveredMeta.tornTailBreakOffset == committedByteCount
                     fileHandle = handle
-                    metadata = reopenedMeta
+                    metadata = recoveredMeta
                     sessionGeneration += 1
                     consecutiveFlushFailures = 0
                     lastFlushAtMonotonicMillis = clock.monotonicMillis()
@@ -409,7 +427,7 @@ class TrackJournal(
         val nowMillis = clock.now().toEpochMilli()
         lastFlushAtMonotonicMillis = clock.monotonicMillis()
         metadata?.let { current ->
-            val updated = current.copy(lastUpdatedAtEpochMillis = nowMillis)
+            val updated = current.copy(lastUpdatedAtEpochMillis = nowMillis, tornTailBreakOffset = null)
             metadata = updated
             writeMetadata(updated)
         }
@@ -513,19 +531,31 @@ class TrackJournal(
     private fun discardRecordsAfter(cutoffEpochMillis: Long) {
         val handle = fileHandle ?: throw TrackJournalException.Io("The recording journal is closed.")
         val bytes = journalFile.readBytes()
-        val points = TrackJournalCodec.decodeRecords(bytes)
-        val firstDiscardedIndex = points.indexOfFirst { it.timestampEpochMillis > cutoffEpochMillis }
-        if (firstDiscardedIndex < 0) return
+        val decoded = TrackJournalCodec.decodeIndexedRecords(bytes)
+        val firstDiscardedPosition = decoded.indexOfFirst { it.point.timestampEpochMillis > cutoffEpochMillis }
+        if (firstDiscardedPosition < 0) return
 
+        val cutPhysicalIndex = decoded[firstDiscardedPosition].physicalIndex
+        // A discarded record may hold the only break the decoder found after an unreadable slot,
+        // which is discarded too; the next retained record takes that break over.
         val kept = ByteArrayOutputStream()
-        for (index in firstDiscardedIndex until points.size) {
-            if (points[index].timestampEpochMillis <= cutoffEpochMillis) {
-                val offset = TrackJournalCodec.HEADER_BYTE_COUNT + index * TrackJournalCodec.RECORD_BYTE_COUNT
-                kept.write(bytes, offset, TrackJournalCodec.RECORD_BYTE_COUNT)
+        var carriedBreak = false
+        for (position in firstDiscardedPosition until decoded.size) {
+            val point = decoded[position].point
+            if (point.timestampEpochMillis <= cutoffEpochMillis) {
+                val retained = if (carriedBreak) {
+                    point.copy(flags = point.flags or RecordingPointFlags.RESUMED)
+                } else {
+                    point
+                }
+                carriedBreak = false
+                kept.write(TrackJournalCodec.encodePoint(retained))
+            } else if (point.hasFlag(RecordingPointFlags.RESUMED)) {
+                carriedBreak = true
             }
         }
         val cutOffset = TrackJournalCodec.HEADER_BYTE_COUNT +
-            firstDiscardedIndex.toLong() * TrackJournalCodec.RECORD_BYTE_COUNT
+            cutPhysicalIndex.toLong() * TrackJournalCodec.RECORD_BYTE_COUNT
         handle.truncate(cutOffset)
         committedByteCount = cutOffset
         hasTornTail = false
@@ -551,6 +581,7 @@ class TrackJournal(
         lastFlushAtMonotonicMillis = null
         committedByteCount = 0L
         hasTornTail = false
+        pendingBreakOnNextAppend = false
         consecutiveFlushFailures = 0
     }
 
@@ -583,6 +614,7 @@ class TrackJournal(
         sessionGeneration += 1
         fileHandle?.close()
         fileHandle = null
+        pendingBreakOnNextAppend = false
     }
 
     private fun closeHandleQuietly() {
@@ -590,6 +622,7 @@ class TrackJournal(
         sessionGeneration += 1
         runCatching { fileHandle?.close() }
         fileHandle = null
+        pendingBreakOnNextAppend = false
     }
 
     private inline fun <T> runIo(block: () -> T): T = try {
