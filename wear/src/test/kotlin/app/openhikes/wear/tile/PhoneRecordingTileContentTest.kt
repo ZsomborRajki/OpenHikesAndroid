@@ -23,19 +23,24 @@ import org.robolectric.annotation.Config
 class PhoneRecordingTileContentTest {
     private val resources: Resources = ApplicationProvider.getApplicationContext<Application>().resources
 
-    private fun held(state: WatchPhoneRecordingState, trail: String? = "Rinnkendlsteig", stale: Boolean = false) =
-        WatchPhoneLinkState().received(
-            WatchPhoneRecording(
-                state = state,
-                elapsedSeconds = 3_900.0,
-                distanceMeters = 5_430.0,
-                distanceUnit = DistanceUnit.METRIC,
-                trailName = trail,
-                isTrailNameStale = stale,
-                updatedAtEpochMillis = 1L
-            ),
-            atMonotonicMillis = 0L
-        )
+    private fun held(
+        state: WatchPhoneRecordingState,
+        trail: String? = "Rinnkendlsteig",
+        stale: Boolean = false,
+        meters: Double = 5_430.0,
+        unit: DistanceUnit = DistanceUnit.METRIC
+    ) = WatchPhoneLinkState().received(
+        WatchPhoneRecording(
+            state = state,
+            elapsedSeconds = 3_900.0,
+            distanceMeters = meters,
+            distanceUnit = unit,
+            trailName = trail,
+            isTrailNameStale = stale,
+            updatedAtEpochMillis = 1L
+        ),
+        atMonotonicMillis = 0L
+    )
 
     @Test
     fun aRecordingHikeShowsItsClockDistanceTrailAndPause() {
@@ -52,6 +57,29 @@ class PhoneRecordingTileContentTest {
         assertThat(content.watchWalkId).isNull()
         assertThat(content.spoken)
             .isEqualTo("Recording on your phone, 1 hour 6 minutes, 5.4 kilometers, Rinnkendlsteig")
+    }
+
+    /**
+     * The phone's unit is the one drawn and the one read: a hiker who walks in miles never sees
+     * `3.4 mi` and hears kilometers, nor sees feet and hears meters.
+     */
+    @Test
+    fun aHikeInMilesIsDrawnAndReadInMilesAndFeet() {
+        val long = PhoneRecordingTileContent.from(
+            resources,
+            held(WatchPhoneRecordingState.RECORDING, meters = 5_430.0, unit = DistanceUnit.IMPERIAL),
+            0L
+        )
+        val short = PhoneRecordingTileContent.from(
+            resources,
+            held(WatchPhoneRecordingState.PAUSED, meters = 140.0, unit = DistanceUnit.IMPERIAL),
+            0L
+        )
+
+        assertThat(long.detail).isEqualTo("3.4\u00A0mi")
+        assertThat(long.spoken).isEqualTo("Recording on your phone, 1 hour 5 minutes, 3.4 miles, Rinnkendlsteig")
+        assertThat(short.detail).isEqualTo("459\u00A0ft")
+        assertThat(short.spoken).isEqualTo("Paused on your phone, 1 hour 5 minutes, 459 feet, Rinnkendlsteig")
     }
 
     @Test
@@ -81,8 +109,8 @@ class PhoneRecordingTileContentTest {
 
         assertThat(content.primaryAction).isNull()
         assertThat(content.primaryLabel).isEqualTo("Pausing…")
-        // The button now opens the app, so it is not read as Pause.
-        assertThat(content.primaryDescription).isEqualTo("Pausing…")
+        // The button now opens the app: it is read as the state it shows, then as what it does.
+        assertThat(content.primaryDescription).isEqualTo("Pausing…, Open")
     }
 
     @Test

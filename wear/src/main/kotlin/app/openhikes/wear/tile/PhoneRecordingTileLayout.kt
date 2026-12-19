@@ -10,6 +10,7 @@ import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.material3.textEdgeButton
 import androidx.wear.protolayout.modifiers.LayoutModifier
 import androidx.wear.protolayout.modifiers.clearSemantics
+import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.protolayout.modifiers.contentDescription
 import androidx.wear.protolayout.modifiers.toProtoLayoutModifiers
 import androidx.wear.protolayout.types.layoutString
@@ -27,6 +28,13 @@ import androidx.wear.protolayout.types.layoutString
  * distance and the trail once, in that order, and the title gives up its own description so it is
  * not read twice. The edge button, outside that column, keeps its own description and is focused
  * on its own.
+ *
+ * **Opening the app.** A tap anywhere outside the button opens the app. The column opens it as well,
+ * with the same action, because TalkBack never offers the whole tile's tap: the tile's root has no
+ * words of its own, so a screen reader passes over it, and the hiker whose button is Pause or Resume
+ * would have no way into the app. Clickable, the column is the stop TalkBack reads, and a double tap
+ * on it opens the app. The renderer gives a click no label of its own, so it is announced as
+ * TalkBack announces any action (`double-tap to activate`).
  *
  * @param openApp opens the watch app; the whole tile does this outside its button.
  * @param primary the button's own action, or `null` to make it open the app too.
@@ -56,7 +64,7 @@ internal fun MaterialScope.phoneRecordingTileLayout(
         }
         LayoutElementBuilders.Column.Builder()
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-            .setModifiers(LayoutModifier.contentDescription(content.spoken).toProtoLayoutModifiers())
+            .setModifiers(LayoutModifier.contentDescription(content.spoken).clickable(openApp).toProtoLayoutModifiers())
             .addContent(headline)
             .apply { if (detail != null) addContent(detail) }
             .build()

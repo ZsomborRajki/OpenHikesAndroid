@@ -17,6 +17,8 @@ import app.openhikes.core.model.WatchCommandRefusal
 import app.openhikes.core.model.WatchJunctionAhead
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.wear.R
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -42,17 +44,19 @@ val Configuration.figureLocale: Locale
 
 /**
  * The locale a spoken figure takes its unit's name from, so that the name is in the language of
- * the words around it: the first of the configuration's locales in a language the watch's strings
- * are translated into ([MapNameLanguage.APP_LANGUAGES]), as the resources fall back down that list
- * for their words, and otherwise English in the first locale's region, as the phone's spoken
- * figures do. A Japanese watch reads the app in English, and says `5.2 kilometers`, not
- * `5.2 キロメートル`.
+ * the words around it: the configuration's first locale, which is the one the resources took their
+ * words from (from a list of several, Android puts first the one it chose by the languages the APK
+ * carries, which are the ones the watch ships), when it is in a language the watch's strings are
+ * translated into ([MapNameLanguage.APP_LANGUAGES]), and otherwise English in its region, as the
+ * words then are, and as the phone's spoken figures do. A Japanese watch reads the app in English,
+ * and says `5.2 kilometers`, not `5.2 キロメートル`; one set to Japanese, then German, reads both
+ * in German.
  */
 val Configuration.spokenLocale: Locale
     get() {
-        val listed = (0 until locales.size()).map { locales[it] }.ifEmpty { listOf(Locale.getDefault()) }
-        return listed.firstOrNull { it.language in MapNameLanguage.APP_LANGUAGES }
-            ?: runCatching { Locale.Builder().setLanguage(ENGLISH).setRegion(listed.first().country).build() }
+        val first = figureLocale
+        return first.takeIf { it.language in MapNameLanguage.APP_LANGUAGES }
+            ?: runCatching { Locale.Builder().setLanguage(ENGLISH).setRegion(first.country).build() }
                 .getOrDefault(Locale.ENGLISH)
     }
 
@@ -93,8 +97,9 @@ object WatchFigureFormatter {
     }
 
     /**
-     * [distance] as TalkBack reads it: the same figure, rounded the same way, with its unit's full
-     * name in the language of the resources' words (`5.4 kilometers`, `750 meters`, `3.2 miles`).
+     * [distance] as TalkBack reads it: the same figure, the very value [distance] draws, with its
+     * unit's full name in the language of the resources' words (`5.4 kilometers`, `750 meters`,
+     * `3.2 miles`).
      */
     fun spokenDistance(resources: Resources, meters: Double, unit: DistanceUnit): String {
         val (value, length) = length(meters, unit)
@@ -105,10 +110,16 @@ object WatchFigureFormatter {
             .toString()
     }
 
-    /** [meters] in the unit and the decimals [distance] shows them in. */
-    private fun length(meters: Double, unit: DistanceUnit): Pair<Double, Length> {
+    /**
+     * [meters] in the unit [distance] shows them in, rounded once, here, to the decimals it shows:
+     * the drawn and the spoken figure both print this value as it is, so neither number engine
+     * rounds it (`java.text` and ICU round a half-way value apart off a device: 1,050 m was drawn
+     * `1.1 km` and spoken `1.0 kilometers`). Half-way values go to the even neighbor of their
+     * shortest decimal, as a device's own engines round them (`1.05` is `1.0`, `1.15` is `1.2`).
+     */
+    private fun length(meters: Double, unit: DistanceUnit): Pair<BigDecimal, Length> {
         val safeMeters = max(0.0, meters)
-        return when (unit) {
+        val (value, length) = when (unit) {
             DistanceUnit.METRIC -> if (safeMeters >= METERS_PER_KILOMETER) {
                 safeMeters / METERS_PER_KILOMETER to Length.KILOMETERS
             } else {
@@ -123,7 +134,12 @@ object WatchFigureFormatter {
                 }
             }
         }
+        return rounded(value, length.decimals) to length
     }
+
+    /** [value] at [decimals] places, from its shortest decimal, half-way to the even neighbor. */
+    private fun rounded(value: Double, decimals: Int): BigDecimal =
+        BigDecimal.valueOf(value).setScale(decimals, RoundingMode.HALF_EVEN)
 
     private enum class Length(@StringRes val symbol: Int, val unit: MeasureUnit, val decimals: Int) {
         METERS(R.string.distance_meters, MeasureUnit.METER, 0),
@@ -228,8 +244,8 @@ object WatchFigureFormatter {
         val maneuver = cue.maneuver
         val ahead = cue.roundedAheadValue(unit) ?: return resources.getString(cueAt(maneuver))
         val distance = when (unit) {
-            DistanceUnit.METRIC -> resources.getString(R.string.distance_meters, number(ahead, 0, locale))
-            DistanceUnit.IMPERIAL -> resources.getString(R.string.distance_feet, number(ahead, 0, locale))
+            DistanceUnit.METRIC -> resources.getString(R.string.distance_meters, number(rounded(ahead, 0), 0, locale))
+            DistanceUnit.IMPERIAL -> resources.getString(R.string.distance_feet, number(rounded(ahead, 0), 0, locale))
         }
         return resources.getString(cueIn(maneuver), distance)
     }
@@ -265,7 +281,8 @@ object WatchFigureFormatter {
         JunctionManeuver.STRAIGHT -> R.string.junction_cue_go_straight_at_junction_in
     }
 
-    private fun number(value: Double, decimals: Int, locale: Locale): String =
+    /** [value], already [rounded] to [decimals] places, as [locale] writes it. */
+    private fun number(value: BigDecimal, decimals: Int, locale: Locale): String =
         NumberFormat.getNumberInstance(locale).apply {
             minimumFractionDigits = decimals
             maximumFractionDigits = decimals

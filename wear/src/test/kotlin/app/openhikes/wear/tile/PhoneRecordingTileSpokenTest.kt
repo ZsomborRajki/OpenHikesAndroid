@@ -73,6 +73,8 @@ class PhoneRecordingTileSpokenTest {
                     val drawn = layout.drawnTexts().single { it.startsWith(detail) }
                     assertWithMessage("$where: the detail line").that(layout.describedAround(drawn)?.description)
                         .isEqualTo(content.spoken)
+                    assertWithMessage("$where: “$spoken” reads the figure drawn, “$detail”").that(spoken)
+                        .contains(detail.substringBefore('\u00A0'))
                 }
                 assertWithMessage("$where: what is described").that(described.map { it.element.description })
                     .containsExactly(content.spoken, content.primaryDescription)
@@ -103,7 +105,7 @@ class PhoneRecordingTileSpokenTest {
                 TileState.PHONE_RECORDING to
                     "Recording on your phone, 1 hour 2 minutes, 5.2 kilometers, $LONG_NAME",
                 TileState.PHONE_PAUSED to
-                    "Paused on your phone, 1 hour 2 minutes, 5.2 kilometers, Last on $LONG_NAME",
+                    "Paused on your phone, 1 hour 2 minutes, 3.2 miles, Last on $LONG_NAME",
                 TileState.PHONE_PRESS_WAITING to
                     "Recording on your phone, 1 hour 2 minutes, 5.2 kilometers, $LONG_NAME",
                 TileState.PHONE_REFUSED to
@@ -167,7 +169,11 @@ class PhoneRecordingTileSpokenTest {
 
         fun content(resources: Resources): PhoneRecordingTileContent = when (this) {
             PHONE_RECORDING -> phone(resources, phoneHike(WatchPhoneRecordingState.RECORDING))
-            PHONE_PAUSED -> phone(resources, phoneHike(WatchPhoneRecordingState.PAUSED, stale = true))
+            // In the phone's miles: the unit drawn and read is the one the phone sends.
+            PHONE_PAUSED -> phone(
+                resources,
+                phoneHike(WatchPhoneRecordingState.PAUSED, stale = true, unit = DistanceUnit.IMPERIAL)
+            )
             PHONE_PRESS_WAITING -> phoneHike(WatchPhoneRecordingState.RECORDING).let { state ->
                 val (wait, _) = checkNotNull(
                     state.wait.press(WatchRecordingAction.PAUSE, id = "p", recordingToken = "s")
@@ -208,7 +214,8 @@ class PhoneRecordingTileSpokenTest {
 
         /**
          * The figures this state reads, in ICU's own long units for [locale], built here apart from
-         * the formatter: an hour and two minutes, and 5.2 km or, on the watch's imperial walk, 3.2 mi.
+         * the formatter: an hour and two minutes, and 5.2 km or, on an imperial walk (the watch's,
+         * and the phone's paused one), 3.2 mi.
          */
         fun spokenFigures(locale: Locale): List<String> {
             val wide = MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE)
@@ -222,8 +229,9 @@ class PhoneRecordingTileSpokenTest {
             )
             val clock = listOf(wide.format(Measure(1, MeasureUnit.HOUR)), wide.format(Measure(2, MeasureUnit.MINUTE)))
             return when (this) {
-                PHONE_RECORDING, PHONE_PAUSED, PHONE_PRESS_WAITING ->
+                PHONE_RECORDING, PHONE_PRESS_WAITING ->
                     clock + tenths.format(Measure(KILOMETERS, MeasureUnit.KILOMETER))
+                PHONE_PAUSED -> clock + tenths.format(Measure(MILES, MeasureUnit.MILE))
                 PHONE_REFUSED -> clock
                 WATCH_RECORDING, WATCH_PAUSED -> clock + tenths.format(Measure(MILES, MeasureUnit.MILE))
                 WATCH_INTERRUPTED, WATCH_UNSAVED -> listOf(tenths.format(Measure(KILOMETERS, MeasureUnit.KILOMETER)))
@@ -235,19 +243,22 @@ class PhoneRecordingTileSpokenTest {
             fun phone(resources: Resources, state: WatchPhoneLinkState) =
                 PhoneRecordingTileContent.from(resources, state, nowMonotonicMillis = 0L)
 
-            fun phoneHike(state: WatchPhoneRecordingState, stale: Boolean = false): WatchPhoneLinkState =
-                WatchPhoneLinkState().received(
-                    WatchPhoneRecording(
-                        state = state,
-                        elapsedSeconds = ELAPSED_SECONDS,
-                        distanceMeters = METERS,
-                        distanceUnit = DistanceUnit.METRIC,
-                        trailName = LONG_NAME,
-                        isTrailNameStale = stale,
-                        updatedAtEpochMillis = 1L
-                    ),
-                    atMonotonicMillis = 0L
-                )
+            fun phoneHike(
+                state: WatchPhoneRecordingState,
+                stale: Boolean = false,
+                unit: DistanceUnit = DistanceUnit.METRIC
+            ): WatchPhoneLinkState = WatchPhoneLinkState().received(
+                WatchPhoneRecording(
+                    state = state,
+                    elapsedSeconds = ELAPSED_SECONDS,
+                    distanceMeters = METERS,
+                    distanceUnit = unit,
+                    trailName = LONG_NAME,
+                    isTrailNameStale = stale,
+                    updatedAtEpochMillis = 1L
+                ),
+                atMonotonicMillis = 0L
+            )
 
             fun watchWalk(isPaused: Boolean) = WatchRecordingState.Active(
                 walkId = "walk-1",

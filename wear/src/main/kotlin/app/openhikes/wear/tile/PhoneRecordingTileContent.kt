@@ -207,9 +207,10 @@ data class PhoneRecordingTileContent(
                 trail = trail,
                 primaryAction = action,
                 primaryLabel = label,
-                // While a press waits the button says so, and opens the app rather than pressing again.
+                // While a press waits the button shows it, and opens the app rather than pressing
+                // again: TalkBack hears the state it shows, then what it does (`Pausing…, Open`).
                 primaryDescription = if (pending != null) {
-                    label
+                    spokenParts(label, resources.getString(R.string.tile_open))
                 } else {
                     resources.getString(
                         if (display.isPaused) R.string.action_resume_description else R.string.action_pause_description

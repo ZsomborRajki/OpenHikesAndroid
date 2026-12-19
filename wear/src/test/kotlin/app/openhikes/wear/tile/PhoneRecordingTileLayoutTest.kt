@@ -114,7 +114,8 @@ class PhoneRecordingTileLayoutTest {
         assertThat(element.describedAround(RECORDING.detail + TileDetailLine.SEPARATOR + RECORDING.trail)?.description)
             .isEqualTo(RECORDING.spoken)
         assertThat(main).isInstanceOf(LayoutElementBuilders.Column::class.java)
-        assertThat(main.modifiersOrNull?.clickable).isNull()
+        // The stop TalkBack reads opens the app, as a tap outside the button does.
+        assertThat(main.modifiersOrNull?.clickable?.id).isEqualTo("open")
         assertThat(element.describedAround(RECORDING.title)).isNull()
         assertThat(button.element.description).isEqualTo(RECORDING.primaryDescription)
         assertThat(button.ancestors.mapNotNull { it.description }).isEmpty()
