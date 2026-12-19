@@ -153,7 +153,10 @@ IDs, keys, tester addresses, or personal contact details.
      in global removal”.
 
    The declaration can be changed at any time in Play Console, for example if the app begins or
-   stops commercial activity.
+   stops commercial activity. Not declaring by February 1, 2027 “may trigger enforcement including
+   app update blocks and removal from the Play Store globally”, and misrepresenting the status (for
+   example, declaring non-trader to bypass verification or self-certification) “may result in
+   account suspension or termination globally”.
 3. **No payments profile.** Nothing is sold, so none is needed.
 4. **Owner — create the app, the upload key, and the first internal-testing releases of both
    bundles,** as [`docs/releasing.md`](releasing.md#one-time-setup) (*One-time setup*) says; it

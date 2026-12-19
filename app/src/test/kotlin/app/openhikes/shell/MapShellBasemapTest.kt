@@ -333,6 +333,32 @@ class MapShellBasemapTest {
     }
 
     @Test
+    fun aRefusedMapThatIsNotTheOneDrawnIsNeverExplained() = runTest {
+        // A stored choice of a map Android no longer offers draws the OpenHikes map: that is the map
+        // the refusal watch hears is on screen, never the stored id.
+        val refusals = FakeMapTileRefusals()
+        refusals.refuse("stadia_outdoors")
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = "stadia_outdoors"))
+        val camera = MapCameraTracker()
+        val shell = shellViewModel(
+            settings,
+            camera = camera,
+            coordinator = basemapCoordinator(
+                settings,
+                FakeOfflineCountryRepository(),
+                FakeMapNetworkPolicy(),
+                camera,
+                refusals = refusals
+            )
+        )
+        collectChrome(shell, FRANKFURT)
+
+        assertThat(shell.chromeUiState.value.overlayState.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
+        assertThat(refusals.refusedStyleIds.value).isEmpty()
+        assertThat(shell.basemapNotice.value).isNull()
+    }
+
+    @Test
     fun theOfflineOfferGoesBeforeARefusal() = runTest {
         val refusals = FakeMapTileRefusals()
         refusals.refuse(MapStyleId.OSM_RASTER)
