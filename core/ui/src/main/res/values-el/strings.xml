@@ -257,4 +257,8 @@
     <string name="photo_caption_license_only">Φωτογραφία · %1$s</string>
     <string name="photo_viewer_position">Φωτογραφία %1$d από %2$d</string>
     <string name="photo_viewer_position_credit">Φωτογραφία %1$d από %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">Δεν ήταν δυνατή η αποθήκευση του «%1$s». Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
+    <string name="place_filter_save_failed_multiple">Αδυναμία αποθήκευσης των αλλαγών σας. Δοκιμάστε ξανά.</string>
+    <string name="place_filter_save_dismiss">Παράβλεψη</string>
+    <string name="place_filter_save_try_again">Νέα δοκιμή</string>
 </resources>

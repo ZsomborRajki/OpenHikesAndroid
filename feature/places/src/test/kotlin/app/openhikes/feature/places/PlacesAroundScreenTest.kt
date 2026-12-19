@@ -78,6 +78,41 @@ class PlacesAroundScreenTest {
         assertThat(toggledSymbol).isEqualTo(TrailPlaceSymbol.WATER to false)
     }
 
+    @Test
+    fun rendersPlaceFilterSaveBannerAndDispatchesRetryAndDismiss() {
+        var retried = 0
+        var dismissed = 0
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                PlacesAroundScreen(
+                    uiState = PlacesAroundUiState(
+                        phase = PlacesAroundPhase.FOUND,
+                        failedFilterSymbols = setOf(TrailPlaceSymbol.SUMMIT)
+                    ),
+                    onBack = {},
+                    onSelectReach = {},
+                    onToggleSymbol = { _, _ -> },
+                    onRetryFilterSave = { retried++ },
+                    onDismissFilterSaveError = { dismissed++ },
+                    onRetrySearch = {},
+                    onOpenPlace = {},
+                    onAddPlace = {},
+                    onCloseCard = {},
+                    onShareCard = {},
+                    onOpenUrl = {},
+                    onDismissSaveRefusal = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.PLACE_FILTER_SAVE_ERROR).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PLACE_FILTER_SAVE_RETRY).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PLACE_FILTER_SAVE_DISMISS).performClick()
+        assertThat(retried).isEqualTo(1)
+        assertThat(dismissed).isEqualTo(1)
+    }
+
     private fun sampleEntry(
         id: String,
         name: String,

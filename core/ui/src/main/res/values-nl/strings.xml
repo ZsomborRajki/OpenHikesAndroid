@@ -257,4 +257,8 @@
     <string name="photo_caption_license_only">Foto · %1$s</string>
     <string name="photo_viewer_position">Foto %1$d van %2$d</string>
     <string name="photo_viewer_position_credit">Foto %1$d van %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
+    <string name="place_filter_save_failed_multiple">Kon je wijzigingen niet bewaren. Probeer het opnieuw.</string>
+    <string name="place_filter_save_dismiss">Sluit</string>
+    <string name="place_filter_save_try_again">Probeer opnieuw</string>
 </resources>

@@ -261,4 +261,8 @@
     <string name="photo_caption_license_only">Foto · %1$s</string>
     <string name="photo_viewer_position">Foto %1$d di %2$d</string>
     <string name="photo_viewer_position_credit">Foto %1$d di %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">Impossibile salvare «%1$s». Controlla lo spazio disponibile e riprova.</string>
+    <string name="place_filter_save_failed_multiple">Impossibile salvare le modifiche. Riprova.</string>
+    <string name="place_filter_save_dismiss">Chiudi</string>
+    <string name="place_filter_save_try_again">Riprova</string>
 </resources>

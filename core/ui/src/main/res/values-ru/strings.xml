@@ -265,4 +265,8 @@
     <string name="photo_caption_license_only">Фото · %1$s</string>
     <string name="photo_viewer_position">Фото %1$d из %2$d</string>
     <string name="photo_viewer_position_credit">Фото %1$d из %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">Не удалось сохранить «%1$s». Проверьте свободное место и попробуйте снова.</string>
+    <string name="place_filter_save_failed_multiple">Не удалось сохранить изменения. Повторите попытку.</string>
+    <string name="place_filter_save_dismiss">Закрыть</string>
+    <string name="place_filter_save_try_again">Повторить</string>
 </resources>

@@ -257,4 +257,8 @@
     <string name="photo_caption_license_only">Fotoğraf · %1$s</string>
     <string name="photo_viewer_position">Fotoğraf %1$d / %2$d</string>
     <string name="photo_viewer_position_credit">Fotoğraf %1$d / %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">“%1$s” kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
+    <string name="place_filter_save_failed_multiple">Değişiklikleriniz kaydedilemedi. Lütfen yeniden deneyin.</string>
+    <string name="place_filter_save_dismiss">Kapat</string>
+    <string name="place_filter_save_try_again">Yeniden Dene</string>
 </resources>

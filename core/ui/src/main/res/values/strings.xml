@@ -274,4 +274,8 @@
     <string name="photo_caption_license_only">Photo · %1$s</string>
     <string name="photo_viewer_position">Photo %1$d of %2$d</string>
     <string name="photo_viewer_position_credit">Photo %1$d of %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">Couldn’t save “%1$s”. Check available storage and try again.</string>
+    <string name="place_filter_save_failed_multiple">Couldn’t save your changes. Please try again.</string>
+    <string name="place_filter_save_dismiss">Dismiss</string>
+    <string name="place_filter_save_try_again">Try Again</string>
 </resources>
