@@ -43,7 +43,8 @@
     <string name="map_modes_pro_note">Карты с замком требуют OpenHikes Pro.</string>
     <string name="map_modes_pro_choice_note">Для карты %1$s нужен OpenHikes Pro, поэтому, пока вы не оформите подписку, показывается бесплатная карта OpenHikes.</string>
     <string name="pro_paywall_header">Изучайте местность, по которой идете</string>
-    <string name="pro_paywall_subheader">Одна подписка открывает все карты ниже. Все остальное в OpenHikes остается бесплатным.</string>
+    <string name="pro_paywall_subheader">Одна подписка открывает все карты ниже.</string>
+    <string name="pro_paywall_stays_free">Все остальное в OpenHikes остается бесплатным.</string>
     <string name="pro_paywall_keeps_osm_free_title">OpenStreetMap остается бесплатным</string>
     <string name="pro_paywall_keeps_osm_free_body">Коммерческие карты оплачиваются за каждый просмотр. Ваша подписка покрывает эти расходы, поэтому карта OpenStreetMap остается бесплатной.</string>
     <string name="pro_paywall_price">%1$s в месяц</string>

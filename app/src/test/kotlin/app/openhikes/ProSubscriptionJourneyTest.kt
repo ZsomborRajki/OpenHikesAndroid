@@ -17,7 +17,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -99,10 +98,10 @@ class ProSubscriptionJourneyTest {
                 .assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.proPaywallFeature(MapStyleId.STADIA_OUTDOORS))
                 .assertDoesNotExist()
-            scrollPaywallTo(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
+            // The price and Subscribe are pinned under the list, on screen without a scroll.
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_PRICE), JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_PRICE).assertTextEquals("$4.99 a month")
-            composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertIsDisplayed().performClick()
             composeRule.waitUntilMainLooperShows { store.launches == listOf(FakeSubscriptionStore.MONTHLY_OFFER_TOKEN) }
 
             // Google Play reports the purchase; the paywall closes on its own and the map is unlocked.
@@ -208,7 +207,6 @@ class ProSubscriptionJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_PRO_ROW).performScrollTo().performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN))
-            scrollPaywallTo(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PRO_PAYWALL_MESSAGE),
                 JOURNEY_WAIT_MILLIS
@@ -217,8 +215,7 @@ class ProSubscriptionJourneyTest {
                 "Google Play isn’t available on this device, so OpenHikes Pro can’t be bought here. " +
                     "Everything else in OpenHikes stays free."
             )
-            scrollPaywallTo(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
-            composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertIsNotEnabled()
+            composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertIsDisplayed().assertIsNotEnabled()
             assertThat(store.launches).isEmpty()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_CLOSE).performClick()
@@ -244,10 +241,6 @@ class ProSubscriptionJourneyTest {
         progress = progress,
         swipeEdge = BackEventCompat.EDGE_LEFT
     )
-
-    private fun scrollPaywallTo(tag: String) {
-        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN).performScrollToNode(hasTestTag(tag))
-    }
 
     private fun baseIntent(): Intent {
         val context = ApplicationProvider.getApplicationContext<Context>()
