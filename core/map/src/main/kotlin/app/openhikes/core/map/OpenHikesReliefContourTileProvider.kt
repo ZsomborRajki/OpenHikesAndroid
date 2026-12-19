@@ -102,7 +102,7 @@ internal class OpenHikesReliefContourTileProvider(
     }
 
     private suspend fun resolveHeights(tile: TileCoordinate, address: TileAddress): ReliefHeights? {
-        val allowNetwork = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
+        val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
         return when (val answer = reliefSquaresSource.heights(address, allowNetwork = allowNetwork)) {
             is ReliefHeightsAnswer.Heights -> {
                 retryTracker.markComplete(tile)

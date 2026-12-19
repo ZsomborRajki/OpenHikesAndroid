@@ -18,19 +18,25 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * Unified network and power policy for interactive map tiles and speculative offline country downloads.
@@ -40,6 +46,14 @@ interface TileNetworkPolicy {
     val allowsInteractiveRequests: StateFlow<Boolean>
 
     fun decide(purpose: TileNetworkPurpose): TileNetworkDecision
+
+    /**
+     * The live decision for a one-shot load or render, made right before its I/O. Unlike [decide], it
+     * never reads Android's services on the caller: with no observation running it starts the shared
+     * one off the caller and answers from its first reconciled state, and the observation then outlives
+     * the call briefly so the rest of a burst of tile loads answers from memory.
+     */
+    suspend fun awaitDecision(purpose: TileNetworkPurpose): TileNetworkDecision = decide(purpose)
 }
 
 /**
@@ -112,7 +126,7 @@ class AndroidTileNetworkPolicy @VisibleForTesting constructor(
         appScope = appScope
     )
 
-    private val activeTracker = AtomicReference<SystemNetworkStateTracker?>(null)
+    private val activeTracker = MutableStateFlow<SystemNetworkStateTracker?>(null)
 
     override val conditions: StateFlow<TileNetworkConditions> = observeSystemConditions()
         .stateIn(
@@ -142,54 +156,46 @@ class AndroidTileNetworkPolicy @VisibleForTesting constructor(
             ).isAllowed
         )
 
-    override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision {
-        val currentConditions = activeTracker.get()?.currentConditions() ?: source.readSnapshot().toConditions()
-        return TileNetworkPolicyEvaluator.evaluate(
-            purpose = purpose,
-            conditions = currentConditions,
-            simulatesOffline = launchConfigHolder.current.value.simulatesOffline
-        )
+    override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision = evaluate(
+        purpose = purpose,
+        conditions = activeTracker.value?.liveConditions() ?: source.readSnapshot().toConditions()
+    )
+
+    override suspend fun awaitDecision(purpose: TileNetworkPurpose): TileNetworkDecision {
+        val tracker = activeTracker.value ?: coroutineScope {
+            // Subscribing starts the shared observation in the application scope, off this caller;
+            // once the lease ends it stays up for the stop timeout so the next loads answer from memory.
+            val lease = launch { conditions.collect {} }
+            try {
+                activeTracker.filterNotNull().first()
+            } finally {
+                lease.cancel()
+            }
+        }
+        return evaluate(purpose = purpose, conditions = tracker.liveConditions())
     }
 
-    private fun observeSystemConditions(): Flow<TileNetworkConditions> = callbackFlow {
-        val tracker = SystemNetworkStateTracker(source.readSnapshot())
-        activeTracker.set(tracker)
-
-        val registration = source.register(
-            object : SystemNetworkListener {
-                override fun onAvailable(networkId: Any) {
-                    tracker.onAvailable(networkId)?.let(::trySend)
-                }
-
-                override fun onCapabilitiesChanged(networkId: Any, capabilities: ObservedNetworkCapabilities) {
-                    tracker.onCapabilitiesChanged(networkId, capabilities)?.let(::trySend)
-                }
-
-                override fun onLost(networkId: Any) {
-                    tracker.onLost(networkId)?.let(::trySend)
-                }
-
-                override fun onDataSaverChanged(isDataSaverEnabled: Boolean) {
-                    trySend(tracker.onDataSaverChanged(isDataSaverEnabled))
-                }
-
-                override fun onPowerSaveModeChanged(isPowerSaveMode: Boolean) {
-                    trySend(tracker.onPowerSaveModeChanged(isPowerSaveMode))
-                }
-
-                override fun onThermalSeverityChanged(thermalSeverity: ThermalSeverity) {
-                    trySend(tracker.onThermalSeverityChanged(thermalSeverity))
-                }
-            }
+    private fun evaluate(purpose: TileNetworkPurpose, conditions: TileNetworkConditions): TileNetworkDecision =
+        TileNetworkPolicyEvaluator.evaluate(
+            purpose = purpose,
+            conditions = conditions,
+            simulatesOffline = launchConfigHolder.current.value.simulatesOffline
         )
 
-        trySend(tracker.currentConditions())
+    private fun observeSystemConditions(): Flow<TileNetworkConditions> = callbackFlow {
+        val tracker = SystemNetworkStateTracker(publish = { trySend(it) })
+        val registration = source.register(tracker)
+        // Read after registering: a change in between reaches the callback or this read, and
+        // whatever the callback already reported wins over the read.
+        tracker.reconcile(source.readSnapshot())
+        activeTracker.value = tracker
 
         awaitClose {
             activeTracker.compareAndSet(tracker, null)
             registration.unregister()
         }
     }
+        .buffer(Channel.CONFLATED)
         .distinctUntilChanged()
 
     companion object {
@@ -197,62 +203,126 @@ class AndroidTileNetworkPolicy @VisibleForTesting constructor(
     }
 }
 
-internal class SystemNetworkStateTracker(initial: SystemNetworkSnapshot) {
+/**
+ * The state of one Android observation, built only from what its callbacks and broadcasts deliver
+ * plus one snapshot read right after registering ([reconcile]).
+ *
+ * Every change is published under the lock, so a later change can never be overtaken by an earlier
+ * one on its way to the renderer. Nothing is published before [reconcile].
+ *
+ * When the default network hands off, the new network's capabilities are unknown until its own
+ * `onCapabilitiesChanged` arrives. [liveConditions], which gate I/O, treat it as metered until then,
+ * so Data Saver holds; the published conditions keep the previous network's until then, so the
+ * renderer does not swap its basemap for a moment's gap.
+ */
+internal class SystemNetworkStateTracker(private val publish: (TileNetworkConditions) -> Unit) : SystemNetworkListener {
     private val lock = Any()
-    private var activeNetworkId: Any? = initial.activeNetworkId
-    private var capabilities: ObservedNetworkCapabilities? = initial.capabilities
-    private var isDataSaverEnabled: Boolean = initial.isDataSaverEnabled
-    private var isPowerSaveMode: Boolean = initial.isPowerSaveMode
-    private var thermalSeverity: ThermalSeverity = initial.thermalSeverity
+    private var isReconciled = false
+    private var hasNetworkEvent = false
+    private var hasDataSaverEvent = false
+    private var hasPowerSaveEvent = false
+    private var hasThermalEvent = false
+    private var activeNetworkId: Any? = null
+    private var liveCapabilities: ObservedNetworkCapabilities? = null
+    private var publishedCapabilities: ObservedNetworkCapabilities? = null
+    private var isDataSaverEnabled = false
+    private var isPowerSaveMode = false
+    private var thermalSeverity = ThermalSeverity.NOMINAL
 
-    fun currentConditions(): TileNetworkConditions = synchronized(lock) { toConditions() }
-
-    fun onAvailable(networkId: Any): TileNetworkConditions? = synchronized(lock) {
-        if (activeNetworkId == networkId) return null
-        activeNetworkId = networkId
-        // Capabilities for the new default network arrive in the immediately following
-        // onCapabilitiesChanged(networkId, caps); do not query ConnectivityManager synchronously
-        // or emit a spurious offline state before capabilities arrive.
-        null
-    }
-
-    fun onCapabilitiesChanged(networkId: Any, newCapabilities: ObservedNetworkCapabilities): TileNetworkConditions? =
-        synchronized(lock) {
-            if (activeNetworkId != networkId) return null
-            capabilities = newCapabilities
-            toConditions()
+    fun liveConditions(): TileNetworkConditions = synchronized(lock) {
+        val capabilities = when {
+            activeNetworkId == null -> null
+            else -> liveCapabilities ?: PENDING_CAPABILITIES
         }
+        conditionsWith(capabilities)
+    }
 
-    fun onLost(networkId: Any): TileNetworkConditions? = synchronized(lock) {
-        if (activeNetworkId != networkId) return null
+    /** Adopts [snapshot] for whatever no callback or broadcast has reported since registering. */
+    fun reconcile(snapshot: SystemNetworkSnapshot) = synchronized(lock) {
+        if (!hasNetworkEvent) {
+            activeNetworkId = snapshot.activeNetworkId
+            liveCapabilities = snapshot.capabilities.takeIf { snapshot.activeNetworkId != null }
+            publishedCapabilities = liveCapabilities
+        } else if (liveCapabilities == null && activeNetworkId != null && activeNetworkId == snapshot.activeNetworkId) {
+            liveCapabilities = snapshot.capabilities
+            publishedCapabilities = snapshot.capabilities
+        }
+        if (!hasDataSaverEvent) isDataSaverEnabled = snapshot.isDataSaverEnabled
+        if (!hasPowerSaveEvent) isPowerSaveMode = snapshot.isPowerSaveMode
+        if (!hasThermalEvent) thermalSeverity = snapshot.thermalSeverity
+        isReconciled = true
+        publishLocked()
+    }
+
+    override fun onAvailable(networkId: Any) = synchronized(lock) {
+        hasNetworkEvent = true
+        if (activeNetworkId == networkId) return@synchronized
+        activeNetworkId = networkId
+        liveCapabilities = null
+    }
+
+    override fun onCapabilitiesChanged(networkId: Any, capabilities: ObservedNetworkCapabilities) = synchronized(lock) {
+        if (activeNetworkId != networkId) return@synchronized
+        hasNetworkEvent = true
+        liveCapabilities = capabilities
+        publishedCapabilities = capabilities
+        publishLocked()
+    }
+
+    override fun onLost(networkId: Any) = synchronized(lock) {
+        if (activeNetworkId != networkId) return@synchronized
+        hasNetworkEvent = true
         activeNetworkId = null
-        capabilities = null
-        toConditions()
+        liveCapabilities = null
+        publishedCapabilities = null
+        publishLocked()
     }
 
-    fun onDataSaverChanged(enabled: Boolean): TileNetworkConditions = synchronized(lock) {
-        isDataSaverEnabled = enabled
-        toConditions()
+    override fun onDataSaverChanged(isDataSaverEnabled: Boolean) = synchronized(lock) {
+        hasDataSaverEvent = true
+        this.isDataSaverEnabled = isDataSaverEnabled
+        publishLocked()
     }
 
-    fun onPowerSaveModeChanged(enabled: Boolean): TileNetworkConditions = synchronized(lock) {
-        isPowerSaveMode = enabled
-        toConditions()
+    override fun onPowerSaveModeChanged(isPowerSaveMode: Boolean) = synchronized(lock) {
+        hasPowerSaveEvent = true
+        this.isPowerSaveMode = isPowerSaveMode
+        publishLocked()
     }
 
-    fun onThermalSeverityChanged(severity: ThermalSeverity): TileNetworkConditions = synchronized(lock) {
-        thermalSeverity = severity
-        toConditions()
+    override fun onThermalSeverityChanged(thermalSeverity: ThermalSeverity) = synchronized(lock) {
+        hasThermalEvent = true
+        this.thermalSeverity = thermalSeverity
+        publishLocked()
     }
 
-    private fun toConditions(): TileNetworkConditions = TileNetworkConditions(
-        isOnline = capabilities?.hasInternet == true,
-        isMetered = capabilities?.isMetered == true,
-        isDataSaverEnabled = isDataSaverEnabled,
-        isPowerSaveMode = isPowerSaveMode,
-        thermalSeverity = thermalSeverity
-    )
+    private fun publishLocked() {
+        if (isReconciled) publish(conditionsWith(publishedCapabilities))
+    }
+
+    private fun conditionsWith(capabilities: ObservedNetworkCapabilities?): TileNetworkConditions =
+        TileNetworkConditions(
+            isOnline = capabilities?.hasInternet == true,
+            isMetered = capabilities?.isMetered == true,
+            isDataSaverEnabled = isDataSaverEnabled,
+            isPowerSaveMode = isPowerSaveMode,
+            thermalSeverity = thermalSeverity
+        )
+
+    private companion object {
+        /** A new default network before its own capabilities arrive: online, and metered to be safe. */
+        val PENDING_CAPABILITIES = ObservedNetworkCapabilities(hasInternet = true, isMetered = true)
+    }
 }
+
+/**
+ * Only `NOT_METERED` makes a network unmetered, as before this policy was unified: a temporarily
+ * unmetered network is still metered for Data Saver and speculative downloads.
+ */
+internal fun NetworkCapabilities.toObservedCapabilities(): ObservedNetworkCapabilities = ObservedNetworkCapabilities(
+    hasInternet = hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+    isMetered = !hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+)
 
 internal class AndroidSystemNetworkSource(private val context: Context) : SystemNetworkSource {
     private val connectivityManager: ConnectivityManager? =
@@ -327,12 +397,6 @@ internal class AndroidSystemNetworkSource(private val context: Context) : System
             runCatching { powerManager?.removeThermalStatusListener(thermalListener) }
         }
     }
-
-    private fun NetworkCapabilities.toObservedCapabilities(): ObservedNetworkCapabilities = ObservedNetworkCapabilities(
-        hasInternet = hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
-        isMetered = !hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
-            !hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED)
-    )
 
     private fun mapThermalSeverity(status: Int): ThermalSeverity = when (status) {
         PowerManager.THERMAL_STATUS_NONE -> ThermalSeverity.NOMINAL

@@ -98,7 +98,7 @@ internal class OpenHikesPathTileProvider(
         if (failure != null) {
             retryTracker.markPending(
                 tile,
-                isOnline = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
+                isOnline = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
             )
         } else {
             retryTracker.clear(tile)

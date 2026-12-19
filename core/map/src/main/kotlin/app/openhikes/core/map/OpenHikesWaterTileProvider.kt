@@ -122,7 +122,7 @@ internal class OpenHikesWaterTileProvider(
         return when {
             failure is CancellationException -> throw failure
             failure != null -> {
-                val online = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
+                val online = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
                 ExtrasOutcome.Unavailable(isOnline = online)
             }
             else -> ExtrasOutcome.Ready(attempt.getOrThrow())

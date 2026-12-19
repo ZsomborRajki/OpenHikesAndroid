@@ -89,7 +89,7 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
         val sourceSpec = if (request.pixelWidth > 0 && request.pixelHeight > 0) {
             trailMapPictureSourceSpec(
                 view = request.view,
-                allowsNetwork = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed,
+                allowsNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed,
                 active = vectorTileArchivesManager.activeSource.value,
                 offline = offlineTileArchives
             )

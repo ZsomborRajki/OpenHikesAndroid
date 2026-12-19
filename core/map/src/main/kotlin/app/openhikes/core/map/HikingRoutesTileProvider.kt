@@ -57,7 +57,7 @@ internal class HikingRoutesTileProvider @Inject constructor(
     suspend fun loadTile(address: TileAddress): FeatureCollection<Geometry, JsonObject> {
         val needed = if (address.isValid) HikingRoutesTileFeatures.neededSquares(address) else emptyList()
         if (needed.isEmpty()) return HikingRoutesTileFeatures.EMPTY
-        val allowNetwork = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
+        val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
         return when (val answer = squares.squares(needed, allowNetwork)) {
             HikingRouteSquaresAnswer.Unavailable -> {
                 retries.markIncomplete(address, needed.toSet())

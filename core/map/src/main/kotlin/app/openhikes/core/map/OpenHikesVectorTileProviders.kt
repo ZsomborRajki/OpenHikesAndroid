@@ -92,7 +92,7 @@ private suspend fun resolveVectorTile(
     return when {
         !address.isValid -> EMPTY_TILE
         offline != null -> offline
-        !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed ->
+        !tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed ->
             heldWithNoConnection(address, readOffline, kept)
 
         else -> when (val fetched = fetchOnline(address)) {

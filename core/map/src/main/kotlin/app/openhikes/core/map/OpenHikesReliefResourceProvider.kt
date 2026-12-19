@@ -45,7 +45,7 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
 
     internal suspend fun loadUrl(url: String): MapResourceLoad {
         val parsed = parseUrl(url) ?: return MapResourceLoad.NoContent()
-        val allowNetwork = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
+        val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
         return when (val answer = reliefSquaresSource.heights(parsed.tile, allowNetwork = allowNetwork)) {
             ReliefHeightsAnswer.Unshaded -> MapResourceLoad.NoContent()
             is ReliefHeightsAnswer.Heights -> renderResponse(parsed, answer.heights, isProvisional = false)

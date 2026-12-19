@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -122,39 +124,106 @@ class AndroidMapNetworkPolicyTest {
     }
 
     @Test
-    fun rendererAndTileConsumersShareOneRegistrationAndRecoverUncachedTilesAfterLastCollectorStops() = runTest {
+    fun rendererAndTileConsumersShareOneRegistrationAndAgreeAcrossTheCallbackSequence() = runTest {
+        withTileFixture { fixture ->
+            val mapValues = mutableListOf<Boolean>()
+            val tileValues = mutableListOf<Boolean>()
+            val mapCollector = launch(fixture.dispatcher) {
+                fixture.mapPolicy.allowsInteractiveMapRequests.collect { mapValues += it }
+            }
+            val tileCollector = launch(fixture.dispatcher) {
+                fixture.tilePolicy.allowsInteractiveRequests.collect { tileValues += it }
+            }
+            runCurrent()
+
+            // Simultaneous consumers share a single Android registration.
+            assertThat(fixture.source.registerCount).isEqualTo(1)
+            assertThat(mapValues).containsExactly(true)
+            assertThat(tileValues).containsExactly(true)
+            assertThat(fixture.loadUncachedReachesNetwork(1L)).isTrue()
+            fixture.assertDownloadedTileStaysLocal()
+
+            // Wi-Fi -> metered cellular with Data Saver: an uncached tile skips the network.
+            val listener = requireNotNull(fixture.source.activeListener)
+            listener.onAvailable(CELL)
+            listener.onCapabilitiesChanged(CELL, ObservedNetworkCapabilities(hasInternet = true, isMetered = true))
+            listener.onDataSaverChanged(true)
+            runCurrent()
+            assertThat(mapValues).containsExactly(true, false).inOrder()
+            assertThat(tileValues).containsExactly(true, false).inOrder()
+            assertThat(fixture.loadUncachedReachesNetwork(2L)).isFalse()
+            fixture.assertDownloadedTileStaysLocal()
+
+            // Capability change on the same network (unmetered) -> both agree online.
+            listener.onCapabilitiesChanged(CELL, ObservedNetworkCapabilities(hasInternet = true, isMetered = false))
+            runCurrent()
+            assertThat(mapValues).containsExactly(true, false, true).inOrder()
+            assertThat(tileValues).containsExactly(true, false, true).inOrder()
+            assertThat(fixture.loadUncachedReachesNetwork(3L)).isTrue()
+
+            // Late loss of the old Wi-Fi network is ignored.
+            listener.onLost(WIFI)
+            runCurrent()
+            assertThat(fixture.mapPolicy.allowsInteractiveMapRequests.value).isTrue()
+            assertThat(fixture.tilePolicy.allowsInteractiveRequests.value).isTrue()
+            mapCollector.cancel()
+            tileCollector.cancel()
+        }
+    }
+
+    @Test
+    fun uncachedTilesRecoverAfterTheLastCollectorStoppedWithoutReadingOnTheLoader() = runTest {
+        withTileFixture { fixture ->
+            val collector = launch(fixture.dispatcher) { fixture.mapPolicy.allowsInteractiveMapRequests.collect {} }
+            runCurrent()
+            val listener = requireNotNull(fixture.source.activeListener)
+            listener.onAvailable(CELL)
+            listener.onCapabilitiesChanged(CELL, ObservedNetworkCapabilities(hasInternet = true, isMetered = true))
+            listener.onDataSaverChanged(true)
+            runCurrent()
+            assertThat(fixture.mapPolicy.allowsInteractiveMapRequests.value).isFalse()
+
+            collector.cancel()
+            advanceTimeBy(AndroidTileNetworkPolicy.STOP_TIMEOUT_MILLIS + 1L)
+            runCurrent()
+            assertThat(fixture.source.unregisterCount).isEqualTo(1)
+
+            // Connectivity recovers to Wi-Fi while no collector is active (the flow still holds false).
+            fixture.source.snapshot = SystemNetworkSnapshot(
+                activeNetworkId = "wifi-3",
+                capabilities = ObservedNetworkCapabilities(hasInternet = true, isMetered = false)
+            )
+            assertThat(fixture.tilePolicy.allowsInteractiveRequests.value).isFalse()
+
+            // An uncached tile recovers without any consumer waking the flow, bootstrapping one
+            // observation rather than reading Android's services on the loading caller.
+            val readsOffObservation = fixture.source.readsWhileUnregistered
+            assertThat(fixture.loadUncachedReachesNetwork(4L)).isTrue()
+            assertThat(fixture.loadUncachedReachesNetwork(5L)).isTrue()
+            assertThat(fixture.source.registerCount).isEqualTo(2)
+            assertThat(fixture.source.readsWhileUnregistered).isEqualTo(readsOffObservation)
+            fixture.assertDownloadedTileStaysLocal()
+        }
+    }
+
+    private suspend fun TestScope.withTileFixture(block: suspend TestScope.(TileFixture) -> Unit) {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val downloadedAddress = TileAddress(z = 5, x = 17, y = 11)
-        val downloadedBytes = "downloaded-pmtiles-mvt".encodeToByteArray()
-        val uncachedA = TileCoordinate(5, 1L, 1L)
-        val uncachedB = TileCoordinate(5, 2L, 2L)
-        val uncachedC = TileCoordinate(5, 3L, 3L)
-        val uncachedD = TileCoordinate(5, 4L, 4L)
-        val networkBytes = "online-mvt".encodeToByteArray()
         val networkHits = AtomicInteger(0)
-
         val server = MockWebServer().apply {
             this.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     networkHits.incrementAndGet()
-                    return MockResponse.Builder()
-                        .code(200)
-                        .body(Buffer().write(networkBytes))
-                        .build()
+                    return MockResponse.Builder().code(200).body(Buffer().write(NETWORK_BYTES)).build()
                 }
             }
             start()
         }
-
         try {
-            val wifi = "wifi-1"
-            val cell = "cell-2"
             val source = FakeSystemNetworkSource(
                 initialSnapshot = SystemNetworkSnapshot(
-                    activeNetworkId = wifi,
-                    capabilities = ObservedNetworkCapabilities(hasInternet = true, isMetered = false),
-                    isDataSaverEnabled = false
+                    activeNetworkId = WIFI,
+                    capabilities = ObservedNetworkCapabilities(hasInternet = true, isMetered = false)
                 )
             )
             val tilePolicy = AndroidTileNetworkPolicy(
@@ -163,25 +232,13 @@ class AndroidMapNetworkPolicyTest {
                 appScope = scope,
                 stopTimeoutMillis = AndroidTileNetworkPolicy.STOP_TIMEOUT_MILLIS
             )
-            val mapPolicy = AndroidMapNetworkPolicy(tilePolicy)
-
-            val offlineSource = object : OfflineTileArchiveSource {
-                override val archiveRevision: StateFlow<Long> = MutableStateFlow(1L)
-                override val maximumBasemapZoom: StateFlow<Int> = MutableStateFlow(14)
-                override val maximumExtrasZoom: StateFlow<Int> = MutableStateFlow(14)
-                override fun readBasemapTile(address: TileAddress): ByteArray? =
-                    if (address == downloadedAddress) downloadedBytes else null
-                override fun readExtrasTile(address: TileAddress): ByteArray? = null
-                override fun containsTile(address: TileAddress): Boolean = address == downloadedAddress
-            }
-            val baseUrl = server.url("/").toString().trimEnd('/')
             val archivesManager = VectorTileArchivesManager(
                 manifestDataSource = object : VectorTileManifestDataSource {
                     override suspend fun fetchManifest(): VectorTileArchiveManifest = error("Unused in test")
                 },
                 tileNetworkPolicy = tilePolicy,
                 clock = TestClock(),
-                serverBaseUrl = baseUrl,
+                serverBaseUrl = server.url("/").toString().trimEnd('/'),
                 stateFile = File(tempFolder.root, "archives-${System.nanoTime()}.json"),
                 ioDispatcher = dispatcher
             )
@@ -192,84 +249,50 @@ class AndroidMapNetworkPolicyTest {
                 clock = TestClock(),
                 ioDispatcher = dispatcher
             )
-            val provider = OpenHikesBasemapTileProvider(offlineSource, networkClient, tilePolicy, KeptVectorTiles.None)
-
-            val mapValues = mutableListOf<Boolean>()
-            val tileValues = mutableListOf<Boolean>()
-            val mapCollector = launch(dispatcher) { mapPolicy.allowsInteractiveMapRequests.collect { mapValues += it } }
-            val tileCollector = launch(dispatcher) { tilePolicy.allowsInteractiveRequests.collect { tileValues += it } }
-            runCurrent()
-
-            // Simultaneous consumers share a single Android registration.
-            assertThat(source.registerCount).isEqualTo(1)
-            assertThat(mapValues).containsExactly(true)
-            assertThat(tileValues).containsExactly(true)
-
-            // Wi-Fi: uncached tile hits network; downloaded tile comes from archive without hitting network.
-            assertThat(provider.loadTile(uncachedA)).isEqualTo(networkBytes)
-            assertThat(networkHits.get()).isEqualTo(1)
-            assertThat(provider.loadTile(TileCoordinate(5, 17L, 11L))).isEqualTo(downloadedBytes)
-            assertThat(networkHits.get()).isEqualTo(1)
-
-            // Wi-Fi -> metered cellular with Data Saver.
-            val listener = requireNotNull(source.activeListener)
-            listener.onAvailable(cell)
-            listener.onCapabilitiesChanged(cell, ObservedNetworkCapabilities(hasInternet = true, isMetered = true))
-            listener.onDataSaverChanged(true)
-            runCurrent()
-            assertThat(mapValues).containsExactly(true, false).inOrder()
-            assertThat(tileValues).containsExactly(true, false).inOrder()
-
-            // Uncached tile skips network; downloaded tile still resolves from archive.
-            val blockedError = runCatching { provider.loadTile(uncachedB) }.exceptionOrNull()
-            assertThat(blockedError).isInstanceOf(TileUnavailableException::class.java)
-            assertThat(networkHits.get()).isEqualTo(1)
-            assertThat(provider.loadTile(TileCoordinate(5, 17L, 11L))).isEqualTo(downloadedBytes)
-
-            // Capability change on the same network (unmetered) -> both agree online.
-            listener.onCapabilitiesChanged(cell, ObservedNetworkCapabilities(hasInternet = true, isMetered = false))
-            runCurrent()
-            assertThat(mapValues).containsExactly(true, false, true).inOrder()
-            assertThat(tileValues).containsExactly(true, false, true).inOrder()
-            assertThat(provider.loadTile(uncachedC)).isEqualTo(networkBytes)
-            assertThat(networkHits.get()).isEqualTo(2)
-
-            // Late loss of the old Wi-Fi network is ignored.
-            listener.onLost(wifi)
-            runCurrent()
-            assertThat(mapPolicy.allowsInteractiveMapRequests.value).isTrue()
-            assertThat(tilePolicy.allowsInteractiveRequests.value).isTrue()
-
-            // Return to metered + Data Saver (false), then stop every collector and wait for cleanup.
-            listener.onCapabilitiesChanged(cell, ObservedNetworkCapabilities(hasInternet = true, isMetered = true))
-            runCurrent()
-            assertThat(mapPolicy.allowsInteractiveMapRequests.value).isFalse()
-            assertThat(tilePolicy.allowsInteractiveRequests.value).isFalse()
-
-            mapCollector.cancel()
-            tileCollector.cancel()
-            advanceTimeBy(AndroidTileNetworkPolicy.STOP_TIMEOUT_MILLIS + 1L)
-            runCurrent()
-            assertThat(source.unregisterCount).isEqualTo(1)
-
-            // Connectivity recovers to Wi-Fi while no collector is active (StateFlow still holds stale false).
-            assertThat(tilePolicy.allowsInteractiveRequests.value).isFalse()
-            source.snapshot = SystemNetworkSnapshot(
-                activeNetworkId = "wifi-3",
-                capabilities = ObservedNetworkCapabilities(hasInternet = true, isMetered = false),
-                isDataSaverEnabled = false
+            val provider = OpenHikesBasemapTileProvider(DownloadedTile, networkClient, tilePolicy, KeptVectorTiles.None)
+            block(
+                TileFixture(dispatcher, source, tilePolicy, AndroidMapNetworkPolicy(tilePolicy), provider, networkHits)
             )
-
-            // Uncached tile lookup recovers without any consumer waking the flow.
-            assertThat(provider.loadTile(uncachedD)).isEqualTo(networkBytes)
-            assertThat(networkHits.get()).isEqualTo(3)
-            // Downloaded tile continues to resolve from archive.
-            assertThat(provider.loadTile(TileCoordinate(5, 17L, 11L))).isEqualTo(downloadedBytes)
-            assertThat(networkHits.get()).isEqualTo(3)
         } finally {
             server.close()
             scope.cancel()
         }
+    }
+
+    private class TileFixture(
+        val dispatcher: TestDispatcher,
+        val source: FakeSystemNetworkSource,
+        val tilePolicy: AndroidTileNetworkPolicy,
+        val mapPolicy: AndroidMapNetworkPolicy,
+        private val provider: OpenHikesBasemapTileProvider,
+        private val networkHits: AtomicInteger
+    ) {
+        /** Loads an uncached tile and answers whether it came from the network rather than being refused. */
+        suspend fun loadUncachedReachesNetwork(x: Long): Boolean {
+            val hitsBefore = networkHits.get()
+            val loaded = runCatching { provider.loadTile(TileCoordinate(5, x, x)) }
+            loaded.exceptionOrNull()?.let { assertThat(it).isInstanceOf(TileUnavailableException::class.java) }
+            val reached = networkHits.get() == hitsBefore + 1
+            if (reached) assertThat(loaded.getOrNull()).isEqualTo(NETWORK_BYTES)
+            return reached
+        }
+
+        suspend fun assertDownloadedTileStaysLocal() {
+            val hitsBefore = networkHits.get()
+            assertThat(provider.loadTile(TileCoordinate(5, 17L, 11L))).isEqualTo(DOWNLOADED_BYTES)
+            assertThat(networkHits.get()).isEqualTo(hitsBefore)
+        }
+    }
+
+    private object DownloadedTile : OfflineTileArchiveSource {
+        private val downloaded = TileAddress(z = 5, x = 17, y = 11)
+        override val archiveRevision: StateFlow<Long> = MutableStateFlow(1L)
+        override val maximumBasemapZoom: StateFlow<Int> = MutableStateFlow(14)
+        override val maximumExtrasZoom: StateFlow<Int> = MutableStateFlow(14)
+        override fun readBasemapTile(address: TileAddress): ByteArray? =
+            if (address == downloaded) DOWNLOADED_BYTES else null
+        override fun readExtrasTile(address: TileAddress): ByteArray? = null
+        override fun containsTile(address: TileAddress): Boolean = address == downloaded
     }
 
     private class FakeSystemNetworkSource(initialSnapshot: SystemNetworkSnapshot) : SystemNetworkSource {
@@ -280,8 +303,13 @@ class AndroidMapNetworkPolicyTest {
             private set
         var activeListener: SystemNetworkListener? = null
             private set
+        var readsWhileUnregistered: Int = 0
+            private set
 
-        override fun readSnapshot(): SystemNetworkSnapshot = snapshot
+        override fun readSnapshot(): SystemNetworkSnapshot {
+            if (activeListener == null) readsWhileUnregistered += 1
+            return snapshot
+        }
 
         override fun register(listener: SystemNetworkListener): SystemNetworkRegistration {
             registerCount += 1
@@ -291,5 +319,12 @@ class AndroidMapNetworkPolicyTest {
                 if (activeListener === listener) activeListener = null
             }
         }
+    }
+
+    private companion object {
+        const val WIFI = "wifi-1"
+        const val CELL = "cell-2"
+        val NETWORK_BYTES = "online-mvt".encodeToByteArray()
+        val DOWNLOADED_BYTES = "downloaded-pmtiles-mvt".encodeToByteArray()
     }
 }

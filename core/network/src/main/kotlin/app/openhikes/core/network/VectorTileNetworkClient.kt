@@ -76,7 +76,7 @@ class VectorTileNetworkClient @Inject constructor(
         val source = archivesManager.activeSource.value
         return when {
             !address.isValid -> VectorTileFetchResult.Missing
-            !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed -> VectorTileFetchResult.Offline
+            !tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed -> VectorTileFetchResult.Offline
             source == null -> VectorTileFetchResult.Unavailable
             else -> fetchOrRefreshOnRetired(source, address, isExtras)
         }
