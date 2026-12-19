@@ -27,6 +27,8 @@ object WeatherReadingFormatter {
 
     private const val EM_DASH = "\u2014"
     private const val DEGREE_SIGN = "\u00B0"
+    private const val LEFT_TO_RIGHT_ISOLATE = "\u2066"
+    private const val POP_DIRECTIONAL_ISOLATE = "\u2069"
     private const val FAHRENHEIT_SCALE = 9.0 / 5.0
     private const val FAHRENHEIT_OFFSET = 32.0
     private const val MPS_TO_KMH = 3.6
@@ -55,10 +57,22 @@ object WeatherReadingFormatter {
         return converted.roundToInt()
     }
 
+    /**
+     * The temperature as a figure and a degree sign: `12°`, `-12°`.
+     *
+     * A reading below zero is set apart as left-to-right text (a left-to-right isolate around it),
+     * so it reads `-12°` in a right-to-left layout too. Without it the minus sign, which has no
+     * direction of its own, takes the paragraph's and is drawn after the figure (`12°-`). A true
+     * minus sign would not help, for it has no direction either, so each locale keeps its own (`−` in
+     * Croatian). Digits and the degree sign hold together by themselves, so a reading at or above
+     * zero carries nothing extra. The isolate's two marks are format characters: they draw nothing
+     * and take no width.
+     */
     fun formatTemperatureNarrow(celsius: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
         val rounded = roundedTemperatureDegrees(celsius, unit) ?: return EM_DASH
         val number = LocaleUnits.of(locale).integer.format(rounded.toLong())
-        return "$number$DEGREE_SIGN"
+        val reading = "$number$DEGREE_SIGN"
+        return if (rounded < 0) "$LEFT_TO_RIGHT_ISOLATE$reading$POP_DIRECTIONAL_ISOLATE" else reading
     }
 
     fun formatTemperatureSpoken(celsius: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {

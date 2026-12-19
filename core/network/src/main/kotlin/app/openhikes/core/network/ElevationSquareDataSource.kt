@@ -11,11 +11,7 @@ import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.VectorTileSource
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -364,18 +360,19 @@ internal class HttpElevationSquareDataSource @Inject constructor(
  * The data source's disk cache of squares, one `<square>.ohel` file each (empty for sea), kept for
  * [CACHE_LIFETIME_MILLIS] and trimmed to the newest [HttpElevationSquareDataSource.MAX_CACHED_FILES].
  *
- * A square is written to a temporary file of its own and renamed into place, so a reader never
- * opens half a square and two writers of one square (two fetches under different archive names,
- * or two caches over one directory) never write into each other's file: the last rename wins
- * whole. [beforeMoveIntoPlace] runs with a written temporary file just before its rename; only
- * tests pass it, to put a second writer exactly there.
+ * Each square is written whole through a [CacheDirectory], which also removes temporary files a
+ * killed process left behind; [beforeMoveIntoPlace] is its test hook, run with a written temporary
+ * file just before its rename.
  */
 internal class ElevationSquareDiskCache(
-    private val cacheDir: File,
+    cacheDir: File,
     private val clock: OpenHikesClock,
-    private val beforeMoveIntoPlace: (File) -> Unit = {}
+    beforeMoveIntoPlace: (File) -> Unit = {}
 ) {
+    private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock, beforeMoveIntoPlace)
+
     fun readSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquareFile?> {
+        directory.open()
         val found = LinkedHashMap<ElevationSquare, ElevationSquareFile?>()
         for (square in squares) {
             when (val entry = readSquare(square)) {
@@ -388,13 +385,13 @@ internal class ElevationSquareDiskCache(
     }
 
     fun writeAndTrim(squareName: String, bytes: ByteArray) {
-        writeFile(squareName, bytes)
-        trim()
+        if (ElevationSquareGrid.squareNamed(squareName) == null) return
+        directory.write(squareName, bytes)
+        directory.trim(HttpElevationSquareDataSource.MAX_CACHED_FILES)
     }
 
     private fun readSquare(square: ElevationSquare): CachedSquareEntry {
-        val name = ElevationSquareGrid.recordName(square)
-        val file = safeSquareFile(name)?.takeIf { it.isFile }
+        val file = directory.file(ElevationSquareGrid.recordName(square)).takeIf { it.isFile }
         val age = file?.let { clock.nowEpochMillis() - it.lastModified() }
         val bytes = if (file != null && age != null && age in 0L..CACHE_LIFETIME_MILLIS) {
             runCatching { file.readBytes() }.getOrNull()
@@ -408,48 +405,6 @@ internal class ElevationSquareDiskCache(
                 ?.let(CachedSquareEntry::Land)
                 ?: CachedSquareEntry.Miss
         }
-    }
-
-    private fun writeFile(squareName: String, bytes: ByteArray) {
-        val target = safeSquareFile(squareName) ?: return
-        var tempFile: File? = null
-        runCatching {
-            if (!cacheDir.exists()) cacheDir.mkdirs()
-            val uniqueTmp = Files.createTempFile(cacheDir.toPath(), "${target.name}.", ".tmp").toFile()
-            tempFile = uniqueTmp
-            FileOutputStream(uniqueTmp).use { out ->
-                out.write(bytes)
-                out.flush()
-            }
-            uniqueTmp.setLastModified(clock.nowEpochMillis())
-            beforeMoveIntoPlace(uniqueTmp)
-            try {
-                Files.move(
-                    uniqueTmp.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(uniqueTmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-            tempFile = null
-        }.onFailure {
-            tempFile?.delete()
-        }
-    }
-
-    private fun trim() {
-        val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(FILE_EXTENSION) } ?: return
-        if (files.size <= HttpElevationSquareDataSource.MAX_CACHED_FILES) return
-        files.sortedBy { it.lastModified() }
-            .take(files.size - HttpElevationSquareDataSource.MAX_CACHED_FILES)
-            .forEach { it.delete() }
-    }
-
-    private fun safeSquareFile(squareName: String): File? {
-        if (ElevationSquareGrid.squareNamed(squareName) == null) return null
-        return File(cacheDir, "$squareName$FILE_EXTENSION")
     }
 
     private sealed interface CachedSquareEntry {

@@ -262,6 +262,22 @@ class HttpRoutingGraphSquareDataSourceTest {
         }
     }
 
+    @Test
+    fun aTemporaryFileAKilledProcessLeftIsGoneOnceTheCacheIsRead() = runTest {
+        val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
+        val harness = createDataSource(allowsNetwork = false, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val leftover = leftoverTemporaryFile(
+            File(tempDir, "squares"),
+            "${TrailGraphSquareGrid.squareName(region)}.ohgs",
+            harness.clock
+        )
+
+        assertThat(harness.dataSource.readCachedRegion(region)).isNull()
+
+        assertThat(leftover.exists()).isFalse()
+        harness.scope.cancel()
+    }
+
     private fun sampleSquareBytes(name: String = "Ridge Path"): ByteArray = TrailGraphSquareFile(
         ways = listOf(
             TrailGraphSquareFile.Way(

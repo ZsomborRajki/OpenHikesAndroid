@@ -27,7 +27,7 @@ import app.openhikes.core.model.TrailStatsProfile
  * minutes, and the recording redraws the widget as each minute turns while it captures fixes. The
  * line under it says when the clock started: a figure that stays true between two redraws, as a
  * walk's arrival does. A paused recording is not redrawn by the minute, so it leads with the word
- * Paused, which stays true for as long as the pause lasts.
+ * Paused, which stays true for as long as the pause lasts, and its title says only what is paused.
  *
  * A value and not a view, so a test can read the words without rendering, and the Glance widget and
  * its Compose preview card draw the same thing.

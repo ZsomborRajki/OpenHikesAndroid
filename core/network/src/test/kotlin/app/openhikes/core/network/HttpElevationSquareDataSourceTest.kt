@@ -13,12 +13,10 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files
 import java.time.Duration
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -391,6 +389,18 @@ class HttpElevationSquareDataSourceTest {
         }
     }
 
+    @Test
+    fun aTemporaryFileAKilledProcessLeftIsGoneOnceTheCacheIsRead() = runTest {
+        val square = ElevationSquare(row = 338, column = 1_542)
+        val harness = createDataSource(allowsNetwork = false, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val leftover = leftoverTemporaryFile(File(tempDir, "elevation_squares"), keptFile(square).name, harness.clock)
+
+        assertThat(harness.dataSource.readCachedSquares(listOf(square))).isEmpty()
+
+        assertThat(leftover.exists()).isFalse()
+        harness.scope.cancel()
+    }
+
     private fun buildValidSquareBytes(square: ElevationSquare, constantHeight: Short): ByteArray {
         val rows = ElevationSquareGrid.ROWS_PER_SQUARE
         val cols = ElevationSquareGrid.columnsPerSquare(square.row)
@@ -431,33 +441,6 @@ class HttpElevationSquareDataSourceTest {
     /** A read of [square] that runs only as far as the test runs [lane]. */
     private fun Harness.readOn(lane: Lane, square: ElevationSquare): Deferred<ElevationSquaresBatchAnswer> =
         CoroutineScope(lane).async { dataSource.readSquares(listOf(square)) }
-
-    /** Runs [lanes] in turn until none has anything left to run. */
-    private fun settle(vararg lanes: Lane) {
-        while (lanes.any { !it.isIdle }) lanes.forEach(Lane::run)
-    }
-
-    /**
-     * A dispatcher that runs nothing until the test runs it, on the test's own thread, so the test
-     * decides how readers and the shared fetch interleave instead of leaving it to thread timing.
-     */
-    private class Lane : CoroutineDispatcher() {
-        private val queue = ConcurrentLinkedQueue<Runnable>()
-
-        val isIdle: Boolean get() = queue.isEmpty()
-
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            queue.add(block)
-        }
-
-        /** Runs what is queued here, and whatever that queues here, until nothing is. */
-        fun run() {
-            while (true) {
-                val next = queue.poll() ?: return
-                next.run()
-            }
-        }
-    }
 
     private data class Harness(
         val dataSource: HttpElevationSquareDataSource,

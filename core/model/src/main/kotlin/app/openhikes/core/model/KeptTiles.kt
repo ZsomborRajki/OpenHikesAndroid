@@ -55,7 +55,10 @@ enum class KeptTileQuota(val deviceByteLimit: Long, val byteLimit: Long, val pro
      * Stadia says otherwise the stricter reading holds: kept tiles take at most 45 MB, so with the
      * ambient cache full of Stadia tiles the app stores at most 97,428,800 bytes of them. Map Modes'
      * sample of a Stadia style is never written to disk ([TilePreviewSource.RasterTiles.cachedOnDisk]),
-     * so it adds nothing, whatever a tile weighs and whatever key fetched it.
+     * so it adds nothing, whatever a tile weighs and whatever key fetched it. The map's own Stadia
+     * requests are sent by the app (`MapHttpFetcher` in `:core:map`, on a client derived from the
+     * tile client), and that client has no HTTP cache (`MapHttpFetcherTest` checks it), so what they
+     * fetch is stored only in MapLibre's ambient cache and the kept tiles, the two terms counted here.
      */
     STADIA(
         deviceByteLimit = 100L * 1_000L * 1_000L,

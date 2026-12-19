@@ -453,6 +453,47 @@ decision diverges them:
 - **Render-thread discipline:** Never perform synchronous disk I/O or network
   calls on map render threads; decode and prepare route polylines off the main
   thread.
+- **Map engine requests:** MapLibre's own HTTP loader cannot name the app (it
+  sends `MapLibreNative/1.0` and refuses any other `User-Agent` at the version
+  we ship), so nothing goes out through it. `OpenHikesMapResourceProvider`, the
+  one `MapResourceProvider` `MapRuntimeConfigurator` hands MapLibre, takes
+  every request: the `openhikes-relief://` and `openhikes-glyphs://` ones are
+  answered in process, and every web request (OpenStreetMap, OpenFreeMap,
+  Stadia Maps, Thunderforest tiles, styles, TileJSON, sprites, glyphs) is
+  fetched by `MapHttpResources` through `MapHttpFetcher`, on a client derived
+  from the `@TileOkHttpClient` (the OpenHikes `User-Agent`, no cache) with
+  MapLibre's own timeouts (30 s to connect, no read, write or call
+  timeout). That client has no HTTP cache, so what it fetches is stored only in
+  MapLibre's ambient cache (and, for kept tiles, `BrowsedTileKeeper`'s store),
+  and adds no third store to what `KeptTileQuota.STADIA` counts.
+  `MapHttpResources` does what MapLibre's loader did, read from its source: one
+  request per request asked; a copy MapLibre drew while still fresh revalidated
+  only once it expires; validators on every revalidation; statuses and caching
+  headers read as MapLibre reads them (401/403 a refusal, 429 a rate limit, a
+  failed connection a lost connection; `must-revalidate` kept, `no-cache` not a
+  flag); a *not modified* answer for a drawn copy whose server says
+  `must-revalidate` answered in full instead, since MapLibre Compose's
+  `NotModified` cannot carry the flag; styles, TileJSON, sprites and glyphs
+  asked again on MapLibre's own schedule (`http::errorRetryTimeout`, never
+  before a server's `Retry-After` or `x-rate-limit-reset`); a tile asked once;
+  at most 20 in flight, MapLibre's low-priority revalidations after everything
+  else (`MapRequestSlots`); and a request MapLibre drops cancelled, whether it
+  waits or downloads. Nothing is sent while interactive requests are not
+  allowed: `TileNetworkPolicy.decide` is read live immediately before every
+  request (the policy's `WhileSubscribed` flow only wakes a waiting request),
+  and a held request goes out by itself once they are. It asks nothing of a
+  host only keyed maps use (Stadia Maps, Thunderforest) unless one of them
+  passes `MapStyleCatalog.renderable`, checked again immediately before each
+  request goes out. MapLibre's log lines, which can name a request's URL, go
+  through `KeyRedactingMapLogger`, so no provider key reaches logcat. One
+  thing MapLibre's loader did is not done: it kept an answered style, TileJSON,
+  sprite or glyph request open and asked again at each later expiry while the
+  map lived, and a resource provider answers a request once, so a resource is
+  asked about again only when MapLibre asks for it again (fewer requests, never
+  more). `MapHttpResources` is the one seam to delete once the app runs a
+  MapLibre release whose runtime takes the app's `User-Agent`
+  (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose
+  0.22.0); its KDoc lists what goes and what stays.
 - **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands
@@ -468,8 +509,9 @@ decision diverges them:
   quota counts it), and past that deletes the least recently drawn: by size,
   never by age. It reads `max-age`, `must-revalidate`, `Expires` and the
   validators, not `no-store` or `stale-if-error`; draws a stored tile at once
-  unless it expired and must be revalidated, revalidates it online when it
-  expires (at once when it came with no expiry), and offline keeps drawing it
+  unless it expired and must be revalidated; online the app's
+  `MapHttpResources` revalidates it when it expires (at once when it came with
+  no expiry), as the engine's own loader did; and offline it keeps drawing it
   however old. MapLibre offers no way to drop one provider's tiles or the
   expired ones, only to resize, clear or expire the whole cache. Per host, as
   read on December 19, 2026: Stadia's offline guide asks for the headers
@@ -482,11 +524,10 @@ decision diverges them:
   viewed tiles. For OpenStreetMap it is not established: the OSMF policy asks
   for its caching headers honoured and does not permit offline use, its tiles
   allow a stale copy for 7 days (`stale-if-error=604800`), and the engine
-  draws one offline however old. Nothing at this engine version can drop
-  OpenStreetMap's tiles alone or by age; routing the engine's requests through
-  the app (issue #376) would let it decide per host. The engine's own requests
-  also carry `User-Agent: MapLibreNative/1.0` on every host, not the
-  OpenHikes one the app asks for (#376). The evidence, with the source lines
+  draws one offline however old, until size evicts it: OpenStreetMap sends no
+  `must-revalidate`. The engine's requests now go through the app (see *Map
+  engine requests*), which hands the cache the same expiry and flag the
+  engine's own loader stored, so this is unchanged. The evidence, with the source lines
   and quotes, is on `useAmbientCache` (`MapLibreAmbientCache.kt`) and the
   `MapStyleCatalog` entries.
 - **Auto-Save Tiles:** while the switch is on and a hike is selected
@@ -504,9 +545,9 @@ decision diverges them:
   viewed tiles, so neither is kept. A tile a downloaded
   country covers is never kept, and neither are Hiking Routes squares or
   terrain relief. Vector tiles are kept by `OpenHikesVectorTileProviders`;
-  raster tiles go through `KeptRasterTiles`, which takes over MapLibre's
-  network loading for those maps' URLs (through the same
-  `MapResourceProvider`) only while the switch is on or tiles are kept. It
+  raster tiles go through `KeptRasterTiles`, which takes those maps' tile
+  requests from `MapHttpResources` (in the same `MapResourceProvider`) only
+  while the switch is on or tiles are kept. It
   answers fresh drawn tiles without a request, revalidates the rest with
   `If-None-Match`/`If-Modified-Since` (asking for the whole tile instead when
   the selected hike needs it kept), and with no signal answers from kept

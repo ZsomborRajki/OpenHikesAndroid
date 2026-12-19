@@ -37,18 +37,22 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  * Hands MapLibre [file] for its ambient cache, at most [MAP_CACHE_BYTE_LIMIT].
  *
  * What MapLibre Native does with it, read in the source of the build maplibre-compose 0.20.0 runs
- * (maplibre-native-ffi 0.202610.0, on MapLibre Native 43e10605):
+ * (maplibre-native-ffi 0.202610.0, on MapLibre Native 43e10605). Every request the engine makes
+ * goes to the app's [OpenHikesMapResourceProvider] ([MapHttpResources], [KeptRasterTiles]), which
+ * answers it as the engine's own loader would have; the cache stores those answers as it stored
+ * that loader's:
  *
- * - It stores every tile and resource it fetched, a provider's answer included, and when a new one
- *   would pass the size it deletes the least recently drawn ones: by size only, never by age
- *   (`OfflineDatabase::putInternal`, `OfflineDatabase::evict`).
- * - Of a response it reads `Cache-Control: max-age` and `must-revalidate`, else `Expires`, and the
- *   `ETag` and `Last-Modified` validators (`http::CacheControl::parse`). Nothing else is read, so a
- *   `no-store` tile is stored like any other.
+ * - It stores every tile and resource answered, and when a new one would pass the size it deletes
+ *   the least recently drawn ones: by size only, never by age (`OfflineDatabase::putInternal`,
+ *   `OfflineDatabase::evict`).
+ * - Of an answer it keeps the expiry, `must-revalidate`, and the `ETag` and `Last-Modified`
+ *   validators. The app reads them from a response as the engine's loader did
+ *   (`http::CacheControl::parse`): the expiry from `Cache-Control: max-age`, else `Expires`.
+ *   Nothing else is read, so a `no-store` tile is stored like any other.
  * - It draws a stored tile at once unless it expired and must be revalidated
- *   (`Response::isUsable`), and online asks again when the tile expires, or at once when it came
- *   with no expiry (`OnlineFileRequest::activate`), revalidating with its validators. Offline what
- *   it may draw stays drawn, however old.
+ *   (`Response::isUsable`). Online, [MapHttpResources] asks again when the tile expires, or at once
+ *   when it came with no expiry, revalidating with its validator, as the engine's loader did
+ *   (`OnlineFileRequest::activate`). Offline what it may draw stays drawn, however old.
  * - It can only be resized, cleared whole, or marked expired whole ([offlineStorage]): nothing
  *   deletes one provider's tiles or the expired ones.
  *
@@ -68,8 +72,8 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  *   (Cache-Control, Expires, Etag)" and says "Offline use is not permitted on tile.openstreetmap.org."
  *   Its tiles come with `stale-if-error=604800` (a stale tile may stand in for a failed request for 7
  *   days), which this engine does not read, so offline it draws one however old. Not established as
- *   allowed. Nothing at this engine version drops OpenStreetMap's tiles alone or by age; issue #376
- *   covers routing the engine's requests through the app, which would let it decide per host.
+ *   allowed. The cache drops nothing by host or by age, and the app hands it the same expiry and
+ *   flag for OpenStreetMap's tiles as the engine's own loader did, so this is unchanged.
  * - OpenFreeMap: its terms limit offline downloads (at most 3,000 tiles and 50 MB each, started by
  *   the user) and say nothing about a client's cache of the tiles a map viewed.
  *
