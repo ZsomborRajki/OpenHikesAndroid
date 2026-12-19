@@ -20,7 +20,13 @@ import androidx.test.uiautomator.UiObject2
  * error dialog of Android's over the screen ([ErrorDialogs]): another app's is dismissed, and the
  * app's own fails the step.
  */
-class OpenHikesDevice(private val instrumentation: Instrumentation, val packageName: String) {
+// One public function for each step a journey takes, and the few waits they share.
+@Suppress("TooManyFunctions")
+class OpenHikesDevice(
+    private val instrumentation: Instrumentation,
+    val packageName: String,
+    private val moreNotes: () -> String = { "" }
+) {
     val device: UiDevice = UiDevice.getInstance(instrumentation)
     val crashLog = AppCrashLog(device, packageName)
     val errorDialogs = ErrorDialogs(device, packageName, crashLog) {
@@ -55,6 +61,44 @@ class OpenHikesDevice(private val instrumentation: Instrumentation, val packageN
         awaitTag(AppTestTags.RECORD_BUTTON)
         awaitMapBand("the map to draw its style", MapBands.homeMiddle(mapArea)) { colors ->
             colors.backgroundShare >= HOME_MIN_BACKGROUND_SHARE
+        }
+    }
+
+    /**
+     * Waits until the map draws land across its middle: the default style's `earth` layer, which
+     * only a basemap tile from the server carries. With the closed network ([ClosedNetwork]) that
+     * proves the app decoded the served manifest, asked for a tile of the archive it names through
+     * its own HTTP client, and handed the tile to MapLibre, all in the minified build.
+     */
+    fun awaitServedLand() {
+        val band = MapBands.homeMiddle(awaitTag(AppTestTags.TRAIL_MAP, LAUNCH_TIMEOUT_MILLIS).visibleBounds)
+        var last = 0f
+        val drawn = errorDialogs.waitFor(LAUNCH_TIMEOUT_MILLIS) {
+            last = ScreenColors.shareOf(instrumentation.uiAutomation, band, AppMapLook.DEFAULT_STYLE_LAND_RGB)
+            last >= HOME_MIN_LAND_SHARE
+        }
+        check(drawn) {
+            "Timed out waiting for the map to draw the served tile's land; the band $band last showed it " +
+                "on ${(last * PERCENT).toInt()}% of its samples$failureNotes"
+        }
+    }
+
+    /** Waits until the weather badge shows one of [readings], the served forecast's temperature. */
+    fun awaitWeatherReading(readings: Set<String>) {
+        var last: String? = null
+        val shown = errorDialogs.waitFor(LAUNCH_TIMEOUT_MILLIS) {
+            // The badge can be redrawn between finding it and reading it; the next poll reads it again.
+            val said = runCatching {
+                device.findObject(By.res(AppTestTags.WEATHER_BADGE))?.let { badge ->
+                    listOfNotNull(badge.text, badge.contentDescription) + badge.children.mapNotNull(UiObject2::getText)
+                }
+            }.getOrNull()
+            last = said?.joinToString(" / ") ?: last
+            said.orEmpty().any { text -> readings.any(text::contains) }
+        }
+        check(shown) {
+            "Timed out waiting for the weather badge to read ${readings.joinToString(" or ")}; " +
+                (last?.let { "it last read \"$it\"" } ?: "it never showed") + failureNotes
         }
     }
 
@@ -153,9 +197,12 @@ class OpenHikesDevice(private val instrumentation: Instrumentation, val packageN
             "Timed out waiting for $selector$failureNotes"
         }
 
-    /** What a failed step adds to its message: the app's crash, and the dialogs dismissed on the way. */
+    /**
+     * What a failed step adds to its message: the app's crash, the dialogs dismissed on the way,
+     * and what the journey passed in [moreNotes] (the closed network's log).
+     */
     private val failureNotes: String
-        get() = crashLog.report() + errorDialogs.report()
+        get() = crashLog.report() + errorDialogs.report() + moreNotes()
 
     private companion object {
         // A cold start on a hosted CI emulator, drawing MapLibre through software Vulkan, takes
@@ -167,6 +214,10 @@ class OpenHikesDevice(private val instrumentation: Instrumentation, val packageN
         // Where the home map has nothing drawn over it, it shows only the style's background; a
         // quarter leaves room for the hiker's dot, a library line, or a tip card over the band.
         const val HOME_MIN_BACKGROUND_SHARE = 0.25f
+
+        // A served tile covers the whole band with land; a quarter leaves the same room as above.
+        const val HOME_MIN_LAND_SHARE = 0.25f
+        const val PERCENT = 100
 
         // A hike's line a few density-independent pixels wide, framed in the band, covers far more,
         // and the background shows round it.

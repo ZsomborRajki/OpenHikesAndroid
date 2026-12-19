@@ -42,6 +42,24 @@ object ScreenColors {
         return BandColors(samples = samples, background = background, hikeLine = hikeLine)
     }
 
+    /** The share of [band]'s sampled points that show [rgb], from 0 to 1. */
+    fun shareOf(automation: UiAutomation, band: Rect, rgb: Int): Float {
+        val screenshot = automation.takeScreenshot() ?: return 0f
+        val clipped = Rect(band)
+        var samples = 0
+        var matching = 0
+        if (clipped.intersect(0, 0, screenshot.width, screenshot.height)) {
+            for (y in clipped.top until clipped.bottom step SAMPLE_STEP_PX) {
+                for (x in clipped.left until clipped.right step SAMPLE_STEP_PX) {
+                    samples++
+                    if (isNear(screenshot.getPixel(x, y), rgb)) matching++
+                }
+            }
+        }
+        screenshot.recycle()
+        return if (samples == 0) 0f else matching.toFloat() / samples
+    }
+
     private fun isNear(pixel: Int, rgb: Int): Boolean = CHANNEL_SHIFTS.all { shift ->
         abs((pixel shr shift and CHANNEL) - (rgb shr shift and CHANNEL)) <= CHANNEL_TOLERANCE
     }
@@ -51,8 +69,8 @@ object ScreenColors {
     private const val CHANNEL = 0xFF
     private val CHANNEL_SHIFTS = intArrayOf(16, 8, 0)
 
-    // Room for rounding in the renderer; no chrome color comes this close to the map's water, and
-    // no two of the colors read here come this close to each other.
+    // Room for rounding in the renderer; no chrome color comes this close to the map's water or
+    // land, and no two of the colors read here come this close to each other.
     private const val CHANNEL_TOLERANCE = 6
 }
 

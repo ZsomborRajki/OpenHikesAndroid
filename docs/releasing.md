@@ -31,9 +31,11 @@ On a `v*` tag:
    package, version name and codes, a target SDK at or above Play's floor (36
    for phones, 35 for Wear OS, since August 31, 2026), not debuggable or
    test-only, the watch's Wear OS declarations, the R8 mapping inside each
-   bundle, and one upload key, the one in `UPLOAD_CERTIFICATE_SHA256`, signing
-   both. Its summary lists the permissions that need a Play Console
-   declaration (issue #301);
+   bundle, network trust (no network security config, no cleartext traffic,
+   and nothing of the release journey's test anchor, which only
+   `benchmarkRelease` trusts), and one upload key, the one in
+   `UPLOAD_CERTIFICATE_SHA256`, signing both. Its summary lists the
+   permissions that need a Play Console declaration (issue #301);
 5. keeps both R8 mappings and the version numbers as a workflow artifact for 90
    days. It keeps no bundle: this repository is public, so its artifacts are,
    and the phone's bundle carries the map keys. Play keeps every bundle it is
