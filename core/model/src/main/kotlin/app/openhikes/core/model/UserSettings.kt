@@ -44,7 +44,12 @@ data class UserSettings(
      * that only the Motion Sensors row in Settings asks again. It says the hiker was asked, not
      * that Android's prompt went up.
      */
-    val motionAccessAsked: Boolean = false
+    val motionAccessAsked: Boolean = false,
+    /**
+     * The version of the Motion Sensors explanation the hiker last chose Continue on, `0` for
+     * none: what they agreed OpenHikes may use the step counter for ([MotionSensorsDisclosure]).
+     */
+    val motionDisclosureAcceptedVersion: Int = 0
 ) {
     val shownSearchPlaceSymbols: Set<TrailPlaceSymbol>
         get() = TrailPointQuery.searchableSymbols.toSet() - hiddenPlaceSymbols

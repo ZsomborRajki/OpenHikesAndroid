@@ -1,0 +1,9 @@
+{"nodes":[{"id":1,"latitude":47.715,"longitude":12.8317},
+{"id":2,"latitude":47.718,"longitude":12.8317},
+{"id":3,"latitude":47.7188,"longitude":12.8308},
+{"id":4,"latitude":47.7188,"longitude":12.83443},
+{"id":5,"latitude":47.7196,"longitude":12.8317}],"edges":[{"id":{"wayID":10,"segmentIndex":0},"fromNodeID":1,"toNodeID":2,"lengthMeters":333.585,"name":"Lake Approach"},
+{"id":{"wayID":20,"segmentIndex":0},"fromNodeID":2,"toNodeID":3,"lengthMeters":111.563,"name":"West Shore Path"},
+{"id":{"wayID":20,"segmentIndex":1},"fromNodeID":3,"toNodeID":5,"lengthMeters":111.562,"name":"West Shore Path"},
+{"id":{"wayID":30,"segmentIndex":0},"fromNodeID":2,"toNodeID":4,"lengthMeters":222.762,"name":"East Shore Path"},
+{"id":{"wayID":30,"segmentIndex":1},"fromNodeID":4,"toNodeID":5,"lengthMeters":222.759,"name":"East Shore Path"}]}

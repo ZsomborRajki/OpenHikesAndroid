@@ -247,8 +247,8 @@
     <string name="map_credit_land_cover_prefix">Cobertura do solo ©</string>
     <string name="map_credit_hiking_routes_prefix">Trilhas sinalizadas ©</string>
     <string name="motion_sensors_action">Sensores de Movimento</string>
-    <string name="motion_sensors_disclosure_title">Usar os sensores de movimento na Pausa Automática?</string>
-    <string name="motion_sensors_disclosure_body">O OpenHikes pode ler o contador de passos e o sensor de movimento do seu celular enquanto você grava com a Pausa Automática ativada, para diferenciar um descanso de uma caminhada onde o GPS não consegue, como em ambientes fechados ou em um desfiladeiro. As contagens de passos ficam neste celular: são mantidas por cerca de meio minuto, nunca são salvas com uma trilha e nunca são enviadas para lugar nenhum.\n\nSe preferir não permitir, a gravação e a Pausa Automática funcionam como agora, só com o GPS. Você pode mudar isso a qualquer momento nas Configurações.</string>
+    <string name="motion_sensors_disclosure_title">Usar os sensores de movimento durante a gravação?</string>
+    <string name="motion_sensors_disclosure_body">O OpenHikes pode ler o contador de passos e o sensor de movimento do seu celular enquanto você grava com a Pausa Automática ativada: para diferenciar um descanso de uma caminhada onde o GPS não consegue, como em ambientes fechados ou em um desfiladeiro, e para saber qual de dois caminhos você seguiu em falhas do GPS. As contagens de passos ficam neste celular: são mantidas só até o fim da gravação, nunca são salvas com uma trilha e nunca são enviadas para lugar nenhum. O traçado salvo continua sendo feito a partir do GPS e do mapa.\n\nSe preferir não permitir, a gravação e a Pausa Automática funcionam como agora, só com o GPS. Você pode mudar isso a qualquer momento nas Configurações.</string>
     <string name="motion_sensors_disclosure_continue">Continuar</string>
     <string name="motion_sensors_disclosure_not_now">Agora Não</string>
     <string name="photo_viewer_zoom_in">Ampliar</string>

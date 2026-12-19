@@ -114,6 +114,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
+    suspend fun setMotionDisclosureAccepted(version: Int) {
+        userPreferences.updateData { prefs ->
+            prefs.copy { motionDisclosureAcceptedVersion = version }
+        }
+    }
+
     suspend fun setMapStyleId(styleId: String) {
         userPreferences.updateData { prefs ->
             prefs.copy { mapStyleId = styleId }
@@ -239,5 +245,6 @@ private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
     commonsPhotosEnabled = commonsPhotosEnabled.takeIf { hasCommonsPhotosEnabled() }
         ?: UserSettings.DEFAULT_COMMONS_PHOTOS_ENABLED,
     trailPhotosShown = !trailPhotosHidden,
-    motionAccessAsked = motionAccessAsked
+    motionAccessAsked = motionAccessAsked,
+    motionDisclosureAcceptedVersion = motionDisclosureAcceptedVersion
 )

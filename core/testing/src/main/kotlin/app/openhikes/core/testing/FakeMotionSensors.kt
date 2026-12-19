@@ -12,7 +12,8 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * [StepCountSensor] fake playing cumulative counts stamped on the test clock to every listener,
  * as the one hardware registration does; readings sent while nobody listens are lost, like a
- * stopped counter's.
+ * stopped counter's. A listener that joins while another listens first hears the last reading
+ * delivered, however old, as the real registration hands it over.
  *
  * [holdsBatch] plays the screen-off counter, a non-wake-up sensor whose readings wait in the
  * sensor hub: they reach listeners only with [deliverBatch] (the phone waking) or a completed
@@ -42,6 +43,9 @@ class FakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
     private val listeners = LinkedHashSet<StepCountSensor.Listener>()
     private val batch = ArrayList<StepCountSample>()
 
+    /** The last reading delivered while the registration runs; forgotten when it stops. */
+    private var lastReading: StepCountSample? = null
+
     val isListening: Boolean
         get() = listeners.isNotEmpty()
 
@@ -52,7 +56,9 @@ class FakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
     override fun start(listener: StepCountSensor.Listener): Boolean {
         if (!isAvailable) return false
         startCount += 1
+        val joining = listeners.isNotEmpty() && listener !in listeners
         listeners += listener
+        if (joining) lastReading?.let(listener::onReading)
         return true
     }
 
@@ -71,12 +77,13 @@ class FakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
     fun deliverBatch() {
         val held = batch.toList()
         batch.clear()
-        held.forEach { sample -> listeners.toList().forEach { it.onReading(sample) } }
+        held.forEach(::deliver)
     }
 
     override fun stop(listener: StepCountSensor.Listener) {
         if (!listeners.remove(listener)) return
         stopCount += 1
+        if (listeners.isEmpty()) lastReading = null
         // Stopping flushes the batch first; a hanging flush never confirms it.
         if (flushGate?.isCompleted != false) listener.onDelivered(clock.now().toEpochMilli())
     }
@@ -86,8 +93,14 @@ class FakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
         if (holdsBatch) {
             if (listeners.isNotEmpty()) batch += sample
         } else {
-            listeners.toList().forEach { it.onReading(sample) }
+            deliver(sample)
         }
+    }
+
+    private fun deliver(sample: StepCountSample) {
+        if (listeners.isEmpty()) return
+        lastReading = sample
+        listeners.toList().forEach { it.onReading(sample) }
     }
 }
 
