@@ -56,6 +56,7 @@ import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.format.TrailStatsPresentation
 import app.openhikes.core.ui.format.TrailWidgetFormatter
 import app.openhikes.core.ui.format.TrailWidgetWords
+import app.openhikes.core.ui.format.is24HourClock
 import dagger.hilt.android.EntryPointAccessors
 import java.io.IOException
 import java.time.ZoneId
@@ -140,7 +141,8 @@ internal class TrailStatsSubject(val presentation: TrailStatsPresentation, val m
             entry: TrailWidgetEntry,
             unit: DistanceUnit,
             words: TrailWidgetWords,
-            zoneId: ZoneId = ZoneId.systemDefault()
+            zoneId: ZoneId = ZoneId.systemDefault(),
+            is24Hour: Boolean? = null
         ): TrailStatsSubject? {
             val recording = entry.recording
             val trail = entry.trail
@@ -151,7 +153,8 @@ internal class TrailStatsSubject(val presentation: TrailStatsPresentation, val m
                         nowEpochMillis = entry.dateEpochMillis,
                         unit = unit,
                         words = words,
-                        zoneId = zoneId
+                        zoneId = zoneId,
+                        is24Hour = is24Hour
                     ),
                     map = TrailStatsMap(
                         polyline = recording.polyline,
@@ -166,7 +169,8 @@ internal class TrailStatsSubject(val presentation: TrailStatsPresentation, val m
                         nowEpochMillis = entry.dateEpochMillis,
                         unit = unit,
                         words = words,
-                        zoneId = zoneId
+                        zoneId = zoneId,
+                        is24Hour = is24Hour
                     ),
                     map = TrailStatsMap(
                         polyline = trail.polyline,
@@ -203,7 +207,12 @@ internal fun TrailStatsWidgetContent(
         .background(GlanceTheme.colors.widgetBackground)
         .cornerRadius(TrailStatsLayout.CORNER_RADIUS_DP.dp)
         .clickable(actionStartActivity(buildWidgetLaunchIntent(context, entry.deepLink)))
-    val subject = TrailStatsSubject.of(entry, distanceUnit, ResourceFormatterWords(context))
+    val subject = TrailStatsSubject.of(
+        entry = entry,
+        unit = distanceUnit,
+        words = ResourceFormatterWords(context),
+        is24Hour = context.is24HourClock()
+    )
     if (subject == null) {
         EmptyGlanceContent(isPinnedMissing = entry.isPinnedMissing, modifier = rootModifier)
         return

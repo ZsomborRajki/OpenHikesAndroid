@@ -176,9 +176,10 @@ object TrailWidgetFormatter {
         unit: DistanceUnit,
         words: TrailWidgetWords,
         locale: Locale = Locale.getDefault(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        is24Hour: Boolean? = null
     ): TrailStatsPresentation {
-        val format = TrailStatsFormat(unit, words, locale, zoneId)
+        val format = TrailStatsFormat(unit, words, locale, zoneId, is24Hour)
         val isLive = snapshot.isWalkLiveAt(nowEpochMillis)
         val grid = formatMetrics(TrailStatsFigures.trailGrid(snapshot, isWalkLive = isLive), unit, words, locale)
         return if (snapshot.isUnderWay) {
@@ -212,9 +213,10 @@ object TrailWidgetFormatter {
         unit: DistanceUnit,
         words: TrailWidgetWords,
         locale: Locale = Locale.getDefault(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        is24Hour: Boolean? = null
     ): TrailStatsPresentation {
-        val format = TrailStatsFormat(unit, words, locale, zoneId)
+        val format = TrailStatsFormat(unit, words, locale, zoneId, is24Hour)
         val clockSeconds = snapshot.clockSecondsAt(nowEpochMillis)
         val started = words.statsStarted(format.timeOfDay(snapshot.clockStartEpochMillis))
         val figures = formatMetrics(

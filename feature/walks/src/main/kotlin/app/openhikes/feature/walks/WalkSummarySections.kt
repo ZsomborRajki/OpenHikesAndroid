@@ -261,10 +261,11 @@ internal fun WalkDayHeader(
     tintHex: String,
     hasHike: Boolean,
     zoneId: ZoneId,
+    is24Hour: Boolean,
     modifier: Modifier = Modifier
 ) {
     val locale = LocalConfiguration.current.locales[0]
-    val hours = WalkSummaryWords.hours(walk.startedAtEpochMillis, walk.endedAtEpochMillis, locale, zoneId)
+    val hours = WalkSummaryWords.hours(walk.startedAtEpochMillis, walk.endedAtEpochMillis, locale, zoneId, is24Hour)
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = WalkSummaryWords.day(walk.startedAtEpochMillis, locale, zoneId),
@@ -306,11 +307,19 @@ internal fun WalkDetailsCard(
     trailAscentMeters: Double?,
     distanceUnit: DistanceUnit,
     zoneId: ZoneId,
+    is24Hour: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val locale = LocalConfiguration.current.locales[0]
     val rows = buildList {
-        add(stringResource(R.string.walk_summary_stat_started) to timestamp(walk.startedAtEpochMillis, zoneId))
-        add(stringResource(R.string.walk_summary_stat_ended) to timestamp(walk.endedAtEpochMillis, zoneId))
+        add(
+            stringResource(R.string.walk_summary_stat_started) to
+                timestamp(walk.startedAtEpochMillis, locale, zoneId, is24Hour)
+        )
+        add(
+            stringResource(R.string.walk_summary_stat_ended) to
+                timestamp(walk.endedAtEpochMillis, locale, zoneId, is24Hour)
+        )
         add(
             stringResource(R.string.walk_summary_stat_furthest_point) to
                 HikeMetricsFormatter.formatDistance(walk.furthestDistanceMeters, distanceUnit)
@@ -334,8 +343,8 @@ internal fun WalkDetailsCard(
     }
 }
 
-private fun timestamp(epochMillis: Long, zoneId: ZoneId): String =
-    HikeMetricsFormatter.formatDateTime(epochMillis, zoneId = zoneId)
+private fun timestamp(epochMillis: Long, locale: java.util.Locale, zoneId: ZoneId, is24Hour: Boolean): String =
+    HikeMetricsFormatter.formatDateTime(epochMillis, locale = locale, zoneId = zoneId, is24Hour = is24Hour)
 
 @Composable
 private fun WalkDetailRow(label: String, value: String) {

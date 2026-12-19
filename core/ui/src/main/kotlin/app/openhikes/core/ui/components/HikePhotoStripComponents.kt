@@ -34,13 +34,11 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PhotoMapPin
+import app.openhikes.core.ui.format.ClockFormat
 import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.format.rememberFormatterWords
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,32 +55,39 @@ object PhotoPresentationFormatter {
     fun formatTimestamp(
         epochMillis: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
-        locale: Locale = Locale.getDefault()
-    ): String {
-        val formatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-            .withLocale(locale)
-        return Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(formatter)
-    }
+        locale: Locale = Locale.getDefault(),
+        is24Hour: Boolean? = null
+    ): String = ClockFormat.formatDateTime(epochMillis, locale = locale, zoneId = zoneId, is24Hour = is24Hour)
 
     fun formatTimeOfDay(
         epochMillis: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
-        locale: Locale = Locale.getDefault()
-    ): String {
-        val formatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
-        return Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(formatter)
-    }
+        locale: Locale = Locale.getDefault(),
+        is24Hour: Boolean? = null
+    ): String = ClockFormat.formatTimeOfDay(epochMillis, locale = locale, zoneId = zoneId, is24Hour = is24Hour)
 
-    fun pinSpokenLabel(pin: PhotoMapPin, words: PhotoPinWords): String {
-        val timestamp = formatTimestamp(pin.photo.capturedAtEpochMillis)
+    fun pinSpokenLabel(
+        pin: PhotoMapPin,
+        words: PhotoPinWords,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+        is24Hour: Boolean? = words.is24HourClock()
+    ): String {
+        val timestamp = formatTimestamp(pin.photo.capturedAtEpochMillis, zoneId, locale, is24Hour)
         return if (pin.count > 1) words.photosTakenHere(pin.count, timestamp) else words.photoTaken(timestamp)
     }
 
     fun pinSubtitle(pin: PhotoMapPin, words: PhotoPinWords): String? =
         if (pin.count > 1) words.firstOfPhotosTakenHere(pin.count) else null
 
-    fun pinPreviewLabel(pin: PhotoMapPin, words: PhotoPinWords): String {
-        val timestamp = formatTimestamp(pin.photo.capturedAtEpochMillis)
+    fun pinPreviewLabel(
+        pin: PhotoMapPin,
+        words: PhotoPinWords,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+        is24Hour: Boolean? = words.is24HourClock()
+    ): String {
+        val timestamp = formatTimestamp(pin.photo.capturedAtEpochMillis, zoneId, locale, is24Hour)
         val base = if (pin.count > 1) {
             words.openFirstOfPhotosTaken(pin.count, timestamp)
         } else {

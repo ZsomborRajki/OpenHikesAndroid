@@ -56,6 +56,7 @@ import app.openhikes.core.model.PhotoMatchEvidence
 import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.rememberIs24HourClock
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -260,6 +261,7 @@ private fun DiscoveryResultsGrid(
     onToggle: (String) -> Unit,
     onSelectMore: () -> Unit
 ) {
+    val is24Hour = rememberIs24HourClock()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = GridCellMinSize),
         contentPadding = PaddingValues(16.dp),
@@ -282,6 +284,7 @@ private fun DiscoveryResultsGrid(
                 index = index,
                 match = match,
                 isSelected = match.id in results.selectedIds,
+                is24Hour = is24Hour,
                 loadThumbnailBytes = loadThumbnailBytes,
                 onClick = { onToggle(match.id) }
             )
@@ -349,6 +352,7 @@ private fun DiscoveryPhotoCell(
     index: Int,
     match: LibraryPhotoMatch,
     isSelected: Boolean,
+    is24Hour: Boolean,
     loadThumbnailBytes: suspend (String) -> ByteArray?,
     onClick: () -> Unit
 ) {
@@ -365,7 +369,10 @@ private fun DiscoveryPhotoCell(
             null
         }
     }
-    val timeText = PhotoPresentationFormatter.formatTimeOfDay(match.asset.createdAtEpochMillis)
+    val timeText = PhotoPresentationFormatter.formatTimeOfDay(
+        match.asset.createdAtEpochMillis,
+        is24Hour = is24Hour
+    )
     val evidenceText = evidenceDescription(match)
     val cellDescription = stringResource(R.string.photo_discovery_cell_description, timeText, evidenceText)
 

@@ -55,7 +55,8 @@ fun WatchRecordingScreen(
     actions: WatchRecordingActions,
     modifier: Modifier = Modifier,
     nowEpochMillis: () -> Long = System::currentTimeMillis,
-    zone: ZoneId = ZoneId.systemDefault()
+    zone: ZoneId = ZoneId.systemDefault(),
+    is24Hour: Boolean = rememberWatchIs24HourClock()
 ) {
     var confirming by rememberSaveable { mutableStateOf<String?>(null) }
     val listState = rememberWatchListState()
@@ -85,7 +86,8 @@ fun WatchRecordingScreen(
                         epochMillis = state.stoppedAtEpochMillis,
                         nowEpochMillis = nowEpochMillis(),
                         zone = zone,
-                        locale = locale
+                        locale = locale,
+                        is24Hour = is24Hour
                     ),
                     needsPermission = needsPermission,
                     actions = actions,

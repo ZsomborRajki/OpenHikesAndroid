@@ -1,7 +1,12 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.text.format.DateFormat
 import app.openhikes.core.common.HikeTitleWords
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * [HikeTitleWords] read from this module's string resources, in the app's language at the moment a
@@ -22,4 +27,12 @@ class AndroidHikeTitleWords(private val context: Context) : HikeTitleWords {
     override fun restoredHike(): String = context.getString(R.string.hike_title_restored)
 
     override fun watchHike(recordedOn: String): String = context.getString(R.string.hike_title_watch_hike, recordedOn)
+
+    override fun formatDateTime(epochMillis: Long, zoneId: ZoneId, locale: Locale): String {
+        val skeleton = if (DateFormat.is24HourFormat(context)) "yMMMdHm" else "yMMMdhm"
+        val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
+        return DateTimeFormatter.ofPattern(pattern, locale)
+            .withZone(zoneId)
+            .format(Instant.ofEpochMilli(epochMillis))
+    }
 }
