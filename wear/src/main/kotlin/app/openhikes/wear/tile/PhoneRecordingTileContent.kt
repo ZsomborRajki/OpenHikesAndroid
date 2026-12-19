@@ -20,7 +20,10 @@ import app.openhikes.wear.record.WatchRecordingState
  *
  * The [title] is one line, so it holds a few words that fit a small watch in every language: which
  * device records and whether it is paused, or the app's name above a sentence that says why there
- * is no hike to show. [watchWalkId] names the watch's own walk when the button acts on it.
+ * is no hike to show. The [detail] under the clock is the walk's distance, or why a press did
+ * nothing, and the walk's [trail] follows it only where the whole line fits the screen
+ * ([TileDetailLine]), which the layout knows and these words do not. [watchWalkId] names the
+ * watch's own walk when the button acts on it.
  */
 data class PhoneRecordingTileContent(
     val title: String,
@@ -30,6 +33,7 @@ data class PhoneRecordingTileContent(
     val primaryLabel: String,
     val primaryDescription: String,
     val isClockRunning: Boolean,
+    val trail: String? = null,
     val watchWalkId: String? = null,
     val opensWatchWalk: Boolean = watchWalkId != null
 ) {
@@ -93,7 +97,8 @@ data class PhoneRecordingTileContent(
                     resources,
                     active.clock.activeMillisAt(nowEpochMillis) / MILLIS_PER_SECOND
                 ),
-                detail = listOfNotNull(distance, active.trailName).joinToString(separator = " · "),
+                detail = distance,
+                trail = active.trailName,
                 primaryAction = if (active.isPaused) WatchRecordingAction.RESUME else WatchRecordingAction.PAUSE,
                 primaryLabel = resources.getString(
                     if (active.isPaused) R.string.action_resume else R.string.action_pause
@@ -170,7 +175,9 @@ data class PhoneRecordingTileContent(
                     if (display.isPaused) R.string.tile_paused_title else R.string.tile_recording_title
                 ),
                 headline = WatchFigureFormatter.minutes(resources, display.held.elapsedSecondsAt(nowMonotonicMillis)),
-                detail = refusal ?: listOfNotNull(distance, trail).joinToString(separator = " · "),
+                detail = refusal ?: distance,
+                // A refusal takes the whole line: it says why the press did nothing.
+                trail = trail.takeIf { refusal == null },
                 primaryAction = action,
                 primaryLabel = resources.getString(label),
                 primaryDescription = resources.getString(

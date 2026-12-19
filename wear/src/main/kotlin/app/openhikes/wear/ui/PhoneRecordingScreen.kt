@@ -138,7 +138,7 @@ private fun ScalingLazyListScope.activeItems(
         item {
             Text(
                 text = WatchFigureFormatter.trailLine(LocalResources.current, recording).orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.forTrailName(),
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 modifier = Modifier.watchListTextPadding()
