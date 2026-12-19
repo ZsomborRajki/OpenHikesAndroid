@@ -10,7 +10,7 @@ import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.common.photos.PhotoCreditWording
 import app.openhikes.core.common.photos.PreparedHikeArchive
-import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
@@ -23,9 +23,11 @@ import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoSearchPlan
+import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.LibraryPhotoMatch
 import app.openhikes.core.model.PhotoMatchEvidence
 import app.openhikes.core.model.PickedPhotoPlacement
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -44,9 +46,10 @@ import kotlinx.coroutines.withContext
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 internal class HikePhotoImportStore(
+    database: OpenHikesDatabase,
     private val hikeDao: HikeDao,
     private val trailPointDao: TrailPointDao,
-    private val hikeWalkDao: HikeWalkDao,
+    hikeWalkDao: HikeWalkDao,
     private val hikePhotoDao: HikePhotoDao,
     private val photoStore: HikePhotoStore,
     private val photoLibraryMirror: PhotoLibraryMirror,
@@ -58,9 +61,19 @@ internal class HikePhotoImportStore(
     private val defaultDispatcher: CoroutineDispatcher,
     private val shareCache: ShareCache,
     private val creditWording: PhotoCreditWording,
-    private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() }
+    private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() },
+    buildSearchPlan: (List<RouteCoordinate>, List<HikeWalk>) -> HikePhotoSearchPlan = { route, walks ->
+        HikePhotoSearchPlan.build(route = route, walks = walks, profileRoute = true)
+    }
 ) {
     private val shareFiles = shareCache.hikes
+    private val searchPlanLoader = HikePhotoSearchPlanLoader(
+        database = database,
+        hikeDao = hikeDao,
+        hikeWalkDao = hikeWalkDao,
+        defaultDispatcher = defaultDispatcher,
+        buildSearchPlan = buildSearchPlan
+    )
 
     suspend fun addCameraPhoto(
         hikeId: HikeId,
@@ -105,6 +118,22 @@ internal class HikePhotoImportStore(
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
         placeId: String?
+    ): Result<HikePhoto> = addPickedPhoto(
+        hikeId = hikeId,
+        bytes = bytes,
+        assetLocalIdentifier = assetLocalIdentifier,
+        fallbackCoordinate = fallbackCoordinate,
+        placeId = placeId,
+        selectionPlan = searchPlanLoader.newSelection(hikeId)
+    )
+
+    private suspend fun addPickedPhoto(
+        hikeId: HikeId,
+        bytes: ByteArray,
+        assetLocalIdentifier: String?,
+        fallbackCoordinate: GeoCoordinate?,
+        placeId: String?,
+        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope
     ): Result<HikePhoto> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
             Result.failure(IOException("Simulated photo import failure"))
@@ -122,7 +151,8 @@ internal class HikePhotoImportStore(
                         extension = extension,
                         assetLocalIdentifier = assetLocalIdentifier,
                         fallbackCoordinate = fallbackCoordinate,
-                        placeId = placeId
+                        placeId = placeId,
+                        selectionPlan = selectionPlan
                     )
                 }
             }
@@ -134,6 +164,44 @@ internal class HikePhotoImportStore(
         uriString: String,
         fallbackCoordinate: GeoCoordinate?,
         placeId: String?
+    ): Result<HikePhoto> = addPickedPhotoUri(
+        hikeId = hikeId,
+        uriString = uriString,
+        fallbackCoordinate = fallbackCoordinate,
+        placeId = placeId,
+        selectionPlan = searchPlanLoader.newSelection(hikeId)
+    )
+
+    suspend fun addPickedPhotoUris(
+        hikeId: HikeId,
+        uriStrings: List<String>,
+        placeId: String?,
+        fallbackCoordinate: suspend () -> GeoCoordinate?,
+        shouldContinue: () -> Boolean
+    ): List<Result<HikePhoto>> {
+        val selectionPlan = searchPlanLoader.newSelection(hikeId)
+        val results = ArrayList<Result<HikePhoto>>(uriStrings.size)
+        for (uriString in uriStrings) {
+            if (!shouldContinue()) break
+            results.add(
+                addPickedPhotoUri(
+                    hikeId = hikeId,
+                    uriString = uriString,
+                    fallbackCoordinate = fallbackCoordinate(),
+                    placeId = placeId,
+                    selectionPlan = selectionPlan
+                )
+            )
+        }
+        return results
+    }
+
+    private suspend fun addPickedPhotoUri(
+        hikeId: HikeId,
+        uriString: String,
+        fallbackCoordinate: GeoCoordinate?,
+        placeId: String?,
+        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope
     ): Result<HikePhoto> {
         val payload = photoFileIo.readPickedUri(uriString)
             ?: return Result.failure(IOException("Unable to read picked photo"))
@@ -142,7 +210,8 @@ internal class HikePhotoImportStore(
             bytes = payload.bytes,
             assetLocalIdentifier = payload.assetLocalIdentifier,
             fallbackCoordinate = fallbackCoordinate,
-            placeId = placeId
+            placeId = placeId,
+            selectionPlan = selectionPlan
         )
     }
 
@@ -402,25 +471,16 @@ internal class HikePhotoImportStore(
         extension: String,
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
-        placeId: String?
+        placeId: String?,
+        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope
     ): Result<HikePhoto> {
-        val initialPlan = if (placeId == null) buildSearchPlan(hikeId) else null
         val metadata = withContext(defaultDispatcher) { PhotoMetadataCodec.readMetadata(bytes) }
         val nowMillis = clock.now().toEpochMilli()
         val photoId = UUID.randomUUID().toString()
         photoStore.writeOriginal(photoId, bytes, extension).getOrElse {
             return Result.failure(it)
         }
-        val activePlan = if (placeId == null) {
-            val latest = buildSearchPlan(hikeId)
-            if (latest != null && initialPlan != null && latest.fingerprint != initialPlan.fingerprint) {
-                latest
-            } else {
-                initialPlan
-            }
-        } else {
-            null
-        }
+        val activePlan = if (placeId == null) selectionPlan.resolveCurrent() else null
         val resolution = withContext(defaultDispatcher) {
             PickedPhotoPlacement.resolve(
                 metadata = metadata,
@@ -515,8 +575,8 @@ internal class HikePhotoImportStore(
             assetLocalIdentifier = normalizedAssetId,
             matchEvidence = match.evidence
         )
-        val currentPlan = buildSearchPlan(hikeId)
-        val pinStillHolds = currentPlan != null && currentPlan.fingerprint == expectedPlanFingerprint
+        val currentFingerprint = searchPlanLoader.readFingerprint(hikeId)
+        val pinStillHolds = currentFingerprint != null && currentFingerprint == expectedPlanFingerprint
         return if (!pinStillHolds) {
             photoStore.deleteFiles(candidate)
             Result.success(null)
@@ -616,18 +676,6 @@ internal class HikePhotoImportStore(
         val id = placeId?.takeIf { it.isNotBlank() } ?: return null
         val entity = trailPointDao.getById(id)
         return if (entity != null && entity.hikeId == hikeId.value) id else null
-    }
-
-    private suspend fun buildSearchPlan(hikeId: HikeId): HikePhotoSearchPlan? {
-        hikeDao.getHikeById(hikeId.value) ?: return null
-        val chunks = hikeDao.getRouteChunks(hikeId.value)
-        val route = withContext(defaultDispatcher) {
-            RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
-        }
-        val walks = hikeWalkDao.getByHikeId(hikeId.value).map { it.toDomain() }
-        return withContext(defaultDispatcher) {
-            HikePhotoSearchPlan.build(route = route, walks = walks, profileRoute = true)
-        }
     }
 
     private suspend fun <T> runPhotoCatching(block: suspend () -> Result<T>): Result<T> = try {
