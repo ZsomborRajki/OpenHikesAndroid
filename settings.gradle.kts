@@ -46,24 +46,3 @@ include(":feature:walks")
 include(":feature:weather")
 include(":wear")
 include(":releasetest")
-
-// `openhikes.lint` checks that ktlint and detekt read every screenshot-test Kotlin file of its module
-// (`verifyScreenshotTestLintCoverage`). A module without it has neither tool, and nothing else would
-// notice, so its build stops here instead.
-@Suppress("UnstableApiUsage")
-gradle.lifecycle.afterProject {
-    val screenshotTests = file("src/screenshotTest")
-    if (screenshotTests.isDirectory && !pluginManager.hasPlugin("openhikes.lint")) {
-        val unread = screenshotTests.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .map { it.relativeTo(projectDir).invariantSeparatorsPath }
-            .sorted()
-            .toList()
-        if (unread.isNotEmpty()) {
-            throw GradleException(
-                "$path does not apply openhikes.lint, so neither ktlint nor detekt reads its " +
-                    "screenshot tests:\n" + unread.joinToString("\n") { "    $it" },
-            )
-        }
-    }
-}

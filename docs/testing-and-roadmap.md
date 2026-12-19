@@ -280,8 +280,10 @@ run time, and only in that build. One journey therefore launches it.
   Because that wiring could again go quiet and read nothing, every module's
   `verifyScreenshotTestLintCoverage`, under both `ktlintCheck` and `detektAll`,
   fails when either tool's task does not read a Kotlin file under
-  `src/screenshotTest` or a suite's folder, and a module with such files that
-  does not apply `openhikes.lint` fails to configure. Previews follow the same rules as other code, with one decision in
+  `src/screenshotTest` or a suite's folder, and says how to fix it. The
+  screenshot convention plugin (`openhikes.android.screenshot`) applies
+  `openhikes.lint` itself, so no module has screenshot tests without both. Previews
+  follow the same rules as other code, with one decision in
   `config/detekt/detekt.yml`: `TooManyFunctions` does not count `@PreviewTest`
   functions, because each is one golden named after its function and file, while
   their helpers still count. Fix a finding in place, without renaming a preview

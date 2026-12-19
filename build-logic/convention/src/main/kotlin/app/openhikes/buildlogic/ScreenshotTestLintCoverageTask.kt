@@ -76,7 +76,7 @@ abstract class ScreenshotTestLintCoverageTask : DefaultTask() {
         if (gaps.isNotEmpty()) {
             throw GradleException(
                 "Screenshot-test sources of ${modulePath.get()} are not all linted:\n" +
-                    gaps.joinToString("\n") { "- $it" },
+                    gaps.joinToString("\n") { "- $it" } + "\n" + WHAT_TO_DO,
             )
         }
         if (kotlinFiles.isEmpty()) {
@@ -92,5 +92,13 @@ abstract class ScreenshotTestLintCoverageTask : DefaultTask() {
     internal companion object {
         /** Where AGP's default screenshot suite keeps its sources, checked even when no suite is declared. */
         const val DEFAULT_SCREENSHOT_TEST_FOLDER = "src/screenshotTest"
+
+        /** Appended to every failure: the ways a file goes unread, and the fix for each. */
+        const val WHAT_TO_DO =
+            "To fix: screenshot-test Kotlin belongs in src/<suite>/kotlin (src/screenshotTest/kotlin), " +
+                "in a module that applies openhikes.android.screenshot; move a file that is elsewhere. " +
+                "If the files already are there, the wiring in LintConventionPlugin.lintTestSuiteSources " +
+                "(build-logic) no longer reaches them, usually after an AGP, ktlint or detekt update; " +
+                "its KDoc says what each tool needs."
     }
 }
