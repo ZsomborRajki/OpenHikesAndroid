@@ -61,11 +61,12 @@ fun PlacesNearbyRoute(
     }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val pendingLongPressCoordinate by viewModel.pendingLongPressCoordinate.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 
-    LaunchedEffect(uiState.pendingLongPressCoordinate) {
-        val coord = uiState.pendingLongPressCoordinate ?: return@LaunchedEffect
+    LaunchedEffect(pendingLongPressCoordinate) {
+        val coord = pendingLongPressCoordinate ?: return@LaunchedEffect
         viewModel.consumeLongPressCoordinate()
         onAddOwnPlace(coord)
     }
