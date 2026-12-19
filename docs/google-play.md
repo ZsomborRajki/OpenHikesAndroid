@@ -221,12 +221,17 @@ Console form, if any, asks about it. `GooglePlayRecordTest` reads only the rows 
 | Permission | `android.permission.FOREGROUND_SERVICE_LOCATION` | Their `location` type. Foreground service declaration. |
 | Permission | `android.permission.POST_NOTIFICATIONS` | The recording and following notifications behind the ongoing activity. No form. |
 | Permission | `android.permission.VIBRATE` | The tap on the wrist before a junction. No form. |
+| Permission | `android.permission.WAKE_LOCK` | Added by WorkManager, which tries again in the background to hand the phone a hike the watch recorded (privacy policy §18, *Trying again in the background*). No form. |
+| Permission | `android.permission.ACCESS_NETWORK_STATE` | Added by WorkManager, for work that waits on a network. The watch’s retry asks for none: it reaches the phone only over the Wearable Data Layer. No form. |
+| Permission | `android.permission.RECEIVE_BOOT_COMPLETED` | Added by WorkManager, to keep a retry that is due across a restart. No form. |
 | Permission | `app.openhikes.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX Core’s own signature permission. No form. |
 | Foreground service | `app.openhikes.wear.follow.TrailFollowService` (`location`) | Following a trail sent from the phone. Foreground service declaration. |
 | Foreground service | `app.openhikes.wear.record.WatchRecordingService` (`location`) | Recording a hike on the watch, started by the hiker’s tap on **Start hike**. Foreground service declaration. |
 | Exported | `app.openhikes.wear.ui.MainActivity` | The watch app’s launcher. |
 | Exported | `app.openhikes.core.wearable.DataLayerListenerService` | Messages from the phone app over the Wearable Data Layer, under `/openhikes/watch/v1`, including the phone’s answers about hikes the watch recorded. Only Google Play services can deliver to it. |
 | Exported | `app.openhikes.wear.tile.PhoneRecordingTileService` | The tile. Only the system binds it (`BIND_TILE_PROVIDER`). |
+| Exported | `androidx.work.impl.background.systemjob.SystemJobService` | WorkManager, for the retry above. Only the system binds it (`BIND_JOB_SERVICE`). |
+| Exported | `androidx.work.impl.diagnostics.DiagnosticsReceiver` | WorkManager diagnostics, reachable only through `adb` (`DUMP`). |
 | Exported | `androidx.profileinstaller.ProfileInstallReceiver` | Installs the Baseline Profile, reachable only through `adb` (`DUMP`). |
 
 <!-- /inventory:watch -->
