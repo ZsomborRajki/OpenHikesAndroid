@@ -92,6 +92,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val phone by viewModel.phone.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
+    val removeFailedHikeId by viewModel.removeFailedHikeId.collectAsStateWithLifecycle()
     OnEachShowing(viewModel::onShown)
     NotificationPermissionRequest()
     LaunchedEffect(openRequest) {
@@ -130,6 +131,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
                     trail = shelf?.trail(hikeId),
                     isShelfLoaded = shelf != null,
                     isFollowing = following?.hikeId == hikeId,
+                    removeFailed = removeFailedHikeId == hikeId,
                     hasPreciseLocation = viewModel::hasPreciseLocation,
                     onFollow = { viewModel.follow(hikeId) },
                     onRemove = { viewModel.remove(hikeId) },
@@ -177,13 +179,15 @@ private fun ScreenStack(stack: List<String>, onPop: () -> Unit, screen: @Composa
 
 /**
  * A kept trail. Following asks for precise location the first time, as the phone does when
- * following starts, never at launch.
+ * following starts, never at launch. Remove closes the screen only once the shelf no longer has
+ * the trail; a removal the watch could not save keeps it open, saying so.
  */
 @Composable
-private fun TrailRoute(
+internal fun TrailRoute(
     trail: WatchTrail?,
     isShelfLoaded: Boolean,
     isFollowing: Boolean,
+    removeFailed: Boolean,
     hasPreciseLocation: () -> Boolean,
     onFollow: () -> Boolean,
     onRemove: () -> Unit,
@@ -212,7 +216,8 @@ private fun TrailRoute(
         },
         onOpenFollow = onFollowing,
         onRemove = onRemove,
-        modifier = modifier
+        modifier = modifier,
+        removeFailed = removeFailed
     )
 }
 

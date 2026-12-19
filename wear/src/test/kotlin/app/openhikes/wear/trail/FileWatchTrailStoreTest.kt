@@ -6,6 +6,7 @@ import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -85,6 +86,43 @@ class FileWatchTrailStoreTest {
         assertThat(store.write(WatchTrailShelf())).isFalse()
 
         ops.failDelete = false
+        assertThat(store.read()).isEqualTo(WatchTrailRead.Loaded(kept))
+    }
+
+    @Test
+    fun aFailedSyncAfterTheReplacementOrDeleteIsNotReportedAsDurable() = runTest {
+        val directory = File(folder.root, FileWatchTrailStore.DIRECTORY)
+        val ops = FaultyWatchTrailFileOps()
+        val store = FileWatchTrailStore(directory, StandardTestDispatcher(testScheduler), ops)
+        val kept = WatchTrailShelf(trails = listOf(watchTrail()))
+
+        ops.failSync = true
+        assertThat(store.write(kept)).isFalse()
+        assertThat(directory.listFiles().orEmpty().map(File::getName)).containsExactly(FileWatchTrailStore.FILE_NAME)
+        ops.failSync = false
+        assertThat(store.write(kept)).isTrue()
+
+        ops.failSync = true
+        assertThat(store.write(WatchTrailShelf())).isFalse()
+        assertThat(directory.listFiles().orEmpty().map(File::getName))
+            .doesNotContain("${FileWatchTrailStore.FILE_NAME}.tmp")
+    }
+
+    @Test
+    fun aShelfThatCannotBeLookedUpIsAFailedReadNotAnEmptyShelf() = runTest {
+        val directory = File(folder.root, FileWatchTrailStore.DIRECTORY)
+        val store = FileWatchTrailStore(directory, StandardTestDispatcher(testScheduler))
+        val kept = WatchTrailShelf(trails = listOf(watchTrail()))
+        assertThat(store.write(kept)).isTrue()
+
+        // Without search permission on the directory, File.exists() answers false for the shelf.
+        assertThat(directory.setExecutable(false, false)).isTrue()
+        try {
+            assumeFalse(File(directory, FileWatchTrailStore.FILE_NAME).exists())
+            assertThat(store.read()).isEqualTo(WatchTrailRead.Failed)
+        } finally {
+            directory.setExecutable(true, false)
+        }
         assertThat(store.read()).isEqualTo(WatchTrailRead.Loaded(kept))
     }
 

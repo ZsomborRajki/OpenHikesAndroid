@@ -55,6 +55,7 @@
     <string name="following_label">Ακολουθείτε</string>
     <string name="remove_action">Αφαίρεση από το ρολόι</string>
     <string name="remove_confirm_title">Αφαίρεση αυτής της διαδρομής από το ρολόι σας;</string>
+    <string name="remove_failed">Αυτό το ρολόι δεν μπόρεσε να αφαιρέσει τη διαδρομή. Δοκιμάστε ξανά.</string>
     <string name="remove_confirm_body">Μπορείτε να τη στείλετε ξανά από το τηλέφωνό σας.</string>
     <string name="follow_stop">Διακοπή ακολούθησης</string>
     <string name="follow_left">Απομένουν %1$s</string>

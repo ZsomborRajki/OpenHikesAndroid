@@ -85,17 +85,16 @@ class TrailFollowController @Inject constructor(
      * can never leave location running for a follow no longer shown.
      */
     fun start(hikeId: String): Boolean {
-        val trail = trails.shelf.value?.trail(hikeId)
-            ?.takeIf { it.isFollowable && location.hasPreciseLocation() }
-            ?: return false
         watchShelf()
-        val started = Session(WatchTrailFollower(trail, startedAtEpochMillis = clock.now().toEpochMilli()))
         synchronized(lock) {
-            endLocked()
+            // Admitted by the repository, which refuses a trail the write under way drops.
+            val trail = trails.startFollowing(hikeId) { it.isFollowable && location.hasPreciseLocation() }
+                ?: return false
+            val started = Session(WatchTrailFollower(trail, startedAtEpochMillis = clock.now().toEpochMilli()))
+            endLocked(releaseTrail = false)
             session = started
             mutableState.value =
                 TrailFollowState(trail.hikeId, trail.title, trail.distanceUnit, started.follower.reading)
-            trails.followingHikeId = hikeId
             service.start()
             started.fixes = scope.launch {
                 location.fixes().collect { fix -> onFix(started, fix) }
@@ -123,11 +122,11 @@ class TrailFollowController @Inject constructor(
         mutableState.update { current -> if (current?.cue?.id == id) current.copy(cue = null) else current }
     }
 
-    private fun endLocked() {
+    private fun endLocked(releaseTrail: Boolean = true) {
         session?.fixes?.cancel()
         session = null
         mutableState.value = null
-        trails.followingHikeId = null
+        if (releaseTrail) trails.stopFollowing()
         service.stop()
     }
 

@@ -3,13 +3,16 @@ package app.openhikes.wear.trail
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.model.WatchTrailReceipt
 import app.openhikes.core.model.WatchTrailShelf
 import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -275,7 +278,7 @@ class WatchTrailRepositoryTest {
             repository.receive(trailMessage(hikeId = "hike-$index", sentAt = (index + 1) * 1_000L))
         }
         runCurrent()
-        repository.followingHikeId = "hike-0"
+        assertThat(repository.startFollowing("hike-0")).isNotNull()
 
         ops.failReplace = true
         val overflow = trailMessage(hikeId = "hike-overflow", sentAt = 20_000L)
@@ -299,6 +302,131 @@ class WatchTrailRepositoryTest {
         assertThat(keptIds).contains("hike-0")
         assertThat(keptIds).contains("hike-overflow")
         assertThat(keptIds).doesNotContain("hike-1")
+    }
+
+    @Test
+    fun afterAFailedReplacementARestartedWatchKeepsTheResentRevisionAndOtherTrails() = runTest {
+        val ops = FaultyWatchTrailFileOps()
+        val repository = repository(fileStore(ops))
+        repository.receive(trailMessage(hikeId = "hike-1", sentAt = 1_000L))
+        runCurrent()
+        ops.failReplace = true
+        val second = trailMessage(hikeId = "hike-2", sentAt = 2_000L)
+        repository.receive(second)
+        runCurrent()
+        assertThat(link.sentTo(WatchLinkPaths.TRAIL_RECEIVED)).hasSize(1)
+
+        val restarted = repository(fileStore())
+        restarted.receive(second)
+        runCurrent()
+
+        assertThat(link.sentTo(WatchLinkPaths.TRAIL_RECEIVED).map { WatchLinkCodec.decodeTrailReceipt(it.payload) })
+            .containsExactly(
+                WatchTrailReceipt.of(watchTrail(hikeId = "hike-1", sentAt = 1_000L)),
+                WatchTrailReceipt.of(watchTrail(hikeId = "hike-2", sentAt = 2_000L))
+            ).inOrder()
+        val reloaded = repository(fileStore())
+        reloaded.load()
+        runCurrent()
+        assertThat(reloaded.shelf.value?.trails?.map { it.hikeId }).containsExactly("hike-2", "hike-1").inOrder()
+    }
+
+    @Test
+    fun aFailedSyncAfterTheReplacementSendsNoReceiptAndTheResendWritesAgain() = runTest {
+        val ops = FaultyWatchTrailFileOps()
+        val repository = repository(fileStore(ops))
+        repository.receive(trailMessage(hikeId = "hike-1", sentAt = 1_000L))
+        runCurrent()
+
+        ops.failSync = true
+        val second = trailMessage(hikeId = "hike-2", sentAt = 2_000L)
+        repository.receive(second)
+        runCurrent()
+        assertThat(link.sentTo(WatchLinkPaths.TRAIL_RECEIVED)).hasSize(1)
+        assertThat(repository.shelf.value?.trails?.map { it.hikeId }).containsExactly("hike-1")
+        assertThat(repository.remove("hike-1")).isFalse()
+
+        ops.failSync = false
+        repository.receive(second)
+        runCurrent()
+
+        assertThat(link.sentTo(WatchLinkPaths.TRAIL_RECEIVED)).hasSize(2)
+        assertThat(repository.shelf.value?.trails?.map { it.hikeId }).containsExactly("hike-2", "hike-1").inOrder()
+    }
+
+    @Test
+    fun aRemovalWhoseCallerIsCancelledMidWriteStillPublishesSoTheOldCopyIsNotAcknowledged() = runTest {
+        val repository = repository()
+        repository.receive(trailMessage(sentAt = 1_000L))
+        runCurrent()
+
+        val written = CompletableDeferred<Unit>()
+        store.afterWrite = written
+        val removal = launch { repository.remove("hike-1") }
+        runCurrent()
+        removal.cancel()
+        written.complete(Unit)
+        runCurrent()
+
+        assertThat(repository.shelf.value?.trails).isEmpty()
+        repository.receive(trailMessage(sentAt = 1_000L))
+        runCurrent()
+        assertThat(link.sentTo(WatchLinkPaths.TRAIL_RECEIVED)).hasSize(1)
+        assertThat(store.stored.trails).isEmpty()
+    }
+
+    @Test
+    fun aFollowCannotStartOnTheTrailAFullShelfIsDroppingWhileItWrites() = runTest {
+        val repository = repository()
+        for (index in 0 until WatchTrailShelf.CAPACITY) {
+            repository.receive(trailMessage(hikeId = "hike-$index", sentAt = (index + 1) * 1_000L))
+        }
+        runCurrent()
+
+        val written = CompletableDeferred<Unit>()
+        store.afterWrite = written
+        repository.receive(trailMessage(hikeId = "hike-overflow", sentAt = 20_000L))
+        runCurrent()
+
+        assertThat(repository.shelf.value?.trail("hike-0")).isNotNull()
+        assertThat(repository.startFollowing("hike-0")).isNull()
+        assertThat(repository.followingHikeId).isNull()
+        assertThat(repository.startFollowing("hike-1")).isNotNull()
+
+        written.complete(Unit)
+        runCurrent()
+        assertThat(repository.shelf.value?.trail("hike-0")).isNull()
+        assertThat(repository.shelf.value?.trail("hike-1")).isNotNull()
+        assertThat(repository.followingHikeId).isEqualTo("hike-1")
+    }
+
+    @Test
+    fun aRemovalDuringThePeerLookupIsNotAnsweredWithAReceiptForTheRemovedCopy() = runTest {
+        val pausing = PausingPeersLink(link)
+        val repository = WatchTrailRepository(link = pausing, store = store, clock = clock, scope = backgroundScope)
+        repository.receive(trailMessage(sentAt = 1_000L))
+        runCurrent()
+
+        val lookup = CompletableDeferred<Unit>()
+        pausing.lookup = lookup
+        repository.receive(trailMessage(sentAt = 1_000L))
+        runCurrent()
+        assertThat(repository.remove("hike-1")).isTrue()
+        lookup.complete(Unit)
+        runCurrent()
+
+        assertThat(link.sentTo(WatchLinkPaths.TRAIL_RECEIVED)).hasSize(1)
+        assertThat(repository.shelf.value?.trails).isEmpty()
+    }
+
+    /** Holds every nearby-peer lookup until [lookup] completes. */
+    private class PausingPeersLink(private val delegate: FakeWearableMessageLink) : WearableMessageLink by delegate {
+        var lookup: CompletableDeferred<Unit>? = null
+
+        override suspend fun nearbyPeers(capability: String): List<String> {
+            lookup?.await()
+            return delegate.nearbyPeers(capability)
+        }
     }
 
     private companion object {

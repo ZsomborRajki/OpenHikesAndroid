@@ -41,6 +41,7 @@ object WatchTestTags {
     const val FOLLOW_BUTTON = "watch_trail_follow"
     const val REMOVE_BUTTON = "watch_trail_remove"
     const val REMOVE_CONFIRM = "watch_trail_remove_confirm"
+    const val REMOVE_FAILED = "watch_trail_remove_failed"
     const val PERMISSION_NOTE = "watch_trail_permission_note"
     const val FOLLOW_STATUS = "watch_follow_status"
     const val FOLLOW_LEFT = "watch_follow_left"

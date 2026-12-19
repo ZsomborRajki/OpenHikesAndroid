@@ -9,8 +9,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.channels.FileChannel
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import javax.inject.Inject
@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 
 /** What reading the watch's kept trails from disk found. */
 sealed interface WatchTrailRead {
-    /** The file was read (or was absent or corrupt), giving [shelf]. */
+    /** The file was read (or is definitely absent, or corrupt), giving [shelf]. */
     data class Loaded(val shelf: WatchTrailShelf) : WatchTrailRead
 
     /** Disk I/O failed while reading; callers must not treat the shelf as empty or overwrite it. */
@@ -41,19 +41,22 @@ interface WatchTrailStore {
 }
 
 internal interface WatchTrailFileOps {
+    /** Throws [NoSuchFileException] only when [file] is definitely absent. */
     fun readBytes(file: File): ByteArray
 
     fun writeAndSync(file: File, bytes: ByteArray)
 
+    /** Atomically replaces [target] with [staging], or throws and leaves [target] as it was. */
     fun replace(staging: File, target: File)
 
+    /** `true` when [file] was deleted, `false` when it was definitely absent; throws otherwise. */
     fun delete(file: File): Boolean
 
     fun syncDirectory(directory: File)
 }
 
 internal object DefaultWatchTrailFileOps : WatchTrailFileOps {
-    override fun readBytes(file: File): ByteArray = file.readBytes()
+    override fun readBytes(file: File): ByteArray = Files.readAllBytes(file.toPath())
 
     override fun writeAndSync(file: File, bytes: ByteArray) {
         FileOutputStream(file).use { out ->
@@ -63,34 +66,25 @@ internal object DefaultWatchTrailFileOps : WatchTrailFileOps {
         }
     }
 
+    // ATOMIC_MOVE is rename(2), which replaces the target in one step. A file system that cannot
+    // rename atomically throws AtomicMoveNotSupportedException, and the write fails rather than
+    // falling back to a move that could remove the old shelf first.
     override fun replace(staging: File, target: File) {
-        try {
-            Files.move(
-                staging.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE
-            )
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(staging.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
+        Files.move(staging.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
     }
 
-    override fun delete(file: File): Boolean = !file.exists() || (file.delete() && !file.exists())
+    override fun delete(file: File): Boolean = Files.deleteIfExists(file.toPath())
 
     override fun syncDirectory(directory: File) {
-        try {
-            FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) }
-        } catch (_: IOException) {
-            // Not every file system lets a directory be synced; the replace or delete is already checked.
-        }
+        FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) }
     }
 }
 
 /**
  * One file in `noBackupFilesDir`, which no backup or device transfer reads (and the app opts out
  * of both besides), replaced whole on every write so a crash or failed write leaves the old shelf
- * or the new one.
+ * or the new one: the bytes are synced to a staging file, renamed over the shelf atomically, and
+ * the directory synced, as Android's `AtomicFile` does plus the directory sync.
  *
  * A shelf with no trails and nothing remembered deletes the file: once the hiker removes their
  * last trail, nothing of it is left on the watch. A removed trail is rewritten out of the file at
@@ -112,9 +106,12 @@ class FileWatchTrailStore internal constructor(
         get() = File(directory, FILE_NAME)
 
     override suspend fun read(): WatchTrailRead = withContext(ioDispatcher) {
-        if (!file.exists()) return@withContext WatchTrailRead.Loaded(WatchTrailShelf())
+        // Read directly instead of asking File.exists() first, which also answers false when the
+        // path cannot be looked up: only a definite "no such file" is an empty shelf.
         val bytes = try {
             fileOps.readBytes(file)
+        } catch (_: NoSuchFileException) {
+            return@withContext WatchTrailRead.Loaded(WatchTrailShelf())
         } catch (_: IOException) {
             return@withContext WatchTrailRead.Failed
         } catch (_: SecurityException) {
@@ -123,34 +120,42 @@ class FileWatchTrailStore internal constructor(
         WatchTrailRead.Loaded(WatchTrailShelfCodec.decode(bytes) ?: WatchTrailShelf())
     }
 
+    /**
+     * The change counts only once the directory is synced after the rename or unlink. A failed
+     * sync returns `false` even though the new file may already be visible, so the caller keeps
+     * its last durable shelf and writes again rather than answering for a change a power loss can
+     * undo.
+     */
     override suspend fun write(shelf: WatchTrailShelf): Boolean = withContext(ioDispatcher) {
         if (shelf.trails.isEmpty() && shelf.removed.isEmpty()) {
-            val deleted = try {
-                fileOps.delete(file)
-            } catch (_: IOException) {
-                false
-            } catch (_: SecurityException) {
-                false
-            }
-            if (deleted && directory.isDirectory) fileOps.syncDirectory(directory)
-            return@withContext deleted
+            return@withContext checked { if (fileOps.delete(file)) fileOps.syncDirectory(directory) }
         }
         val staging = File(directory, "$FILE_NAME.tmp")
         try {
-            if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
-                return@withContext false
+            checked {
+                if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+                    throw IOException("Cannot create the trail directory")
+                }
+                fileOps.writeAndSync(staging, WatchTrailShelfCodec.encode(shelf))
+                fileOps.replace(staging, file)
+                fileOps.syncDirectory(directory)
             }
-            fileOps.writeAndSync(staging, WatchTrailShelfCodec.encode(shelf))
-            fileOps.replace(staging, file)
-            fileOps.syncDirectory(directory)
-            true
-        } catch (_: IOException) {
-            false
-        } catch (_: SecurityException) {
-            false
         } finally {
-            if (staging.exists()) staging.delete()
+            discard(staging)
         }
+    }
+
+    private fun discard(staging: File) {
+        staging.delete()
+    }
+
+    private inline fun checked(block: () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (_: IOException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 
     companion object {

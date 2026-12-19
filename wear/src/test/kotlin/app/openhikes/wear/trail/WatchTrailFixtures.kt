@@ -7,6 +7,7 @@ import app.openhikes.core.model.WatchTrail
 import app.openhikes.core.model.WatchTrailShelf
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 
 internal const val METERS_PER_DEGREE = 111_195.08
 
@@ -28,12 +29,16 @@ internal class InMemoryWatchTrailStore(var stored: WatchTrailShelf = WatchTrailS
     var failRead = false
     var failWrite = false
 
+    /** When set, each write lands in [stored] and then waits for it before returning. */
+    var afterWrite: CompletableDeferred<Unit>? = null
+
     override suspend fun read(): WatchTrailRead = if (failRead) WatchTrailRead.Failed else WatchTrailRead.Loaded(stored)
 
     override suspend fun write(shelf: WatchTrailShelf): Boolean {
         writes++
         if (failWrite) return false
         stored = shelf
+        afterWrite?.await()
         return true
     }
 }
@@ -45,6 +50,9 @@ internal class FaultyWatchTrailFileOps(private val delegate: WatchTrailFileOps =
     var failWrite = false
     var failReplace = false
     var failDelete = false
+
+    /** Fails the directory sync after the rename or unlink has already happened. */
+    var failSync = false
 
     override fun readBytes(file: File): ByteArray {
         if (failRead) throw IOException("Injected read failure")
@@ -64,9 +72,13 @@ internal class FaultyWatchTrailFileOps(private val delegate: WatchTrailFileOps =
         delegate.replace(staging, target)
     }
 
-    override fun delete(file: File): Boolean = if (failDelete) false else delegate.delete(file)
+    override fun delete(file: File): Boolean {
+        if (failDelete) throw IOException("Injected delete failure")
+        return delegate.delete(file)
+    }
 
     override fun syncDirectory(directory: File) {
+        if (failSync) throw IOException("Injected directory sync failure")
         delegate.syncDirectory(directory)
     }
 }

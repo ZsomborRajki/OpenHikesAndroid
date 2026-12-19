@@ -15,7 +15,9 @@ import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.trail.WatchTrailRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -31,11 +33,16 @@ class TrailsViewModel @Inject constructor(
     recorder: WatchRecorder,
     private val sender: WatchWalkSender
 ) : ViewModel() {
+    private val removeFailed = MutableStateFlow<String?>(null)
+
     val shelf: StateFlow<WatchTrailShelf?> = trails.shelf
     val following: StateFlow<TrailFollowState?> = follow.state
     val phone: StateFlow<WatchPhoneLinkState> = phone.state
     val recording: StateFlow<WatchRecordingState> = recorder.state
     val waiting: StateFlow<WaitingWalks> = sender.waiting
+
+    /** The trail whose last removal the watch could not save, until it is tried again. */
+    val removeFailedHikeId: StateFlow<String?> = removeFailed.asStateFlow()
 
     /**
      * The app came on screen, once a showing ([OnEachShowing]): read the kept trails, ask the phone
@@ -57,8 +64,12 @@ class TrailsViewModel @Inject constructor(
         follow.stop()
     }
 
+    /** Takes [hikeId] off the watch; the trail screen closes once the shelf no longer has it. */
     fun remove(hikeId: String) {
-        viewModelScope.launch { trails.remove(hikeId) }
+        removeFailed.value = null
+        viewModelScope.launch {
+            if (!trails.remove(hikeId)) removeFailed.value = hikeId
+        }
     }
 
     fun dismissCue(id: Int) {

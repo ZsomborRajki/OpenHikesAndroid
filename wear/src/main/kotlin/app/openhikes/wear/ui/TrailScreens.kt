@@ -1,5 +1,6 @@
 package app.openhikes.wear.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -236,7 +237,8 @@ private fun FollowingButton(following: TrailFollowState, onClick: () -> Unit) {
 
 /**
  * One kept trail: follow it, or take it off the watch. Removing asks first, because it cannot be
- * undone on the watch.
+ * undone on the watch. A removal the watch could not save ([removeFailed]) says so, and Remove
+ * stays to try again.
  */
 @Composable
 fun TrailDetailScreen(
@@ -246,7 +248,8 @@ fun TrailDetailScreen(
     onFollow: () -> Unit,
     onOpenFollow: () -> Unit,
     onRemove: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    removeFailed: Boolean = false
 ) {
     var confirmingRemove by rememberSaveable { mutableStateOf(false) }
     val listState = rememberWatchListState()
@@ -261,20 +264,13 @@ fun TrailDetailScreen(
             item { TrailTitleHeader(trail.title) }
             item { Text(WatchFigureFormatter.distance(resources, trail.lengthMeters, trail.distanceUnit)) }
             if (needsPermission) {
-                item {
-                    Text(
-                        text = stringResource(R.string.follow_permission_needed),
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .watchListTextPadding()
-                            .testTag(WatchTestTags.PERMISSION_NOTE)
-                            .semantics { liveRegion = LiveRegionMode.Polite }
-                    )
-                }
+                item { TrailNote(R.string.follow_permission_needed, WatchTestTags.PERMISSION_NOTE) }
             }
             item { FollowButton(isFollowing, needsPermission, if (isFollowing) onOpenFollow else onFollow) }
             if (!isFollowing) {
+                if (removeFailed) {
+                    item { TrailNote(R.string.remove_failed, WatchTestTags.REMOVE_FAILED) }
+                }
                 item {
                     OutlinedButton(
                         onClick = { confirmingRemove = true },
@@ -294,6 +290,20 @@ fun TrailDetailScreen(
             confirmingRemove = false
             onRemove()
         }
+    )
+}
+
+/** A short note on a trail's screen, read by TalkBack when it appears. */
+@Composable
+private fun TrailNote(@StringRes text: Int, tag: String) {
+    Text(
+        text = stringResource(text),
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .watchListTextPadding()
+            .testTag(tag)
+            .semantics { liveRegion = LiveRegionMode.Polite }
     )
 }
 
