@@ -8,6 +8,8 @@
 
 OpenHikes is a mapping and trail-recording utility provided **as-is** without warranty of any kind. Map tiles, trails, elevation data, and overlays can be outdated, incomplete, or inaccurate. Never rely solely on this app for backcountry navigation, emergency decisions, or hazardous terrain assessment. Carry appropriate paper maps, compass, and safety equipment.
 
+A hike recorded on a Wear OS watch alone is kept only on that watch until OpenHikes on your phone has stored it. Discarding it on the watch, resetting the watch, or uninstalling OpenHikes from the watch before then loses it for good, and OpenHikes keeps no other copy.
+
 ## 2. Third-Party Map Data & Attributions
 
 Map views use third-party map data and public map services subject to their respective licenses and terms.

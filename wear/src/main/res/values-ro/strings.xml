@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Drumeție pe telefon</string>
-    <string name="tile_description">Arată drumeția înregistrată de telefon și o întrerupe sau o reia.</string>
+    <string name="tile_label">Înregistrarea drumeției</string>
+    <string name="tile_description">Arată drumeția înregistrată de acest ceas sau de telefon și o întrerupe sau o reia.</string>
     <string name="tile_open">Deschide</string>
-    <string name="tile_recording_title">Înregistrare</string>
-    <string name="tile_paused_title">În pauză</string>
+    <string name="tile_recording_title">Pe telefon</string>
+    <string name="tile_paused_title">Telefon: pauză</string>
+    <string name="tile_watch_recording_title">Pe ceas</string>
+    <string name="tile_watch_paused_title">Ceas: pauză</string>
     <string name="phone_recording_title">Pe telefon</string>
     <string name="phone_paused_title">Întrerupt pe telefon</string>
     <string name="phone_checking">Se verifică telefonul…</string>
@@ -13,6 +15,7 @@
     <string name="phone_out_of_reach_body">Apropie telefonul ca să vezi aici drumeția lui.</string>
     <string name="phone_not_recording_title">Nicio drumeție pe telefon</string>
     <string name="phone_not_recording_body">Pornește înregistrarea în OpenHikes pe telefon și va apărea aici.</string>
+    <string name="phone_hike_label">Drumeție pe telefon</string>
     <string name="time_hiking">Timp de mers</string>
     <string name="trail_last_on">Ultima dată pe %1$s</string>
     <string name="paused_by_hand_note">Întrerupt. Distanța parcursă acum nu face parte din drumeție.</string>
@@ -80,4 +83,47 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Peste %1$s, virați strâns la dreapta la intersecție</string>
     <string name="junction_cue_go_straight_at_junction">La intersecție, continuați tot înainte</string>
     <string name="junction_cue_go_straight_at_junction_in">Peste %1$s, continuați tot înainte la intersecție</string>
+
+    <string name="watch_recording_title">Înregistrare pe acest ceas</string>
+    <string name="watch_paused_title">În pauză pe acest ceas</string>
+    <string name="watch_action_pause_description">Întrerupe înregistrarea pe ceas</string>
+    <string name="watch_action_resume_description">Reia înregistrarea pe ceas</string>
+    <string name="watch_action_stop_description">Oprește înregistrarea pe ceas</string>
+    <string name="watch_stop_confirm_body">Ajunge pe telefon când acesta revine în raza de acțiune.</string>
+    <string name="watch_channel_name">Drumeție pe acest ceas</string>
+    <string name="watch_channel_description">Arată drumeția înregistrată de acest ceas cât timp nu ești în aplicație.</string>
+    <string name="record_home_label">Înregistrează o drumeție</string>
+    <string name="record_on_this_watch">Pe acest ceas</string>
+    <string name="record_start">Începe drumeția</string>
+    <string name="record_starting">Se pornește…</string>
+    <string name="record_note">Înregistrează pe acest ceas, cu sau fără telefon. Drumeția ajunge pe telefon când acesta revine în raza de acțiune.</string>
+    <string name="record_refusal_phone_recording">Telefonul înregistrează o drumeție. Oprește-o acolo ca să înregistrezi pe acest ceas.</string>
+    <string name="record_refusal_checking_phone">Încă se verifică dacă telefonul înregistrează. Încearcă din nou peste o clipă.</string>
+    <string name="record_refusal_needs_location">OpenHikes are nevoie de localizarea ta pentru a putea înregistra o drumeție.</string>
+    <string name="record_refusal_storage">Spațiul de stocare al acestui ceas este plin. Eliberează spațiu, apoi încearcă din nou.</string>
+    <string name="record_refusal_service">Acest ceas nu a putut porni înregistrarea. Încearcă din nou.</string>
+    <string name="record_paused_service">În pauză, deoarece acest ceas nu a putut continua înregistrarea cu ecranul stins. Reia înregistrarea ca să continui.</string>
+    <string name="record_storage_full">Spațiul de stocare al acestui ceas este plin, așa că pozițiile noi nu se salvează.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d drumeție așteaptă telefonul</item>
+        <item quantity="few">%1$d drumeții așteaptă telefonul</item>
+        <item quantity="other">%1$d de drumeții așteaptă telefonul</item>
+    </plurals>
+    <string name="record_rejected">Telefonul nu a putut prelua o drumeție de pe acest ceas, așa că rămâne aici. Actualizează OpenHikes pe telefon, apoi încearcă din nou.</string>
+    <string name="record_kept_title">Drumeție păstrată</string>
+    <string name="record_kept_waiting">Se așteaptă telefonul. Transferul se va face automat.</string>
+    <string name="record_kept_sent">Trimisă pe telefon.</string>
+    <string name="record_done">Gata</string>
+    <string name="record_too_short">Drumeția a fost prea scurtă pentru a fi păstrată.</string>
+    <string name="record_unsaved_title">Drumeție nesalvată</string>
+    <string name="record_try_again">Încearcă din nou</string>
+    <string name="record_discard">Renunță la drumeție</string>
+    <string name="record_discard_confirm_title">Renunți la această drumeție?</string>
+    <string name="record_discard_confirm_body">Nu a fost salvată nicăieri, deci nu poate fi recuperată.</string>
+    <string name="record_discard_failed">Acest ceas nu a putut renunța la drumeție. Încearcă din nou mai târziu.</string>
+    <string name="record_interrupted_title">Drumeție întreruptă</string>
+    <string name="record_interrupted_body">Înregistrarea s-a oprit la %1$s. Tot ce era înainte se păstrează.</string>
+    <string name="record_continue">Continuă</string>
+    <string name="record_save">Salvează drumeția</string>
+    <string name="record_unreadable_body">Acest ceas nu poate citi acum drumeția întreruptă. Încearcă din nou sau renunță la ea pentru a înregistra una nouă.</string>
 </resources>

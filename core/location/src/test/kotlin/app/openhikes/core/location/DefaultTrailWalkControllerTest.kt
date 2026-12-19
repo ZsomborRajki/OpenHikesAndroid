@@ -951,6 +951,13 @@ class DefaultTrailWalkControllerTest {
             hikeId: HikeId,
             dateEpochMillis: Long
         ): Result<Hike?> = error("Unused")
+        override suspend fun saveWatchWalk(
+            hikeId: HikeId,
+            title: String,
+            startedAtEpochMillis: Long,
+            endedAtEpochMillis: Long,
+            prepared: app.openhikes.core.model.PreparedRecording
+        ): Result<Hike?> = error("Unused")
         override suspend fun saveDrawnTrail(
             title: String,
             distanceMeters: Double,

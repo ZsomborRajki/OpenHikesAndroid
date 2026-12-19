@@ -12,6 +12,7 @@ import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.SharedHikeFixtures
 import app.openhikes.core.testing.TestFixtures
@@ -25,7 +26,8 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * On a launch whose library could not be opened, no hike is added: one imported, kept from a link,
- * added from the community trails, or drawn would look saved and be gone at the next launch.
+ * added from the community trails, drawn, or recorded on a paired watch would look saved and be
+ * gone at the next launch.
  */
 @RunWith(RobolectricTestRunner::class)
 class DurableLibraryHikeRepositoryTest {
@@ -35,6 +37,15 @@ class DurableLibraryHikeRepositoryTest {
         SharedHikeDocument.read(SharedHikeFixtures.goldenText(SharedHikeFixtures.THUMSEE_WALK))
             as SharedHikeDocumentRead.Read
         ).hike
+    private val watchWalk = PreparedRecording(
+        route = route,
+        distanceMeters = 1_500.0,
+        routeLengthMeters = 1_500.0,
+        recordedSeconds = 1_200.0,
+        elevationGainMeters = null,
+        elevationLossMeters = null,
+        startedAtEpochMillis = 0L
+    )
     private val listing = CommunityListing(
         id = "listing-1",
         origin = CommunityOrigin.CURATED,
@@ -70,7 +81,9 @@ class DurableLibraryHikeRepositoryTest {
         val shared = repository.saveSharedHike(sharedHike, HikeId("shared"), 0L)
         val community = repository.importCommunityTrail(listing, route)
         val drawn = repository.saveDrawnTrail("Drawn", 1_500.0, route, 0L)
+        val watch = repository.saveWatchWalk(HikeId("watch"), "Watch Hike", 0L, 1_200_000L, watchWalk)
 
+        assertThat(watch.exceptionOrNull()).isInstanceOf(LibraryUnavailableException::class.java)
         assertThat(shared.exceptionOrNull()).isInstanceOf(LibraryUnavailableException::class.java)
         assertThat(community.exceptionOrNull()).isInstanceOf(LibraryUnavailableException::class.java)
         assertThat(drawn.exceptionOrNull()).isInstanceOf(LibraryUnavailableException::class.java)
@@ -90,8 +103,11 @@ class DurableLibraryHikeRepositoryTest {
         assertThat(repository.saveSharedHike(sharedHike, HikeId("shared"), 0L).isSuccess).isTrue()
         assertThat(repository.importCommunityTrail(listing, route).isSuccess).isTrue()
         assertThat(repository.saveDrawnTrail("Drawn", 1_500.0, route, 0L).isSuccess).isTrue()
+        assertThat(
+            repository.saveWatchWalk(HikeId("watch"), "Watch Hike", 0L, 1_200_000L, watchWalk).isSuccess
+        ).isTrue()
 
-        assertThat(library.hikes.first()).hasSize(4)
+        assertThat(library.hikes.first()).hasSize(5)
     }
 
     private fun repository(state: LibraryStorageState) = DurableLibraryHikeRepository(

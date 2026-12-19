@@ -8,6 +8,7 @@ import app.openhikes.wear.WatchScreenPreviews
 import app.openhikes.wear.WatchScreenshotFixtures
 import app.openhikes.wear.WatchScreenshotHost
 import app.openhikes.wear.follow.ShownJunctionCue
+import app.openhikes.wear.record.WatchRecordingState
 import com.android.tools.screenshot.PreviewTest
 
 @PreviewTest
@@ -16,9 +17,31 @@ import com.android.tools.screenshot.PreviewTest
 fun WatchHomeFollowingPreview() {
     WatchScreenshotHost {
         WatchHomeScreen(
+            watch = WatchRecordingState.Idle(),
+            waitingCount = 0,
             phone = WatchPhoneRecordingDisplay.NotRecording,
             trails = listOf(WatchScreenshotFixtures.loopTrail, WatchScreenshotFixtures.ridgeTrail),
             following = WatchScreenshotFixtures.following(),
+            onOpenRecord = {},
+            onOpenPhone = {},
+            onOpenFollow = {},
+            onOpenTrail = {}
+        )
+    }
+}
+
+@PreviewTest
+@WatchScreenPreviews
+@Composable
+fun WatchHomeWatchRecordingPreview() {
+    WatchScreenshotHost {
+        WatchHomeScreen(
+            watch = WatchScreenshotFixtures.watchWalk(),
+            waitingCount = 0,
+            phone = WatchPhoneRecordingDisplay.NotRecording,
+            trails = listOf(WatchScreenshotFixtures.loopTrail, WatchScreenshotFixtures.ridgeTrail),
+            following = null,
+            onOpenRecord = {},
             onOpenPhone = {},
             onOpenFollow = {},
             onOpenTrail = {}
