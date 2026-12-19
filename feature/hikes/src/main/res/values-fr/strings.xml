@@ -277,6 +277,25 @@
     <string name="hike_detail_share_gpx">Partager le fichier GPX</string>
     <string name="hike_detail_save_gpx">Enregistrer le GPX dans Fichiers</string>
     <string name="hike_detail_save_with_photos">Enregistrer la randonnée avec photos dans Fichiers</string>
+    <string name="hike_archive_partial_dialog_title">Certaines photos ne sont pas disponibles</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d photo n’est pas sur cet appareil et ne sera pas incluse.</item>
+        <item quantity="many">%1$d de photos ne sont pas sur cet appareil et ne seront pas incluses.</item>
+        <item quantity="other">%1$d photos ne sont pas sur cet appareil et ne seront pas incluses.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Enregistrer avec %1$d photo</item>
+        <item quantity="many">Enregistrer avec %1$d de photos</item>
+        <item quantity="other">Enregistrer avec %1$d photos</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Partager avec %1$d photo</item>
+        <item quantity="many">Partager avec %1$d de photos</item>
+        <item quantity="other">Partager avec %1$d photos</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Aucune photo disponible</string>
+    <string name="hike_archive_no_photos_save_body">Aucune photo de cette randonnée n’est sur cet appareil. Vous pouvez toujours enregistrer le fichier GPX à la place.</string>
+    <string name="hike_archive_no_photos_share_body">Aucune photo de cette randonnée n’est sur cet appareil. Vous pouvez toujours partager le fichier GPX à la place.</string>
     <string name="hike_detail_share_picture">Partager une image</string>
     <string name="hike_detail_share_sheet_title">Partager la randonnée</string>
     <string name="hike_detail_offline_paused_conserving">Le téléchargement est en pause jusqu’à la désactivation de l’économiseur de batterie et le refroidissement de l’appareil, puis il reprend tout seul.</string>

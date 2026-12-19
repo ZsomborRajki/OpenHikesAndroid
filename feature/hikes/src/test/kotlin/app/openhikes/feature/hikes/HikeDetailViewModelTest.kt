@@ -21,6 +21,7 @@ import app.openhikes.core.model.ElevationFetchResult
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.MapStyleId
@@ -286,8 +287,11 @@ class HikeDetailViewModelTest {
 
     @Test
     fun exportArchiveComputesFilenameFirstAndStreamsOnlyAfterDestinationIsPicked() = runTest {
-        val hike = sampleDetailHike()
-        val repo = FakeHikeRepository(listOf(hike))
+        val photo = HikePhoto(id = "p-1", hikeId = HikeId("h1"), capturedAtEpochMillis = 10_000L)
+        val hike = sampleDetailHike().copy(photos = listOf(photo))
+        val repo = FakeHikeRepository(listOf(hike)).apply {
+            putPhotoBytesForTest("p-1", byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()))
+        }
         val viewModel = createViewModel(hike = hike, repo = repo)
 
         viewModel.uiState.test {
