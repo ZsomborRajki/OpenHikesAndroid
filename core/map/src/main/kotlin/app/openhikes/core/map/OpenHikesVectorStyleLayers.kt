@@ -272,7 +272,8 @@ internal fun OpenHikesVectorBaseLayers(
     labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
     pathTileProviderFactory: OpenHikesPathTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec,
-    hikingRoutes: HikingRoutesTileProvider? = null
+    hikingRoutes: HikingRoutesTileProvider? = null,
+    hikingRoutesLines: HikingRoutesLinePlan = HikingRoutesRenderPlan.linesOver(mapIsDark = false)
 ) {
     val palette = openHikesVectorPaletteFor(paletteId)
     val labelSpec = rememberOpenHikesLabelSpec(distanceUnit)
@@ -360,7 +361,9 @@ internal fun OpenHikesVectorBaseLayers(
                     extrasSource = extrasSource,
                     palette = palette
                 )
-                OpenHikesVectorLayerSlot.HIKING_ROUTES -> hikingRoutes?.let { HikingRoutesLayers(provider = it) }
+                OpenHikesVectorLayerSlot.HIKING_ROUTES -> hikingRoutes?.let {
+                    HikingRoutesLayers(provider = it, lines = hikingRoutesLines)
+                }
                 OpenHikesVectorLayerSlot.POI_ICONS -> {
                     OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)
                     OpenHikesPoiLayers(source = extrasSource, idPrefix = "openhikes-extras-pois", palette = palette)
