@@ -4,12 +4,15 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
+import app.openhikes.core.model.RecordingTraceBuilder
+import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.testing.EnglishRecordingTitleWords
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import java.lang.management.ManagementFactory
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,6 +64,32 @@ class TraceAllocationProbeTest {
             assertThat(afterAppend.pointCount).isEqualTo(initial.pointCount + 1)
             assertThat(afterAppend.sealedChunks).isSameInstanceAs(initial.sealedChunks)
             assertThat(afterAppend.sealedRevision).isEqualTo(initial.sealedRevision)
+
+            // Repeated appends across rollovers: every chunk sealed before stays the same instance.
+            val published = arrayOfNulls<RecordingTraceSnapshot>(ROLLOVER_APPENDS)
+            val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+            val allocatedBefore = threads.currentThreadAllocatedBytes
+            for (offset in 0 until ROLLOVER_APPENDS) {
+                val point = pointAt(count + 1 + offset)
+                runtime.appendTracePoint(point.toRouteCoordinate())
+                matcher.onAcceptedPoint(point, distanceDeltaMeters = STEP_METERS)
+                runtime.publishSnapshots()
+                published[offset] = runtime.traceFlow.value
+            }
+            val meanBytes = (threads.currentThreadAllocatedBytes - allocatedBefore) / ROLLOVER_APPENDS
+            var previous = afterAppend
+            var rollovers = 0
+            for (snapshot in published) {
+                val current = requireNotNull(snapshot)
+                assertThat(current.pointCount).isEqualTo(previous.pointCount + 1)
+                if (current.sealedRevision != previous.sealedRevision) rollovers++
+                for (chunkIndex in previous.sealedChunks.indices) {
+                    assertThat(current.sealedChunks[chunkIndex]).isSameInstanceAs(previous.sealedChunks[chunkIndex])
+                }
+                previous = current
+            }
+            assertThat(rollovers).isAtLeast(ROLLOVER_APPENDS / RecordingTraceBuilder.DEFAULT_CHUNK_SIZE - 1)
+            println("TraceAllocationProbe points=$count matching=$matchingOn meanAppendBytes=$meanBytes")
         } finally {
             scope.cancel()
         }
@@ -123,9 +152,10 @@ class TraceAllocationProbeTest {
     )
 
     companion object {
-        private const val SMALL_TRACE_POINTS = 300
-        private const val LARGE_TRACE_POINTS = 2_000
+        private const val SMALL_TRACE_POINTS = 1_000
+        private const val LARGE_TRACE_POINTS = 20_000
         private const val UNCHANGED_PUBLISH_COUNT = 25
+        private const val ROLLOVER_APPENDS = 400
         private const val STEP_METERS = 11.1
         private const val BASE_LATITUDE = 47.71760
         private const val LATITUDE_STEP = 0.0001

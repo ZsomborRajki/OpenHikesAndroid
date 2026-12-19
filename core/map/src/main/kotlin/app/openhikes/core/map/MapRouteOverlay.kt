@@ -98,14 +98,10 @@ class MapRouteOverlay(
         val thisLive = liveGeometry
         val otherLive = other.liveGeometry
         return when {
-            thisLive == null || otherLive == null ->
+            thisLive == null && otherLive == null ->
                 walkedSegments == other.walkedSegments && pausedSegments == other.pausedSegments
-            thisLive.revision != 0L || otherLive.revision != 0L ->
-                thisLive.revision == otherLive.revision &&
-                    thisLive.sealedRevision == otherLive.sealedRevision
-            else ->
-                thisLive.sealedChunks == otherLive.sealedChunks &&
-                    thisLive.tail == otherLive.tail
+            thisLive == null || otherLive == null -> false
+            else -> thisLive.revision == otherLive.revision && thisLive.sealedRevision == otherLive.sealedRevision
         }
     }
 
@@ -118,7 +114,7 @@ class MapRouteOverlay(
         result = 31 * result + isSelected.hashCode()
         result = 31 * result + shadedStretches.hashCode()
         val live = liveGeometry
-        if (live != null && live.revision != 0L) {
+        if (live != null) {
             result = 31 * result + live.revision.hashCode()
             result = 31 * result + live.sealedRevision.hashCode()
         } else {
@@ -129,23 +125,34 @@ class MapRouteOverlay(
     }
 
     companion object {
+        /**
+         * The live recording's overlay. A trace from [app.openhikes.core.model.RecordingTraceBuilder]
+         * keeps its chunks, so the map redraws only what changed and equality stays constant-time
+         * by revision; a trace built from a flat point list is drawn and compared by its points.
+         */
         fun fromLiveTrace(snapshot: RecordingTraceSnapshot): MapRouteOverlay {
             val id = requireNotNull(snapshot.hikeId) { "Live recording trace requires a hikeId" }
-            return MapRouteOverlay(
-                hikeId = id,
-                walkedSegments = emptyList(),
-                pausedSegments = emptyList(),
-                tintHex = snapshot.tintHex,
-                borderHex = RouteBorder.NONE_HEX,
-                widthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP.toFloat(),
-                linePattern = RouteLinePattern.Default,
-                isSelected = true,
-                liveGeometry = MapLiveRouteGeometry(
+            val liveGeometry = if (snapshot.isRevisioned) {
+                MapLiveRouteGeometry(
                     sealedChunks = snapshot.sealedChunks,
                     tail = snapshot.tail,
                     sealedRevision = snapshot.sealedRevision,
                     revision = snapshot.revision
                 )
+            } else {
+                null
+            }
+            val flatChunk = if (liveGeometry == null) snapshot.tail else null
+            return MapRouteOverlay(
+                hikeId = id,
+                walkedSegments = flatChunk?.walkedSegments.orEmpty(),
+                pausedSegments = flatChunk?.pausedSegments.orEmpty(),
+                tintHex = snapshot.tintHex,
+                borderHex = RouteBorder.NONE_HEX,
+                widthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP.toFloat(),
+                linePattern = RouteLinePattern.Default,
+                isSelected = true,
+                liveGeometry = liveGeometry
             )
         }
 

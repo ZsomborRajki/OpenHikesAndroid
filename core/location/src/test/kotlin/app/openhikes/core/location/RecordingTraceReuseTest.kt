@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -163,40 +164,57 @@ class RecordingTraceReuseTest {
         )
         try {
             harness.controller.start()
-            emitWalk(
-                harness,
-                count = RecordingTraceBuilder.DEFAULT_CHUNK_SIZE + 10,
-                stepSeconds = 5L,
-                latStep = 0.0001
-            )
+            val walkCount = RecordingTraceBuilder.DEFAULT_CHUNK_SIZE + 10
+            emitWalk(harness, count = walkCount, stepSeconds = 5L, latStep = 0.0001)
+            // A last stride well outside the stop radius anchors the stop at this fix.
+            harness.clock.advanceBy(Duration.ofSeconds(10))
+            val stopLatitude = 47.71760 + walkCount * 0.0001 + 0.0004
+            emitFixAt(harness, stopLatitude, speedMps = 1.4)
+            // Standing still: recorded on the interval, then discarded by the auto-pause backdate.
+            harness.clock.advanceBy(Duration.ofSeconds(12))
+            emitFixAt(harness, stopLatitude, speedMps = 0.0)
+
             val snapshotBeforeStop = harness.controller.trace.value
-            val beforeStopCount = snapshotBeforeStop.pointCount
             val beforeStopPoints = snapshotBeforeStop.points.toList()
             assertThat(snapshotBeforeStop.sealedChunks).isNotEmpty()
+            assertThat(beforeStopPoints).hasSize(walkCount + 2)
+            val retainedPoints = beforeStopPoints.dropLast(1)
+            val standingFix = beforeStopPoints.last()
 
-            // Stationary fix past the auto-pause threshold triggers backdate trimming.
-            val anchor = snapshotBeforeStop.lastCoordinate!!
-            harness.clock.advanceBy(Duration.ofSeconds(25))
-            harness.locationFeed.emitFix(
-                LocationFix(
-                    latitude = anchor.latitude + 0.00001,
-                    longitude = anchor.longitude,
-                    timestampEpochMillis = harness.clock.now().toEpochMilli(),
-                    horizontalAccuracyMeters = 5.0,
-                    speedMps = 0.0
-                )
-            )
+            // Still past the auto-pause threshold: the stop is backdated to the stride's fix.
+            harness.clock.advanceBy(Duration.ofSeconds(12))
+            emitFixAt(harness, stopLatitude, speedMps = 0.0)
 
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
             assertThat(harness.controller.state.value.isAutoPaused).isTrue()
 
-            val afterTrim = harness.controller.trace.value
-            assertThat(afterTrim.pointCount).isAtMost(beforeStopCount)
-            assertThat(snapshotBeforeStop.pointCount).isEqualTo(beforeStopCount)
+            val afterTrim = harness.controller.trace.first { it.pointCount == retainedPoints.size }
+            assertThat(afterTrim.points.map { it.timestampEpochMillis })
+                .containsExactlyElementsIn(retainedPoints.map { it.timestampEpochMillis })
+                .inOrder()
+            assertThat(afterTrim.points.map { it.coordinate })
+                .containsExactlyElementsIn(retainedPoints.map { it.coordinate })
+                .inOrder()
+            // The snapshot published before the trim still holds the fix the trim removed.
+            assertThat(snapshotBeforeStop.pointCount).isEqualTo(walkCount + 2)
             assertThat(snapshotBeforeStop.points).isEqualTo(beforeStopPoints)
+            assertThat(snapshotBeforeStop.points.last()).isEqualTo(standingFix)
         } finally {
             harness.scope.cancel()
         }
+    }
+
+    private suspend fun emitFixAt(harness: Harness, latitude: Double, speedMps: Double) {
+        harness.locationFeed.emitFix(
+            LocationFix(
+                latitude = latitude,
+                longitude = 12.83170,
+                timestampEpochMillis = harness.clock.now().toEpochMilli(),
+                horizontalAccuracyMeters = 5.0,
+                elevationMeters = 540.0 + RecordingTraceBuilder.DEFAULT_CHUNK_SIZE * 0.2,
+                speedMps = speedMps
+            )
+        )
     }
 
     @Test

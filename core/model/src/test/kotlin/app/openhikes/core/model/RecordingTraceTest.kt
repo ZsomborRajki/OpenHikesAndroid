@@ -145,6 +145,29 @@ class RecordingTraceTest {
         assertThat(afterReset.lastCoordinate).isNull()
     }
 
+    @Test
+    fun snapshotEqualityIsTransitiveAcrossBuildersAndFlatPointsAndMatchesHashCode() {
+        val hikeId = HikeId("hike-equality")
+        val points = (0 until 10).map(::coord)
+        val first = RecordingTraceBuilder(chunkSize = 4).apply { rebuild(points) }.snapshot(hikeId)
+        val second = RecordingTraceBuilder(chunkSize = 4).apply { rebuild(points) }.snapshot(hikeId)
+        val flat = RecordingTraceSnapshot(hikeId = hikeId, points = points)
+
+        assertThat(first.points).isEqualTo(second.points)
+        assertThat(first).isNotEqualTo(second)
+        assertThat(first).isNotEqualTo(flat)
+        assertThat(flat).isNotEqualTo(first)
+        assertThat(second).isNotEqualTo(flat)
+        assertThat(RecordingTraceSnapshot(hikeId = hikeId, points = points.toList())).isEqualTo(flat)
+        assertThat(RecordingTraceSnapshot(hikeId = hikeId, points = points.toList()).hashCode())
+            .isEqualTo(flat.hashCode())
+
+        val empty = RecordingTraceSnapshot(hikeId = hikeId)
+        val emptyBuilt = RecordingTraceBuilder().snapshot(hikeId)
+        assertThat(emptyBuilt).isEqualTo(empty)
+        assertThat(emptyBuilt.hashCode()).isEqualTo(empty.hashCode())
+    }
+
     private fun assertChunkedSegmentsMatchTrailRuns(points: List<RouteCoordinate>, chunkSize: Int) {
         val builder = RecordingTraceBuilder(chunkSize = chunkSize)
         for (point in points) {

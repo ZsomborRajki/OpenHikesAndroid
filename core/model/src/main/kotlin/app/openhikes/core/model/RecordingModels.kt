@@ -234,6 +234,11 @@ data class RecordingStatsSnapshot(
  * recent appends and live trail-matching revisions update only [tail]. Consumers on hot paths
  * should read [sealedChunks], [tail], [pointCount], [lastCoordinate], and [revision] rather than
  * flattening [points].
+ *
+ * Equality is constant-time for snapshots built by [RecordingTraceBuilder]: two of them are equal
+ * when they carry the same [revision]. Snapshots built from a flat point list compare by content.
+ * The two kinds are never equal to each other unless both are empty, which keeps equality
+ * transitive and consistent with [hashCode].
  */
 class RecordingTraceSnapshot private constructor(
     val hikeId: HikeId?,
@@ -264,8 +269,12 @@ class RecordingTraceSnapshot private constructor(
         revision = EXPLICIT_POINTS_REVISION
     )
 
+    /** Whether this snapshot came from a [RecordingTraceBuilder] and so compares by [revision]. */
+    val isRevisioned: Boolean
+        get() = revision != EXPLICIT_POINTS_REVISION
+
     private val usesExplicitPointsEquality: Boolean
-        get() = revision == EXPLICIT_POINTS_REVISION
+        get() = !isRevisioned
 
     val points: List<RouteCoordinate> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (sealedChunks.isEmpty()) {
@@ -297,10 +306,12 @@ class RecordingTraceSnapshot private constructor(
             return false
         }
         if (pointCount == 0) return true
-        if (!usesExplicitPointsEquality && !other.usesExplicitPointsEquality) {
-            return revision == other.revision && sealedRevision == other.sealedRevision
+        if (usesExplicitPointsEquality != other.usesExplicitPointsEquality) return false
+        return if (usesExplicitPointsEquality) {
+            points == other.points
+        } else {
+            revision == other.revision && sealedRevision == other.sealedRevision
         }
-        return points == other.points
     }
 
     override fun hashCode(): Int {
