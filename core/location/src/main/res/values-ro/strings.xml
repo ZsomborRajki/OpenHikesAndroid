@@ -8,6 +8,9 @@
     <string name="recording_notification_state_paused">În pauză</string>
     <string name="recording_notification_state_saving">Se salvează drumeția…</string>
     <string name="recording_notification_state_following">Pe traseu</string>
+    <string name="following_notification_state_near_trail">Lângă traseu</string>
+    <string name="following_notification_near_trail_text">Urmarea traseului începe când porniți.</string>
+    <string name="following_notification_action_not_now">Nu acum</string>
     <string name="recording_notification_chip_paused">În pauză</string>
     <string name="recording_notification_chip_saving">Se salvează</string>
     <string name="recording_notification_action_pause">Suspendați</string>
@@ -32,6 +35,8 @@
     <string name="reminder_long_auto_pause_body">Înregistrarea este suspendată automat de %1$s și folosește în continuare localizarea. Dacă drumeția s-a încheiat, opriți înregistrarea.</string>
     <string name="reminder_pause_recording_title">Faceți o pauză?</string>
     <string name="reminder_pause_recording_body">Nu v-ați mișcat de %1$s. Suspendați înregistrarea pentru ca popasul să nu intre în timpul în mișcare.</string>
+    <string name="trail_arrival_title">Ați ajuns la %1$s</string>
+    <string name="trail_arrival_body">Deschideți OpenHikes pentru a începe să urmați traseul.</string>
     <string name="junction_warnings_enabled_announcement">Avertizări la intersecții activate</string>
     <string name="junction_cue_keep_left_at_fork">La bifurcație, țineți stânga</string>
     <string name="junction_cue_keep_left_at_fork_in">Peste %1$s, țineți stânga la bifurcație</string>

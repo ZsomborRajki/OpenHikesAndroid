@@ -8,6 +8,9 @@
     <string name="recording_notification_state_paused">Duraklatıldı</string>
     <string name="recording_notification_state_saving">Yürüyüş kaydediliyor…</string>
     <string name="recording_notification_state_following">Parkur takip ediliyor</string>
+    <string name="following_notification_state_near_trail">Parkurun yakınında</string>
+    <string name="following_notification_near_trail_text">Yola çıktığınızda takip başlar.</string>
+    <string name="following_notification_action_not_now">Şimdi Değil</string>
     <string name="recording_notification_chip_paused">Duraklatıldı</string>
     <string name="recording_notification_chip_saving">Kaydediliyor</string>
     <string name="recording_notification_action_pause">Duraklat</string>
@@ -32,6 +35,8 @@
     <string name="reminder_long_auto_pause_body">Kaydınız %1$s süredir otomatik olarak duraklatılmış durumda ve hâlâ konum kullanıyor. Yürüyüşünüz bittiyse kaydı durdurun.</string>
     <string name="reminder_pause_recording_title">Mola mı veriyorsunuz?</string>
     <string name="reminder_pause_recording_body">%1$s süredir hareket etmediniz. Durağı hareket sürenizin dışında tutmak için kaydı duraklatın.</string>
+    <string name="trail_arrival_title">%1$s parkuruna ulaştınız</string>
+    <string name="trail_arrival_body">Takip etmeye başlamak için OpenHikes’ı açın.</string>
     <string name="junction_warnings_enabled_announcement">Kavşak uyarıları açık</string>
     <string name="junction_cue_keep_left_at_fork">Çatalda soldan gidin</string>
     <string name="junction_cue_keep_left_at_fork_in">%1$s sonra çatalda soldan gidin</string>

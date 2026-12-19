@@ -12,7 +12,9 @@ import app.openhikes.core.data.MapCacheUsage
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.model.AppBuildInfo
+import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
@@ -50,7 +52,8 @@ class SettingsViewModel @Inject constructor(
     appBuildInfo: AppBuildInfo,
     private val healthConnectGateway: HealthConnectGateway,
     private val motionSensorAccess: MotionSensorAccess,
-    proEntitlementRepository: ProEntitlementRepository
+    proEntitlementRepository: ProEntitlementRepository,
+    private val backgroundTrailTracking: BackgroundTrailTracking
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
     private val writeTokenGenerator = AtomicLong(0L)
@@ -60,6 +63,8 @@ class SettingsViewModel @Inject constructor(
     private val hasHikesState = MutableStateFlow(false)
     private val healthConnectState = MutableStateFlow(HealthConnectSetting())
     private val healthConnectPromptState = MutableStateFlow<HealthConnectPrompt?>(null)
+    private val backgroundDisclosureState = MutableStateFlow(false)
+    private val backgroundLocationPromptState = MutableStateFlow<BackgroundLocationPrompt?>(null)
 
     /** Health Connect's own permission screen, launched by [SettingsRoute] for a permission prompt. */
     val healthConnectPermissionContract: ActivityResultContract<Unit, Boolean>
@@ -85,6 +90,17 @@ class SettingsViewModel @Inject constructor(
 
     private val measuredStorage = combine(photoStorageBytesState, mapCacheState, ::MeasuredStorage)
 
+    private val backgroundTrackingState = combine(
+        backgroundTrailTracking.arming,
+        backgroundDisclosureState
+    ) { arming, showsDisclosure ->
+        BackgroundTrackingSetting(
+            status = arming.status,
+            watchedTrailTitle = arming.armed?.title,
+            showsDisclosure = showsDisclosure
+        )
+    }
+
     /** Google Play's page for the OpenHikes Pro subscription, opened from the row for a subscriber. */
     val manageSubscriptionUrl: String = proEntitlementRepository.manageSubscriptionUrl
 
@@ -92,11 +108,14 @@ class SettingsViewModel @Inject constructor(
         .map { it.entitlement == ProEntitlement.ENTITLED }
         .distinctUntilChanged()
 
-    private val healthAndMotion = combine(
+    private val extras = combine(
         healthConnectState,
         healthConnectPromptState,
-        motionSensorAccess.isGranted.map { granted -> MotionSensorsSetting(motionSensorAccess.isSupported, granted) }
-    ) { healthConnect, prompt, motionSensors -> HealthAndMotion(healthConnect, prompt, motionSensors) }
+        motionSensorAccess.isGranted.map { granted -> MotionSensorsSetting(motionSensorAccess.isSupported, granted) },
+        backgroundTrackingState,
+        backgroundLocationPromptState,
+        ::SettingsExtras
+    )
 
     private val settingsContent = combine(
         userSettingsRepository.userSettings.catch { exception ->
@@ -109,13 +128,13 @@ class SettingsViewModel @Inject constructor(
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         measuredStorage,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
-        combine(libraryBackupState, healthAndMotion, ::Pair)
+        combine(libraryBackupState, extras, ::Pair)
     ) {
             settings,
             offlineInstalledBytes,
             storage,
             saveError,
-            (libraryBackupAndHikes, healthAndMotion)
+            (libraryBackupAndHikes, extras)
         ->
         val (libraryBackup, hasHikes) = libraryBackupAndHikes
         SettingsUiState(
@@ -129,9 +148,11 @@ class SettingsViewModel @Inject constructor(
             saveError = saveError,
             libraryBackup = libraryBackup,
             hasHikes = hasHikes,
-            healthConnect = healthAndMotion.healthConnect,
-            healthConnectPrompt = healthAndMotion.healthConnectPrompt,
-            motionSensors = healthAndMotion.motionSensors
+            healthConnect = extras.healthConnect,
+            healthConnectPrompt = extras.healthConnectPrompt,
+            motionSensors = extras.motionSensors,
+            backgroundTracking = extras.backgroundTracking,
+            backgroundLocationPrompt = extras.backgroundLocationPrompt
         )
     }
 
@@ -247,10 +268,66 @@ class SettingsViewModel @Inject constructor(
         healthConnectPromptState.update { current -> current?.takeUnless { it.id == promptId } }
     }
 
-    /** Settings came back to the front, perhaps from Health Connect, where permissions may have changed. */
+    /**
+     * *Background Trail Tracking* is off until the hiker turns it on here. Turning it on with
+     * location already allowed all the time just turns it on, asking for notifications first when
+     * they are off: a walk started with the app closed has to be seen. Without location all the
+     * time it first explains what that is for, as Google Play requires before Android's own
+     * prompt, and asks nothing until the hiker continues. Turning it off forgets the armed trail
+     * at once.
+     */
+    fun onBackgroundTrailTrackingChange(enabled: Boolean) {
+        val arming = backgroundTrailTracking.arming.value
+        if (enabled && arming.access != BackgroundLocationAccess.ALL_THE_TIME) {
+            backgroundDisclosureState.value = true
+            return
+        }
+        backgroundDisclosureState.value = false
+        persistBackgroundTrailTracking(enabled)
+        if (enabled && !arming.allowances.notifications) {
+            backgroundLocationPromptState.value = BackgroundLocationPrompt(id = errorIdGenerator.incrementAndGet())
+        }
+    }
+
+    /**
+     * The hiker read the explanation and continued: the switch goes on, and stays on whatever
+     * Android's prompts come to, its row then saying what is missing and offering Android's settings.
+     */
+    fun onBackgroundTrackingDisclosureContinue() {
+        if (!backgroundDisclosureState.value) return
+        backgroundDisclosureState.value = false
+        persistBackgroundTrailTracking(true)
+        backgroundLocationPromptState.value = BackgroundLocationPrompt(id = errorIdGenerator.incrementAndGet())
+    }
+
+    /** Not now: nothing was asked and nothing changes. */
+    fun onBackgroundTrackingDisclosureDismiss() {
+        backgroundDisclosureState.value = false
+    }
+
+    fun onBackgroundLocationPromptHandled(promptId: Long) {
+        backgroundLocationPromptState.update { current -> current?.takeUnless { it.id == promptId } }
+    }
+
+    /** Android's location prompt or settings page closed: read what it now allows. */
+    fun onBackgroundLocationResult() {
+        backgroundTrailTracking.refreshAccess()
+    }
+
+    /**
+     * Settings came back to the front, perhaps from Health Connect or Android's settings, where
+     * permissions may have changed.
+     */
     fun onResume() {
         refreshHealthConnect()
         motionSensorAccess.refresh()
+        backgroundTrailTracking.refreshAccess()
+    }
+
+    private fun persistBackgroundTrailTracking(enabled: Boolean) {
+        persistPreference(SettingsPreference.BACKGROUND_TRAIL_TRACKING) {
+            userSettingsRepository.setBackgroundTrailTrackingEnabled(enabled)
+        }
     }
 
     /**
@@ -446,10 +523,12 @@ class SettingsViewModel @Inject constructor(
 
     private data class MeasuredStorage(val photoBytes: Long?, val mapCache: MapCacheUsage?)
 
-    private data class HealthAndMotion(
+    private data class SettingsExtras(
         val healthConnect: HealthConnectSetting,
         val healthConnectPrompt: HealthConnectPrompt?,
-        val motionSensors: MotionSensorsSetting
+        val motionSensors: MotionSensorsSetting,
+        val backgroundTracking: BackgroundTrackingSetting,
+        val backgroundLocationPrompt: BackgroundLocationPrompt?
     )
 
     private companion object {

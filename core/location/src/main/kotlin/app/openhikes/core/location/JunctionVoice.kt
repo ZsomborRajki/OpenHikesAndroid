@@ -78,6 +78,15 @@ interface TrailJunctionProvider {
      * from the line alone is never announced as a junction.
      */
     suspend fun junctionsAlong(profile: RouteProfile, earlier: List<TrailJunction> = emptyList()): TrailJunctionRead
+
+    /**
+     * The junctions along [profile] from what the phone already holds, downloaded areas and the
+     * cache, without any network request: for a walk started while OpenHikes was closed, where a
+     * request would be one the hiker never opened the app for. Read as partial and awaiting the
+     * network, so it is read again in full when the app next comes to the front.
+     */
+    suspend fun junctionsOnPhone(profile: RouteProfile, earlier: List<TrailJunction> = emptyList()): TrailJunctionRead =
+        TrailJunctionRead(junctions = earlier, isPartial = true, awaitsNetwork = true, hasGraph = false)
 }
 
 @Singleton
@@ -115,6 +124,32 @@ internal class DefaultTrailJunctionProvider @Inject constructor(
                     isPartial = isPartial,
                     awaitsNetwork = assembled.outage != null,
                     hasGraph = assembled.graph != null
+                )
+            }
+        }
+
+    override suspend fun junctionsOnPhone(profile: RouteProfile, earlier: List<TrailJunction>): TrailJunctionRead =
+        withContext(defaultDispatcher) {
+            val runs = if (graphProvider.isAvailable) TrailJunctionFinder.corridorRuns(profile) else emptyList()
+            if (runs.isEmpty()) {
+                TrailJunctionRead(junctions = emptyList(), hasGraph = graphProvider.isAvailable)
+            } else {
+                // Downloaded areas and the cache only: `cachedGraphOnlyForRuns` never reaches the network.
+                val graph = graphProvider.cachedGraphOnlyForRuns(
+                    runs = runs,
+                    marginMeters = TrailJunctionFinder.NODE_REACH_METERS
+                )
+                val context = currentCoroutineContext()
+                val found = graph?.let {
+                    TrailJunctionFinder.junctions(profile, it) { context.ensureActive() }
+                }.orEmpty()
+                // Nothing says how much of the line the phone held, so the read counts as partial and
+                // is repeated in full when the app comes to the front.
+                TrailJunctionRead(
+                    junctions = TrailJunctionFinder.keepingEarlier(found, earlier, isPartial = true),
+                    isPartial = true,
+                    awaitsNetwork = true,
+                    hasGraph = graph != null
                 )
             }
         }

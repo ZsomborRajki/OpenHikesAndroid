@@ -188,6 +188,11 @@ class TrackJournal(
         }
     }
 
+    /** Whether a session is on disk, without reading it: one under way, or one cut off and not yet recovered. */
+    suspend fun hasSession(): Boolean = mutex.withLock {
+        withContext(ioDispatcher) { journalFile.exists() && metadataFile.exists() }
+    }
+
     suspend fun loadSession(): TrackJournalSession? = mutex.withLock {
         withContext(ioDispatcher) {
             runIo {

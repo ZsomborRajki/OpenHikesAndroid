@@ -359,6 +359,18 @@ contracts across every slice:
   only pacing, and nothing branches on the outcome, which Play never tells.
   Callers ask through the `AppReviewPrompt` seam (`:core:common`); only `:app`'s
   `PlayAppReviewPrompt` reaches Play, and test graphs bind `FakeAppReviewPrompt`.
+- **Background location is opt-in and for one feature:** only *Background
+  Trail Tracking* uses location while OpenHikes is closed. Its switch is off by
+  default, the in-app disclosure comes before Android's grant is asked for, and
+  `ACCESS_BACKGROUND_LOCATION` is requested only from that switch. It watches
+  through the platform `LocationManager`, never Play services, keeps its armed
+  trail in no-backup storage, and starts nothing while a recording is under
+  way; the privacy policy says what it keeps and when it is cleared. Nothing
+  runs without notifications allowed. A delivery at the trail is never a walk
+  by itself: it only begins a bounded confirmation (`ArrivalConfirmation`) under
+  a notification that says so, the walk starts on the same evidence as the
+  in-app auto-start, and a walk started with the app closed reads nothing over
+  the network.
 - **One recording, one owner:** the device that started a recording owns it.
   The watch mirrors and drives a phone recording only through the paths the
   Quick Settings tile uses (`RecordingController` pause/resume against the

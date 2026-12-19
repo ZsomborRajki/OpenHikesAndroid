@@ -8,6 +8,9 @@
     <string name="recording_notification_state_paused">Szüneteltetve</string>
     <string name="recording_notification_state_saving">Túra mentése…</string>
     <string name="recording_notification_state_following">Útvonal követése</string>
+    <string name="following_notification_state_near_trail">Az útvonal közelében</string>
+    <string name="following_notification_near_trail_text">A követés akkor indul, amikor elindul.</string>
+    <string name="following_notification_action_not_now">Most nem</string>
     <string name="recording_notification_chip_paused">Szüneteltetve</string>
     <string name="recording_notification_chip_saving">Mentés</string>
     <string name="recording_notification_action_pause">Szüneteltetés</string>
@@ -32,6 +35,8 @@
     <string name="reminder_long_auto_pause_body">A rögzítése %1$s óta automatikus szünetben van, és továbbra is használja a helyzetet. Ha a túrája véget ért, állítsa le a rögzítést.</string>
     <string name="reminder_pause_recording_title">Szünetet tart?</string>
     <string name="reminder_pause_recording_body">%1$s óta nem mozdult. Szüneteltesse a rögzítést, hogy a megálló ne számítson bele a mozgásban töltött időbe.</string>
+    <string name="trail_arrival_title">Megérkezett ide: %1$s</string>
+    <string name="trail_arrival_body">Nyissa meg az OpenHikes alkalmazást az útvonal követéséhez.</string>
     <string name="junction_warnings_enabled_announcement">Elágazási figyelmeztetések bekapcsolva</string>
     <string name="junction_cue_keep_left_at_fork">Az elágazásnál tartson balra</string>
     <string name="junction_cue_keep_left_at_fork_in">%1$s múlva az elágazásnál tartson balra</string>

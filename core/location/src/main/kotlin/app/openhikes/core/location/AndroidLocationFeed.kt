@@ -187,23 +187,24 @@ internal class AndroidLocationFeed @Inject constructor(@ApplicationContext priva
         else -> null
     }
 
-    private fun Location.toLocationFix(): LocationFix = LocationFix(
-        latitude = latitude,
-        longitude = longitude,
-        timestampEpochMillis = time,
-        horizontalAccuracyMeters = if (hasAccuracy()) accuracy.toDouble() else Double.NaN,
-        elevationMeters = if (hasAltitude()) altitude else null,
-        verticalAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters.toDouble() else null,
-        courseDegrees = if (hasBearing()) bearing.toDouble() else null,
-        courseAccuracyDegrees = if (hasBearingAccuracy()) bearingAccuracyDegrees.toDouble() else null,
-        speedMps = if (hasSpeed()) speed.toDouble() else null
-    )
-
     private companion object {
         const val FIX_BUFFER_CAPACITY = 64
         const val ACTIVE_MIN_DISTANCE_METERS = 0f
     }
 }
+
+/** The platform [Location] as a [LocationFix]; a missing accuracy reads as unknown, never as exact. */
+internal fun Location.toLocationFix(): LocationFix = LocationFix(
+    latitude = latitude,
+    longitude = longitude,
+    timestampEpochMillis = time,
+    horizontalAccuracyMeters = if (hasAccuracy()) accuracy.toDouble() else Double.NaN,
+    elevationMeters = if (hasAltitude()) altitude else null,
+    verticalAccuracyMeters = if (hasVerticalAccuracy()) verticalAccuracyMeters.toDouble() else null,
+    courseDegrees = if (hasBearing()) bearing.toDouble() else null,
+    courseAccuracyDegrees = if (hasBearingAccuracy()) bearingAccuracyDegrees.toDouble() else null,
+    speedMps = if (hasSpeed()) speed.toDouble() else null
+)
 
 private fun lastKnownProvidersFor(status: LocationPermissionStatus): List<String> = when (status) {
     LocationPermissionStatus.GRANTED_FINE -> listOf(
