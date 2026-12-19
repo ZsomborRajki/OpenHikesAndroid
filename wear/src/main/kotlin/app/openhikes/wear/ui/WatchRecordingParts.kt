@@ -117,10 +117,11 @@ internal fun WalkControls(isPaused: Boolean, onPause: () -> Unit, onResume: () -
 internal fun RecordConfirmDialog(
     visible: Boolean,
     title: Int,
-    body: Int,
+    body: String,
     confirmTag: String,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    dismissTag: String? = null
 ) {
     AlertDialog(
         visible = visible,
@@ -128,8 +129,14 @@ internal fun RecordConfirmDialog(
         confirmButton = {
             AlertDialogDefaults.ConfirmButton(onClick = onConfirm, modifier = Modifier.testTag(confirmTag))
         },
+        dismissButton = {
+            AlertDialogDefaults.DismissButton(
+                onClick = onDismiss,
+                modifier = if (dismissTag != null) Modifier.testTag(dismissTag) else Modifier
+            )
+        },
         title = { Text(stringResource(title)) },
-        text = { Text(stringResource(body)) }
+        text = { Text(body) }
     )
 }
 

@@ -120,6 +120,7 @@
     <string name="record_discard">Túra elvetése</string>
     <string name="record_discard_confirm_title">Elveti ezt a túrát?</string>
     <string name="record_discard_confirm_body">Sehol sincs mentve, így nem állítható vissza.</string>
+    <string name="record_discard_rejected_confirm_body">Kezdés: %1$s. Sehol sincs mentve, így nem állítható vissza.</string>
     <string name="record_discard_failed">Ez az óra nem tudta elvetni a túrát. Próbálja újra később.</string>
     <string name="record_interrupted_title">Túra megszakadt</string>
     <string name="record_interrupted_body">A rögzítés itt állt le: %1$s. Minden, ami előtte történt, megmarad.</string>

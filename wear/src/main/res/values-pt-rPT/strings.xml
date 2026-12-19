@@ -121,6 +121,7 @@
     <string name="record_discard">Eliminar caminhada</string>
     <string name="record_discard_confirm_title">Eliminar esta caminhada?</string>
     <string name="record_discard_confirm_body">Não foi guardada em lado nenhum, por isso não pode ser recuperada.</string>
+    <string name="record_discard_rejected_confirm_body">Iniciada às %1$s. Não foi guardada em lado nenhum, por isso não pode ser recuperada.</string>
     <string name="record_discard_failed">Este relógio não conseguiu eliminar a caminhada. Volte a tentar mais tarde.</string>
     <string name="record_interrupted_title">Caminhada interrompida</string>
     <string name="record_interrupted_body">A gravação parou às %1$s. Tudo o que foi feito antes disso foi mantido.</string>

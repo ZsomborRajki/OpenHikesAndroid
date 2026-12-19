@@ -122,6 +122,7 @@
     <string name="record_discard">Удалить поход</string>
     <string name="record_discard_confirm_title">Удалить этот поход?</string>
     <string name="record_discard_confirm_body">Он нигде не сохранен, поэтому восстановить его нельзя.</string>
+    <string name="record_discard_rejected_confirm_body">Начат в %1$s. Он нигде не сохранен, поэтому восстановить его нельзя.</string>
     <string name="record_discard_failed">Часам не удалось удалить поход. Повторите попытку позже.</string>
     <string name="record_interrupted_title">Поход прерван</string>
     <string name="record_interrupted_body">Запись остановилась в %1$s. Все, что было до этого, сохранено.</string>

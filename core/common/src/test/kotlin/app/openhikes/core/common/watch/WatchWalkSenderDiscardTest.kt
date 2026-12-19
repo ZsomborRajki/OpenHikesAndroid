@@ -1,0 +1,109 @@
+package app.openhikes.core.common.watch
+
+import app.openhikes.core.model.WatchQueueHold
+import app.openhikes.core.model.WatchWalkRejection
+import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
+import app.openhikes.core.testing.InMemoryWatchWalkOutbox
+import app.openhikes.core.testing.WatchWalkFixtures
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WatchWalkSenderDiscardTest {
+    private val outbox = InMemoryWatchWalkOutbox()
+    private val offers = mutableListOf<String>()
+    private val link = object : WearableMessageLink {
+        override val messages: Flow<WearableMessage> = emptyFlow()
+
+        override suspend fun nearbyPeers(capability: String): List<String> =
+            if (capability == WatchLinkPaths.PHONE_CAPABILITY) listOf(PHONE) else emptyList()
+
+        override suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean {
+            if (path == WatchLinkPaths.WALK_OFFER) {
+                WatchWalkTransferCodec.decodeOffer(payload)?.let { offers += it.walkId }
+            }
+            return true
+        }
+    }
+
+    private fun TestScope.started(): WatchWalkSender = WatchWalkSender(
+        link = link,
+        outbox = outbox,
+        retryScheduler = FakeWatchWalkRetryScheduler { currentTime },
+        recordingCheck = WatchWalkRecordingCheck { false },
+        appVersion = WATCH_VERSION,
+        ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        scope = backgroundScope
+    ).also {
+        it.hold(WatchQueueHold.None)
+    }
+
+    @Test
+    fun discardRejectedRechecksTheOutboxBeforeDeleting() = runTest {
+        val walk = WatchWalkFixtures.walk(id = "walk-1")
+        outbox.put(walk)
+        val digest = WatchWalkCodec.digest(WatchWalkCodec.encode(walk))
+        outbox.markRejected(walk.id, WatchWalkRejection(digest, phoneVersion = 7L, watchVersion = WATCH_VERSION))
+        val sender = started()
+        sender.reload()
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
+
+        // The rejection was cleared on disk without the cached state seeing it yet.
+        outbox.clearRejection("walk-1")
+        sender.discardRejected("walk-1")
+        runCurrent()
+
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+        assertThat(sender.waiting.value.rejectedIds).isEmpty()
+    }
+
+    @Test
+    fun aFailedDiscardKeepsTheWalkRejectedAndVisiblyRetryableWithoutAutoSending() = runTest {
+        val walk = WatchWalkFixtures.walk(id = "walk-1")
+        outbox.put(walk)
+        val digest = WatchWalkCodec.digest(WatchWalkCodec.encode(walk))
+        outbox.markRejected(walk.id, WatchWalkRejection(digest, phoneVersion = 7L, watchVersion = WATCH_VERSION))
+        val sender = started()
+        sender.reload()
+        assertThat(sender.waiting.value.startedAtById).containsEntry("walk-1", walk.startedAtEpochMillis)
+
+        outbox.failRemovals = true
+        sender.discardRejected("walk-1")
+        runCurrent()
+
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+        assertThat(outbox.rejection("walk-1")).isNotNull()
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
+        assertThat(sender.waiting.value.discardFailed).isTrue()
+
+        // The failed discard must not drop the rejection marker and return it to automatic sending.
+        sender.send()
+        advanceTimeBy(3_600_000L)
+        assertThat(offers).isEmpty()
+
+        sender.acknowledgeDiscardFailed()
+        assertThat(sender.waiting.value.discardFailed).isFalse()
+        assertThat(sender.waiting.value.rejectedIds).containsExactly("walk-1")
+
+        outbox.failRemovals = false
+        sender.discardRejected("walk-1")
+        runCurrent()
+        assertThat(outbox.walkIds).isEmpty()
+        assertThat(sender.waiting.value.rejectedIds).isEmpty()
+        assertThat(sender.waiting.value.discardFailed).isFalse()
+    }
+
+    private companion object {
+        const val PHONE = "phone-1"
+        const val WATCH_VERSION = 3L
+    }
+}

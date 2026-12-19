@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,10 +58,12 @@ fun WatchRecordingScreen(
     nowEpochMillis: () -> Long = System::currentTimeMillis,
     zone: ZoneId = ZoneId.systemDefault()
 ) {
-    var confirming by rememberSaveable { mutableStateOf<String?>(null) }
+    val confirm = rememberRecordConfirmState()
     val listState = rememberWatchListState()
-    val askDiscard = { confirming = CONFIRM_DISCARD }
     val locale = LocalResources.current.figureLocale
+    val formatTime: (Long) -> String = { epochMillis ->
+        WatchFigureFormatter.timeOfDay(epochMillis, nowEpochMillis(), zone, locale)
+    }
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(
             state = listState,
@@ -75,74 +78,168 @@ fun WatchRecordingScreen(
                     waiting = waiting,
                     needsPermission = needsPermission,
                     actions = actions,
-                    onDiscardRejected = { confirming = CONFIRM_DISCARD_REJECTED }
+                    onDiscardRejected = { confirm.askDiscardRejected(waiting) }
                 )
-                is WatchRecordingState.Active ->
-                    activeItems(state, nowEpochMillis, actions, onStop = { confirming = CONFIRM_STOP })
+                is WatchRecordingState.Active -> activeItems(
+                    state = state,
+                    nowEpochMillis = nowEpochMillis,
+                    actions = actions,
+                    onStop = confirm::askStop
+                )
                 is WatchRecordingState.Interrupted -> interruptedItems(
                     state = state,
-                    stoppedAt = WatchFigureFormatter.timeOfDay(
-                        epochMillis = state.stoppedAtEpochMillis,
-                        nowEpochMillis = nowEpochMillis(),
-                        zone = zone,
-                        locale = locale
-                    ),
+                    stoppedAt = formatTime(state.stoppedAtEpochMillis),
                     needsPermission = needsPermission,
                     actions = actions,
-                    onDiscard = askDiscard
+                    onDiscard = confirm::askDiscard
                 )
-                is WatchRecordingState.Unreadable -> unreadableItems(state, actions, askDiscard)
+                is WatchRecordingState.Unreadable -> unreadableItems(state, actions, confirm::askDiscard)
                 is WatchRecordingState.Stopped -> stoppedItems(state.outcome, waiting, actions)
-                is WatchRecordingState.Unsaved -> unsavedItems(state, actions, askDiscard)
+                is WatchRecordingState.Unsaved -> unsavedItems(state, actions, confirm::askDiscard)
             }
         }
     }
-    RecordConfirmDialogs(confirming, state, waiting, actions, onClose = { confirming = null })
+    RecordConfirmDialogs(confirm, state, waiting, actions, formatTime)
 }
 
-/** The questions the screen asks before an action that ends or loses a walk; [confirming] says which. */
+/** The rejected walk captured when the hiker tapped Discard, kept across recreation. */
+private data class RejectedDiscardTarget(val walkId: String, val startedAtEpochMillis: Long?) {
+    fun isCurrentIn(waiting: WaitingWalks): Boolean = waiting.isLoaded &&
+        walkId in waiting.waitingIds &&
+        walkId in waiting.rejectedIds &&
+        (startedAtEpochMillis == null || waiting.startedAtById[walkId] == startedAtEpochMillis)
+}
+
+private class RecordConfirmState(
+    initialKind: String?,
+    initialRejectedWalkId: String?,
+    initialRejectedStartedAt: Long?,
+    private val onKindChange: (String?) -> Unit,
+    private val onRejectedWalkIdChange: (String?) -> Unit,
+    private val onRejectedStartedAtChange: (Long?) -> Unit
+) {
+    val kind: String? = initialKind
+    val rejectedTarget: RejectedDiscardTarget? =
+        if (initialKind == CONFIRM_DISCARD_REJECTED && initialRejectedWalkId != null) {
+            RejectedDiscardTarget(initialRejectedWalkId, initialRejectedStartedAt)
+        } else {
+            null
+        }
+
+    fun askStop() {
+        clear()
+        onKindChange(CONFIRM_STOP)
+    }
+
+    fun askDiscard() {
+        clear()
+        onKindChange(CONFIRM_DISCARD)
+    }
+
+    fun askDiscardRejected(waiting: WaitingWalks) {
+        val walkId = waiting.waitingIds.firstOrNull { it in waiting.rejectedIds } ?: return
+        onKindChange(CONFIRM_DISCARD_REJECTED)
+        onRejectedWalkIdChange(walkId)
+        onRejectedStartedAtChange(waiting.startedAtById[walkId])
+    }
+
+    fun clear() {
+        onKindChange(null)
+        onRejectedWalkIdChange(null)
+        onRejectedStartedAtChange(null)
+    }
+}
+
+@Composable
+private fun rememberRecordConfirmState(): RecordConfirmState {
+    var kind by rememberSaveable { mutableStateOf<String?>(null) }
+    var rejectedWalkId by rememberSaveable { mutableStateOf<String?>(null) }
+    var rejectedStartedAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    return RecordConfirmState(
+        initialKind = kind,
+        initialRejectedWalkId = rejectedWalkId,
+        initialRejectedStartedAt = rejectedStartedAt,
+        onKindChange = { kind = it },
+        onRejectedWalkIdChange = { rejectedWalkId = it },
+        onRejectedStartedAtChange = { rejectedStartedAt = it }
+    )
+}
+
+/** The questions the screen asks before an action that ends or loses a walk; [confirm] says which. */
 @Composable
 private fun RecordConfirmDialogs(
-    confirming: String?,
+    confirm: RecordConfirmState,
     state: WatchRecordingState,
     waiting: WaitingWalks,
     actions: WatchRecordingActions,
-    onClose: () -> Unit
+    formatTime: (Long) -> String
 ) {
     RecordConfirmDialog(
-        visible = confirming == CONFIRM_STOP && state is WatchRecordingState.Active,
+        visible = confirm.kind == CONFIRM_STOP && state is WatchRecordingState.Active,
         title = R.string.stop_confirm_title,
-        body = R.string.watch_stop_confirm_body,
+        body = stringResource(R.string.watch_stop_confirm_body),
         confirmTag = WatchTestTags.RECORD_STOP_CONFIRM,
         onConfirm = {
-            onClose()
+            confirm.clear()
             actions.onStop()
         },
-        onDismiss = onClose
+        onDismiss = confirm::clear
     )
     RecordConfirmDialog(
-        visible = confirming == CONFIRM_DISCARD && state.isDiscardable,
+        visible = confirm.kind == CONFIRM_DISCARD && state.isDiscardable,
         title = R.string.record_discard_confirm_title,
-        body = R.string.record_discard_confirm_body,
+        body = stringResource(R.string.record_discard_confirm_body),
         confirmTag = WatchTestTags.RECORD_DISCARD_CONFIRM,
         onConfirm = {
-            onClose()
+            confirm.clear()
             actions.onDiscard()
         },
-        onDismiss = onClose
+        onDismiss = confirm::clear
     )
-    // The oldest walk the phone rejected; the next one, if any, is offered after it is gone.
-    val rejected = waiting.waitingIds.firstOrNull { it in waiting.rejectedIds }
+    DiscardRejectedConfirmDialog(confirm, state, waiting, actions.onDiscardRejected, formatTime)
+}
+
+/**
+ * Tied to the rejected walk captured on the original tap: if it disappears or is no longer that
+ * rejected entry, closes the stale question rather than retargeting another hike.
+ */
+@Composable
+private fun DiscardRejectedConfirmDialog(
+    confirm: RecordConfirmState,
+    state: WatchRecordingState,
+    waiting: WaitingWalks,
+    onDiscardRejected: (String) -> Unit,
+    formatTime: (Long) -> String
+) {
+    val target = confirm.rejectedTarget
+    val targetStillCurrent = state is WatchRecordingState.Idle && target != null && target.isCurrentIn(waiting)
+    val stale = confirm.kind == CONFIRM_DISCARD_REJECTED &&
+        (state !is WatchRecordingState.Idle || target == null || (waiting.isLoaded && !targetStillCurrent))
+    LaunchedEffect(stale) {
+        if (stale) confirm.clear()
+    }
+    val startedAt = if (targetStillCurrent) {
+        target.startedAtEpochMillis ?: waiting.startedAtById[target.walkId]
+    } else {
+        null
+    }
+    val body = if (startedAt != null) {
+        LocalResources.current.getString(R.string.record_discard_rejected_confirm_body, formatTime(startedAt))
+    } else {
+        stringResource(R.string.record_discard_confirm_body)
+    }
     RecordConfirmDialog(
-        visible = confirming == CONFIRM_DISCARD_REJECTED && state is WatchRecordingState.Idle && rejected != null,
+        visible = targetStillCurrent,
         title = R.string.record_discard_confirm_title,
-        body = R.string.record_discard_confirm_body,
+        body = body,
         confirmTag = WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM,
+        dismissTag = WatchTestTags.RECORD_DISCARD_REJECTED_DISMISS,
         onConfirm = {
-            onClose()
-            rejected?.let(actions.onDiscardRejected)
+            val confirmedId = target?.walkId?.takeIf { targetStillCurrent }
+            confirm.clear()
+            if (confirmedId != null) onDiscardRejected(confirmedId)
         },
-        onDismiss = onClose
+        onDismiss = confirm::clear
     )
 }
 
@@ -206,25 +303,36 @@ private fun ScalingLazyListScope.idleItems(
         }
     }
     if (waiting.rejectedIds.isNotEmpty()) {
-        item { RecordNote(stringResource(R.string.record_rejected), tag = WatchTestTags.RECORD_REJECTED) }
-        item {
-            ActionButton(
-                R.string.record_try_again,
-                actions.onRetryRejected,
-                WatchTestTags.RECORD_RETRY_REJECTED,
-                ButtonStyle.TONAL
-            )
-        }
-        item {
-            ActionButton(
-                R.string.record_discard,
-                onDiscardRejected,
-                WatchTestTags.RECORD_DISCARD_REJECTED,
-                ButtonStyle.OUTLINED
-            )
-        }
+        rejectedWalkItems(waiting, actions, onDiscardRejected)
     }
     item { RecordNote(stringResource(R.string.record_note)) }
+}
+
+private fun ScalingLazyListScope.rejectedWalkItems(
+    waiting: WaitingWalks,
+    actions: WatchRecordingActions,
+    onDiscardRejected: () -> Unit
+) {
+    item { RecordNote(stringResource(R.string.record_rejected), tag = WatchTestTags.RECORD_REJECTED) }
+    if (waiting.discardFailed) {
+        item { RecordDismissibleNote(R.string.record_discard_failed, onDismiss = actions.onAcknowledge) }
+    }
+    item {
+        ActionButton(
+            R.string.record_try_again,
+            actions.onRetryRejected,
+            WatchTestTags.RECORD_RETRY_REJECTED,
+            ButtonStyle.TONAL
+        )
+    }
+    item {
+        ActionButton(
+            R.string.record_discard,
+            onDiscardRejected,
+            WatchTestTags.RECORD_DISCARD_REJECTED,
+            ButtonStyle.OUTLINED
+        )
+    }
 }
 
 private fun ScalingLazyListScope.activeItems(

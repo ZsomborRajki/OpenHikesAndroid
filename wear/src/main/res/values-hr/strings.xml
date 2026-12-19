@@ -121,6 +121,7 @@
     <string name="record_discard">Odbaci turu</string>
     <string name="record_discard_confirm_title">Odbaciti ovu turu?</string>
     <string name="record_discard_confirm_body">Nije nigdje spremljena, pa se ne može vratiti.</string>
+    <string name="record_discard_rejected_confirm_body">Započeta u %1$s. Nije nigdje spremljena, pa se ne može vratiti.</string>
     <string name="record_discard_failed">Ovaj sat nije mogao odbaciti turu. Pokušajte ponovno kasnije.</string>
     <string name="record_interrupted_title">Tura prekinuta</string>
     <string name="record_interrupted_body">Snimanje je zaustavljeno u %1$s. Sve prije toga je sačuvano.</string>
