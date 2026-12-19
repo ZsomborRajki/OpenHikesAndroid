@@ -521,7 +521,13 @@ class MapShellBasemapTest {
             settings,
             network = network,
             camera = camera,
-            coordinator = basemapCoordinator(settings, FakeOfflineCountryRepository(), network, camera, refusals = refusals)
+            coordinator = basemapCoordinator(
+                settings,
+                FakeOfflineCountryRepository(),
+                network,
+                camera,
+                refusals = refusals
+            )
         )
         collectChrome(shell, FRANKFURT)
         assertThat(shell.basemapNotice.value).isNull()

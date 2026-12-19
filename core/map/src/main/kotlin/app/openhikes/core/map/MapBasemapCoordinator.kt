@@ -82,7 +82,7 @@ class MapBasemapCoordinator @Inject constructor(
     private val keptTiles: KeptTileStore,
     private val mapProviderKeys: MapProviderKeys,
     proEntitlementRepository: ProEntitlementRepository,
-    private val tileRefusals: MapTileRefusals,
+    tileRefusals: MapTileRefusals,
     @ApplicationScope scope: CoroutineScope,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {

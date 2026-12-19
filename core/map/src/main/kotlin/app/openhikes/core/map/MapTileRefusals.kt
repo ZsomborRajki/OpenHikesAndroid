@@ -198,7 +198,11 @@ internal class MapTileRefusalWatch @Inject constructor(
                 runs.keys.toList().forEach { dropRun(it) }
             }
             val run = runs[styleId] ?: return
-            if (clock.monotonicMillis() - run.latestAtMillis > RUN_GAP_MILLIS) dropRun(styleId) else consider(styleId, run)
+            if (clock.monotonicMillis() - run.latestAtMillis > RUN_GAP_MILLIS) {
+                dropRun(styleId)
+            } else {
+                consider(styleId, run)
+            }
         }
     }
 
@@ -227,21 +231,21 @@ internal class MapTileRefusalWatch @Inject constructor(
 
     /** Schedules the one check that tells of [run], if it would tell and nothing is served first. */
     private fun consider(styleId: String, run: Run) {
-        if (!telling.mayTell(styleId)) return
         val now = clock.monotonicMillis()
         val tellAt = when {
-            run.refusals < REFUSALS_TO_TELL -> return
+            !telling.mayTell(styleId) || run.refusals < REFUSALS_TO_TELL -> null
             run.outright >= REFUSALS_TO_TELL || run.lasted() -> now + TELL_HOLD_MILLIS
             styleId !in latestServed -> run.firstAtMillis + RATE_LIMIT_HOLD_MILLIS
-            else -> return
+            else -> null
         }
         val pendingAt = run.checkAtMillis
-        if (pendingAt != null && pendingAt <= tellAt) return
-        run.check?.cancel()
-        run.checkAtMillis = tellAt
-        run.check = scope.launch {
-            delay(tellAt - now)
-            synchronized(lock) { judge(styleId, run) }
+        if (tellAt != null && (pendingAt == null || tellAt < pendingAt)) {
+            run.check?.cancel()
+            run.checkAtMillis = tellAt
+            run.check = scope.launch {
+                delay(tellAt - now)
+                synchronized(lock) { judge(styleId, run) }
+            }
         }
     }
 

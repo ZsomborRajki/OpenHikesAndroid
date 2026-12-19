@@ -21,17 +21,22 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.map.MapNetworkPolicy
 import app.openhikes.core.map.MapTileRefusals
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.map.di.MapNetworkPolicyModule
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeMapTileRefusals
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.UninstallModules
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -48,6 +53,7 @@ import org.robolectric.annotation.Config
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
+@UninstallModules(MapNetworkPolicyModule::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 class MapTilesRefusedJourneyTest {
@@ -56,6 +62,11 @@ class MapTilesRefusedJourneyTest {
 
     @get:Rule(order = 1)
     val composeRule = createEmptyComposeRule()
+
+    // Online, and deterministically so: a map that cannot ask its server is never told of as refused.
+    @BindValue
+    @JvmField
+    val mapNetworkPolicy: MapNetworkPolicy = FakeMapNetworkPolicy(allowsRequests = true)
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
