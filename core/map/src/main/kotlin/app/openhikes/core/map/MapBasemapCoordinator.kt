@@ -2,19 +2,12 @@ package app.openhikes.core.map
 
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
-import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.OfflineCountryRepository
-import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.DownloadedBasemapCoverage
-import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.KeptTileKey
-import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.MapBasemapDecision
 import app.openhikes.core.model.MapBasemapNotice
 import app.openhikes.core.model.MapBasemapSession
-import app.openhikes.core.model.MapProviderKeys
-import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.OfflineBasemapPolicy
 import app.openhikes.core.model.UserSettings
@@ -58,25 +51,16 @@ import kotlinx.coroutines.flow.withIndex
  * [RETURN_HOLD_MILLIS]. At the edge of coverage a signal comes and goes every few seconds, and each
  * swap between the downloaded map and the chosen style reloads the whole basemap; holding the return
  * keeps the downloaded map on screen until the chosen style has a real chance to load.
- *
- * A raster style with tiles kept near a hike draws offline where they were kept, and nowhere else.
- * So offline it counts as drawing only while a kept tile of it lies under the camera's center at
- * about the zoom shown; elsewhere it is a cold miss like any style never drawn, and the downloaded
- * map is offered as ever. That is looked up in memory, once the camera has come to rest.
  */
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
-@Suppress("LongParameterList") // Hilt-injected: each is a seam the decision reads.
 class MapBasemapCoordinator @Inject constructor(
     userSettingsRepository: UserSettingsRepository,
     offlineCountryRepository: OfflineCountryRepository,
     mapNetworkPolicy: MapNetworkPolicy,
-    private val mapCameraTracker: MapCameraTracker,
-    private val keptTiles: KeptTileStore,
-    private val mapProviderKeys: MapProviderKeys,
-    proEntitlementRepository: ProEntitlementRepository,
+    mapCameraTracker: MapCameraTracker,
     @ApplicationScope scope: CoroutineScope,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) {
     private val sessionState = MutableStateFlow(MapBasemapSession())
 
@@ -91,36 +75,22 @@ class MapBasemapCoordinator @Inject constructor(
         .flowOn(defaultDispatcher)
 
     val decision: StateFlow<MapBasemapDecision> = combine(
-        combine(
-            userSettingsRepository.userSettings
-                .catch { exception -> if (exception is IOException) emit(UserSettings()) else throw exception },
-            proEntitlementRepository.entitlement
-        ) { settings, entitlement -> MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement) }
+        userSettingsRepository.userSettings
+            .catch { exception -> if (exception is IOException) emit(UserSettings()) else throw exception }
+            .map { MapStyleCatalog.style(it.mapStyleId) }
             .distinctUntilChanged(),
         mapNetworkPolicy.allowsInteractiveMapRequests.holdingReturn(RETURN_HOLD_MILLIS),
         sessionState
     ) { chosenStyle, allowsRemoteRequests, session -> Triple(chosenStyle, allowsRemoteRequests, session) }
         .flatMapLatest { (chosenStyle, allowsRemoteRequests, session) ->
-            val keptInViewNow = if (!allowsRemoteRequests && chosenStyle.id in session.keptStyleIds) {
-                keptTilesInView(chosenStyle)
-            } else {
-                flowOf(false)
-            }
-            keptInViewNow.flatMapLatest { keptInView ->
-                val mayNeedDownloads = !allowsRemoteRequests &&
-                    (
-                        !OfflineBasemapPolicy.needsConnection(chosenStyle) ||
-                            OfflineBasemapPolicy.isColdMiss(
-                                style = chosenStyle,
-                                allowsRemoteRequests = false,
-                                session = session,
-                                keptTilesInView = keptInView
-                            )
-                        )
-                val coverageNow = if (mayNeedDownloads) coverage else flowOf(DownloadedBasemapCoverage.NONE)
-                coverageNow.map { covered ->
-                    OfflineBasemapPolicy.decide(chosenStyle, allowsRemoteRequests, covered, session, keptInView)
-                }
+            val mayNeedDownloads = !allowsRemoteRequests &&
+                (
+                    !OfflineBasemapPolicy.needsConnection(chosenStyle) ||
+                        OfflineBasemapPolicy.isColdMiss(chosenStyle, allowsRemoteRequests = false, session)
+                    )
+            val coverageNow = if (mayNeedDownloads) coverage else flowOf(DownloadedBasemapCoverage.NONE)
+            coverageNow.map { covered ->
+                OfflineBasemapPolicy.decide(chosenStyle, allowsRemoteRequests, covered, session)
             }
         }
         .distinctUntilChanged()
@@ -130,38 +100,10 @@ class MapBasemapCoordinator @Inject constructor(
             initialValue = MapBasemapDecision(chosenStyleId = MapStyleCatalog.default.id)
         )
 
-    /**
-     * Whether a kept tile of [style] lies under the camera's center at about the zoom shown, from
-     * [KEPT_ZOOMS_BELOW] zooms out to one in (a raster tile of 256 pixels sits a zoom deeper than
-     * the camera's). Further out, a kept tile would be too coarse to stand for the map. The check is
-     * a few lookups in memory, so it follows the camera undebounced: only a change of answer passes,
-     * and the downloaded-map coverage after it waits for the camera to rest once, not twice.
-     */
-    private fun keptTilesInView(style: MapStyle): Flow<Boolean> {
-        val source = KeptTileSource.forRasterStyle(style) ?: return flowOf(false)
-        return combine(mapCameraTracker.cameraState, keptTiles.usage) { camera, _ ->
-            keptTileUnder(source, camera.center, camera.zoom)
-        }
-            .distinctUntilChanged()
-            .flowOn(defaultDispatcher)
-    }
-
-    private fun keptTileUnder(source: KeptTileSource, center: GeoCoordinate, zoom: Double): Boolean {
-        val deepest = (zoom.toInt() + 1).coerceAtMost(source.maximumKeptZoom)
-        val shallowest = (zoom.toInt() - KEPT_ZOOMS_BELOW).coerceAtLeast(0)
-        return (shallowest..deepest).any { z -> keptTiles.isKept(KeptTileKey.containing(source, z, center)) }
-    }
-
     /** Called by the renderer once an online style has drawn while a connection was allowed. */
     fun onRemoteStyleDrawn(styleId: String) {
         if (styleId in sessionState.value.loadedRemoteStyleIds) return
         sessionState.update { it.copy(loadedRemoteStyleIds = it.loadedRemoteStyleIds + styleId) }
-    }
-
-    /** Called with the online styles whose tiles are kept on this device, whenever they change. */
-    fun onKeptStylesChanged(styleIds: Set<String>) {
-        if (styleIds == sessionState.value.keptStyleIds) return
-        sessionState.update { it.copy(keptStyleIds = styleIds) }
     }
 
     /** The hiker asked to see the downloaded map while [chosenStyleId] cannot draw. */
@@ -182,7 +124,6 @@ class MapBasemapCoordinator @Inject constructor(
         const val RETURN_HOLD_MILLIS = 10_000L
 
         private const val STOP_TIMEOUT_MILLIS = 5_000L
-        private const val KEPT_ZOOMS_BELOW = 3
     }
 }
 

@@ -56,11 +56,6 @@ class FakeKeptTileStore(usage: KeptTileUsage = KeptTileUsage(isMeasured = true))
         }
     }
 
-    override suspend fun refresh(key: KeptTileKey, bytes: ByteArray) {
-        if (key in tiles) tiles[key] = bytes
-        publish()
-    }
-
     override fun hasReleased(hikeId: HikeId): Boolean = hikeId in released
 
     override fun readmit(hikeId: HikeId) {

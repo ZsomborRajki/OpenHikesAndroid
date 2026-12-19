@@ -16,8 +16,5 @@ fun mapStyleDisplayName(styleId: String): String = when (styleId) {
     MapStyleId.OPENHIKES_TERRAIN_DARK -> stringResource(R.string.map_style_openhikes_terrain_dark_name)
     MapStyleId.OPENFREEMAP -> stringResource(R.string.map_style_openfreemap_name)
     MapStyleId.OSM_RASTER -> stringResource(R.string.map_style_osm_raster_name)
-    MapStyleId.STADIA_OUTDOORS -> stringResource(R.string.map_style_stadia_outdoors_name)
-    MapStyleId.STAMEN_TERRAIN -> stringResource(R.string.map_style_stamen_terrain_name)
-    MapStyleId.THUNDERFOREST_OUTDOORS -> stringResource(R.string.map_style_thunderforest_outdoors_name)
     else -> stringResource(R.string.map_style_other_name)
 }
