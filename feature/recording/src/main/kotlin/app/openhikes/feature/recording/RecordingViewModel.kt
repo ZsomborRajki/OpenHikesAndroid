@@ -91,6 +91,9 @@ class RecordingViewModel @Inject constructor(
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
     private var pendingSaveSessionId: String? = null
 
+    /** The session whose save the hiker's Save in the name question began, until it asks once. */
+    private var namedSaveSessionId: String? = null
+
     /** The seed a start waiting on the location permission answer begins with. */
     private var pendingStartSeed: RecordingSeed? = null
 
@@ -365,6 +368,7 @@ class RecordingViewModel @Inject constructor(
                 .collect { completed ->
                     if (pendingSaveSessionId == completed.sessionId) {
                         pendingSaveSessionId = null
+                        askForRatingIfNamed(completed.sessionId)
                         recordingController.consumeCompletedSave(completed.hikeId)
                         dialogState.update { it.copy(savedHikeId = completed.hikeId) }
                     }
@@ -533,6 +537,11 @@ class RecordingViewModel @Inject constructor(
      * own Stop, the tile's prompt, or an exported link's ask-stop. It is the hiker's Save here that
      * asks, never the request that raised the question. A failed save never asks, and nor does its
      * *Retry Save* ([retrySave]).
+     *
+     * The ask goes out when the controller publishes the completed save, before this screen hands
+     * over to the saved hike's: that hand-over clears this ViewModel, and with it a `stop` still
+     * on its way back to the main thread, which on a busy phone can lose the race. The answer of
+     * `stop` asks too, for a completed save this screen did not see; either asks once.
      */
     private fun confirmStopSave() {
         val current = dialogState.value
@@ -540,14 +549,16 @@ class RecordingViewModel @Inject constructor(
         dialogState.update { it.copy(stopDialogStep = null, askedStopSessionId = null) }
         if (expectedSessionId == null || expectedSessionId != recordingController.state.value.sessionId) return
         pendingSaveSessionId = expectedSessionId
+        namedSaveSessionId = expectedSessionId
         viewModelScope.launch {
             recordingController.stop(
                 customName = current.stopNameDraft,
                 offeredTitle = current.offeredTitle,
                 expectedSessionId = expectedSessionId
             ).onSuccess {
-                appReviewPrompt.ask(AppReviewMoment.RECORDING_NAMED)
+                askForRatingIfNamed(expectedSessionId)
             }.onFailure {
+                if (namedSaveSessionId == expectedSessionId) namedSaveSessionId = null
                 val state = recordingController.state.value
                 val stillSavingSame = state.sessionId == expectedSessionId &&
                     (state.canRetrySave || state.phase == RecordingPhase.SAVING)
@@ -556,6 +567,12 @@ class RecordingViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun askForRatingIfNamed(sessionId: String) {
+        if (namedSaveSessionId != sessionId) return
+        namedSaveSessionId = null
+        appReviewPrompt.ask(AppReviewMoment.RECORDING_NAMED)
     }
 
     private fun confirmDiscard() {
