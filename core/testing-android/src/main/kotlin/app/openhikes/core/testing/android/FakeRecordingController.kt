@@ -73,6 +73,12 @@ class FakeRecordingController(
     var preStopGate: CompletableDeferred<Unit>? = null
     var discardGate: CompletableDeferred<Unit>? = null
 
+    /**
+     * Holds a save's answer after its completed save is published, as the real controller's answer
+     * still has its way back to the caller's thread to make while the screen already sees the save.
+     */
+    var savedAnswerGate: CompletableDeferred<Unit>? = null
+
     var startCount: Int = 0
         private set
     var pauseCount: Int = 0
@@ -438,6 +444,7 @@ class FakeRecordingController(
         )
         completedSaveFlow.value = CompletedRecordingSave(sessionId = sessionId, hikeId = hikeId)
         resetState(preserveCompletedSave = true)
+        savedAnswerGate?.await()
         return Result.success(saved)
     }
 

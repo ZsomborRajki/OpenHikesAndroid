@@ -251,8 +251,8 @@
     <string name="map_credit_land_cover_prefix">Krajinný pokryv ©</string>
     <string name="map_credit_hiking_routes_prefix">Turistické trasy ©</string>
     <string name="motion_sensors_action">Snímače pohybu</string>
-    <string name="motion_sensors_disclosure_title">Používat snímače pohybu pro automatické pozastavení?</string>
-    <string name="motion_sensors_disclosure_body">OpenHikes může při záznamu se zapnutým automatickým pozastavením číst krokoměr a snímač pohybu telefonu, aby rozeznal odpočinek od chůze tam, kde to GPS nedokáže, třeba uvnitř budovy nebo v soutěsce. Počty kroků zůstávají v tomto telefonu: uchovávají se asi půl minuty, nikdy se neukládají k túře a nikdy se nikam neodesílají.\n\nPokud nechcete, záznam i automatické pozastavení fungují dál jako dosud, jen podle GPS. Změnit to můžete kdykoli v Nastavení.</string>
+    <string name="motion_sensors_disclosure_title">Používat snímače pohybu při záznamu?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes může při záznamu se zapnutým automatickým pozastavením číst krokoměr a snímač pohybu telefonu: aby rozeznal odpočinek od chůze tam, kde to GPS nedokáže, třeba uvnitř budovy nebo v soutěsce, a aby poznal, kterou ze dvou cest jste šli v místech bez signálu GPS. Počty kroků zůstávají v tomto telefonu: uchovávají se jen do konce záznamu, nikdy se neukládají k túře a nikdy se nikam neodesílají. Uložená trasa se dál kreslí z GPS a mapy.\n\nPokud nechcete, záznam i automatické pozastavení fungují dál jako dosud, jen podle GPS. Změnit to můžete kdykoli v Nastavení.</string>
     <string name="motion_sensors_disclosure_continue">Pokračovat</string>
     <string name="motion_sensors_disclosure_not_now">Teď ne</string>
     <string name="photo_viewer_zoom_in">Přiblížit</string>

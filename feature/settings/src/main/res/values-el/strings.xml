@@ -8,8 +8,9 @@
     <string name="settings_auto_pause_title">Αυτόματη παύση</string>
     <string name="settings_auto_pause_summary">Θέτει την εγγραφή σε παύση όταν σταματάτε για πέντε λεπτά και τη συνεχίζει όταν ξεκινάτε πάλι.</string>
     <string name="settings_motion_sensors_title">Αισθητήρες κίνησης</string>
-    <string name="settings_motion_sensors_summary_allowed">Το OpenHikes διαβάζει τον μετρητή βημάτων κατά την εγγραφή με ενεργή την αυτόματη παύση, ώστε να ξεχωρίζει τη στάση από το περπάτημα ακόμη κι όταν το GPS δεν μπορεί.</string>
-    <string name="settings_motion_sensors_summary_not_allowed">Επιτρέψτε στο OpenHikes να διαβάζει τον μετρητή βημάτων κατά την εγγραφή με ενεργή την αυτόματη παύση, ώστε να ξεχωρίζει τη στάση από το περπάτημα ακόμη κι όταν το GPS δεν μπορεί.</string>
+    <string name="settings_motion_sensors_summary_allowed">Το OpenHikes διαβάζει τον μετρητή βημάτων κατά την εγγραφή με ενεργή την αυτόματη παύση, ώστε να ξεχωρίζει τη στάση από το περπάτημα και να βρίσκει ποιο μονοπάτι ακολουθήσατε, ακόμη κι όταν το GPS δεν μπορεί.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Επιτρέψτε στο OpenHikes να διαβάζει τον μετρητή βημάτων κατά την εγγραφή με ενεργή την αυτόματη παύση, ώστε να ξεχωρίζει τη στάση από το περπάτημα και να βρίσκει ποιο μονοπάτι ακολουθήσατε, ακόμη κι όταν το GPS δεν μπορεί.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">Το OpenHikes διαβάζει τον μετρητή βημάτων κατά την εγγραφή με ενεργή την αυτόματη παύση, ώστε να ξεχωρίζει τη στάση από το περπάτημα. Επιτρέψτε του να βρίσκει επίσης ποιο μονοπάτι ακολουθήσατε, όταν το GPS δεν μπορεί.</string>
     <string name="settings_motion_sensors_allow">Να επιτρέπεται</string>
     <string name="settings_motion_sensors_open_system_settings">Ανοίγει στις ρυθμίσεις συστήματος</string>
     <string name="settings_hike_reminders_title">Υπενθυμίσεις πεζοπορίας</string>
