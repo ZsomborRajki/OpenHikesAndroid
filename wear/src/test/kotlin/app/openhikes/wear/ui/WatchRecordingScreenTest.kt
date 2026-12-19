@@ -181,6 +181,20 @@ class WatchRecordingScreenTest {
     }
 
     @Test
+    fun aResumeRefusedLocationSaysHowAndKeepsResumeAndStop() {
+        needsPermission = true
+        show(WatchRecordingFixtures.active(isPaused = true).copy(locationUnavailable = true))
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_PERMISSION_NOTE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_PERMISSION_NOTE).assertExists()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_LOCATION_NOTE).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Resume recording on this watch").performClick()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_STOP).assertExists()
+
+        assertThat(calls).containsExactly("resume")
+    }
+
+    @Test
     fun aFullDiskMidWalkIsSaidOnTheRecordingScreen() {
         show(WatchRecordingFixtures.active().copy(storageFull = true))
 

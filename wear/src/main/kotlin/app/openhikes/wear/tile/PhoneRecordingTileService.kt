@@ -102,7 +102,8 @@ class PhoneRecordingTileService :
         if (active?.walkId != walkId) return
         when (action) {
             WatchRecordingAction.PAUSE -> recorder.pause().join()
-            WatchRecordingAction.RESUME -> recorder.resume().join()
+            // Location ended: only the app can ask for it again, so a Resume drawn before does nothing.
+            WatchRecordingAction.RESUME -> if (!active.locationUnavailable) recorder.resume().join()
             // Stop asks first, in the app; the tile never offers it.
             WatchRecordingAction.STOP -> Unit
         }

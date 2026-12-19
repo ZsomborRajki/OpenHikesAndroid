@@ -24,6 +24,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -36,6 +37,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -314,52 +316,45 @@ class WatchRecorderLocationEndTest {
     }
 
     @Test
-    fun cancelledOrLateCollectorFromPauseOrPreviousSessionDoesNotInterruptNextState() = runTest {
-        // A flow that completes normally when released, even after cancellation, simulating a late collector.
-        val releaseFirst = CompletableDeferred<Unit>()
-        location.nextFlow = {
-            flow {
-                try {
-                    releaseFirst.await()
-                } catch (_: Throwable) {
-                    // Intentionally swallow to verify WatchRecorder's generation guard against a late completion.
-                }
+    fun aCollectorEndingAfterPauseOrStopNeverTouchesTheWalkThatReplacedIt() = runTest {
+        // Each held feed outlives its cancellation, then ends normally once released: a late collector.
+        val releases = mutableListOf<CompletableDeferred<Unit>>()
+        val held = {
+            flow<LocationFix> {
+                val release = CompletableDeferred<Unit>().also(releases::add)
+                withContext(NonCancellable) { release.await() }
             }
         }
+        val open = MutableSharedFlow<LocationFix>(extraBufferCapacity = 16)
+        location.nextFlow = held
         val recorder = recorder()
         recorder.start()
         runCurrent()
 
-        // Hand-pause: the stale collector completing must not flip locationUnavailable on.
+        // Paused by hand, then resumed on a new feed while the one Pause cancelled still runs.
         recorder.pause()
         runCurrent()
-        assertThat(recorder.active().isPaused).isTrue()
-        assertThat(recorder.active().locationUnavailable).isFalse()
-
-        // Resume with a new open flow: the stale collector from before Pause must not pause the resumed walk.
-        val open = MutableSharedFlow<LocationFix>(extraBufferCapacity = 16)
         location.nextFlow = { open }
         recorder.resume()
         runCurrent()
-        assertThat(recorder.active().isPaused).isFalse()
-        assertThat(recorder.active().locationUnavailable).isFalse()
+        assertThat(location.listeners).isEqualTo(2)
+        val resumed = recorder.state.value
+        val journalAfterResume = journal.bytes!!.copyOf()
 
-        // Stop and start a brand-new session while a previous session's collector finishes late.
-        val releasePrevious = CompletableDeferred<Unit>()
+        releases[0].complete(Unit)
+        runCurrent()
+
+        assertThat(location.listeners).isEqualTo(1)
+        assertThat(recorder.state.value).isSameInstanceAs(resumed)
+        assertThat(recorder.active().clock.isRunning).isTrue()
+        assertThat(journal.bytes).isEqualTo(journalAfterResume)
+
+        // Stopped, then a new walk started while the stopped walk's feed still runs.
         recorder.stop()
         runCurrent()
         recorder.acknowledge()
         runCurrent()
-
-        location.nextFlow = {
-            flow {
-                try {
-                    releasePrevious.await()
-                } catch (_: Throwable) {
-                    // Late return after Stop.
-                }
-            }
-        }
+        location.nextFlow = held
         recorder.start()
         runCurrent()
         val firstWalkId = recorder.active().walkId
@@ -367,14 +362,73 @@ class WatchRecorderLocationEndTest {
         runCurrent()
         recorder.acknowledge()
         runCurrent()
-
         location.nextFlow = { open }
         recorder.start()
         runCurrent()
-        val secondWalkId = recorder.active().walkId
-        assertThat(secondWalkId).isNotEqualTo(firstWalkId)
-        assertThat(recorder.active().isPaused).isFalse()
+        val next = recorder.state.value as WatchRecordingState.Active
+        assertThat(next.walkId).isNotEqualTo(firstWalkId)
+        assertThat(location.listeners).isEqualTo(2)
+
+        releases[1].complete(Unit)
+        runCurrent()
+
+        assertThat(recorder.state.value).isSameInstanceAs(next)
+        assertThat(recorder.active().clock.isRunning).isTrue()
         assertThat(recorder.active().locationUnavailable).isFalse()
+        assertThat(journal.entries.map { it::class }).containsExactly(WatchJournalEntry.Began::class)
+    }
+
+    @Test
+    fun aFeedEndingWhenThePauseCannotBeWrittenStillStopsTheClockAndResumeWritesTheBreakFirst() = runTest {
+        val channel = Channel<LocationFix>(Channel.UNLIMITED)
+        location.nextFlow = { channel.consumeAsFlow() }
+        val recorder = recorder()
+        recorder.start()
+        runCurrent()
+        clock.advanceBy(Duration.ofSeconds(5))
+        channel.trySend(fixAt(clock.nowEpochMillis(), 0.0))
+        clock.advanceBy(Duration.ofSeconds(5))
+        channel.trySend(fixAt(clock.nowEpochMillis(), 10.0))
+        runCurrent()
+        val written = journal.bytes!!.copyOf()
+        journal.failWrites = true
+
+        channel.close()
+        runCurrent()
+
+        val paused = recorder.active()
+        assertThat(paused.isPaused).isTrue()
+        assertThat(paused.clock.isRunning).isFalse()
+        assertThat(paused.locationUnavailable).isTrue()
+        assertThat(journal.bytes).isEqualTo(written)
+        clock.advanceBy(Duration.ofMinutes(10))
+        assertThat(paused.clock.activeMillisAt(clock.nowEpochMillis())).isEqualTo(10_000L)
+
+        // The break must reach the journal before any fix is asked for.
+        val open = MutableSharedFlow<LocationFix>(extraBufferCapacity = 16)
+        location.nextFlow = { open }
+        recorder.resume()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isTrue()
+        assertThat(location.listeners).isEqualTo(0)
+        assertThat(journal.bytes).isEqualTo(written)
+
+        journal.failWrites = false
+        recorder.resume()
+        runCurrent()
+        assertThat(recorder.active().isPaused).isFalse()
+        assertThat(journal.entries.takeLast(2).map { it::class })
+            .containsExactly(WatchJournalEntry.Paused::class, WatchJournalEntry.Resumed::class)
+            .inOrder()
+
+        clock.advanceBy(Duration.ofSeconds(5))
+        open.tryEmit(fixAt(clock.nowEpochMillis(), 500.0))
+        clock.advanceBy(Duration.ofSeconds(5))
+        open.tryEmit(fixAt(clock.nowEpochMillis(), 510.0))
+        runCurrent()
+        assertThat(recorder.active().distanceMeters).isWithin(0.5).of(20.0)
+        val replayed = checkNotNull(WatchRecordingSession.replay(journal.entries))
+        assertThat(replayed.distanceMeters).isWithin(0.5).of(20.0)
     }
 
     @Test
