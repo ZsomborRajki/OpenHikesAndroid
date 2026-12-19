@@ -174,6 +174,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val isPreparingArchiveState = MutableStateFlow(false)
     private val shareState = MutableStateFlow(HikeShareState())
     private var pendingArchiveAllowedMissingPhotoIds: Set<String> = emptySet()
+    private var pendingArchiveRequiredPhotoIds: Set<String> = emptySet()
     private val showOfflineDialogState = MutableStateFlow(false)
     private val selectedTabState = MutableStateFlow(HikeDetailTab.DETAILS)
     private val showEndWalkDialogState = MutableStateFlow(false)
@@ -734,11 +735,13 @@ class HikeDetailViewModel @AssistedInject constructor(
                     hikeId = hikeId,
                     allowedMissingPhotoIds = allowedMissingPhotoIds
                 )
-                result.onSuccess { fileName ->
+                result.onSuccess { plan ->
                     pendingArchiveAllowedMissingPhotoIds = allowedMissingPhotoIds
-                    pendingArchiveFileNameState.value = fileName
+                    pendingArchiveRequiredPhotoIds = plan.photoIds
+                    pendingArchiveFileNameState.value = plan.fileName
                 }.onFailure { error ->
                     pendingArchiveAllowedMissingPhotoIds = emptySet()
+                    pendingArchiveRequiredPhotoIds = emptySet()
                     if (error is HikeArchivePhotosUnavailableException) {
                         archivePhotosPromptState.value = HikeArchivePhotosPrompt(
                             target = HikeArchiveExportTarget.SAVE_TO_FILES,
@@ -757,14 +760,19 @@ class HikeDetailViewModel @AssistedInject constructor(
     fun onArchiveExportDestinationPicked(uriString: String?) {
         val pendingFileName = pendingArchiveFileNameState.value
         val allowedMissingPhotoIds = pendingArchiveAllowedMissingPhotoIds
+        // The originals the hiker was told the ZIP carries: one gone while Files was open, file or
+        // photo row, asks again rather than save a smaller archive as if it were complete.
+        val requiredPhotoIds = pendingArchiveRequiredPhotoIds
         pendingArchiveFileNameState.value = null
         pendingArchiveAllowedMissingPhotoIds = emptySet()
+        pendingArchiveRequiredPhotoIds = emptySet()
         if (uriString == null || pendingFileName == null) return
         viewModelScope.launch {
             val result = hikeRepository.exportHikeArchiveToUri(
                 hikeId = hikeId,
                 uriString = uriString,
-                allowedMissingPhotoIds = allowedMissingPhotoIds
+                allowedMissingPhotoIds = allowedMissingPhotoIds,
+                requiredPhotoIds = requiredPhotoIds
             )
             if (result.isSuccess) {
                 exportSuccessState.value = true

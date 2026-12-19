@@ -55,6 +55,12 @@ data class PreparedSharePhoto(
 )
 
 /**
+ * A photo archive checked before the Save picker opens: its [fileName], and the [photoIds] of the
+ * originals it will carry, which the write that follows the picker must still find.
+ */
+data class HikeArchiveSavePlan(val fileName: String, val photoIds: Set<String>)
+
+/**
  * Main-safe repository owning the local hike library, GPX import/export, and route styling.
  */
 @Suppress("TooManyFunctions")
@@ -313,20 +319,30 @@ interface HikeRepository {
         photo: HikePhoto
     ): Result<PreparedSharePhoto>
 
+    /**
+     * Checks, before the Save picker opens, that [hikeId]'s archive fits and carries every photo
+     * original but [allowedMissingPhotoIds], naming the file and the originals it will carry.
+     */
     suspend fun prepareHikeArchiveFileName(
         hikeId: HikeId,
         allowedMissingPhotoIds: Set<String> = emptySet()
-    ): Result<String> = Result.failure(UnsupportedOperationException("Unused"))
+    ): Result<HikeArchiveSavePlan> = Result.failure(UnsupportedOperationException("Unused"))
 
     suspend fun exportHikeArchive(
         hikeId: HikeId,
         allowedMissingPhotoIds: Set<String> = emptySet()
     ): Result<ExportedHikeArchive>
 
+    /**
+     * Writes [hikeId]'s archive to [uriString], refusing it, and leaving a file already there
+     * untouched, when any original but [allowedMissingPhotoIds] is missing, including any of
+     * [requiredPhotoIds] (a [HikeArchiveSavePlan]'s) whose photo has gone since.
+     */
     suspend fun exportHikeArchiveToUri(
         hikeId: HikeId,
         uriString: String,
-        allowedMissingPhotoIds: Set<String> = emptySet()
+        allowedMissingPhotoIds: Set<String> = emptySet(),
+        requiredPhotoIds: Set<String> = emptySet()
     ): Result<Unit>
 
     /**

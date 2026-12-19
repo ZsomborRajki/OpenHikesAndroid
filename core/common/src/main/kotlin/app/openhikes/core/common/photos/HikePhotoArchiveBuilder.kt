@@ -76,8 +76,16 @@ class PreparedHikeArchive internal constructor(
             writeEntry(zip, "$stem/$stem.gpx", gpxBytes)
             for ((photo, entryPath) in includedPhotos) {
                 val entryMax = minOf(limits.maxPhotoBytes, remainingPhotoBudget)
+                // An original gone between preparing and writing is refused like one missing at
+                // preparation, never left out of the ZIP in silence.
                 val stream = openPhotoStream(photo)
-                    ?: throw IOException("Missing photo stream for ${photo.id}")
+                    ?: throw HikeArchivePhotosUnavailableException(
+                        availability = availability.copy(
+                            includedPhotoIds = availability.includedPhotoIds - photo.id,
+                            missingPhotoIds = availability.missingPhotoIds + photo.id
+                        ),
+                        message = "Photo original ${photo.id} went missing while the archive was written"
+                    )
                 val copied = stream.use { input ->
                     writeBoundedStreamEntry(zip, entryPath, input, buffer, entryMax)
                 }
@@ -217,7 +225,8 @@ object HikePhotoArchiveBuilder {
         hasPhoto: (HikePhoto) -> Boolean,
         photoByteCount: (HikePhoto) -> Long? = { null },
         limits: HikeArchiveLimits = HikeArchiveLimits(),
-        allowedMissingPhotoIds: Set<String> = emptySet()
+        allowedMissingPhotoIds: Set<String> = emptySet(),
+        requiredPhotoIds: Set<String> = emptySet()
     ): String {
         val layout = prepareLayout(hike, stem, hasPhoto, limits)
         val maxGpxAllowed = minOf(limits.maxGpxBytes.toLong(), limits.maxTotalBytes - layout.credits.byteCount)
@@ -228,7 +237,7 @@ object HikePhotoArchiveBuilder {
         ) ?: throw HikeArchiveTooLargeException("GPX exceeds archive size limit")
         val photoBudget = limits.maxTotalBytes - gpxBytesCount - layout.credits.byteCount
         checkPhotoSizes(layout.includedPhotos, photoByteCount, limits, photoBudget)
-        checkAvailability(layout.availability, allowedMissingPhotoIds)
+        checkAvailability(layout.availability, allowedMissingPhotoIds, requiredPhotoIds)
         return "$stem.zip"
     }
 
@@ -242,7 +251,8 @@ object HikePhotoArchiveBuilder {
         hasPhoto: (HikePhoto) -> Boolean,
         photoByteCount: (HikePhoto) -> Long? = { null },
         limits: HikeArchiveLimits = HikeArchiveLimits(),
-        allowedMissingPhotoIds: Set<String> = emptySet()
+        allowedMissingPhotoIds: Set<String> = emptySet(),
+        requiredPhotoIds: Set<String> = emptySet()
     ): PreparedHikeArchive {
         val layout = prepareLayout(hike, stem, hasPhoto, limits)
         val maxGpxAllowed = minOf(limits.maxGpxBytes.toLong(), limits.maxTotalBytes - layout.credits.byteCount)
@@ -253,10 +263,10 @@ object HikePhotoArchiveBuilder {
         ) ?: throw HikeArchiveTooLargeException("GPX exceeds archive size limit")
         val photoBudget = limits.maxTotalBytes - gpxBytes.size.toLong() - layout.credits.byteCount
         checkPhotoSizes(layout.includedPhotos, photoByteCount, limits, photoBudget)
-        checkAvailability(layout.availability, allowedMissingPhotoIds)
+        val availability = checkAvailability(layout.availability, allowedMissingPhotoIds, requiredPhotoIds)
         return PreparedHikeArchive(
             fileName = "$stem.zip",
-            availability = layout.availability,
+            availability = availability,
             stem = stem,
             gpxBytes = gpxBytes,
             includedPhotos = layout.includedPhotos,
@@ -394,18 +404,35 @@ internal class ArchiveCreditFiles(val text: ByteArray, val data: ByteArray) {
         get() = (if (text.isNotEmpty()) 1 else 0) + (if (data.isNotEmpty()) 1 else 0)
 }
 
-private fun checkAvailability(availability: HikeArchivePhotoAvailability, allowedMissingPhotoIds: Set<String>) {
-    if (!availability.hasIncludedPhotos) {
+/**
+ * Refuses an archive with no photo original at all, or one leaving out an original the caller did
+ * not approve in [allowedMissingPhotoIds]. Each of [requiredPhotoIds], the originals the hiker was
+ * told the archive would carry, must still be in it: one whose photo row has gone since counts as
+ * missing too.
+ */
+private fun checkAvailability(
+    availability: HikeArchivePhotoAvailability,
+    allowedMissingPhotoIds: Set<String>,
+    requiredPhotoIds: Set<String>
+): HikeArchivePhotoAvailability {
+    val vanished = requiredPhotoIds - availability.includedPhotoIds - availability.missingPhotoIds
+    val checked = if (vanished.isEmpty()) {
+        availability
+    } else {
+        availability.copy(missingPhotoIds = availability.missingPhotoIds + vanished)
+    }
+    if (!checked.hasIncludedPhotos) {
         throw HikeArchivePhotosUnavailableException(
-            availability = availability,
+            availability = checked,
             message = "No photo originals are available for this archive"
         )
     }
-    val unapprovedMissing = availability.missingPhotoIds - allowedMissingPhotoIds
+    val unapprovedMissing = checked.missingPhotoIds - allowedMissingPhotoIds
     if (unapprovedMissing.isNotEmpty()) {
         throw HikeArchivePhotosUnavailableException(
-            availability = availability,
+            availability = checked,
             message = "${unapprovedMissing.size} photo original(s) are unavailable for this archive"
         )
     }
+    return checked
 }

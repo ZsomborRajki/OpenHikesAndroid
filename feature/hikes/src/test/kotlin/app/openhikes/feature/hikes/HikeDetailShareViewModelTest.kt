@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchiveLimits
+import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
@@ -253,10 +254,8 @@ class HikeDetailShareViewModelTest {
             viewModel.onArchiveExportDestinationPicked("content://exports/partial.zip")
             advanceUntilIdle()
             assertThat(expectMostRecentItem().exportSuccess).isTrue()
-            assertThat(zipEntryNames(repo.lastExportedArchiveUri!!.second)).containsExactly(
-                "Thumsee Loop-1970-01-01/Thumsee Loop-1970-01-01.gpx",
-                "Thumsee Loop-1970-01-01/Photos/photo-1.jpeg"
-            )
+            assertThat(zipEntryNames(repo.lastExportedArchiveUri!!.second))
+                .containsExactlyElementsIn(archiveEntries(hike, 1))
 
             // Share prompts before writing the share file; confirming writes the exact partial ZIP.
             viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.PHOTO_ARCHIVE))
@@ -270,10 +269,8 @@ class HikeDetailShareViewModelTest {
             viewModel.onArchivePromptAction(HikeArchivePromptAction.Confirm)
             advanceUntilIdle()
             assertThat(expectMostRecentItem().share.ready?.mimeType).isEqualTo("application/zip")
-            assertThat(zipEntryNames(repo.lastSharedArchiveZipBytes!!)).containsExactly(
-                "Thumsee Loop-1970-01-01/Thumsee Loop-1970-01-01.gpx",
-                "Thumsee Loop-1970-01-01/Photos/photo-1.jpeg"
-            )
+            assertThat(zipEntryNames(repo.lastSharedArchiveZipBytes!!))
+                .containsExactlyElementsIn(archiveEntries(hike, 1))
 
             cancelAndIgnoreRemainingEvents()
         }
@@ -349,10 +346,8 @@ class HikeDetailShareViewModelTest {
             val state = expectMostRecentItem()
             assertThat(state.archivePhotosPrompt).isNull()
             assertThat(state.share.ready?.mimeType).isEqualTo("application/zip")
-            assertThat(zipEntryNames(repo.lastSharedArchiveZipBytes!!)).containsExactly(
-                "Thumsee Loop-1970-01-01/Thumsee Loop-1970-01-01.gpx",
-                "Thumsee Loop-1970-01-01/Photos/photo-1.jpeg"
-            )
+            assertThat(zipEntryNames(repo.lastSharedArchiveZipBytes!!))
+                .containsExactlyElementsIn(archiveEntries(hike, 1))
 
             cancelAndIgnoreRemainingEvents()
         }
@@ -416,14 +411,60 @@ class HikeDetailShareViewModelTest {
             viewModel.onArchiveExportDestinationPicked("content://exports/complete.zip")
             advanceUntilIdle()
             assertThat(expectMostRecentItem().exportSuccess).isTrue()
-            assertThat(zipEntryNames(repo.lastExportedArchiveUri!!.second)).containsExactly(
-                "Thumsee Loop-1970-01-01/Thumsee Loop-1970-01-01.gpx",
-                "Thumsee Loop-1970-01-01/Photos/photo-1.jpeg",
-                "Thumsee Loop-1970-01-01/Photos/photo-2.jpeg"
-            )
+            assertThat(zipEntryNames(repo.lastExportedArchiveUri!!.second))
+                .containsExactlyElementsIn(archiveEntries(hike, 2))
 
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun photoRowDeletedWhileFilesIsOpenAsksAgainInsteadOfSavingTheRestAsComplete() = runTest {
+        val p1 = HikePhoto(id = "p-1", hikeId = HikeId("h1"), capturedAtEpochMillis = 10_000L)
+        val p2 = HikePhoto(id = "p-2", hikeId = HikeId("h1"), capturedAtEpochMillis = 20_000L)
+        val hike = sampleDetailHike().copy(photos = listOf(p1, p2))
+        val repo = FakeHikeRepository(listOf(hike)).apply {
+            putPhotoBytesForTest("p-1", sampleJpegBytes())
+            putPhotoBytesForTest("p-2", sampleJpegBytes())
+        }
+        val viewModel = createViewModel(hike = hike, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().pendingArchiveFileName).isNotNull()
+
+            // The row and its file go while Files is open; the set offered at preflight still counts.
+            repo.removePhoto(HikeId("h1"), "p-2").getOrThrow()
+            viewModel.onArchiveExportDestinationPicked("content://exports/complete.zip")
+            advanceUntilIdle()
+            val afterRemoval = expectMostRecentItem()
+            assertThat(afterRemoval.exportSuccess).isFalse()
+            assertThat(afterRemoval.archivePhotosPrompt?.isPartial).isTrue()
+            assertThat(afterRemoval.archivePhotosPrompt?.availability?.missingPhotoIds).containsExactly("p-2")
+            assertThat(repo.lastExportedArchiveUri).isNull()
+
+            // Keeping what is available asks for a destination again and saves the one photo left.
+            viewModel.onArchivePromptAction(HikeArchivePromptAction.Confirm)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().pendingArchiveFileName).isNotNull()
+            viewModel.onArchiveExportDestinationPicked("content://exports/complete.zip")
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().exportSuccess).isTrue()
+            assertThat(zipEntryNames(repo.lastExportedArchiveUri!!.second))
+                .containsExactlyElementsIn(archiveEntries(hike, 1))
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** Entry names follow the archive's local-date stem, so they never depend on the host's zone. */
+    private fun archiveEntries(hike: Hike, photoCount: Int): List<String> {
+        val stem = HikePhotoArchiveBuilder.archiveStem(hike)
+        return listOf("$stem/$stem.gpx") + (1..photoCount).map { "$stem/Photos/photo-$it.jpeg" }
     }
 
     private fun sampleJpegBytes(): ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())

@@ -226,6 +226,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         defaultDispatcher = defaultDispatcher,
         shareCache = shareCache,
         creditWording = ResourcePhotoCreditWording(context),
+        archiveStagingDir = { File(context.cacheDir, ARCHIVE_STAGING_DIR) },
         archiveLimits = { singleHikeArchiveLimits }
     )
     private val libraryMetricsStore = LibraryMetricsStore(
@@ -748,7 +749,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override suspend fun prepareHikeArchiveFileName(
         hikeId: HikeId,
         allowedMissingPhotoIds: Set<String>
-    ): Result<String> = withHike(hikeId) { hikePhotoImportStore.prepareHikeArchiveFileName(it, allowedMissingPhotoIds) }
+    ): Result<HikeArchiveSavePlan> = withHike(hikeId) {
+        hikePhotoImportStore.prepareHikeArchiveFileName(it, allowedMissingPhotoIds)
+    }
 
     override suspend fun exportHikeArchive(
         hikeId: HikeId,
@@ -760,9 +763,10 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override suspend fun exportHikeArchiveToUri(
         hikeId: HikeId,
         uriString: String,
-        allowedMissingPhotoIds: Set<String>
+        allowedMissingPhotoIds: Set<String>,
+        requiredPhotoIds: Set<String>
     ): Result<Unit> = withHike(hikeId) {
-        hikePhotoImportStore.exportHikeArchiveToUri(it, uriString, allowedMissingPhotoIds)
+        hikePhotoImportStore.exportHikeArchiveToUri(it, uriString, allowedMissingPhotoIds, requiredPhotoIds)
     }
 
     override suspend fun prepareShareFile(
@@ -846,3 +850,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         return importedId
     }
 }
+
+/** The cache folder a Save to Files stages a hike's photo archive in before writing the file. */
+private const val ARCHIVE_STAGING_DIR = "hike_archive_staging"

@@ -15,7 +15,6 @@ import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
-import java.io.IOException
 import java.io.InputStream
 import java.time.Instant
 import java.time.ZoneOffset
@@ -551,15 +550,47 @@ class HikePhotoArchiveBuilderTest {
     @Test
     fun failsInsteadOfSilentlyDroppingPhotoWhenStreamVanishesMidWrite() {
         val hike = sampleArchiveHike()
-        assertThrows(IOException::class.java) {
+        val vanished = assertThrows(HikeArchivePhotosUnavailableException::class.java) {
             HikePhotoArchiveBuilder.writeStreaming(
                 hike = hike,
                 stem = HikePhotoArchiveBuilder.archiveStem(hike, ZoneOffset.UTC),
-                hasPhoto = { it.id == "p-1" },
-                openPhotoStream = { null },
-                output = ByteArrayOutputStream()
+                hasPhoto = { it.id != "p-3" },
+                openPhotoStream = { if (it.id == "p-1") ByteArrayInputStream(byteArrayOf(1, 2, 3)) else null },
+                output = ByteArrayOutputStream(),
+                allowedMissingPhotoIds = setOf("p-3")
             )
         }
+        // The approved p-3 and the vanished p-2 are both reported, so the hiker is asked again.
+        assertThat(vanished.availability.includedPhotoIds).containsExactly("p-1")
+        assertThat(vanished.availability.missingPhotoIds).containsExactly("p-2", "p-3")
+    }
+
+    @Test
+    fun refusesWhenAPhotoTheHikerWasPromisedHasLostItsRow() {
+        val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val p1 = HikePhoto(id = "u-1", hikeId = hikeId, capturedAtEpochMillis = baseMillis + 60_000L)
+        val hikeAfterRemoval = bareHike(pointCount = 2).copy(title = "Hill", photos = listOf(p1))
+
+        val removed = assertThrows(HikeArchivePhotosUnavailableException::class.java) {
+            HikePhotoArchiveBuilder.prepareArchive(
+                hike = hikeAfterRemoval,
+                hasPhoto = { true },
+                requiredPhotoIds = setOf("u-1", "u-2")
+            )
+        }
+        assertThat(removed.availability.includedPhotoIds).containsExactly("u-1")
+        assertThat(removed.availability.missingPhotoIds).containsExactly("u-2")
+
+        // Once the hiker approves leaving it out, the one remaining photo is written.
+        val approved = HikePhotoArchiveBuilder.prepareArchive(
+            hike = hikeAfterRemoval,
+            hasPhoto = { true },
+            allowedMissingPhotoIds = setOf("u-2"),
+            requiredPhotoIds = setOf("u-1", "u-2")
+        )
+        val out = ByteArrayOutputStream()
+        approved.writeTo(out) { ByteArrayInputStream(fakeJpeg) }
+        assertThat(unzip(out.toByteArray()).keys.filter { "/Photos/" in it }).hasSize(1)
     }
 
     private fun timestampedHike(pointCount: Int): Hike {

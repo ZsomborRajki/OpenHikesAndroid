@@ -1055,7 +1055,8 @@ class DefaultTrailWalkControllerTest {
         override suspend fun exportHikeArchiveToUri(
             hikeId: HikeId,
             uriString: String,
-            allowedMissingPhotoIds: Set<String>
+            allowedMissingPhotoIds: Set<String>,
+            requiredPhotoIds: Set<String>
         ) = error("Unused")
         override suspend fun prepareShareFile(
             hikeId: HikeId,
