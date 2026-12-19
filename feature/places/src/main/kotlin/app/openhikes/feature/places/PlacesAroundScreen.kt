@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
@@ -46,6 +47,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceAroundEntry
 import app.openhikes.core.model.TrailPlaceReach
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.ui.components.PlaceFilterSaveBanner
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.TrailPlaceKindChips
@@ -80,6 +82,8 @@ fun PlacesAroundRoute(
         onBack = onBack,
         onSelectReach = viewModel::onSelectReach,
         onToggleSymbol = viewModel::onToggleSymbol,
+        onRetryFilterSave = viewModel::onRetryFilterSave,
+        onDismissFilterSaveError = viewModel::onDismissFilterSaveError,
         onRetrySearch = viewModel::onRetrySearch,
         onOpenPlace = viewModel::onSelectPlace,
         onAddPlace = viewModel::onAddPlace,
@@ -119,6 +123,8 @@ fun PlacesAroundScreen(
     onOpenUrl: (String) -> Unit,
     onDismissSaveRefusal: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetryFilterSave: () -> Unit = {},
+    onDismissFilterSaveError: () -> Unit = {},
     onTakeCardPhoto: () -> Unit = {},
     onAddCardPhotos: () -> Unit = {},
     onOpenPhoto: (String) -> Unit = {},
@@ -152,6 +158,8 @@ fun PlacesAroundScreen(
                 onBack = onBack,
                 onSelectReach = onSelectReach,
                 onToggleSymbol = onToggleSymbol,
+                onRetryFilterSave = onRetryFilterSave,
+                onDismissFilterSaveError = onDismissFilterSaveError,
                 onRetrySearch = onRetrySearch,
                 onOpenPlace = onOpenPlace,
                 onAddPlace = onAddPlace
@@ -164,12 +172,15 @@ fun PlacesAroundScreen(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun PlacesAroundListContent(
     uiState: PlacesAroundUiState,
     onBack: () -> Unit,
     onSelectReach: (TrailPlaceReach) -> Unit,
     onToggleSymbol: (TrailPlaceSymbol, Boolean) -> Unit,
+    onRetryFilterSave: () -> Unit,
+    onDismissFilterSaveError: () -> Unit,
     onRetrySearch: () -> Unit,
     onOpenPlace: (String) -> Unit,
     onAddPlace: (String) -> Unit
@@ -197,40 +208,64 @@ private fun PlacesAroundListContent(
                     onSelectReach = onSelectReach
                 )
             }
+            if (uiState.failedFilterSymbols.isNotEmpty()) {
+                item(key = "filter_save_error") {
+                    PlaceFilterSaveBanner(
+                        failedSymbols = uiState.failedFilterSymbols,
+                        onRetry = onRetryFilterSave,
+                        onDismiss = onDismissFilterSaveError
+                    )
+                }
+            }
             item(key = "status") { PlacesAroundStatusBlock(uiState = uiState, onRetry = onRetrySearch) }
-            if (uiState.listing.onTrail.isNotEmpty()) {
-                item(key = "on_trail") {
-                    PlacesAroundSectionCard(
-                        title = stringResource(R.string.places_around_section_on_trail),
-                        entries = uiState.listing.onTrail,
-                        distanceUnit = uiState.distanceUnit,
-                        sectionTag = OpenHikesTestTags.PLACES_AROUND_ON_TRAIL,
-                        onOpenPlace = onOpenPlace,
-                        onAddPlace = onAddPlace
-                    )
-                }
-            }
-            if (uiState.listing.nearby.isNotEmpty()) {
-                item(key = "nearby") {
-                    PlacesAroundSectionCard(
-                        title = stringResource(R.string.places_around_section_nearby),
-                        entries = uiState.listing.nearby,
-                        distanceUnit = uiState.distanceUnit,
-                        sectionTag = OpenHikesTestTags.PLACES_AROUND_NEARBY,
-                        onOpenPlace = onOpenPlace,
-                        onAddPlace = onAddPlace
-                    )
-                }
-            }
-            item(key = "footer") {
-                Text(
-                    text = stringResource(R.string.places_around_footer),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            placesAroundListingSections(
+                uiState = uiState,
+                onOpenPlace = onOpenPlace,
+                onAddPlace = onAddPlace
+            )
+            item(key = "footer") { PlacesAroundFooter() }
         }
     }
+}
+
+private fun LazyListScope.placesAroundListingSections(
+    uiState: PlacesAroundUiState,
+    onOpenPlace: (String) -> Unit,
+    onAddPlace: (String) -> Unit
+) {
+    if (uiState.listing.onTrail.isNotEmpty()) {
+        item(key = "on_trail") {
+            PlacesAroundSectionCard(
+                title = stringResource(R.string.places_around_section_on_trail),
+                entries = uiState.listing.onTrail,
+                distanceUnit = uiState.distanceUnit,
+                sectionTag = OpenHikesTestTags.PLACES_AROUND_ON_TRAIL,
+                onOpenPlace = onOpenPlace,
+                onAddPlace = onAddPlace
+            )
+        }
+    }
+    if (uiState.listing.nearby.isNotEmpty()) {
+        item(key = "nearby") {
+            PlacesAroundSectionCard(
+                title = stringResource(R.string.places_around_section_nearby),
+                entries = uiState.listing.nearby,
+                distanceUnit = uiState.distanceUnit,
+                sectionTag = OpenHikesTestTags.PLACES_AROUND_NEARBY,
+                onOpenPlace = onOpenPlace,
+                onAddPlace = onAddPlace
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlacesAroundFooter() {
+    Text(
+        text = stringResource(R.string.places_around_footer),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable

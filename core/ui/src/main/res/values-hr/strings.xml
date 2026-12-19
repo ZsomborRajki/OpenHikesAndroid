@@ -264,4 +264,8 @@
     <string name="photo_caption_license_only">Fotografija · %1$s</string>
     <string name="photo_viewer_position">Fotografija %1$d od %2$d</string>
     <string name="photo_viewer_position_credit">Fotografija %1$d od %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">Nije moguće spremiti „%1$s”. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
+    <string name="place_filter_save_failed_multiple">Promjene nije moguće spremiti. Pokušajte ponovno.</string>
+    <string name="place_filter_save_dismiss">Odbaci</string>
+    <string name="place_filter_save_try_again">Pokušaj ponovno</string>
 </resources>

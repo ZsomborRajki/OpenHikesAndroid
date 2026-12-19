@@ -169,6 +169,7 @@ data class TrailFoundPlaceRow(
 data class TrailMakerPlacesState(
     val isAvailable: Boolean = false,
     val shownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet(),
+    val failedSymbols: Set<TrailPlaceSymbol> = emptySet(),
     val isSearching: Boolean = false,
     val canSearchArea: Boolean = false,
     val notice: TrailPlaceSearchNotice? = null,
@@ -277,6 +278,10 @@ sealed interface TrailMakerAction {
     sealed interface Places : TrailMakerAction
 
     data class TogglePlaceKind(val symbol: TrailPlaceSymbol, val visible: Boolean) : Places
+
+    data object RetryPlaceKindSaves : Places
+
+    data object DismissPlaceKindSaveError : Places
 
     data class OpenFoundPlace(val placeId: String) : Places
 

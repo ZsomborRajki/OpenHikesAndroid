@@ -8,6 +8,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.PlaceSymbolFilterSaves
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
@@ -68,6 +69,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -152,6 +154,9 @@ class TrailMakerViewModel @Inject constructor(
 
     /** The kinds of place the app-wide chips ask for; see [TrailMakerAction.TogglePlaceKind]. */
     private var shownPlaceSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet()
+    private var shownFilterOverrides: Map<TrailPlaceSymbol, Boolean> = emptyMap()
+    private var failedFilterSymbols: Set<TrailPlaceSymbol> = emptySet()
+    private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
     private var canSearchVisibleArea: Boolean = false
     private var publishedPlaces: PublishedPlaces? = null
     private var placeRowsCache: Pair<PlaceRowsKey, List<TrailFoundPlaceRow>>? = null
@@ -577,6 +582,7 @@ class TrailMakerViewModel @Inject constructor(
                     savedRouteColoring = settings.routeColoring
                     routeColoring = settings.routeColoring
                     shownPlaceSymbols = settings.shownSearchPlaceSymbols
+                    filterSaves.onStored(settings.shownSearchPlaceSymbols)
                     if (photosShown && !settings.trailPhotosShown) hidePhotos()
                     photosShown = settings.trailPhotosShown
                     if (redrawsMap) {
@@ -585,6 +591,15 @@ class TrailMakerViewModel @Inject constructor(
                         publishUiState()
                     }
                 }
+        }
+        viewModelScope.launch {
+            combine(filterSaves.shownValues, filterSaves.failedSymbols) { shown, failed ->
+                shown to failed
+            }.collect { (shown, failed) ->
+                shownFilterOverrides = shown
+                failedFilterSymbols = failed
+                publishUiState()
+            }
         }
         viewModelScope.launch {
             trailDraftRepository.recentStops.collect { list ->
@@ -912,11 +927,9 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun onPlacesAction(action: TrailMakerAction.Places) {
         when (action) {
-            is TrailMakerAction.TogglePlaceKind -> viewModelScope.launch {
-                // The app-wide choice *Places Around Trail* shares; the settings flow redraws the pins.
-                runCatching { userSettingsRepository.setPlaceSymbolVisible(action.symbol, action.visible) }
-                    .onFailure { error -> if (error !is IOException) throw error }
-            }
+            is TrailMakerAction.TogglePlaceKind -> filterSaves.toggle(action.symbol, action.visible)
+            TrailMakerAction.RetryPlaceKindSaves -> filterSaves.retryFailed()
+            TrailMakerAction.DismissPlaceKindSaveError -> filterSaves.dismissFailures()
             is TrailMakerAction.OpenFoundPlace -> openFoundPlace(action.placeId)
             is TrailMakerAction.SetPhotosShown -> viewModelScope.launch {
                 // App-wide, like the kinds; the settings flow takes the photos off when it lands.
@@ -1298,7 +1311,8 @@ class TrailMakerViewModel @Inject constructor(
             ?: foundPhotoRows(photoFinder.spots, engine.routeCoordinates).also { photoRowsCache = photoKey to it }
         return TrailMakerPlacesState(
             isAvailable = placeFinder.isAvailable || photoFinder.isAvailable,
-            shownSymbols = shownPlaceSymbols,
+            shownSymbols = filterSaves.resolveShownSymbols(shownPlaceSymbols, shownFilterOverrides),
+            failedSymbols = failedFilterSymbols,
             isSearching = placeFinder.isSearching || photoFinder.isSearching,
             canSearchArea = canSearchVisibleArea,
             notice = TrailPlaceSearchNotices.combined(

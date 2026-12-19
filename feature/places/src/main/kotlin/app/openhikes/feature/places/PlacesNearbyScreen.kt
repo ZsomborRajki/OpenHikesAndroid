@@ -39,6 +39,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.ui.components.PlaceFilterSaveBanner
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.TrailPlaceKindChips
@@ -73,6 +74,8 @@ fun PlacesNearbyRoute(
         uiState = uiState,
         onBack = onBack,
         onToggleSymbol = viewModel::onToggleSymbol,
+        onRetryFilterSave = viewModel::onRetryFilterSave,
+        onDismissFilterSaveError = viewModel::onDismissFilterSaveError,
         onRetry = viewModel::onRetry,
         onOpenPlace = viewModel::onSelectPlace,
         onAddPlace = viewModel::onAddPlace,
@@ -111,6 +114,8 @@ fun PlacesNearbyScreen(
     onOpenUrl: (String) -> Unit,
     onDismissSaveRefusal: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetryFilterSave: () -> Unit = {},
+    onDismissFilterSaveError: () -> Unit = {},
     onTakeCardPhoto: () -> Unit = {},
     onAddCardPhotos: () -> Unit = {},
     onOpenPhoto: (String) -> Unit = {},
@@ -143,6 +148,8 @@ fun PlacesNearbyScreen(
                 uiState = uiState,
                 onBack = onBack,
                 onToggleSymbol = onToggleSymbol,
+                onRetryFilterSave = onRetryFilterSave,
+                onDismissFilterSaveError = onDismissFilterSaveError,
                 onRetry = onRetry,
                 onOpenPlace = onOpenPlace,
                 onAddPlace = onAddPlace
@@ -155,11 +162,14 @@ fun PlacesNearbyScreen(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun PlacesNearbyListContent(
     uiState: PlacesNearbyUiState,
     onBack: () -> Unit,
     onToggleSymbol: (TrailPlaceSymbol, Boolean) -> Unit,
+    onRetryFilterSave: () -> Unit,
+    onDismissFilterSaveError: () -> Unit,
     onRetry: () -> Unit,
     onOpenPlace: (String) -> Unit,
     onAddPlace: (String) -> Unit
@@ -184,33 +194,25 @@ private fun PlacesNearbyListContent(
                     onToggleSymbol = onToggleSymbol
                 )
             }
+            if (uiState.failedFilterSymbols.isNotEmpty()) {
+                item(key = "filter_save_error") {
+                    PlaceFilterSaveBanner(
+                        failedSymbols = uiState.failedFilterSymbols,
+                        onRetry = onRetryFilterSave,
+                        onDismiss = onDismissFilterSaveError
+                    )
+                }
+            }
             item(key = "status") {
                 PlacesNearbyStatusBlock(uiState = uiState, onRetry = onRetry)
             }
             if (uiState.entries.isNotEmpty()) {
                 item(key = "list") {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(PlaceCardCornerRadius),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(OpenHikesTestTags.PLACES_NEARBY_LIST)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            uiState.entries.forEachIndexed { index, item ->
-                                if (index > 0) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                }
-                                TrailPlaceAroundListRow(
-                                    entry = item.entry,
-                                    distanceUnit = uiState.distanceUnit,
-                                    overrideDistanceMeters = item.meters,
-                                    onOpen = { onOpenPlace(item.id) },
-                                    onAdd = { onAddPlace(item.id) }
-                                )
-                            }
-                        }
-                    }
+                    PlacesNearbyEntriesCard(
+                        uiState = uiState,
+                        onOpenPlace = onOpenPlace,
+                        onAddPlace = onAddPlace
+                    )
                 }
             }
             item(key = "footer") {
@@ -218,6 +220,36 @@ private fun PlacesNearbyListContent(
                     text = stringResource(R.string.places_nearby_footer),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlacesNearbyEntriesCard(
+    uiState: PlacesNearbyUiState,
+    onOpenPlace: (String) -> Unit,
+    onAddPlace: (String) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(PlaceCardCornerRadius),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(OpenHikesTestTags.PLACES_NEARBY_LIST)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            uiState.entries.forEachIndexed { index, item ->
+                if (index > 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                TrailPlaceAroundListRow(
+                    entry = item.entry,
+                    distanceUnit = uiState.distanceUnit,
+                    overrideDistanceMeters = item.meters,
+                    onOpen = { onOpenPlace(item.id) },
+                    onAdd = { onAddPlace(item.id) }
                 )
             }
         }

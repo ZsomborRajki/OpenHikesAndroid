@@ -24,6 +24,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.PlacesAroundRoute
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -271,6 +272,64 @@ class PlacesAroundViewModelTest {
             val loaded = checkNotNull(overlayState.claimFor(routeKey))
             assertThat(loaded.overlay.pins.map { it.id }).containsExactly("own-1")
             assertThat(loaded.handler).isSameInstanceAs(early.handler)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun failedPlaceFilterSaveKeepsLastSavedFilterSkipsWidenedSearchAndRecoversOnRetry() = runTest {
+        val pointSource = FakeTrailPointSource()
+        val settingsRepo = FakeUserSettingsRepository(
+            initialSettings = UserSettings(hiddenPlaceSymbols = setOf(TrailPlaceSymbol.SUMMIT))
+        )
+        val overlayState = TrailPlacesOverlayState()
+        val viewModel = createViewModel(
+            pointSource = pointSource,
+            settingsRepository = settingsRepo,
+            overlayState = overlayState
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val loaded = expectMostRecentItem()
+            val searchesBefore = pointSource.searchCount
+            val listedBefore = listedIds(loaded)
+            val pinsBefore = candidatePinIds(overlayState)
+            assertThat(loaded.shownSymbols).doesNotContain(TrailPlaceSymbol.SUMMIT)
+
+            // Failing toggle to turn SUMMIT on keeps saved listing/pins and does not widen corridor search.
+            settingsRepo.nextWriteFailure = IOException("disk full")
+            viewModel.onToggleSymbol(TrailPlaceSymbol.SUMMIT, visible = true)
+            advanceUntilIdle()
+
+            val failed = expectMostRecentItem()
+            assertThat(failed.failedFilterSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(failed.shownSymbols).doesNotContain(TrailPlaceSymbol.SUMMIT)
+            assertThat(listedIds(failed)).isEqualTo(listedBefore)
+            assertThat(candidatePinIds(overlayState)).isEqualTo(pinsBefore)
+            assertThat(pointSource.searchCount).isEqualTo(searchesBefore)
+
+            // Retry persists SUMMIT, clears the error, and triggers the widened search.
+            viewModel.onRetryFilterSave()
+            advanceUntilIdle()
+
+            val retried = expectMostRecentItem()
+            assertThat(retried.failedFilterSymbols).isEmpty()
+            assertThat(retried.shownSymbols).contains(TrailPlaceSymbol.SUMMIT)
+            assertThat(settingsRepo.currentSettings.shownSearchPlaceSymbols).contains(TrailPlaceSymbol.SUMMIT)
+            assertThat(pointSource.searchCount).isGreaterThan(searchesBefore)
+
+            // Dismiss clears a failure while leaving saved settings intact.
+            settingsRepo.nextWriteFailure = IOException("disk full")
+            viewModel.onToggleSymbol(TrailPlaceSymbol.SHELTER, visible = false)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().failedFilterSymbols).containsExactly(TrailPlaceSymbol.SHELTER)
+
+            viewModel.onDismissFilterSaveError()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().failedFilterSymbols).isEmpty()
+            assertThat(settingsRepo.currentSettings.shownSearchPlaceSymbols).contains(TrailPlaceSymbol.SHELTER)
             cancelAndIgnoreRemainingEvents()
         }
     }

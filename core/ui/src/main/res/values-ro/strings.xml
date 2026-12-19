@@ -264,4 +264,8 @@
     <string name="photo_caption_license_only">Poză · %1$s</string>
     <string name="photo_viewer_position">Poza %1$d din %2$d</string>
     <string name="photo_viewer_position_credit">Poza %1$d din %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">„%1$s” nu a putut fi salvat. Verificați spațiul disponibil și reîncercați.</string>
+    <string name="place_filter_save_failed_multiple">Modificările nu au putut fi salvate. Reîncercați.</string>
+    <string name="place_filter_save_dismiss">Închideți</string>
+    <string name="place_filter_save_try_again">Reîncercați</string>
 </resources>
