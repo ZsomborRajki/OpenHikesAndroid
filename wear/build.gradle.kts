@@ -15,8 +15,7 @@ android {
     defaultConfig {
         // The Data Layer only connects apps that share a package name and signing key.
         applicationId = "app.openhikes"
-        versionCode = 1
-        versionName = "0.1.0"
+        // Version name and code come from the release tag and run number (build-logic's ReleaseVersions).
     }
 
     buildTypes {
