@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Chargement de l’itinéraire…</string>
     <string name="community_preview_failure_title">Impossible de charger ce sentier</string>
     <string name="community_preview_failure_body">Vérifiez votre connexion et réessayez.</string>
+    <string name="community_preview_rate_limited_body">Patientez un instant, puis réessayez.</string>
     <string name="community_preview_elevation_credit">Altitude fournie par %1$s.</string>
     <string name="community_preview_stats_distance">Distance</string>
     <string name="community_preview_stats_gain">Dénivelé positif</string>
