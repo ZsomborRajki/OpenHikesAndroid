@@ -6,7 +6,6 @@ import app.openhikes.core.model.KeptTileClaimDecision
 import app.openhikes.core.model.KeptTileClaims
 import app.openhikes.core.model.KeptTileCorridor
 import app.openhikes.core.model.KeptTileKey
-import app.openhikes.core.model.KeptTileQuota
 import app.openhikes.core.model.KeptTileRules
 import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.KeptTileUsage
@@ -35,8 +34,12 @@ import kotlinx.coroutines.withContext
  *
  * A crash between two of those steps leaves at worst a tile no claim names, or a claim line whose
  * tile never landed. [load] sweeps both: a claim without its tile is skipped, and a tile no claim
- * names is deleted. The store never compares claims with the hike library itself, so a launch that
- * could not open the library leaves every kept tile alone.
+ * names is deleted. The same sweep deletes, at the first load after an update, every file of a map
+ * whose tiles are no longer kept ([KeptTileSource] no longer names it): the Stadia Maps and
+ * Thunderforest tiles of earlier versions, under `tiles/stadia-outdoors`, `tiles/stamen-terrain` and
+ * `tiles/thunderforest-outdoors`, with the claim lines naming them. The store never compares claims
+ * with the hike library itself, so a launch that could not open the library leaves every kept tile
+ * of the OpenHikes map alone, and the sweep needs nothing of the library.
  *
  * What a hike let go of this launch is remembered in memory only: a deleted hike cannot come back
  * in the same launch except through [readmit], and offers queued before the release die with the
@@ -47,13 +50,12 @@ class FileKeptTileStore(
     private val root: File,
     private val ioDispatcher: CoroutineDispatcher,
     private val freeBytes: (File) -> Long = ::usableBytes,
-    tileCap: Int = KeptTileRules.TILE_CAP_PER_HIKE,
-    private val quotaLimit: (KeptTileQuota) -> Long = { it.byteLimit }
+    tileCap: Int = KeptTileRules.TILE_CAP_PER_HIKE
 ) : KeptTileStore {
     private val mutex = Mutex()
     private val claims = KeptTileClaims(tileCap)
 
-    /** Every kept tile and its size; read without the lock by [isKept], so concurrent. */
+    /** Every kept tile and its size. */
     private val sizes = ConcurrentHashMap<KeptTileKey, Long>()
     private val released: MutableSet<HikeId> = ConcurrentHashMap.newKeySet()
     private val fences = ConcurrentHashMap<HikeId, KeptTileCorridor>()
@@ -84,8 +86,6 @@ class FileKeptTileStore(
         }
     }
 
-    override fun isKept(key: KeptTileKey): Boolean = sizes.containsKey(key)
-
     override suspend fun keep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?): KeepTileOutcome = when {
         !key.isValid || !key.source.keeps(key.z) -> KeepTileOutcome.NOT_KEPT_AT_THIS_ZOOM
         claimFileOf(hikeId) == null -> KeepTileOutcome.FAILED
@@ -100,15 +100,6 @@ class FileKeptTileStore(
                     KeptTileClaimDecision.SHARES_KEPT_TILE -> appendClaim(hikeId, key, wroteTile = false)
                     KeptTileClaimDecision.NEEDS_BYTES -> keepNewTile(hikeId, key, bytes)
                 }
-            }
-        }
-    }
-
-    override suspend fun refresh(key: KeptTileKey, bytes: ByteArray) {
-        if (!key.isValid || bytes.isEmpty() || !isKept(key)) return
-        withLoaded {
-            if (sizes.containsKey(key) && !holdsSameBytes(key, bytes) && !replaceStoredBytes(key, bytes)) {
-                if (key.source.keptOnlyUntilFresh) dropTile(key)
             }
         }
     }
@@ -181,10 +172,7 @@ class FileKeptTileStore(
 
     private fun keepNewTile(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?): KeepTileOutcome {
         if (bytes == null || bytes.isEmpty()) return KeepTileOutcome.NEEDS_BYTES
-        val quota = key.source.quota
         return when {
-            quota != null && bytesUnder(quota) + bytes.size > quotaLimit(quota) -> KeepTileOutcome.REFUSED_BY_QUOTA
-
             freeBytesOrZero() - bytes.size < KeptTileRules.FREE_SPACE_RESERVE_BYTES -> KeepTileOutcome.NO_ROOM
             else -> try {
                 writeWhole(tileFile(key), bytes)
@@ -215,50 +203,6 @@ class FileKeptTileStore(
         }
     }
 
-    /**
-     * Writes a newer copy of a kept tile over the older one, within the free-space reserve and the
-     * provider's quota like any new tile; `false` when it could not, the older copy then staying.
-     */
-    private fun replaceStoredBytes(key: KeptTileKey, bytes: ByteArray): Boolean {
-        val previous = sizes[key]
-        val delta = bytes.size - (previous ?: 0L)
-        val quota = key.source.quota
-        val withinQuota = delta <= 0 || quota == null || bytesUnder(quota) + delta <= quotaLimit(quota)
-        val hasRoom = delta <= 0 || freeBytesOrZero() - delta >= KeptTileRules.FREE_SPACE_RESERVE_BYTES
-        val replaced = previous != null && withinQuota && hasRoom && wroteWhole(tileFile(key), bytes)
-        if (replaced) {
-            sizes[key] = bytes.size.toLong()
-            bytesBySource.merge(key.source, delta, Long::plus)
-            claims.claimants(key).forEach { hike -> bytesByHike.merge(hike, delta, Long::plus) }
-            publish()
-        }
-        return replaced
-    }
-
-    private fun holdsSameBytes(key: KeptTileKey, bytes: ByteArray): Boolean = sizes[key] == bytes.size.toLong() &&
-        try {
-            tileFile(key).readBytes().contentEquals(bytes)
-        } catch (_: IOException) {
-            false
-        }
-
-    /**
-     * Deletes a kept tile with every claim on it, for one whose provider allows keeping it only
-     * until a fresh copy comes and the fresh copy could not be kept. A hike whose claims could not
-     * be rewritten keeps its claim, and so the tile, until the next fresh copy tries again.
-     */
-    private fun dropTile(key: KeptTileKey) {
-        val orphaned = LinkedHashSet<KeptTileKey>()
-        for (hikeId in claims.claimants(key)) {
-            if (rewriteClaimFile(hikeId, claims.claimsOf(hikeId) - key).isSuccess) {
-                orphaned += claims.releaseWhere(hikeId) { it == key }
-                forgetHikeBytes(hikeId, setOf(key))
-            }
-        }
-        deleteTiles(orphaned)
-        publish()
-    }
-
     /** Writes [hikeId]'s claims as [staying], deleting its claim file when nothing stays. */
     private fun rewriteClaimFile(hikeId: HikeId, staying: Set<KeptTileKey>): Result<Unit> {
         val file = claimFileOf(hikeId) ?: return Result.success(Unit)
@@ -269,16 +213,6 @@ class FileKeptTileStore(
                 writeWhole(file, staying.joinToString(separator = "") { claimLine(it) }.toByteArray())
             }
         }
-    }
-
-    private fun bytesUnder(quota: KeptTileQuota): Long =
-        bytesBySource.entries.filter { it.key.quota == quota }.sumOf { it.value }
-
-    private fun wroteWhole(file: File, bytes: ByteArray): Boolean = try {
-        writeWhole(file, bytes)
-        true
-    } catch (_: IOException) {
-        false
     }
 
     private fun forgetHikeBytes(hikeId: HikeId, released: Set<KeptTileKey>) {
@@ -304,7 +238,8 @@ class FileKeptTileStore(
 
     /**
      * One hike's claims. A file no hike can be read from (a crash's temporary file, a name that
-     * does not decode) is deleted; one that cannot be read now is left for the next launch.
+     * does not decode) is deleted; one that cannot be read now is left for the next launch. Lines
+     * that name no tile (a crash's half line, a map no longer kept) are dropped from the file.
      */
     private fun readClaimFile(file: File) {
         val hikeId = file.name.takeIf { it.endsWith(CLAIMS_SUFFIX) }?.let { hikeIdOf(it.removeSuffix(CLAIMS_SUFFIX)) }
@@ -316,7 +251,9 @@ class FileKeptTileStore(
             } catch (_: IOException) {
                 emptyList()
             }
-            lines.mapNotNull(::parseClaimLine).forEach { key -> restoreClaim(hikeId, key) }
+            val keys = lines.mapNotNull(::parseClaimLine)
+            keys.forEach { key -> restoreClaim(hikeId, key) }
+            if (keys.size < lines.count { it.isNotBlank() }) rewriteClaimFile(hikeId, keys.toSet())
         }
     }
 

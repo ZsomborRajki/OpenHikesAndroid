@@ -145,8 +145,4 @@
     <string name="settings_delete_saved_tiles_confirm">Alle löschen</string>
     <string name="settings_delete_saved_tiles_cancel">Abbrechen</string>
     <string name="settings_delete_saved_tiles_failed">Einige gespeicherte Kacheln konnten nicht gelöscht werden. „Karten der Wanderungen“ zeigt, was übrig ist.</string>
-    <string name="settings_section_subscription">Abo</string>
-    <string name="settings_pro_subscribed">Abonniert</string>
-    <string name="settings_pro_paywall_hint">Öffnet die Abo-Seite, auf der auch Käufe wiederhergestellt werden können.</string>
-    <string name="settings_pro_manage_hint">Öffnet die Abo-Einstellungen in Google Play.</string>
 </resources>

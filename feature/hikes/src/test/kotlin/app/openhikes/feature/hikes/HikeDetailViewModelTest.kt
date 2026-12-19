@@ -23,7 +23,6 @@ import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.JunctionSpeechStatus
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineCountriesState
@@ -48,7 +47,6 @@ import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -240,26 +238,28 @@ class HikeDetailViewModelTest {
     }
 
     @Test
-    fun missingApiKeyFallbackKeepsOfflineCoverageEnabledOnHikeDetail() = runTest {
+    fun offlineCoverageStaysOnForTheOpenHikesMapsAndAStoredStyleNoLongerOffered() = runTest {
         val hike = sampleDetailHike()
-        val keylessViewModel = createViewModel(
+        // A stored Stadia Maps id, which Android no longer offers, draws the OpenHikes map.
+        val retiredViewModel = createViewModel(
             hike = hike,
-            userSettingsRepository = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)),
-            mapProviderKeys = MapProviderKeys.Empty
+            userSettingsRepository = FakeUserSettingsRepository(
+                initialSettings = UserSettings(mapStyleId = "stadia_outdoors")
+            )
         )
-        keylessViewModel.uiState.test {
+        retiredViewModel.uiState.test {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().offlineCoverage.isOpenHikesMap).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
 
-        val keyedViewModel = createViewModel(
+        val openFreeMapViewModel = createViewModel(
             hike = hike,
-            userSettingsRepository = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)),
-            mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key"),
-            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
+            userSettingsRepository = FakeUserSettingsRepository(
+                initialSettings = UserSettings(mapStyleId = MapStyleId.OPENFREEMAP)
+            )
         )
-        keyedViewModel.uiState.test {
+        openFreeMapViewModel.uiState.test {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().offlineCoverage.isOpenHikesMap).isFalse()
             cancelAndIgnoreRemainingEvents()
@@ -272,8 +272,9 @@ class HikeDetailViewModelTest {
         )) {
             val variantViewModel = createViewModel(
                 hike = hike,
-                userSettingsRepository = FakeUserSettingsRepository(UserSettings(mapStyleId = styleId)),
-                proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
+                userSettingsRepository = FakeUserSettingsRepository(
+                    initialSettings = UserSettings(mapStyleId = styleId)
+                )
             )
             variantViewModel.uiState.test {
                 advanceUntilIdle()
@@ -681,7 +682,6 @@ class HikeDetailViewModelTest {
         repo: FakeHikeRepository = FakeHikeRepository(listOf(hike)),
         userSettingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         offlineCountryRepository: FakeOfflineCountryRepository = FakeOfflineCountryRepository(),
-        mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty,
         walkController: FakeTrailWalkController = FakeTrailWalkController(autoFollowStore = repo),
         coordinator: MapClaimCoordinator = MapClaimCoordinator(),
         highlightState: RouteHighlightState = RouteHighlightState(),
@@ -692,8 +692,7 @@ class HikeDetailViewModelTest {
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         routeElevationSource: RouteElevationSource = FakeRouteElevationSource(isAvailable = false),
         launchConfigHolder: LaunchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
-        commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false),
-        proEntitlementRepository: FakeProEntitlementRepository = FakeProEntitlementRepository()
+        commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false)
     ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
@@ -714,8 +713,6 @@ class HikeDetailViewModelTest {
         trailGraphProvider = trailGraphProvider,
         routeElevationSource = routeElevationSource,
         hikeCommonsPhotoSearch = commonsPhotoSearch,
-        mapProviderKeys = mapProviderKeys,
-        proEntitlementRepository = proEntitlementRepository,
         launchConfigHolder = launchConfigHolder,
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher),

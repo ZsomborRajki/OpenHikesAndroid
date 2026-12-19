@@ -447,7 +447,8 @@ recorded in the git log; never add a phase here.
    - Multi-style MapLibre Compose rendering (OpenHikes vector, OpenFreeMap
      Liberty vector, OpenStreetMap raster, plus local-debug-only Stadia &
      Thunderforest raster styles) and `HttpMapStylePreviewProvider` 2×2 tile
-     compositing in `:core:map`.
+     compositing in `:core:map`. (The Stadia Maps and Thunderforest styles and
+     `MapProviderKeys` were later removed, #398.)
    - `:feature:map` Map Modes screen (`MapModesRoute`) with horizontal style
      cards, stylized cartographic swatches + live tile previews, Clean Map vs.
      Hiking Routes visual cards, Offline Maps summary row, and accessible linked

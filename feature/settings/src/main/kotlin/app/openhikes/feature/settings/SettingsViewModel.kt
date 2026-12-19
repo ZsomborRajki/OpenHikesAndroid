@@ -11,7 +11,6 @@ import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.MapCacheRepository
 import app.openhikes.core.data.MapCacheUsage
 import app.openhikes.core.data.OfflineCountryRepository
-import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.model.AppBuildInfo
@@ -20,7 +19,6 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.MotionSensorsDisclosure
-import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -56,7 +54,6 @@ class SettingsViewModel @Inject constructor(
     private val healthConnectGateway: HealthConnectGateway,
     private val keptTileStore: KeptTileStore,
     private val motionSensorAccess: MotionSensorAccess,
-    proEntitlementRepository: ProEntitlementRepository,
     private val backgroundTrailTracking: BackgroundTrailTracking
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
@@ -120,13 +117,6 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    /** Google Play's page for the OpenHikes Pro subscription, opened from the row for a subscriber. */
-    val manageSubscriptionUrl: String = proEntitlementRepository.manageSubscriptionUrl
-
-    private val isProSubscribed = proEntitlementRepository.status
-        .map { it.entitlement == ProEntitlement.ENTITLED }
-        .distinctUntilChanged()
-
     private val extras = combine(
         healthConnectState,
         healthConnectPromptState,
@@ -136,7 +126,7 @@ class SettingsViewModel @Inject constructor(
         ::SettingsExtras
     )
 
-    private val settingsContent = combine(
+    val uiState: StateFlow<SettingsUiState> = combine(
         userSettingsRepository.userSettings.catch { exception ->
             if (exception is IOException) {
                 emit(UserSettings())
@@ -175,10 +165,6 @@ class SettingsViewModel @Inject constructor(
             backgroundTracking = extras.backgroundTracking,
             backgroundLocationPrompt = extras.backgroundLocationPrompt
         )
-    }
-
-    val uiState: StateFlow<SettingsUiState> = combine(settingsContent, isProSubscribed) { content, subscribed ->
-        content.copy(isProSubscribed = subscribed)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),

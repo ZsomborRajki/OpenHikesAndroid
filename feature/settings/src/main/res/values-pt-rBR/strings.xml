@@ -157,8 +157,4 @@
     <string name="settings_delete_saved_tiles_confirm">Apagar Tudo</string>
     <string name="settings_delete_saved_tiles_cancel">Cancelar</string>
     <string name="settings_delete_saved_tiles_failed">Não foi possível apagar alguns blocos salvos. Mapas Salvos com Trilhas mostra o que restou.</string>
-    <string name="settings_section_subscription">Assinatura</string>
-    <string name="settings_pro_subscribed">Assinatura Ativa</string>
-    <string name="settings_pro_paywall_hint">Abre a tela de assinatura, onde também é possível restaurar compras.</string>
-    <string name="settings_pro_manage_hint">Abre os ajustes de assinatura do Google Play.</string>
 </resources>

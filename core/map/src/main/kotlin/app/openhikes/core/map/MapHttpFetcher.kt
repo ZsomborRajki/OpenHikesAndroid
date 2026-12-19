@@ -59,7 +59,7 @@ internal sealed interface MapHttpLoad {
 
     class NotModified(val modified: Instant? = null, val expires: Instant? = null) : MapHttpLoad
 
-    /** A failure. [message] never names the URL, which can hold a provider's key. */
+    /** A failure. */
     class Failed(val reason: Reason, val message: String, val retryAfter: Instant? = null) : MapHttpLoad
 
     enum class Reason { NOT_FOUND, SERVER, CONNECTION, RATE_LIMIT, OTHER }
@@ -72,8 +72,6 @@ internal class MapHttpResponse(
     val etag: String?,
     /** `Cache-Control: must-revalidate`, the one flag MapLibre's own loader reads. */
     val mustRevalidate: Boolean,
-    /** `Cache-Control: no-cache` (or `Pragma: no-cache`), which MapLibre's own loader ignores. */
-    val noCache: Boolean,
     val modified: Instant?,
     val expires: Instant?,
     val retryAfter: Instant?
@@ -110,7 +108,6 @@ internal class MapHttpResponse(
                 bytes = if (hasBody) response.body.bytes() else null,
                 etag = response.header("ETag"),
                 mustRevalidate = cacheControl.mustRevalidate,
-                noCache = cacheControl.noCache,
                 modified = response.headers.getDate("Last-Modified")?.toTimeInstant(),
                 expires = expires,
                 retryAfter = retryAfter
@@ -129,9 +126,9 @@ internal class MapHttpResponse(
  *
  * The client is the tile client's own ([OkHttpClient.newBuilder]: the same `User-Agent`, the same
  * connection pool, and no cache of its own, so what is fetched here lives only where MapLibre's own
- * loader would have put it: in MapLibre's ambient cache, and in the kept tiles for a tile kept). Only
- * its timeouts are MapLibre's rather than the tile client's 10 seconds, so a weak signal fails no
- * more map requests than it did when MapLibre sent them:
+ * loader would have put it: in MapLibre's ambient cache). Only its timeouts are MapLibre's rather
+ * than the tile client's 10 seconds, so a weak signal fails no more map requests than it did when
+ * MapLibre sent them:
  *
  * - [CONNECT_TIMEOUT_SECONDS] to connect, MapLibre's own (`HTTP_CONNECT_TIMEOUT_SECONDS`);
  * - no read, write or call timeout, as MapLibre set none: a download that is slow but still moving

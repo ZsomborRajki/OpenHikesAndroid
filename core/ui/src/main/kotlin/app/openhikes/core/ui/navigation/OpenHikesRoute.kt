@@ -150,13 +150,6 @@ data object TrailMakerRoute : OpenHikesRoute
 data object MapModesRoute : OpenHikesRoute
 
 /**
- * The OpenHikes Pro paywall, pushed from a locked card in Map Modes or Settings' OpenHikes Pro row,
- * never shown on its own.
- */
-@Serializable
-data object ProPaywallRoute : OpenHikesRoute
-
-/**
  * Offline countries catalog & download manager destination.
  *
  * When [overMap] is `true`, draws country polygon outlines on the live map and supports tapping

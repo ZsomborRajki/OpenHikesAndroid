@@ -35,9 +35,6 @@
     <string name="map_style_openhikes_terrain_name">OpenHikes relief</string>
     <string name="map_style_openhikes_terrain_dark_name">OpenHikes relief sombre</string>
     <string name="map_style_osm_raster_name">OpenStreetMap</string>
-    <string name="map_style_stadia_outdoors_name">Stadia Outdoors</string>
-    <string name="map_style_stamen_terrain_name">Stamen Terrain</string>
-    <string name="map_style_thunderforest_outdoors_name">Thunderforest Outdoors</string>
     <string name="map_style_other_name">une autre carte</string>
     <string name="place_kind_none">Aucun</string>
     <string name="place_unnamed_fallback">Lieu</string>
