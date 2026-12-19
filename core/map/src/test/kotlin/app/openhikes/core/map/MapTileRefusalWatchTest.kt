@@ -304,7 +304,7 @@ class MapTileRefusalWatchTest {
         watch.onMapShown(MapStyleId.OSM_RASTER, requestsAllowed = true)
         refuseOutright(OSM)
         for (status in listOf(500, 502, 503, 504, 400, 410)) {
-            repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { watch.onAnswer(tile(THUNDERFOREST, it), status) }
+            repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { watch.onAnswer(tile(OPENFREEMAP_TILE_PREFIX, it), status) }
             watch.onAnswer(tile(OSM, 50), status)
         }
 
@@ -364,21 +364,22 @@ class MapTileRefusalWatchTest {
 
     @Test
     fun eachMapIsJudgedByItsOwnTilesOnly() {
-        watch.onMapShown(MapStyleId.STADIA_OUTDOORS, requestsAllowed = true)
-        refuseOutright(STADIA_OUTDOORS)
+        watch.onMapShown(MapStyleId.OSM_RASTER, requestsAllowed = true)
+        refuseOutright(OSM)
 
-        // Stamen Terrain shares Stadia's server and key, but its tiles have not been refused.
-        watch.onAnswer(tile(STAMEN_TERRAIN, 1), OK)
-        assertThat(watch.refusedStyleIds.value).containsExactly(MapStyleId.STADIA_OUTDOORS)
+        // Another map's tiles coming through do not serve the one on screen.
+        watch.onAnswer(tile(OPENFREEMAP_TILE_PREFIX, 1), OK)
+        assertThat(watch.refusedStyleIds.value).containsExactly(MapStyleId.OSM_RASTER)
 
-        // Another map's refusals do not tell while it is not on screen, nor serve the one that is.
-        refuseOutright(THUNDERFOREST)
-        watch.onAnswer(tile(THUNDERFOREST, 7), OK)
-        assertThat(watch.refusedStyleIds.value).containsExactly(MapStyleId.STADIA_OUTDOORS)
+        // Nor do its refusals tell while it is not on screen.
+        watch.onMapShown(MapStyleId.OPENHIKES, requestsAllowed = true)
+        refuseOutright(OPENFREEMAP_TILE_PREFIX)
+        assertThat(watch.refusedStyleIds.value).isEmpty()
 
-        watch.onMapShown(MapStyleId.STAMEN_TERRAIN, requestsAllowed = true)
-        refuseOutright(STAMEN_TERRAIN)
-        assertThat(watch.refusedStyleIds.value).containsExactly(MapStyleId.STAMEN_TERRAIN)
+        // Once it is, its own refusals tell of it alone.
+        watch.onMapShown(MapStyleId.OPENFREEMAP, requestsAllowed = true)
+        pass(MapTileRefusalWatch.TELL_HOLD_MILLIS)
+        assertThat(watch.refusedStyleIds.value).containsExactly(MapStyleId.OPENFREEMAP)
     }
 
     @Test
@@ -481,10 +482,8 @@ class MapTileRefusalWatchTest {
 
         const val OSM = "https://tile.openstreetmap.org/15/17000/1100"
         const val STADIA_OUTDOORS = "https://tiles.stadiamaps.com/tiles/outdoors/15/17000/{i}.png?api_key=$KEY"
-        const val STAMEN_TERRAIN = "https://tiles.stadiamaps.com/tiles/stamen_terrain/15/17000/{i}.png?api_key=$KEY"
         const val THUNDERFOREST = "https://tile.thunderforest.com/outdoors/15/17000/{i}.png?apikey=$KEY"
         const val OPENFREEMAP_TILE_PREFIX = "https://tiles.openfreemap.org/planet/20261214_190122_pt/14/8780/57"
-        const val OPENFREEMAP_TILE = "https://tiles.openfreemap.org/planet/20261214_190122_pt/14/8780/5714.pbf"
         const val OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
         const val OPENFREEMAP_TILE_JSON = "https://tiles.openfreemap.org/planet"
         const val OPENFREEMAP_SPRITE = "https://tiles.openfreemap.org/sprites/ofm_f384/ofm@2x.json"
