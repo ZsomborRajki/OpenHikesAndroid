@@ -11,4 +11,13 @@ plugins {
     alias(libs.plugins.ktlint) apply false
     alias(libs.plugins.protobuf) apply false
     alias(libs.plugins.room) apply false
+    id("openhikes.release")
+}
+
+// build-logic is an included build, so `./gradlew test` would skip its tests (version numbers and
+// upload signing) without this.
+tasks.register("test") {
+    group = "verification"
+    description = "Runs build-logic's unit tests."
+    dependsOn(gradle.includedBuild("build-logic").task(":convention:test"))
 }
