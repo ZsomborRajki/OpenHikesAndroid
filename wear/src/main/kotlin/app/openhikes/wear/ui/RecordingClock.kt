@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -30,9 +31,14 @@ import kotlinx.coroutines.delay
  * ambient mode suspends second-level ticking, shows whole minutes that stay meaningful at ambient
  * cadence, and refreshes on [AmbientTickEffect] while running. Returning to interactive re-reads
  * [elapsedSecondsNow] immediately from the anchor without replaying missed ticks.
+ *
+ * A running walk publishes a fresh [anchorKey] with every accepted fix or phone update; in ambient
+ * those are not read until the next ambient tick, so the display keeps ambient cadence. A pause, a
+ * resume, a new [sessionKey], or a change of mode reads the clock at once.
  */
 @Composable
 internal fun RecordingClock(
+    sessionKey: Any?,
     anchorKey: Any,
     isRunning: Boolean,
     elapsedSecondsNow: () -> Double,
@@ -55,17 +61,20 @@ internal fun RecordingClock(
             }
         }
     }
-    val elapsedSeconds = remember(anchorKey, isRunning, isAmbient, tick) { elapsedSecondsNow() }
+    val currentElapsedSecondsNow by rememberUpdatedState(elapsedSecondsNow)
+    val sampledAnchor = if (isAmbient && isRunning) null else anchorKey
+    val elapsedSeconds = remember(sessionKey, sampledAnchor, isRunning, isAmbient, tick) {
+        currentElapsedSecondsNow()
+    }
     val resources = LocalResources.current
     val label = stringResource(R.string.time_hiking)
-    val reading: String
-    val spoken: String
-    if (isAmbient) {
-        reading = WatchFigureFormatter.minutes(resources, elapsedSeconds)
-        spoken = WatchFigureFormatter.spokenMinutes(resources, elapsedSeconds)
-    } else {
-        reading = WatchFigureFormatter.clock(elapsedSeconds, resources.figureLocale)
-        spoken = reading
+    val (reading, spoken) = remember(elapsedSeconds, isAmbient, resources) {
+        if (isAmbient) {
+            WatchFigureFormatter.minutes(resources, elapsedSeconds) to
+                WatchFigureFormatter.spokenMinutes(resources, elapsedSeconds)
+        } else {
+            WatchFigureFormatter.clock(elapsedSeconds, resources.figureLocale).let { it to it }
+        }
     }
     Text(
         text = reading,

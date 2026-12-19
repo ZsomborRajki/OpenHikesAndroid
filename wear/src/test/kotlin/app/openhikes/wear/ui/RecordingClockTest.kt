@@ -29,6 +29,8 @@ import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.wear.record.WatchRecordingFixtures
+import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.record.WatchWalkClock
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import kotlinx.coroutines.awaitCancellation
@@ -242,6 +244,161 @@ class RecordingClockTest {
         assertClock(WatchTestTags.CLOCK, text = "12:34", spoken = "Time hiking 12:34")
     }
 
+    @Test
+    fun watchClockInAmbientWaitsForTheTickThroughFixAnchorsButReadsPauseResumeAndNewWalkAtOnce() {
+        var nowEpochMillis = WatchRecordingFixtures.START_MILLIS
+        var clockReads = 0
+        var state by mutableStateOf(WatchRecordingFixtures.active(isPaused = false))
+        composeRule.setContent {
+            WatchHost {
+                WatchRecordingScreen(
+                    state = state,
+                    waiting = WaitingWalks(isLoaded = true),
+                    needsPermission = false,
+                    actions = WatchRecordingActions(),
+                    nowEpochMillis = {
+                        clockReads += 1
+                        nowEpochMillis
+                    },
+                    zone = ZoneOffset.UTC
+                )
+            }
+        }
+        ambientModeManager.enterAmbient()
+        composeRule.waitForIdle()
+        assertClock(WatchTestTags.RECORD_CLOCK, text = "12\u00A0min", spoken = "Time hiking 12 minutes")
+
+        // Each accepted fix publishes a fresh anchor; ambient does not read the clock for it.
+        clockReads = 0
+        repeat(3) { fix ->
+            nowEpochMillis += THIRTY_SECONDS_MILLIS
+            state = publishedAt(state, nowEpochMillis, distanceMeters = (fix + 1) * 10.0)
+            composeRule.waitForIdle()
+        }
+        assertThat(clockReads).isEqualTo(0)
+        assertClock(WatchTestTags.RECORD_CLOCK, text = "12\u00A0min", spoken = "Time hiking 12 minutes")
+
+        // The next ambient tick reads the latest anchor.
+        ambientModeManager.dispatchAmbientTick()
+        composeRule.waitForIdle()
+        assertThat(clockReads).isEqualTo(1)
+        assertClock(WatchTestTags.RECORD_CLOCK, text = "14\u00A0min", spoken = "Time hiking 14 minutes")
+
+        // A pause reads at once and stops ambient ticks; a resume reads at once and subscribes again.
+        nowEpochMillis += THIRTY_SECONDS_MILLIS
+        state = publishedAt(state, nowEpochMillis, isRunning = false)
+        composeRule.waitForIdle()
+        assertThat(clockReads).isEqualTo(2)
+        assertThat(ambientModeManager.ambientTickListenerCount).isEqualTo(0)
+        composeRule.onNodeWithText("Paused on this watch").assertIsDisplayed()
+        assertClock(WatchTestTags.RECORD_CLOCK, text = "14\u00A0min", spoken = "Time hiking 14 minutes")
+
+        nowEpochMillis += TWO_MINUTES_FIFTEEN_SECONDS_MILLIS
+        state = publishedAt(state, nowEpochMillis, isRunning = true)
+        composeRule.waitForIdle()
+        assertThat(clockReads).isEqualTo(3)
+        assertThat(ambientModeManager.ambientTickListenerCount).isEqualTo(1)
+        composeRule.onNodeWithText("On this watch").assertIsDisplayed()
+
+        // A different walk reads its own clock at once.
+        state = WatchRecordingFixtures.active(walkId = "walk-2", activeMillis = 60_000L)
+        nowEpochMillis = WatchRecordingFixtures.START_MILLIS
+        composeRule.waitForIdle()
+        assertThat(clockReads).isEqualTo(4)
+        assertClock(WatchTestTags.RECORD_CLOCK, text = "1\u00A0min", spoken = "Time hiking 1 minute")
+    }
+
+    @Test
+    fun phoneClockInAmbientWaitsForTheTickThroughNewReadingsButReadsPauseAndNewRecordingAtOnce() {
+        var nowMonotonicMillis = 0L
+        var clockReads = 0
+        var state by mutableStateOf(phoneState(WatchPhoneRecordingState.RECORDING))
+        composeRule.setContent {
+            WatchHost {
+                PhoneRecordingScreen(
+                    state = state,
+                    onPress = { _, _ -> },
+                    onAcknowledgeRefusal = {},
+                    nowMonotonicMillis = {
+                        clockReads += 1
+                        nowMonotonicMillis
+                    }
+                )
+            }
+        }
+        ambientModeManager.enterAmbient()
+        composeRule.waitForIdle()
+        assertClock(WatchTestTags.CLOCK, text = "12\u00A0min", spoken = "Time hiking 12 minutes")
+
+        // The phone's routine readings carry new anchors; ambient leaves them to the next tick.
+        clockReads = 0
+        repeat(3) { update ->
+            nowMonotonicMillis += THIRTY_SECONDS_MILLIS
+            state = state.received(
+                phoneReading(
+                    WatchPhoneRecordingState.RECORDING,
+                    elapsedSeconds = INITIAL_ELAPSED_SECONDS + nowMonotonicMillis / 1_000.0,
+                    updatedAt = update + 2L
+                ),
+                atMonotonicMillis = nowMonotonicMillis
+            )
+            composeRule.waitForIdle()
+        }
+        assertThat(clockReads).isEqualTo(0)
+        assertClock(WatchTestTags.CLOCK, text = "12\u00A0min", spoken = "Time hiking 12 minutes")
+
+        ambientModeManager.dispatchAmbientTick()
+        composeRule.waitForIdle()
+        assertThat(clockReads).isEqualTo(1)
+        assertClock(WatchTestTags.CLOCK, text = "14\u00A0min", spoken = "Time hiking 14 minutes")
+
+        // A pause from the phone reads at once and keeps the paused header.
+        state = state.received(
+            phoneReading(WatchPhoneRecordingState.PAUSED, elapsedSeconds = 900.0, updatedAt = 10L),
+            atMonotonicMillis = nowMonotonicMillis
+        )
+        composeRule.waitForIdle()
+        assertThat(clockReads).isEqualTo(2)
+        composeRule.onNodeWithText("Paused on your phone").assertIsDisplayed()
+        assertClock(WatchTestTags.CLOCK, text = "15\u00A0min", spoken = "Time hiking 15 minutes")
+
+        // A new recording on the phone reads its own clock at once.
+        state = state.received(
+            phoneReading(
+                WatchPhoneRecordingState.RECORDING,
+                elapsedSeconds = 60.0,
+                updatedAt = 11L,
+                token = "session-b"
+            ),
+            atMonotonicMillis = nowMonotonicMillis
+        )
+        composeRule.waitForIdle()
+        assertThat(clockReads).isEqualTo(3)
+        assertClock(WatchTestTags.CLOCK, text = "1\u00A0min", spoken = "Time hiking 1 minute")
+    }
+
+    @Test
+    fun watchRootHandsAmbientStateToTheRecordingClockAndKeepsTheTimeOfDay() {
+        composeRule.setContent {
+            WatchRoot(ambientModeManager = ambientModeManager) {
+                WatchRecordingScreen(
+                    state = WatchRecordingFixtures.active(isPaused = false),
+                    waiting = WaitingWalks(isLoaded = true),
+                    needsPermission = false,
+                    actions = WatchRecordingActions(),
+                    nowEpochMillis = { WatchRecordingFixtures.START_MILLIS },
+                    zone = ZoneOffset.UTC
+                )
+            }
+        }
+        assertClock(WatchTestTags.RECORD_CLOCK, text = "12:34", spoken = "Time hiking 12:34")
+
+        ambientModeManager.enterAmbient()
+        composeRule.waitForIdle()
+        assertClock(WatchTestTags.RECORD_CLOCK, text = "12\u00A0min", spoken = "Time hiking 12 minutes")
+        assertThat(ambientModeManager.ambientTickListenerCount).isEqualTo(1)
+    }
+
     @Composable
     private fun WatchHost(content: @Composable () -> Unit) {
         CompositionLocalProvider(LocalAmbientModeManager provides ambientModeManager) {
@@ -256,16 +413,38 @@ class RecordingClockTest {
     }
 
     private fun phoneState(state: WatchPhoneRecordingState) = WatchPhoneLinkState().received(
-        WatchPhoneRecording(
-            state = state,
-            elapsedSeconds = INITIAL_ELAPSED_SECONDS,
-            distanceMeters = 2_414.0,
-            distanceUnit = DistanceUnit.METRIC,
-            trailName = "Thumsee Loop",
-            updatedAtEpochMillis = 1L,
-            recordingToken = "session-a"
-        ),
+        phoneReading(state, elapsedSeconds = INITIAL_ELAPSED_SECONDS, updatedAt = 1L),
         atMonotonicMillis = 0L
+    )
+
+    private fun phoneReading(
+        state: WatchPhoneRecordingState,
+        elapsedSeconds: Double,
+        updatedAt: Long,
+        token: String = "session-a"
+    ) = WatchPhoneRecording(
+        state = state,
+        elapsedSeconds = elapsedSeconds,
+        distanceMeters = 2_414.0,
+        distanceUnit = DistanceUnit.METRIC,
+        trailName = "Thumsee Loop",
+        updatedAtEpochMillis = updatedAt,
+        recordingToken = token
+    )
+
+    /** What the recorder publishes after a fix, a pause, or a resume: a fresh anchor at [nowEpochMillis]. */
+    private fun publishedAt(
+        state: WatchRecordingState.Active,
+        nowEpochMillis: Long,
+        isRunning: Boolean = state.clock.isRunning,
+        distanceMeters: Double = state.distanceMeters
+    ) = state.copy(
+        clock = WatchWalkClock(
+            activeMillisAtAnchor = state.clock.activeMillisAt(nowEpochMillis),
+            anchorEpochMillis = nowEpochMillis,
+            isRunning = isRunning
+        ),
+        distanceMeters = distanceMeters
     )
 
     private fun assertClock(tag: String, text: String, spoken: String) {

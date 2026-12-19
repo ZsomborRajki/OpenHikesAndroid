@@ -57,8 +57,9 @@ internal fun RecordDismissibleNote(textRes: Int, onDismiss: () -> Unit) {
  * only composable that reads the time.
  */
 @Composable
-internal fun WalkClock(clock: WatchWalkClock, nowEpochMillis: () -> Long) {
+internal fun WalkClock(walkId: String, clock: WatchWalkClock, nowEpochMillis: () -> Long) {
     RecordingClock(
+        sessionKey = walkId,
         anchorKey = clock,
         isRunning = clock.isRunning,
         elapsedSecondsNow = { clock.activeMillisAt(nowEpochMillis()) / MILLIS_PER_SECOND },

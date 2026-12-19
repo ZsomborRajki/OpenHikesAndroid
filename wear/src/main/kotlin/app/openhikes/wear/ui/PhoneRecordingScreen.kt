@@ -247,6 +247,7 @@ private fun PhoneRecordingClock(
     modifier: Modifier = Modifier
 ) {
     RecordingClock(
+        sessionKey = held.recording.recordingToken,
         anchorKey = held,
         isRunning = held.clockAnchorMonotonicMillis != null,
         elapsedSecondsNow = { held.elapsedSecondsAt(nowMonotonicMillis()) },

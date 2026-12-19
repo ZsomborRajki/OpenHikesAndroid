@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.wear.compose.foundation.AmbientModeManager
 import androidx.wear.compose.foundation.LocalAmbientModeManager
 import androidx.wear.compose.foundation.rememberAmbientModeManager
 import androidx.wear.compose.material3.AppScaffold
@@ -48,13 +49,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) openRequest = screenRequested(intent)
         setContent {
-            val ambientModeManager = rememberAmbientModeManager()
-            CompositionLocalProvider(LocalAmbientModeManager provides ambientModeManager) {
-                OpenHikesWatchTheme {
-                    AppScaffold {
-                        WatchApp(openRequest = openRequest, onOpenHandled = { openRequest = null })
-                    }
-                }
+            WatchRoot {
+                WatchApp(openRequest = openRequest, onOpenHandled = { openRequest = null })
             }
         }
     }
@@ -90,6 +86,22 @@ private const val RECORD = "record"
 private const val FOLLOW = "follow"
 private const val TRAIL_PREFIX = "trail:"
 private const val NO_SCREEN = "none"
+
+/**
+ * The watch's theme and scaffold, with the activity's ambient state provided so the recording
+ * clocks drop their seconds when the wrist drops and the scaffold's time of day keeps showing.
+ */
+@Composable
+internal fun WatchRoot(
+    ambientModeManager: AmbientModeManager = rememberAmbientModeManager(),
+    content: @Composable () -> Unit
+) {
+    CompositionLocalProvider(LocalAmbientModeManager provides ambientModeManager) {
+        OpenHikesWatchTheme {
+            AppScaffold { content() }
+        }
+    }
+}
 
 @Composable
 private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel: TrailsViewModel = hiltViewModel()) {
