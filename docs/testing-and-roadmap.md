@@ -147,6 +147,18 @@ run time, and only in that build. One journey therefore launches it.
   the widget's setup screen, and waits until the widget shows its title. Any
   crash the app logged on the way fails the journey, even one the next screen
   hid.
+- **Android's own error dialogs are dealt with at every wait.** A struggling
+  emulator's System UI or launcher can raise "isn't responding" over the app,
+  and UiAutomator then sees only that dialog's window. Before each look,
+  `OpenHikesDevice` checks for the system's error dialog by its resource ids
+  (`android:id/aerr_*`, never its words): another process's is dismissed with
+  Wait (or Close, for one that keeps stopping) and logged under the
+  `ReleaseJourney` tag, and a step that fails later counts the dismissals in its
+  message. The app's own dialog, told by its label in the title, fails the
+  journey at once, as does one whose title cannot be read. The decision
+  (`ErrorDialogDecision`) is plain Kotlin in `releasetest/src/journeyRules`,
+  which `:core:map`'s unit tests compile, as `:releasetest` runs none of its
+  own, and `ErrorDialogDecisionTest` checks it there.
 - **It reads no server, but runs on the real clock.** The minified app keeps
   no test hooks, so nothing can point it at fakes: with no signal it runs its
   real no-signal path (its tile sources refuse to fetch, and MapLibre still
