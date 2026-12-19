@@ -55,16 +55,20 @@ jobs:
       - name: Check the release journey stays off connected devices
         run: .github/scripts/check-release-journey-device-guard.sh
 
-      # The stages above and below would otherwise share one daemon, and what
-      # static analysis leaves in its 4 GB heap is heap D8 then lacks: this
-      # stage has died of "Java heap space" in an androidTest packaging task
-      # about three minutes in (#363). So each build stage gets a fresh daemon,
-      # and the log keeps what the old one held.
+      # This stage has died of "Java heap space" in an androidTest packaging
+      # task about three minutes in (#363), on runs where the build cache
+      # missed and every module's D8 and resource merging ran for real, four
+      # at a time in the daemon's 4 GB heap. Two workers halve what runs at
+      # once; when the cache hits the stage takes about a minute either way.
+      # The stages would also share one daemon, and static analysis leaves
+      # about 0.4 GB live in its heap (415 MB measured after a full
+      # collection), so each build stage starts with a fresh one, which takes
+      # two seconds, and the log keeps what the old one held.
       - name: Give the debug build a fresh Gradle daemon
         run: .github/scripts/restart-gradle-daemon.sh
 
       - name: Build the debug app and test APKs
-        run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --max-workers=2 --stacktrace
 
       # R8 and resource shrinking run only for release, and need more daemon
       # heap than D8, so the minified apps build in a stage of their own.
