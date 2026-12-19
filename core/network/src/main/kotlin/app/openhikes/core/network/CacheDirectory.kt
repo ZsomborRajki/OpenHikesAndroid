@@ -18,7 +18,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * into place, so a reader never opens half a file, and two writers of one file (two fetches under
  * different archive names, or two caches over one directory) never write into each other's: the
  * last rename wins whole. [beforeMoveIntoPlace] runs with a written temporary file just before its
- * rename; only tests pass it, to put a second writer exactly there.
+ * rename; only tests pass it, to put a second writer exactly there. [disk] makes the listings,
+ * looks and removals of the sweep and the trim; only tests pass one, to count them and to put a
+ * rival trim between a listing and a removal.
  *
  * A process killed between the write and the rename leaves its temporary file behind, which no
  * limit counts. Such a leftover is removed when the directory is first opened and every time it is
@@ -33,7 +35,8 @@ internal class CacheDirectory(
     private val directory: File,
     private val extension: String,
     private val clock: OpenHikesClock,
-    private val beforeMoveIntoPlace: (File) -> Unit = {}
+    private val beforeMoveIntoPlace: (File) -> Unit = {},
+    private val disk: CacheDisk = SystemCacheDisk
 ) {
     private val opened = AtomicBoolean(false)
 
@@ -45,7 +48,7 @@ internal class CacheDirectory(
      * calls it, off the main thread, so a cache that is only read, as offline, is swept too.
      */
     fun open() {
-        if (opened.compareAndSet(false, true)) removeLeftovers(directory.listFiles().orEmpty())
+        if (opened.compareAndSet(false, true)) removeLeftovers(disk.list(directory).orEmpty())
     }
 
     /** Writes [bytes] whole as the file kept under [name], last changed now; `false` when it could not. */
@@ -66,19 +69,30 @@ internal class CacheDirectory(
 
     /**
      * Keeps no more than [maxFiles] files and [maxBytes] bytes, letting the ones written longest ago
-     * go first, and removes leftover temporary files.
+     * go first (by name between files written at the same time), and removes leftover temporary
+     * files.
+     *
+     * It lists the directory once and looks at each kept file and each temporary file at most once.
+     * With no byte limit, a directory holding no more names than [maxFiles] cannot be over it, so
+     * no kept file is looked at. Trims may overlap: two fetches' writes, or two instances over one
+     * directory. A file listed here that another trim has removed since counts as removed, so
+     * overlapping trims together take the directory down to its limits and never under them.
      */
     fun trim(maxFiles: Int, maxBytes: Long = Long.MAX_VALUE) {
-        val entries = directory.listFiles() ?: return
+        val entries = disk.list(directory) ?: return
         removeLeftovers(entries)
-        val kept = entries.filter { it.isFile && it.name.endsWith(extension) }
-            .map { KeptFile(it, lastModified = it.lastModified(), length = it.length()) }
-            .sortedBy { it.lastModified }
+        val named = entries.filter { it.name.endsWith(extension) }
+        val limitsBytes = maxBytes != Long.MAX_VALUE
+        if (!limitsBytes && named.size <= maxFiles) return
+        val kept = named.mapNotNull { file ->
+            disk.attributes(file)?.takeIf { it.isRegularFile }
+                ?.let { KeptFile(file, lastModified = it.lastModifiedTime().toMillis(), length = it.size()) }
+        }.sortedWith(compareBy<KeptFile> { it.lastModified }.thenBy { it.file.name })
         var count = kept.size
-        var bytes = kept.sumOf { it.length }
+        var bytes = if (limitsBytes) kept.sumOf { it.length } else 0L
         for (oldest in kept) {
             if (count <= maxFiles && bytes <= maxBytes) break
-            if (oldest.file.delete()) {
+            if (disk.remove(oldest.file)) {
                 count -= 1
                 bytes -= oldest.length
             }
@@ -88,11 +102,13 @@ internal class CacheDirectory(
     private fun removeLeftovers(entries: Array<out File>) {
         val now = clock.nowEpochMillis()
         for (entry in entries) {
-            if (entry.name.endsWith(TEMPORARY_SUFFIX) &&
-                entry.isFile &&
-                now - entry.lastModified() > LEFTOVER_AFTER_MILLIS
+            if (!entry.name.endsWith(TEMPORARY_SUFFIX)) continue
+            val attributes = disk.attributes(entry)
+            if (attributes != null &&
+                attributes.isRegularFile &&
+                now - attributes.lastModifiedTime().toMillis() > LEFTOVER_AFTER_MILLIS
             ) {
-                entry.delete()
+                disk.remove(entry)
             }
         }
     }

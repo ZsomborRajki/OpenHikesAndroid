@@ -137,9 +137,101 @@ class CacheDirectoryTest {
         assertThat(names()).containsExactly("c.ohtc", "d.ohtc")
     }
 
+    @Test
+    fun aTrimThatFindsFilesItListedAlreadyRemovedByAnOverlappingTrimStillKeepsTheFileLimit() {
+        val names = keptFilesWrittenInTurn(count = 10, size = 1)
+        val rival = CacheDirectory(tempDir, EXTENSION, clock)
+        var rivalTrimmed = false
+        val disk = CountingCacheDisk(
+            beforeRemove = {
+                // Another trim over the same directory runs between this trim's listing and its
+                // first removal, and removes the same two oldest files first.
+                if (!rivalTrimmed) {
+                    rivalTrimmed = true
+                    rival.trim(maxFiles = 8)
+                }
+            }
+        )
+
+        CacheDirectory(tempDir, EXTENSION, clock, disk = disk).trim(maxFiles = 8)
+
+        assertThat(rivalTrimmed).isTrue()
+        assertThat(names()).containsExactlyElementsIn(names.drop(2))
+    }
+
+    @Test
+    fun aTrimThatFindsFilesItListedAlreadyRemovedByAnOverlappingTrimStillKeepsTheByteLimit() {
+        val names = keptFilesWrittenInTurn(count = 10, size = 10)
+        val rival = CacheDirectory(tempDir, EXTENSION, clock)
+        var rivalTrimmed = false
+        val disk = CountingCacheDisk(
+            beforeRemove = {
+                if (!rivalTrimmed) {
+                    rivalTrimmed = true
+                    rival.trim(maxFiles = 600, maxBytes = 80)
+                }
+            }
+        )
+
+        CacheDirectory(tempDir, EXTENSION, clock, disk = disk).trim(maxFiles = 600, maxBytes = 80)
+
+        assertThat(rivalTrimmed).isTrue()
+        assertThat(names()).containsExactlyElementsIn(names.drop(2))
+    }
+
+    @Test
+    fun filesWrittenAtTheSameTimeGoInTheOrderOfTheirNamesSoOverlappingTrimsPickTheSameOnes() {
+        for (name in listOf("d", "b", "a", "c")) keptFile(name)
+
+        CacheDirectory(tempDir, EXTENSION, clock).trim(maxFiles = 2)
+
+        assertThat(names()).containsExactly("c.ohtc", "d.ohtc")
+    }
+
+    @Test
+    fun aTrimOverAFullDirectoryListsItOnceAndLooksAtEachFileOnce() {
+        val names = keptFilesWrittenInTurn(count = 512 + 35, size = 1)
+        val disk = CountingCacheDisk()
+
+        CacheDirectory(tempDir, EXTENSION, clock, disk = disk).trim(maxFiles = 512)
+
+        assertThat(disk.listings).isEqualTo(1)
+        assertThat(disk.looks).isEqualTo(512 + 35)
+        assertThat(names()).containsExactlyElementsIn(names.drop(35))
+    }
+
+    @Test
+    fun withNoByteLimitATrimUnderTheFileLimitLooksAtNoFileButATemporaryOne() {
+        keptFilesWrittenInTurn(count = 100, size = 1)
+        temporaryFile("a.ohtc.6b1d3c2a-8e4f-4a5b-9c6d-7e8f9a0b1c2d.tmp", ageMillis = OVER_AN_HOUR)
+        val disk = CountingCacheDisk()
+        val directory = CacheDirectory(tempDir, EXTENSION, clock, disk = disk)
+
+        directory.trim(maxFiles = 512)
+        assertThat(disk.listings).isEqualTo(1)
+        assertThat(disk.looks).isEqualTo(1)
+        assertThat(names()).hasSize(100)
+
+        // A byte limit needs every file's size: still one look each.
+        directory.trim(maxFiles = 512, maxBytes = Long.MAX_VALUE - 1)
+        assertThat(disk.listings).isEqualTo(2)
+        assertThat(disk.looks).isEqualTo(1 + 100)
+    }
+
     private fun keptFile(name: String): File = File(tempDir, "$name$EXTENSION").apply {
         writeBytes(byteArrayOf(1))
         setLastModified(clock.nowEpochMillis())
+    }
+
+    /** [count] files of [size] bytes, each written a second after the one before; their names, oldest first. */
+    private fun keptFilesWrittenInTurn(count: Int, size: Int): List<String> = (0 until count).map { index ->
+        val name = "f${index.toString().padStart(4, '0')}$EXTENSION"
+        File(tempDir, name).apply {
+            writeBytes(ByteArray(size))
+            setLastModified(clock.nowEpochMillis())
+        }
+        clock.advanceBy(Duration.ofSeconds(1))
+        name
     }
 
     private fun temporaryFile(name: String, ageMillis: Long): File = File(tempDir, name).apply {

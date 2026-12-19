@@ -1,9 +1,12 @@
 package app.openhikes.core.network
 
 import app.openhikes.core.model.CommunitySearchArea
+import app.openhikes.core.model.CuratedTrail
+import app.openhikes.core.model.CuratedTrailBoundingBox
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
@@ -161,6 +164,30 @@ class HttpOverpassCuratedTrailDataSourceTest {
 
         assertThat(leftover.exists()).isFalse()
     }
+
+    @Test
+    fun aTrailThatCannotBeEncodedIsSkippedAndTheTrailsAfterItAreStillKept() = runTest {
+        val clock = TestClock(1_780_000_000_000L)
+        val dataSource = createDataSource(
+            allowsNetwork = false,
+            clock = clock,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        // JSON has no NaN, so this trail's record cannot be encoded.
+        dataSource.cacheTrails(listOf(trail(relationId = 1L, distanceMeters = Double.NaN), trail(relationId = 2L)))
+
+        assertThat(File(tempDir, "overpass_cache").list().orEmpty().toList()).containsExactly("rel_2.json")
+    }
+
+    private fun trail(relationId: Long, distanceMeters: Double = 1_400.0): CuratedTrail = CuratedTrail(
+        relationId = relationId,
+        title = "Almbachklamm Trail",
+        route = listOf(RouteCoordinate(latitude = 47.668, longitude = 13.025), RouteCoordinate(47.681, 13.012)),
+        distanceMeters = distanceMeters,
+        trailhead = GeoCoordinate(latitude = 47.668, longitude = 13.025),
+        bounds = CuratedTrailBoundingBox(south = 47.668, west = 13.012, north = 47.681, east = 13.025)
+    )
 
     private fun createDataSource(
         allowsNetwork: Boolean,

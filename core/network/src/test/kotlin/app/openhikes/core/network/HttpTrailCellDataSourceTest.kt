@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -294,6 +295,54 @@ class HttpTrailCellDataSourceTest {
         harness.scope.cancel()
     }
 
+    @Test
+    fun aBatchOfCellsOverAFullCacheIsTrimmedOnceListingTheDirectoryOnceAndLookingAtEachFileOnce() = runTest {
+        val batch = (0 until 35).map { TrailCell(row = 100, column = it) }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = MockResponse.Builder().code(204).build()
+        }
+        val disk = CountingCacheDisk()
+        val harness = createDataSource(
+            allowsNetwork = true,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            cacheDisk = disk
+        )
+        val full = fillTheCache(harness.clock)
+
+        val answer = harness.dataSource.readCells(batch)
+        advanceUntilIdle()
+
+        assertThat((answer as TrailCellsBatchAnswer.Complete).cells.keys).containsExactlyElementsIn(batch)
+        assertThat(server.requestCount).isEqualTo(35)
+        // The sweep at the cache's first read, and one trim for the whole batch.
+        assertThat(disk.listings).isEqualTo(2)
+        assertThat(disk.looks).isEqualTo(512 + 35)
+        assertThat(keptNames()).containsExactlyElementsIn((full.drop(35) + batch).map(::keptFileName))
+        harness.scope.cancel()
+    }
+
+    @Test
+    fun theBatchOfAReaderThatWasCancelledIsStillTrimmedOnceItsDownloadsEnd() {
+        val cell = TrailCell(row = 100, column = 0)
+        serveCell(sampleTrailCellBytes())
+        val io = Lane()
+        val readerLane = Lane()
+        val harness = createDataSourceOn(io)
+        val full = fillTheCache(harness.clock)
+
+        val reader = harness.readOn(readerLane, cell)
+        readerLane.run()
+        io.run() // The reader misses the disk,
+        readerLane.run() // starts the shared fetch, and waits on it.
+        reader.cancel()
+        readerLane.run()
+        settle(io, readerLane) // The shared fetch keeps the cell, and the batch's trim follows.
+
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(keptNames()).containsExactlyElementsIn((full.drop(1) + cell).map(::keptFileName))
+        harness.scope.cancel()
+    }
+
     private fun sampleTrailCellBytes(): ByteArray = TrailCellFile.fromRaw(
         listOf(
             RawTrailRelation(
@@ -332,7 +381,28 @@ class HttpTrailCellDataSourceTest {
     }
 
     private fun keptFile(cell: TrailCell, cacheSubdir: String = "trail_cells"): File =
-        File(File(tempDir, cacheSubdir), "${TrailCellGrid.recordName(cell)}.ohtc")
+        File(File(tempDir, cacheSubdir), keptFileName(cell))
+
+    private fun keptFileName(cell: TrailCell): String = "${TrailCellGrid.recordName(cell)}.ohtc"
+
+    private fun keptNames(): List<String> = File(tempDir, "trail_cells").list().orEmpty().toList()
+
+    /**
+     * Fills the cache to its limit with cells other than the tests', each kept a second after the
+     * one before and all before now; the cells, oldest first.
+     */
+    private fun fillTheCache(clock: TestClock): List<TrailCell> {
+        val count = HttpTrailCellDataSource.MAX_CACHED_FILES
+        return (0 until count).map { index ->
+            val cell = TrailCell(row = 200, column = index)
+            keptFile(cell).apply {
+                parentFile?.mkdirs()
+                writeBytes(ByteArray(0))
+                setLastModified(clock.nowEpochMillis() - Duration.ofSeconds((count - index).toLong()).toMillis())
+            }
+            cell
+        }
+    }
 
     private fun cellsOf(read: Deferred<TrailCellsBatchAnswer>): Map<TrailCell, TrailCellFile> {
         assertThat(read.isCompleted).isTrue()
@@ -361,7 +431,8 @@ class HttpTrailCellDataSourceTest {
         archivesDispatcher: CoroutineDispatcher = ioDispatcher,
         manifestProvider: suspend () -> VectorTileArchiveManifest = {
             manifestWithTrails("trails-20261122-00", revision = 11)
-        }
+        },
+        cacheDisk: CacheDisk = SystemCacheDisk
     ): Harness {
         val baseUrl = server.url("/").toString().trimEnd('/')
         val conditions = TileNetworkConditions(isOnline = allowsNetwork)
@@ -394,7 +465,8 @@ class HttpTrailCellDataSourceTest {
             clock = clock,
             cacheDir = File(tempDir, cacheSubdir),
             ioDispatcher = ioDispatcher,
-            applicationScope = scope
+            applicationScope = scope,
+            cacheDisk = cacheDisk
         )
         return Harness(dataSource = dataSource, clock = clock, scope = scope)
     }

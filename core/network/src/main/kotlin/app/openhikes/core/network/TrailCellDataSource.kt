@@ -14,18 +14,19 @@ import app.openhikes.core.model.VectorTileSource
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -71,23 +72,50 @@ interface TrailCellDataSource {
  * on disk: a reader that comes after the only waiting reader was cancelled finds the cell on disk
  * instead of downloading it again. A reader that missed the disk just before the write and the
  * shared download just after it ended starts a new one, which reads the disk again before it asks
- * the network. Readers never write, so no cell is written twice.
+ * the network. Readers never write, so no cell is written twice. The cache is trimmed once per
+ * batch of cells, after the batch's downloads end, not once per cell.
+ *
+ * Hilt uses the secondary constructor; tests pass the primary one a [CacheDisk] that counts what
+ * the cache's sweep and trim do on disk.
  */
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions")
-internal class HttpTrailCellDataSource @Inject constructor(
-    @TileOkHttpClient private val httpClient: OkHttpClient,
+internal class HttpTrailCellDataSource(
+    private val httpClient: OkHttpClient,
     private val archivesManager: VectorTileArchivesManager,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
-    @TrailCellsDir cacheDir: File,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @ApplicationScope private val applicationScope: CoroutineScope
+    cacheDir: File,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val applicationScope: CoroutineScope,
+    cacheDisk: CacheDisk
 ) : TrailCellDataSource {
+    @Inject constructor(
+        @TileOkHttpClient httpClient: OkHttpClient,
+        archivesManager: VectorTileArchivesManager,
+        tileNetworkPolicy: TileNetworkPolicy,
+        clock: OpenHikesClock,
+        @TrailCellsDir cacheDir: File,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        @ApplicationScope applicationScope: CoroutineScope
+    ) : this(
+        httpClient = httpClient,
+        archivesManager = archivesManager,
+        tileNetworkPolicy = tileNetworkPolicy,
+        clock = clock,
+        cacheDir = cacheDir,
+        ioDispatcher = ioDispatcher,
+        applicationScope = applicationScope,
+        cacheDisk = SystemCacheDisk
+    )
+
     private val inFlight = ConcurrentHashMap<CellFetchKey, Deferred<CellAnswer>>()
     private val rateLimitedUntilEpochMillis = AtomicLong(0L)
     private val requestGate = Semaphore(CONCURRENT_REQUESTS)
-    private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock)
+    private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock, disk = cacheDisk)
+
+    /** Whether a cell was written since the last trim began; see [trimOnceSettled]. */
+    private val untrimmedWrites = AtomicBoolean(false)
 
     override suspend fun readCachedCells(cells: List<TrailCell>): Map<TrailCell, TrailCellFile> =
         withContext(ioDispatcher) {
@@ -154,20 +182,36 @@ internal class HttpTrailCellDataSource @Inject constructor(
     private suspend fun fetchMissingFromArchive(
         missing: List<TrailCell>,
         archive: TrailsArchiveSource
-    ): Map<TrailCell, CellAnswer> = coroutineScope {
-        missing.map { cell ->
-            async { cell to fetchCellCoalesced(cell, archive) }
-        }.awaitAll().toMap()
+    ): Map<TrailCell, CellAnswer> {
+        val fetches = missing.map { cell -> cell to sharedFetch(cell, archive) }
+        trimOnceSettled(fetches.map { (_, fetch) -> fetch })
+        return fetches.associate { (cell, fetch) -> cell to fetch.await() }
     }
 
-    private suspend fun fetchCellCoalesced(cell: TrailCell, archive: TrailsArchiveSource): CellAnswer {
-        currentBlockOutage()?.let { return CellAnswer.Failed(it) }
+    /** The shared fetch of [cell] from [archive], joined or started; it runs whether or not anyone awaits it. */
+    private fun sharedFetch(cell: TrailCell, archive: TrailsArchiveSource): Deferred<CellAnswer> {
+        currentBlockOutage()?.let { return CompletableDeferred(CellAnswer.Failed(it)) }
         val key = CellFetchKey(archiveName = archive.archiveName, cell = cell)
         return inFlight.joinOrStartSharedFetch(key) {
             applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
                 fetchAndKeepCell(cell, archive)
             }
-        }.await()
+        }
+    }
+
+    /**
+     * Trims the disk cache once a batch's [fetches] have all ended, in [applicationScope], so the
+     * trim happens whether or not the batch's reader is still waiting. A batch of cells is written
+     * by many shared fetches at once; trimming once per batch, not once per cell, lists the
+     * directory once for them all. A trim runs only when a cell was written since the last trim
+     * began: a cell writes before [untrimmedWrites] is set, and every trim clears it before it
+     * lists the directory, so every written cell is in the listing of some trim after it.
+     */
+    private fun trimOnceSettled(fetches: List<Deferred<CellAnswer>>) {
+        applicationScope.launch(ioDispatcher) {
+            fetches.forEach { it.join() }
+            if (untrimmedWrites.getAndSet(false)) directory.trim(MAX_CACHED_FILES)
+        }
     }
 
     /**
@@ -196,11 +240,11 @@ internal class HttpTrailCellDataSource @Inject constructor(
         }
     }
 
+    /** Writes the cell; the batch's [trimOnceSettled] trims the cache after it. */
     private suspend fun keep(cellName: String, bytes: ByteArray) {
         currentCoroutineContext().ensureActive()
         if (TrailCellGrid.cellNamed(cellName) == null) return
-        directory.write(cellName, bytes)
-        directory.trim(MAX_CACHED_FILES)
+        if (directory.write(cellName, bytes)) untrimmedWrites.set(true)
     }
 
     /**
