@@ -97,7 +97,6 @@ class HikeDetailCommonsPhotosViewModelTest {
     }
 
     @Test
-<<<<<<< HEAD
     fun answeredZeroPhotoHikeAndSwitchOffPreventCommonsQuestions() = runTest {
         val answeredEmpty = sampleDetailHike().copy(id = HikeId("answered-empty"), commonsPhotosAsked = true)
         val answeredSearch = FakeHikeCommonsPhotoSearch()
@@ -141,7 +140,6 @@ class HikeDetailCommonsPhotosViewModelTest {
             assertThat(search.questions.single().hikeId).isEqualTo(hike.id)
             assertThat(search.questions.single().route).isEqualTo(hike.route)
             assertThat(expectMostRecentItem().isSearchingCommonsPhotos).isTrue()
->>>>>>> a4b58e54
             cancelAndIgnoreRemainingEvents()
         }
     }
