@@ -153,9 +153,10 @@ private fun historyContent(): LibraryHistoryContent = LibraryHistoryContent.Read
     )
 )
 
-private fun walkRow(key: String, day: LocalDate, meters: Double, seconds: Double, percent: Int) = LibraryHistoryRowState(
-    key = key,
-    hike = ridgeTrail,
-    walkId = key.removePrefix("walk:"),
-    figures = LibraryHistoryRowFigures(day, meters, seconds, percent)
-)
+private fun walkRow(key: String, day: LocalDate, meters: Double, seconds: Double, percent: Int) =
+    LibraryHistoryRowState(
+        key = key,
+        hike = ridgeTrail,
+        walkId = key.removePrefix("walk:"),
+        figures = LibraryHistoryRowFigures(day, meters, seconds, percent)
+    )

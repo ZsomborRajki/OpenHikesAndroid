@@ -11,6 +11,7 @@ import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryDirectoryBuilder
 import app.openhikes.core.model.OfflineCountryDownload
+import app.openhikes.core.model.OfflineCountryExtra
 import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDownloadFailure
@@ -18,10 +19,9 @@ import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
+import app.openhikes.core.model.OfflineRemovalKind
 import com.android.tools.screenshot.PreviewTest
 import java.util.Locale
-import app.openhikes.core.model.OfflineRemovalKind
-import app.openhikes.core.model.OfflineCountryExtra
 
 @PreviewTest
 @Preview(name = "Offline Maps Catalog Light", showBackground = true, widthDp = 411, heightDp = 760)

@@ -28,7 +28,6 @@ import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
-import app.openhikes.core.map.MapWalkTimeLeft
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
@@ -44,6 +43,7 @@ import app.openhikes.core.map.MapTrailDraftOverlay
 import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.MapTrailPlacesOverlay
 import app.openhikes.core.map.MapWalkCoverageOverlay
+import app.openhikes.core.map.MapWalkTimeLeft
 import app.openhikes.core.map.RouteEditMapInteractionHandler
 import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailMapRenderer
@@ -52,10 +52,10 @@ import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.model.CreationTipsAudience
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
-import app.openhikes.core.model.MapStyleId
-import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
+import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.feature.hikes.HikeLibraryScreen
 import app.openhikes.feature.hikes.HikeLibraryUiState
 import app.openhikes.shell.MapChromeUiState

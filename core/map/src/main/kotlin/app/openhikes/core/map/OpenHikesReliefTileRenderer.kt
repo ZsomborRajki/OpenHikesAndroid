@@ -19,6 +19,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * The hillshade look a relief [style] is shaded in: the tint and strength of its shadows and its
+ * sunlit slopes, laid over the map's ground as a raster layer.
+ */
+internal fun reliefShadingLook(style: MapReliefStyle): ReliefShading.Look = when (style) {
+    MapReliefStyle.LIGHT -> ReliefShading.Look.LIGHT
+    MapReliefStyle.DARK -> ReliefShading.Look.DARK_OVERLAY
+}
+
+/**
  * Off-main Android [Bitmap]/[Canvas] renderer converting sampled [ReliefHeights] into:
  * 1. Seam-free 256×256 RGBA PNG hillshading tiles scaled smoothly from the margin-padded grid.
  * 2. Crisp 1024×1024 transparent hi-DPI contour elevation figure tiles (2× for 512 dp MapLibre
@@ -30,11 +39,7 @@ internal class OpenHikesReliefTileRenderer @Inject constructor() {
      * Renders a 256×256 PNG hillshading tile for [heights] using [style].
      */
     fun renderShadingPng(heights: ReliefHeights, style: MapReliefStyle): ByteArray {
-        val look = when (style) {
-            MapReliefStyle.LIGHT -> ReliefShading.Look.LIGHT
-            MapReliefStyle.DARK -> ReliefShading.Look.DARK_OVERLAY
-        }
-        val rgba = ReliefShading.renderPremultipliedRgba(heights, look)
+        val rgba = ReliefShading.renderPremultipliedRgba(heights, reliefShadingLook(style))
         val gridWidth = heights.width
         val rawBitmap = createBitmap(gridWidth, gridWidth, Bitmap.Config.ARGB_8888)
         rawBitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))

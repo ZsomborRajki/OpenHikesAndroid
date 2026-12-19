@@ -458,8 +458,12 @@ decision diverges them:
   line and symbol layers (a `CustomGeometrySource` whose tiles wait for every
   square they overlap), in Waymarked Trails’ look figure for figure, over
   whichever map is chosen and under the OpenHikes maps’ points of interest.
-  Squares are kept in the app’s cache directory and drawn offline once seen;
-  the layer is never auto-saved or downloaded with a country.
+  Over a map drawn dark (OpenHikes Dark and Terrain Dark, read from the style
+  drawn, never the phone’s theme) the international, national and local lines
+  lie on a thin light casing so they keep 3:1 against the ground
+  (`HikingRoutesStyle.OverDarkMap`); a light map draws Waymarked’s figures
+  unchanged. Squares are kept in the app’s cache directory and drawn offline
+  once seen; the layer is never auto-saved or downloaded with a country.
 - **Names on the OpenHikes maps:** one `SymbolLayer` (`openhikes-name-labels`)
   over a label source composed on-device from the basemap and extras tiles
   (`OpenHikesLabelTileComposer`): places, water, summits, passes and huts in

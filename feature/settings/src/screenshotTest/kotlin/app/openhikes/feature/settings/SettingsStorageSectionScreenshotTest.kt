@@ -35,7 +35,13 @@ fun SettingsStorageMeasuredDarkPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Storage Clearing Large Font 200%", showBackground = true, widthDp = 411, heightDp = 1300, fontScale = 2.0f)
+@Preview(
+    name = "Storage Clearing Large Font 200%",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 1300,
+    fontScale = 2.0f
+)
 @Composable
 fun SettingsStorageClearingLargeFontPreview() {
     StorageSectionPreviewSurface(

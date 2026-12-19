@@ -5,9 +5,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.TimeSource
 import androidx.wear.compose.material3.TimeText
+import androidx.wear.tiles.tooling.preview.Preview as TilePreview
 import androidx.wear.tooling.preview.devices.WearDevices
 import app.openhikes.wear.ui.OpenHikesWatchTheme
-import androidx.wear.tiles.tooling.preview.Preview as TilePreview
 
 /*
  * The watch's screenshot matrix, in one place so every screen and the tile are recorded alike: a
