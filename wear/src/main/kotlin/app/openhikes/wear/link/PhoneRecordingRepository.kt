@@ -45,6 +45,7 @@ class PhoneRecordingRepository @Inject constructor(
     private var expiryJob: Job? = null
     private var commandJob: Job? = null
     private var commandJobId: String? = null
+    private var commandDeadline = 0L
     private var lastRequestAtMonotonicMillis: Long? = null
 
     val state: StateFlow<WatchPhoneLinkState> = mutableState.asStateFlow()
@@ -91,9 +92,13 @@ class PhoneRecordingRepository @Inject constructor(
             }
             WatchLinkPaths.COMMAND_OUTCOME -> WatchLinkCodec.decodeOutcome(message.payload)?.let { outcome ->
                 synchronized(lock) {
-                    val previousPendingId = mutableState.value.wait.pending?.id
+                    val isPending = mutableState.value.wait.pending?.id == outcome.commandId &&
+                        commandJobId == outcome.commandId
+                    if (isPending && now >= commandDeadline) {
+                        endUndelivered(outcome.commandId)
+                    }
                     mutableState.value = mutableState.value.answered(WatchCommandAnswer.Answered(outcome), now)
-                    if (previousPendingId == outcome.commandId && commandJobId == outcome.commandId) {
+                    if (isPending && commandJobId == outcome.commandId) {
                         commandJob?.cancel()
                         commandJob = null
                         commandJobId = null
@@ -142,6 +147,7 @@ class PhoneRecordingRepository @Inject constructor(
             }.also { launched ->
                 commandJob = launched
                 commandJobId = command.id
+                commandDeadline = deadline
             }
         }
         job.start()

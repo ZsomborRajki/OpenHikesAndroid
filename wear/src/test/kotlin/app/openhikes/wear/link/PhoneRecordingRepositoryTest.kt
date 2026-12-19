@@ -231,6 +231,24 @@ class PhoneRecordingRepositoryTest {
     }
 
     @Test
+    fun aReplyAtTheDeadlineCannotWinBeforeTheTimeoutRuns() = runTest {
+        val repository = repository()
+        repository.push(reading().copy(recordingToken = "s-1"))
+        repository.press(WatchRecordingAction.PAUSE)
+        runCurrent()
+
+        val sent = link.sentTo(WatchLinkPaths.COMMAND).single()
+        val command = checkNotNull(WatchLinkCodec.decodeCommand(sent.payload))
+        advanceTimeBy(PhoneRecordingRepository.COMMAND_TIMEOUT_MILLIS)
+        assertThat(repository.state.value.wait.pending?.id).isEqualTo(command.id)
+
+        repository.answer(WatchCommandOutcome(command.id, reading(WatchPhoneRecordingState.PAUSED, at = 2_000L)))
+
+        assertThat(repository.state.value.wait.pending).isNull()
+        assertThat(repository.state.value.wait.refusal).isEqualTo(WatchCommandRefusal.PHONE_UNREACHABLE)
+    }
+
+    @Test
     fun stalledSendTimesOutFromTheTapAndReenablesControlsWithoutRetrying() = runTest {
         val sendGate = CompletableDeferred<Boolean>()
         val gatedLink = GatedWearableMessageLink(
