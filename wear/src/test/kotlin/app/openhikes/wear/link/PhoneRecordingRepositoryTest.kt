@@ -398,6 +398,49 @@ class PhoneRecordingRepositoryTest {
         assertThat(repository.state.value.wait.refusal).isEqualTo(WatchCommandRefusal.PHONE_UNREACHABLE)
     }
 
+    @Test
+    fun aDiscoveryThatIgnoresCancellationStillEndsTheWaitAtTheDeadlineAndNeverSends() = runTest {
+        val discovery = CompletableDeferred<List<String>>()
+        val gatedLink = GatedWearableMessageLink(
+            link,
+            onNearbyPeers = { withContext(NonCancellable) { discovery.await() } }
+        )
+        val repository = repository(gatedLink)
+        repository.push(reading().copy(recordingToken = "s-1"))
+
+        repository.press(WatchRecordingAction.STOP)
+        advanceTimeBy(PhoneRecordingRepository.COMMAND_TIMEOUT_MILLIS)
+        runCurrent()
+
+        assertThat(repository.state.value.wait.pending).isNull()
+        assertThat(repository.state.value.wait.refusal).isEqualTo(WatchCommandRefusal.PHONE_UNREACHABLE)
+        assertThat((repository.state.value.display as WatchPhoneRecordingDisplay.Active).acceptsPresses).isTrue()
+
+        discovery.complete(listOf(PHONE))
+        runCurrent()
+        assertThat(link.sentTo(WatchLinkPaths.COMMAND)).isEmpty()
+    }
+
+    @Test
+    fun losingThePhoneAsDiscoveryReturnsDropsTheUnsentCommand() = runTest {
+        lateinit var repository: PhoneRecordingRepository
+        val gatedLink = GatedWearableMessageLink(
+            link,
+            onNearbyPeers = {
+                repository.phoneReachabilityChanged(isReachable = false)
+                listOf(PHONE)
+            }
+        )
+        repository = repository(gatedLink)
+        repository.push(reading().copy(recordingToken = "s-1"))
+
+        repository.press(WatchRecordingAction.STOP)
+        runCurrent()
+
+        assertThat(repository.state.value.wait.pending).isNull()
+        assertThat(link.sentTo(WatchLinkPaths.COMMAND)).isEmpty()
+    }
+
     private class GatedWearableMessageLink(
         private val delegate: FakeWearableMessageLink,
         private val onNearbyPeers: suspend (String) -> List<String> = { delegate.nearbyPeers(it) },
