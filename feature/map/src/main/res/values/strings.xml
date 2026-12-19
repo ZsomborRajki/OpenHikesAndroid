@@ -45,7 +45,8 @@
     <string name="map_modes_pro_choice_note">%1$s needs OpenHikes Pro, so the map shows the free OpenHikes map until you subscribe.</string>
     <string name="pro_paywall_title" translatable="false">OpenHikes Pro</string>
     <string name="pro_paywall_header">Read the ground you hike on</string>
-    <string name="pro_paywall_subheader">One subscription unlocks every map below. Everything else in OpenHikes stays free.</string>
+    <string name="pro_paywall_subheader">One subscription unlocks every map below.</string>
+    <string name="pro_paywall_stays_free">Everything else in OpenHikes stays free.</string>
     <string name="pro_paywall_keeps_osm_free_title">Keeps OpenStreetMap Free</string>
     <string name="pro_paywall_keeps_osm_free_body">The commercial maps are billed per view. Your subscription covers them, so OpenStreetMap stays free.</string>
     <string name="pro_paywall_price">%1$s a month</string>

@@ -2,6 +2,7 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.OpenHikesClock
@@ -27,6 +29,7 @@ import app.openhikes.testing.JourneyApplication_Application
 import app.openhikes.testing.isAtEnd
 import app.openhikes.testing.scrollToEnd
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.time.Duration
@@ -38,6 +41,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -45,7 +49,8 @@ import org.robolectric.annotation.Config
 /**
  * The library's *History* end to end: the switch turns My Hikes into the hiker's activities, a
  * walk's row opens its summary, and Back comes home to the History where the hiker left it, which
- * a rotation into the side panel keeps as well.
+ * a rotation into the side panel keeps as well, and so does coming back after the system ended the
+ * app in the background.
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -133,6 +138,68 @@ class LibraryHistoryJourneyTest {
         }
     }
 
+    @Test
+    fun afterTheSystemEndsTheAppTheHistoryComesBackOnTheRowItWasLeftOn() {
+        val intent = launchIntent()
+        val first = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+        waitForLaunchLibrary()
+        walkTrailManyTimes(title = "Gotzenalm")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.libraryHistoryRow(walkKey(WALK_COUNT.toInt() - 1))),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
+        val leftOn = walkKey(MIDDLE_WALK)
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_LIST).performScrollToKey(leftOn)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(OpenHikesTestTags.libraryHistoryRow(leftOn)).assertIsDisplayed()
+        val offsetBefore = rowOffsetInList(leftOn)
+
+        // The system ends the app in the background. Coming back is no launch: the History is
+        // still on, and its list draws its loading placeholder while the library is swept again.
+        val saved = Bundle()
+        first.pause().stop().saveInstanceState(saved).destroy()
+        Robolectric.buildActivity(MainActivity::class.java, intent).setup(saved).use { restored ->
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.libraryHistoryRow(leftOn)),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).assertIsOn()
+            composeRule.onNodeWithTag(OpenHikesTestTags.libraryHistoryRow(leftOn)).assertIsDisplayed()
+            assertWithMessage("where the row the History was left on stands after the restore")
+                .that(rowOffsetInList(leftOn))
+                .isWithin(1f)
+                .of(offsetBefore)
+
+            // Turned into a landscape phone, the side panel's History keeps the same row on top.
+            RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+            restored.recreate()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(OpenHikesTestTags.libraryHistoryRow(leftOn)).assertIsDisplayed()
+            assertWithMessage("where the row the History was left on stands in the side panel")
+                .that(rowOffsetInList(leftOn))
+                .isWithin(1f)
+                .of(offsetBefore)
+        }
+    }
+
+    /**
+     * Waits for the whole library the launch writes, the imported file and the three nearby trails,
+     * with the main looper running, as the launch writes them from the main thread.
+     */
+    private fun waitForLaunchLibrary() {
+        composeRule.waitUntilMainLooperShows {
+            runBlocking { hikeRepository.hikes.first() }.size == LAUNCH_LIBRARY_SIZE
+        }
+    }
+
     /** Walks [title]'s trail [WALK_COUNT] times over the spring, a little further each time. */
     private fun walkTrailManyTimes(title: String): HikeSummary = runBlocking {
         val trail = hikeRepository.hikes.first { hikes -> hikes.any { it.title == title } }.first { it.title == title }
@@ -191,5 +258,11 @@ class LibraryHistoryJourneyTest {
 
         /** The first walk, the last of them in a list that runs newest first. */
         const val OLDEST_WALK = 0
+
+        /** A walk with more of the History below it than any sheet or side panel shows. */
+        const val MIDDLE_WALK = 10
+
+        /** The imported file and the three nearby trails. */
+        const val LAUNCH_LIBRARY_SIZE = 4
     }
 }

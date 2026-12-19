@@ -30,15 +30,19 @@ private val forSale = ProStatus(
     offer = monthlyOffer
 )
 
+// Phones are the expanded sheet's room on a 411×891dp phone, as the module's other phone goldens;
+// the landscape panels are an 800×400dp and a 780×360dp phone's side panel. All are real heights,
+// so a fold shows.
+
 @PreviewTest
-@Preview(name = "Paywall Light", showBackground = true, widthDp = 411, heightDp = 1200)
+@Preview(name = "Paywall Light", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
 fun ProPaywallLightPreview() {
     ProPaywallPreviewHost(darkTheme = false, status = forSale)
 }
 
 @PreviewTest
-@Preview(name = "Paywall Free Trial Dark", showBackground = true, widthDp = 411, heightDp = 1200)
+@Preview(name = "Paywall Free Trial Dark", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
 fun ProPaywallFreeTrialDarkPreview() {
     ProPaywallPreviewHost(
@@ -50,7 +54,7 @@ fun ProPaywallFreeTrialDarkPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Paywall No Google Play", showBackground = true, widthDp = 411, heightDp = 1200)
+@Preview(name = "Paywall No Google Play", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
 fun ProPaywallNoGooglePlayPreview() {
     ProPaywallPreviewHost(
@@ -64,9 +68,41 @@ fun ProPaywallNoGooglePlayPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Paywall Large Font 200%", showBackground = true, widthDp = 411, heightDp = 2400, fontScale = 2.0f)
+@Preview(name = "Paywall Large Font 200%", showBackground = true, widthDp = 411, heightDp = 760, fontScale = 2.0f)
 @Composable
 fun ProPaywallLargeFontPreview() {
+    ProPaywallPreviewHost(darkTheme = false, status = forSale)
+}
+
+@PreviewTest
+@Preview(name = "Paywall Landscape Panel Dark", showBackground = true, widthDp = 326, heightDp = 312)
+@Composable
+fun ProPaywallLandscapePanelDarkPreview() {
+    ProPaywallPreviewHost(darkTheme = true, status = forSale)
+}
+
+/** The offer alone is taller than the panel at 200%: it leads, from the price, and everything scrolls. */
+@PreviewTest
+@Preview(
+    name = "Paywall Landscape Panel Large Font 200%",
+    showBackground = true,
+    widthDp = 326,
+    heightDp = 312,
+    fontScale = 2.0f
+)
+@Composable
+fun ProPaywallLandscapePanelLargeFontPreview() {
+    ProPaywallPreviewHost(darkTheme = false, status = forSale)
+}
+
+/**
+ * A 780×360dp phone's side panel: pinned, the offer would leave less than a feature row of list,
+ * so it leads, and what it buys follows under it.
+ */
+@PreviewTest
+@Preview(name = "Paywall Short Landscape Panel", showBackground = true, widthDp = 318, heightDp = 272)
+@Composable
+fun ProPaywallShortLandscapePanelPreview() {
     ProPaywallPreviewHost(darkTheme = false, status = forSale)
 }
 
