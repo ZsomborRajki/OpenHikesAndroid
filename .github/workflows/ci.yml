@@ -58,16 +58,6 @@ jobs:
       - name: Build the debug app and test APKs
         run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
 
-      # Before main saves the Gradle cache, setup-gradle deletes every file
-      # the job's builds did not read. The proto tasks resolve protoc only
-      # when they run, so on a main run that takes them from the build cache
-      # protoc is deleted, and the next pull request that changes a .proto
-      # file (or anything else in their cache key) downloads it from Maven
-      # Central, which has answered 429. Running one of them keeps protoc in.
-      - name: Keep protoc in the Gradle cache main saves
-        if: github.ref == 'refs/heads/main'
-        run: ./gradlew :core:datastore:generateDebugProto --rerun --stacktrace
-
       # R8 and resource shrinking run only for release, and need more daemon
       # heap than D8, so the minified apps build in a stage of their own.
       - name: Build the minified release apps
@@ -143,6 +133,18 @@ jobs:
           if failed:
               sys.exit(1)
           EOF
+
+      # Before main saves the Gradle cache, setup-gradle deletes every file
+      # the job's builds did not read. The proto tasks resolve protoc only
+      # when they run, so on a main run that takes them from the build cache
+      # protoc is deleted, and the next pull request whose proto tasks must
+      # run (a .proto change, or anything else in their cache key) downloads
+      # it from Maven Central, which has answered 429. Running one of them
+      # keeps protoc in. It runs last, so if that download fails here it
+      # cannot skip the tests above.
+      - name: Keep protoc in the Gradle cache main saves
+        if: github.ref == 'refs/heads/main'
+        run: ./gradlew :core:datastore:generateDebugProto --rerun --stacktrace
 
       - name: Upload verification reports on failure
         if: failure()
@@ -298,6 +300,8 @@ jobs:
         # parallel, each waits for the runner's one device slot, and gives up
         # after 600 seconds ("Could not acquire device lock") when the other
         # module's journeys take longer than that, as :app's tablet ones can.
+        # The APKs are built in the step above, so only the device tasks wait.
+        # --continue still runs a module's journeys after another's failed.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
@@ -305,7 +309,7 @@ jobs:
           for module in "${modules[@]}"; do
             tasks+=("${module}:${DEVICE}DebugAndroidTest")
           done
-          ./gradlew "${tasks[@]}" "${flags[@]}" --max-workers=1 --stacktrace
+          ./gradlew "${tasks[@]}" "${flags[@]}" --max-workers=1 --continue --stacktrace
 
       - name: Run the minified release journey
         id: release-journey
