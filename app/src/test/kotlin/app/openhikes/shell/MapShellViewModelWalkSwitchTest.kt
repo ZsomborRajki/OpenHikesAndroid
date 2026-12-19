@@ -19,7 +19,6 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingSeed
@@ -556,7 +555,6 @@ class MapShellViewModelWalkSwitchTest {
         photoCaptureController = PhotoCaptureController(),
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-        mapProviderKeys = MapProviderKeys.Empty,
         weatherRepository = FakeWeatherRepository(),
         locationFeed = FakeLocationFeed(),
         hikerPositionFeed = FakeHikerPositionFeed(),

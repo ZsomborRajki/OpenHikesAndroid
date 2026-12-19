@@ -1,6 +1,7 @@
 package app.openhikes.core.common.places
 
 import app.openhikes.core.common.BoundedText
+import app.openhikes.core.common.OverpassRemarkKind
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -14,10 +15,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Thrown when an Overpass API `200 OK` JSON response carries a server `remark` indicating an
- * aborted or rate-limited query rather than an empty result set.
+ * Thrown when an Overpass API `200 OK` JSON response carries a server `remark` indicating a
+ * quota refusal, aborted/busy query, or other server-side failure rather than an empty result set.
  */
-class OverpassRemarkException(val remark: String) : Exception("Overpass remark: $remark")
+class OverpassRemarkException(val remark: String, val kind: OverpassRemarkKind = OverpassRemarkKind.classify(remark)) :
+    Exception("Overpass remark: $remark") {
+    val isBusy: Boolean
+        get() = kind != OverpassRemarkKind.OTHER
+}
 
 /**
  * Decodes OpenStreetMap elements from Overpass `out tags center` JSON or pre-built `OHPS` squares

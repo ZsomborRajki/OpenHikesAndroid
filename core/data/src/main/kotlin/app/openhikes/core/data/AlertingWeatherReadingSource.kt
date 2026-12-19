@@ -35,8 +35,13 @@ internal class AlertingWeatherReadingSource(
         val alerts = async { checkAlerts(coordinate) }
         // A forecast failure leaves this scope and cancels the warning request with it.
         val forecast = forecastSource.fetchReading(coordinate)
-        if (!alerts.isCompleted) onForecast(forecast.copy(alerts = null))
-        forecast.copy(alerts = alerts.await())
+        if (!alerts.isCompleted) onForecast(forecast.withoutAlerts())
+        val resolved = alerts.await()
+        if (resolved == null) {
+            forecast.withoutAlerts()
+        } else {
+            forecast.withCheckedAlerts(alerts = resolved, coordinate = coordinate)
+        }
     }
 
     private suspend fun checkAlerts(coordinate: GeoCoordinate): WeatherAlerts? = try {

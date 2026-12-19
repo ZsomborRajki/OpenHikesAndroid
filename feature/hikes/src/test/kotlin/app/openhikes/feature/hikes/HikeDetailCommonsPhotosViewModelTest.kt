@@ -13,8 +13,8 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -25,7 +25,6 @@ import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -95,6 +94,27 @@ class HikeDetailCommonsPhotosViewModelTest {
         }
     }
 
+    @Test
+    fun staysSilentWhileCommonsPhotosDisabledUntilHikerOptsIn() = runTest {
+        val hike = sampleDetailHike()
+        val settings = FakeUserSettingsRepository(UserSettings(commonsPhotosEnabled = false))
+        val search = FakeHikeCommonsPhotoSearch()
+        val viewModel = createViewModel(hike = hike, userSettingsRepository = settings, commonsPhotoSearch = search)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(search.questions).isEmpty()
+            assertThat(expectMostRecentItem().isSearchingCommonsPhotos).isFalse()
+
+            settings.setCommonsPhotosEnabled(true)
+            advanceUntilIdle()
+            assertThat(search.questions.single().hikeId).isEqualTo(hike.id)
+            assertThat(search.questions.single().route).isEqualTo(hike.route)
+            assertThat(expectMostRecentItem().isSearchingCommonsPhotos).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun createViewModel(
         hike: Hike,
         userSettingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
@@ -119,8 +139,6 @@ class HikeDetailCommonsPhotosViewModelTest {
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         routeElevationSource = FakeRouteElevationSource(isAvailable = false),
         hikeCommonsPhotoSearch = commonsPhotoSearch,
-        mapProviderKeys = MapProviderKeys.Empty,
-        proEntitlementRepository = FakeProEntitlementRepository(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher),

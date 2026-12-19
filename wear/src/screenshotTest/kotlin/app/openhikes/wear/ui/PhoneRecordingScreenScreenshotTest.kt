@@ -34,7 +34,7 @@ private fun PhoneRecordingPreview(state: WatchPhoneLinkState) {
     WatchScreenshotHost {
         PhoneRecordingScreen(
             state = state,
-            onPress = {},
+            onPress = { _, _ -> },
             onAcknowledgeRefusal = {},
             nowMonotonicMillis = { WatchScreenshotFixtures.NOW_MONOTONIC_MILLIS }
         )

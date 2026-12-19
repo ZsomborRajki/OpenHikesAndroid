@@ -3,30 +3,25 @@ package app.openhikes.core.network
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.community.CuratedTrailOverpassDecoder
-import app.openhikes.core.common.community.OverpassRemarkException
 import app.openhikes.core.model.CommunitySearchArea
+import app.openhikes.core.model.CuratedListing
 import app.openhikes.core.model.CuratedTrail
 import app.openhikes.core.model.CuratedTrailBoundingBox
 import app.openhikes.core.model.CuratedTrailFacts
+import app.openhikes.core.model.CuratedTrailLookup
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailQuery
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
-import app.openhikes.core.model.TileNetworkPurpose
 import java.io.File
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import okhttp3.FormBody
-import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * Fallback OpenStreetMap Overpass API source for curated `route=hiking` relations, used only when
@@ -35,7 +30,7 @@ import okhttp3.Request
 interface OverpassCuratedTrailDataSource {
     suspend fun queryTrails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome
 
-    suspend fun fetchTrail(relationId: Long): CuratedTrail?
+    suspend fun fetchTrail(relationId: Long): CuratedTrailLookup
 
     suspend fun readCachedTrails(area: CommunitySearchArea, limit: Int): List<CuratedTrail>
 
@@ -43,13 +38,9 @@ interface OverpassCuratedTrailDataSource {
 }
 
 @Singleton
-@Suppress("LongParameterList", "TooManyFunctions")
 internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
-    @ManifestOkHttpClient private val httpClient: OkHttpClient,
-    private val tileNetworkPolicy: TileNetworkPolicy,
-    private val retryDeadline: OverpassRetryDeadline,
+    private val overpassClient: OverpassClient,
     private val clock: OpenHikesClock,
-    @OverpassEndpointUrl private val endpointUrl: String,
     @OverpassCuratedTrailsDir private val cacheDir: File,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : OverpassCuratedTrailDataSource {
@@ -62,8 +53,6 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
             val request = CuratedTrailQuery.overpassAreaRequest(area)
             val boxes = (request as? CuratedTrailQuery.AreaRequest.Boxes)
                 ?: return@withContext CuratedTrailOutcome.Failed(CuratedTrailOutage.UNAVAILABLE)
-            val blocked = currentBlockOutage()
-            if (blocked != null) return@withContext CuratedTrailOutcome.Failed(blocked)
             if (boxes.singleRequest) {
                 querySingleRequest(boxes.boxes, area.center, limit)
             } else {
@@ -71,21 +60,24 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
             }
         }
 
-    override suspend fun fetchTrail(relationId: Long): CuratedTrail? = withContext(ioDispatcher) {
-        if (relationId <= 0L) return@withContext null
-        readCachedTrail(relationId)?.let { return@withContext it }
-        if (currentBlockOutage() != null) return@withContext null
-        val query = CuratedTrailQuery.geometryQuery(listOf(relationId)) ?: return@withContext null
-        when (val response = executeOverpass(query)) {
-            is HttpOutcome.Bytes -> {
-                val trail = runCatching {
-                    CuratedTrailOverpassDecoder.fromListingWithLines(response.payload)
-                        .firstOrNull { it.relationId == relationId }
-                }.getOrNull()
-                if (trail != null) saveCachedTrails(listOf(trail))
-                trail
+    override suspend fun fetchTrail(relationId: Long): CuratedTrailLookup = withContext(ioDispatcher) {
+        if (relationId <= 0L) return@withContext CuratedTrailLookup.NotFound
+        readCachedTrail(relationId)?.let { return@withContext CuratedTrailLookup.Found(it) }
+        val query = CuratedTrailQuery.geometryQuery(listOf(relationId))
+            ?: return@withContext CuratedTrailLookup.NotFound
+        when (
+            val outcome = overpassClient.execute(query) { bytes ->
+                CuratedTrailOverpassDecoder.fromListingWithLines(bytes).firstOrNull { it.relationId == relationId }
             }
-            is HttpOutcome.Failed -> null
+        ) {
+            is OverpassOutcome.Success -> when (val trail = outcome.value) {
+                null -> CuratedTrailLookup.NotFound
+                else -> {
+                    saveCachedTrails(listOf(trail))
+                    CuratedTrailLookup.Found(trail)
+                }
+            }
+            is OverpassOutcome.Failed -> CuratedTrailLookup.Failed(outcome.failure.toCuratedTrailOutage())
         }
     }
 
@@ -126,26 +118,19 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
     ): CuratedTrailOutcome {
         val query = CuratedTrailQuery.listingWithLinesQuery(boxes)
             ?: return CuratedTrailOutcome.Trails(emptyList())
-        return when (val response = executeOverpass(query)) {
-            is HttpOutcome.Failed -> CuratedTrailOutcome.Failed(response.outage)
-            is HttpOutcome.Bytes -> decodeSingleRequest(response.payload, center, limit)
+        return when (val outcome = overpassClient.execute(query, CuratedTrailOverpassDecoder::fromListingWithLines)) {
+            is OverpassOutcome.Failed -> CuratedTrailOutcome.Failed(outcome.failure.toCuratedTrailOutage())
+            is OverpassOutcome.Success -> {
+                val trails = outcome.value
+                    .sortedWith(
+                        compareBy<CuratedTrail> { RouteGeometry.distanceMeters(center, it.trailhead) }
+                            .thenBy { it.relationId }
+                    )
+                    .take(limit)
+                saveCachedTrails(trails)
+                CuratedTrailOutcome.Trails(trails = trails, isComplete = true)
+            }
         }
-    }
-
-    private fun decodeSingleRequest(bytes: ByteArray, center: GeoCoordinate, limit: Int): CuratedTrailOutcome = try {
-        val trails = CuratedTrailOverpassDecoder.fromListingWithLines(bytes)
-            .sortedWith(
-                compareBy<CuratedTrail> { RouteGeometry.distanceMeters(center, it.trailhead) }
-                    .thenBy { it.relationId }
-            )
-            .take(limit)
-        saveCachedTrails(trails)
-        CuratedTrailOutcome.Trails(trails = trails, isComplete = true)
-    } catch (remark: OverpassRemarkException) {
-        val outage = if (remark.isBusy) CuratedTrailOutage.RATE_LIMITED else CuratedTrailOutage.UNAVAILABLE
-        CuratedTrailOutcome.Failed(outage)
-    } catch (_: IllegalArgumentException) {
-        CuratedTrailOutcome.Failed(CuratedTrailOutage.UNAVAILABLE)
     }
 
     private fun queryListingThenGeometry(
@@ -155,34 +140,28 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
     ): CuratedTrailOutcome {
         val listingQuery = CuratedTrailQuery.listingQuery(boxes)
             ?: return CuratedTrailOutcome.Trails(emptyList())
-        return when (val response = executeOverpass(listingQuery)) {
-            is HttpOutcome.Failed -> CuratedTrailOutcome.Failed(response.outage)
-            is HttpOutcome.Bytes -> resolveListingResponse(response.payload, center, limit)
+        return when (val outcome = overpassClient.execute(listingQuery, CuratedTrailOverpassDecoder::fromListing)) {
+            is OverpassOutcome.Failed -> CuratedTrailOutcome.Failed(outcome.failure.toCuratedTrailOutage())
+            is OverpassOutcome.Success -> resolveListingCandidates(outcome.value, center, limit)
         }
     }
 
-    private fun resolveListingResponse(
-        listingBytes: ByteArray,
+    private fun resolveListingCandidates(
+        listings: List<CuratedListing>,
         center: GeoCoordinate,
         limit: Int
-    ): CuratedTrailOutcome = try {
-        val candidates = CuratedTrailOverpassDecoder.fromListing(listingBytes)
+    ): CuratedTrailOutcome {
+        val candidates = listings
             .sortedWith(
-                compareBy<app.openhikes.core.model.CuratedListing> {
-                    RouteGeometry.distanceMeters(center, it.bounds.center)
-                }.thenBy { it.relationId }
+                compareBy<CuratedListing> { RouteGeometry.distanceMeters(center, it.bounds.center) }
+                    .thenBy { it.relationId }
             )
             .take(limit.coerceAtMost(CuratedTrailQuery.GEOMETRY_BATCH_LIMIT))
-        if (candidates.isEmpty()) {
+        return if (candidates.isEmpty()) {
             CuratedTrailOutcome.Trails(emptyList(), isComplete = true)
         } else {
             resolveCandidateGeometries(candidates.map { it.relationId })
         }
-    } catch (remark: OverpassRemarkException) {
-        val outage = if (remark.isBusy) CuratedTrailOutage.RATE_LIMITED else CuratedTrailOutage.UNAVAILABLE
-        CuratedTrailOutcome.Failed(outage)
-    } catch (_: IllegalArgumentException) {
-        CuratedTrailOutcome.Failed(CuratedTrailOutage.UNAVAILABLE)
     }
 
     private fun resolveCandidateGeometries(orderedIds: List<Long>): CuratedTrailOutcome {
@@ -196,84 +175,36 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
         return if (geomQuery == null) {
             CuratedTrailOutcome.Trails(orderedIds.mapNotNull(resolved::get), isComplete = true)
         } else {
-            when (val response = executeOverpass(geomQuery)) {
-                is HttpOutcome.Failed -> if (resolved.isNotEmpty()) {
+            when (
+                val outcome = overpassClient.execute(geomQuery) { bytes ->
+                    CuratedTrailOverpassDecoder.fromGeometry(bytes, missingIds.toSet())
+                }
+            ) {
+                is OverpassOutcome.Failed -> {
+                    val outage = outcome.failure.toCuratedTrailOutage()
+                    if (resolved.isNotEmpty()) {
+                        CuratedTrailOutcome.Trails(
+                            trails = orderedIds.mapNotNull(resolved::get),
+                            isComplete = false,
+                            outage = outage
+                        )
+                    } else {
+                        CuratedTrailOutcome.Failed(outage)
+                    }
+                }
+                is OverpassOutcome.Success -> {
+                    val completion = outcome.value
+                    saveCachedTrails(completion.trails)
+                    for (trail in completion.trails) {
+                        resolved[trail.relationId] = trail
+                    }
                     CuratedTrailOutcome.Trails(
                         trails = orderedIds.mapNotNull(resolved::get),
-                        isComplete = false,
-                        outage = response.outage
+                        isComplete = true
                     )
-                } else {
-                    CuratedTrailOutcome.Failed(response.outage)
                 }
-                is HttpOutcome.Bytes -> decodeGeometryBatch(response.payload, orderedIds, missingIds, resolved)
             }
         }
-    }
-
-    private fun decodeGeometryBatch(
-        bytes: ByteArray,
-        orderedIds: List<Long>,
-        missingIds: List<Long>,
-        resolved: MutableMap<Long, CuratedTrail>
-    ): CuratedTrailOutcome = try {
-        val completion = CuratedTrailOverpassDecoder.fromGeometry(bytes, missingIds.toSet())
-        saveCachedTrails(completion.trails)
-        for (trail in completion.trails) {
-            resolved[trail.relationId] = trail
-        }
-        CuratedTrailOutcome.Trails(
-            trails = orderedIds.mapNotNull(resolved::get),
-            isComplete = true
-        )
-    } catch (remark: OverpassRemarkException) {
-        val outage = if (remark.isBusy) CuratedTrailOutage.RATE_LIMITED else CuratedTrailOutage.UNAVAILABLE
-        if (resolved.isNotEmpty()) {
-            CuratedTrailOutcome.Trails(orderedIds.mapNotNull(resolved::get), isComplete = false, outage = outage)
-        } else {
-            CuratedTrailOutcome.Failed(outage)
-        }
-    } catch (_: IllegalArgumentException) {
-        if (resolved.isNotEmpty()) {
-            CuratedTrailOutcome.Trails(
-                orderedIds.mapNotNull(resolved::get),
-                isComplete = false,
-                outage = CuratedTrailOutage.UNAVAILABLE
-            )
-        } else {
-            CuratedTrailOutcome.Failed(CuratedTrailOutage.UNAVAILABLE)
-        }
-    }
-
-    private fun executeOverpass(query: String): HttpOutcome = try {
-        val body = FormBody.Builder().add("data", query).build()
-        val request = Request.Builder().url(endpointUrl).post(body).build()
-        httpClient.newCall(request).execute().use { response ->
-            when (response.code) {
-                HTTP_OK -> HttpOutcome.Bytes(response.body.bytes())
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS, HTTP_GATEWAY_TIMEOUT -> {
-                    retryDeadline.recordRateLimit(
-                        retryAfterHeader = response.header(RETRY_AFTER_HEADER),
-                        statusCode = response.code
-                    )
-                    HttpOutcome.Failed(CuratedTrailOutage.RATE_LIMITED)
-                }
-                else -> HttpOutcome.Failed(CuratedTrailOutage.UNAVAILABLE)
-            }
-        }
-    } catch (_: IOException) {
-        val outage = if (tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed) {
-            CuratedTrailOutage.UNAVAILABLE
-        } else {
-            CuratedTrailOutage.OFFLINE
-        }
-        HttpOutcome.Failed(outage)
-    }
-
-    private fun currentBlockOutage(): CuratedTrailOutage? = when {
-        !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed -> CuratedTrailOutage.OFFLINE
-        retryDeadline.isCoolingDown() -> CuratedTrailOutage.RATE_LIMITED
-        else -> null
     }
 
     private fun readCachedTrail(relationId: Long): CuratedTrail? {
@@ -299,12 +230,6 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
     private fun safeTrailFile(relationId: Long): File? = trailName(relationId)?.let(directory::file)
 
     private fun trailName(relationId: Long): String? = if (relationId > 0L) "rel_$relationId" else null
-
-    private sealed interface HttpOutcome {
-        data class Bytes(val payload: ByteArray) : HttpOutcome
-
-        data class Failed(val outage: CuratedTrailOutage) : HttpOutcome
-    }
 
     @Serializable
     private data class CachedTrailRecord(
@@ -358,8 +283,5 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
         const val MAX_CACHED_TRAILS = 200
         private const val CACHE_EXT = ".json"
         private const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
-        private const val RETRY_AFTER_HEADER = "Retry-After"
-        private const val HTTP_OK = 200
-        private const val HTTP_GATEWAY_TIMEOUT = 504
     }
 }

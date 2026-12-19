@@ -7,7 +7,6 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.common.OpenHikesDispatchers
 import app.openhikes.core.model.AppBuildInfo
-import app.openhikes.core.model.MapProviderKeys
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -17,8 +16,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
 /**
- * Root Hilt bindings for dispatchers, build info, and map provider keys. The application coroutine
- * scope lives in [ApplicationScopeModule] so Robolectric journeys can replace it alone.
+ * Root Hilt bindings for dispatchers and build info. The application coroutine scope lives in
+ * [ApplicationScopeModule] so Robolectric journeys can replace it alone.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -57,12 +56,5 @@ object CoreModule {
     fun provideAppBuildInfo(): AppBuildInfo = AppBuildInfo(
         versionName = BuildConfig.VERSION_NAME,
         versionCode = BuildConfig.VERSION_CODE
-    )
-
-    @Provides
-    @Singleton
-    fun provideMapProviderKeys(): MapProviderKeys = MapProviderKeys(
-        stadiaApiKey = BuildConfig.STADIA_API_KEY.takeIf { it.isNotBlank() },
-        thunderforestApiKey = BuildConfig.THUNDERFOREST_API_KEY.takeIf { it.isNotBlank() }
     )
 }

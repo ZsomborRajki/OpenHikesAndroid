@@ -10,7 +10,4 @@ object MapStyleId {
     const val OPENHIKES_TERRAIN_DARK = "openhikes_terrain_dark"
     const val OPENFREEMAP = "openfreemap"
     const val OSM_RASTER = "osm_raster"
-    const val STADIA_OUTDOORS = "stadia_outdoors"
-    const val STAMEN_TERRAIN = "stadia_stamen_terrain"
-    const val THUNDERFOREST_OUTDOORS = "thunderforest_outdoors"
 }
