@@ -20,17 +20,24 @@ import org.robolectric.annotation.Config
 class PhoneRecordingTileLayoutTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private val device = DeviceParametersBuilders.DeviceParameters.Builder()
-        .setScreenWidthDp(WATCH_DP)
-        .setScreenHeightDp(WATCH_DP)
+    private val device = watch(WATCH_DP, fontScale = 1f)
+
+    private fun watch(dp: Int, fontScale: Float) = DeviceParametersBuilders.DeviceParameters.Builder()
+        .setScreenWidthDp(dp)
+        .setScreenHeightDp(dp)
         .setScreenDensity(2f)
+        .setFontScale(fontScale)
         .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
         .build()
 
-    private fun render(content: PhoneRecordingTileContent, primaryId: String?): String {
+    private fun render(
+        content: PhoneRecordingTileContent,
+        primaryId: String?,
+        on: DeviceParametersBuilders.DeviceParameters = device
+    ): String {
         val openApp = clickable(id = "open")
         val primary = primaryId?.let { clickable(action = loadAction(), id = it) }
-        val element = materialScope(context, device, allowDynamicTheme = false) {
+        val element = materialScope(context, on, allowDynamicTheme = false) {
             phoneRecordingTileLayout(content = content, openApp = openApp, primary = primary)
         }
         return LayoutElementBuilders.Layout.fromLayoutElement(element).toByteArray().decodeToString()
@@ -42,7 +49,8 @@ class PhoneRecordingTileLayoutTest {
             PhoneRecordingTileContent(
                 title = "On your phone",
                 headline = "1 h 06 min",
-                detail = "5.4 km · Rinnkendlsteig",
+                detail = "5.4 km",
+                trail = "Rinnkendlsteig",
                 primaryAction = WatchRecordingAction.PAUSE,
                 primaryLabel = "Pause",
                 primaryDescription = "Pause recording on your phone",
@@ -56,6 +64,80 @@ class PhoneRecordingTileLayoutTest {
         assertThat(layout).contains("5.4 km · Rinnkendlsteig")
         assertThat(layout).contains("Pause recording on your phone")
         assertThat(layout).contains("pause:token")
+    }
+
+    @Test
+    fun aTrailsNameShowsOnlyWhereTheWholeLineFits() {
+        val content = PhoneRecordingTileContent(
+            title = "On watch",
+            headline = "1 h 02 min",
+            detail = "5.2 km",
+            trail = "Kienbergklamm to Thumsee",
+            primaryAction = WatchRecordingAction.PAUSE,
+            primaryLabel = "Pause",
+            primaryDescription = "Pause recording on this watch",
+            isClockRunning = true
+        )
+
+        val roomy = render(content, primaryId = "pause:token", on = watch(SMALL_WATCH_DP, fontScale = 1f))
+        val cramped = render(content, primaryId = "pause:token", on = watch(SMALL_WATCH_DP, LARGEST_FONT_SCALE))
+
+        assertThat(roomy).contains("5.2 km · Kienbergklamm to Thumsee")
+        assertThat(cramped).contains("5.2 km")
+        assertThat(cramped).doesNotContain("Kienbergklamm")
+    }
+
+    /**
+     * The numbers [TileDetailLine] copies from protolayout-material3, read back from the layout the
+     * tile builds: the detail line is Body Small, 12 sp tracked 0.4 sp, and its room is the screen
+     * less the main slot's side margins, so a library update that changes them fails here.
+     */
+    @Test
+    fun theDetailLineIsTheTypeAndRoomTheEstimateAssumes() {
+        for (dp in listOf(SMALL_WATCH_DP, WATCH_DP)) {
+            val element = materialScope(context, watch(dp, fontScale = 1f), allowDynamicTheme = false) {
+                phoneRecordingTileLayout(content = RECORDING, openApp = clickable(id = "open"), primary = null)
+            }
+            val (detail, ancestors) = checkNotNull(textWithAncestors(element, RECORDING.detail!!))
+            val sideMargins = ancestors.sumOf { ancestor ->
+                val padding = ancestor.paddingOrNull()
+                ((padding?.start?.value ?: 0f) + (padding?.end?.value ?: 0f)).toDouble()
+            }
+            val fontStyle = checkNotNull(detail.fontStyle)
+            val room = TileDetailLine.roomDp(TileScreen(dp.toFloat(), fontScale = 1f)).toDouble()
+
+            assertThat(dp - sideMargins).isWithin(ROUNDING_DP).of(room)
+            assertThat(fontStyle.size?.value).isEqualTo(TileDetailLine.BODY_SMALL_SIZE_SP)
+            assertThat(checkNotNull(fontStyle.letterSpacing).value * TileDetailLine.BODY_SMALL_SIZE_SP)
+                .isWithin(ROUNDING_SP)
+                .of(TileDetailLine.BODY_SMALL_TRACKING_SP)
+            assertThat(detail.maxLines?.value).isEqualTo(TileDetailLine.MAX_LINES)
+        }
+    }
+
+    /** The text whose value starts with [prefix] in [element], and the elements around it, outermost first. */
+    private fun textWithAncestors(
+        element: LayoutElementBuilders.LayoutElement,
+        prefix: String,
+        ancestors: List<LayoutElementBuilders.LayoutElement> = emptyList()
+    ): Pair<LayoutElementBuilders.Text, List<LayoutElementBuilders.LayoutElement>>? {
+        if (element is LayoutElementBuilders.Text) {
+            return if (element.text?.value?.startsWith(prefix) == true) element to ancestors else null
+        }
+        val contents = when (element) {
+            is LayoutElementBuilders.Box -> element.contents
+            is LayoutElementBuilders.Column -> element.contents
+            is LayoutElementBuilders.Row -> element.contents
+            else -> emptyList()
+        }
+        return contents.firstNotNullOfOrNull { textWithAncestors(it, prefix, ancestors + element) }
+    }
+
+    private fun LayoutElementBuilders.LayoutElement.paddingOrNull() = when (this) {
+        is LayoutElementBuilders.Box -> modifiers?.padding
+        is LayoutElementBuilders.Column -> modifiers?.padding
+        is LayoutElementBuilders.Row -> modifiers?.padding
+        else -> null
     }
 
     @Test
@@ -80,5 +162,20 @@ class PhoneRecordingTileLayoutTest {
 
     private companion object {
         const val WATCH_DP = 227
+        const val SMALL_WATCH_DP = 192
+        const val LARGEST_FONT_SCALE = 1.24f
+        const val ROUNDING_DP = 0.01
+        const val ROUNDING_SP = 0.001f
+
+        val RECORDING = PhoneRecordingTileContent(
+            title = "On watch",
+            headline = "1 h 02 min",
+            detail = "5.2 km",
+            trail = "Thumsee Loop",
+            primaryAction = WatchRecordingAction.PAUSE,
+            primaryLabel = "Pause",
+            primaryDescription = "Pause recording on this watch",
+            isClockRunning = true
+        )
     }
 }
