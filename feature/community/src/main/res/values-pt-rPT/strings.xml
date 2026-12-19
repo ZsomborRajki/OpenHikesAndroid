@@ -51,6 +51,7 @@
     <string name="community_preview_loading">A carregar percurso…</string>
     <string name="community_preview_failure_title">Não foi possível carregar este trilho</string>
     <string name="community_preview_failure_body">Verifique a sua ligação e volte a tentar.</string>
+    <string name="community_preview_rate_limited_body">Aguarde um momento e volte a tentar.</string>
     <string name="community_preview_elevation_credit">Elevação de %1$s.</string>
     <string name="community_preview_stats_distance">Distância</string>
     <string name="community_preview_stats_gain">Ganho de elevação</string>

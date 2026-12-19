@@ -27,7 +27,6 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapLaunchCamera
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RouteColoring
@@ -51,7 +50,6 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -104,7 +102,6 @@ class MapShellViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-            mapProviderKeys = MapProviderKeys.Empty,
             weatherRepository = FakeWeatherRepository(),
             locationFeed = FakeLocationFeed(),
             hikerPositionFeed = FakeHikerPositionFeed(),
@@ -512,8 +509,7 @@ class MapShellViewModelTest {
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         weatherRepository: FakeWeatherRepository = FakeWeatherRepository(),
         locationFeed: FakeLocationFeed = FakeLocationFeed(),
-        firstRunTipsRepository: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
-        proEntitlementRepository: FakeProEntitlementRepository? = null
+        firstRunTipsRepository: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository()
     ): MapShellViewModel = MapShellViewModel(
         userSettingsRepository = userSettingsRepository,
         hikeRepository = hikeRepository,
@@ -533,15 +529,13 @@ class MapShellViewModelTest {
         photoCaptureController = PhotoCaptureController(),
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailGraphProvider = trailGraphProvider,
-        mapProviderKeys = MapProviderKeys.Empty,
         weatherRepository = weatherRepository,
         locationFeed = locationFeed,
         hikerPositionFeed = FakeHikerPositionFeed(),
         clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
-        appReviewPrompt = FakeAppReviewPrompt(),
-        proEntitlementRepository = proEntitlementRepository
+        appReviewPrompt = FakeAppReviewPrompt()
     )
 
     @Test
@@ -557,9 +551,7 @@ class MapShellViewModelTest {
             hikes = emptyList(),
             claimCoordinator = MapClaimCoordinator(),
             editOverlayState = RouteEditOverlayState(),
-            userSettingsRepository = settingsRepo,
-            // OpenHikes Terrain Dark is a Pro map: this hiker subscribes.
-            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
+            userSettingsRepository = settingsRepo
         )
         val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             shellVm.chromeUiState.collect {}

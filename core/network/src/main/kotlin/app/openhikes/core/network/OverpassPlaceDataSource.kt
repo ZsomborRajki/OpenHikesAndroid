@@ -2,16 +2,12 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.common.places.OverpassRemarkException
 import app.openhikes.core.common.places.TrailPointDecoding
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.NearestTrailPoints
 import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchBox
-import app.openhikes.core.model.PlaceSearchOutage
-import app.openhikes.core.model.RetryAfterParser
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
@@ -19,7 +15,6 @@ import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.TrailPointSearchResult
 import app.openhikes.core.model.isShownAmong
 import java.io.File
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -27,9 +22,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import okhttp3.FormBody
-import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * Fallback OpenStreetMap Overpass API place search used only when pre-built `OHPS` squares do not
@@ -46,13 +38,9 @@ interface OverpassPlaceDataSource {
 }
 
 @Singleton
-@Suppress("LongParameterList")
 internal class HttpOverpassPlaceDataSource @Inject constructor(
-    @ManifestOkHttpClient private val httpClient: OkHttpClient,
-    private val tileNetworkPolicy: TileNetworkPolicy,
-    private val retryDeadline: OverpassRetryDeadline,
+    private val overpassClient: OverpassClient,
     private val clock: OpenHikesClock,
-    @OverpassEndpointUrl private val endpointUrl: String,
     @OverpassPlacesDir private val cacheDir: File,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : OverpassPlaceDataSource {
@@ -64,12 +52,16 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
     ): TrailPointSearchResult = withContext(ioDispatcher) {
         val query = TrailPointQuery.overpassQuery(boxes, symbols)
             ?: return@withContext TrailPointSearchResult.Places(emptyList())
-        when {
-            !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed ->
-                TrailPointSearchResult.Failed(PlaceSearchOutage.OFFLINE)
-            retryDeadline.isCoolingDown() ->
-                TrailPointSearchResult.Failed(PlaceSearchOutage.RATE_LIMITED)
-            else -> executeQuery(query, symbols)
+        when (
+            val outcome = overpassClient.execute(query) { bytes ->
+                TrailPointDecoding.decodeOverpassResponse(bytes, symbols)
+            }
+        ) {
+            is OverpassOutcome.Failed -> TrailPointSearchResult.Failed(outcome.failure.toPlaceSearchOutage())
+            is OverpassOutcome.Success -> {
+                saveToCache(outcome.value)
+                TrailPointSearchResult.Places(outcome.value)
+            }
         }
     }
 
@@ -99,37 +91,6 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
             }
         }
         nearest.nearestFirst()
-    }
-
-    private fun executeQuery(query: String, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult = try {
-        val body = FormBody.Builder().add("data", query).build()
-        val request = Request.Builder().url(endpointUrl).post(body).build()
-        httpClient.newCall(request).execute().use { response ->
-            when (response.code) {
-                HTTP_OK -> decodeResponse(response.body.bytes(), symbols)
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS, HTTP_GATEWAY_TIMEOUT -> {
-                    applyRateLimitCooldown(response.header(RETRY_AFTER_HEADER))
-                    TrailPointSearchResult.Failed(PlaceSearchOutage.RATE_LIMITED)
-                }
-                else -> TrailPointSearchResult.Failed(PlaceSearchOutage.UNAVAILABLE)
-            }
-        }
-    } catch (_: IOException) {
-        TrailPointSearchResult.Failed(PlaceSearchOutage.UNAVAILABLE)
-    }
-
-    private fun decodeResponse(bytes: ByteArray, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult = try {
-        val decoded = TrailPointDecoding.decodeOverpassResponse(bytes, symbols)
-        saveToCache(decoded)
-        TrailPointSearchResult.Places(decoded)
-    } catch (_: OverpassRemarkException) {
-        TrailPointSearchResult.Failed(PlaceSearchOutage.RATE_LIMITED)
-    } catch (_: IllegalArgumentException) {
-        TrailPointSearchResult.Failed(PlaceSearchOutage.UNAVAILABLE)
-    }
-
-    private fun applyRateLimitCooldown(retryAfterHeader: String?) {
-        retryDeadline.recordRateLimit(retryAfterHeader = retryAfterHeader)
     }
 
     private fun saveToCache(places: List<TrailPoint>) {
@@ -188,13 +149,10 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
     }
 
     companion object {
-        const val DEFAULT_ENDPOINT = "https://overpass-api.de/api/interpreter"
+        const val DEFAULT_ENDPOINT = OverpassClient.DEFAULT_ENDPOINT
         const val CACHE_DIR_NAME = "overpass_places_cache"
         private const val CACHE_EXT = ".json"
         private const val MAX_CACHED_PLACES = 500
         private const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
-        private const val RETRY_AFTER_HEADER = "Retry-After"
-        private const val HTTP_OK = 200
-        private const val HTTP_GATEWAY_TIMEOUT = 504
     }
 }

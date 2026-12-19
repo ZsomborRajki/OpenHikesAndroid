@@ -5,13 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.MapAttribution
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
-import app.openhikes.core.model.ProEntitlement
 import com.android.tools.screenshot.PreviewTest
-
-// These show Map Modes as a subscriber sees it; MapModesProScreenshotTest shows the locks.
-private val SUBSCRIBER = ProEntitlement.ENTITLED
 
 @PreviewTest
 @Preview(name = "Map Modes Light Installed", showBackground = true, widthDp = 411, heightDp = 760)
@@ -20,7 +15,6 @@ fun MapModesLightInstalledPreview() {
     MapModesPreviewHost(
         darkTheme = false,
         uiState = MapModesUiState(
-            styles = defaultStyleCards(entitlement = SUBSCRIBER),
             installedCountryNames = listOf("Austria", "Germany"),
             installedByteCount = 2_410_000_000L
         )
@@ -34,13 +28,12 @@ fun MapModesDarkCleanMapPreview() {
     MapModesPreviewHost(
         darkTheme = true,
         uiState = MapModesUiState(
-            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openFreeMap, entitlement = SUBSCRIBER),
+            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openFreeMap),
             selectedStyle = MapStyleCatalog.openFreeMap,
             showsHikingRoutes = false,
             attribution = MapAttribution.forMapModes(
                 selected = MapStyleCatalog.openFreeMap,
-                showsHikingRoutes = false,
-                picturedStyles = MapStyleCatalog.usableStyles(MapProviderKeys.Empty)
+                showsHikingRoutes = false
             )
         )
     )
@@ -53,14 +46,13 @@ fun MapModesDownloadedMapInsteadPreview() {
     MapModesPreviewHost(
         darkTheme = false,
         uiState = MapModesUiState(
-            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openFreeMap, entitlement = SUBSCRIBER),
+            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openFreeMap),
             selectedStyle = MapStyleCatalog.openFreeMap,
             installedCountryNames = listOf("Germany"),
             installedByteCount = 1_830_000_000L,
             attribution = MapAttribution.forMapModes(
                 selected = MapStyleCatalog.openFreeMap,
-                showsHikingRoutes = true,
-                picturedStyles = MapStyleCatalog.usableStyles(MapProviderKeys.Empty)
+                showsHikingRoutes = true
             ),
             showsDownloadedMapInstead = true
         )
@@ -73,7 +65,7 @@ fun MapModesDownloadedMapInsteadPreview() {
 fun MapModesSidePanelPreview() {
     MapModesPreviewHost(
         darkTheme = false,
-        uiState = MapModesUiState(styles = defaultStyleCards(entitlement = SUBSCRIBER))
+        uiState = MapModesUiState()
     )
 }
 
@@ -84,15 +76,14 @@ fun MapModesTerrainSelectedPreview() {
     MapModesPreviewHost(
         darkTheme = false,
         uiState = MapModesUiState(
-            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openHikesTerrain, entitlement = SUBSCRIBER),
+            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openHikesTerrain),
             selectedStyle = MapStyleCatalog.openHikesTerrain,
             showsHikingRoutes = true,
             installedCountryNames = listOf("Austria"),
             installedByteCount = 1_470_000_000L,
             attribution = MapAttribution.forMapModes(
                 selected = MapStyleCatalog.openHikesTerrain,
-                showsHikingRoutes = true,
-                picturedStyles = MapStyleCatalog.usableStyles(MapProviderKeys.Empty)
+                showsHikingRoutes = true
             )
         )
     )
@@ -111,7 +102,6 @@ fun MapModesLargeFontPreview() {
     MapModesPreviewHost(
         darkTheme = false,
         uiState = MapModesUiState(
-            styles = defaultStyleCards(entitlement = SUBSCRIBER),
             installedCountryNames = listOf("Austria"),
             installedByteCount = 1_470_000_000L
         )

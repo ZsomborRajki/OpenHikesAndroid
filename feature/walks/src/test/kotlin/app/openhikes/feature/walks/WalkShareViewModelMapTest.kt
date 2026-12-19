@@ -17,7 +17,6 @@ import app.openhikes.core.model.WalkShareMapLook
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.testing.MainDispatcherRule
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeTrailMapPictureRenderer
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
@@ -54,9 +53,7 @@ class WalkShareViewModelMapTest {
             repo,
             settings,
             exporter,
-            mapRenderer = maps,
-            // OpenHikes Dark is a Pro map: this hiker subscribes.
-            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
+            mapRenderer = maps
         )
 
         viewModel.uiState.test {
@@ -80,30 +77,6 @@ class WalkShareViewModelMapTest {
             advanceUntilIdle()
             assertThat(exporter.lastRequest?.mapCredit).isEqualTo(WalkShareMapCredit.text(maps.attribution))
             assertThat(exporter.lastRequest?.showsRoute).isFalse()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun aDarkMapProNoLongerUnlocksIsSharedInTheFreeMapsLook() = runTest {
-        val hikeId = HikeId("h-lapsed")
-        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w-lapsed")
-        val maps = FakeTrailMapPictureRenderer().apply { drawsMaps = true }
-        val viewModel = mainDispatcherRule.createWalkShareViewModel(
-            hikeId,
-            "w-lapsed",
-            repo,
-            FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.OPENHIKES_DARK)),
-            FakeWalkShareExporter(),
-            mapRenderer = maps,
-            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.notSubscribed())
-        )
-
-        viewModel.uiState.test {
-            awaitItem()
-            advanceUntilIdle()
-            assertThat(expectMostRecentItem().pictureSource).isEqualTo(WalkSharePictureSource.Map)
-            assertThat(maps.requests.single().look).isEqualTo(WalkShareMapLook.LIGHT)
             cancelAndIgnoreRemainingEvents()
         }
     }

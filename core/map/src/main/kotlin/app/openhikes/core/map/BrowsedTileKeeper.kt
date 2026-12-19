@@ -69,8 +69,7 @@ data class KeepTarget(val hikeId: HikeId, val corridor: KeptTileCorridor)
  * writing is queued to a worker off it, so the map has its tile before anything is written. New
  * tiles queue to a bounded buffer that drops the oldest offers rather than hold bytes the disk
  * cannot keep up with: an offer dropped or a write failed costs nothing but that tile, which is
- * offered again the next time the map draws it. Fresh copies of tiles kept already queue without
- * a bound, as a provider's terms may allow keeping a tile only until a fresh one is downloaded.
+ * offered again the next time the map draws it.
  *
  * The corridor is rebuilt off the main thread whenever the selected hike's line changes, so an
  * edited line keeps around where it now runs. The store lets go of what the old line kept, and
@@ -93,7 +92,6 @@ class BrowsedTileKeeper internal constructor(
     switchSetting: Flow<Boolean>,
     selectedHikeId: Flow<HikeId?>,
     private val routeOf: (HikeId) -> Flow<List<RouteCoordinate>?>,
-    onKeptStylesChanged: (Set<String>) -> Unit,
     private val isLibraryDurable: suspend () -> Boolean,
     private val scope: CoroutineScope,
     defaultDispatcher: CoroutineDispatcher
@@ -104,7 +102,6 @@ class BrowsedTileKeeper internal constructor(
         userSettingsRepository: UserSettingsRepository,
         hikeRepository: HikeRepository,
         mapClaimCoordinator: MapClaimCoordinator,
-        basemapCoordinator: MapBasemapCoordinator,
         libraryStorage: LibraryStorage,
         @ApplicationScope scope: CoroutineScope,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
@@ -115,14 +112,12 @@ class BrowsedTileKeeper internal constructor(
             .map { it.autoSaveTilesEnabled },
         selectedHikeId = mapClaimCoordinator.activeClaim.map { it?.selectedHikeId },
         routeOf = { hikeId -> hikeRepository.observeHike(hikeId).map { it?.route } },
-        onKeptStylesChanged = basemapCoordinator::onKeptStylesChanged,
         isLibraryDurable = libraryStorage::isDurable,
         scope = scope,
         defaultDispatcher = defaultDispatcher
     )
 
     private val offers = Channel<Offer>(capacity = OFFER_BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    private val freshCopies = Channel<FreshCopy>(capacity = Channel.UNLIMITED)
 
     private val switchOn: StateFlow<Boolean> = switchSetting
         .distinctUntilChanged()
@@ -147,10 +142,6 @@ class BrowsedTileKeeper internal constructor(
         }
         .stateIn(scope, SharingStarted.Eagerly, initialValue = null)
 
-    /** Whether the hiker has *Auto-Save Tiles* on. */
-    val isSwitchOn: StateFlow<Boolean>
-        get() = switchOn
-
     /**
      * Whether tiles of the OpenHikes map are kept on this device, so with no connection it asks
      * for them down to the deepest zoom they are kept at.
@@ -162,27 +153,11 @@ class BrowsedTileKeeper internal constructor(
 
     init {
         scope.launch {
-            for (copy in freshCopies) {
-                // A failed write only means this copy is not kept; the next one is tried as ever.
-                runCatching { store.refresh(copy.key, copy.bytes) }
-            }
-        }
-        scope.launch {
             for (offer in offers) {
                 runCatching { store.keep(offer.hikeId, offer.key, offer.bytes) }
             }
         }
-        scope.launch {
-            runCatching { store.load() }
-            store.usage
-                .map { usage ->
-                    KeptTileSource.entries
-                        .filter { it.rasterStyleId != null && usage.holds(it) }
-                        .mapNotNullTo(LinkedHashSet()) { it.rasterStyleId }
-                }
-                .distinctUntilChanged()
-                .collect(onKeptStylesChanged)
-        }
+        scope.launch { runCatching { store.load() } }
     }
 
     /** The hike [key] would be kept for if the map drew it now, or `null`. */
@@ -191,31 +166,10 @@ class BrowsedTileKeeper internal constructor(
         return current.hikeId.takeIf { key.source.keeps(key.z) && current.corridor.contains(key) }
     }
 
-    /** Whether tiles of [source] are kept on this device for any hike. */
-    fun holds(source: KeptTileSource): Boolean = store.usage.value.holds(source)
-
-    /** Whether some hike keeps [key], from memory. */
-    fun isKept(key: KeptTileKey): Boolean = store.isKept(key)
-
     override fun offer(key: KeptTileKey, bytes: ByteArray) {
         val hikeId = claimingHike(key) ?: return
         if (bytes.isEmpty()) return
         offers.trySend(Offer(hikeId, key, bytes))
-    }
-
-    /**
-     * Queues keeping [key] for [hikeId], with its [bytes] when the map has them, without waiting:
-     * a tile some hike keeps already is claimed with none.
-     */
-    fun offerKeep(hikeId: HikeId, key: KeptTileKey, bytes: ByteArray?) {
-        if (bytes != null && bytes.isEmpty()) return
-        offers.trySend(Offer(hikeId, key, bytes))
-    }
-
-    /** Queues [bytes], just downloaded, to replace the kept copy of [key], if any hike keeps it. */
-    fun offerFreshCopy(key: KeptTileKey, bytes: ByteArray) {
-        if (bytes.isEmpty() || !store.isKept(key)) return
-        freshCopies.trySend(FreshCopy(key, bytes))
     }
 
     override suspend fun read(key: KeptTileKey): ByteArray? = store.read(key)
@@ -238,9 +192,7 @@ class BrowsedTileKeeper internal constructor(
     private fun targetOf(hikeId: HikeId, route: List<RouteCoordinate>): KeepTarget? =
         KeptTileCorridor.around(route).takeUnless { it.isEmpty }?.let { KeepTarget(hikeId, it) }
 
-    private class Offer(val hikeId: HikeId, val key: KeptTileKey, val bytes: ByteArray?)
-
-    private class FreshCopy(val key: KeptTileKey, val bytes: ByteArray)
+    private class Offer(val hikeId: HikeId, val key: KeptTileKey, val bytes: ByteArray)
 
     private companion object {
         const val OFFER_BUFFER = 64

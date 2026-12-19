@@ -11,6 +11,8 @@ import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.CuratedTrail
 import app.openhikes.core.model.CuratedTrailBoundingBox
 import app.openhikes.core.model.CuratedTrailFacts
+import app.openhikes.core.model.CuratedTrailLookup
+import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.CuratedTrailTitleAnswer
@@ -30,7 +32,9 @@ import java.io.File
 class FakeCuratedTrailSource(
     var trailsOutcome: CuratedTrailOutcome = CuratedTrailOutcome.Trails(emptyList()),
     var byRelationId: Map<Long, CuratedTrail> = emptyMap(),
-    var matchingTrails: List<CuratedTrail> = emptyList()
+    var matchingTrails: List<CuratedTrail> = emptyList(),
+    /** When set, a [trail] lookup that finds nothing answers with this outage instead of not found. */
+    var trailOutage: CuratedTrailOutage? = null
 ) : CuratedTrailSource {
     val requestedAreas = mutableListOf<CommunitySearchArea>()
     val requestedLimits = mutableListOf<Int>()
@@ -48,11 +52,15 @@ class FakeCuratedTrailSource(
         return trailsProvider?.invoke(area, limit) ?: trailsOutcome
     }
 
-    override suspend fun trail(relationId: Long): CuratedTrail? {
+    override suspend fun trail(relationId: Long): CuratedTrailLookup {
         requestedRelationIds.add(relationId)
-        return byRelationId[relationId]
+        val trail = byRelationId[relationId]
             ?: matchingTrails.firstOrNull { it.relationId == relationId }
             ?: (trailsOutcome as? CuratedTrailOutcome.Trails)?.trails?.firstOrNull { it.relationId == relationId }
+        return when {
+            trail != null -> CuratedTrailLookup.Found(trail)
+            else -> trailOutage?.let(CuratedTrailLookup::Failed) ?: CuratedTrailLookup.NotFound
+        }
     }
 
     override suspend fun trailsMatching(

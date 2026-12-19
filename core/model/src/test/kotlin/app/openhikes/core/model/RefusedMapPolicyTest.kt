@@ -48,8 +48,8 @@ class RefusedMapPolicyTest {
 
         assertThat(RefusedMapPolicy.decide(osm, refusedOsm, closed).notice).isNull()
 
-        val thunderforest = MapBasemapDecision(chosenStyleId = MapStyleId.THUNDERFOREST_OUTDOORS)
-        val decision = RefusedMapPolicy.decide(thunderforest, setOf(MapStyleId.THUNDERFOREST_OUTDOORS), closed)
-        assertThat(decision.notice).isEqualTo(MapBasemapNotice.TilesRefused(MapStyleId.THUNDERFOREST_OUTDOORS))
+        val openFreeMap = MapBasemapDecision(chosenStyleId = MapStyleId.OPENFREEMAP)
+        val decision = RefusedMapPolicy.decide(openFreeMap, setOf(MapStyleId.OPENFREEMAP), closed)
+        assertThat(decision.notice).isEqualTo(MapBasemapNotice.TilesRefused(MapStyleId.OPENFREEMAP))
     }
 }

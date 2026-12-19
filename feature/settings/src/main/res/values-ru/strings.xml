@@ -146,6 +146,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Сведения о походах и места снимков сохранены без этих файлов изображений. Перед заменой старого телефона скопируйте с него отсутствующие или нечитаемые фото — повторное восстановление пропускает походы, уже имеющиеся на этом телефоне, если вы не удалите их сначала.</string>
     <string name="settings_backup_error_write">Не удалось сохранить резервную копию. Убедитесь, что в выбранном месте есть свободное место, и попробуйте снова.</string>
     <string name="settings_backup_error_too_large">Ваша библиотека слишком велика для одной резервной копии. Сохраните отдельные походы на их страницах или удалите ненужные и попробуйте снова.</string>
+    <string name="settings_backup_error_unreadable_route">Не удалось создать резервную копию библиотеки, так как у одного из сохраненных походов поврежден маршрут. Сохраненные походы не тронуты. Сохраните исправные походы на их страницах или удалите поврежденный поход и попробуйте снова.</string>
     <string name="settings_restore_error_not_backup">Этот файл не является резервной копией библиотеки OpenHikes.</string>
     <string name="settings_restore_error_newer">Эта резервная копия создана в более новой версии OpenHikes. Обновите приложение и попробуйте снова.</string>
     <string name="settings_restore_error_too_large">Эта резервная копия слишком велика для восстановления. Освободите место и попробуйте снова.</string>
@@ -169,8 +170,4 @@
     <string name="settings_delete_saved_tiles_confirm">Удалить все</string>
     <string name="settings_delete_saved_tiles_cancel">Отменить</string>
     <string name="settings_delete_saved_tiles_failed">Не удалось удалить некоторые сохраненные тайлы. Оставшиеся видны в разделе «Карты походов».</string>
-    <string name="settings_section_subscription">Подписка</string>
-    <string name="settings_pro_subscribed">Подписка активна</string>
-    <string name="settings_pro_paywall_hint">Открывает экран подписки, где также можно восстановить покупки.</string>
-    <string name="settings_pro_manage_hint">Открывает настройки подписок в Google Play.</string>
 </resources>

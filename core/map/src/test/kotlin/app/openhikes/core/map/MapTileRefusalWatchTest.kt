@@ -437,13 +437,16 @@ class MapTileRefusalWatchTest {
     }
 
     @Test
-    fun theStateNamesMapsOnlyNeverTheKeyItsRequestsCarried() {
-        watch.onMapShown(MapStyleId.THUNDERFOREST_OUTDOORS, requestsAllowed = true)
-        refuseOutright(STADIA_OUTDOORS)
-        refuseOutright(THUNDERFOREST)
-
-        assertThat(watch.refusedStyleIds.value).containsExactly(MapStyleId.THUNDERFOREST_OUTDOORS)
-        assertThat(watch.refusedStyleIds.value.joinToString()).doesNotContain(KEY)
+    fun theServersOfMapsNoLongerOfferedAreNotHeard() {
+        // Even with a removed map's id said to be on screen, its old servers belong to no map.
+        for ((styleId, prefix) in listOf(
+            "stadia_outdoors" to "https://tiles.stadiamaps.com/tiles/outdoors/15/17000/",
+            "thunderforest_outdoors" to "https://tile.thunderforest.com/outdoors/15/17000/"
+        )) {
+            watch.onMapShown(styleId, requestsAllowed = true)
+            refuseOutright(prefix)
+            assertThat(watch.refusedStyleIds.value).isEmpty()
+        }
     }
 
     /** Refuses a screen of [prefix]'s tiles outright and lets the refusal hold. */
@@ -475,14 +478,11 @@ class MapTileRefusalWatchTest {
         const val FORBIDDEN = 403
         const val NOT_FOUND = 404
         const val TOO_MANY_REQUESTS = 429
-        const val KEY = "demo-key"
 
         /** Long enough for a hiker to have read the notice. */
         const val READ_MILLIS = 10_000L
 
         const val OSM = "https://tile.openstreetmap.org/15/17000/1100"
-        const val STADIA_OUTDOORS = "https://tiles.stadiamaps.com/tiles/outdoors/15/17000/{i}.png?api_key=$KEY"
-        const val THUNDERFOREST = "https://tile.thunderforest.com/outdoors/15/17000/{i}.png?apikey=$KEY"
         const val OPENFREEMAP_TILE_PREFIX = "https://tiles.openfreemap.org/planet/20261214_190122_pt/14/8780/57"
         const val OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
         const val OPENFREEMAP_TILE_JSON = "https://tiles.openfreemap.org/planet"

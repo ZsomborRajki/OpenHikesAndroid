@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Načítání trasy…</string>
     <string name="community_preview_failure_title">Tuto trasu se nepodařilo načíst</string>
     <string name="community_preview_failure_body">Zkontrolujte připojení a zkuste to znovu.</string>
+    <string name="community_preview_rate_limited_body">Chvíli počkejte a zkuste to znovu.</string>
     <string name="community_preview_elevation_credit">Výšková data: %1$s.</string>
     <string name="community_preview_stats_distance">Vzdálenost</string>
     <string name="community_preview_stats_gain">Celkové stoupání</string>

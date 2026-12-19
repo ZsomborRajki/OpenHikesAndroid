@@ -1,8 +1,6 @@
 package app.openhikes.core.map
 
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleId
-import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
@@ -59,7 +57,6 @@ class MapHttpResourcesTest {
     private lateinit var server: MockWebServer
     private val responses = ArrayDeque<MockResponse>()
     private val clock = TestClock(JavaInstant.parse("2026-12-18T10:00:00Z"))
-    private val keys = MapProviderKeys(stadiaApiKey = "demo-key", thunderforestApiKey = "demo-key")
 
     /** Calls that fail before reaching the server, as with a connection lost on the way. */
     private val connectionsToLose = AtomicInteger(0)
@@ -136,7 +133,7 @@ class MapHttpResourcesTest {
         // as drawable offline past its expiry; the copy is asked for whole instead.
         responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60, must-revalidate").build()
         responses += okResponse(cacheControl = "max-age=60, must-revalidate")
-        val drawn = MapHttpRequest(STADIA_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
+        val drawn = MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
 
         val load = resources().load(drawn)
 
@@ -244,7 +241,7 @@ class MapHttpResourcesTest {
         responses += MockResponse.Builder().code(403).build()
         responses += MockResponse.Builder().code(401).build()
 
-        val tile = resources().load(MapHttpRequest(THUNDERFOREST_TILE))
+        val tile = resources().load(MapHttpRequest(OSM_TILE))
         val style = resources().load(MapHttpRequest(OPENFREEMAP_STYLE, kind = MapResourceKind.Style))
 
         assertThat((tile as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
@@ -366,7 +363,7 @@ class MapHttpResourcesTest {
         val policy = MutablePolicy(allowed = false)
         val resources = resources(policy = policy)
 
-        val load = launch { resources.load(MapHttpRequest(STADIA_TILE)) }
+        val load = launch { resources.load(MapHttpRequest(OSM_TILE)) }
         runCurrent()
         // The hiker switched to another map: MapLibre drops the request.
         load.cancelAndJoin()
@@ -491,78 +488,6 @@ class MapHttpResourcesTest {
     }
 
     @Test
-    fun aKeyedHostIsAskedNothingWithoutPro() = runTest {
-        responses += okResponse()
-        val locked = resources(entitlement = { ProEntitlement.NOT_ENTITLED })
-
-        val stadia = locked.load(MapHttpRequest(STADIA_TILE))
-        val thunderforest = locked.load(MapHttpRequest(THUNDERFOREST_TILE))
-        val openStreetMap = locked.load(MapHttpRequest(OSM_TILE))
-
-        assertThat((stadia as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
-        assertThat((thunderforest as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
-        assertThat(openStreetMap).isInstanceOf(MapHttpLoad.Bytes::class.java)
-        // Only OpenStreetMap was asked: the free map draws, and no keyed host hears of the hiker.
-        assertThat(server.requestCount).isEqualTo(1)
-    }
-
-    @Test
-    fun aKeyedRequestWaitingForTheNetworkIsNotSentOnceProHasLapsed() = runTest {
-        val policy = MutablePolicy(allowed = false)
-        var entitlement = ProEntitlement.ENTITLED
-        responses += okResponse()
-        val resources = resources(policy = policy, entitlement = { entitlement })
-
-        val load = async { resources.load(MapHttpRequest(STADIA_TILE)) }
-        runCurrent()
-        // A Play check that got no answer while offline locks Pro.
-        entitlement = ProEntitlement.NOT_ENTITLED
-        policy.set(allowed = true)
-        runCurrent()
-
-        assertThat((load.await() as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
-        assertThat(server.requestCount).isEqualTo(0)
-    }
-
-    @Test
-    fun aKeyedRequestIsNotAskedAgainOnceProHasLapsedBetweenTries() = runTest {
-        var entitlement = ProEntitlement.ENTITLED
-        responses += MockResponse.Builder().code(503).build()
-        responses += okResponse()
-        val resources = resources(entitlement = { entitlement })
-
-        val load = async { resources.load(MapHttpRequest(STADIA_TILE_JSON, kind = MapResourceKind.Source)) }
-        runCurrent()
-        entitlement = ProEntitlement.NOT_ENTITLED
-        advanceTimeBy(1.hours)
-
-        assertThat((load.await() as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
-        assertThat(server.requestCount).isEqualTo(1)
-    }
-
-    @Test
-    fun aKeyedRequestWaitingForASlotIsNotSentOnceProHasLapsed() = runTest {
-        val held = CountDownLatch(1).also { heldRequests = it }
-        var entitlement = ProEntitlement.ENTITLED
-        responses += okResponse()
-        Executors.newFixedThreadPool(2).asCoroutineDispatcher().use { pool ->
-            val resources = resources(entitlement = { entitlement }, ioDispatcher = pool, maxConcurrentRequests = 1)
-
-            // An OpenStreetMap tile takes the one slot; a Stadia tile waits for it.
-            val first = async { resources.load(MapHttpRequest(OSM_TILE)) }
-            requestArrived.await()
-            val keyed = async { resources.load(MapHttpRequest(STADIA_TILE)) }
-            runCurrent()
-            entitlement = ProEntitlement.NOT_ENTITLED
-            held.countDown()
-
-            assertThat(first.await()).isInstanceOf(MapHttpLoad.Bytes::class.java)
-            assertThat((keyed.await() as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.OTHER)
-            assertThat(arrivedPaths).containsExactly(OSM_PATH)
-        }
-    }
-
-    @Test
     fun aTileOfANewAreaGoesBeforeARevalidationMapLibreMarkedLow() = runTest {
         val held = CountDownLatch(1).also { heldRequests = it }
         repeat(3) { responses += okResponse() }
@@ -582,35 +507,6 @@ class MapHttpResourcesTest {
 
             listOf(first, revalidation, tile).forEach { it.await() }
             assertThat(arrivedPaths).containsExactly(OSM_PATH, OPENFREEMAP_TILE_PATH, OPENFREEMAP_GLYPHS_PATH).inOrder()
-        }
-    }
-
-    @Test
-    fun aBuildWithoutKeysAsksKeyedHostsNothing() = runTest {
-        val keyless = resources(keys = MapProviderKeys.Empty)
-
-        assertThat(keyless.accepts(STADIA_TILE)).isTrue()
-        assertThat(keyless.load(MapHttpRequest(STADIA_TILE))).isInstanceOf(MapHttpLoad.Failed::class.java)
-        assertThat(keyless.load(MapHttpRequest(THUNDERFOREST_TILE))).isInstanceOf(MapHttpLoad.Failed::class.java)
-        assertThat(server.requestCount).isEqualTo(0)
-    }
-
-    @Test
-    fun noFailureNamesTheKeyItsRequestCarried() = runTest {
-        responses += MockResponse.Builder().code(403).build()
-        responses += MockResponse.Builder().code(429).build()
-        responses += MockResponse.Builder().code(503).build()
-        val resources = resources()
-        val failures = buildList {
-            repeat(3) { add(resources.load(MapHttpRequest(THUNDERFOREST_TILE))) }
-            connectionsToLose.set(1)
-            add(resources.load(MapHttpRequest(THUNDERFOREST_TILE)))
-            add(resources(entitlement = { ProEntitlement.NOT_ENTITLED }).load(MapHttpRequest(THUNDERFOREST_TILE)))
-        }
-
-        assertThat(failures).hasSize(5)
-        failures.forEach { failure ->
-            assertThat((failure as MapHttpLoad.Failed).message).doesNotContain("demo-key")
         }
     }
 
@@ -691,19 +587,6 @@ class MapHttpResourcesTest {
     }
 
     @Test
-    fun aRefusedMapIsHeardByItsNameNeverByTheKeyItsRequestsCarried() = runTest {
-        repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { responses += MockResponse.Builder().code(401).build() }
-        val resources = resources()
-        refusals.onMapShown(MapStyleId.THUNDERFOREST_OUTDOORS, requestsAllowed = true)
-
-        repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { resources.load(MapHttpRequest(THUNDERFOREST_TILE)) }
-        letRefusalsHold(MapTileRefusalWatch.TELL_HOLD_MILLIS)
-
-        assertThat(refusals.refusedStyleIds.value).containsExactly(MapStyleId.THUNDERFOREST_OUTDOORS)
-        assertThat(refusals.refusedStyleIds.value.toString()).doesNotContain("demo-key")
-    }
-
-    @Test
     fun onlyWebAddressesAreTaken() = runTest {
         val resources = resources()
 
@@ -722,8 +605,6 @@ class MapHttpResourcesTest {
 
     private fun TestScope.resources(
         policy: TileNetworkPolicy = MutablePolicy(allowed = true),
-        keys: MapProviderKeys = this@MapHttpResourcesTest.keys,
-        entitlement: () -> ProEntitlement = { ProEntitlement.ENTITLED },
         ioDispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
         maxConcurrentRequests: Int = MapHttpFetcher.MAX_CONCURRENT_REQUESTS
     ) = MapHttpResources(
@@ -747,9 +628,7 @@ class MapHttpResourcesTest {
             maxConcurrentRequests = maxConcurrentRequests,
             refusalWatch = refusals
         ),
-        tileNetworkPolicy = policy,
-        mapProviderKeys = keys,
-        entitlement = entitlement
+        tileNetworkPolicy = policy
     )
 
     private fun okResponse(etag: String = "\"v1\"", cacheControl: String = "max-age=86400"): MockResponse =
@@ -815,13 +694,8 @@ class MapHttpResourcesTest {
         const val OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
         const val OPENFREEMAP_GLYPHS = "https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf"
         const val OPENFREEMAP_TILE = "https://tiles.openfreemap.org/planet/20261214_190122_pt/14/8780/5714.pbf"
-        const val STADIA_TILE = "https://tiles.stadiamaps.com/tiles/outdoors/15/17000/11000.png?api_key=demo-key"
-
-        /** A request to a keyed host that is not a tile, which MapLibre would ask again after a failure. */
-        const val STADIA_TILE_JSON = "https://tiles.stadiamaps.com/data/outdoors.json?api_key=demo-key"
         const val OSM_PATH = "/15/17000/11000.png"
         const val OPENFREEMAP_TILE_PATH = "/planet/20261214_190122_pt/14/8780/5714.pbf"
         const val OPENFREEMAP_GLYPHS_PATH = "/fonts/Noto%20Sans%20Regular/0-255.pbf"
-        const val THUNDERFOREST_TILE = "https://tile.thunderforest.com/outdoors/15/17000/11000.png?apikey=demo-key"
     }
 }

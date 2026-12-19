@@ -62,6 +62,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.location.RecordingWidgetSync
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedRecordingSnapshot
@@ -120,6 +121,7 @@ class TrailGlanceWidget : GlanceAppWidget() {
         fun snapshotCoordinator(): TrailWidgetSnapshotCoordinator
         fun widgetRefreshSignal(): WidgetRefreshSignal
         fun widgetRedrawScheduler(): TrailWidgetRedrawScheduler
+        fun recordingWidgetSync(): RecordingWidgetSync
         fun userSettingsRepository(): UserSettingsRepository
         fun clock(): OpenHikesClock
 
@@ -201,6 +203,9 @@ internal suspend fun GlanceAppWidget.provideTrailWidgetSession(
     }.getOrNull() ?: androidx.datastore.preferences.core.emptyPreferences()
     val initialPinnedHikeId =
         initialPrefs[TrailGlanceWidget.PINNED_HIKE_ID_KEY]?.takeIf(String::isNotBlank)?.let(::HikeId)
+    // A recording's figures are written by the minute only while a trail widget is placed: one
+    // placed since is drawn first from the latest.
+    entryPoint.recordingWidgetSync().catchUpForWidget()
     val initialSnapshotVersion = snapshotStore.snapshotVersion.value
     val initialRefreshTick = refreshSignal.tick.value
     val initialLoaded = TrailGlanceWidget.loadWidgetData(

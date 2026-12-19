@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.model.WeatherAlertOrigin
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.testing.FakeWeatherAlertSource
@@ -27,6 +28,7 @@ class AlertingWeatherReadingSourceTest {
         val reading = AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee)
 
         assertThat(reading.alerts).isEqualTo(WeatherAlerts.Active(listOf(warning)))
+        assertThat(reading.alertOrigin).isEqualTo(WeatherAlertOrigin(thumsee, reading.capturedAtEpochMillis))
         assertThat(forecast.requestedCoordinates).containsExactly(thumsee)
         assertThat(warnings.requestedCoordinates).containsExactly(thumsee)
     }
@@ -50,6 +52,7 @@ class AlertingWeatherReadingSourceTest {
         val reading = pending.await()
         assertThat(reading.temperatureCelsius).isEqualTo(12.0)
         assertThat(reading.alerts).isNull()
+        assertThat(reading.alertOrigin).isNull()
     }
 
     @Test
@@ -67,11 +70,14 @@ class AlertingWeatherReadingSourceTest {
         assertThat(handedOn).hasSize(1)
         assertThat(handedOn.single().temperatureCelsius).isEqualTo(12.0)
         assertThat(handedOn.single().alerts).isNull()
+        assertThat(handedOn.single().alertOrigin).isNull()
         assertThat(pending.isCompleted).isFalse()
 
         val warning = WeatherTestFixtures.severeAlert()
         warningGate.complete(WeatherAlerts.Active(listOf(warning)))
-        assertThat(pending.await().alerts).isEqualTo(WeatherAlerts.Active(listOf(warning)))
+        val completed = pending.await()
+        assertThat(completed.alerts).isEqualTo(WeatherAlerts.Active(listOf(warning)))
+        assertThat(completed.alertOrigin).isEqualTo(WeatherAlertOrigin(thumsee, completed.capturedAtEpochMillis))
         assertThat(handedOn).hasSize(1)
     }
 

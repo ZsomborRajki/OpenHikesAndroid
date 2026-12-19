@@ -175,7 +175,7 @@ private fun CapsuleShellPreviewHost(
                 chromeUiState = MapChromeUiState(overlayState = MapOverlayState(mapStyleId = mapStyleId)),
                 searchQueryState = searchQueryState,
                 initialCameraState = MapCameraState(),
-                pendingCameraCommand = null,
+                pendingCameraCommandState = MutableStateFlow(null),
                 routeHighlightState = MutableStateFlow(null),
                 isRecordingActive = isRecordingActive,
                 walkSession = walkSession,

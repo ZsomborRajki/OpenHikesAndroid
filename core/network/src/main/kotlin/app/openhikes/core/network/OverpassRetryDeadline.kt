@@ -7,27 +7,53 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Process-wide cooldown shared by all Overpass callers (places and curated trails) so a `429` or
- * `504` from `overpass-api.de` pauses every Overpass request together.
+ * Process-wide wait shared by all Overpass callers (places and curated trails) so a quota refusal
+ * (`429`), overloaded gateway (`503`/`504`), or busy/aborted Overpass query (`200` with `remark`)
+ * pauses every Overpass request together under one consistent policy.
  */
 @Singleton
 class OverpassRetryDeadline @Inject constructor(private val clock: OpenHikesClock) {
-    private val blockedUntilEpochMillis = AtomicLong(0L)
+    private val blockedUntilEpochMillis = AtomicLong(Long.MIN_VALUE)
 
     fun isCoolingDown(): Boolean = clock.nowEpochMillis() < blockedUntilEpochMillis.get()
 
-    fun recordRateLimit(retryAfterHeader: String? = null, statusCode: Int = RetryAfterParser.HTTP_TOO_MANY_REQUESTS) {
+    /**
+     * Records a wait after an explicit quota refusal (`429` or a rate-limit `200` remark).
+     * Honors a valid bounded `Retry-After` header when present; otherwise applies
+     * [DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS]. Never shortens an existing longer deadline.
+     */
+    fun recordRateLimit(retryAfterHeader: String? = null) {
+        recordWait(
+            retryAfterHeader = retryAfterHeader,
+            defaultCooldownMillis = DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS
+        )
+    }
+
+    /**
+     * Records a wait after a busy or aborted Overpass response (`503`, `504`, or a timeout/busy/
+     * runtime-abort `200` remark). Honors a valid bounded `Retry-After` header when present;
+     * otherwise applies the shorter [DEFAULT_BUSY_COOLDOWN_MILLIS]. Never shortens an existing
+     * longer deadline.
+     */
+    fun recordBusy(retryAfterHeader: String? = null) {
+        recordWait(
+            retryAfterHeader = retryAfterHeader,
+            defaultCooldownMillis = DEFAULT_BUSY_COOLDOWN_MILLIS
+        )
+    }
+
+    private fun recordWait(retryAfterHeader: String?, defaultCooldownMillis: Long) {
         val now = clock.nowEpochMillis()
-        val parsed = RetryAfterParser.parseDelayMillis(
-            statusCode = statusCode,
+        val parsed = RetryAfterParser.parseHeaderDelayMillis(
             headerValue = retryAfterHeader,
             nowEpochMillis = now
         )
-        val deadline = now + (parsed ?: DEFAULT_COOLDOWN_MILLIS)
+        val deadline = now + (parsed ?: defaultCooldownMillis)
         blockedUntilEpochMillis.accumulateAndGet(deadline, ::maxOf)
     }
 
     companion object {
-        private const val DEFAULT_COOLDOWN_MILLIS = 60_000L
+        const val DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS = 60_000L
+        const val DEFAULT_BUSY_COOLDOWN_MILLIS = 15_000L
     }
 }

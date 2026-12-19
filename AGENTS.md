@@ -66,39 +66,30 @@ Supporting reference docs:
   `SharedPreferences`, KAPT, or pre-Android-15 compatibility shims.
 - **No glassmorphism chrome.** Use Material 3 Expressive tonal surface
   containers, dynamic color, and spring motion (`MotionScheme.expressive()`).
-- **Secrets & distributed APK hygiene.** The Stadia and Thunderforest map keys
-  ship only in the Google Play bundle, as the iOS release does, for the
-  OpenHikes Pro styles: `app/build.gradle.kts` puts them in `BuildConfig` only
-  when the build runs `bundleRelease` alone (with `clean` at most). On CI that
-  build reads only the `STADIA_API_KEY` / `THUNDERFOREST_API_KEY` Gradle
-  properties or environment variables (CI secrets), never a local file; a local
-  bundle reads gitignored `secrets.properties` / `local.properties` first. Every
-  other release, benchmark, or test task builds keyless and reads neither, and a
-  debug build reads only the local files, so tests run keyless. A release
-  bundle without both keys is never built: asking for one without them fails,
-  and `VerifyPlayBundleKeysTask` fails a bundle reached any other way (`bR`, a
-  publishing task that depends on it), so a release workflow runs
-  `./gradlew :app:bundleRelease --no-build-cache` on its own (CI refuses it with
-  the build cache on) and uploads the file in a separate step. The build never
-  prints a key, and a workflow exports the two secrets only to the step that
-  runs `bundleRelease`, never to verify, instrumented, or benchmark jobs
-  (`:wear:bundleRelease`, the watch's, has no map and needs no keys). The upload
-  key that signs both Play bundles is a secret of the same kind: `release` in
-  `:app` and `:wear` is signed only when the `OPENHIKES_UPLOAD_*` environment
-  variables name it (build-logic's `UploadSigning`), never from a file in the
-  checkout or a Gradle property, and builds unsigned without them;
-  `benchmarkRelease` keeps the debug key. Only
-  `.github/workflows/release.yml` signs and uploads to Google Play
-  ([docs/releasing.md](docs/releasing.md)). Never
-  commit secrets, and never embed any other private or unrestricted provider
-  credential into a distributed APK — distributed builds may include only
-  credentials the provider supports for public mobile clients with appropriate
-  restrictions. A build with no keys must compile, run, and render the free
-  OpenHikes map cleanly, and never shows or sells a style it cannot draw.
+- **Secrets & distributed APK hygiene.** The upload key that signs both Play
+  bundles is the build's only secret: `release` in `:app` and `:wear` is signed
+  only when the `OPENHIKES_UPLOAD_*` environment variables name it
+  (build-logic's `UploadSigning`), never from a file in the checkout or a
+  Gradle property, and builds unsigned without them; `benchmarkRelease` keeps
+  the debug key. Only `.github/workflows/release.yml` signs and uploads to
+  Google Play ([docs/releasing.md](docs/releasing.md)): each app's
+  `bundleRelease` runs on its own in its own step, without a daemon or the
+  build cache, and the upload key reaches those two steps alone, never verify,
+  instrumented, or benchmark jobs. Because the upload key signs the bundles,
+  the upload to Google Play is a separate, later step that holds no key. The
+  build never prints the upload key, its passwords, or its keystore's path
+  (`UploadSigningTest`). Never commit secrets, and never embed a
+  private or unrestricted provider credential into a distributed APK —
+  distributed builds may include only credentials the provider supports for
+  public mobile clients with appropriate restrictions. A clean checkout with no
+  secrets must compile, run, and render every map the app offers.
 - **Recomposition isolation on hot paths.** High-frequency state (GPS fixes,
   recording timer ticks, chart scrub position, camera bounds) must be read only
   in leaf composables or deferred to layout/draw phases — never hoisted into
-  root screen recompositions.
+  root screen recompositions. The optional recomposition trace
+  (`-Popenhikes.recompositionTrace`, see
+  [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md#recomposition-trace))
+  shows which composables a test statement made run and why.
 - **Deterministic test seams.** Tests never touch the network, real GPS, wall
   clock, or singletons. Every external dependency sits behind an injectable seam
   in `:core:*` with fakes in `:core:testing` (pure JVM) or
@@ -160,6 +151,8 @@ beta/experimental Jetpack APIs directly.
     - `openhikes.android.room` (Room on KSP with exported schemas checked in
       under the module’s `schemas/`, which are also its unit tests’ assets)
     - `openhikes.lint` (Ktlint + type-resolved Detekt 2.0 + Android/Compose lint)
+    - `openhikes.recomposition.trace` (the report tasks of the optional
+      recomposition trace; `:core:testing` alone applies it)
     - `openhikes.release` (root project: `releaseVersions`, the version name
       and both version codes from the release tag and run number, which the
       application plugins stamp on `:app` and `:wear`)
@@ -219,16 +212,11 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    (the Wearable Data Layer), and only `:app` and `:wear` depend on it. It sends
    `MessageClient` messages to nearby nodes only — never `DataClient`, which can
    sync through the cloud — and degrades to no peers without Play services.
-   Tests replace it with `FakeWearableMessageLink`. There are two exceptions,
-   both in `:app`. `PlayAppReviewPrompt` and its test are the only code that
+   Tests replace it with `FakeWearableMessageLink`. The one exception is in
+   `:app`. `PlayAppReviewPrompt` and its test are the only code that
    uses the Play review library (`com.google.android.play.core.review`): that
    library answers through Play services tasks (`com.google.android.gms.tasks`),
    which they touch and nothing else of `com.google.android.gms.*`.
-   `PlayBillingSubscriptionStore` is the only code that uses the Play Billing
-   Library (`com.android.billingclient`), behind the `SubscriptionStore` seam in
-   `:core:common`: that library brings Play services in as its own dependency,
-   and the store touches nothing of `com.google.android.gms.*`. Tests replace it
-   with `FakeSubscriptionStore`.
 8. `:releasetest` (`openhikes.android.test`) drives `:app`'s minified
    `benchmarkRelease` build from its own process through UiAutomator, with no
    test hooks in the app, on Gradle Managed Devices only (its connected-device
@@ -415,27 +403,6 @@ contracts across every slice:
   only through the non-exported `QuickSettingsCommandActivity` trampoline
   (Quick Settings tile, static launcher shortcuts), and every Start lands
   through `QuickSettingsRecordingCoordinator.foregroundStartHandoff()`.
-- **One gate for OpenHikes Pro:** `MapStyle.requiresPro` in `MapStyleCatalog`
-  says what Pro unlocks, and `MapStyleCatalog.renderable(id, keys,
-  entitlement)` is the only way a stored style becomes the drawn one, wherever
-  a style is chosen or drawn (the shell, Map Modes, Offline Maps, hike details,
-  the route style editor, share cards, and the MapLibre renderer, which gates
-  again on its own so no keyed tile is asked for without Pro). The paywall
-  lists `MapStyleCatalog.proStyles(keys)`: everything it sells, and only what
-  this build can draw. A locked or lapsed style draws the free map without
-  overwriting the stored choice, so it returns with Pro; Map Modes keeps that
-  choice selected and locked with one line saying the free map is shown, and
-  the map's outline and chrome follow the drawn style. Offline tiles of a Pro
-  style are served only while it passes `renderable`, never answer a free
-  style's requests, and stay on the device and in Storage through a lapse, to
-  come back with Pro. Play's last real answer is remembered, in no-backup
-  storage; a failure or a phone without Play is never remembered, and a check
-  that gets no answer locks Pro unless Play said "yes" within a short grace. Play
-  Billing lives only in `:app` behind `SubscriptionStore`, connecting at every
-  foreground (purchases made outside the app must be acknowledged within
-  three days). Tests and UI-test launches never reach Play and start without
-  Pro, granting it where they need it; debug builds alone can grant it at
-  launch (`LaunchConfig.grantsPro`), and no release source names that grant.
 - **Map isolation & attribution:** Keep all `org.maplibre.*` usage inside
   `:core:map` behind `TrailMapHost`; never do synchronous disk/network I/O on
   render threads; always render required OSM/WorldCover/Waymarked/provider
@@ -534,6 +501,9 @@ python3 -m unittest discover -s .github/scripts/release -p 'test_*.py'
 ./gradlew pixelPhoneApi36DebugAndroidTest
 ./gradlew allDevicesDebugAndroidTest
 
+# Optional, never part of the gate: which composables each statement of the chosen
+# Robolectric tests made run, and why → build/recomposition-trace/report.md
+./gradlew :app:testDebugUnitTest --tests "*.WalkTimeLeftJourneyTest" -Popenhikes.recompositionTrace
 # Tier 3: the minified release journey (R8 + resource shrinking, debug-signed)
 ./gradlew :releasetest:pixelPhoneApi36BenchmarkReleaseAndroidTest
 
@@ -583,7 +553,7 @@ Each fact lives in exactly one place:
 |---|---|
 | `AGENTS.md` (this file) | Enforceable rules, toolchain floor, module boundaries, contracts, verification commands, and settled decisions. |
 | `docs/architecture.md` | Annotated module layout, storage/backup rules detail, shared iOS archive formats, MapLibre/network/Live Updates mechanics, M3E component guide. |
-| `docs/testing-and-roadmap.md` | 3-tier test pyramid details, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, the closed Phase 0–24 bootstrap roadmap. |
+| `docs/testing-and-roadmap.md` | 3-tier test pyramid details, how to run and read the recomposition trace, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, the closed Phase 0–24 bootstrap roadmap. |
 | `docs/releasing.md` | How a release reaches Google Play: what the release workflow does and checks, what an approval trusts, version numbers, the owner's one-time Play Console, Google Cloud and GitHub setup with the secrets and variables it reads, cutting a release, and what to do when Play refuses one. |
 | `README.md` | What OpenHikes for Android is, setup prerequisites, and high-level layout (no engineering rationale). |
 | `CONTRIBUTING.md` | Short path to a first contribution; points here for rules. |

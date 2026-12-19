@@ -31,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -60,7 +59,6 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.openhikes.R
-import app.openhikes.core.ui.components.LocalRoomToExpand
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -88,9 +86,7 @@ private const val DRAG_POSITIONAL_THRESHOLD = 0.4f
  * up on a list raises the sheet to full height first and only then scrolls the list, and swiping
  * down on a list already at its top lowers the sheet. See [SheetNestedScrollConnection].
  *
- * [content] is given the sheet's top edge as it moves, to be read while measuring or drawing only,
- * and [LocalRoomToExpand]: how much taller its room gets with the sheet expanded, so a screen that
- * arranges itself by its height can decide against the expanded sheet at any detent.
+ * [content] is given the sheet's top edge as it moves, to be read while measuring or drawing only.
  *
  * [isHidden] slides the sheet below the window, keeping its detent and content, while the hiker
  * looks at the bare map. The top edge it reports for docking map chrome then rests on the
@@ -147,7 +143,6 @@ fun MapBottomSheet(
         LaunchedEffect(dockTopPx) { onSheetTopOffsetChange(dockTopPx) }
 
         val sheetHeightDp = with(density) { (fullHeightPx - expandedTopPx).coerceAtLeast(0f).toDp() }
-        val roomToExpand = rememberRoomToExpand(fullHeightPx, expandedTopPx, sheetHeightDp, currentTopPx)
 
         MapBottomSheetSurface(
             detent = detent,
@@ -158,33 +153,8 @@ fun MapBottomSheet(
             offsetProvider = currentTopPx,
             onDetentChange = onDetentChange,
             isHidden = isHidden,
-            content = remember(content, currentTopPx, roomToExpand) {
-                {
-                    CompositionLocalProvider(LocalRoomToExpand provides roomToExpand) { content(currentTopPx) }
-                }
-            }
+            content = remember(content, currentTopPx) { { content(currentTopPx) } }
         )
-    }
-}
-
-/**
- * [LocalRoomToExpand] for the sheet's content: its room is the visible part of the sheet less fixed
- * chrome (the handle and the bottom padding), so the difference between the visible heights at the
- * expanded top and at [currentTopPx] is exactly the room it gains.
- */
-@Composable
-private fun rememberRoomToExpand(
-    fullHeightPx: Float,
-    expandedTopPx: Float,
-    sheetHeight: Dp,
-    currentTopPx: () -> Float
-): () -> Int {
-    val sheetHeightPx = with(LocalDensity.current) { sheetHeight.roundToPx() }
-    return remember(fullHeightPx, expandedTopPx, sheetHeightPx, currentTopPx) {
-        {
-            visibleSheetHeightPx(fullHeightPx, expandedTopPx, sheetHeightPx) -
-                visibleSheetHeightPx(fullHeightPx, currentTopPx(), sheetHeightPx)
-        }
     }
 }
 

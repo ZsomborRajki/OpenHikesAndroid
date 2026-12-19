@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Загрузка маршрута…</string>
     <string name="community_preview_failure_title">Не удалось загрузить эту тропу</string>
     <string name="community_preview_failure_body">Проверьте подключение и повторите попытку.</string>
+    <string name="community_preview_rate_limited_body">Подождите немного и повторите попытку.</string>
     <string name="community_preview_elevation_credit">Данные о высоте: %1$s.</string>
     <string name="community_preview_stats_distance">Расстояние</string>
     <string name="community_preview_stats_gain">Набор высоты</string>

@@ -101,8 +101,8 @@ class PhoneRecordingRepositoryTest {
         val repository = repository()
         repository.push(reading().copy(recordingToken = "s-1"))
 
-        repository.press(WatchRecordingAction.PAUSE)
-        assertThat(repository.press(WatchRecordingAction.STOP)).isNull()
+        repository.press(WatchRecordingAction.PAUSE, "s-1")
+        assertThat(repository.press(WatchRecordingAction.STOP, "s-1")).isNull()
         runCurrent()
 
         val command = checkNotNull(WatchLinkCodec.decodeCommand(link.sentTo(WatchLinkPaths.COMMAND).single().payload))
@@ -120,11 +120,25 @@ class PhoneRecordingRepositoryTest {
     }
 
     @Test
+    fun aPressSendsItsExplicitTokenEvenAfterANewerRecordingArrives() = runTest {
+        val repository = repository()
+        repository.push(reading(at = 1_000L).copy(recordingToken = "s-a"))
+        repository.push(reading(at = 2_000L).copy(recordingToken = "s-b"))
+
+        repository.press(WatchRecordingAction.PAUSE, "s-a")
+        runCurrent()
+
+        val command = checkNotNull(WatchLinkCodec.decodeCommand(link.sentTo(WatchLinkPaths.COMMAND).single().payload))
+        assertThat(command.action).isEqualTo(WatchRecordingAction.PAUSE)
+        assertThat(command.recordingToken).isEqualTo("s-a")
+    }
+
+    @Test
     fun anUnansweredPressEndsAsUnreachableAndKeepsTheRunningHike() = runTest {
         val repository = repository()
-        repository.push(reading())
+        repository.push(reading().copy(recordingToken = "s-1"))
 
-        repository.press(WatchRecordingAction.STOP)
+        repository.press(WatchRecordingAction.STOP, "s-1")
         advanceTimeBy(PhoneRecordingRepository.COMMAND_TIMEOUT_MILLIS + 1)
 
         assertThat(repository.state.value.wait.refusal).isEqualTo(WatchCommandRefusal.PHONE_UNREACHABLE)
@@ -139,9 +153,9 @@ class PhoneRecordingRepositoryTest {
     fun aPressTheLinkCannotTakeEndsAtOnce() = runTest {
         link.deliversSends = false
         val repository = repository()
-        repository.push(reading())
+        repository.push(reading().copy(recordingToken = "s-1"))
 
-        repository.press(WatchRecordingAction.PAUSE)
+        repository.press(WatchRecordingAction.PAUSE, "s-1")
         runCurrent()
 
         assertThat(repository.state.value.wait.pending).isNull()

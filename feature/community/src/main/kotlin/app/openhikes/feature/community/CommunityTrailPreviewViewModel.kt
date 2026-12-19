@@ -24,6 +24,8 @@ import app.openhikes.core.model.CommonsRouteProgress
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityIdentity
 import app.openhikes.core.model.CommunityListing
+import app.openhikes.core.model.CuratedTrailLookup
+import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
@@ -86,6 +88,7 @@ enum class CommunityPreviewPhase {
 data class CommunityTrailPreviewUiState(
     val listingId: String,
     val phase: CommunityPreviewPhase = CommunityPreviewPhase.LOADING,
+    val failureOutage: CuratedTrailOutage? = null,
     val listing: CommunityListing? = null,
     val route: List<RouteCoordinate> = emptyList(),
     val profile: RouteProfile? = null,
@@ -114,6 +117,7 @@ data class CommunityTrailPreviewUiState(
 
 private data class PreviewLoadedContent(
     val phase: CommunityPreviewPhase = CommunityPreviewPhase.LOADING,
+    val failureOutage: CuratedTrailOutage? = null,
     val listing: CommunityListing? = null,
     val route: List<RouteCoordinate> = emptyList(),
     val profile: RouteProfile? = null,
@@ -223,6 +227,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         CommunityTrailPreviewUiState(
             listingId = listingId,
             phase = content.phase,
+            failureOutage = content.failureOutage,
             listing = content.listing,
             route = content.route,
             profile = content.profile,
@@ -373,18 +378,26 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         elevationJob?.cancel()
         analysisJob?.cancel()
         commonsJob?.cancel()
-        contentState.update { it.copy(phase = CommunityPreviewPhase.LOADING) }
+        contentState.update { it.copy(phase = CommunityPreviewPhase.LOADING, failureOutage = null) }
         loadJob = viewModelScope.launch {
             val cached = sessionStore.listingById(listingId)
+            var lookup: CuratedTrailLookup? = null
             val resolved = if (cached != null && cached.route.size >= 2) {
                 cached
             } else {
                 val relationId = cached?.relationId ?: CommunityIdentity.relationId(listingId)
-                relationId?.let { id -> runCatching { curatedTrailSource.trail(id) }.getOrNull()?.toListing() }
-                    ?: cached?.takeIf { it.route.size >= 2 }
+                lookup = relationId?.let { id ->
+                    runCatching { curatedTrailSource.trail(id) }
+                        .getOrElse { CuratedTrailLookup.Failed(CuratedTrailOutage.UNAVAILABLE) }
+                }
+                lookup?.trailOrNull?.toListing()
             }
+            currentCoroutineContext().ensureActive()
             if (resolved == null || resolved.route.size < 2) {
-                contentState.update { it.copy(phase = CommunityPreviewPhase.FAILED, listing = cached) }
+                val outage = (lookup as? CuratedTrailLookup.Failed)?.outage
+                contentState.update {
+                    it.copy(phase = CommunityPreviewPhase.FAILED, failureOutage = outage, listing = cached)
+                }
                 return@launch
             }
             val prepared = withContext(defaultDispatcher) {

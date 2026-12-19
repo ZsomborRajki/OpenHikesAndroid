@@ -35,9 +35,13 @@ sealed interface WatchQueueHold {
         override fun holds(walkId: String): Boolean = false
     }
 
-    /** The one walk the recorder is recording, saving, or waiting on the hiker about. */
+    /**
+     * The one walk the recorder is recording, saving, or waiting on the hiker about, with every
+     * version of it kept under an id derived from its own ([WatchWalk.derivedIdPrefix]): a Save
+     * may write one, and none goes before the journal it came from does.
+     */
     data class Walk(val walkId: String) : WatchQueueHold {
-        override fun holds(walkId: String): Boolean = walkId == this.walkId
+        override fun holds(walkId: String): Boolean = WatchWalk.isSameOrDerivedId(walkId, this.walkId)
     }
 
     /** Whether changing to [next] lets go of a walk this hold kept back: a round has to run again. */
