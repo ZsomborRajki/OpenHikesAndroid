@@ -724,9 +724,13 @@ and what the paywall sells is `ProOfferSelection`’s KDoc. The Console needs:
 - **Owner:** the price in each country, and whether to add a free trial on the base plan. Play
   allows free trials of 3 days to 3 years. The app sells only the base plan or such a trial, and
   ignores any other offer, so do not create one without changing the app.
-- **Policy:** Google’s subscriptions policy wants the price, the billing period, automatic renewal
-  and how to cancel to be visible without extra steps. The paywall shows them; the store listing’s
-  full description (section 9) names the subscription and says it renews monthly.
+- **Policy:** Google’s subscriptions policy wants the offer to disclose “the cost of your
+  subscription, the frequency of your billing cycle, the automatic renewal terms, whether a
+  subscription is required to use the app”, visible without extra steps. A reviewer sees all of it
+  beside the paywall’s Subscribe button (`ProPaywallScreen`): the price a month (or the free trial
+  and the price after it), the renewal and cancellation line, and “Everything else in OpenHikes
+  stays free.” The store listing’s full description (section 9) names the subscription, says it
+  renews monthly, and that everything else is free.
 - **The map keys** for Stadia Maps and Thunderforest: no Console form asks about them. How they
   reach the Play bundle alone is AGENTS.md’s rule (*Secrets & distributed APK hygiene*).
 - **Owner: the map providers’ plans.** Stadia Maps’ free plan forbids commercial use, so the key
