@@ -1,6 +1,7 @@
 package app.openhikes.core.testing
 
 import com.google.common.truth.Truth.assertThat
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class PlayManifestInventoryTest {
@@ -28,6 +29,47 @@ class PlayManifestInventoryTest {
     }
 
     @Test
+    fun aMisspelledKindFailsNamingTheRowInsteadOfBeingSkipped() {
+        val row = "| Permissions | `android.permission.INTERNET` | The map |"
+
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            PlayManifestInventory.fromRecord(section(row), "phone")
+        }
+
+        assertThat(failure).hasMessageThat().contains(row)
+        assertThat(failure).hasMessageThat().contains("its Kind is “Permissions”")
+    }
+
+    @Test
+    fun aNameCellWithoutOneBacktickedNameFailsNamingTheRowAndWhatItHolds() {
+        val twoNames = "| Permission | `android.permission.WAKE_LOCK` (from `WorkManager`) | Jobs |"
+        val noName = "| Exported | app.example.Main | Launcher |"
+
+        val tooMany = assertThrows(IllegalArgumentException::class.java) {
+            PlayManifestInventory.fromRecord(section(twoNames), "phone")
+        }
+        val none = assertThrows(IllegalArgumentException::class.java) {
+            PlayManifestInventory.fromRecord(section(noName), "phone")
+        }
+
+        assertThat(tooMany).hasMessageThat().contains(twoNames)
+        assertThat(tooMany).hasMessageThat().endsWith("`android.permission.WAKE_LOCK`, `WorkManager`")
+        assertThat(none).hasMessageThat().contains(noName)
+        assertThat(none).hasMessageThat().endsWith("holds none")
+    }
+
+    @Test
+    fun aForegroundServiceWithoutATypeFailsNamingTheRow() {
+        val row = "| Foreground service | `app.example.Recording` | Recording |"
+
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            PlayManifestInventory.fromRecord(section(row), "phone")
+        }
+
+        assertThat(failure).hasMessageThat().contains(row)
+    }
+
+    @Test
     fun differencesNameWhatToAddAndWhatToRemove() {
         val manifest = PlayManifestInventory(
             permissions = setOf("android.permission.CAMERA", "android.permission.INTERNET"),
@@ -50,6 +92,14 @@ class PlayManifestInventoryTest {
     }
 
     private companion object {
+        fun section(row: String): String = """
+            <!-- inventory:phone -->
+            | Kind | Name | Why |
+            |---|---|---|
+            $row
+            <!-- /inventory:phone -->
+        """.trimIndent()
+
         val MANIFEST = """
             <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.example">
                 <uses-permission android:name="android.permission.INTERNET" />

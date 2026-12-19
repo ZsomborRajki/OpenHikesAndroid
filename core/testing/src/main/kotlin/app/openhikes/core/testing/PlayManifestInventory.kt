@@ -87,6 +87,11 @@ data class PlayManifestInventory(
          * [record]: a table whose first cell is [PERMISSION], [FOREGROUND_SERVICE] or [EXPORTED]
          * and whose second cell names it in backticks (a foreground service's types in backticks
          * after its name).
+         *
+         * Apart from the header (`Kind`) and the separator, a row that does not read that way fails
+         * with the row and what is wrong with it: a Kind spelled otherwise, a Permission or
+         * Exported name cell with no backticked name or more than one, or a foreground service with
+         * no type. Skipping it instead would report its entry as missing a row it has.
          */
         fun fromRecord(record: String, section: String): PlayManifestInventory {
             val start = "<!-- inventory:$section -->"
@@ -97,20 +102,41 @@ data class PlayManifestInventory(
             val rows = record.substringAfter(start).substringBefore(end).lines()
                 .map { it.trim() }
                 .filter { it.startsWith("|") }
-                .map { line -> line.trim('|').split('|').map { it.trim() } }
-                .filter { it.size >= 2 }
             val permissions = mutableSetOf<String>()
             val foregroundServices = mutableSetOf<String>()
             val exported = mutableSetOf<String>()
-            for (cells in rows) {
-                val names = CODE.findAll(cells[1]).map { it.groupValues[1] }.toList()
-                when (cells[0]) {
-                    PERMISSION -> permissions += names.single()
-                    FOREGROUND_SERVICE -> foregroundServices += foregroundService(names.first(), names.drop(1))
-                    EXPORTED -> exported += names.single()
+            for (row in rows) {
+                val cells = row.trim('|').split('|').map { it.trim() }
+                if (cells.first() == HEADER_KIND || cells.all { SEPARATOR_CELL.matches(it) }) continue
+                val names = CODE.findAll(cells.getOrElse(1) { "" }).map { it.groupValues[1] }.toList()
+                when (cells.first()) {
+                    PERMISSION -> permissions += singleName(row, names)
+                    EXPORTED -> exported += singleName(row, names)
+                    FOREGROUND_SERVICE -> {
+                        require(names.size >= 2) {
+                            "Inventory row “$row”: a foreground service names its component and then " +
+                                "each of its types, each in backticks, but the Name cell holds ${names.size}"
+                        }
+                        foregroundServices += foregroundService(names.first(), names.drop(1))
+                    }
+                    else -> throw IllegalArgumentException(
+                        "Inventory row “$row”: its Kind is “${cells.first()}”, which is none of " +
+                            "$PERMISSION, $FOREGROUND_SERVICE or $EXPORTED"
+                    )
                 }
             }
             return PlayManifestInventory(permissions, foregroundServices, exported)
+        }
+
+        private const val HEADER_KIND = "Kind"
+        private val SEPARATOR_CELL = Regex(":?-+:?")
+
+        private fun singleName(row: String, names: List<String>): String {
+            require(names.size == 1) {
+                "Inventory row “$row”: the Name cell must hold exactly one name in backticks, but it holds " +
+                    if (names.isEmpty()) "none" else names.joinToString { "`$it`" }
+            }
+            return names.single()
         }
 
         private fun fileFromProperty(property: String): File {
