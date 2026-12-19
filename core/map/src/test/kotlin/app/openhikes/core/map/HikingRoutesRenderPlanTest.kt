@@ -4,6 +4,7 @@ import app.openhikes.core.model.HikingRoutesStyle
 import app.openhikes.core.model.RouteNetwork
 import app.openhikes.core.model.RouteNetworkSet
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 /**
@@ -65,6 +66,58 @@ class HikingRoutesRenderPlanTest {
         assertThat(layers.zipWithNext().all { (lower, upper) -> lower.minZoom <= upper.minZoom }).isTrue()
     }
 
+    /**
+     * The fixture was written from this plan before the dark maps' casing came in: a light map
+     * still draws exactly those layers, with the same ids, zooms, filters, colors, widths and dashes.
+     */
+    @Test
+    fun overALightMapTheLinesAreWaymarkedTrailsOwnAsTheyWereBeforeTheCasing() {
+        val overLight = HikingRoutesRenderPlan.linesOver(mapIsDark = false)
+        assertThat(overLight.casings).isEmpty()
+        assertThat(overLight.strokes).isEqualTo(layers)
+        assertThat(overLight.strokes.map(::describe))
+            .containsExactlyElementsIn(fixtureLines("HikingRoutesOverLightMap.txt"))
+            .inOrder()
+    }
+
+    @Test
+    fun overADarkMapEachBandIsCasedUnderItsStrokesOneDpPastTheWidestOnEachSide() {
+        val overDark = HikingRoutesRenderPlan.linesOver(mapIsDark = true)
+        val bands = layers.map { it.minZoom to it.maxZoom }.distinct()
+        assertThat(overDark.casings.map { it.minZoom to it.maxZoom }).containsExactlyElementsIn(bands).inOrder()
+        assertThat((overDark.casings.map { it.id } + overDark.strokes.map { it.id }).toSet())
+            .hasSize(overDark.casings.size + overDark.strokes.size)
+        for (casing in overDark.casings) {
+            assertThat(casing.color).isEqualTo(HikingRoutesStyle.OverDarkMap.CASING)
+            val bandStrokes = overDark.strokes.filter { it.minZoom == casing.minZoom }
+            for ((mask, widthDp) in casing.widthDpByMask) {
+                val widest = bandStrokes.filter { mask in it.networkMasks }.maxOf { it.widthDp }
+                assertWithMessage("${casing.id}, networks $mask").that(widthDp).isWithin(1e-4f).of(widest + 2f)
+            }
+            assertThat(casing.masksByWidthDp.flatMap { it.second }).containsExactlyElementsIn(casing.widthDpByMask.keys)
+        }
+        // Camera zoom 13: an international line is cased to 11 dp, a national one to 8, a local
+        // one to 4.5; a regional one is not cased.
+        val close = overDark.casings.single { it.minZoom == 13f }
+        assertThat(close.widthDpByMask[RouteNetworkSet.INTERNATIONAL.bits]).isEqualTo(11f)
+        assertThat(close.widthDpByMask[RouteNetworkSet.NATIONAL.bits]).isEqualTo(8f)
+        assertThat(close.widthDpByMask[RouteNetworkSet.LOCAL.bits]).isEqualTo(4.5f)
+        assertThat(close.widthDpByMask).doesNotContainKey(RouteNetworkSet.REGIONAL.bits)
+        assertThat(close.masksByWidthDp.map { it.first }).containsExactly(4.5f, 8f, 11f).inOrder()
+    }
+
+    @Test
+    fun overADarkMapTheStrokesKeepTheirIdsAndOnlyTheSeeThroughShadowsGo() {
+        val overDark = HikingRoutesRenderPlan.linesOver(mapIsDark = true).strokes
+        val shadows = layers.filter { it.color ushr 24 != 0xFFL }
+        assertThat(shadows.map { it.id }).containsExactly(
+            "openhikes-hiking-routes-z13-3",
+            "openhikes-hiking-routes-z14-0",
+            "openhikes-hiking-routes-z14-4"
+        )
+        assertThat(overDark).containsExactlyElementsIn(layers - shadows.toSet()).inOrder()
+    }
+
     @Test
     fun onlyTheLongRoutesAreSignedFromFarOutAndEveryRouteFromCameraZoomTwelve() {
         val signs = HikingRoutesRenderPlan.signLayers
@@ -93,5 +146,20 @@ class HikingRoutesRenderPlanTest {
         }
         val regional = HikingRoutesRenderPlan.signLayers.single { it.minimumNetwork == RouteNetwork.REGIONAL }
         assertThat(regional.paddingDp).isEqualTo(4f)
+    }
+
+    /** A stroke layer as the fixture writes it: every property MapLibre is handed for it. */
+    private fun describe(layer: HikingRouteStrokeLayer): String {
+        val dash = layer.dashInWidths?.joinToString(",") ?: "solid"
+        val color = layer.color.toString(radix = 16).uppercase().padStart(length = 8, padChar = '0')
+        return "${layer.id} zooms=${layer.minZoom}..${layer.maxZoom} " +
+            "networks=${layer.networkMasks.joinToString(",")} color=#$color width=${layer.widthDp} dash=$dash"
+    }
+
+    private fun fixtureLines(name: String): List<String> {
+        val path = "/fixtures/hikingroutes/$name"
+        val stream = requireNotNull(javaClass.getResourceAsStream(path)) { "Missing fixture $path" }
+        return stream.bufferedReader().use { reader -> reader.readLines() }
+            .filter { it.isNotBlank() && !it.startsWith("#") }
     }
 }
