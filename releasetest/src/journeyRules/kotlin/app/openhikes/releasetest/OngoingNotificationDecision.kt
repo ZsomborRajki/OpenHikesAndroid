@@ -18,6 +18,11 @@ sealed interface OngoingNotificationVerdict {
  *   ordinary ongoing notification without `android.requestPromotedOngoing=true` or
  *   [FLAG_PROMOTED_ONGOING].
  * - Android 16+ (API 36, 37) may request promotion, but tests never require Android to grant it.
+ *
+ * `NotificationRecord.dump` prints the flags on a line of their own, by name
+ * (`flags=ONGOING_EVENT|NO_CLEAR|FOREGROUND_SERVICE`, `Notification.flagsToString`) on the
+ * supported versions, so only that line is read, by name or as hex. A `flags=` elsewhere in the
+ * record or in the sections dumped after the last record is never taken for the notification's.
  */
 object OngoingNotificationDecision {
     const val ANDROID_16_API = 36
@@ -27,7 +32,13 @@ object OngoingNotificationDecision {
 
     private val RECORD_HEADER = Regex("""NotificationRecord\([^)]*pkg=([^\s)]+)[^)]*id=(-?\d+)""")
     private val CHANNEL_PATTERN = Regex("""channel=([^\s,)"]+)""")
-    private val FLAGS_PATTERN = Regex("""flags=(?:0x)?([0-9a-fA-F]+)""")
+    private val FLAGS_LINE = Regex("""^\s*flags=(\S+)\s*$""", RegexOption.MULTILINE)
+    private val UNKNOWN_FLAGS = Regex("""UNKNOWN\(0x([0-9a-fA-F]+)\)""")
+    private val FLAG_NAMES = mapOf(
+        "ONGOING_EVENT" to FLAG_ONGOING_EVENT,
+        "FOREGROUND_SERVICE" to FLAG_FOREGROUND_SERVICE,
+        "PROMOTED_ONGOING" to FLAG_PROMOTED_ONGOING
+    )
     private val REQUEST_PROMOTED_TRUE = Regex("""android\.requestPromotedOngoing\s*=\s*(?:Boolean\s*\(\s*)?true""")
 
     fun check(
@@ -82,7 +93,7 @@ object OngoingNotificationDecision {
             val pkg = header.groupValues[1]
             val id = header.groupValues[2].toInt()
             val channel = CHANNEL_PATTERN.find(body)?.groupValues?.get(1)
-            val flags = FLAGS_PATTERN.find(body)?.groupValues?.get(1)?.toIntOrNull(HEX_RADIX)
+            val flags = FLAGS_LINE.find(body)?.groupValues?.get(1)?.let(::parseFlags)
             val requestsPromoted = REQUEST_PROMOTED_TRUE.containsMatchIn(body)
             ParsedNotificationRecord(
                 packageName = pkg,
@@ -91,6 +102,21 @@ object OngoingNotificationDecision {
                 flags = flags,
                 requestsPromotedOngoing = requestsPromoted
             )
+        }
+    }
+
+    /** Reads `0x62`, `62`, or `ONGOING_EVENT|FOREGROUND_SERVICE|UNKNOWN(0x00000800)`; null if unreadable. */
+    private fun parseFlags(token: String): Int? = token.removePrefix("0x").toIntOrNull(HEX_RADIX)
+        ?: token.split('|').map(::flagBits).let { bits ->
+            if (null in bits) null else bits.filterNotNull().fold(0, Int::or)
+        }
+
+    private fun flagBits(name: String): Int? {
+        val unknown = UNKNOWN_FLAGS.matchEntire(name)
+        return when {
+            unknown != null -> unknown.groupValues[1].toLongOrNull(HEX_RADIX)?.toInt()
+            name.isNotEmpty() && name.all { it.isUpperCase() || it == '_' } -> FLAG_NAMES[name] ?: 0
+            else -> null
         }
     }
 

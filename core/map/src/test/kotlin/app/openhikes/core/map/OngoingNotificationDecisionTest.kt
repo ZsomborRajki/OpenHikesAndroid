@@ -13,7 +13,7 @@ class OngoingNotificationDecisionTest {
             pkg = APP_PACKAGE,
             id = AppRecordingNotification.NOTIFICATION_ID,
             channel = AppRecordingNotification.CHANNEL_ID,
-            flagsHex = "62",
+            flags = FOREGROUND_ONGOING,
             requestPromoted = false
         )
 
@@ -28,7 +28,7 @@ class OngoingNotificationDecisionTest {
             pkg = APP_PACKAGE,
             id = AppRecordingNotification.NOTIFICATION_ID,
             channel = AppRecordingNotification.CHANNEL_ID,
-            flagsHex = "62",
+            flags = FOREGROUND_ONGOING,
             requestPromoted = true
         )
 
@@ -44,7 +44,7 @@ class OngoingNotificationDecisionTest {
             pkg = APP_PACKAGE,
             id = AppRecordingNotification.NOTIFICATION_ID,
             channel = AppRecordingNotification.CHANNEL_ID,
-            flagsHex = "0x40062",
+            flags = "$FOREGROUND_ONGOING|PROMOTED_ONGOING",
             requestPromoted = false
         )
 
@@ -59,14 +59,14 @@ class OngoingNotificationDecisionTest {
             pkg = APP_PACKAGE,
             id = AppRecordingNotification.NOTIFICATION_ID,
             channel = AppRecordingNotification.CHANNEL_ID,
-            flagsHex = "62",
+            flags = FOREGROUND_ONGOING,
             requestPromoted = false
         )
         val promotedDump = notificationDump(
             pkg = APP_PACKAGE,
             id = AppRecordingNotification.NOTIFICATION_ID,
             channel = AppRecordingNotification.CHANNEL_ID,
-            flagsHex = "40062",
+            flags = "40062",
             requestPromoted = true
         )
 
@@ -76,12 +76,25 @@ class OngoingNotificationDecisionTest {
     }
 
     @Test
+    fun readsTheRecordsOwnFlagsLineNotALaterFlagsValue() {
+        val dump = notificationDump(
+            pkg = APP_PACKAGE,
+            id = AppRecordingNotification.NOTIFICATION_ID,
+            channel = AppRecordingNotification.CHANNEL_ID,
+            flags = "$FOREGROUND_ONGOING|CAN_COLORIZE|UNKNOWN(0x00100000)",
+            requestPromoted = false
+        ) + "\n\n  mEnqueuedNotifications:\n    intent flags=0x800\n"
+
+        assertThat(check(dump, apiLevel = 36)).isEqualTo(OngoingNotificationVerdict.Valid)
+    }
+
+    @Test
     fun rejectsMissingOrNonForegroundNotification() {
         val nonForeground = notificationDump(
             pkg = APP_PACKAGE,
             id = AppRecordingNotification.NOTIFICATION_ID,
             channel = AppRecordingNotification.CHANNEL_ID,
-            flagsHex = "2",
+            flags = "ONGOING_EVENT|NO_CLEAR",
             requestPromoted = false
         )
 
@@ -101,20 +114,26 @@ class OngoingNotificationDecisionTest {
         pkg: String,
         id: Int,
         channel: String,
-        flagsHex: String,
+        flags: String,
         requestPromoted: Boolean
     ): String = """
         Notification List:
-          NotificationRecord(0x12345678: pkg=$pkg user=UserHandle{0} id=$id tag=null score=0)
+          NotificationRecord(0x12345678: pkg=$pkg user=UserHandle{0} id=$id tag=null importance=2 key=0|$pkg|$id|null|10234: Notification(channel=$channel shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=$flags color=0x00000000 category=navigation vis=PUBLIC))
             uid=10234 userId=0
-            notification=Notification(channel=$channel shortcut=null contentView=null vibrate=null sound=null flags=$flagsHex color=0x00000000 category=navigation vis=PUBLIC)
-            extras={
-              android.title=String (Morning Hike)
-              android.requestPromotedOngoing=Boolean ($requestPromoted)
-            }
+            opPkg=$pkg
+            icon=Icon(typ=RESOURCE pkg=$pkg id=0x7f080001)
+            flags=$flags
+            originalFlags=$flags
+            pri=0
+            notification=
+              extras={
+                android.title=String (Morning Hike)
+                android.requestPromotedOngoing=Boolean ($requestPromoted)
+              }
     """.trimIndent()
 
     private companion object {
         const val APP_PACKAGE = "app.openhikes"
+        const val FOREGROUND_ONGOING = "ONGOING_EVENT|NO_CLEAR|FOREGROUND_SERVICE"
     }
 }
