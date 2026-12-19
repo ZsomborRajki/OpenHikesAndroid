@@ -28,8 +28,8 @@ class PhoneRecordingViewModel @Inject constructor(private val repository: PhoneR
         }
     }
 
-    fun press(action: WatchRecordingAction) {
-        repository.press(action)
+    fun press(action: WatchRecordingAction, recordingToken: String?) {
+        repository.press(action, recordingToken)
     }
 
     fun acknowledgeRefusal() {

@@ -26,12 +26,15 @@ import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HeldPhoneRecording
 import app.openhikes.core.model.WatchCommandRefusal
 import app.openhikes.core.model.WatchCommandWait
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingAction
+import app.openhikes.wear.ui.PhoneRecordingWireHarness.Companion.SESSION_A
+import app.openhikes.wear.ui.PhoneRecordingWireHarness.Companion.SESSION_B
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Rule
@@ -47,11 +50,15 @@ class PhoneRecordingScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val presses = mutableListOf<WatchRecordingAction>()
+    private val presses = mutableListOf<Pair<WatchRecordingAction, String?>>()
     private var acknowledged = 0
     private var screenState by mutableStateOf(WatchPhoneLinkState())
 
-    private fun held(state: WatchPhoneRecordingState, autoPaused: Boolean = false) = WatchPhoneLinkState().received(
+    private fun held(
+        state: WatchPhoneRecordingState,
+        autoPaused: Boolean = false,
+        token: String? = if (state == WatchPhoneRecordingState.IDLE) null else SESSION_A
+    ) = WatchPhoneLinkState().received(
         WatchPhoneRecording(
             state = state,
             elapsedSeconds = 754.0,
@@ -59,7 +66,8 @@ class PhoneRecordingScreenTest {
             distanceUnit = DistanceUnit.IMPERIAL,
             trailName = "Thumsee Loop",
             isAutoPaused = autoPaused,
-            updatedAtEpochMillis = 1L
+            updatedAtEpochMillis = 1L,
+            recordingToken = token
         ),
         atMonotonicMillis = 0L
     )
@@ -71,7 +79,7 @@ class PhoneRecordingScreenTest {
                 AppScaffold {
                     PhoneRecordingScreen(
                         state = screenState,
-                        onPress = { presses += it },
+                        onPress = { action, token -> presses += action to token },
                         onAcknowledgeRefusal = { acknowledged += 1 },
                         nowMonotonicMillis = { 0L }
                     )
@@ -92,7 +100,7 @@ class PhoneRecordingScreenTest {
         scrollTo(hasText("Auto-paused. Recording resumes when you walk on."))
 
         composeRule.onNodeWithContentDescription("Resume recording on your phone").performClick()
-        assertThat(presses).containsExactly(WatchRecordingAction.RESUME)
+        assertThat(presses).containsExactly(WatchRecordingAction.RESUME to SESSION_A)
     }
 
     @Test
@@ -106,13 +114,130 @@ class PhoneRecordingScreenTest {
 
         composeRule.onNodeWithTag(WatchTestTags.STOP_CONFIRM).performClick()
 
-        assertThat(presses).containsExactly(WatchRecordingAction.STOP)
+        assertThat(presses).containsExactly(WatchRecordingAction.STOP to SESSION_A)
+    }
+
+    @Test
+    fun sameSessionUpdatesKeepStopConfirmationOpenAndSendOneStopForA() {
+        val harness = PhoneRecordingWireHarness()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_A)
+        harness.mount(composeRule)
+
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
+
+        harness.deliver(
+            state = WatchPhoneRecordingState.PAUSED,
+            token = SESSION_A,
+            distanceMeters = 3_218.0,
+            elapsedSeconds = 980.0,
+            trailName = "Updated Ridge"
+        )
+        composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
+        assertThat(harness.outgoingCommands()).isEmpty()
+
+        composeRule.onNodeWithTag(WatchTestTags.STOP_CONFIRM).performClick()
+        val sent = harness.outgoingCommands().single()
+        assertThat(sent.action).isEqualTo(WatchRecordingAction.STOP)
+        assertThat(sent.recordingToken).isEqualTo(SESSION_A)
+    }
+
+    @Test
+    fun directReplacementDismissesStopConfirmationAndRequiresFreshConfirmationForB() {
+        val harness = PhoneRecordingWireHarness()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_A)
+        harness.mount(composeRule)
+
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
+
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_B)
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        assertThat(harness.outgoingCommands()).isEmpty()
+
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.STOP_CONFIRM).performClick()
+
+        val sent = harness.outgoingCommands().single()
+        assertThat(sent.action).isEqualTo(WatchRecordingAction.STOP)
+        assertThat(sent.recordingToken).isEqualTo(SESSION_B)
+    }
+
+    @Test
+    fun idleLossAndExpiryDismissStopConfirmationAndNeverReopen() {
+        val harness = PhoneRecordingWireHarness()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_A)
+        harness.mount(composeRule)
+
+        // A -> idle -> B
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
+        harness.deliver(WatchPhoneRecordingState.IDLE, token = null)
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_B)
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+
+        // Loss -> same recording returns
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
+        harness.repository.phoneReachabilityChanged(isReachable = false)
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_B)
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+
+        // Expiry -> replacement arrives
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
+        harness.advanceTime(HeldPhoneRecording.EXPIRY_MILLIS + 1)
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_A)
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        assertThat(harness.outgoingCommands()).isEmpty()
+    }
+
+    @Test
+    fun recreationPreservesStopConfirmationOnlyForTheSameRecording() {
+        val harness = PhoneRecordingWireHarness()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_A)
+        harness.mount(composeRule)
+
+        // Recreated while A is still displayed: stays open and sends one Stop for A.
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        harness.recreate(composeRule)
+        composeRule.onNodeWithText("Stop and save this hike?").assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.STOP_CONFIRM).performClick()
+        val first = harness.outgoingCommands().single()
+        assertThat(first.action).isEqualTo(WatchRecordingAction.STOP)
+        assertThat(first.recordingToken).isEqualTo(SESSION_A)
+        harness.answerLastCommand(WatchPhoneRecordingState.RECORDING, SESSION_A)
+
+        // Recreated after B replaced A: never reopens for B; B requires fresh confirmation.
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        harness.recreate(composeRule) { harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_B) }
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        assertThat(harness.outgoingCommands()).hasSize(1)
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.STOP_CONFIRM).performClick()
+        val second = harness.outgoingCommands().last()
+        assertThat(harness.outgoingCommands()).hasSize(2)
+        assertThat(second.action).isEqualTo(WatchRecordingAction.STOP)
+        assertThat(second.recordingToken).isEqualTo(SESSION_B)
+        harness.answerLastCommand(WatchPhoneRecordingState.RECORDING, SESSION_B)
+
+        // Recreated after idle, then B arrives again: never reopens.
+        composeRule.onNodeWithTag(WatchTestTags.STOP_BUTTON).performClick()
+        harness.recreate(composeRule) { harness.deliver(WatchPhoneRecordingState.IDLE, token = null) }
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        harness.deliver(WatchPhoneRecordingState.RECORDING, SESSION_B)
+        composeRule.onNodeWithText("Stop and save this hike?").assertDoesNotExist()
+        assertThat(harness.outgoingCommands()).hasSize(2)
     }
 
     @Test
     fun aWaitingPressDisablesEveryButton() {
         val state = held(WatchPhoneRecordingState.RECORDING)
-        val (wait, _) = checkNotNull(state.wait.press(WatchRecordingAction.PAUSE, id = "p", recordingToken = "s"))
+        val (wait, _) = checkNotNull(state.wait.press(WatchRecordingAction.PAUSE, id = "p", recordingToken = SESSION_A))
         show(state.copy(wait = wait))
 
         composeRule.onNodeWithTag(WatchTestTags.PRIMARY_BUTTON).assertIsNotEnabled()
@@ -169,13 +294,15 @@ class PhoneRecordingScreenTest {
         val radius = screen.width / 2f
         val center = Offset(radius, screen.height / 2f)
         for (tag in listOf(WatchTestTags.CLOCK, WatchTestTags.DISTANCE)) {
-            val bounds = unclippedBounds(tag)
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val bounds = Rect(node.positionInRoot, node.size.toSize())
             assertWithMessage("$tag at $bounds on a $screen screen")
                 .that(bounds.top >= 0f && bounds.bottom <= screen.height)
                 .isTrue()
         }
         for (tag in listOf(WatchTestTags.PRIMARY_BUTTON, WatchTestTags.STOP_BUTTON)) {
-            val bounds = unclippedBounds(tag)
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val bounds = Rect(node.positionInRoot, node.size.toSize())
             val reach = (bounds.center - center).getDistance() + bounds.minDimension / 2f
             assertWithMessage("$tag at $bounds on a $screen screen").that(reach).isAtMost(radius)
         }
@@ -191,12 +318,6 @@ class PhoneRecordingScreenTest {
 
         screenState = WatchPhoneLinkState().checking()
         composeRule.onNodeWithText("Checking your phone…").assertExists()
-    }
-
-    /** Where the node is laid out, including any part the list or the screen cuts off. */
-    private fun unclippedBounds(tag: String): Rect {
-        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
-        return Rect(node.positionInRoot, node.size.toSize())
     }
 
     private fun scrollTo(matcher: SemanticsMatcher) {
