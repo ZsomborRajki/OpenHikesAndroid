@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import androidx.collection.LruCache
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
@@ -35,7 +36,6 @@ import app.openhikes.core.network.OverpassCuratedTrailDataSource
 import app.openhikes.core.network.TrailCellDataSource
 import app.openhikes.core.network.TrailCellsBatchAnswer
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -79,7 +79,14 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     private val overpassSource: OverpassCuratedTrailDataSource,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : CuratedTrailSource {
-    private val trailsById = ConcurrentHashMap<Long, CuratedTrail>()
+    /**
+     * Bounded, thread-safe LRU cache keyed by OSM relation ID. Cost is measured in weighted
+     * route-point units ([cacheWeight]) so both entry count (at most 100) and retained geometry
+     * (strictly under [MAX_CACHED_TRAIL_WEIGHT] points) stay bounded across browsing sessions.
+     */
+    private val trailsCache = object : LruCache<Long, CuratedTrail>(MAX_CACHED_TRAIL_WEIGHT) {
+        override fun sizeOf(key: Long, value: CuratedTrail): Int = cacheWeight(value)
+    }
 
     @Volatile
     private var lastAreaTrails: List<CuratedTrail> = emptyList()
@@ -120,11 +127,14 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
 
     override suspend fun trail(relationId: Long): CuratedTrailLookup = when {
         relationId <= 0L -> CuratedTrailLookup.NotFound
-        else -> trailsById[relationId]?.let(CuratedTrailLookup::Found)
+        else -> cachedOrActiveTrail(relationId)?.let(CuratedTrailLookup::Found)
             ?: overpassSource.fetchTrail(relationId).also { lookup ->
-                lookup.trailOrNull?.let { trailsById[it.relationId] = it }
+                lookup.trailOrNull?.let(::cacheTrail)
             }
     }
+
+    private fun cachedOrActiveTrail(relationId: Long): CuratedTrail? = trailsCache[relationId]
+        ?: lastAreaTrails.firstOrNull { it.relationId == relationId }?.also(::cacheTrail)
 
     override suspend fun trailsMatching(
         query: String,
@@ -164,7 +174,7 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
                 emptyList()
             }
             for (trail in found) {
-                trailsById[trail.relationId] = trail
+                cacheTrail(trail)
             }
             val foundIds = found.mapTo(HashSet(found.size)) { it.relationId }
             val merged = (found + offered.filter { it.relationId !in foundIds }).take(limit)
@@ -312,11 +322,20 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     }
 
     private fun rememberAreaTrails(area: CommunitySearchArea, trails: List<CuratedTrail>) {
+        val snapshot = trails.toList()
         lastArea = area
-        lastAreaTrails = trails
-        for (trail in trails) {
-            trailsById[trail.relationId] = trail
+        lastAreaTrails = snapshot
+        for (trail in snapshot) {
+            cacheTrail(trail)
         }
+    }
+
+    private fun cacheTrail(trail: CuratedTrail) {
+        if (trail.route.size > MAX_CACHED_TRAIL_POINTS) {
+            trailsCache.remove(trail.relationId)
+            return
+        }
+        trailsCache.put(trail.relationId, trail)
     }
 
     private fun forgetLastAreaTrails() {
@@ -350,6 +369,18 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     companion object {
         const val MAX_CELLS_PER_SEARCH = 480
         const val MAX_CELLS_PER_REQUEST = 35
+
+        /**
+         * In-memory LRU budget in weighted route-point units. Each cached trail pays
+         * [TRAIL_BASE_WEIGHT] plus its route point count, capping retained entries at 100
+         * (matching iOS) and retained route geometry strictly below 50,000 points.
+         */
+        const val MAX_CACHED_TRAIL_WEIGHT = 50_000
+        const val TRAIL_BASE_WEIGHT = 500
+        const val MAX_CACHED_TRAIL_POINTS = MAX_CACHED_TRAIL_WEIGHT - TRAIL_BASE_WEIGHT
+
+        internal fun cacheWeight(trail: CuratedTrail): Int =
+            TRAIL_BASE_WEIGHT + trail.route.size.coerceAtMost(MAX_CACHED_TRAIL_POINTS)
     }
 }
 
