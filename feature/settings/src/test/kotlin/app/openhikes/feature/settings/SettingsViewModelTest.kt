@@ -2,6 +2,7 @@ package app.openhikes.feature.settings
 
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
+import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.DistanceUnit
@@ -19,6 +20,7 @@ import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -515,7 +517,8 @@ class SettingsViewModelTest {
         libraryBackupRepository: FakeLibraryBackupRepository = FakeLibraryBackupRepository(),
         mapCacheRepository: FakeMapCacheRepository = FakeMapCacheRepository(),
         healthConnectGateway: FakeHealthConnectGateway = FakeHealthConnectGateway(),
-        motionSensorAccess: FakeMotionSensorAccess = FakeMotionSensorAccess()
+        motionSensorAccess: FakeMotionSensorAccess = FakeMotionSensorAccess(),
+        keptTileStore: KeptTileStore = FakeKeptTileStore()
     ): SettingsViewModel = SettingsViewModel(
         userSettingsRepository = repository,
         offlineCountryRepository = FakeOfflineCountryRepository(),
@@ -526,7 +529,8 @@ class SettingsViewModelTest {
         healthConnectGateway = healthConnectGateway,
         proEntitlementRepository = FakeProEntitlementRepository(),
         motionSensorAccess = motionSensorAccess,
-        backgroundTrailTracking = FakeBackgroundTrailTracking()
+        backgroundTrailTracking = FakeBackgroundTrailTracking(),
+        keptTileStore = keptTileStore
     )
 
     @Test

@@ -476,8 +476,8 @@ class OpenHikesWaterTileProviderTest {
             clock = clock,
             ioDispatcher = dispatcher
         )
-        return OpenHikesBasemapTileProvider(offlineArchives, client, policy) to
-            OpenHikesExtrasTileProvider(offlineArchives, client, policy)
+        return OpenHikesBasemapTileProvider(offlineArchives, client, policy, KeptVectorTiles.None) to
+            OpenHikesExtrasTileProvider(offlineArchives, client, policy, KeptVectorTiles.None)
     }
 
     private fun manifestAndTilesDispatcher(

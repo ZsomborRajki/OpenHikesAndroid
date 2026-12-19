@@ -31,6 +31,34 @@ class OfflineBasemapPolicyTest {
     }
 
     @Test
+    fun aStyleWithTilesKeptUnderTheCameraDrawsAndOffersNothing() {
+        val thunderforest = MapStyleCatalog.thunderforestOutdoors
+        val kept = MapBasemapSession(keptStyleIds = setOf(MapStyleId.THUNDERFOREST_OUTDOORS))
+
+        assertThat(
+            OfflineBasemapPolicy.isColdMiss(thunderforest, allowsRemoteRequests = false, kept, keptTilesInView = true)
+        ).isFalse()
+        assertThat(
+            decide(thunderforest, coverage = DownloadedBasemapCoverage.IN_VIEW, session = kept, keptTilesInView = true)
+        ).isEqualTo(MapBasemapDecision(chosenStyleId = MapStyleId.THUNDERFOREST_OUTDOORS))
+    }
+
+    @Test
+    fun tilesKeptElsewhereLeaveTheDownloadedMapOfferedAndStandingIn() {
+        val thunderforest = MapStyleCatalog.thunderforestOutdoors
+        val keptElsewhere = MapBasemapSession(keptStyleIds = setOf(MapStyleId.THUNDERFOREST_OUTDOORS))
+
+        assertThat(OfflineBasemapPolicy.isColdMiss(thunderforest, allowsRemoteRequests = false, keptElsewhere))
+            .isTrue()
+        assertThat(decide(thunderforest, coverage = DownloadedBasemapCoverage.IN_VIEW, session = keptElsewhere).notice)
+            .isEqualTo(MapBasemapNotice.OfferDownloadedMap(MapStyleId.THUNDERFOREST_OUTDOORS))
+        val tookOffer = keptElsewhere.copy(downloadedMapStyleIds = setOf(MapStyleId.THUNDERFOREST_OUTDOORS))
+        assertThat(
+            decide(thunderforest, coverage = DownloadedBasemapCoverage.IN_VIEW, session = tookOffer).displayedStyleId
+        ).isEqualTo(OfflineBasemapPolicy.DOWNLOADED_MAP_STYLE_ID)
+    }
+
+    @Test
     fun switchingToAnotherRemoteStyleAfterGoingOfflineIsColdEvenThoughTheFirstWasWarm() {
         val warmLiberty = MapBasemapSession(loadedRemoteStyleIds = setOf(MapStyleId.OPENFREEMAP))
         val decision = decide(osm, coverage = DownloadedBasemapCoverage.IN_VIEW, session = warmLiberty)
@@ -135,12 +163,14 @@ class OfflineBasemapPolicyTest {
         style: MapStyle,
         online: Boolean = false,
         coverage: DownloadedBasemapCoverage,
-        session: MapBasemapSession = MapBasemapSession()
+        session: MapBasemapSession = MapBasemapSession(),
+        keptTilesInView: Boolean = false
     ): MapBasemapDecision = OfflineBasemapPolicy.decide(
         chosenStyle = style,
         allowsRemoteRequests = online,
         coverage = coverage,
-        session = session
+        session = session,
+        keptTilesInView = keptTilesInView
     )
 
     private fun country(id: String, outline: List<List<List<Double>>>): OfflineCountry = OfflineCountry(
