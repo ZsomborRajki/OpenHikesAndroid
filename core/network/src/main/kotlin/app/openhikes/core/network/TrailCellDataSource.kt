@@ -14,7 +14,6 @@ import app.openhikes.core.model.VectorTileSource
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -114,9 +113,6 @@ internal class HttpTrailCellDataSource(
     private val requestGate = Semaphore(CONCURRENT_REQUESTS)
     private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock, disk = cacheDisk)
 
-    /** Whether a cell was written since the last trim began; see [trimOnceSettled]. */
-    private val untrimmedWrites = AtomicBoolean(false)
-
     override suspend fun readCachedCells(cells: List<TrailCell>): Map<TrailCell, TrailCellFile> =
         withContext(ioDispatcher) {
             val unique = cells.distinct()
@@ -203,14 +199,14 @@ internal class HttpTrailCellDataSource(
      * Trims the disk cache once a batch's [fetches] have all ended, in [applicationScope], so the
      * trim happens whether or not the batch's reader is still waiting. A batch of cells is written
      * by many shared fetches at once; trimming once per batch, not once per cell, lists the
-     * directory once for them all. A trim runs only when a cell was written since the last trim
-     * began: a cell writes before [untrimmedWrites] is set, and every trim clears it before it
-     * lists the directory, so every written cell is in the listing of some trim after it.
+     * directory once for them all. Every cell a fetch writes is therefore followed by the trim of
+     * each batch that waits on that fetch; a trim that finds the cache within its limit only lists
+     * it.
      */
     private fun trimOnceSettled(fetches: List<Deferred<CellAnswer>>) {
         applicationScope.launch(ioDispatcher) {
             fetches.forEach { it.join() }
-            if (untrimmedWrites.getAndSet(false)) directory.trim(MAX_CACHED_FILES)
+            directory.trim(MAX_CACHED_FILES)
         }
     }
 
@@ -244,7 +240,7 @@ internal class HttpTrailCellDataSource(
     private suspend fun keep(cellName: String, bytes: ByteArray) {
         currentCoroutineContext().ensureActive()
         if (TrailCellGrid.cellNamed(cellName) == null) return
-        if (directory.write(cellName, bytes)) untrimmedWrites.set(true)
+        directory.write(cellName, bytes)
     }
 
     /**
