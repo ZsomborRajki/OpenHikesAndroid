@@ -216,12 +216,18 @@ data class CuratedTrail(
     val title: String,
     val route: List<RouteCoordinate>,
     val distanceMeters: Double,
-    val trailhead: GeoCoordinate,
+    val trailhead: GeoCoordinate?,
     val bounds: CuratedTrailBoundingBox,
     val facts: CuratedTrailFacts = CuratedTrailFacts(),
     val notes: String? = null,
     val hasMeasuredElevation: Boolean = false
 ) {
+    val hasRoute: Boolean
+        get() = route.size >= 2
+
+    val pinCoordinate: GeoCoordinate
+        get() = trailhead ?: bounds.center
+
     val listingId: String
         get() = CommunityIdentity.curated(relationId)
 
@@ -251,7 +257,7 @@ data class CommunityListing(
     val origin: CommunityOrigin,
     val title: String,
     val distanceMeters: Double,
-    val trailhead: GeoCoordinate,
+    val trailhead: GeoCoordinate?,
     val route: List<RouteCoordinate> = emptyList(),
     val bounds: CuratedTrailBoundingBox? = null,
     val facts: CuratedTrailFacts = CuratedTrailFacts(),
@@ -259,6 +265,15 @@ data class CommunityListing(
     val relationId: Long? = null,
     val hasMeasuredElevation: Boolean = false
 ) {
+    val hasRoute: Boolean
+        get() = route.size >= 2
+
+    val isListedOnly: Boolean
+        get() = !hasRoute && trailhead == null && distanceMeters <= 0.0
+
+    val pinCoordinate: GeoCoordinate?
+        get() = trailhead ?: bounds?.center
+
     val tintHex: String
         get() = RouteTint.stableForKey(id)
 

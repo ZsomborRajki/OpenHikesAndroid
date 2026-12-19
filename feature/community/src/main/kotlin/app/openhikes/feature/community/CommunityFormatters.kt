@@ -65,9 +65,11 @@ object CommunityFormatters {
     }
 
     fun formatListingSubtitle(context: Context, listing: CommunityListing, distanceUnit: DistanceUnit): String {
-        val parts = ArrayList<String>(3)
+        val parts = ArrayList<String>(4)
         if (listing.distanceMeters > 0.0) {
             parts.add(HikeMetricsFormatter.formatDistance(listing.distanceMeters, distanceUnit))
+        } else if (listing.isListedOnly) {
+            parts.add(context.getString(app.openhikes.core.ui.R.string.community_listing_route_not_loaded))
         }
         listing.facts.shape?.let { parts.add(formatShape(context, it)) }
         listing.facts.waymark?.let { formatWaymark(context, it)?.let(parts::add) }

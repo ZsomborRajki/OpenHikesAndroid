@@ -52,6 +52,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -313,10 +314,15 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
 
     fun onImport() {
         val existingId = uiState.value.existingHikeId
-        val listing = contentState.value.listing
+        val content = contentState.value
+        val listing = content.listing
+        val route = content.route.ifEmpty { listing?.route.orEmpty() }
         when {
             existingId != null -> importState.update { it.copy(pendingOpenHikeId = existingId) }
-            !importState.value.isImporting && listing != null -> launchTrailImport(listing)
+            !importState.value.isImporting &&
+                content.phase == CommunityPreviewPhase.LOADED &&
+                listing != null &&
+                route.size >= 2 -> launchTrailImport(listing)
         }
     }
 
@@ -378,25 +384,21 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         elevationJob?.cancel()
         analysisJob?.cancel()
         commonsJob?.cancel()
-        contentState.update { it.copy(phase = CommunityPreviewPhase.LOADING, failureOutage = null) }
+        val initialListing = sessionStore.listingById(listingId)
+        contentState.update {
+            it.copy(
+                phase = CommunityPreviewPhase.LOADING,
+                failureOutage = null,
+                listing = it.listing ?: initialListing
+            )
+        }
         loadJob = viewModelScope.launch {
             val cached = sessionStore.listingById(listingId)
-            var lookup: CuratedTrailLookup? = null
-            val resolved = if (cached != null && cached.route.size >= 2) {
-                cached
-            } else {
-                val relationId = cached?.relationId ?: CommunityIdentity.relationId(listingId)
-                lookup = relationId?.let { id ->
-                    runCatching { curatedTrailSource.trail(id) }
-                        .getOrElse { CuratedTrailLookup.Failed(CuratedTrailOutage.UNAVAILABLE) }
-                }
-                lookup?.trailOrNull?.toListing()
-            }
+            val (resolved, failureOutage) = resolveListingForPreview(cached)
             currentCoroutineContext().ensureActive()
             if (resolved == null || resolved.route.size < 2) {
-                val outage = (lookup as? CuratedTrailLookup.Failed)?.outage
                 contentState.update {
-                    it.copy(phase = CommunityPreviewPhase.FAILED, failureOutage = outage, listing = cached)
+                    it.copy(phase = CommunityPreviewPhase.FAILED, failureOutage = failureOutage, listing = cached)
                 }
                 return@launch
             }
@@ -407,14 +409,16 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                 val stats = HikeRouteStatistics.from(distance, resolved.route)
                 Triple(distance, profile, stats)
             }
+            val loadedListing = resolved.copy(distanceMeters = prepared.first)
             contentState.value = PreviewLoadedContent(
                 phase = CommunityPreviewPhase.LOADED,
-                listing = resolved.copy(distanceMeters = prepared.first),
+                listing = loadedListing,
                 route = resolved.route,
                 profile = prepared.second,
                 statistics = prepared.third,
                 hasFilledElevation = false
             )
+            sessionStore.updateResolvedListing(loadedListing)
             sessionStore.setPreviewActive(listingId, resolved.route)
             val bounds = prepared.second.boundingBox ?: resolved.bounds?.toGeoBoundingBox()
             if (bounds != null && hasAutoFitted.compareAndSet(false, true)) {
@@ -430,6 +434,19 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             startBreakdownAnalysis(resolved.route)
             startCommonsPhotoDiscovery(resolved.route)
         }
+    }
+
+    private suspend fun resolveListingForPreview(
+        cached: CommunityListing?
+    ): Pair<CommunityListing?, CuratedTrailOutage?> {
+        if (cached != null && cached.route.size >= 2) return cached to null
+        val relationId = cached?.relationId ?: CommunityIdentity.relationId(listingId)
+        val lookup = relationId?.let { id ->
+            runCatching { curatedTrailSource.trail(id) }
+                .onFailure { error -> if (error is CancellationException) throw error }
+                .getOrElse { CuratedTrailLookup.Failed(CuratedTrailOutage.UNAVAILABLE) }
+        }
+        return lookup?.trailOrNull?.toListing() to (lookup as? CuratedTrailLookup.Failed)?.outage
     }
 
     private fun startElevationEnrichment(listing: CommunityListing) {

@@ -10,6 +10,7 @@ import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.GeoBoundingBox
@@ -174,9 +175,63 @@ class CommunityTrailPreviewViewModelTest {
         collector.cancel()
     }
 
+    @Test
+    fun listedOnlyRowPinsApproximateLocationRefusesImportWhileUnloadedAndUpgradesOnRetry() = runTest {
+        val fullTrail = CommunityTestFixtures.almbachklammTrail()
+        val listedOnly = fullTrail.copy(route = emptyList(), distanceMeters = 0.0, trailhead = null)
+        val curatedSource = FakeCuratedTrailSource(
+            trailsOutcome = CuratedTrailOutcome.Trails(
+                trails = listOf(listedOnly),
+                isComplete = false,
+                outage = CuratedTrailOutage.RATE_LIMITED
+            ),
+            trailOutage = CuratedTrailOutage.RATE_LIMITED
+        )
+        val overlayState = CommunityOverlayState()
+        val harness = createHarness(
+            curatedTrailSource = curatedSource,
+            communityOverlayState = overlayState,
+            startBrowsingBeforePreview = true
+        )
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        harness.sessionScope.advanceUntilIdle()
+
+        assertThat(overlayState.overlay.value?.pins?.single()?.coordinate).isEqualTo(listedOnly.bounds.center)
+        assertThat(harness.sessionStore.snapshot.value.notice)
+            .isEqualTo(CuratedTrailNotice.fromOutage(CuratedTrailOutage.RATE_LIMITED, partial = true))
+        val failed = harness.viewModel.uiState.value
+        assertThat(failed.phase).isEqualTo(CommunityPreviewPhase.FAILED)
+        assertThat(failed.failureOutage).isEqualTo(CuratedTrailOutage.RATE_LIMITED)
+        assertThat(failed.listing?.title).isEqualTo(fullTrail.title)
+        assertThat(failed.listing?.isListedOnly).isTrue()
+
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        assertThat(harness.hikeRepo.hikes.first()).isEmpty()
+
+        curatedSource.trailOutage = null
+        curatedSource.byRelationId = mapOf(fullTrail.relationId to fullTrail)
+        harness.viewModel.onRetry()
+        advanceUntilIdle()
+        harness.sessionScope.advanceUntilIdle()
+
+        val loaded = harness.viewModel.uiState.value
+        assertThat(loaded.phase).isEqualTo(CommunityPreviewPhase.LOADED)
+        assertThat(loaded.route.size).isAtLeast(2)
+        assertThat(harness.sessionStore.listingById(fullTrail.listingId)?.hasRoute).isTrue()
+
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        assertThat(harness.hikeRepo.hikes.first()).hasSize(1)
+        collector.cancel()
+    }
+
     private fun createHarness(
         hikeRepo: FakeHikeRepository = FakeHikeRepository(),
-        curatedTrailSource: FakeCuratedTrailSource? = null
+        curatedTrailSource: FakeCuratedTrailSource? = null,
+        communityOverlayState: CommunityOverlayState = CommunityOverlayState(),
+        startBrowsingBeforePreview: Boolean = false
     ): PreviewTestHarness {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val trail = CommunityTestFixtures.almbachklammTrail()
@@ -194,27 +249,18 @@ class CommunityTrailPreviewViewModelTest {
         val highlightState = RouteHighlightState()
         val photosOverlayState = TrailPhotosOverlayState()
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
-        val sessionStore = CommunitySessionStore(
+        val sessionStore = createSessionStore(
             context = context,
-            curatedTrailSource = curatedSource,
-            commonsPhotoSource = commonsSource,
-            stopPlaceSearchSource = object : StopPlaceSearchSource {
-                override suspend fun search(
-                    query: String,
-                    biasBounds: GeoBoundingBox?
-                ): Result<List<TrailStopSearchResult>> = Result.success(emptyList())
-
-                override suspend fun reverseName(coordinate: GeoCoordinate): String? = null
-                override suspend fun reverseAddress(coordinate: GeoCoordinate): String? = null
-            },
-            stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
-            mapCameraTracker = MapCameraTracker().apply {
-                update(MapCameraState(center = trail.trailhead, zoom = 12.5))
-            },
-            communityOverlayState = CommunityOverlayState(),
-            applicationScope = sessionScope.backgroundScope,
-            defaultDispatcher = mainDispatcherRule.testDispatcher
+            trail = trail,
+            curatedSource = curatedSource,
+            commonsSource = commonsSource,
+            communityOverlayState = communityOverlayState,
+            sessionScope = sessionScope
         )
+        if (startBrowsingBeforePreview) {
+            sessionStore.startBrowsing()
+            sessionScope.advanceUntilIdle()
+        }
         val viewModel = CommunityTrailPreviewViewModel(
             listingId = trail.listingId,
             context = context,
@@ -243,6 +289,35 @@ class CommunityTrailPreviewViewModelTest {
             sessionStore,
             viewModel
         )
+    }
+
+    private fun createSessionStore(
+        context: Context,
+        trail: app.openhikes.core.model.CuratedTrail,
+        curatedSource: FakeCuratedTrailSource,
+        commonsSource: FakeCommonsPhotoSource,
+        communityOverlayState: CommunityOverlayState,
+        sessionScope: TestScope
+    ): CommunitySessionStore = CommunitySessionStore(
+        context = context,
+        curatedTrailSource = curatedSource,
+        commonsPhotoSource = commonsSource,
+        stopPlaceSearchSource = emptyStopPlaceSearchSource(),
+        stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+        mapCameraTracker = MapCameraTracker().apply {
+            update(MapCameraState(center = trail.pinCoordinate, zoom = 12.5))
+        },
+        communityOverlayState = communityOverlayState,
+        applicationScope = sessionScope.backgroundScope,
+        defaultDispatcher = mainDispatcherRule.testDispatcher
+    )
+
+    private fun emptyStopPlaceSearchSource(): StopPlaceSearchSource = object : StopPlaceSearchSource {
+        override suspend fun search(query: String, biasBounds: GeoBoundingBox?): Result<List<TrailStopSearchResult>> =
+            Result.success(emptyList())
+
+        override suspend fun reverseName(coordinate: GeoCoordinate): String? = null
+        override suspend fun reverseAddress(coordinate: GeoCoordinate): String? = null
     }
 
     private data class PreviewTestHarness(

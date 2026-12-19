@@ -406,6 +406,29 @@ class CommunitySessionStore @Inject constructor(
         }
     }
 
+    /**
+     * Replaces a listed-only row in the current browse snapshot once opening or retrying its
+     * preview obtains the actual route line, keeping the row's position in the list.
+     */
+    fun updateResolvedListing(listing: CommunityListing) {
+        if (!listing.hasRoute) return
+        var changed = false
+        snapshotFlow.update { current ->
+            val updated = current.listings.map { existing ->
+                if (existing.id == listing.id && !existing.hasRoute) {
+                    changed = true
+                    listing
+                } else {
+                    existing
+                }
+            }
+            if (changed) current.copy(listings = updated) else current
+        }
+        if (changed && snapshotFlow.value.isBrowsing) {
+            publishOverlay()
+        }
+    }
+
     fun setPreviewPhotos(listingId: String, photos: List<CommonsTrailPhoto>) {
         previewPhotosByOwnerFlow.update { it + (listingId to photos) }
     }
@@ -564,11 +587,12 @@ class CommunitySessionStore @Inject constructor(
         importedIds: Map<String, HikeId>
     ): MapCommunityOverlay {
         val routes = buildOverlayRoutes(current.listings, activePreviewId, previewRoute)
-        val pins = current.listings.map { listing ->
+        val pins = current.listings.mapNotNull { listing ->
+            val coordinate = listing.pinCoordinate ?: return@mapNotNull null
             MapCommunityPinItem(
                 listingId = listing.id,
                 title = listing.title,
-                coordinate = listing.trailhead,
+                coordinate = coordinate,
                 tintHex = listing.tintHex,
                 isImported = listing.id in importedIds,
                 spokenLabel = listing.title
