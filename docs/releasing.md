@@ -73,8 +73,8 @@ with a throwaway upload key made in the job and placeholder map keys, keeps its
 bundles and mappings for a week as `dry-run-<run>-not-for-play`, and tests the
 upload script against a fake Play (`test_upload_to_play.py`). It skips the
 check that the tag is on `main`, needs no secret, uploads nothing, and takes
-8 to 15 minutes (with and without a warm Gradle cache), most of it the phone's
-minified bundle. That a
+8 to 15 minutes, most of it the phone's minified bundle. It restores the Gradle
+cache `ci.yml` saves on `main` and never writes one. That a
 release built with no upload key comes out unsigned is checked by `ci.yml`, on
 the release apps it already builds. **Never upload a dry run's bundle**: Play
 would take its throwaway key as the app's upload key.
