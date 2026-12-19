@@ -75,7 +75,7 @@ class MinifiedReleaseJourneyTest {
             }
         }
 
-        assertWithMessage("The app's crash log").that(app.crashLog.lines()).isEmpty()
+        assertWithMessage("The app's crash log${app.errorDialogs.report()}").that(app.crashLog.lines()).isEmpty()
     }
 
     private companion object {

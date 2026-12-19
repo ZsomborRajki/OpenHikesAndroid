@@ -396,7 +396,11 @@ contracts across every slice:
   the watch until the phone answers that it stored it, and reaches the
   library only through `WatchWalkReceiver`, keyed by the watch's walk id and
   the digest of the version sent, so a resend is never a second hike and a
-  different version is never lost, changing no recording on the phone.
+  different version is never lost, changing no recording on the phone. Only
+  the hiker or the phone asks for a send (opening the watch app, Stop, Try
+  again, the phone's app starting), and a send nobody asked for, the bounded
+  background retry's (`WatchWalkBackgroundRetry`) among them, sends nothing
+  while either device records.
 - **Exported links only show or ask:** `openhikes://` links on the exported
   `MainActivity` (widgets, recent-hike shortcuts, Assistant capabilities) never
   start, stop, or discard a recording by themselves. Commands that act arrive

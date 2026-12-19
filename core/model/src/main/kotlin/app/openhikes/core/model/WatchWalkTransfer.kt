@@ -100,8 +100,9 @@ object WatchWalkTransfer {
 
 /**
  * When the watch next offers its waiting walks after a round that left some unsent: a minute after
- * the first failure, doubling to half an hour, the cadence the watch on iOS uses. A phone that comes
- * back in reach, or asks, starts a round at once.
+ * the first failure, doubling to half an hour, the cadence the watch on iOS uses, for as long as the
+ * watch app's process lives ([WatchWalkBackgroundRetry] outlives it). A phone that comes back in
+ * reach, or asks, starts a round at once.
  */
 object WatchWalkRetryPolicy {
     const val FIRST_DELAY_MILLIS = 60_000L
