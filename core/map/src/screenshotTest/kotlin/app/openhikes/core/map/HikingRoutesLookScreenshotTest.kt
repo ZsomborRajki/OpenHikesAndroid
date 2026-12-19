@@ -27,6 +27,7 @@ import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.Mercator
 import app.openhikes.core.model.RouteNetwork
+import app.openhikes.core.model.RouteNetworkSet
 import com.android.tools.screenshot.PreviewTest
 import kotlin.math.floor
 import kotlin.math.pow
@@ -53,6 +54,61 @@ fun HikingRoutesLightPreview() {
 fun HikingRoutesDarkPreview() {
     HikingRoutesLook(style = MapStyleCatalog.openHikesDark)
 }
+
+/**
+ * The long routes from a continent's view to a country's, where the dark map's casing is widest
+ * against its ink: each row one line as straight as a level edge, over the land and then the
+ * water, on the light map above and the dark one below. The inks run as wide on both.
+ */
+@PreviewTest
+@Preview(name = "Hiking Routes Far", showBackground = true, widthDp = 360, heightDp = 300)
+@Composable
+fun HikingRoutesFarPreview() {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HikingRoutesRows(style = MapStyleCatalog.openHikes)
+        HikingRoutesRows(style = MapStyleCatalog.openHikesDark)
+    }
+}
+
+@Composable
+private fun HikingRoutesRows(style: MapStyle) {
+    val backdrop = mapBackdropFor(style)
+    val land = backdrop.ground.first()
+    val water = backdrop.ground.last()
+    val lines = backdrop.hikingRoutesLines()
+    Canvas(modifier = Modifier.fillMaxWidth().height((FAR_ROWS.size * FAR_ROW_DP).dp).clipToBounds()) {
+        drawRect(land)
+        drawRect(water, topLeft = Offset(floor(size.width / 2), 0f))
+        FAR_ROWS.forEachIndexed { row, (cameraZoom, networks) ->
+            val y = (row + 0.5f) * FAR_ROW_DP.dp.toPx()
+            val start = Offset(-FAR_ROW_DP.dp.toPx(), y)
+            val end = Offset(size.width + FAR_ROW_DP.dp.toPx(), y)
+            val casings = lines.casings.filter { cameraZoom >= it.minZoom && cameraZoom < it.maxZoom }
+            for (casing in casings) {
+                val widthDp = casing.widthDpByMask[networks.bits] ?: continue
+                drawLine(Color(casing.color), start, end, strokeWidth = widthDp.dp.toPx())
+            }
+            val strokes = lines.strokes.filter { cameraZoom >= it.minZoom && cameraZoom < it.maxZoom }
+            for (stroke in strokes.filter { networks.bits in it.networkMasks }) {
+                drawLine(Color(stroke.color), start, end, strokeWidth = stroke.widthDp.dp.toPx())
+            }
+        }
+    }
+}
+
+/** The rows: a camera zoom and the networks of one line. */
+private val FAR_ROWS: List<Pair<Float, RouteNetworkSet>> = listOf(
+    6f to RouteNetworkSet.NATIONAL,
+    6f to RouteNetworkSet.INTERNATIONAL,
+    8f to RouteNetworkSet.NATIONAL,
+    8f to RouteNetworkSet.INTERNATIONAL,
+    8f to RouteNetworkSet.INTERNATIONAL + RouteNetworkSet.NATIONAL,
+    9f to RouteNetworkSet.NATIONAL,
+    9f to RouteNetworkSet.INTERNATIONAL,
+    9f to RouteNetworkSet.REGIONAL
+)
+
+private const val FAR_ROW_DP = 18
 
 @Composable
 private fun HikingRoutesLook(style: MapStyle) {

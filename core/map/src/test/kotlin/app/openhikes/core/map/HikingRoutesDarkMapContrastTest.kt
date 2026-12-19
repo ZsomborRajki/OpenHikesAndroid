@@ -7,11 +7,13 @@ import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.ProEntitlement
+import app.openhikes.core.model.ReliefShading
 import app.openhikes.core.model.RouteNetworkSet
 import app.openhikes.core.model.RouteStroke
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import org.junit.Test
 
 /**
@@ -84,6 +86,24 @@ class HikingRoutesDarkMapContrastTest {
         }
     }
 
+    /**
+     * Terrain Dark's sunlit slopes lighten the land under them, never the water drawn over them,
+     * and a sunlit glacier is the lightest ground a route crosses: the figures the casing's KDoc
+     * ([HikingRoutesStyle.OverDarkMap]) gives are measured over it.
+     */
+    @Test
+    fun aSunlitGlacierIsTheLightestDarkGroundAndTheFiguresOverItHold() {
+        val lightest = darkGrounds().maxBy(::luminance)
+        assertThat(hex(lightest)).isEqualTo("#FF4E595B")
+        assertThat(lightest).isIn(sunlitGrounds())
+        assertThat(luminance(lightest)).isGreaterThan(darkPaletteGrounds().maxOf(::luminance))
+        // The casing, regional orange, and a local route's pale band at camera zoom 11, the
+        // nearest to the bar.
+        assertThat(contrast(HikingRoutesStyle.OverDarkMap.CASING, lightest)).isWithin(FIGURE).of(4.99)
+        assertThat(contrast(0xFFFFA304, lightest)).isWithin(FIGURE).of(3.61)
+        assertThat(contrast(0xFFC19AE6, lightest)).isWithin(FIGURE).of(3.11)
+    }
+
     /** The casing goes exactly where a line could not be told from the ground without it. */
     @Test
     fun aLineIsCasedExactlyWhereItsOwnEdgeFallsUnderThreeToOneOnSomeDarkGround() {
@@ -143,10 +163,38 @@ class HikingRoutesDarkMapContrastTest {
     private fun slippyZooms(): List<Int> = HikingRoutesStyle.strokeBands.map { it.first }
 
     /**
-     * Every ground a map drawn dark paints, as ARGB: its palette's, and black, the floor of
-     * OpenHikes Terrain Dark's relief shadows, which only ever darken the ground under them.
+     * Every ground a map drawn dark paints, as ARGB: its palette's; under a dark relief each land
+     * ground on a slope facing the sun, at the strongest highlight the shading draws; and black,
+     * the floor of the relief's shadows.
      */
-    private fun darkGrounds(): Set<Long> = darkPaletteGrounds() + BLACK
+    private fun darkGrounds(): Set<Long> = darkPaletteGrounds() + sunlitGrounds() + BLACK
+
+    /**
+     * Each land ground of a dark style with relief under its sunlit slopes' highlight, laid on as
+     * MapLibre lays the relief's premultiplied raster on: the tint at its full strength (a slope's
+     * shade is 1 at most, and its steepness only takes away), rounded to bytes as the tile is
+     * written. Water is drawn over the relief, so it is never lit.
+     */
+    private fun sunlitGrounds(): Set<Long> = MapStyleCatalog.all
+        .filter { mapBackdropFor(it).chrome == MapChrome.DARK }
+        .flatMap { style ->
+            val relief = style.reliefStyle ?: return@flatMap emptyList()
+            val highlight = reliefShadingLook(relief).light
+            val water = openHikesVectorPaletteFor(requireNotNull(style.vectorPalette)).water
+            mapBackdropFor(style).ground.filter { it != water }.map { lit(it.toArgb().toLong() and ARGB, highlight) }
+        }
+        .toSet()
+
+    private fun lit(ground: Long, highlight: ReliefShading.Tint): Long {
+        val alpha = (highlight.strength * CHANNEL).roundToInt()
+        fun channel(shift: Int, tint: Double): Long {
+            val premultiplied = (tint * highlight.strength * CHANNEL).roundToInt()
+            val under = (ground shr shift and CHANNEL) * (CHANNEL - alpha) / CHANNEL.toDouble()
+            return (premultiplied + under).roundToInt().toLong().coerceAtMost(CHANNEL) shl shift
+        }
+        return (CHANNEL shl ALPHA_SHIFT) or channel(RED_SHIFT, highlight.red) or
+            channel(GREEN_SHIFT, highlight.green) or channel(0, highlight.blue)
+    }
 
     /** Each dark catalog style's land, woods, meadow, scrub, rock, ice, fields, built land and water. */
     private fun darkPaletteGrounds(): Set<Long> = MapStyleCatalog.all
@@ -178,6 +226,7 @@ class HikingRoutesDarkMapContrastTest {
     private companion object {
         val DARK_STYLE_IDS = setOf(MapStyleCatalog.openHikesDark.id, MapStyleCatalog.openHikesTerrainDark.id)
         const val MIN_CONTRAST = 3.0
+        const val FIGURE = 0.005
         const val ARGB = 0xFFFFFFFFL
         const val BLACK = 0xFF000000L
         const val CHANNEL = 0xFFL

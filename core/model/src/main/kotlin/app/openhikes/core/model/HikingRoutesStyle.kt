@@ -180,23 +180,28 @@ object HikingRoutesStyle {
      * [CASING_EDGE] wider than its widest stroke on each side, under every stroke of its zoom.
      *
      * - **The color, #D9D6D1,** is the warm light gray the dark map writes road names in. It
-     *   clears 5.7:1 over the lightest dark ground (water) and keeps every ink it carries at 3.4:1
-     *   or more, the bright red of zoom 12 the least. White would clear 8.3 and 5.0:1, but at half
-     *   again the luminance it would be the brightest thing on a map made for the night, brighter
-     *   than its place names (#EDEBE7, 7.0 and 4.2:1). A darker gray fails: #C8C8C8 leaves the
-     *   bright red at 2.97:1.
+     *   clears 5.0:1 over the lightest dark ground a route crosses, a glacier on a slope Terrain
+     *   Dark's relief lights (#4E595B: the highlight lightens the land, never the water drawn over
+     *   it), 5.7:1 over water, and keeps every ink it carries at 3.4:1 or more, the bright red of
+     *   zoom 12 the least. White would clear 8.3 and 5.0:1, but at half again the luminance it
+     *   would be the brightest thing on a map made for the night, brighter than its place names
+     *   (#EDEBE7, 7.0 and 4.2:1). A darker gray fails: #C8C8C8 leaves the bright red at 2.97:1.
      * - **The width, 1 tile pixel a side at every zoom** (a dp on the map), is the pale rim a
      *   route's sign wears, so a route and its sign share one edge. It is two device pixels or
      *   more on most phones, which smoothing does not thin into a gray blur. Being the same on
      *   every line it keeps the networks' widths in order and as far apart: from zoom 13 an
      *   international line is cased to 11, a national one to 8 and a local one to 4.5. On a
      *   continent's threads (1.3 and 2 wide at zooms 7 and 8) the casing is as wide as the ink or
-     *   wider: there a route first has to be seen at all, and the ink still runs down its middle.
+     *   wider: there a route first has to be seen at all, and the ink still runs down its middle
+     *   as wide as on a light map, so its color carries as far. The rim is not thinned there:
+     *   half a tile pixel is one device pixel on a 2x screen, which smoothing can split into two
+     *   half-lit ones, at 2.5:1 against water or a sunlit glacier.
      * - **Regional orange is not cased,** nor is the pale band a local route is drawn on at zoom
-     *   12. Theirs are light inks that clear 3:1 over every dark ground already (4.2 and 3.6:1 at
-     *   worst), and a light casing would bring their edge down to 1.0 to 1.6:1 against it: a crisp
-     *   orange line would read as a wider, blurred cream one. Left as they are, the light inks
-     *   meet the ground and the dark ones their casing, each at 3:1 or more.
+     *   12. Theirs are light inks that clear 3:1 over every dark ground already (3.6 and 3.1:1 at
+     *   worst, over that sunlit glacier; 4.2 and 3.6:1 over water), and a light casing would bring
+     *   their edge down to 1.0 to 1.6:1 against it: a crisp orange line would read as a wider,
+     *   blurred cream one. Left as they are, the light inks meet the ground and the dark ones
+     *   their casing, each at 3:1 or more.
      * - **Dashes.** The only dashed strokes are a regional route's dots along a national one,
      *   drawn on that national line: its casing lies under the solid blue, so no gap of a dash
      *   ever shows the casing through it.
