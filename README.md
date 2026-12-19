@@ -161,7 +161,7 @@ the link works.
 | `releasetest/` | A journey that launches the minified release build on a managed emulator. |
 | `build-logic/` | Composite-build Gradle convention plugins. |
 | `gradle/libs.versions.toml` | Single dependency and plugin version catalog. |
-| `docs/` | Architecture, testing/roadmap, and the Android record of the privacy policy and terms. |
+| `docs/` | Architecture, testing/roadmap, releasing to Google Play, and the Android record of the privacy policy and terms. |
 
 See [`docs/architecture.md`](docs/architecture.md#module-layout) for the full
 module layout and subsystem details.
@@ -176,6 +176,8 @@ module layout and subsystem details.
 - [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) — multi-tier
   testing pyramid, static analysis standards, and the completed Phase 0–24
   bootstrap roadmap.
+- [docs/releasing.md](docs/releasing.md) — how a tagged release is signed and
+  uploaded to Google Play's internal testing, and the one-time setup it needs.
 - [Privacy policy](https://openhikes.app/privacy/) ·
   [terms](https://openhikes.app/terms/) ·
   [support](https://openhikes.app/support/) — the pages the app gives hikers,

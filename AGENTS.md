@@ -81,7 +81,15 @@ Supporting reference docs:
   `./gradlew :app:bundleRelease --no-build-cache` on its own (CI refuses it with
   the build cache on) and uploads the file in a separate step. The build never
   prints a key, and a workflow exports the two secrets only to the step that
-  runs `bundleRelease`, never to verify, instrumented, or benchmark jobs. Never
+  runs `bundleRelease`, never to verify, instrumented, or benchmark jobs
+  (`:wear:bundleRelease`, the watch's, has no map and needs no keys). The upload
+  key that signs both Play bundles is a secret of the same kind: `release` in
+  `:app` and `:wear` is signed only when the `OPENHIKES_UPLOAD_*` environment
+  variables name it (build-logic's `UploadSigning`), never from a file in the
+  checkout or a Gradle property, and builds unsigned without them;
+  `benchmarkRelease` keeps the debug key. Only
+  `.github/workflows/release.yml` signs and uploads to Google Play
+  ([docs/releasing.md](docs/releasing.md)). Never
   commit secrets, and never embed any other private or unrestricted provider
   credential into a distributed APK — distributed builds may include only
   credentials the provider supports for public mobile clients with appropriate
@@ -152,6 +160,9 @@ beta/experimental Jetpack APIs directly.
     - `openhikes.android.room` (Room on KSP with exported schemas checked in
       under the module’s `schemas/`, which are also its unit tests’ assets)
     - `openhikes.lint` (Ktlint + type-resolved Detekt 2.0 + Android/Compose lint)
+    - `openhikes.release` (root project: `releaseVersions`, the version name
+      and both version codes from the release tag and run number, which the
+      application plugins stamp on `:app` and `:wear`)
 - **Language & compiler:**
   - **Kotlin 2.3+** with `alias(libs.plugins.compose.compiler)`, Strong Skipping
     Mode enabled, and `allWarningsAsErrors = true` on all project modules.
@@ -485,8 +496,12 @@ strategy and static analysis details.)*
 # Android/Slack Compose lint
 ./gradlew detektAll lintDebug
 
-# Tier 1 + Tier 2: pure JVM unit tests (`test`) + Android/Robolectric tests (`testDebugUnitTest`)
+# Tier 1 + Tier 2: pure JVM unit tests (`test`, build-logic's included) + Android/Robolectric tests (`testDebugUnitTest`)
 ./gradlew test testDebugUnitTest
+
+# The release workflow's Play upload against a fake Play: release.yml's dry run runs it on
+# pull requests that touch the release path (docs/releasing.md)
+python3 -m unittest discover -s .github/scripts/release -p 'test_*.py'
 
 # Narrow to a single module or test class
 ./gradlew :core:model:test
@@ -550,6 +565,7 @@ Each fact lives in exactly one place:
 | `AGENTS.md` (this file) | Enforceable rules, toolchain floor, module boundaries, contracts, verification commands, and settled decisions. |
 | `docs/architecture.md` | Annotated module layout, storage/backup rules detail, shared iOS archive formats, MapLibre/network/Live Updates mechanics, M3E component guide. |
 | `docs/testing-and-roadmap.md` | 3-tier test pyramid details, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, the closed Phase 0–24 bootstrap roadmap. |
+| `docs/releasing.md` | How a release reaches Google Play: what the release workflow does and checks, version numbers, the owner's one-time Play Console, Google Cloud and GitHub setup with the secrets and variables it reads, and cutting a release. |
 | `README.md` | What OpenHikes for Android is, setup prerequisites, and high-level layout (no engineering rationale). |
 | `CONTRIBUTING.md` | Short path to a first contribution; points here for rules. |
 | `docs/privacy-policy.md`, `docs/terms.md` | The Android app’s record of its privacy policy and terms (what it sends, stores, and asks permission for), updated in the pull request of each change that alters it. A hiker is given the published pages the app links to, not these files: openhikes.app, from the OpenHikesWeb repository, one page per document for both apps in each app language, updated from these files. |
