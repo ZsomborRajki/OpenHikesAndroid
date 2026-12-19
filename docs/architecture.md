@@ -113,8 +113,8 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
   archives, atomic offline index, `TrackJournal` files, tile/routing caches,
   map tiles kept with hikes, first-run tip retirement, the map's last
-  viewpoint, which says roughly where the hiker has been, Google Play's last
-  "no" to OpenHikes Pro, and the trail Background Trail Tracking is armed for,
+  viewpoint, which says roughly where the hiker has been, and the trail
+  Background Trail Tracking is armed for,
   `datastore/armed_trail.pb`) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
 - **Map tiles kept with hikes (*Auto-Save Tiles*):** `FileKeptTileStore`
@@ -138,20 +138,14 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   because a library read lacks their hike. Only the hiker's
   *Delete All Saved Tiles* or a hike's delete button removes them otherwise;
   *Clear Map Cache* never does. A write needs 200 MB of free space beyond the
-  tile, and Stadia's kept tiles stay within 45 MB together
-  (`KeptTileQuota.STADIA`: Stadia's 100 MB a device, less all MapLibre's
-  ambient cache could hold of Stadia's tiles; Map Modes never writes a
-  Stadia sample to disk); a refused
-  or failed write leaves the map drawing from the network as before, and a
-  delete that fails says so and leaves the amount showing what is left. The
-  maps whose tiles are kept are exactly the catalog entries with
-  `keepsBrowsedTiles`: OpenHikes (in all four palettes, which share one tile
-  set), and the Pro styles Stadia Outdoors, Stamen Terrain and Thunderforest
-  Outdoors; a style added later keeps nothing unless its entry says so. A Pro
-  style's tiles are kept and served only while `MapStyleCatalog.renderable`
-  lets that style draw: while OpenHikes Pro is locked they are neither kept
-  nor answered, and never answer another style's requests, but they stay on
-  the device and in the Storage amount, and draw again when Pro comes back.
+  tile; a refused or failed write leaves the map drawing from the network as
+  before, and a delete that fails says so and leaves the amount showing what is
+  left. The maps whose tiles are kept are exactly the catalog entries with
+  `keepsBrowsedTiles`: OpenHikes, in all four palettes, which share one tile
+  set; a style added later keeps nothing unless its entry says so. What earlier
+  versions kept of the Stadia Maps and Thunderforest maps, which Android no
+  longer offers, goes at the store's first load after the update, with the
+  claim lines naming it, without reading the library.
 - **Schema changes never drop the library:** both Room schemas are exported
   to `core/database/schemas/` and frozen (see *Settled decisions* in
   `AGENTS.md`). Release builds carry migrations only (`OpenHikesMigrations`);
@@ -230,109 +224,6 @@ bound alone in `HealthConnectModule` so test graphs swap in
   owes nothing more. The rationale `activity-alias` Health Connect requires
   opens the privacy policy (see *Privacy policy, terms & support page*), which
   lists exactly what a session carries.
-
-## OpenHikes Pro & Google Play Billing
-
-One monthly subscription (`ProSubscription.PRODUCT_ID`,
-`app.openhikes.pro.maps.monthly`, base plan `monthly`, `P1M`) unlocks the styles
-`MapStyleCatalog` marks `requiresPro`: OpenHikes Dark, OpenHikes Terrain Dark,
-Stadia Outdoors, Stamen Terrain, and Thunderforest Outdoors. The layers, from
-Play to pixels:
-
-- **Seam (`:core:common`):** `SubscriptionStore` asks what the account owns,
-  what the product's offers are, launches a purchase, acknowledges one, and
-  streams purchase updates, in plain value types (`StorePurchase`,
-  `StoreSubscriptionOffer`, `StoreAnswer`). `ProOfferSelection` picks what the
-  paywall sells: the `monthly` base plan's auto-renewing `P1M` price, or a free
-  trial offer on that plan ending in the same price. Nothing else is sold.
-- **Play (`:app` only):** `PlayBillingSubscriptionStore` is the only code that
-  imports `com.android.billingclient` (Play Billing Library 9, pending
-  purchases on, automatic service reconnection), bound alone in the release
-  source set's `BillingModule`. It launches the purchase flow over the screen
-  in front (`ScreenInFront`, shared with the rating prompt), queries
-  subscriptions with suspended ones included, and answers "unavailable" when
-  the phone has no Play Store (checked before connecting, so no connection is
-  attempted), Play billing is missing, or a UI-test launch is running. It
-  connects at every foreground and not only once the hiker touches Pro:
-  purchases also arrive outside the app (a promo code redeemed in the Play
-  Store, a resubscription from Play's subscription center, a new phone), and
-  Play refunds and revokes any purchase not acknowledged within three days.
-  The debug source set's `BillingModule` binds `LaunchGrantedSubscriptionStore`
-  instead: Play, unless the debug-only `ui_test_grants_pro` launch extra
-  (`LaunchConfig.grantsPro`) grants Pro for a manual check. Release has no
-  reader for it, and `ReleaseProGrantContractTest` fails if `src/main` or
-  `src/release` ever names it. `TestBillingModule` / `AndroidTestBillingModule`
-  bind `FakeSubscriptionStore`, which owns nothing: a test that picks a Pro
-  style grants it (`ownsPro()`, `FakeProEntitlementRepository.subscribed()`).
-- **Entitlement (`:core:data`):** `ProEntitlementRepository` turns Play's
-  answers into `ProEntitlement` (`ENTITLED`, `NOT_ENTITLED`, `UNKNOWN`) and the
-  paywall's `ProStatus`. A purchase grants Pro only once `PURCHASED` and not
-  suspended (an account hold or pause locks it; a grace period keeps it);
-  `PENDING` is shown, never granted. Unacknowledged purchases are acknowledged,
-  and retried on every refresh until Play takes it. Answers are applied in the
-  order they were asked, so a slow old answer never overwrites a newer one.
-  Refreshes run from `MainActivity.onStart`, when the paywall opens, and after
-  every purchase update, which covers restore on a new install, renewals,
-  revocations, and refunds. A purchase sheet that never reports back ends
-  after `PURCHASE_OUTCOME_TIMEOUT_MILLIS` (ten minutes) by reading what the
-  account owns, and Restore ends it at once, so Subscribe and Try Again never
-  stay disabled until the process dies. A failure (Play unreachable, a
-  transient error, no Play Store) is never an answer: it is never remembered,
-  gives way to Play's next real answer, and while nothing is known this run it
-  locks, except that a failed check keeps waiting when Play said "yes" within
-  `UNANSWERED_GRACE_MILLIS` (three days). So nobody but a recent subscriber can
-  hold the `UNKNOWN` window open by keeping Play from answering. Offline is not a
-  failure: Play answers from its own cache. An account on hold gets no Subscribe button, only the line that its
-  payment needs fixing and Google Play's subscription page.
-- **Memory (`:core:datastore`):** Play's last real answer
-  (`ProEntitlementMemoryStore`, `noBackupFilesDir/datastore/pro_entitlement.pb`,
-  excluded from backup and device transfer): a "no", or the time of a "yes".
-  A relaunch after a "no" starts locked and asks no billed provider for a tile
-  before Play answers; a "yes" only lets a failed check wait out its grace, and
-  never unlocks a launch by itself. Until the memory is read, `entitlement`
-  emits nothing.
-- **Gate (`:core:model`):** `ProEntitlement.allows(style)` and
-  `tapAction(style)`. `UNKNOWN` allows drawing a stored Pro style (the last
-  answer was not a "no") but makes its Map Modes card wait. Every place that
-  turns `UserSettings.mapStyleId` into a drawn style goes through
-  `MapStyleCatalog.renderable(id, keys, entitlement)`: `MapBasemapCoordinator`,
-  `MapShellViewModel`, `MapModesViewModel`, `OfflineMapsViewModel`,
-  `HikeDetailViewModel`, `RouteStyleViewModel` (the ground under the line's
-  swatches), `WalkShareViewModel` (the share card's dark look), and
-  `MapLibreTrailMapRenderer`'s `resolveMapStylePlan`, which gates again on the
-  entitlement it collects itself, so a keyed tile URL cannot reach MapLibre
-  without Pro whatever id a caller hands it. The map's backdrop, country
-  outlines, status bar and floating chrome follow the drawn style, never the
-  stored one, so a locked dark choice draws the light map in light chrome.
-  The stored choice is never overwritten, so a lapsed style comes back with
-  Pro. The widgets and the watch draw no basemap, and a library backup carries
-  no settings, so none of them can restore a Pro style.
-- **Screens (`:feature:map`, `:feature:settings`):** Map Modes locks a Pro card
-  (`MapStyleTapAction.UNLOCK`) and opens `ProPaywallRoute`, which the shell
-  raises to the expanded detent; billed Pro previews load only for a
-  subscriber. A stored Pro choice the hiker cannot draw stays their selected
-  card, locked, and `MapModesUiState.lockedChoice` adds one line under the
-  cards saying the free map is shown until they subscribe; the card of the map
-  actually drawn is not marked selected. Choosing a free map replaces the
-  stored choice. Nothing else tells them: no dialog, no banner over the map,
-  nothing at launch. The paywall lists `MapStyleCatalog.proStyles(keys)`
-  with each style's Map Modes name and summary, so it sells exactly what the
-  gate locks and nothing a build without keys cannot draw. Its price, renewal
-  terms, the line that everything else stays free (Google Play asks for
-  whether a subscription is required, with no action needed to read it) and
-  Subscribe, with any message about buying, stay pinned under that
-  scrolling list in the sheet and the side panel; where pinning them would
-  leave less than a whole feature row of list, they lead the screen and the
-  list follows. The choice is made in one measure pass from the offer as it is
-  now against the room at rest (the expanded sheet, which the sheet hands its
-  content as `LocalRoomToExpand`), so the sheet moving never changes it and a
-  message arriving re-decides it at once (`PaywallBody`). Settings' OpenHikes
-  Pro row always shows: it opens the paywall, or Google Play's subscription page
-  (`ProSubscription.manageUrl`) for a subscriber.
-
-Adding a Pro style (such as a Stadia satellite style) is a catalog entry with
-`requiresPro = true` and its key slot, its `MapStyleId`, name and summary
-strings, attribution, and swatch; the gate, paywall, and Map Modes follow.
 
 ---
 
@@ -462,14 +353,13 @@ decision diverges them:
   we ship), so nothing goes out through it. `OpenHikesMapResourceProvider`, the
   one `MapResourceProvider` `MapRuntimeConfigurator` hands MapLibre, takes
   every request: the `openhikes-relief://` and `openhikes-glyphs://` ones are
-  answered in process, and every web request (OpenStreetMap, OpenFreeMap,
-  Stadia Maps, Thunderforest tiles, styles, TileJSON, sprites, glyphs) is
+  answered in process, and every web request (OpenStreetMap and OpenFreeMap
+  tiles, styles, TileJSON, sprites, glyphs) is
   fetched by `MapHttpResources` through `MapHttpFetcher`, on a client derived
   from the `@TileOkHttpClient` (the OpenHikes `User-Agent`, no cache) with
   MapLibre's own timeouts (30 s to connect, no read, write or call
   timeout). That client has no HTTP cache, so what it fetches is stored only in
-  MapLibre's ambient cache (and, for kept tiles, `BrowsedTileKeeper`'s store),
-  and adds no third store to what `KeptTileQuota.STADIA` counts.
+  MapLibre's ambient cache.
   `MapHttpResources` does what MapLibre's loader did, read from its source: one
   request per request asked; a copy MapLibre drew while still fresh revalidated
   only once it expires; validators on every revalidation; statuses and caching
@@ -485,11 +375,7 @@ decision diverges them:
   waits or downloads. Nothing is sent while interactive requests are not
   allowed: `TileNetworkPolicy.decide` is read live immediately before every
   request (the policy's `WhileSubscribed` flow only wakes a waiting request),
-  and a held request goes out by itself once they are. It asks nothing of a
-  host only keyed maps use (Stadia Maps, Thunderforest) unless one of them
-  passes `MapStyleCatalog.renderable`, checked again immediately before each
-  request goes out. MapLibre's log lines, which can name a request's URL, go
-  through `KeyRedactingMapLogger`, so no provider key reaches logcat. One
+  and a held request goes out by itself once they are. One
   thing MapLibre's loader did is not done: it kept an answered style, TileJSON,
   sprite or glyph request open and asked again at each later expiry while the
   map lived, and a resource provider answers a request once, so a resource is
@@ -509,22 +395,18 @@ decision diverges them:
   one.
 - **MapLibre's ambient cache against the tile hosts' terms:** it holds every
   tile and resource the map fetched, up to `MAP_CACHE_BYTE_LIMIT` (50 MiB,
-  MapLibre Native's default, set by `MapRuntimeConfigurator` because Stadia's
-  quota counts it), and past that deletes the least recently drawn: by size,
+  MapLibre Native's default, set by `MapRuntimeConfigurator` so the room it
+  takes is the app's choice), and past that deletes the least recently drawn: by size,
   never by age. It reads `max-age`, `must-revalidate`, `Expires` and the
   validators, not `no-store` or `stale-if-error`; draws a stored tile at once
   unless it expired and must be revalidated; online the app's
   `MapHttpResources` revalidates it when it expires (at once when it came with
   no expiry), as the engine's own loader did; and offline it keeps drawing it
   however old. MapLibre offers no way to drop one provider's tiles or the
-  expired ones, only to resize, clear or expire the whole cache. Per host, as
-  read on December 19, 2026: Stadia's offline guide asks for the headers
-  observed and expired entries revalidated whenever possible, allows a stale
-  tile offline, and calls MapLibre Native's storage at its default
-  configuration within its limits, though its terms' item 5 speaks of data
-  "not retained for longer than the HTTP caching headers, or 7 days";
-  Thunderforest lets apps keep tiles past their expiry until fresh ones come;
-  OpenFreeMap's terms limit offline downloads and say nothing about a cache of
+  expired ones, only to resize, clear or expire the whole cache, so what
+  earlier versions cached of the Stadia Maps and Thunderforest maps leaves as
+  size evicts it or the hiker clears the cache. Per host, as read on December
+  19, 2026: OpenFreeMap's terms limit offline downloads and say nothing about a cache of
   viewed tiles. For OpenStreetMap it is not established: the OSMF policy asks
   for its caching headers honoured and does not permit offline use, its tiles
   allow a stale copy for 7 days (`stale-if-error=604800`), and the engine
@@ -539,33 +421,17 @@ decision diverges them:
   map fetches anyway inside that hike's corridor, never one more request. Only
   maps whose terms allow keeping tiles on the device do it, each answer cited
   next to its `MapStyleCatalog` entry (`MapStyle.keepsBrowsedTiles`): the
-  OpenHikes maps (basemap and extras to z15, the zoom a trail is read at), Stadia
-  Outdoors and Stamen Terrain (Stadia's terms §8: 100 MB a device, of which
-  kept tiles take at most 45 MB), and Thunderforest Outdoors. A kept tile
-  carries no date and is drawn only when the network cannot answer, then
-  however old, as Stadia's offline guide and Thunderforest's terms allow.
+  OpenHikes maps (basemap and extras to z15, the zoom a trail is read at). A
+  kept tile carries no date and is drawn only when the network cannot answer.
   OpenStreetMap's tile server forbids offline use, and OpenFreeMap's terms
   allow only offline downloads the hiker starts and say nothing about keeping
-  viewed tiles, so neither is kept. A tile a downloaded
-  country covers is never kept, and neither are Hiking Routes squares or
-  terrain relief. Vector tiles are kept by `OpenHikesVectorTileProviders`;
-  raster tiles go through `KeptRasterTiles`, which takes those maps' tile
-  requests from `MapHttpResources` (in the same `MapResourceProvider`) only
-  while the switch is on or tiles are kept. It
-  answers fresh drawn tiles without a request, revalidates the rest with
-  `If-None-Match`/`If-Modified-Since` (asking for the whole tile instead when
-  the selected hike needs it kept), and with no signal answers from kept
-  tiles. The map gets each tile first; keeping it is queued after, on the
-  keeper's own worker. Nothing reads MapLibre's ambient cache: a tile MapLibre
-  draws from it is kept the next time MapLibre asks for it. Fresh bytes of a
-  kept tile replace the kept copy whatever hike is selected and whether the
-  switch is on (Thunderforest's are dropped, not kept stale, when they cannot
-  be). Offline, an OpenHikes tile not kept is drawn from a kept or downloaded
-  parent up to four zooms out (`MvtOverzoom`) rather than left blank. A raster
-  map with tiles kept is not treated as a cold miss offline where kept tiles
-  lie under the camera at about the zoom shown
-  (`MapBasemapSession.keptStyleIds`); elsewhere the downloaded map is
-  offered.
+  viewed tiles, so neither is kept. A tile a downloaded country covers is never
+  kept, and neither are Hiking Routes squares or terrain relief. Tiles are kept
+  by `OpenHikesVectorTileProviders`: the map gets each tile first; keeping it is
+  queued after, on the keeper's own worker. Nothing reads MapLibre's ambient
+  cache: a tile MapLibre draws from it is kept the next time MapLibre asks for
+  it. Offline, an OpenHikes tile not kept is drawn from a kept or downloaded
+  parent up to four zooms out (`MvtOverzoom`) rather than left blank.
 - **Attribution:** Render OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0),
   Waymarked Trails style credit, and any enabled optional tile provider
   attributions visibly in map chrome and Map Modes.

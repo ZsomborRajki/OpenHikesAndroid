@@ -24,8 +24,8 @@ On a `v*` tag:
 2. the `release` job, in the `google-play` environment, waits for the
    environment's approval, checks it is building the commit the `version` job
    showed, and checks the environment holds every secret and variable below;
-3. it builds `:app:bundleRelease` on its own with the map keys and the upload key,
-   then `:wear:bundleRelease` with the upload key alone;
+3. it builds `:app:bundleRelease`, then `:wear:bundleRelease`, each on its own
+   in its own step with the upload key, without a daemon or the build cache;
 4. checks both bundles for what Play would refuse
    (`.github/scripts/release/check_bundles.py`): bundletool's validation, the
    package, version name and codes, a target SDK at or above Play's floor (36
@@ -35,9 +35,9 @@ On a `v*` tag:
    both. Its summary lists the permissions that need a Play Console
    declaration (issue #301);
 5. keeps both R8 mappings and the version numbers as a workflow artifact for 90
-   days. It keeps no bundle: this repository is public, so its artifacts are,
-   and the phone's bundle carries the map keys. Play keeps every bundle it is
-   given (Test and release, App bundle explorer);
+   days. It keeps no bundle: this repository is public, so its artifacts are.
+   Play keeps every bundle it is given (Test and release, App bundle
+   explorer);
 6. signs in to Google Cloud as the Play service account through Workload
    Identity Federation, with no stored key, for a 15-minute access token, and
    in one edit uploads both bundles with their mappings, releases the phone's
@@ -69,9 +69,7 @@ Run by hand or on a pull request that touches the release path (the workflow,
 its scripts, `build-logic/`, the root and the two apps' Gradle files, Gradle's
 properties, catalog and wrapper, `app/proguard-rules.pro`, and the main
 manifests outside `releasetest/`), the `dry-run` job does steps 1, 3 and 4
-with a throwaway upload key made in the job and placeholder map keys (and
-checks that the phone's code carries both placeholders and the watch's
-neither), keeps its
+with a throwaway upload key made in the job, keeps its
 bundles and mappings for a week as `dry-run-<run>-not-for-play`, and tests the
 upload script against a fake Play (`test_upload_to_play.py`). It skips the
 check that the tag is on `main`, needs no secret, uploads nothing, and takes
@@ -96,14 +94,14 @@ it mints reaches only the upload step, and `build-bundle.sh` hides the token
 request variables from Gradle, which stops a tool from using them unasked. That
 is no boundary: a process in a build step can read them from its parent.
 
-This is accepted because those build steps already hold the upload key and the
-map keys and make the bundles that are uploaded: a build that wanted to put
+This is accepted because those build steps already hold the upload key and
+make the bundles that are uploaded: a build that wanted to put
 something else in front of testers can already put it in the bundle, and the
 upload key is the larger secret. Building in one job and uploading from
 another, without `id-token`, would need the signed bundles handed across; on a
-public repository artifacts are public and the phone's bundle carries the map
-keys, so the hand-off would have to be encrypted with a key derived from a
-secret, more moving parts on a path that cannot be tried without Play. So an
+public repository artifacts are public, and these are the unreleased app
+signed with the upload key, so the hand-off would have to be encrypted with a
+key derived from a secret, more moving parts on a path that cannot be tried without Play. So an
 approval trusts the commit the `version` job shows, and everything its build
 resolves, with both the upload key and the Play testing tracks.
 
@@ -162,8 +160,7 @@ signing); the app's signing key, which Play holds, never changes.
 1. **Create app**, package name `app.openhikes` (fixed by the first upload),
    free. New apps use Play App Signing: keep **Use a Google-generated key**.
    The key the first bundle is signed with becomes the upload key.
-2. Build both bundles locally, signed with the upload key, as run 1, with the
-   map keys in your gitignored `secrets.properties`:
+2. Build both bundles locally, signed with the upload key, as run 1:
 
    ```sh
    export OPENHIKES_UPLOAD_STORE_FILE=<path to>/openhikes-upload.p12 OPENHIKES_UPLOAD_KEY_ALIAS=upload
@@ -310,7 +307,6 @@ a secret's value wherever it appears in a log, so a plain word stored as one
 | `UPLOAD_KEYSTORE_BASE64` | secret | `base64 < openhikes-upload.p12 \| tr -d '\n' \| gh secret set UPLOAD_KEYSTORE_BASE64 --env google-play` |
 | `UPLOAD_KEYSTORE_PASSWORD` | secret | The keystore's password. |
 | `UPLOAD_KEY_PASSWORD` | secret, optional | Only for a JKS keystore whose key has a password of its own; a PKCS12 keystore has one. |
-| `STADIA_API_KEY`, `THUNDERFOREST_API_KEY` | secret | The map keys OpenHikes Pro sells (the same as the iOS `testflight` environment's). |
 | `UPLOAD_KEY_ALIAS` | variable | `upload`, the alias from step 1. |
 | `UPLOAD_CERTIFICATE_SHA256` | variable | The fingerprint from step 1, `AB:CD:…`, as Play Console shows it under App signing, Upload key certificate. |
 | `PLAY_WORKLOAD_IDENTITY_PROVIDER` | variable | The provider name printed in step 3, `projects/<number>/locations/global/workloadIdentityPools/github/providers/openhikes-android`. |
