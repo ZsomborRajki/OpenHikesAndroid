@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -115,7 +114,7 @@ private fun ScalingLazyListScope.trailItems(
             val resources = LocalResources.current
             FilledTonalButton(
                 onClick = { onOpenTrail(trail.hikeId) },
-                label = { Text(trail.title) },
+                label = { Text(trail.title, style = LocalTextStyle.current.forTrailName()) },
                 secondaryLabel = {
                     Text(
                         if (trail.hikeId == followingHikeId) {
@@ -220,7 +219,7 @@ private fun FollowingButton(following: TrailFollowState, onClick: () -> Unit) {
     val resources = LocalResources.current
     Button(
         onClick = onClick,
-        label = { Text(following.title) },
+        label = { Text(following.title, style = LocalTextStyle.current.forTrailName()) },
         secondaryLabel = {
             Text(
                 resources.getString(
@@ -445,8 +444,7 @@ private const val CUE_SHOWN_MILLIS = 8_000L
 /**
  * A kept trail's name as a screen's heading, whole however many lines it takes (the header's own
  * limit is three): the list scrolls, and two trails can share a long start. A word too long for a
- * line is hyphenated, by the rules of the language the watch is in, rather than broken at its last
- * letter that fits.
+ * line breaks where the line runs out, never hyphenated by the watch's language ([forTrailName]).
  */
 @Composable
 private fun TrailTitleHeader(title: String) {
@@ -455,7 +453,7 @@ private fun TrailTitleHeader(title: String) {
             text = title,
             textAlign = TextAlign.Center,
             maxLines = Int.MAX_VALUE,
-            style = LocalTextStyle.current.copy(hyphens = Hyphens.Auto)
+            style = LocalTextStyle.current.forTrailName()
         )
     }
 }
