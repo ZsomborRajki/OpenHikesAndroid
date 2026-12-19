@@ -31,16 +31,33 @@ object KeptTileRules {
 }
 
 /**
- * A ceiling a provider's terms put on the tiles one device may keep, shared by every
- * [KeptTileSource] that names it.
+ * The most bytes MapLibre's ambient cache keeps of everything the map drew, every provider's tiles,
+ * styles and glyphs together: MapLibre Native's own default (`util::DEFAULT_MAX_CACHE_SIZE`, 50 MiB),
+ * which `MapRuntimeConfigurator` sets rather than inherits, because [KeptTileQuota.STADIA] counts it.
  */
-enum class KeptTileQuota(val byteLimit: Long) {
+const val MAP_CACHE_BYTE_LIMIT = 50L * 1_024L * 1_024L
+
+/**
+ * A ceiling a provider's terms put on its tiles on one device ([deviceByteLimit]), and the part of
+ * it the kept tiles of every [KeptTileSource] that names it may take ([byteLimit]).
+ */
+enum class KeptTileQuota(val deviceByteLimit: Long, val byteLimit: Long) {
     /**
      * Stadia Maps' Terms of Service (effective November 9, 2026), section 8, item 4, allow "caching
      * small amounts of data for offline use in a mobile application" as long as it does "not exceed
-     * 100MB cached at a time per device". Stadia Outdoors and Stamen Terrain share it.
+     * 100MB cached at a time per device", and their offline guide says "You must limit caching to
+     * 100 MB of map tiles per device". Stadia Outdoors and Stamen Terrain share it.
+     *
+     * Kept tiles are not the only Stadia tiles on the device. MapLibre's ambient cache holds the
+     * tiles the map drew, up to [MAP_CACHE_BYTE_LIMIT] of everything, and draws them offline too;
+     * Map Modes' HTTP cache holds its sample, the same four 256-pixel tiles of each Stadia style
+     * ([TilePreviewFrame]). Item 5 allows "standard client-side caching ... for performance reasons"
+     * on its own conditions and names no size, so whether the 100 MB counts those caches is not
+     * settled by the text. Until Stadia says otherwise the stricter reading holds: kept tiles take
+     * only what is left once both caches are full of Stadia tiles, 45 MB, so the Stadia tiles the
+     * app stores stay within 100 MB.
      */
-    STADIA(byteLimit = 100L * 1_000L * 1_000L)
+    STADIA(deviceByteLimit = 100L * 1_000L * 1_000L, byteLimit = 45L * 1_000L * 1_000L)
 }
 
 /**

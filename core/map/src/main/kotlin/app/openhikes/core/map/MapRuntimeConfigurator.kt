@@ -10,7 +10,6 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.io.files.Path
 import org.maplibre.compose.map.DefaultMapRuntime
 import org.maplibre.compose.resource.MapRequestInterceptor
 import org.maplibre.compose.resource.MapResourceError
@@ -80,7 +79,7 @@ internal class OpenHikesMapResourceProvider(
  * created so live raster/style requests carry the OpenHikes `User-Agent`, `openhikes-relief://`
  * terrain tiles resolve in-process via [reliefResourceProvider], the OpenHikes styles' glyphs are
  * drawn on the phone by [glyphResourceProvider], and the ambient cache lives in the file
- * [MapLibreAmbientCache] measures for Settings.
+ * [MapLibreAmbientCache] measures for Settings, at the size [useAmbientCache] sets.
  */
 @Singleton
 class MapRuntimeConfigurator @Inject internal constructor(
@@ -98,7 +97,7 @@ class MapRuntimeConfigurator @Inject internal constructor(
         val userAgent = OpenHikesUserAgent.build(buildInfo)
         runCatching {
             DefaultMapRuntime.configure {
-                cacheFile = Path(mapLibreCacheFile(context).absolutePath)
+                useAmbientCache(mapLibreCacheFile(context))
                 requestInterceptor = MapRequestInterceptor(
                     headers = { request -> openHikesMapRequestHeaders(request.url, userAgent) }
                 )

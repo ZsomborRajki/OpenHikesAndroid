@@ -89,6 +89,11 @@ internal sealed interface RasterTileLoad {
  * - with no connection, or when the request fails, a kept tile answers it. This is how a kept map
  *   draws on a launch with no signal.
  *
+ * So a kept tile, which carries no date, is drawn only when the network cannot answer, and then
+ * however old it is: what Stadia's offline guide allows ("may serve a stale tile if the user's
+ * device is offline") and Thunderforest's terms too ("retain tiles beyond the HTTP Expiry date,
+ * until fresh tiles are downloaded"); see their [MapStyleCatalog] entries.
+ *
  * MapLibre's own cache is never read: it is MapLibre's database, written by its own copy of SQLite,
  * and a second reader in the process could see a page mid-write. So a tile MapLibre draws from that
  * cache while it is still fresh is kept only once MapLibre asks for it again, when its copy expires.

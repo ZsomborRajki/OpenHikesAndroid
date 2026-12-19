@@ -37,18 +37,35 @@ class KeptTileSourceTest {
     }
 
     @Test
-    fun bothStadiaStylesShareOneHundredMegabytes() {
+    fun bothStadiaStylesShareOneQuota() {
         val usage = KeptTileUsage(
             bytesBySource = mapOf(
                 KeptTileSource.STADIA_OUTDOORS to 30_000_000L,
-                KeptTileSource.STAMEN_TERRAIN to 20_000_000L,
+                KeptTileSource.STAMEN_TERRAIN to 10_000_000L,
                 KeptTileSource.THUNDERFOREST_OUTDOORS to 500_000_000L
             )
         )
 
-        assertThat(KeptTileQuota.STADIA.byteLimit).isEqualTo(100_000_000L)
-        assertThat(usage.bytes(KeptTileQuota.STADIA)).isEqualTo(50_000_000L)
+        assertThat(KeptTileSource.STADIA_OUTDOORS.quota).isEqualTo(KeptTileQuota.STADIA)
+        assertThat(KeptTileSource.STAMEN_TERRAIN.quota).isEqualTo(KeptTileQuota.STADIA)
+        assertThat(usage.bytes(KeptTileQuota.STADIA)).isEqualTo(40_000_000L)
         assertThat(KeptTileSource.THUNDERFOREST_OUTDOORS.quota).isNull()
+    }
+
+    @Test
+    fun everyStadiaByteTheAppCanStoreStaysWithinTheHundredMegabytesADeviceStadiaAllows() {
+        val stadiaStyles = MapStyleCatalog.all.filter { style ->
+            KeptTileSource.forRasterStyle(style)?.quota == KeptTileQuota.STADIA
+        }
+        val sampleTiles = stadiaStyles.size * TilePreviewFrame.TILES_PER_SIDE * TilePreviewFrame.TILES_PER_SIDE
+        // A 256-pixel tile, however its PNG compresses, is at most its raw RGBA pixels and its chunks.
+        val largestSampleTile = 256L * 256L * 4L + 4_096L
+        val stored = KeptTileQuota.STADIA.byteLimit + MAP_CACHE_BYTE_LIMIT + sampleTiles * largestSampleTile
+
+        assertThat(KeptTileQuota.STADIA.deviceByteLimit).isEqualTo(100_000_000L)
+        assertThat(KeptTileQuota.STADIA.byteLimit).isEqualTo(45_000_000L)
+        assertThat(stadiaStyles.map { it.id }).containsExactly(MapStyleId.STADIA_OUTDOORS, MapStyleId.STAMEN_TERRAIN)
+        assertThat(stored).isAtMost(KeptTileQuota.STADIA.deviceByteLimit)
     }
 
     @Test
