@@ -580,5 +580,6 @@ Each fact lives in exactly one place:
 | `README.md` | What OpenHikes for Android is, setup prerequisites, and high-level layout (no engineering rationale). |
 | `CONTRIBUTING.md` | Short path to a first contribution; points here for rules. |
 | `docs/privacy-policy.md`, `docs/terms.md` | The Android app’s record of its privacy policy and terms (what it sends, stores, and asks permission for), updated in the pull request of each change that alters it. A hiker is given the published pages the app links to, not these files: openhikes.app, from the OpenHikesWeb repository, one page per document for both apps in each app language, updated from these files. |
+| `docs/google-play.md` | What the Play Console is told: the store listing, the Data safety, permission, foreground service and Health apps declarations, and the release checklist, updated in the pull request of each change that alters what the app declares (a permission, foreground service type, exported component, network host, or data sent). `GooglePlayRecordTest` (`:app`, `:wear`) fails when the release manifests and its inventory disagree. |
 | KDoc headers on owning types | Why a subsystem is designed a given way, measurements, and edge-case arguments. |
 | GitHub Issues | Open work, bugs, and undecided product questions. |

@@ -17,6 +17,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 configureReleaseVersion(this, FormFactor.PHONE)
                 configureUploadSigning(this)
             }
+            configureGooglePlayRecordTests()
         }
     }
 }
