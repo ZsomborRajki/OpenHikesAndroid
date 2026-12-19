@@ -31,13 +31,15 @@
   merged manifest, which is the manifest Google Play reads, with every library’s entries included.
   It compares that manifest with the matching table in section 3. A permission, a foreground service
   type or an exported component with no row fails the test, and so does a row with nothing behind it
-  any more. The build gives both files to the module’s unit-test tasks as inputs
-  (`configureGooglePlayRecordTests` in `build-logic`), so the test reruns when either one changes.
-  Debug builds add their own exported test activities, so the release manifest is the one that
-  counts. Run it with:
+  any more. It runs in a test task of its own, `testGooglePlayRecord`, the only task that has this
+  file and the release manifest as inputs (`configureGooglePlayRecordTests` in `build-logic`). Each
+  unit-test task depends on it, so `./gradlew test testDebugUnitTest` still runs it, but an edit
+  here reruns only this check and leaves the other unit tests’ cached results alone. Debug builds
+  add their own exported test activities, so the release manifest is the one that counts. Run it
+  with:
 
   ```sh
-  ./gradlew :app:testDebugUnitTest --tests "*GooglePlayRecordTest" :wear:testDebugUnitTest --tests "*GooglePlayRecordTest"
+  ./gradlew :app:testGooglePlayRecord :wear:testGooglePlayRecord
   ```
 
 - **Checked by review.** No test catches a new network host or new data sent to a known host. The
