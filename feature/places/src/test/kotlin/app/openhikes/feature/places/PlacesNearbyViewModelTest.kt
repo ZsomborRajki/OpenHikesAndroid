@@ -257,22 +257,7 @@ class PlacesNearbyViewModelTest {
         val recordingController = FakeRecordingController()
         recordingController.start()
         val overlayState = TrailPlacesOverlayState()
-        val viewModel = PlacesNearbyViewModel(
-            rawHikeId = hikeId.value,
-            initialLatitude = here.latitude,
-            initialLongitude = here.longitude,
-            hikeRepository = FakeHikeRepository(
-                listOf(Hike(id = hikeId, title = "Active Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
-            ),
-            userSettingsRepository = settingsRepo,
-            recordingController = recordingController,
-            trailPointSource = pointSource,
-            wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 15.0)) },
-            trailPlacesOverlayState = overlayState,
-            photoCaptureController = PhotoCaptureController()
-        )
+        val viewModel = activeWalkViewModel(hikeId, here, settingsRepo, recordingController, pointSource, overlayState)
 
         viewModel.uiState.test {
             awaitItem()
@@ -322,4 +307,28 @@ class PlacesNearbyViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    private fun activeWalkViewModel(
+        hikeId: HikeId,
+        here: GeoCoordinate,
+        settingsRepo: FakeUserSettingsRepository,
+        recordingController: FakeRecordingController,
+        pointSource: FakeTrailPointSource,
+        overlayState: TrailPlacesOverlayState
+    ) = PlacesNearbyViewModel(
+        rawHikeId = hikeId.value,
+        initialLatitude = here.latitude,
+        initialLongitude = here.longitude,
+        hikeRepository = FakeHikeRepository(
+            listOf(Hike(id = hikeId, title = "Active Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
+        ),
+        userSettingsRepository = settingsRepo,
+        recordingController = recordingController,
+        trailPointSource = pointSource,
+        wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
+        mapClaimCoordinator = MapClaimCoordinator(),
+        mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 15.0)) },
+        trailPlacesOverlayState = overlayState,
+        photoCaptureController = PhotoCaptureController()
+    )
 }
