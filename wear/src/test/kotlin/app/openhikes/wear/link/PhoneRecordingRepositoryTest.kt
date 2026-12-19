@@ -3,6 +3,8 @@ package app.openhikes.wear.link
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.model.HeldPhoneRecording
 import app.openhikes.core.model.WatchCommandOutcome
 import app.openhikes.core.model.WatchCommandRefusal
@@ -14,11 +16,16 @@ import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.core.testing.FakeWearableMessageLink
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -27,13 +34,13 @@ class PhoneRecordingRepositoryTest {
         setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf(PHONE))
     }
 
-    private fun TestScope.repository(): PhoneRecordingRepository {
+    private fun TestScope.repository(messageLink: WearableMessageLink = link): PhoneRecordingRepository {
         val clock = object : OpenHikesClock {
             override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
 
             override fun monotonicMillis(): Long = testScheduler.currentTime
         }
-        return PhoneRecordingRepository(link = link, clock = clock, scope = backgroundScope)
+        return PhoneRecordingRepository(link = messageLink, clock = clock, scope = backgroundScope)
     }
 
     private fun reading(state: WatchPhoneRecordingState = WatchPhoneRecordingState.RECORDING, at: Long = 1_000L) =
@@ -193,6 +200,217 @@ class PhoneRecordingRepositoryTest {
 
         assertThat(repository.state.value.wait.refusal).isNull()
         assertThat(repository.state.value.display).isInstanceOf(WatchPhoneRecordingDisplay.Active::class.java)
+    }
+
+    @Test
+    fun stalledDiscoveryTimesOutFromTheTapAndReenablesControls() = runTest {
+        val discovery = CompletableDeferred<List<String>>()
+        val gatedLink = GatedWearableMessageLink(link, onNearbyPeers = { discovery.await() })
+        val repository = repository(gatedLink)
+        repository.push(reading().copy(recordingToken = "s-1"))
+
+        repository.press(WatchRecordingAction.STOP)
+        runCurrent()
+
+        advanceTimeBy(PhoneRecordingRepository.COMMAND_TIMEOUT_MILLIS - 1)
+        runCurrent()
+        assertThat(repository.state.value.wait.pendingAction).isEqualTo(WatchRecordingAction.STOP)
+        assertThat(repository.state.value.wait.refusal).isNull()
+        assertThat((repository.state.value.display as WatchPhoneRecordingDisplay.Active).acceptsPresses).isFalse()
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertThat(repository.state.value.wait.pending).isNull()
+        assertThat(repository.state.value.wait.refusal).isEqualTo(WatchCommandRefusal.PHONE_UNREACHABLE)
+        assertThat((repository.state.value.display as WatchPhoneRecordingDisplay.Active).acceptsPresses).isTrue()
+        assertThat(link.sentTo(WatchLinkPaths.COMMAND)).isEmpty()
+
+        discovery.complete(listOf(PHONE))
+        runCurrent()
+        assertThat(link.sentTo(WatchLinkPaths.COMMAND)).isEmpty()
+    }
+
+    @Test
+    fun stalledSendTimesOutFromTheTapAndReenablesControlsWithoutRetrying() = runTest {
+        val sendGate = CompletableDeferred<Boolean>()
+        val gatedLink = GatedWearableMessageLink(
+            link,
+            onSend = { nodeId, path, payload ->
+                link.send(nodeId, path, payload)
+                sendGate.await()
+            }
+        )
+        val repository = repository(gatedLink)
+        repository.push(reading().copy(recordingToken = "s-1"))
+
+        repository.press(WatchRecordingAction.STOP)
+        runCurrent()
+        assertThat(link.sentTo(WatchLinkPaths.COMMAND)).hasSize(1)
+
+        advanceTimeBy(PhoneRecordingRepository.COMMAND_TIMEOUT_MILLIS - 1)
+        runCurrent()
+        assertThat(repository.state.value.wait.pendingAction).isEqualTo(WatchRecordingAction.STOP)
+        assertThat(repository.state.value.wait.refusal).isNull()
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertThat(repository.state.value.wait.pending).isNull()
+        assertThat(repository.state.value.wait.refusal).isEqualTo(WatchCommandRefusal.PHONE_UNREACHABLE)
+        assertThat((repository.state.value.display as WatchPhoneRecordingDisplay.Active).acceptsPresses).isTrue()
+
+        sendGate.complete(true)
+        runCurrent()
+        assertThat(link.sentTo(WatchLinkPaths.COMMAND)).hasSize(1)
+        assertThat(repository.state.value.wait.refusal).isEqualTo(WatchCommandRefusal.PHONE_UNREACHABLE)
+    }
+
+    @Test
+    fun losingThePhoneBeforeDiscoveryReleasesDropsTheUnsentCommand() = runTest {
+        val discovery = CompletableDeferred<List<String>>()
+        val gatedLink = GatedWearableMessageLink(link, onNearbyPeers = { discovery.await() })
+        val repository = repository(gatedLink)
+        repository.push(reading().copy(recordingToken = "s-1"))
+
+        repository.press(WatchRecordingAction.STOP)
+        runCurrent()
+        assertThat(repository.state.value.wait.pendingAction).isEqualTo(WatchRecordingAction.STOP)
+
+        repository.phoneReachabilityChanged(isReachable = false)
+        assertThat(repository.state.value.wait.pending).isNull()
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.OutOfReach)
+
+        discovery.complete(listOf(PHONE))
+        runCurrent()
+
+        assertThat(repository.state.value.wait.pending).isNull()
+        assertThat(link.sentTo(WatchLinkPaths.COMMAND)).isEmpty()
+    }
+
+    @Test
+    fun aSubsequentPressIsNotClearedOrOverwrittenWhenAnEarlierStalledDiscoveryCompletes() = runTest {
+        val firstDiscovery = CompletableDeferred<List<String>>()
+        var discoveryCalls = 0
+        val gatedLink = GatedWearableMessageLink(
+            link,
+            onNearbyPeers = {
+                discoveryCalls++
+                if (discoveryCalls == 1) {
+                    withContext(NonCancellable) { firstDiscovery.await() }
+                } else {
+                    listOf(PHONE)
+                }
+            }
+        )
+        val repository = repository(gatedLink)
+        repository.push(reading().copy(recordingToken = "s-1"))
+
+        repository.press(WatchRecordingAction.STOP)
+        runCurrent()
+        repository.phoneReachabilityChanged(isReachable = false)
+
+        repository.push(reading().copy(recordingToken = "s-1"))
+        repository.press(WatchRecordingAction.PAUSE)
+        runCurrent()
+
+        firstDiscovery.complete(listOf(PHONE))
+        runCurrent()
+
+        val sentCommand = checkNotNull(
+            WatchLinkCodec.decodeCommand(link.sentTo(WatchLinkPaths.COMMAND).single().payload)
+        )
+        assertThat(sentCommand.action).isEqualTo(WatchRecordingAction.PAUSE)
+        assertThat(repository.state.value.wait.pending?.id).isEqualTo(sentCommand.id)
+        assertThat(repository.state.value.wait.refusal).isNull()
+
+        repository.answer(WatchCommandOutcome(sentCommand.id, reading(WatchPhoneRecordingState.PAUSED, at = 2_000L)))
+        runCurrent()
+
+        val display = repository.state.value.display as WatchPhoneRecordingDisplay.Active
+        assertThat(display.isPaused).isTrue()
+        assertThat(display.acceptsPresses).isTrue()
+        assertThat(repository.state.value.wait.refusal).isNull()
+    }
+
+    @Test
+    fun aTimelyAnswerAfterSlowDiscoveryAndSendCompletesWithinTheSingleBudget() = runTest {
+        val gatedLink = GatedWearableMessageLink(
+            link,
+            onNearbyPeers = {
+                delay(3_000L)
+                listOf(PHONE)
+            },
+            onSend = { nodeId, path, payload ->
+                delay(3_000L)
+                link.send(nodeId, path, payload)
+            }
+        )
+        val repository = repository(gatedLink)
+        repository.push(reading().copy(recordingToken = "s-1"))
+
+        repository.press(WatchRecordingAction.PAUSE)
+        advanceTimeBy(6_000L)
+        runCurrent()
+
+        val sentCommand = checkNotNull(
+            WatchLinkCodec.decodeCommand(link.sentTo(WatchLinkPaths.COMMAND).single().payload)
+        )
+        assertThat(repository.state.value.wait.pending?.id).isEqualTo(sentCommand.id)
+
+        advanceTimeBy(2_000L)
+        repository.answer(WatchCommandOutcome(sentCommand.id, reading(WatchPhoneRecordingState.PAUSED, at = 9_000L)))
+        runCurrent()
+
+        val display = repository.state.value.display as WatchPhoneRecordingDisplay.Active
+        assertThat(display.isPaused).isTrue()
+        assertThat(display.acceptsPresses).isTrue()
+        assertThat(repository.state.value.wait.refusal).isNull()
+
+        advanceTimeBy(PhoneRecordingRepository.COMMAND_TIMEOUT_MILLIS)
+        runCurrent()
+        assertThat(repository.state.value.wait.refusal).isNull()
+    }
+
+    @Test
+    fun discoverySendAndReplyShareOneTimeoutBudgetFromTheTap() = runTest {
+        val gatedLink = GatedWearableMessageLink(
+            link,
+            onNearbyPeers = {
+                delay(4_000L)
+                listOf(PHONE)
+            },
+            onSend = { nodeId, path, payload ->
+                delay(4_000L)
+                link.send(nodeId, path, payload)
+            }
+        )
+        val repository = repository(gatedLink)
+        repository.push(reading().copy(recordingToken = "s-1"))
+
+        repository.press(WatchRecordingAction.PAUSE)
+        advanceTimeBy(8_000L)
+        runCurrent()
+        assertThat(link.sentTo(WatchLinkPaths.COMMAND)).hasSize(1)
+        assertThat(repository.state.value.wait.pendingAction).isEqualTo(WatchRecordingAction.PAUSE)
+
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertThat(repository.state.value.wait.pending).isNull()
+        assertThat(repository.state.value.wait.refusal).isEqualTo(WatchCommandRefusal.PHONE_UNREACHABLE)
+    }
+
+    private class GatedWearableMessageLink(
+        private val delegate: FakeWearableMessageLink,
+        private val onNearbyPeers: suspend (String) -> List<String> = { delegate.nearbyPeers(it) },
+        private val onSend: suspend (String, String, ByteArray) -> Boolean = { nodeId, path, payload ->
+            delegate.send(nodeId, path, payload)
+        }
+    ) : WearableMessageLink {
+        override val messages: Flow<WearableMessage> = delegate.messages
+
+        override suspend fun nearbyPeers(capability: String): List<String> = onNearbyPeers(capability)
+
+        override suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean =
+            onSend(nodeId, path, payload)
     }
 
     private companion object {

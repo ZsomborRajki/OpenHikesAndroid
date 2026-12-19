@@ -16,6 +16,7 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +43,8 @@ class PhoneRecordingRepository @Inject constructor(
     private val mutableState = MutableStateFlow(WatchPhoneLinkState())
     private var silenceJob: Job? = null
     private var expiryJob: Job? = null
+    private var commandJob: Job? = null
+    private var commandJobId: String? = null
     private var lastRequestAtMonotonicMillis: Long? = null
 
     val state: StateFlow<WatchPhoneLinkState> = mutableState.asStateFlow()
@@ -87,7 +90,15 @@ class PhoneRecordingRepository @Inject constructor(
                 scheduleExpiry()
             }
             WatchLinkPaths.COMMAND_OUTCOME -> WatchLinkCodec.decodeOutcome(message.payload)?.let { outcome ->
-                mutate { it.answered(WatchCommandAnswer.Answered(outcome), now) }
+                synchronized(lock) {
+                    val previousPendingId = mutableState.value.wait.pending?.id
+                    mutableState.value = mutableState.value.answered(WatchCommandAnswer.Answered(outcome), now)
+                    if (previousPendingId == outcome.commandId && commandJobId == outcome.commandId) {
+                        commandJob?.cancel()
+                        commandJob = null
+                        commandJobId = null
+                    }
+                }
                 scheduleExpiry()
             }
         }
@@ -103,7 +114,7 @@ class PhoneRecordingRepository @Inject constructor(
      * that lands late is worse than one that never lands.
      */
     fun press(action: WatchRecordingAction, recordingToken: String? = currentRecordingToken()): Job? {
-        val command = synchronized(lock) {
+        val job = synchronized(lock) {
             val current = mutableState.value
             val (wait, command) = current.wait.press(
                 action = action,
@@ -111,9 +122,20 @@ class PhoneRecordingRepository @Inject constructor(
                 recordingToken = recordingToken
             ) ?: return null
             mutableState.value = current.copy(wait = wait)
-            command
+            commandJob?.cancel()
+            scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    deliver(command)
+                } finally {
+                    clearCommandJob(command.id)
+                }
+            }.also { launched ->
+                commandJob = launched
+                commandJobId = command.id
+            }
         }
-        return scope.launch { deliver(command) }
+        job.start()
+        return job
     }
 
     /** The recording the held reading is of, as the phone named it. */
@@ -129,21 +151,42 @@ class PhoneRecordingRepository @Inject constructor(
     }
 
     private suspend fun deliver(command: WatchRecordingCommand) {
-        val phone = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).firstOrNull()
-        val sent = phone != null && link.send(phone, WatchLinkPaths.COMMAND, WatchLinkCodec.encodeCommand(command))
-        val answered = sent &&
-            withTimeoutOrNull(COMMAND_TIMEOUT_MILLIS) {
-                state.first { it.wait.pending?.id != command.id }
-            } != null
+        val answered = withTimeoutOrNull(COMMAND_TIMEOUT_MILLIS) {
+            if (!isPending(command.id)) return@withTimeoutOrNull true
+            val phone = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).firstOrNull()
+                ?: return@withTimeoutOrNull false
+            if (!isPending(command.id)) return@withTimeoutOrNull true
+            val sent = link.send(phone, WatchLinkPaths.COMMAND, WatchLinkCodec.encodeCommand(command))
+            if (!sent) return@withTimeoutOrNull false
+            state.first { it.wait.pending?.id != command.id }
+            true
+        } == true
         if (!answered) {
             mutate { it.answered(WatchCommandAnswer.Undelivered(command.id), clock.monotonicMillis()) }
+        }
+    }
+
+    private fun isPending(commandId: String): Boolean =
+        synchronized(lock) { mutableState.value.wait.pending?.id == commandId }
+
+    private fun clearCommandJob(commandId: String) {
+        synchronized(lock) {
+            if (commandJobId == commandId) {
+                commandJob = null
+                commandJobId = null
+            }
         }
     }
 
     private fun phoneLost() {
         silenceJob?.cancel()
         expiryJob?.cancel()
-        mutate { it.phoneLost() }
+        synchronized(lock) {
+            commandJob?.cancel()
+            commandJob = null
+            commandJobId = null
+            mutableState.value = mutableState.value.phoneLost()
+        }
     }
 
     private fun scheduleExpiry() {
