@@ -21,6 +21,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.openhikes.core.common.photos.PhotoByteBudget
 import app.openhikes.core.data.CameraCaptureTempStore
 import java.io.File
 import java.io.IOException
@@ -35,7 +36,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -266,23 +266,12 @@ private val SavedCameraCaptureStateSaver: Saver<SavedCameraCaptureState, String>
 )
 
 @Suppress("InjectDispatcher")
-suspend fun defaultReadCameraCaptureBytes(file: File): ByteArray? = withContext(Dispatchers.IO) {
-    try {
-        if (!file.isFile) {
-            null
-        } else {
-            file.readBytes().takeIf { it.isNotEmpty() }
-        }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: IOException) {
-        null
-    } catch (_: SecurityException) {
-        null
-    } catch (_: OutOfMemoryError) {
-        null
-    }
-}
+suspend fun defaultReadCameraCaptureBytes(file: File, maxBytes: Int = PhotoByteBudget.MAX_PHOTO_BYTES): ByteArray? =
+    CameraCaptureTempStore.readCaptureBytes(
+        file = file,
+        ioDispatcher = Dispatchers.IO,
+        maxBytes = maxBytes
+    )
 
 private const val CAMERA_SESSION_VIEWMODEL_PREFIX = "camera-capture-session"
 
@@ -381,7 +370,8 @@ private fun rememberCameraCaptureRuntime(
     val hadReportedBusyState = rememberSaveable(ownerKey) { mutableStateOf(false) }
     val lastSyncedBusyState = remember(session) { mutableStateOf<Boolean?>(null) }
     val resolvedReader = remember(tempStore, fileReader) {
-        fileReader ?: tempStore?.let { store -> { file -> store.readBytes(file) } } ?: ::defaultReadCameraCaptureBytes
+        fileReader ?: tempStore?.let { store -> { file -> store.readBytes(file) } }
+            ?: { file -> defaultReadCameraCaptureBytes(file) }
     }
     val onBusyState = rememberUpdatedState(onBusyChanged)
     val onCapturedState = rememberUpdatedState(onCaptured)
