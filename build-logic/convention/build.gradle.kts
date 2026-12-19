@@ -91,6 +91,10 @@ gradlePlugin {
             id = "openhikes.lint"
             implementationClass = "app.openhikes.buildlogic.LintConventionPlugin"
         }
+        register("recompositionTrace") {
+            id = "openhikes.recomposition.trace"
+            implementationClass = "app.openhikes.buildlogic.RecompositionTraceConventionPlugin"
+        }
         register("release") {
             id = "openhikes.release"
             implementationClass = "app.openhikes.buildlogic.ReleaseConventionPlugin"

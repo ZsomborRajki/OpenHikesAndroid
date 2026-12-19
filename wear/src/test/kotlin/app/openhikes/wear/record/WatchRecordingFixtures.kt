@@ -59,6 +59,9 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     var failWrites = false
     var failRemove = false
 
+    /** Runs as [remove] begins, before it fails or succeeds: what else the watch does meanwhile. */
+    var beforeRemove: () -> Unit = {}
+
     val entries: List<WatchJournalEntry>
         get() = (bytes?.let(WatchJournalCodec::decode) as? WatchJournalRead.Entries)?.entries.orEmpty()
 
@@ -83,6 +86,7 @@ class InMemoryWatchJournalStore : WatchJournalStore {
     }
 
     override fun remove() {
+        beforeRemove()
         if (failRemove) throw IOException("stuck")
         bytes = null
     }

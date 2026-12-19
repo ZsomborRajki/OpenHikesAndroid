@@ -1,5 +1,6 @@
 package app.openhikes.core.common.community
 
+import app.openhikes.core.common.OverpassRemarkKind
 import app.openhikes.core.model.CuratedCompletion
 import app.openhikes.core.model.CuratedListing
 import app.openhikes.core.model.CuratedTrail
@@ -19,9 +20,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 
 /**
- * Raised when Overpass returns HTTP 200 with a JSON `remark` indicating timeout or rate limiting.
+ * Raised when Overpass returns HTTP 200 with a JSON `remark` indicating a quota refusal,
+ * aborted/busy query, or other server-side failure rather than a complete result set.
  */
-class OverpassRemarkException(val remark: String, val isBusy: Boolean) : Exception("Overpass remark: $remark")
+class OverpassRemarkException(val remark: String, val kind: OverpassRemarkKind = OverpassRemarkKind.classify(remark)) :
+    Exception("Overpass remark: $remark") {
+    val isBusy: Boolean
+        get() = kind != OverpassRemarkKind.OTHER
+}
 
 /**
  * Pure-JVM JSON decoder for Overpass `out tags bb` and `out geom` responses for curated
@@ -61,13 +67,7 @@ object CuratedTrailOverpassDecoder {
         val root = json.parseToJsonElement(bytes.decodeToString()).jsonObject
         val remark = root["remark"]?.asStringOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         if (remark != null) {
-            val lower = remark.lowercase()
-            val busy = lower.contains("too many") ||
-                lower.contains("rate") ||
-                lower.contains("busy") ||
-                lower.contains("timeout") ||
-                lower.contains("timed out")
-            throw OverpassRemarkException(remark = remark, isBusy = busy)
+            throw OverpassRemarkException(remark = remark)
         }
         return (root["elements"] as? JsonArray) ?: JsonArray(emptyList())
     }

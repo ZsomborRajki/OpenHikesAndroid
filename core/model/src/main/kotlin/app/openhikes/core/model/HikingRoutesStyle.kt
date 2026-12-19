@@ -169,7 +169,7 @@ object HikingRoutesStyle {
     /**
      * The hiking routes over a map drawn dark: today OpenHikes Dark and OpenHikes Terrain Dark,
      * which draw dark whatever the phone's theme, as every other map draws a light page whatever
-     * it. The map drawn decides, never the phone, and a locked Pro style draws the free light map.
+     * it. The map drawn decides, never the phone.
      *
      * **Why.** Waymarked Trails' international red, national blue and local purple are dark inks.
      * Over the dark map's ground (its land, woods, rock, ice and water) they reach about 1.0 to

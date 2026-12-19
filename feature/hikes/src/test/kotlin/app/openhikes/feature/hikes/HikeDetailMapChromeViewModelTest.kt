@@ -12,7 +12,6 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapChrome
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.FakeAppReviewPrompt
@@ -25,7 +24,6 @@ import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -83,9 +81,6 @@ class HikeDetailMapChromeViewModelTest {
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
             hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
-            mapProviderKeys = MapProviderKeys.Empty,
-            // OpenHikes Terrain Dark is a Pro map: this hiker subscribes.
-            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed()),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             applicationScope = TestScope(mainDispatcherRule.testDispatcher),

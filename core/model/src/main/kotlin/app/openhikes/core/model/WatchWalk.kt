@@ -26,6 +26,42 @@ data class WatchWalk(
     val isWorthKeeping: Boolean
         get() = RecordingPreparation.hasDrawableLeg(RecordingPreparation.normalizedPoints(points))
 
+    /**
+     * Whether this walk already holds everything in [other]: the same walk ([id],
+     * [startedAtEpochMillis], [trailName]), ending at least as late, with [other]'s fixes as an
+     * exact prefix of [points], and worth keeping on its own. With [allowingReplayGaps], see
+     * [coversContentsOf].
+     */
+    fun covers(other: WatchWalk, allowingReplayGaps: Boolean = false): Boolean =
+        id == other.id && coversContentsOf(other, allowingReplayGaps)
+
+    /**
+     * Whether this walk holds every fix and detail of [other] regardless of [id]: used when a
+     * divergent copy had to be queued under a derived id ([derivedIdPrefix]) so neither version
+     * would displace the other.
+     *
+     * [allowingReplayGaps] is for an [other] replayed from a journal that lost records: the replay
+     * skips each lost record and makes the point after it a break ([breakAt]), so its points need
+     * only appear here in order, each as it is or differing only by that break. Without it, a walk
+     * that differs from this one in any way at all is not covered.
+     */
+    fun coversContentsOf(other: WatchWalk, allowingReplayGaps: Boolean = false): Boolean = isWorthKeeping &&
+        startedAtEpochMillis == other.startedAtEpochMillis &&
+        endedAtEpochMillis >= other.endedAtEpochMillis &&
+        trailName == other.trailName &&
+        if (allowingReplayGaps) holdsInOrder(other.points) else holdsAsPrefix(other.points)
+
+    private fun holdsAsPrefix(wanted: List<RecordingPoint>): Boolean =
+        points.size >= wanted.size && wanted.indices.all { index -> points[index] == wanted[index] }
+
+    private fun holdsInOrder(wanted: List<RecordingPoint>): Boolean {
+        var next = 0
+        return wanted.all { point ->
+            while (next < points.size && points[next] != point && breakAt(points[next]) != point) next += 1
+            (next < points.size).also { next += 1 }
+        }
+    }
+
     companion object {
         /**
          * The most points a walk may carry: a fix every five seconds for eleven days, far beyond a
@@ -35,6 +71,23 @@ data class WatchWalk(
 
         /** The longest [id] either side accepts, as the link's other ids are bounded. */
         const val MAX_ID_LENGTH = 128
+
+        /** The characters of content digest that tell a derived id ([derivedIdPrefix]) apart. */
+        const val DERIVED_ID_SUFFIX_LENGTH = 16
+
+        private const val DERIVED_ID_MARKER = "--"
+
+        /**
+         * What every id derived from [baseId] starts with: another version of the walk, kept
+         * beside the one already waiting under [baseId] so neither is lost. A double hyphen, which
+         * no UUID holds, so no walk the watch named itself is ever taken for a derived one.
+         */
+        fun derivedIdPrefix(baseId: String): String =
+            "${baseId.take(MAX_ID_LENGTH - DERIVED_ID_MARKER.length - DERIVED_ID_SUFFIX_LENGTH)}$DERIVED_ID_MARKER"
+
+        /** Whether [id] is [baseId] itself or an id derived from it ([derivedIdPrefix]). */
+        fun isSameOrDerivedId(id: String, baseId: String): Boolean =
+            id == baseId || id.startsWith(derivedIdPrefix(baseId))
 
         /**
          * Whether [id] can name a walk: ASCII letters, digits and hyphens (a UUID), since both

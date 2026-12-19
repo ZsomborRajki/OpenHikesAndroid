@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Útvonal betöltése…</string>
     <string name="community_preview_failure_title">Nem sikerült betölteni ezt az útvonalat</string>
     <string name="community_preview_failure_body">Ellenőrizze a kapcsolatot, és próbálja újra.</string>
+    <string name="community_preview_rate_limited_body">Várjon egy kicsit, és próbálja újra.</string>
     <string name="community_preview_elevation_credit">Magassági adatok forrása: %1$s.</string>
     <string name="community_preview_stats_distance">Távolság</string>
     <string name="community_preview_stats_gain">Szintemelkedés</string>

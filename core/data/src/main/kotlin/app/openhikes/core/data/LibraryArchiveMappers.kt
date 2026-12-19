@@ -21,7 +21,9 @@ import app.openhikes.core.database.entity.TrailPointEntity
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeRouteStatistics
+import app.openhikes.core.model.RouteAssembly
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.TrailPoint
 import kotlinx.serialization.json.Json
@@ -57,54 +59,139 @@ internal class RestoredHikeRows(
     val localState: HikeLocalStateEntity
 )
 
-/**
- * The archive record for [this] snapshot. [photoFiles] names the archive path of each photo whose
- * original is on this phone; the photo-library asset id is device-bound and is never written.
- */
-internal fun LibraryHikeSnapshot.toArchivedHike(photoFiles: Map<String, String>): ArchivedHike = ArchivedHike(
-    id = hike.id,
-    title = hike.title,
-    customName = hike.customName,
-    distanceMeters = hike.distanceMeters,
-    durationSeconds = hike.durationSeconds,
-    dateEpochMillis = hike.dateEpochMillis,
-    style = ArchivedRouteStyle(
-        tintHex = hike.tintHex,
-        borderHex = hike.routeBorderHex,
-        widthDp = hike.routeWidthDp,
-        linePattern = hike.routeLinePatternId
-    ),
-    autoFollowEnabled = hike.autoFollowEnabled,
-    trackDescription = hike.trackDescription,
-    author = hike.author,
-    keywords = hike.keywords,
-    importedFromListingId = hike.importedFromListingId,
-    routeEdit = decodeRouteEdit(hike.routeEditJson)?.let(LibraryArchiveCodec::encodeRouteEdit),
-    surfaceMetersByCategory = decodeBreakdownMeters(hike.surfaceMetersJson),
-    difficultyMetersByGrade = decodeBreakdownMeters(hike.difficultyMetersJson),
-    route = decodeArchivedRoute(routeChunks.map { it.chunkIndex to it.chunkBlob }),
-    originalRoute = decodeArchivedRoute(originalRouteChunks.map { it.chunkIndex to it.chunkBlob }),
-    rawRoute = decodeArchivedRoute(rawRouteChunks.map { it.chunkIndex to it.chunkBlob }),
-    places = places.sortedBy { it.sortOrder }.map { it.toArchivedPlace() },
-    walks = walks.sortedBy { it.startedAtEpochMillis }.map { it.toArchivedWalk() },
-    photos = photos.map { it.toArchivedPhoto(photoFiles[it.id]) },
-    pendingCommunityPhotos = pendingCommunityPhotos.map { pending ->
-        ArchivedPendingCommunityPhoto(
-            commonsId = pending.commonsId,
-            pageId = pending.pageId,
-            latitude = pending.latitude,
-            longitude = pending.longitude,
-            capturedAtEpochMillis = pending.capturedAtEpochMillis,
-            thumbnailUrl = pending.thumbnailUrl,
-            creditJson = pending.creditJson,
-            distanceAlongRouteMeters = pending.distanceAlongRouteMeters?.takeIf { it.isFinite() }
-        )
-    }
+private data class DecodedBackupRoutes(
+    val current: List<RouteCoordinate>,
+    val original: List<RouteCoordinate>,
+    val raw: List<RouteCoordinate>
 )
 
-private fun decodeArchivedRoute(chunks: List<Pair<Int, ByteArray>>): List<ArchivedRoutePoint> =
-    RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.first }.map { it.second })
-        .map(ArchivedRoutePoint::from)
+/**
+ * The archive record for [this] snapshot, or `null` when any stored route line fails strict backup
+ * decoding (corrupt bytes, missing/out-of-order chunks, unexpected point count, or incoherent edit
+ * references) or its stored edit no longer decodes. [photoFiles] names the archive path of each
+ * photo whose original is on this phone; the photo-library asset id is device-bound and is never
+ * written.
+ */
+internal fun LibraryHikeSnapshot.toArchivedHikeOrNull(photoFiles: Map<String, String>): ArchivedHike? {
+    val routeEdit = decodeRouteEdit(hike.routeEditJson)
+    val routes = decodeBackupRoutes(routeEdit) ?: return null
+    return ArchivedHike(
+        id = hike.id,
+        title = hike.title,
+        customName = hike.customName,
+        distanceMeters = hike.distanceMeters,
+        durationSeconds = hike.durationSeconds,
+        dateEpochMillis = hike.dateEpochMillis,
+        style = ArchivedRouteStyle(
+            tintHex = hike.tintHex,
+            borderHex = hike.routeBorderHex,
+            widthDp = hike.routeWidthDp,
+            linePattern = hike.routeLinePatternId
+        ),
+        autoFollowEnabled = hike.autoFollowEnabled,
+        trackDescription = hike.trackDescription,
+        author = hike.author,
+        keywords = hike.keywords,
+        importedFromListingId = hike.importedFromListingId,
+        routeEdit = routeEdit?.let(LibraryArchiveCodec::encodeRouteEdit),
+        surfaceMetersByCategory = decodeBreakdownMeters(hike.surfaceMetersJson),
+        difficultyMetersByGrade = decodeBreakdownMeters(hike.difficultyMetersJson),
+        route = routes.current.map(ArchivedRoutePoint::from),
+        originalRoute = routes.original.map(ArchivedRoutePoint::from),
+        rawRoute = routes.raw.map(ArchivedRoutePoint::from),
+        places = places.sortedBy { it.sortOrder }.map { it.toArchivedPlace() },
+        walks = walks.sortedBy { it.startedAtEpochMillis }.map { it.toArchivedWalk() },
+        photos = photos.map { it.toArchivedPhoto(photoFiles[it.id]) },
+        pendingCommunityPhotos = pendingCommunityPhotos.map { pending ->
+            ArchivedPendingCommunityPhoto(
+                commonsId = pending.commonsId,
+                pageId = pending.pageId,
+                latitude = pending.latitude,
+                longitude = pending.longitude,
+                capturedAtEpochMillis = pending.capturedAtEpochMillis,
+                thumbnailUrl = pending.thumbnailUrl,
+                creditJson = pending.creditJson,
+                distanceAlongRouteMeters = pending.distanceAlongRouteMeters?.takeIf { it.isFinite() }
+            )
+        }
+    )
+}
+
+private fun LibraryHikeSnapshot.decodeBackupRoutes(routeEdit: RouteEdit?): DecodedBackupRoutes? {
+    val current = decodeCurrentRouteForBackup(hike.routePointCount, routeChunks)
+    val original = decodeAuxiliaryRouteForBackup(
+        chunks = originalRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob },
+        required = routeEdit?.original != null
+    )
+    val raw = when (val expectedRawPoints = hike.rawRoutePointCount) {
+        // Rows from before the count was kept: only an edit that reads the trace proves it existed.
+        null -> decodeAuxiliaryRouteForBackup(
+            chunks = rawRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob },
+            required = routeEdit?.assembly?.checks?.isNotEmpty() == true
+        )
+        else -> decodeCountedRouteForBackup(
+            expectedPointCount = expectedRawPoints,
+            chunks = rawRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob }
+        )
+    }
+    // A stored edit that no longer decodes is unreadable (as the route editor reads it), not absent.
+    val editReadable = hike.routeEditJson == null || routeEdit != null
+    val valid = editReadable &&
+        current != null &&
+        original != null &&
+        raw != null &&
+        (routeEdit == null || isBackupRouteEditCoherent(routeEdit, current, original, raw))
+    return if (valid) DecodedBackupRoutes(current = current, original = original, raw = raw) else null
+}
+
+private fun decodeCurrentRouteForBackup(
+    expectedPointCount: Int,
+    chunks: List<HikeRouteChunkEntity>
+): List<RouteCoordinate>? = decodeCountedRouteForBackup(
+    expectedPointCount = expectedPointCount,
+    chunks = chunks.map { it.chunkIndex to it.chunkBlob }
+)
+
+private fun decodeCountedRouteForBackup(
+    expectedPointCount: Int,
+    chunks: List<Pair<Int, ByteArray>>
+): List<RouteCoordinate>? = when {
+    expectedPointCount < 0 -> null
+    chunks.isEmpty() -> if (expectedPointCount == 0) emptyList() else null
+    else -> runCatching {
+        RouteBlobCodec.decodeIndexedChunksStrict(chunks)
+    }.getOrNull()?.takeIf { it.size == expectedPointCount }
+}
+
+private fun decodeAuxiliaryRouteForBackup(
+    chunks: List<Pair<Int, ByteArray>>,
+    required: Boolean
+): List<RouteCoordinate>? = when {
+    chunks.isEmpty() -> if (required) null else emptyList()
+    else -> runCatching {
+        RouteBlobCodec.decodeIndexedChunksStrict(chunks)
+    }.getOrNull()?.takeIf { it.isNotEmpty() }
+}
+
+private fun isBackupRouteEditCoherent(
+    edit: RouteEdit,
+    currentRoute: List<RouteCoordinate>,
+    originalRoute: List<RouteCoordinate>,
+    rawRoute: List<RouteCoordinate>
+): Boolean {
+    val assembly = edit.assembly ?: return true
+    val savedSize = if (originalRoute.isNotEmpty()) originalRoute.size else currentRoute.size
+    val piecesValid = assembly.pieces.all { piece ->
+        when (piece) {
+            is RouteAssembly.Piece.Kept -> piece.range.isValidFor(savedSize)
+            is RouteAssembly.Piece.Check -> true
+        }
+    }
+    val checksValid = assembly.checks.all { check ->
+        check.savedRange.isValidFor(savedSize) && check.rawRange.isValidFor(rawRoute.size)
+    }
+    return piecesValid && checksValid
+}
 
 private fun TrailPointEntity.toArchivedPlace(): ArchivedPlace {
     val place = toDomain()
@@ -220,7 +307,8 @@ private fun ArchivedHike.toHikeEntity(routePointCount: Int): HikeEntity = HikeEn
     routeEditJson = routeEdit?.let(LibraryArchiveCodec::decodeRouteEdit)?.let(::encodeRouteEdit),
     surfaceMetersJson = encodeBreakdownMeters(surfaceMetersByCategory),
     difficultyMetersJson = encodeBreakdownMeters(difficultyMetersByGrade),
-    importedFromListingId = importedFromListingId
+    importedFromListingId = importedFromListingId,
+    rawRoutePointCount = rawRoute.size
 )
 
 private inline fun <T> encodeRoute(route: List<RouteCoordinate>, chunk: (Int, ByteArray) -> T): List<T> =

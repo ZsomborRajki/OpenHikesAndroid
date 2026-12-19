@@ -124,6 +124,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Yürüyüş ayrıntıları ve fotoğraf konumları bu görüntü dosyaları olmadan kaydedildi. Eski telefonunuzu değiştirmeden önce eksik veya okunamayan fotoğrafların kopyalarını oradan kaydedin — önce silmediğiniz sürece yeniden geri yükleme bu telefonda zaten olan yürüyüşleri atlar.</string>
     <string name="settings_backup_error_write">Yedek kaydedilemedi. Seçtiğiniz yerde boş alan olduğundan emin olup yeniden deneyin.</string>
     <string name="settings_backup_error_too_large">Kitaplığınız tek bir yedek dosyasına sığmayacak kadar büyük. Her yürüyüşü kendi sayfasından kaydedin veya ihtiyacınız olmayanları kaldırıp yeniden deneyin.</string>
+    <string name="settings_backup_error_unreadable_route">Kayıtlı yürüyüşlerinizden birinin rotası hasarlı olduğundan kitaplığınız yedeklenemedi. Kayıtlı yürüyüşlerinize dokunulmadı. Sorunsuz yürüyüşleri kendi sayfalarından kaydedin veya hasarlı yürüyüşü kaldırıp yeniden deneyin.</string>
     <string name="settings_restore_error_not_backup">Bu dosya bir OpenHikes kitaplık yedeği değil.</string>
     <string name="settings_restore_error_newer">Bu yedek OpenHikes’ın daha yeni bir sürümünden. Uygulamayı güncelleyip yeniden deneyin.</string>
     <string name="settings_restore_error_too_large">Bu yedek geri yüklenemeyecek kadar büyük. Biraz yer açıp yeniden deneyin.</string>
@@ -145,8 +146,4 @@
     <string name="settings_delete_saved_tiles_confirm">Tümünü Sil</string>
     <string name="settings_delete_saved_tiles_cancel">Vazgeç</string>
     <string name="settings_delete_saved_tiles_failed">Kayıtlı bazı karolar silinemedi. Kalanlar Yürüyüşlerle Kaydedilen Haritalar’da görünür.</string>
-    <string name="settings_section_subscription">Abonelik</string>
-    <string name="settings_pro_subscribed">Abone Olundu</string>
-    <string name="settings_pro_paywall_hint">Satın alımların da geri yüklenebildiği abonelik ekranını açar.</string>
-    <string name="settings_pro_manage_hint">Google Play abonelik ayarlarını açar.</string>
 </resources>

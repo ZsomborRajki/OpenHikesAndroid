@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Rota yükleniyor…</string>
     <string name="community_preview_failure_title">Bu parkur yüklenemedi</string>
     <string name="community_preview_failure_body">Bağlantınızı denetleyip yeniden deneyin.</string>
+    <string name="community_preview_rate_limited_body">Biraz bekleyip yeniden deneyin.</string>
     <string name="community_preview_elevation_credit">Yükseklik kaynağı: %1$s.</string>
     <string name="community_preview_stats_distance">Mesafe</string>
     <string name="community_preview_stats_gain">Yükseklik Kazancı</string>

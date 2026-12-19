@@ -14,7 +14,6 @@ import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.OfflineCountryRepository
-import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WatchTrailSender
 import app.openhikes.core.location.RecordingController
@@ -55,7 +54,6 @@ import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeTrailAnalysis
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.LiveTrailAnchor
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineListPhase
@@ -64,7 +62,6 @@ import app.openhikes.core.model.OfflineRouteCoverageCalculator
 import app.openhikes.core.model.OrderedHikePhotos
 import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.PhotoTrailAnchor
-import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteElevationSource
@@ -138,8 +135,6 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val trailGraphProvider: TrailGraphProvider,
     private val routeElevationSource: RouteElevationSource,
     hikeCommonsPhotoSearch: HikeCommonsPhotoSearch,
-    mapProviderKeys: MapProviderKeys,
-    proEntitlementRepository: ProEntitlementRepository,
     private val launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope applicationScope: CoroutineScope,
@@ -403,9 +398,8 @@ class HikeDetailViewModel @AssistedInject constructor(
                 throw exception
             }
         },
-        proEntitlementRepository.entitlement,
         keptTileStore.usage
-    ) { settings, entitlement, usage -> Triple(settings, entitlement, usage) }
+    ) { settings, usage -> settings to usage }
 
     val uiState: StateFlow<HikeDetailUiState> = combine(
         hikeFlow,
@@ -413,7 +407,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         settingsAndKeptTiles,
         editUiStateFlow,
         offlineAndWalkFlow
-    ) { hike: Hike?, prepared, (settings, entitlement, keptTileUsage), transient, bundle ->
+    ) { hike: Hike?, prepared, (settings, keptTileUsage), transient, bundle ->
         HikeDetailUiState(
             hikeId = hikeId,
             hike = hike,
@@ -425,8 +419,6 @@ class HikeDetailViewModel @AssistedInject constructor(
                 coverage = bundle.coverage,
                 repoState = bundle.repoState,
                 settings = settings,
-                mapProviderKeys = mapProviderKeys,
-                entitlement = entitlement,
                 showDialog = bundle.showOfflineDialog
             ),
             selectedTab = bundle.walkState.selectedTab,
@@ -464,12 +456,12 @@ class HikeDetailViewModel @AssistedInject constructor(
             difficultyBreakdown = hike?.difficultyBreakdown,
             isReadingElevation = transient.isReadingElevation,
             isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos,
-            mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).chrome,
+            mapChrome = MapStyleCatalog.style(settings.mapStyleId).chrome,
             keptTiles = HikeKeptTilesState(
                 tileCount = keptTileUsage.tileCount(hikeId),
                 bytes = keptTileUsage.bytes(hikeId),
                 isSaving = settings.autoSaveTilesEnabled &&
-                    MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).keepsBrowsedTiles,
+                    MapStyleCatalog.style(settings.mapStyleId).keepsBrowsedTiles,
                 isAtCap = keptTileUsage.isAtCap(hikeId)
             )
         )
@@ -1385,12 +1377,9 @@ private fun buildOfflineCoverageState(
     coverage: OfflineRouteCoverage,
     repoState: OfflineCountriesState,
     settings: UserSettings,
-    mapProviderKeys: MapProviderKeys,
-    entitlement: ProEntitlement,
     showDialog: Boolean
 ): HikeOfflineCoverageState {
-    val isOpenHikes = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement)
-        .supportsOfflineCountries
+    val isOpenHikes = MapStyleCatalog.style(settings.mapStyleId).supportsOfflineCountries
     val drawnIds = repoState.installed.keys.filter { repoState.isDrawn(it) }.toSet()
     val saving = OfflineRouteCoverageCalculator.evaluateSaving(coverage, drawnIds)
     val crossedIds = coverage.crossed.map { it.id }

@@ -30,6 +30,7 @@ import app.openhikes.core.network.LaunchAwareWikidataPlaceSource
 import app.openhikes.core.network.ManifestOkHttpClient
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OpenHikesUserAgent
+import app.openhikes.core.network.OverpassClient
 import app.openhikes.core.network.OverpassCuratedTrailDataSource
 import app.openhikes.core.network.OverpassCuratedTrailsDir
 import app.openhikes.core.network.OverpassEndpointUrl
@@ -202,7 +203,7 @@ object NetworkProvidesModule {
     @Provides
     @Singleton
     @OverpassEndpointUrl
-    fun provideOverpassEndpointUrl(): String = HttpOverpassPlaceDataSource.DEFAULT_ENDPOINT
+    fun provideOverpassEndpointUrl(): String = OverpassClient.DEFAULT_ENDPOINT
 
     @Provides
     @Singleton

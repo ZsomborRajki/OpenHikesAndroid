@@ -50,7 +50,17 @@ data class WatchPhoneLinkState(
         val nextHeld = if (current != null && kept === current.recording) {
             current
         } else {
-            HeldPhoneRecording(recording = kept, receivedAtMonotonicMillis = atMonotonicMillis)
+            val continued = current?.takeIf {
+                it.recording.isActive &&
+                    kept.isActive &&
+                    kept.recordingToken != null &&
+                    kept.recordingToken == it.recording.recordingToken
+            }
+            HeldPhoneRecording(
+                recording = kept,
+                receivedAtMonotonicMillis = atMonotonicMillis,
+                heldSinceMonotonicMillis = continued?.heldSinceMonotonicMillis ?: atMonotonicMillis
+            )
         }
         return copy(reach = WatchPhoneReach.IN_REACH, held = nextHeld)
     }

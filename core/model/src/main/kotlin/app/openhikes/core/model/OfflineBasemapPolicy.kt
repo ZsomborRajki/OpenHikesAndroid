@@ -51,15 +51,9 @@ sealed interface MapBasemapNotice {
  * [loadedRemoteStyleIds] are the online styles drawn while online this session. MapLibre keeps
  * what they showed, so they stay usable offline ("warm") where a style never drawn shows nothing
  * ("cold").
- *
- * [keptStyleIds] are the online styles with tiles *Auto-Save Tiles* kept on this device. Those
- * draw offline from any launch, but only where they were kept: whether that is under the camera is
- * asked of [OfflineBasemapPolicy.isColdMiss] apart. They are read from the device, not said by the
- * hiker, but like the rest they only decide what draws now.
  */
 data class MapBasemapSession(
     val loadedRemoteStyleIds: Set<String> = emptySet(),
-    val keptStyleIds: Set<String> = emptySet(),
     val downloadedMapStyleIds: Set<String> = emptySet(),
     val dismissedNotices: Set<MapBasemapNotice> = emptySet()
 )
@@ -94,30 +88,21 @@ object OfflineBasemapPolicy {
     fun needsConnection(style: MapStyle): Boolean = style.kind != MapStyleKind.OPENHIKES_VECTOR
 
     /**
-     * Whether [style] cannot draw now: it needs a connection, has none, was never drawn this
-     * session, and has no tiles kept where the camera is ([keptTilesInView]). Tiles kept elsewhere
-     * do not draw this view, so they leave it as cold as no tiles at all.
+     * Whether [style] cannot draw now: it needs a connection, has none, and was never drawn this
+     * session.
      */
-    fun isColdMiss(
-        style: MapStyle,
-        allowsRemoteRequests: Boolean,
-        session: MapBasemapSession,
-        keptTilesInView: Boolean = false
-    ): Boolean = needsConnection(style) &&
-        !allowsRemoteRequests &&
-        style.id !in session.loadedRemoteStyleIds &&
-        !(keptTilesInView && style.id in session.keptStyleIds)
+    fun isColdMiss(style: MapStyle, allowsRemoteRequests: Boolean, session: MapBasemapSession): Boolean =
+        needsConnection(style) && !allowsRemoteRequests && style.id !in session.loadedRemoteStyleIds
 
     fun decide(
         chosenStyle: MapStyle,
         allowsRemoteRequests: Boolean,
         coverage: DownloadedBasemapCoverage,
-        session: MapBasemapSession,
-        keptTilesInView: Boolean = false
+        session: MapBasemapSession
     ): MapBasemapDecision {
         val chosenStyleId = chosenStyle.id
         val needsDownloads = if (needsConnection(chosenStyle)) {
-            isColdMiss(chosenStyle, allowsRemoteRequests, session, keptTilesInView)
+            isColdMiss(chosenStyle, allowsRemoteRequests, session)
         } else {
             !allowsRemoteRequests
         }
@@ -169,8 +154,8 @@ object OfflineBasemapPolicy {
  * `:core:map` says what counts, and when it ends); this only decides whether the notice shows.
  *
  * - It is about the map drawn ([MapBasemapDecision.displayedStyleId]), never a stored choice that
- *   is not on screen: while the downloaded map stands in, or a locked Pro choice draws the free
- *   map, the map drawn is not the refused one, and nothing is said.
+ *   is not on screen: while the downloaded map stands in, the map drawn is not the refused one,
+ *   and nothing is said.
  * - One notice at a time: the offline notices go first, since without a connection nothing is
  *   asked and they offer something that draws.
  * - Closing it is its consumed callback: the notice for that map does not show again this session,
