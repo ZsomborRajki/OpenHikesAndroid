@@ -217,7 +217,12 @@ jobs:
     environment: google-play
     permissions:
       contents: read
-      id-token: write # Workload Identity Federation to the Play service account; no key is stored
+      # Workload Identity Federation to the Play service account; no key is stored. GitHub grants it
+      # to the whole job, so any step could ask for the OIDC token Google exchanges for the Play
+      # credential, the builds included (docs/releasing.md says why that is accepted). build-bundle.sh
+      # hides the request variables from Gradle, which stops a tool from using them unasked but is no
+      # boundary: the build steps also hold the upload key, a larger secret than a testing-track token.
+      id-token: write
     # One upload at a time: Play gives each user one open edit, and a second edit discards the
     # first. A tag pushed while one runs waits (a third replaces the waiting one).
     concurrency:
@@ -327,7 +332,9 @@ jobs:
             app/build/outputs/mapping/release/mapping.txt
             wear/build/outputs/mapping/release/mapping.txt
 
-      # After every build step, so no build ever held a Google credential.
+      # After every build step, so the access token itself never reaches a build. Fifteen minutes
+      # covers both uploads and their retries many times over; an expired token fails the edit with
+      # nothing committed.
       - name: Sign in to Google Play through Workload Identity Federation
         id: auth
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
@@ -336,7 +343,7 @@ jobs:
           service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher
-          access_token_lifetime: 1800s
+          access_token_lifetime: 900s
           create_credentials_file: false
           export_environment_variables: false
 

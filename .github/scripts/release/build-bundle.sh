@@ -15,6 +15,9 @@
 #
 # Gradle runs without a daemon and with Kotlin compiling in its process, so no process holding the
 # secrets outlives the step, and without the build cache, so no output carrying them is stored.
+# It also runs without the variables a GitHub Actions step asks for an OIDC token with, so no
+# Gradle plugin or tool uses the release job's `id-token: write` unasked. That is no boundary: a
+# process in the step can still read them from its parent (docs/releasing.md).
 set -euo pipefail
 
 module=${1:-}
@@ -43,6 +46,7 @@ for name in OPENHIKES_UPLOAD_STORE_FILE OPENHIKES_UPLOAD_STORE_PASSWORD OPENHIKE
     fi
 done
 
-./gradlew --no-daemon --no-build-cache -Pkotlin.compiler.execution.strategy=in-process \
-    "-Popenhikes.release.tag=${RELEASE_TAG:?}" "-Popenhikes.release.runNumber=${RELEASE_RUN_NUMBER:?}" \
-    ":$module:bundleRelease" "$@"
+env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+    ./gradlew --no-daemon --no-build-cache -Pkotlin.compiler.execution.strategy=in-process \
+        "-Popenhikes.release.tag=${RELEASE_TAG:?}" "-Popenhikes.release.runNumber=${RELEASE_RUN_NUMBER:?}" \
+        ":$module:bundleRelease" "$@"
