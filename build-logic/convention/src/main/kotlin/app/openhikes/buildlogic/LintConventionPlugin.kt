@@ -1,14 +1,23 @@
 package app.openhikes.buildlogic
 
 import com.android.build.api.dsl.CommonExtension
+import com.android.build.api.variant.AndroidComponentsExtension
+import com.android.build.api.variant.HasTestSuites
+import com.android.build.api.variant.TestSuiteSourceSet
 import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.extensions.DetektExtension
 import dev.detekt.gradle.extensions.FailOnSeverity
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.Task
+import org.gradle.api.file.Directory
+import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
+import org.gradle.kotlin.dsl.named
+import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
@@ -104,6 +113,8 @@ class LintConventionPlugin : Plugin<Project> {
                     }
                 }
 
+                lintTestSuiteSources(detektAll)
+
                 dependencies {
                     add("lintChecks", libs.findLibrary("compose-lint-checks").get())
                 }
@@ -124,7 +135,83 @@ class LintConventionPlugin : Plugin<Project> {
         }
     }
 
+    /**
+     * Brings the sources of AGP's test suites (`testOptions.screenshotTests`, `src/screenshotTest`)
+     * under ktlint and detekt, which do not find them on their own: a suite is neither an entry of
+     * `android.sourceSets` nor a nested component of its variant, the two places the plugins look.
+     *
+     * - ktlint makes its check and format tasks from `android.sourceSets` alone. Each screenshot suite
+     *   adds its Kotlin directory to the `screenshotTest` entry, a name AGP reserves whenever a
+     *   screenshot suite can exist (both need `android.experimental.enableScreenshotTest`), so ktlint
+     *   gives it `runKtlintCheckOverScreenshotTestSourceSet` and its format twin under `ktlintCheck` and
+     *   `ktlintFormat`. AGP builds nothing from that entry: the suite compiles its own sources, and the
+     *   entry is read only by the legacy screenshot component, which this build never creates.
+     * - detekt makes its type-resolved tasks from each variant's nested components, and its
+     *   `detekt<Name>SourceSet` tasks from Kotlin source sets, which AGP leaves empty under built-in
+     *   Kotlin: `detektDebugScreenshotTestSourceSet` has never read a file. So each host-jar source of a
+     *   suite gets `detekt<Variant><Source>` (`detektDebugScreenshotTest`) here, reading the
+     *   directories the suite compiles with the classpath and compiler options of its compilation, as
+     *   `detektDebugUnitTest` has them, and `detektAll` runs it.
+     */
+    @Suppress("UnstableApiUsage")
+    private fun Project.lintTestSuiteSources(detektAll: TaskProvider<Task>) {
+        extensions.configure<CommonExtension> {
+            val screenshotSuites = testOptions.screenshotTests
+            screenshotSuites.configureEach {
+                val suiteName = screenshotSuites.namer.determineName(this)
+                sourceSets.maybeCreate(SCREENSHOT_TEST_SOURCE_SET).kotlin.directories.add("src/$suiteName/kotlin")
+            }
+        }
+
+        extensions.getByType(AndroidComponentsExtension::class.java).apply {
+            onVariants { variant ->
+                val suites = (variant as? HasTestSuites)?.suites?.values.orEmpty()
+                suites.flatMap { it.sources }.filterIsInstance<TestSuiteSourceSet.HostJar>().forEach { source ->
+                    val kotlinSources = source.kotlin?.all ?: return@forEach
+                    val detektSuite = registerTestSuiteDetekt(
+                        component = variant.name + source.name.replaceFirstChar(Char::uppercase),
+                        testedComponent = variant.name,
+                        sources = kotlinSources,
+                    )
+                    detektAll.configure { dependsOn(detektSuite) }
+                }
+            }
+        }
+    }
+
+    private fun Project.registerTestSuiteDetekt(
+        component: String,
+        testedComponent: String,
+        sources: Provider<out Collection<Directory>>,
+    ): TaskProvider<Detekt> {
+        val suffix = component.replaceFirstChar(Char::uppercase)
+        val testedSuffix = testedComponent.replaceFirstChar(Char::uppercase)
+        return tasks.register<Detekt>("detekt$suffix") {
+            description = "Run detekt analysis for $component classes with type resolution"
+            source(sources)
+            val kotlinCompile = tasks.named<KotlinJvmCompile>("compile${suffix}Kotlin")
+            val javaCompile = tasks.named<JavaCompile>("compile${suffix}JavaWithJavac")
+            val testedKotlinCompile = tasks.named<KotlinJvmCompile>("compile${testedSuffix}Kotlin")
+            classpath.from(
+                kotlinCompile.flatMap { it.destinationDirectory },
+                kotlinCompile.map { it.libraries },
+                javaCompile.flatMap { it.destinationDirectory },
+                testedKotlinCompile.flatMap { it.destinationDirectory },
+            )
+            friendPaths.from(kotlinCompile.map { it.friendPaths })
+            val compilerOptions = kotlinCompile.map { it.compilerOptions }
+            jvmTarget.set(compilerOptions.flatMap { options -> options.jvmTarget.map { it.target } })
+            languageVersion.set(compilerOptions.flatMap { options -> options.languageVersion.map { it.version } })
+            apiVersion.set(compilerOptions.flatMap { options -> options.apiVersion.map { it.version } })
+            freeCompilerArgs.set(compilerOptions.flatMap { it.freeCompilerArgs })
+            optIn.set(compilerOptions.flatMap { it.optIn })
+        }
+    }
+
     private companion object {
+        /** The `android.sourceSets` entry AGP reserves for `src/screenshotTest`. */
+        const val SCREENSHOT_TEST_SOURCE_SET = "screenshotTest"
+
         val TYPE_RESOLVED_DETEKT_TASKS = setOf(
             "detektDebug",
             "detektDebugUnitTest",

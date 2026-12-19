@@ -8,13 +8,13 @@ import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailTravelMode
 import com.android.tools.screenshot.PreviewTest

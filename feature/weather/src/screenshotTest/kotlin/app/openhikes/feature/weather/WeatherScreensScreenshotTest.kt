@@ -260,21 +260,27 @@ fun WeatherBadgesLightAndDarkPreview() {
             OpenHikesMapChromeTheme(darkTheme = false) {
                 Surface {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
-                        WeatherBadge(fresh, DistanceUnit.METRIC, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
-                        WeatherBadge(stale, DistanceUnit.METRIC, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
-                        WeatherBadge(unavailable, DistanceUnit.METRIC, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
+                        PreviewWeatherBadge(fresh)
+                        PreviewWeatherBadge(stale)
+                        PreviewWeatherBadge(unavailable)
                     }
                 }
             }
             OpenHikesMapChromeTheme(darkTheme = true) {
                 Surface {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(8.dp)) {
-                        WeatherBadge(fresh, DistanceUnit.METRIC, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
-                        WeatherBadge(stale, DistanceUnit.METRIC, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
-                        WeatherBadge(unavailable, DistanceUnit.METRIC, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
+                        PreviewWeatherBadge(fresh)
+                        PreviewWeatherBadge(stale)
+                        PreviewWeatherBadge(unavailable)
                     }
                 }
             }
         }
     }
+}
+
+/** A badge read at the previews’ fixed time, whose tap does nothing. */
+@Composable
+private fun PreviewWeatherBadge(state: WeatherBadgeState) {
+    WeatherBadge(state, DistanceUnit.METRIC, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
 }

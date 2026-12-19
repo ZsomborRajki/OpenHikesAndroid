@@ -5,6 +5,7 @@ import androidx.wear.protolayout.TimelineBuilders.Timeline
 import androidx.wear.protolayout.material3.materialScope
 import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.tiles.tile
+import androidx.wear.tiles.tooling.preview.Preview as TilePreview
 import androidx.wear.tiles.tooling.preview.TilePreviewData
 import androidx.wear.tooling.preview.devices.WearDevices
 import app.openhikes.core.model.DistanceUnit
@@ -14,7 +15,6 @@ import app.openhikes.wear.WatchScreenshotFixtures
 import app.openhikes.wear.WatchTilePreviews
 import app.openhikes.wear.record.WatchRecordingState
 import com.android.tools.screenshot.PreviewTest
-import androidx.wear.tiles.tooling.preview.Preview as TilePreview
 
 /*
  * The tile is ProtoLayout, so these are tile previews, not composables: the screenshot engine

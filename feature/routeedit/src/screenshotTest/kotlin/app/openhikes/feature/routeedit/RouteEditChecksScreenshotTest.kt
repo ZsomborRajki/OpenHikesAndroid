@@ -42,56 +42,59 @@ fun RouteChecksLargeFontPreview() {
     RouteChecksPreviewHost(darkTheme = false)
 }
 
+private val snappedCheck = RouteCheck(
+    id = 0,
+    kind = RouteCheck.Kind.SNAPPED,
+    savedChoice = RouteCheck.Choice.Matched,
+    savedRange = RouteIndexRange(0, 4),
+    rawRange = RouteIndexRange(0, 4),
+    trailName = "Thumsee Ridge Path"
+)
+
+private val ambiguousCheck = RouteCheck(
+    id = 1,
+    kind = RouteCheck.Kind.AMBIGUOUS,
+    savedChoice = RouteCheck.Choice.Gps,
+    savedRange = RouteIndexRange(4, 8),
+    rawRange = RouteIndexRange(4, 8),
+    alternatives = listOf(
+        RouteCheck.Alternative(
+            id = 0,
+            points = listOf(RouteCoordinate(47.718, 12.831), RouteCoordinate(47.719, 12.832)),
+            trailNames = listOf("West Ridge Branch")
+        ),
+        RouteCheck.Alternative(
+            id = 1,
+            points = listOf(RouteCoordinate(47.718, 12.831), RouteCoordinate(47.719, 12.833)),
+            trailNames = listOf("East Forest Track")
+        )
+    )
+)
+
+private val previewChecks = listOf(
+    RouteCheckDisplayItem(
+        check = snappedCheck,
+        availableChoices = snappedCheck.availableChoices,
+        choiceMeters = mapOf(
+            RouteCheck.Choice.Matched to 620.0,
+            RouteCheck.Choice.Gps to 635.0
+        ),
+        isFocused = true
+    ),
+    RouteCheckDisplayItem(
+        check = ambiguousCheck,
+        availableChoices = ambiguousCheck.availableChoices,
+        choiceMeters = mapOf(
+            RouteCheck.Choice.Gps to 290.0,
+            RouteCheck.Choice.Alternative(0) to 310.0,
+            RouteCheck.Choice.Alternative(1) to 345.0
+        ),
+        isFocused = false
+    )
+)
+
 @Composable
 private fun RouteChecksPreviewHost(darkTheme: Boolean) {
-    val snapped = RouteCheck(
-        id = 0,
-        kind = RouteCheck.Kind.SNAPPED,
-        savedChoice = RouteCheck.Choice.Matched,
-        savedRange = RouteIndexRange(0, 4),
-        rawRange = RouteIndexRange(0, 4),
-        trailName = "Thumsee Ridge Path"
-    )
-    val ambiguous = RouteCheck(
-        id = 1,
-        kind = RouteCheck.Kind.AMBIGUOUS,
-        savedChoice = RouteCheck.Choice.Gps,
-        savedRange = RouteIndexRange(4, 8),
-        rawRange = RouteIndexRange(4, 8),
-        alternatives = listOf(
-            RouteCheck.Alternative(
-                id = 0,
-                points = listOf(RouteCoordinate(47.718, 12.831), RouteCoordinate(47.719, 12.832)),
-                trailNames = listOf("West Ridge Branch")
-            ),
-            RouteCheck.Alternative(
-                id = 1,
-                points = listOf(RouteCoordinate(47.718, 12.831), RouteCoordinate(47.719, 12.833)),
-                trailNames = listOf("East Forest Track")
-            )
-        )
-    )
-    val items = listOf(
-        RouteCheckDisplayItem(
-            check = snapped,
-            availableChoices = snapped.availableChoices,
-            choiceMeters = mapOf(
-                RouteCheck.Choice.Matched to 620.0,
-                RouteCheck.Choice.Gps to 635.0
-            ),
-            isFocused = true
-        ),
-        RouteCheckDisplayItem(
-            check = ambiguous,
-            availableChoices = ambiguous.availableChoices,
-            choiceMeters = mapOf(
-                RouteCheck.Choice.Gps to 290.0,
-                RouteCheck.Choice.Alternative(0) to 310.0,
-                RouteCheck.Choice.Alternative(1) to 345.0
-            ),
-            isFocused = false
-        )
-    )
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
             Column(
@@ -99,7 +102,7 @@ private fun RouteChecksPreviewHost(darkTheme: Boolean) {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 RouteChecksCard(
-                    checks = items,
+                    checks = previewChecks,
                     distanceUnit = DistanceUnit.METRIC,
                     enabled = true,
                     lockedBySteps = false,
