@@ -53,9 +53,18 @@ data class RouteStroke(
     val none: RouteNetworkSet = RouteNetworkSet.EMPTY,
     val dash: List<Double> = emptyList()
 ) {
+    /** Whether the stroke hides what is under it: every one but a see-through shadow. */
+    val isOpaque: Boolean
+        get() = (color ushr ALPHA_SHIFT and OPAQUE_ALPHA) == OPAQUE_ALPHA
+
     fun draws(networks: RouteNetworkSet): Boolean = networks.isSupersetOf(all) &&
         (any.isEmpty || networks.intersects(any)) &&
         !networks.intersects(none)
+
+    private companion object {
+        const val ALPHA_SHIFT = 24
+        const val OPAQUE_ALPHA = 0xFFL
+    }
 }
 
 /**
@@ -85,6 +94,9 @@ data class WaymarkRule(
  * one is a red edge on a blue line, and a regional route along a national one is orange dots on
  * it. The figures were read out of the style Waymarked Trails publishes under the GPL, which the
  * caption on Map Modes credits.
+ *
+ * Waymarked Trails drew them for a light page. Over a map drawn dark the same figures are laid on a
+ * light casing ([OverDarkMap]), and over a light one nothing is added.
  */
 object HikingRoutesStyle {
     /** The strokes a tile at slippy [zoom] is drawn with, the bottom one first. */
@@ -152,6 +164,77 @@ object HikingRoutesStyle {
         RouteNetwork.NATIONAL -> NATIONAL_FRAME
         RouteNetwork.REGIONAL -> REGIONAL_FRAME
         RouteNetwork.LOCAL, RouteNetwork.OTHER -> LOCAL_FRAME
+    }
+
+    /**
+     * The hiking routes over a map drawn dark: today OpenHikes Dark and OpenHikes Terrain Dark,
+     * which draw dark whatever the phone's theme, as every other map draws a light page whatever
+     * it. The map drawn decides, never the phone, and a locked Pro style draws the free light map.
+     *
+     * **Why.** Waymarked Trails' international red, national blue and local purple are dark inks.
+     * Over the dark map's ground (its land, woods, rock, ice and water) they reach about 1.0 to
+     * 2.5:1, so only their hue sets them apart from it: lost to a hiker with low vision or color
+     * blindness, and to anyone reading the map in sunlight. WCAG asks 3:1 of a graphic.
+     *
+     * **What.** A line whose outermost stroke is one of those inks is laid on a [CASING] stroke
+     * [CASING_EDGE] wider than its widest stroke on each side, under every stroke of its zoom.
+     *
+     * - **The color, #D9D6D1,** is the warm light gray the dark map writes road names in. It
+     *   clears 5.7:1 over the lightest dark ground (water) and keeps every ink it carries at 3.4:1
+     *   or more, the bright red of zoom 12 the least. White would clear 8.3 and 5.0:1, but at half
+     *   again the luminance it would be the brightest thing on a map made for the night, brighter
+     *   than its place names (#EDEBE7, 7.0 and 4.2:1). A darker gray fails: #C8C8C8 leaves the
+     *   bright red at 2.97:1.
+     * - **The width, 1 tile pixel a side at every zoom** (a dp on the map), is the pale rim a
+     *   route's sign wears, so a route and its sign share one edge. It is two device pixels or
+     *   more on most phones, which smoothing does not thin into a gray blur. Being the same on
+     *   every line it keeps the networks' widths in order and as far apart: from zoom 13 an
+     *   international line is cased to 11, a national one to 8 and a local one to 4.5. On a
+     *   continent's threads (1.3 and 2 wide at zooms 7 and 8) the casing is as wide as the ink or
+     *   wider: there a route first has to be seen at all, and the ink still runs down its middle.
+     * - **Regional orange is not cased,** nor is the pale band a local route is drawn on at zoom
+     *   12. Theirs are light inks that clear 3:1 over every dark ground already (4.2 and 3.6:1 at
+     *   worst), and a light casing would bring their edge down to 1.0 to 1.6:1 against it: a crisp
+     *   orange line would read as a wider, blurred cream one. Left as they are, the light inks
+     *   meet the ground and the dark ones their casing, each at 3:1 or more.
+     * - **Dashes.** The only dashed strokes are a regional route's dots along a national one,
+     *   drawn on that national line: its casing lies under the solid blue, so no gap of a dash
+     *   ever shows the casing through it.
+     * - **No shadows.** The see-through shadows under local and regional lines from zoom 13
+     *   lift a line off a light page. Over a dark one they are next to nothing (1.0 to 1.9:1),
+     *   and a shadow would lie between a local line and its casing, dimming the casing where the
+     *   purple meets it to under 3:1, so [strokes] leaves them out.
+     */
+    object OverDarkMap {
+        /** The casing's ARGB color. */
+        const val CASING: Long = 0xFFD9D6D1
+
+        /** How far the casing reaches past a line's widest stroke on each side, in tile pixels. */
+        const val CASING_EDGE = 1.0
+
+        /** The strokes a tile at slippy [zoom] is drawn with over a dark map, the bottom one first. */
+        fun strokes(zoom: Int): List<RouteStroke> = HikingRoutesStyle.strokes(zoom).filter { it.isOpaque }
+
+        /**
+         * How wide the casing under a line with [networks] is at slippy [zoom], in tile pixels, or
+         * `null` where the line has none: where it is not drawn, or its outermost stroke (its
+         * widest, the topmost of those) is a light ink.
+         */
+        fun casingWidth(networks: RouteNetworkSet, zoom: Int): Double? {
+            val drawn = strokes(zoom).filter { it.draws(networks) }
+            val widest = drawn.maxOfOrNull { it.width } ?: return null
+            val outermost = drawn.last { it.width == widest }
+            return if (outermost.color in darkInks) widest + 2 * CASING_EDGE else null
+        }
+
+        private val darkInks = setOf(
+            INTERNATIONAL,
+            INTERNATIONAL_BRIGHT,
+            INTERNATIONAL_DARK,
+            NATIONAL,
+            NATIONAL_BRIGHT,
+            LOCAL
+        )
     }
 
     private const val WIDE_CONTINENT_ZOOM = 9
