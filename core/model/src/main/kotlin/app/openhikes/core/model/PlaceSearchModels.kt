@@ -279,7 +279,7 @@ object TrailPointQuery {
                 }
             }
         }.trimEnd('\n')
-        return "[out:json][timeout:$TIMEOUT_SECONDS];\n(\n$filters\n);\nout tags center;"
+        return "[out:json][timeout:$TIMEOUT_SECONDS];\n(\n$filters\n);\nout tags bb;"
     }
 
     fun symbolFor(

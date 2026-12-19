@@ -339,10 +339,8 @@ class PlacesNearbyViewModelTest {
     )
 
     @Test
-    fun compactAndSidePanelAtSameZoomToggleZoomHintWithoutPanQueriesAndCornerPinMatchesOnlineAndOffline() = runTest {
-        val hikeId = HikeId("rec-corner")
-        val center = GeoCoordinate(47.62, 12.97)
-        val camera = MapCameraState(center = center, zoom = 10.6)
+    fun compactAndSidePanelAtSameZoomToggleZoomHintWithoutPanQueriesAndSearchTheProjectedCorner() = runTest {
+        val camera = MapCameraState(center = CORNER_CENTER, zoom = 10.6)
         val compact = projectCameraVisibleRegion(
             camera = camera,
             viewportWidth = 411.dp,
@@ -357,48 +355,13 @@ class PlacesNearbyViewModelTest {
             usablePadding = PaddingValues(start = 360.dp, top = 24.dp, bottom = 24.dp),
             layoutDirection = LayoutDirection.Ltr
         )!!
-
-        val cornerBounds = GeoBoundingBox(
-            southLat = 47.60889,
-            westLon = 12.95352,
-            northLat = 47.63111,
-            eastLon = 12.98648
-        )
-        val cornerRegion = MapVisibleRegion(
-            center = center,
-            bounds = cornerBounds,
-            latitudeDelta = cornerBounds.northLat - cornerBounds.southLat,
-            longitudeDelta = cornerBounds.eastLon - cornerBounds.westLon
-        )
-        val edgePeak = TrailPoint(
-            id = "osm-node-23",
-            hikeId = hikeId,
-            coordinate = GeoCoordinate(47.630008, 12.984848),
-            name = "Edge",
-            symbol = TrailPlaceSymbol.SUMMIT.rawValue
-        )
         val cameraTracker = MapCameraTracker().apply {
             update(camera)
             updateVisibleRegion(compact)
         }
         val overlayState = TrailPlacesOverlayState()
-        val pointSource = FakeTrailPointSource(placesList = listOf(edgePeak), cachedList = listOf(edgePeak))
-        val viewModel = PlacesNearbyViewModel(
-            rawHikeId = hikeId.value,
-            initialLatitude = center.latitude,
-            initialLongitude = center.longitude,
-            hikeRepository = FakeHikeRepository(
-                listOf(Hike(id = hikeId, title = "Corner Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
-            ),
-            userSettingsRepository = FakeUserSettingsRepository(),
-            recordingController = FakeRecordingController(),
-            trailPointSource = pointSource,
-            wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            mapCameraTracker = cameraTracker,
-            trailPlacesOverlayState = overlayState,
-            photoCaptureController = PhotoCaptureController()
-        )
+        val pointSource = FakeTrailPointSource(placesList = listOf(EDGE_PEAK), cachedList = listOf(EDGE_PEAK))
+        val viewModel = cornerViewModel(CORNER_CENTER, pointSource, cameraTracker, overlayState)
 
         viewModel.uiState.test {
             awaitItem()
@@ -414,27 +377,95 @@ class PlacesNearbyViewModelTest {
             assertThat(overlayState.claims.value.values.single().searchAreaPill?.isEnabled).isFalse()
 
             // Panning / updating the visible region must never issue a search query on its own.
-            cameraTracker.update(MapCameraState(center = center, zoom = 14.0))
-            cameraTracker.updateVisibleRegion(cornerRegion)
+            cameraTracker.update(MapCameraState(center = CORNER_CENTER, zoom = 14.0))
+            cameraTracker.updateVisibleRegion(CORNER_REGION)
             advanceUntilIdle()
             assertThat(pointSource.searchCount).isEqualTo(searchesAfterOpen)
             assertThat(expectMostRecentItem().isZoomedOutTooFar).isFalse()
 
-            // Online Search This Area returns the corner peak and list & map pins agree.
+            // Online Search This Area sends the projected bounds and returns the corner peak; list & pins agree.
             viewModel.onSearchVisibleArea()
             advanceUntilIdle()
             val online = expectMostRecentItem()
+            assertThat(pointSource.lastRequestedArea?.bounds).isEqualTo(CORNER_BOUNDS)
             assertThat(online.entries.map { it.entry.row.place.name }).containsExactly("Edge")
             assertThat(candidatePinIds(overlayState)).isEqualTo(online.entries.map { it.id })
-
-            // Offline Search This Area for the exact same area falls back to cache and keeps list & pins equal.
-            pointSource.nextOutage = PlaceSearchOutage.OFFLINE
-            viewModel.onSearchVisibleArea()
-            advanceUntilIdle()
-            val offline = expectMostRecentItem()
-            assertThat(offline.entries.map { it.entry.row.place.name }).containsExactly("Edge")
-            assertThat(candidatePinIds(overlayState)).isEqualTo(offline.entries.map { it.id })
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun offlineSearchThisAreaReadsTheCacheForTheSameProjectedBounds() = runTest {
+        // A fresh sheet opened far away holds nothing until the pill reads the cache for the visible bounds.
+        val offlineTracker = MapCameraTracker().apply {
+            update(MapCameraState(center = CORNER_CENTER, zoom = 14.0))
+            updateVisibleRegion(CORNER_REGION)
+        }
+        val offlineOverlay = TrailPlacesOverlayState()
+        val offlineSource = FakeTrailPointSource(
+            placesList = emptyList(),
+            cachedList = listOf(EDGE_PEAK),
+            nextOutage = PlaceSearchOutage.OFFLINE
+        )
+        val offlineViewModel = cornerViewModel(GeoCoordinate(0.0, 0.0), offlineSource, offlineTracker, offlineOverlay)
+        offlineViewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().entries).isEmpty()
+            assertThat(candidatePinIds(offlineOverlay)).isEmpty()
+
+            offlineViewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val offline = expectMostRecentItem()
+            assertThat(offlineSource.lastRequestedArea?.bounds).isEqualTo(CORNER_BOUNDS)
+            assertThat(offlineSource.lastCachedArea?.bounds).isEqualTo(CORNER_BOUNDS)
+            assertThat(offline.entries.map { it.entry.row.place.name }).containsExactly("Edge")
+            assertThat(candidatePinIds(offlineOverlay)).isEqualTo(offline.entries.map { it.id })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun cornerViewModel(
+        opening: GeoCoordinate,
+        pointSource: FakeTrailPointSource,
+        cameraTracker: MapCameraTracker,
+        overlayState: TrailPlacesOverlayState
+    ) = PlacesNearbyViewModel(
+        rawHikeId = CORNER_HIKE.value,
+        initialLatitude = opening.latitude,
+        initialLongitude = opening.longitude,
+        hikeRepository = FakeHikeRepository(
+            listOf(Hike(id = CORNER_HIKE, title = "Corner Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
+        ),
+        userSettingsRepository = FakeUserSettingsRepository(),
+        recordingController = FakeRecordingController(),
+        trailPointSource = pointSource,
+        wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
+        mapClaimCoordinator = MapClaimCoordinator(),
+        mapCameraTracker = cameraTracker,
+        trailPlacesOverlayState = overlayState,
+        photoCaptureController = PhotoCaptureController()
+    )
+
+    private companion object {
+        val CORNER_HIKE = HikeId("rec-corner")
+        val CORNER_CENTER = GeoCoordinate(47.62, 12.97)
+
+        // The box a live search of a zoom-14 camera here asks for; its corner is outside the inscribed circle.
+        val CORNER_BOUNDS =
+            GeoBoundingBox(southLat = 47.60889, westLon = 12.95352, northLat = 47.63111, eastLon = 12.98648)
+        val CORNER_REGION = MapVisibleRegion(
+            center = CORNER_CENTER,
+            bounds = CORNER_BOUNDS,
+            latitudeDelta = CORNER_BOUNDS.northLat - CORNER_BOUNDS.southLat,
+            longitudeDelta = CORNER_BOUNDS.eastLon - CORNER_BOUNDS.westLon
+        )
+        val EDGE_PEAK = TrailPoint(
+            id = "osm-node-23",
+            hikeId = CORNER_HIKE,
+            coordinate = GeoCoordinate(47.630008, 12.984848),
+            name = "Edge",
+            symbol = TrailPlaceSymbol.SUMMIT.rawValue
+        )
     }
 }

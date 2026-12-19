@@ -146,7 +146,8 @@ class MapCameraTracker @Inject constructor() {
         fun communityRegionFor(visibleRegion: MapVisibleRegion): CommunityMapRegion = CommunityMapRegion(
             center = visibleRegion.center,
             latitudeDelta = visibleRegion.latitudeDelta.coerceIn(MIN_SPAN_DEGREES, MAX_LAT_SPAN_DEGREES),
-            longitudeDelta = visibleRegion.longitudeDelta.coerceIn(MIN_SPAN_DEGREES, MAX_LON_SPAN_DEGREES)
+            longitudeDelta = visibleRegion.longitudeDelta.coerceIn(MIN_SPAN_DEGREES, MAX_LON_SPAN_DEGREES),
+            bounds = visibleRegion.bounds
         )
 
         fun communityRegionFor(camera: MapCameraState): CommunityMapRegion {

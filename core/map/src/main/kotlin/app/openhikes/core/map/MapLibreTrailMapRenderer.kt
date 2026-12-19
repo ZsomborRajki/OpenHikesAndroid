@@ -2,7 +2,6 @@ package app.openhikes.core.map
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.plus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -249,6 +248,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             viewportPadding = viewportPadding,
             cameraFocusPadding = cameraFocusPadding,
             mapSizePxProvider = { mapSizePx },
+            sheetTopProvider = sheetTopProvider,
             onStyleLoaded = {
                 // A remote vector style counts as drawn once it loaded with a connection allowed.
                 // A raster style's base is not the remote style, so its load proves nothing: the
@@ -510,25 +510,27 @@ private fun ObserveVisibleRegionEffect(
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
     mapSizePxProvider: () -> IntSize,
+    sheetTopProvider: () -> Float,
     onVisibleRegionChanged: (MapVisibleRegion?) -> Unit
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
-    val usablePadding = remember(viewportPadding, cameraFocusPadding) { viewportPadding + cameraFocusPadding }
-    val currentUsablePadding by rememberUpdatedState(usablePadding)
+    val currentViewportPadding by rememberUpdatedState(viewportPadding)
+    val currentFocusPadding by rememberUpdatedState(cameraFocusPadding)
     val currentLayoutDirection by rememberUpdatedState(layoutDirection)
     val currentDensity by rememberUpdatedState(density)
     val currentMapSizePxProvider by rememberUpdatedState(mapSizePxProvider)
+    val currentSheetTopProvider by rememberUpdatedState(sheetTopProvider)
     val currentOnVisibleRegionChanged by rememberUpdatedState(onVisibleRegionChanged)
 
     LaunchedEffect(mapState) {
         snapshotFlow {
             // Read cameraPosition and viewport so projection re-runs on pan/zoom/rotate/tilt and
-            // when MapLibre's viewport attaches or resizes.
+            // when MapLibre's viewport attaches or resizes; the sheet top so a drag re-decides it.
             mapState.cameraPosition
             val hasViewport = mapState.viewport != null
             val sizePx = currentMapSizePxProvider()
-            val padding = currentUsablePadding
+            val sheetTopPx = currentSheetTopProvider()
             val direction = currentLayoutDirection
             val activeDensity = currentDensity
             if (!hasViewport || sizePx.width <= 0 || sizePx.height <= 0) {
@@ -536,10 +538,17 @@ private fun ObserveVisibleRegionEffect(
             } else {
                 val widthDp = with(activeDensity) { sizePx.width.toDp() }
                 val heightDp = with(activeDensity) { sizePx.height.toDp() }
+                val sheetTopDp = if (sheetTopPx.isFinite()) with(activeDensity) { sheetTopPx.toDp() } else null
                 projectVisibleRegion(
                     viewportWidth = widthDp,
                     viewportHeight = heightDp,
-                    usablePadding = padding,
+                    usablePadding = visibleSearchPadding(
+                        viewportPadding = currentViewportPadding,
+                        cameraFocusPadding = currentFocusPadding,
+                        layoutDirection = direction,
+                        viewportHeight = heightDp,
+                        sheetTop = sheetTopDp
+                    ),
                     layoutDirection = direction,
                     screenToCoordinate = { dpOffset ->
                         mapState.positionFromScreenLocation(dpOffset)?.toGeoCoordinateOrNull()
@@ -562,6 +571,7 @@ private fun BindTrailMapEffects(
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
     mapSizePxProvider: () -> IntSize,
+    sheetTopProvider: () -> Float,
     onStyleLoaded: () -> Unit,
     interactions: () -> MapInteractionEvents,
     onCameraCommandHandled: (Long) -> Unit
@@ -587,6 +597,7 @@ private fun BindTrailMapEffects(
         viewportPadding = viewportPadding,
         cameraFocusPadding = cameraFocusPadding,
         mapSizePxProvider = mapSizePxProvider,
+        sheetTopProvider = sheetTopProvider,
         onVisibleRegionChanged = { currentInteractions().onVisibleRegionChanged(it) }
     )
 

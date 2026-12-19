@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,6 +61,7 @@ import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.map.WalkTimeLeftBubble
 import app.openhikes.core.map.projectCameraVisibleRegion
+import app.openhikes.core.map.visibleSearchPadding
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
@@ -249,11 +249,19 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         } else {
             val widthDp = with(inputs.density) { inputs.sizePx.width.toDp() }
             val heightDp = with(inputs.density) { inputs.sizePx.height.toDp() }
+            val sheetTopPx = sheetTop()
+            val sheetTopDp = if (sheetTopPx.isFinite()) with(inputs.density) { sheetTopPx.toDp() } else null
             projectCameraVisibleRegion(
                 camera = camera,
                 viewportWidth = widthDp,
                 viewportHeight = heightDp,
-                usablePadding = inputs.viewportPadding + inputs.focusPadding,
+                usablePadding = visibleSearchPadding(
+                    viewportPadding = inputs.viewportPadding,
+                    cameraFocusPadding = inputs.focusPadding,
+                    layoutDirection = inputs.layoutDirection,
+                    viewportHeight = heightDp,
+                    sheetTop = sheetTopDp
+                ),
                 layoutDirection = inputs.layoutDirection
             )
         }

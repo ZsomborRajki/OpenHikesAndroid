@@ -1,9 +1,11 @@
 package app.openhikes.core.map
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.model.CommunityQueryPolicy
+import app.openhikes.core.model.CuratedTrailQuery
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailPointQuery
 import com.google.common.truth.Truth.assertThat
@@ -143,6 +145,86 @@ class MapVisibleRegionTest {
         assertThat(boxes).hasSize(2)
         assertThat(boxes.any { it.west > 179.0 && it.east <= 180.0 }).isTrue()
         assertThat(boxes.any { it.west >= -180.0 && it.east < -179.0 }).isTrue()
+    }
+
+    @Test
+    fun anExpandedSheetLeavesTheSearchLessMapThanTheHalfSheetItIsFramedAs() {
+        val camera = MapCameraState(center = GeoCoordinate(47.62, 12.97), zoom = 14.0)
+        val viewport = PaddingValues(top = 80.dp, bottom = 140.dp)
+        // Camera framing counts the expanded sheet as half height, so both detents share this.
+        val focus = PaddingValues(bottom = 300.dp)
+        fun searched(sheetTop: Dp?) = projectCameraVisibleRegion(
+            camera = camera,
+            viewportWidth = 411.dp,
+            viewportHeight = 891.dp,
+            usablePadding = visibleSearchPadding(viewport, focus, LayoutDirection.Ltr, 891.dp, sheetTop),
+            layoutDirection = LayoutDirection.Ltr
+        )!!
+
+        val half = searched(sheetTop = 451.dp)
+        val expanded = searched(sheetTop = 200.dp)
+        assertThat(expanded.bounds.southLat).isGreaterThan(half.bounds.southLat)
+        assertThat(expanded.latitudeDelta).isLessThan(half.latitudeDelta)
+        // A sheet lowered below the peek inset never gives back the map the viewport leaves out.
+        assertThat(searched(sheetTop = 880.dp)).isEqualTo(
+            projectCameraVisibleRegion(camera, 411.dp, 891.dp, viewport, LayoutDirection.Ltr)
+        )
+        // With no sheet measured, the camera's framing inset stands in for it.
+        assertThat(searched(sheetTop = null)).isEqualTo(
+            projectCameraVisibleRegion(
+                camera,
+                411.dp,
+                891.dp,
+                PaddingValues(top = 80.dp, bottom = 440.dp),
+                LayoutDirection.Ltr
+            )
+        )
+    }
+
+    @Test
+    fun aViewShowingSeveralWorldCopiesReadsAsTheWholeWorld() {
+        // At zoom 1 a 2,048 dp map shows two worlds side by side: its center and side midpoints
+        // all project to the same longitude.
+        val camera = MapCameraState(center = GeoCoordinate(10.0, 20.0), zoom = 1.0)
+        val region = projectCameraVisibleRegion(camera, 2_048.dp, 800.dp, PaddingValues(0.dp), LayoutDirection.Ltr)!!
+
+        assertThat(region.longitudeDelta).isEqualTo(360.0)
+        assertThat(region.bounds.westLon).isEqualTo(-180.0)
+        assertThat(region.bounds.eastLon).isEqualTo(180.0)
+        val tracker = MapCameraTracker().apply {
+            update(camera)
+            updateVisibleRegion(region)
+        }
+        assertThat(tracker.currentSearchableArea()).isNull()
+        assertThat(CommunityQueryPolicy.searchArea(tracker.currentCommunityRegion())).isNull()
+
+        // Less than one world across still reads its real span.
+        val narrower = projectCameraVisibleRegion(camera, 600.dp, 800.dp, PaddingValues(0.dp), LayoutDirection.Ltr)!!
+        assertThat(narrower.longitudeDelta).isWithin(1.0).of(600.0 / 1_024.0 * 360.0)
+    }
+
+    @Test
+    fun aTiltedViewAsksCommunityForTheGroundItShowsAndTitleSearchStaysCircular() {
+        val camera = MapCameraState(center = GeoCoordinate(47.62, 12.97), zoom = 12.0, pitch = 50.0)
+        val region = projectCameraVisibleRegion(camera, 411.dp, 891.dp, PaddingValues(0.dp), LayoutDirection.Ltr)!!
+        val northReach = region.bounds.northLat - region.center.latitude
+        val southReach = region.center.latitude - region.bounds.southLat
+        assertThat(northReach).isGreaterThan(southReach * 1.5)
+
+        val tracker = MapCameraTracker().apply {
+            update(camera)
+            updateVisibleRegion(region)
+        }
+        val area = CommunityQueryPolicy.searchArea(tracker.currentCommunityRegion())!!
+        val box = CuratedTrailQuery.searchBoxes(area).single()
+        assertThat(box.north).isWithin(1e-9).of(region.bounds.northLat)
+        assertThat(box.south).isWithin(1e-9).of(region.bounds.southLat)
+        assertThat(box.west).isWithin(1e-9).of(region.bounds.westLon)
+        assertThat(box.east).isWithin(1e-9).of(region.bounds.eastLon)
+
+        val title = tracker.currentTitleSearchArea()!!
+        assertThat(title.bounds).isNull()
+        assertThat(title.visibleSpan).isNull()
     }
 
     @Test
