@@ -1,6 +1,7 @@
 package app.openhikes.core.data.di
 
 import android.content.Context
+import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
@@ -30,6 +31,7 @@ import app.openhikes.core.data.DefaultPhotoShareRepository
 import app.openhikes.core.data.DefaultReliefSquaresSource
 import app.openhikes.core.data.DefaultSharedHikeRepository
 import app.openhikes.core.data.DefaultWeatherRepository
+import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.data.DownloadedElevationSquares
 import app.openhikes.core.data.DownloadedTrailCells
 import app.openhikes.core.data.DurableLibraryHikeRepository
@@ -74,6 +76,7 @@ import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.data.ReliefSquaresSource
 import app.openhikes.core.data.ShareCacheSweepScheduler
 import app.openhikes.core.data.SharedHikeRepository
+import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.StoredCommonsPhotosConsent
 import app.openhikes.core.data.TrailDraftRepository
@@ -110,6 +113,7 @@ import java.io.File
 import java.util.UUID
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * Hilt bindings for `:core:data` repositories, GPX IO, and offline country archive storage.
@@ -371,6 +375,31 @@ object OfflineStoreProvidesModule {
             libraryStorage = libraryStorage,
             durableDirectory = directory,
             temporaryDirectory = File(context.cacheDir, LibraryHikePhotoStore.TEMPORARY_DIRECTORY_NAME),
+            ioDispatcher = ioDispatcher,
+            defaultDispatcher = defaultDispatcher
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideStagedPlacePhotoStore(
+        @ApplicationContext context: Context,
+        launchConfigHolder: LaunchConfigHolder,
+        photoFileIo: PhotoFileIo,
+        @ApplicationScope applicationScope: CoroutineScope,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    ): StagedPlacePhotoStore {
+        val config = launchConfigHolder.current.value
+        val directory = if (config.isUiTesting && config.useInMemoryDatabase) {
+            File(context.cacheDir, "ui_test_staged_place_photos_${UUID.randomUUID()}")
+        } else {
+            File(context.noBackupFilesDir, StagedPlacePhotoStore.DIRECTORY_NAME)
+        }
+        return DiskStagedPlacePhotoStore(
+            rootDir = directory,
+            photoFileIo = photoFileIo,
+            cleanupScope = applicationScope,
             ioDispatcher = ioDispatcher,
             defaultDispatcher = defaultDispatcher
         )

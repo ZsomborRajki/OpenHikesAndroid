@@ -325,6 +325,7 @@ private fun AddPlaceFormContent(
         StagedPlacePhotosSection(
             stagedPhotos = uiState.stagedPhotos,
             isBusy = uiState.isSaving || uiState.isStagingPhoto,
+            canRemove = !uiState.isSaving,
             onTakePhoto = onTakePhoto,
             onAddPhotos = onAddPhotos,
             onRemoveStagedPhoto = onRemoveStagedPhoto
