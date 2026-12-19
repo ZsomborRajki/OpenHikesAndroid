@@ -7,6 +7,7 @@ import app.openhikes.core.model.WikidataPhoto
 import app.openhikes.core.model.WikidataPlace
 import app.openhikes.core.model.WikidataPlaceSource
 import app.openhikes.core.model.WikipediaArticle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -16,6 +17,7 @@ internal class DeferredWikidataPlaceSource : WikidataPlaceSource {
 
     private val queues = HashMap<String, ArrayDeque<Pending>>()
     private val callCounts = HashMap<String, Int>()
+    private val cancellationCounts = HashMap<String, Int>()
 
     fun enqueue(item: String, ignoreCancellation: Boolean = false): CompletableDeferred<WikidataFetchResult> {
         val deferred = CompletableDeferred<WikidataFetchResult>()
@@ -25,6 +27,8 @@ internal class DeferredWikidataPlaceSource : WikidataPlaceSource {
 
     fun callsFor(item: String): Int = callCounts[item] ?: 0
 
+    fun cancellationsFor(item: String): Int = cancellationCounts[item] ?: 0
+
     override suspend fun place(item: String): WikidataFetchResult {
         callCounts[item] = (callCounts[item] ?: 0) + 1
         val pending = queues[item]?.removeFirstOrNull()
@@ -32,7 +36,12 @@ internal class DeferredWikidataPlaceSource : WikidataPlaceSource {
         return if (pending.ignoreCancellation) {
             withContext(NonCancellable) { pending.deferred.await() }
         } else {
-            pending.deferred.await()
+            try {
+                pending.deferred.await()
+            } catch (cancelled: CancellationException) {
+                cancellationCounts[item] = cancellationsFor(item) + 1
+                throw cancelled
+            }
         }
     }
 }

@@ -383,21 +383,31 @@ class PlacesNearbyViewModelTest {
             awaitItem()
             advanceUntilIdle()
 
-            // Closing the card invalidates an in-flight lookup.
-            val abandoned = source.enqueue("Q101", ignoreCancellation = true)
+            // Closing the card cancels the in-flight lookup before its reply arrives.
+            val abandoned = source.enqueue("Q101")
             viewModel.onSelectPlace(p1.id)
             runCurrent()
             viewModel.onCloseCard()
+            runCurrent()
+            assertThat(source.cancellationsFor("Q101")).isEqualTo(1)
             abandoned.complete(WikidataFetchResult.Failed("cancelled"))
             advanceUntilIdle()
             assertThat(viewModel.uiState.value.selectedCard).isNull()
 
-            // Reselecting loads an incomplete answer; reopening shows cached prose immediately and retries.
+            // A closed request that ignores cancellation and finishes after the reopened one neither
+            // clears the open card nor leaves a stale answer that stops the next reopen from retrying.
+            val stale = source.enqueue("Q101", ignoreCancellation = true)
             val partialReply = source.enqueue("Q101")
+            viewModel.onSelectPlace(p1.id)
+            runCurrent()
+            viewModel.onCloseCard()
             viewModel.onSelectPlace(p1.id)
             partialReply.complete(WikidataFetchResult.Found(partialQ1))
             advanceUntilIdle()
             assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(partialQ1)
+            stale.complete(WikidataFetchResult.Found(null))
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.selectedCard?.wikidataPlace).isEqualTo(partialQ1)
 
             viewModel.onCloseCard()
             advanceUntilIdle()
@@ -435,10 +445,12 @@ class PlacesNearbyViewModelTest {
             awaitItem()
             advanceUntilIdle()
 
-            val lateQ2 = source.enqueue("Q202", ignoreCancellation = true)
+            val lateQ2 = source.enqueue("Q202")
             viewModel.onSelectPlace(p2.id)
             runCurrent()
             viewModel.onSelectPlace(plain.id)
+            runCurrent()
+            assertThat(source.cancellationsFor("Q202")).isEqualTo(1)
             lateQ2.complete(WikidataFetchResult.Found(completeWikidataPlace("Q202", "Second Peak", "Bob")))
             advanceUntilIdle()
 
