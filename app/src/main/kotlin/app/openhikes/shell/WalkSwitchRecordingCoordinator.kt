@@ -64,14 +64,13 @@ internal class WalkSwitchRecordingCoordinator(
     }
 
     fun onRequestEndWalkForRecording() {
-        if (recordingController.state.value.isActive) return
-        if (holdsKeptRecording()) {
-            dispatchProceed(seed = null, onProceedToRecording = null)
-            return
-        }
         val session = trailWalkController.sessionState.value
-        val activeWalk = session.activeWalkKey ?: return
-        endWalkPromptState.update { it.openAsk(activeWalk, session.walkedHikeTitle) }
+        val activeWalk = session.activeWalkKey
+        when {
+            recordingController.state.value.isActive -> Unit
+            holdsKeptRecording() -> dispatchProceed(seed = null, onProceedToRecording = null)
+            activeWalk != null -> endWalkPromptState.update { it.openAsk(activeWalk, session.walkedHikeTitle) }
+        }
     }
 
     fun onCancelEndWalkForRecording() {
@@ -82,13 +81,11 @@ internal class WalkSwitchRecordingCoordinator(
         expectedWalk: AskedWalkKey? = null,
         onProceedToRecording: ((RecordingSeed?) -> Unit)? = null
     ) {
-        if (recordingController.state.value.isActive) {
+        val recording = recordingController.state.value
+        if (recording.isActive || recording.keptRecording != null) {
             endWalkPromptState.update { it.dismissDialog() }
-            return
-        }
-        if (holdsKeptRecording()) {
-            endWalkPromptState.update { it.dismissDialog() }
-            dispatchProceed(seed = null, onProceedToRecording = onProceedToRecording)
+            // A kept hike refuses every start: its card on the recording screen says why.
+            if (!recording.isActive) dispatchProceed(seed = null, onProceedToRecording = onProceedToRecording)
             return
         }
         val currentWalk = trailWalkController.sessionState.value.activeWalkKey
