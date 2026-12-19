@@ -34,6 +34,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.components.ElevationProfileChart
@@ -141,7 +142,10 @@ fun CommunityTrailPreviewScreen(
             }
             when (uiState.phase) {
                 CommunityPreviewPhase.LOADING -> CommunityPreviewLoadingCard()
-                CommunityPreviewPhase.FAILED -> CommunityPreviewFailureCard(onRetry = onRetry)
+                CommunityPreviewPhase.FAILED -> CommunityPreviewFailureCard(
+                    outage = uiState.failureOutage,
+                    onRetry = onRetry
+                )
                 CommunityPreviewPhase.LOADED -> if (listing != null) {
                     CommunityPreviewLoadedSections(
                         uiState = uiState,
@@ -301,7 +305,7 @@ private fun CommunityPreviewLoadingCard() {
 }
 
 @Composable
-private fun CommunityPreviewFailureCard(onRetry: () -> Unit) {
+private fun CommunityPreviewFailureCard(outage: CuratedTrailOutage?, onRetry: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(StateCardCorner),
@@ -322,12 +326,24 @@ private fun CommunityPreviewFailureCard(onRetry: () -> Unit) {
                 tint = MaterialTheme.colorScheme.error
             )
             Text(
-                text = stringResource(R.string.community_preview_failure_title),
+                text = stringResource(
+                    when (outage) {
+                        CuratedTrailOutage.OFFLINE -> R.string.community_outage_offline_title
+                        CuratedTrailOutage.RATE_LIMITED -> R.string.community_outage_rate_limited_title
+                        CuratedTrailOutage.UNAVAILABLE, null -> R.string.community_preview_failure_title
+                    }
+                ),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = stringResource(R.string.community_preview_failure_body),
+                text = stringResource(
+                    when (outage) {
+                        CuratedTrailOutage.OFFLINE -> R.string.community_outage_offline_suggestion
+                        CuratedTrailOutage.RATE_LIMITED -> R.string.community_preview_rate_limited_body
+                        CuratedTrailOutage.UNAVAILABLE, null -> R.string.community_preview_failure_body
+                    }
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center

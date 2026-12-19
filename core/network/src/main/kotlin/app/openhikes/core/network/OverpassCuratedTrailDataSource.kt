@@ -8,6 +8,7 @@ import app.openhikes.core.model.CuratedListing
 import app.openhikes.core.model.CuratedTrail
 import app.openhikes.core.model.CuratedTrailBoundingBox
 import app.openhikes.core.model.CuratedTrailFacts
+import app.openhikes.core.model.CuratedTrailLookup
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailQuery
@@ -29,7 +30,7 @@ import kotlinx.serialization.json.Json
 interface OverpassCuratedTrailDataSource {
     suspend fun queryTrails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome
 
-    suspend fun fetchTrail(relationId: Long): CuratedTrail?
+    suspend fun fetchTrail(relationId: Long): CuratedTrailLookup
 
     suspend fun readCachedTrails(area: CommunitySearchArea, limit: Int): List<CuratedTrail>
 
@@ -59,21 +60,24 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
             }
         }
 
-    override suspend fun fetchTrail(relationId: Long): CuratedTrail? = withContext(ioDispatcher) {
-        if (relationId <= 0L) return@withContext null
-        readCachedTrail(relationId)?.let { return@withContext it }
-        val query = CuratedTrailQuery.geometryQuery(listOf(relationId)) ?: return@withContext null
+    override suspend fun fetchTrail(relationId: Long): CuratedTrailLookup = withContext(ioDispatcher) {
+        if (relationId <= 0L) return@withContext CuratedTrailLookup.NotFound
+        readCachedTrail(relationId)?.let { return@withContext CuratedTrailLookup.Found(it) }
+        val query = CuratedTrailQuery.geometryQuery(listOf(relationId))
+            ?: return@withContext CuratedTrailLookup.NotFound
         when (
             val outcome = overpassClient.execute(query) { bytes ->
                 CuratedTrailOverpassDecoder.fromListingWithLines(bytes).firstOrNull { it.relationId == relationId }
             }
         ) {
-            is OverpassOutcome.Success -> {
-                val trail = outcome.value
-                if (trail != null) saveCachedTrails(listOf(trail))
-                trail
+            is OverpassOutcome.Success -> when (val trail = outcome.value) {
+                null -> CuratedTrailLookup.NotFound
+                else -> {
+                    saveCachedTrails(listOf(trail))
+                    CuratedTrailLookup.Found(trail)
+                }
             }
-            is OverpassOutcome.Failed -> null
+            is OverpassOutcome.Failed -> CuratedTrailLookup.Failed(outcome.failure.toCuratedTrailOutage())
         }
     }
 

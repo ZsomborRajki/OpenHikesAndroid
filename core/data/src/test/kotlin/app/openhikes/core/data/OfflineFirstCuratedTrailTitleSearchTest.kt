@@ -4,6 +4,7 @@ import app.openhikes.core.common.community.TrailCellFile
 import app.openhikes.core.model.CommunityQueryPolicy
 import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.CuratedTrail
+import app.openhikes.core.model.CuratedTrailLookup
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailQuery
@@ -69,7 +70,7 @@ class OfflineFirstCuratedTrailTitleSearchTest {
         assertThat(answer.trails.map { it.relationId }).containsExactly(sisakvirag.relationId)
         assertThat(answer.trails.first().route.size).isGreaterThan(1)
         assertThat(answer.isMissingSquares).isFalse()
-        assertThat(opened?.title).isEqualTo(sisakvirag.tags["name"])
+        assertThat(opened.trailOrNull?.title).isEqualTo(sisakvirag.tags["name"])
         assertThat(remoteCells.readCellsCalls).isAtLeast(1)
         assertThat(overpass.queryCalls).isEqualTo(0)
         assertThat(overpass.fetchTrailCalls).isEqualTo(0)
@@ -200,9 +201,9 @@ class OfflineFirstCuratedTrailTitleSearchTest {
             return CuratedTrailOutcome.Failed(CuratedTrailOutage.UNAVAILABLE)
         }
 
-        override suspend fun fetchTrail(relationId: Long): CuratedTrail? {
+        override suspend fun fetchTrail(relationId: Long): CuratedTrailLookup {
             fetchTrailCalls += 1
-            return null
+            return CuratedTrailLookup.NotFound
         }
 
         override suspend fun readCachedTrails(area: CommunitySearchArea, limit: Int): List<CuratedTrail> = emptyList()

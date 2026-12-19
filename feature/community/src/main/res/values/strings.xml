@@ -55,6 +55,7 @@
     <string name="community_preview_loading">Loading route…</string>
     <string name="community_preview_failure_title">Couldn’t load this trail</string>
     <string name="community_preview_failure_body">Check your connection and try again.</string>
+    <string name="community_preview_rate_limited_body">Wait a moment and try again.</string>
     <string name="community_preview_elevation_credit">Elevation from %1$s.</string>
     <string name="community_preview_stats_distance">Distance</string>
     <string name="community_preview_stats_gain">Elevation gain</string>

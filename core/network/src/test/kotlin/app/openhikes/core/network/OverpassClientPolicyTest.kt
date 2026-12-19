@@ -3,6 +3,7 @@ package app.openhikes.core.network
 import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.CuratedTrail
 import app.openhikes.core.model.CuratedTrailBoundingBox
+import app.openhikes.core.model.CuratedTrailLookup
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.GeoCoordinate
@@ -149,7 +150,7 @@ class OverpassClientPolicyTest {
         assertThat(wide.isComplete).isTrue()
 
         val preview = harness.trails.fetchTrail(10_412L)
-        assertThat(preview?.relationId).isEqualTo(10_412L)
+        assertThat(preview.trailOrNull?.relationId).isEqualTo(10_412L)
 
         val places = harness.places.queryPlaces(
             TrailPointQuery.searchBoxes(PLACE_AREA),
@@ -165,20 +166,23 @@ class OverpassClientPolicyTest {
         harness.trails.cacheTrails(listOf(sampleTrail(10_411L, "Almbachklamm Trail")))
 
         harness.setNetwork(METERED_DATA_SAVER)
-        assertThat(harness.trails.fetchTrail(10_411L)?.relationId).isEqualTo(10_411L)
-        assertThat(harness.trails.fetchTrail(10_412L)).isNull()
+        assertThat(harness.trails.fetchTrail(10_411L).trailOrNull?.relationId).isEqualTo(10_411L)
+        assertThat(harness.trails.fetchTrail(10_412L))
+            .isEqualTo(CuratedTrailLookup.Failed(CuratedTrailOutage.OFFLINE))
         assertThat(harness.requestCount.get()).isEqualTo(0)
 
         harness.setNetwork(ONLINE_UNMETERED)
         harness.deadline.recordRateLimit("60")
-        assertThat(harness.trails.fetchTrail(10_411L)?.relationId).isEqualTo(10_411L)
-        assertThat(harness.trails.fetchTrail(10_412L)).isNull()
+        assertThat(harness.trails.fetchTrail(10_411L).trailOrNull?.relationId).isEqualTo(10_411L)
+        assertThat(harness.trails.fetchTrail(10_412L))
+            .isEqualTo(CuratedTrailLookup.Failed(CuratedTrailOutage.RATE_LIMITED))
         assertThat(harness.requestCount.get()).isEqualTo(0)
 
         // Direct preview 200 timeout remark sets the shared busy wait for places too.
         harness.clock.advanceBy(Duration.ofSeconds(60))
         harness.responder = { _, _ -> jsonResponse(200, TIMED_OUT_REMARK_JSON) }
-        assertThat(harness.trails.fetchTrail(10_412L)).isNull()
+        assertThat(harness.trails.fetchTrail(10_412L))
+            .isEqualTo(CuratedTrailLookup.Failed(CuratedTrailOutage.RATE_LIMITED))
         assertThat(harness.requestCount.get()).isEqualTo(1)
 
         val blockedPlaces = harness.places.queryPlaces(
