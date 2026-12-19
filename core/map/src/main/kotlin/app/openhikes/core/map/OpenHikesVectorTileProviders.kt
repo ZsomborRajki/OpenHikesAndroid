@@ -5,6 +5,7 @@ import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.TileAddress
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.network.VectorTileFetchResult
 import app.openhikes.core.network.VectorTileNetworkClient
@@ -91,7 +92,8 @@ private suspend fun resolveVectorTile(
     return when {
         !address.isValid -> EMPTY_TILE
         offline != null -> offline
-        !tileNetworkPolicy.allowsInteractiveRequests.value -> heldWithNoConnection(address, readOffline, kept)
+        !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed ->
+            heldWithNoConnection(address, readOffline, kept)
 
         else -> when (val fetched = fetchOnline(address)) {
             is VectorTileFetchResult.Tile -> fetched.bytes.also { kept.tiles.offer(keptKey, it) }

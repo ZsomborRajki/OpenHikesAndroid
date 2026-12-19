@@ -3,6 +3,7 @@ package app.openhikes.core.map
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.vectortile.OpenHikesWaterTileComposer
 import app.openhikes.core.model.TileAddress
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -121,7 +122,7 @@ internal class OpenHikesWaterTileProvider(
         return when {
             failure is CancellationException -> throw failure
             failure != null -> {
-                val online = tileNetworkPolicy.allowsInteractiveRequests.value
+                val online = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
                 ExtrasOutcome.Unavailable(isOnline = online)
             }
             else -> ExtrasOutcome.Ready(attempt.getOrThrow())

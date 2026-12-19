@@ -7,6 +7,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.ReliefContours
 import app.openhikes.core.model.TileAddress
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -44,7 +45,7 @@ internal class OpenHikesReliefResourceProvider @Inject constructor(
 
     internal suspend fun loadUrl(url: String): MapResourceLoad {
         val parsed = parseUrl(url) ?: return MapResourceLoad.NoContent()
-        val allowNetwork = tileNetworkPolicy.allowsInteractiveRequests.value
+        val allowNetwork = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
         return when (val answer = reliefSquaresSource.heights(parsed.tile, allowNetwork = allowNetwork)) {
             ReliefHeightsAnswer.Unshaded -> MapResourceLoad.NoContent()
             is ReliefHeightsAnswer.Heights -> renderResponse(parsed, answer.heights, isProvisional = false)
