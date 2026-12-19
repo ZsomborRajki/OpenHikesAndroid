@@ -94,11 +94,24 @@ internal class HttpOfflineCountryServer @Inject constructor(
         onProgress: (Long) -> Unit
     ): OfflineFileTransferStatus = withContext(ioDispatcher) {
         val url = fileUrl(file)
+        if (file.byteCount <= 0L) {
+            throw IOException("Invalid advertised file size ${file.byteCount} for ${file.fileName}")
+        }
+        require(maxBytesToTransfer == null || maxBytesToTransfer > 0L) {
+            "maxBytesToTransfer must be positive when provided: $maxBytesToTransfer"
+        }
         partialFile.parentFile?.mkdirs()
         val existingBytes = if (partialFile.isFile) partialFile.length() else 0L
         val resumeOffset = if (existingBytes in 1L until file.byteCount) existingBytes else 0L
-        val remainingBytes = (file.byteCount - resumeOffset).coerceAtLeast(0L)
-        val sliceBytes = maxBytesToTransfer?.takeIf { it > 0L && it < remainingBytes }
+        val remainingBytes = file.byteCount - resumeOffset
+        val sliceBytes = maxBytesToTransfer?.takeIf { it < remainingBytes }
+        val transferRequest = OfflineTransferRequest(
+            fileName = file.fileName,
+            expectedTotalBytes = file.byteCount,
+            resumeOffset = resumeOffset,
+            requestedBytes = sliceBytes ?: remainingBytes,
+            requestedRange = resumeOffset > 0L || sliceBytes != null
+        )
 
         val request = buildDownloadRequest(url, resumeOffset, sliceBytes)
         val call = downloadClient.newCall(request)
@@ -107,13 +120,13 @@ internal class HttpOfflineCountryServer @Inject constructor(
         }
         val status = try {
             call.execute().use { response ->
+                val plan = resolveOfflineTransferPlan(response, transferRequest)
                 streamResponseToFile(
                     StreamTransferContext(
                         response = response,
                         file = file,
                         partialFile = partialFile,
-                        resumeOffset = resumeOffset,
-                        sliceBytes = sliceBytes,
+                        plan = plan,
                         shouldContinue = shouldContinue,
                         onProgress = onProgress
                     )
@@ -145,85 +158,73 @@ internal class HttpOfflineCountryServer @Inject constructor(
         val response: Response,
         val file: OfflineCountryFile,
         val partialFile: File,
-        val resumeOffset: Long,
-        val sliceBytes: Long?,
+        val plan: OfflineTransferPlan,
         val shouldContinue: () -> Boolean,
         val onProgress: (Long) -> Unit
     )
 
     private suspend fun streamResponseToFile(ctx: StreamTransferContext): OfflineFileTransferStatus {
-        val append = resolveAppendMode(ctx)
-        var totalWritten = if (append) ctx.resumeOffset else 0L
-        ctx.onProgress(totalWritten)
-        val outcome = copyStreamToPartial(ctx, append, totalWritten)
-        totalWritten = outcome.totalWritten
+        ctx.onProgress(ctx.plan.initialWritten)
+        val outcome = copyStreamToPartial(ctx)
         return when {
             outcome.interrupted -> OfflineFileTransferStatus.INTERRUPTED
-            ctx.sliceBytes != null && totalWritten < ctx.file.byteCount -> OfflineFileTransferStatus.PARTIAL_SLICE
-            else -> OfflineFileTransferStatus.COMPLETE
+            outcome.bytesThisCall < ctx.plan.bytesLimit -> throw IOException(
+                "Unexpected EOF after ${outcome.bytesThisCall} of ${ctx.plan.bytesLimit} bytes " +
+                    "for ${ctx.file.fileName}"
+            )
+
+            outcome.totalWritten == ctx.file.byteCount -> OfflineFileTransferStatus.COMPLETE
+            else -> OfflineFileTransferStatus.PARTIAL_SLICE
         }
     }
 
-    private fun resolveAppendMode(ctx: StreamTransferContext): Boolean {
-        val append = ctx.response.code == HttpURLConnection.HTTP_PARTIAL && ctx.resumeOffset > 0L
-        val validPartial = ctx.response.code == HttpURLConnection.HTTP_PARTIAL && ctx.sliceBytes != null
-        if (!append && !validPartial && ctx.response.code != HttpURLConnection.HTTP_OK) {
-            throw IOException("Unexpected download status ${ctx.response.code} for ${ctx.file.fileName}")
-        }
-        return append
-    }
+    private data class StreamCopyOutcome(val totalWritten: Long, val bytesThisCall: Long, val interrupted: Boolean)
 
-    private data class StreamCopyOutcome(val totalWritten: Long, val interrupted: Boolean)
-
-    private suspend fun copyStreamToPartial(
-        ctx: StreamTransferContext,
-        append: Boolean,
-        initialWritten: Long
-    ): StreamCopyOutcome = ctx.response.body.byteStream().use { input ->
-        FileOutputStream(ctx.partialFile, append).use { output ->
+    private suspend fun copyStreamToPartial(ctx: StreamTransferContext): StreamCopyOutcome =
+        ctx.response.body.byteStream().use { input ->
+            var output: FileOutputStream? = null
             try {
-                copyLoop(input, output, ctx, initialWritten)
+                copyLoop(input, ctx) {
+                    output ?: FileOutputStream(ctx.partialFile, ctx.plan.append).also { output = it }
+                }
             } finally {
-                output.flush()
+                output?.use { it.flush() }
             }
         }
-    }
 
     private suspend fun copyLoop(
         input: InputStream,
-        output: OutputStream,
         ctx: StreamTransferContext,
-        initialWritten: Long
+        openOutput: () -> OutputStream
     ): StreamCopyOutcome {
-        var totalWritten = initialWritten
+        var totalWritten = ctx.plan.initialWritten
         var bytesThisCall = 0L
         var interrupted = false
-        var done = false
+        var reachedEof = false
         val buffer = ByteArray(STREAM_BUFFER_BYTES)
-        while (!done) {
+        while (!interrupted && !reachedEof && bytesThisCall < ctx.plan.bytesLimit) {
             currentCoroutineContext().ensureActive()
-            val sliceDone = ctx.sliceBytes != null && bytesThisCall >= ctx.sliceBytes
-            when {
-                sliceDone -> done = true
-                !ctx.shouldContinue() -> {
-                    interrupted = true
-                    done = true
-                }
-
-                else -> {
-                    val read = input.read(buffer)
-                    if (read <= 0) {
-                        done = true
-                    } else {
-                        output.write(buffer, 0, read)
-                        totalWritten += read
-                        bytesThisCall += read
-                        ctx.onProgress(totalWritten)
-                    }
+            if (!ctx.shouldContinue()) {
+                interrupted = true
+            } else {
+                val remaining = ctx.plan.bytesLimit - bytesThisCall
+                val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+                val read = input.read(buffer, 0, toRead)
+                if (read <= 0) {
+                    reachedEof = true
+                } else {
+                    openOutput().write(buffer, 0, read)
+                    totalWritten += read
+                    bytesThisCall += read
+                    ctx.onProgress(totalWritten)
                 }
             }
         }
-        return StreamCopyOutcome(totalWritten = totalWritten, interrupted = interrupted)
+        return StreamCopyOutcome(
+            totalWritten = totalWritten,
+            bytesThisCall = bytesThisCall,
+            interrupted = interrupted
+        )
     }
 
     private fun promotePartialFile(partialFile: File, destinationFile: File) {

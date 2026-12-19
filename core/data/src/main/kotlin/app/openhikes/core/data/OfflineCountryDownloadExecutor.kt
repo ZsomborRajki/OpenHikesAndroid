@@ -58,7 +58,13 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             attemptId: Long,
             transform: (OfflineCountryDownload) -> OfflineCountryDownload
         )
-        fun failDownload(countryId: String, attemptId: Long, failure: OfflineDownloadFailure): Boolean
+        fun failDownload(
+            countryId: String,
+            attemptId: Long,
+            failure: OfflineDownloadFailure,
+            writtenBytes: Long? = null,
+            stagedRoles: Set<OfflineFileRole>? = null
+        ): Boolean
 
         /** Serializes `pending.json` phase transitions against repository mutations. */
         suspend fun commitPendingPhase(
@@ -148,7 +154,9 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             )
         }
         val files = download.files
-        val damagedFiles = withContext(ioDispatcher) { findDamagedStagedFiles(files) }
+        val damagedFiles = withContext(ioDispatcher) {
+            files.filter { file -> !verifyFile(file, store.stagedFileFor(file)) }
+        }
         val liveDownload = callbacks.currentDownload(countryId)
         val isCurrent = liveDownload != null &&
             liveDownload.attemptId == download.attemptId &&
@@ -214,10 +222,16 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         val attemptId: Long,
         val bytesByRole: MutableMap<OfflineFileRole, Long>,
         val stagedRoles: MutableSet<OfflineFileRole>,
+        val initialStagedCount: Int,
         val attemptStartMonotonicMillis: Long,
         var bytesTransferredInAttempt: Long = 0L,
         var lastEmitAt: Long = 0L
-    )
+    ) {
+        fun hasBudget(nowMonotonicMillis: Long, maxBytes: Long, maxDurationMillis: Long): Boolean {
+            val elapsedMillis = (nowMonotonicMillis - attemptStartMonotonicMillis).coerceAtLeast(0L)
+            return elapsedMillis < maxDurationMillis && bytesTransferredInAttempt < maxBytes
+        }
+    }
 
     private data class TransferAttemptOutcome(val status: OfflineFileTransferStatus, val policyStopped: Boolean)
 
@@ -248,15 +262,27 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
                 stagedRoles.add(file.role)
             } else {
                 val part = store.partialFileFor(file)
-                bytesByRole[file.role] = if (part.isFile) part.length().coerceAtMost(file.byteCount) else 0L
+                bytesByRole[file.role] = if (part.isFile && part.length() in 1L until file.byteCount) {
+                    part.length()
+                } else {
+                    0L
+                }
             }
         }
         return TransferProgress(
             attemptId = attemptId,
             bytesByRole = bytesByRole,
             stagedRoles = stagedRoles,
+            initialStagedCount = stagedRoles.size,
             attemptStartMonotonicMillis = clock.monotonicMillis()
         )
+    }
+
+    private fun currentFileBytesOnDisk(file: OfflineCountryFile): Long {
+        val staged = store.stagedFileFor(file)
+        if (staged.isFile && staged.length() == file.byteCount) return file.byteCount
+        val part = store.partialFileFor(file)
+        return if (part.isFile && part.length() in 1L until file.byteCount) part.length() else 0L
     }
 
     private suspend fun transferOneFile(
@@ -266,9 +292,10 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         callbacks: Callbacks
     ): OfflineDownloadExecutionResult? {
         val live = callbacks.currentDownload(countryId)
+        val hasBudget = progress.hasBudget(clock.monotonicMillis(), maxAttemptBytes, maxAttemptDurationMillis)
         val preflight = when {
             live == null || live.attemptId != progress.attemptId -> OfflineDownloadExecutionResult.CANCELLED
-            !hasAttemptBudget(progress) -> OfflineDownloadExecutionResult.CONTINUE_SLICE
+            !hasBudget -> OfflineDownloadExecutionResult.CONTINUE_SLICE
             else -> checkSpeculativePolicy(
                 countryId = countryId,
                 attemptId = progress.attemptId,
@@ -295,25 +322,32 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         file: OfflineCountryFile,
         progress: TransferProgress,
         callbacks: Callbacks
-    ): OfflineDownloadExecutionResult? = try {
-        val outcome = streamWithPolicyWatch(countryId, file, progress, callbacks)
-        resolveTransferOutcome(countryId, progress, outcome, callbacks)
-    } catch (ex: CancellationException) {
-        throw ex
-    } catch (_: IOException) {
-        if (callbacks.currentDownload(countryId)?.attemptId != progress.attemptId) {
-            OfflineDownloadExecutionResult.CANCELLED
-        } else {
-            checkSpeculativePolicy(
+    ): OfflineDownloadExecutionResult? {
+        val fileBytesBefore = currentFileBytesOnDisk(file)
+        return try {
+            val outcome = streamWithPolicyWatch(countryId, file, progress, callbacks)
+            resolveTransferOutcome(
                 countryId = countryId,
-                attemptId = progress.attemptId,
-                callbacks = callbacks,
-                writtenBytes = progress.bytesByRole.values.sum(),
-                stagedRoles = progress.stagedRoles.toSet()
-            ) ?: if (callbacks.failDownload(countryId, progress.attemptId, OfflineDownloadFailure.CONNECTION)) {
-                OfflineDownloadExecutionResult.FAILED
-            } else {
+                file = file,
+                fileBytesBefore = fileBytesBefore,
+                progress = progress,
+                outcome = outcome,
+                callbacks = callbacks
+            )
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (_: IOException) {
+            if (callbacks.currentDownload(countryId)?.attemptId != progress.attemptId) {
                 OfflineDownloadExecutionResult.CANCELLED
+            } else {
+                progress.bytesByRole[file.role] = currentFileBytesOnDisk(file)
+                checkSpeculativePolicy(
+                    countryId = countryId,
+                    attemptId = progress.attemptId,
+                    callbacks = callbacks,
+                    writtenBytes = progress.bytesByRole.values.sum(),
+                    stagedRoles = progress.stagedRoles.toSet()
+                ) ?: failConnectionOrCancelled(countryId, progress, callbacks)
             }
         }
     }
@@ -336,7 +370,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
                     shouldContinue = {
                         !policyStopped.get() &&
                             callbacks.currentDownload(countryId)?.attemptId == progress.attemptId &&
-                            hasAttemptBudget(progress) &&
+                            progress.hasBudget(clock.monotonicMillis(), maxAttemptBytes, maxAttemptDurationMillis) &&
                             tileNetworkPolicy.decide(TileNetworkPurpose.SPECULATIVE).isAllowed
                     }
                 ) { fileWritten ->
@@ -373,6 +407,8 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
 
     private suspend fun resolveTransferOutcome(
         countryId: String,
+        file: OfflineCountryFile,
+        fileBytesBefore: Long,
         progress: TransferProgress,
         outcome: TransferAttemptOutcome,
         callbacks: Callbacks
@@ -380,18 +416,62 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         callbacks.currentDownload(countryId)?.attemptId != progress.attemptId ->
             OfflineDownloadExecutionResult.CANCELLED
 
-        outcome.policyStopped -> checkSpeculativePolicy(
+        outcome.status == OfflineFileTransferStatus.COMPLETE -> null
+        else -> {
+            val fileBytesAfter = currentFileBytesOnDisk(file)
+            progress.bytesByRole[file.role] = fileBytesAfter
+            val advancedThisFile = fileBytesAfter > fileBytesBefore
+            val hasBudget = progress.hasBudget(clock.monotonicMillis(), maxAttemptBytes, maxAttemptDurationMillis)
+            val completedEarlierFileBeforeBudget = outcome.status == OfflineFileTransferStatus.INTERRUPTED &&
+                !hasBudget &&
+                progress.stagedRoles.size > progress.initialStagedCount
+            when {
+                outcome.policyStopped -> checkSpeculativePolicy(
+                    countryId = countryId,
+                    attemptId = progress.attemptId,
+                    callbacks = callbacks,
+                    writtenBytes = progress.bytesByRole.values.sum(),
+                    stagedRoles = progress.stagedRoles.toSet()
+                ) ?: if (advancedThisFile) {
+                    continueSliceOrCancelled(countryId, progress, callbacks)
+                } else {
+                    OfflineDownloadExecutionResult.RETRY_LATER
+                }
+
+                outcome.status == OfflineFileTransferStatus.INTERRUPTED -> checkSpeculativePolicy(
+                    countryId = countryId,
+                    attemptId = progress.attemptId,
+                    callbacks = callbacks,
+                    writtenBytes = progress.bytesByRole.values.sum(),
+                    stagedRoles = progress.stagedRoles.toSet()
+                ) ?: if (advancedThisFile || completedEarlierFileBeforeBudget) {
+                    continueSliceOrCancelled(countryId, progress, callbacks)
+                } else {
+                    failConnectionOrCancelled(countryId, progress, callbacks)
+                }
+
+                advancedThisFile -> continueSliceOrCancelled(countryId, progress, callbacks)
+                else -> failConnectionOrCancelled(countryId, progress, callbacks)
+            }
+        }
+    }
+
+    private fun failConnectionOrCancelled(
+        countryId: String,
+        progress: TransferProgress,
+        callbacks: Callbacks
+    ): OfflineDownloadExecutionResult = if (
+        callbacks.failDownload(
             countryId = countryId,
             attemptId = progress.attemptId,
-            callbacks = callbacks,
+            failure = OfflineDownloadFailure.CONNECTION,
             writtenBytes = progress.bytesByRole.values.sum(),
             stagedRoles = progress.stagedRoles.toSet()
-        ) ?: continueSliceOrCancelled(countryId, progress, callbacks)
-
-        outcome.status != OfflineFileTransferStatus.COMPLETE ->
-            continueSliceOrCancelled(countryId, progress, callbacks)
-
-        else -> null
+        )
+    ) {
+        OfflineDownloadExecutionResult.FAILED
+    } else {
+        OfflineDownloadExecutionResult.CANCELLED
     }
 
     private fun continueSliceOrCancelled(
@@ -437,14 +517,6 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             }
         }
     }
-
-    private fun hasAttemptBudget(progress: TransferProgress): Boolean {
-        val elapsedMillis = (clock.monotonicMillis() - progress.attemptStartMonotonicMillis).coerceAtLeast(0L)
-        return elapsedMillis < maxAttemptDurationMillis && progress.bytesTransferredInAttempt < maxAttemptBytes
-    }
-
-    private suspend fun findDamagedStagedFiles(files: List<OfflineCountryFile>): List<OfflineCountryFile> =
-        files.filter { file -> !verifyFile(file, store.stagedFileFor(file)) }
 
     companion object {
         const val PROGRESS_THROTTLE_MILLIS = 500L

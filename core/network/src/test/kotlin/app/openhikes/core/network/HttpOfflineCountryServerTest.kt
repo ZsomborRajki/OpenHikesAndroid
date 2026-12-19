@@ -138,6 +138,348 @@ class HttpOfflineCountryServerTest {
         ).isNotNull()
     }
 
+    @Test
+    fun initialFullDownloadWithoutRangeHeaderSucceedsAndPromotesFile() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fullPayload = ByteArray(64) { index -> ('A'.code + (index % 26)).toByte() }
+        val seenRanges = mutableListOf<String?>()
+        server.dispatcher = payloadDispatcher(fullPayload, seenRanges)
+
+        val countryServer = createCountryServer(dispatcher)
+        val file = sampleFile(fullPayload)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part")
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+        val progressSteps = mutableListOf<Long>()
+
+        val status = countryServer.downloadFile(file, partial, destination) { progressSteps.add(it) }
+
+        assertThat(status).isEqualTo(OfflineFileTransferStatus.COMPLETE)
+        assertThat(seenRanges).containsExactly(null)
+        assertThat(destination.readBytes()).isEqualTo(fullPayload)
+        assertThat(partial.exists()).isFalse()
+        assertThat(progressSteps.last()).isEqualTo(fullPayload.size.toLong())
+    }
+
+    @Test
+    fun multiSliceResumeAcrossFullFileIncludingSubBufferFinalSliceCompletesCleanly() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fullPayload = ByteArray(53) { index -> (index * 7 + 3).toByte() }
+        val seenRanges = mutableListOf<String?>()
+        server.dispatcher = payloadDispatcher(fullPayload, seenRanges)
+
+        val countryServer = createCountryServer(dispatcher)
+        val file = sampleFile(fullPayload)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part")
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+
+        val statuses = mutableListOf<OfflineFileTransferStatus>()
+        val partialSizes = mutableListOf<Long>()
+        repeat(4) {
+            val status = countryServer.downloadFile(
+                file = file,
+                partialFile = partial,
+                destinationFile = destination,
+                maxBytesToTransfer = 16L
+            ) {}
+            statuses.add(status)
+            if (partial.exists()) partialSizes.add(partial.length())
+        }
+
+        assertThat(statuses).containsExactly(
+            OfflineFileTransferStatus.PARTIAL_SLICE,
+            OfflineFileTransferStatus.PARTIAL_SLICE,
+            OfflineFileTransferStatus.PARTIAL_SLICE,
+            OfflineFileTransferStatus.COMPLETE
+        ).inOrder()
+        assertThat(partialSizes).containsExactly(16L, 32L, 48L).inOrder()
+        assertThat(seenRanges).containsExactly("bytes=0-15", "bytes=16-31", "bytes=32-47", "bytes=48-").inOrder()
+        assertThat(destination.readBytes()).isEqualTo(fullPayload)
+        assertThat(partial.exists()).isFalse()
+    }
+
+    @Test
+    fun readBudgetCapsSmallSliceEvenWhenServerSendsFullRangeBody() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val payload = ByteArray(64) { it.toByte() }
+        server.dispatcher = singleResponseDispatcher(
+            MockResponse.Builder()
+                .code(206)
+                .addHeader("Content-Range", "bytes 0-${payload.size - 1}/${payload.size}")
+                .body(Buffer().write(payload))
+                .build()
+        )
+        val countryServer = createCountryServer(dispatcher)
+        val partial = File(tempFolder.root, "small.pmtiles.part")
+        val destination = File(tempFolder.root, "small.pmtiles")
+
+        val status = countryServer.downloadFile(
+            file = sampleFile(payload),
+            partialFile = partial,
+            destinationFile = destination,
+            maxBytesToTransfer = 16L
+        ) {}
+
+        assertThat(status).isEqualTo(OfflineFileTransferStatus.PARTIAL_SLICE)
+        assertThat(partial.readBytes()).isEqualTo(payload.copyOfRange(0, 16))
+        assertThat(destination.exists()).isFalse()
+    }
+
+    @Test
+    fun readBudgetCapsSubBufferTailAcrossMultiBufferSliceAndResumesToCompletion() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val payload = ByteArray(100_000) { (it % 251).toByte() }
+        val budgetWithSubBufferTail = 65_536L + 17L
+        val seenRanges = mutableListOf<String?>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val range = request.headers["Range"]
+                seenRanges.add(range)
+                val start = range?.removePrefix("bytes=")?.substringBefore("-")?.toInt() ?: 0
+                val tail = payload.copyOfRange(start, payload.size)
+                return MockResponse.Builder()
+                    .code(206)
+                    .addHeader("Content-Range", "bytes $start-${payload.size - 1}/${payload.size}")
+                    .body(Buffer().write(tail))
+                    .build()
+            }
+        }
+        val countryServer = createCountryServer(dispatcher)
+        val file = sampleFile(payload)
+        val partial = File(tempFolder.root, "large.pmtiles.part")
+        val destination = File(tempFolder.root, "large.pmtiles")
+
+        val first = countryServer.downloadFile(file, partial, destination, budgetWithSubBufferTail) {}
+        assertThat(first).isEqualTo(OfflineFileTransferStatus.PARTIAL_SLICE)
+        assertThat(partial.length()).isEqualTo(budgetWithSubBufferTail)
+        assertThat(destination.exists()).isFalse()
+
+        val second = countryServer.downloadFile(file, partial, destination, budgetWithSubBufferTail) {}
+        assertThat(second).isEqualTo(OfflineFileTransferStatus.COMPLETE)
+        assertThat(seenRanges).containsExactly(
+            "bytes=0-${budgetWithSubBufferTail - 1}",
+            "bytes=$budgetWithSubBufferTail-"
+        ).inOrder()
+        assertThat(destination.readBytes()).isEqualTo(payload)
+    }
+
+    @Test
+    fun serverReturningShorterValid206SubRangeAdvancesByRangeLengthOnly() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val payload = ByteArray(64) { (it + 5).toByte() }
+        server.dispatcher = singleResponseDispatcher(
+            MockResponse.Builder()
+                .code(206)
+                .addHeader("Content-Range", "bytes 16-23/64")
+                .body(Buffer().write(payload.copyOfRange(16, 24)))
+                .build()
+        )
+        val countryServer = createCountryServer(dispatcher)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part").apply {
+            writeBytes(payload.copyOfRange(0, 16))
+        }
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+
+        val status = countryServer.downloadFile(
+            file = sampleFile(payload),
+            partialFile = partial,
+            destinationFile = destination,
+            maxBytesToTransfer = 16L
+        ) {}
+
+        assertThat(status).isEqualTo(OfflineFileTransferStatus.PARTIAL_SLICE)
+        assertThat(partial.readBytes()).isEqualTo(payload.copyOfRange(0, 24))
+        assertThat(destination.exists()).isFalse()
+    }
+
+    @Test
+    fun ignoredRangeReturning200FailsWithoutDestroyingUsablePrefixAndRecoversOnValid206() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fullPayload = ByteArray(64) { index -> (index + 1).toByte() }
+        val seenRanges = mutableListOf<String?>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                seenRanges.add(request.headers["Range"])
+                return MockResponse.Builder()
+                    .code(200)
+                    .chunkedBody(Buffer().write(fullPayload), maxChunkSize = 16)
+                    .build()
+            }
+        }
+        val countryServer = createCountryServer(dispatcher)
+        val file = sampleFile(fullPayload)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part")
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+
+        val initialFailure = runCatching {
+            countryServer.downloadFile(file, partial, destination, maxBytesToTransfer = 16L) {}
+        }.exceptionOrNull()
+        assertThat(initialFailure).isInstanceOf(IOException::class.java)
+        assertThat(partial.exists()).isFalse()
+
+        val usablePrefix = fullPayload.copyOfRange(0, 16)
+        partial.writeBytes(usablePrefix)
+        val progressOnRejectedResume = mutableListOf<Long>()
+        val slicedFailure = runCatching {
+            countryServer.downloadFile(file, partial, destination, maxBytesToTransfer = 16L) {
+                progressOnRejectedResume.add(it)
+            }
+        }.exceptionOrNull()
+        val openResumeFailure = runCatching {
+            countryServer.downloadFile(file, partial, destination) {}
+        }.exceptionOrNull()
+
+        assertThat(slicedFailure).isInstanceOf(IOException::class.java)
+        assertThat(openResumeFailure).isInstanceOf(IOException::class.java)
+        assertThat(partial.readBytes()).isEqualTo(usablePrefix)
+        assertThat(destination.exists()).isFalse()
+        assertThat(progressOnRejectedResume).isEmpty()
+        assertThat(seenRanges).containsExactly("bytes=0-15", "bytes=16-31", "bytes=16-").inOrder()
+
+        val recoveryRanges = mutableListOf<String?>()
+        server.dispatcher = payloadDispatcher(fullPayload, recoveryRanges)
+        repeat(3) { countryServer.downloadFile(file, partial, destination, maxBytesToTransfer = 16L) {} }
+        assertThat(recoveryRanges).containsExactly("bytes=16-31", "bytes=32-47", "bytes=48-").inOrder()
+        assertThat(destination.readBytes()).isEqualTo(fullPayload)
+    }
+
+    @Test
+    fun invalid206ContentRangeOrStatusFailsWithoutDestroyingUsablePrefix() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fullPayload = ByteArray(64) { index -> (index + 10).toByte() }
+        val usablePrefix = fullPayload.copyOfRange(0, 16)
+        val slicePayload = fullPayload.copyOfRange(16, 32)
+        val countryServer = createCountryServer(dispatcher)
+        val file = sampleFile(fullPayload)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part")
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+
+        for (badResponse in invalidRangedResponses(fullPayload, slicePayload)) {
+            partial.writeBytes(usablePrefix)
+            server.dispatcher = singleResponseDispatcher(badResponse)
+            val failure = runCatching {
+                countryServer.downloadFile(file, partial, destination, maxBytesToTransfer = 16L) {}
+            }.exceptionOrNull()
+            assertThat(failure).isInstanceOf(IOException::class.java)
+            assertThat(partial.readBytes()).isEqualTo(usablePrefix)
+            assertThat(destination.exists()).isFalse()
+        }
+    }
+
+    @Test
+    fun invalidUnrangedResponsesFailWithoutCreatingPartialOrDestination() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fullPayload = ByteArray(64) { index -> (index + 10).toByte() }
+        val countryServer = createCountryServer(dispatcher)
+        val file = sampleFile(fullPayload)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part")
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+        val badUnrangedResponses = listOf(
+            MockResponse.Builder().code(206)
+                .addHeader("Content-Range", "bytes 0-63/64")
+                .body(Buffer().write(fullPayload)).build(),
+            MockResponse.Builder().code(200)
+                .body(Buffer().write(fullPayload.copyOfRange(0, 32))).build()
+        )
+
+        for (badResponse in badUnrangedResponses) {
+            server.dispatcher = singleResponseDispatcher(badResponse)
+            val failure = runCatching {
+                countryServer.downloadFile(file, partial, destination) {}
+            }.exceptionOrNull()
+            assertThat(failure).isInstanceOf(IOException::class.java)
+            assertThat(partial.exists()).isFalse()
+            assertThat(destination.exists()).isFalse()
+        }
+    }
+
+    @Test
+    fun prematureEofOnRangedOrFullResponseThrowsIOExceptionAndNeverPromotes() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fullPayload = ByteArray(64) { index -> (index + 20).toByte() }
+        val usablePrefix = fullPayload.copyOfRange(0, 16)
+        val countryServer = createCountryServer(dispatcher)
+        val file = sampleFile(fullPayload)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part")
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+
+        partial.writeBytes(usablePrefix)
+        server.dispatcher = singleResponseDispatcher(
+            MockResponse.Builder().code(206)
+                .addHeader("Content-Range", "bytes 16-31/64")
+                .chunkedBody(Buffer(), maxChunkSize = 16).build()
+        )
+        val zeroByteFailure = runCatching {
+            countryServer.downloadFile(file, partial, destination, maxBytesToTransfer = 16L) {}
+        }.exceptionOrNull()
+        assertThat(zeroByteFailure).isInstanceOf(IOException::class.java)
+        assertThat(partial.readBytes()).isEqualTo(usablePrefix)
+        assertThat(destination.exists()).isFalse()
+
+        server.dispatcher = singleResponseDispatcher(
+            MockResponse.Builder().code(206)
+                .addHeader("Content-Range", "bytes 16-31/64")
+                .chunkedBody(Buffer().write(fullPayload.copyOfRange(16, 22)), maxChunkSize = 6).build()
+        )
+        val midSliceFailure = runCatching {
+            countryServer.downloadFile(file, partial, destination, maxBytesToTransfer = 16L) {}
+        }.exceptionOrNull()
+        assertThat(midSliceFailure).isInstanceOf(IOException::class.java)
+        assertThat(partial.readBytes()).isEqualTo(fullPayload.copyOfRange(0, 22))
+        assertThat(destination.exists()).isFalse()
+
+        partial.delete()
+        server.dispatcher = singleResponseDispatcher(
+            MockResponse.Builder().code(200)
+                .chunkedBody(Buffer().write(fullPayload.copyOfRange(0, 40)), maxChunkSize = 16).build()
+        )
+        val truncatedFullFailure = runCatching {
+            countryServer.downloadFile(file, partial, destination) {}
+        }.exceptionOrNull()
+        assertThat(truncatedFullFailure).isInstanceOf(IOException::class.java)
+        assertThat(destination.exists()).isFalse()
+    }
+
+    private fun invalidRangedResponses(fullPayload: ByteArray, slicePayload: ByteArray): List<MockResponse> = listOf(
+        MockResponse.Builder().code(206).body(Buffer().write(slicePayload)).build(),
+        MockResponse.Builder().code(206)
+            .addHeader("Content-Range", "bytes bad-range/64")
+            .body(Buffer().write(slicePayload)).build(),
+        MockResponse.Builder().code(206)
+            .addHeader("Content-Range", "items 16-31/64")
+            .body(Buffer().write(slicePayload)).build(),
+        MockResponse.Builder().code(206)
+            .addHeader("Content-Range", "bytes 31-16/64")
+            .body(Buffer().write(slicePayload)).build(),
+        MockResponse.Builder().code(206)
+            .addHeader("Content-Range", "bytes 16-64/64")
+            .body(Buffer().write(slicePayload)).build(),
+        MockResponse.Builder().code(206)
+            .addHeader("Content-Range", "bytes 16-31/*")
+            .body(Buffer().write(slicePayload)).build(),
+        MockResponse.Builder().code(206)
+            .addHeader("Content-Range", "bytes 0-15/64")
+            .body(Buffer().write(fullPayload.copyOfRange(0, 16))).build(),
+        MockResponse.Builder().code(206)
+            .addHeader("Content-Range", "bytes 12-27/64")
+            .body(Buffer().write(slicePayload)).build(),
+        MockResponse.Builder().code(206)
+            .addHeader("Content-Range", "bytes 20-35/64")
+            .body(Buffer().write(slicePayload)).build(),
+        MockResponse.Builder().code(206)
+            .addHeader("Content-Range", "bytes 16-31/128")
+            .body(Buffer().write(slicePayload)).build(),
+        MockResponse.Builder().code(206)
+            .addHeader("Content-Range", "bytes 16-31/64")
+            .body(Buffer().write(fullPayload.copyOfRange(16, 48))).build(),
+        MockResponse.Builder().code(416)
+            .addHeader("Content-Range", "bytes */64")
+            .build()
+    )
+
+    private fun singleResponseDispatcher(response: MockResponse): Dispatcher = object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse = response
+    }
+
     private fun createCountryServer(dispatcher: kotlinx.coroutines.CoroutineDispatcher): HttpOfflineCountryServer {
         val okHttp = OkHttpClient()
         return HttpOfflineCountryServer(
@@ -189,6 +531,7 @@ class HttpOfflineCountryServerTest {
         val slice = fullPayload.copyOfRange(start, endInclusive + 1)
         return MockResponse.Builder()
             .code(206)
+            .addHeader("Content-Range", "bytes $start-$endInclusive/${fullPayload.size}")
             .body(Buffer().write(slice))
             .build()
     }
