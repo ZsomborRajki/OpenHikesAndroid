@@ -114,16 +114,16 @@ class PhoneRecordingRepository @Inject constructor(
     }
 
     /**
-     * The hiker pressed [action]. Returns `null` while another press waits. A press that is not
-     * answered within [COMMAND_TIMEOUT_MILLIS] of the tap ends as undelivered and is never retried:
-     * a button that lands late is worse than one that never lands.
+     * The hiker pressed [action] on the recording named by [recordingToken]. Returns `null` while
+     * another press waits. A press that is not answered within [COMMAND_TIMEOUT_MILLIS] of the tap
+     * ends as undelivered and is never retried.
      *
      * The deadline is taken at the tap and kept by a timer of its own, so a stalled peer lookup or
      * send never holds the controls past it. A command is handed to the link only while it is still
      * the pending one and its deadline has not passed, checked under the same lock that ends the
      * wait on loss or timeout, so a press that has stopped waiting is never sent.
      */
-    fun press(action: WatchRecordingAction, recordingToken: String? = currentRecordingToken()): Job? {
+    fun press(action: WatchRecordingAction, recordingToken: String?): Job? {
         val job = synchronized(lock) {
             val current = mutableState.value
             val (wait, command) = current.wait.press(
