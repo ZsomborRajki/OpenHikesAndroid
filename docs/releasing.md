@@ -73,7 +73,8 @@ with a throwaway upload key made in the job and placeholder map keys, keeps its
 bundles and mappings for a week as `dry-run-<run>-not-for-play`, and tests the
 upload script against a fake Play (`test_upload_to_play.py`). It skips the
 check that the tag is on `main`, needs no secret, uploads nothing, and takes
-about a quarter of an hour, most of it the phone's minified bundle. That a
+8 to 15 minutes (with and without a warm Gradle cache), most of it the phone's
+minified bundle. That a
 release built with no upload key comes out unsigned is checked by `ci.yml`, on
 the release apps it already builds. **Never upload a dry run's bundle**: Play
 would take its throwaway key as the app's upload key.
@@ -86,8 +87,9 @@ provider accepts, and exchange it for an access token of the Play service
 account: the checkout and setup actions, both Gradle builds (every plugin, KSP
 processor and dependency they run), bundletool, the bundle checks, the
 artifact upload, the sign-in, and the uploader. Such a token can do what the
-service account may (release to OpenHikes's testing tracks, never production)
-while the job runs. The sign-in comes after every build, so the 15-minute token
+service account may (release to OpenHikes's testing tracks, never production),
+asked for while the job runs and good for up to an hour, the longest access
+token the account gives without an organization policy. The sign-in comes after every build, so the 15-minute token
 it mints reaches only the upload step, and `build-bundle.sh` hides the token
 request variables from Gradle, which stops a tool from using them unasked. That
 is no boundary: a process in a build step can read them from its parent.
