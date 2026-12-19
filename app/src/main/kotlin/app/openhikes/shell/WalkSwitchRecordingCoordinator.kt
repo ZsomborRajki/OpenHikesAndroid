@@ -2,6 +2,7 @@ package app.openhikes.shell
 
 import app.openhikes.core.location.OffTrailQuestion
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.location.TrailWalkHandOff
@@ -32,6 +33,9 @@ internal data class ProceedToRecordingRequest(val token: Long, val seed: Recordi
  * *Record Instead* carries what the walk covered into the recording it starts
  * ([TrailWalkController.handOffToRecording]); *End Hike and Record* ends the walk into its trail's
  * History and starts a recording of its own, as on iOS.
+ *
+ * While a stopped hike waits unsaved ([RecordingSessionState.keptRecording]) no recording can
+ * start, so neither ends the walk: each opens the recording screen, whose card says why.
  */
 internal class WalkSwitchRecordingCoordinator(
     private val recordingController: RecordingController,
@@ -61,6 +65,10 @@ internal class WalkSwitchRecordingCoordinator(
 
     fun onRequestEndWalkForRecording() {
         if (recordingController.state.value.isActive) return
+        if (holdsKeptRecording()) {
+            dispatchProceed(seed = null, onProceedToRecording = null)
+            return
+        }
         val session = trailWalkController.sessionState.value
         val activeWalk = session.activeWalkKey ?: return
         endWalkPromptState.update { it.openAsk(activeWalk, session.walkedHikeTitle) }
@@ -76,6 +84,11 @@ internal class WalkSwitchRecordingCoordinator(
     ) {
         if (recordingController.state.value.isActive) {
             endWalkPromptState.update { it.dismissDialog() }
+            return
+        }
+        if (holdsKeptRecording()) {
+            endWalkPromptState.update { it.dismissDialog() }
+            dispatchProceed(seed = null, onProceedToRecording = onProceedToRecording)
             return
         }
         val currentWalk = trailWalkController.sessionState.value.activeWalkKey
@@ -122,6 +135,10 @@ internal class WalkSwitchRecordingCoordinator(
             recordingActive = recordingController.state.value.isActive,
             switchState = offTrailSwitchState.value
         )?.takeIf { expectedWalk == null || it.walkKey == expectedWalk } ?: return
+        if (holdsKeptRecording()) {
+            dispatchProceed(seed = null, onProceedToRecording = onProceedToRecording)
+            return
+        }
         val targetWalk = question.walkKey
 
         offTrailSwitchState.update { it.beginInFlight(targetWalk) }
@@ -185,6 +202,9 @@ internal class WalkSwitchRecordingCoordinator(
             proceedToRecordingRequestState.value = ProceedToRecordingRequest(token = nextProceedToken++, seed = seed)
         }
     }
+
+    /** A stopped hike waits unsaved, and no recording can start until it is saved or discarded. */
+    private fun holdsKeptRecording(): Boolean = recordingController.state.value.keptRecording != null
 
     private fun isStillActiveForSwitch(targetWalk: AskedWalkKey): Boolean = !recordingController.state.value.isActive &&
         trailWalkController.sessionState.value.activeWalkKey == targetWalk
