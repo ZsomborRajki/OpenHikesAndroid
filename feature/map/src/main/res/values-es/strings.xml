@@ -43,7 +43,8 @@
     <string name="map_modes_pro_note">Los mapas con candado necesitan OpenHikes Pro.</string>
     <string name="map_modes_pro_choice_note">%1$s necesita OpenHikes Pro, así que el mapa muestra el mapa gratuito de OpenHikes hasta que te suscribas.</string>
     <string name="pro_paywall_header">Conoce el terreno que pisas</string>
-    <string name="pro_paywall_subheader">Una sola suscripción desbloquea todos los mapas de abajo. Todo lo demás en OpenHikes sigue siendo gratis.</string>
+    <string name="pro_paywall_subheader">Una sola suscripción desbloquea todos los mapas de abajo.</string>
+    <string name="pro_paywall_stays_free">Todo lo demás en OpenHikes sigue siendo gratis.</string>
     <string name="pro_paywall_keeps_osm_free_title">OpenStreetMap sigue siendo gratis</string>
     <string name="pro_paywall_keeps_osm_free_body">Los mapas comerciales se cobran por visualización. Tu suscripción los cubre, así que OpenStreetMap sigue siendo gratis.</string>
     <string name="pro_paywall_price">%1$s al mes</string>

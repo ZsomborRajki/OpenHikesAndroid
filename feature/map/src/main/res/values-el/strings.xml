@@ -43,7 +43,8 @@
     <string name="map_modes_pro_note">Οι χάρτες με λουκέτο χρειάζονται το OpenHikes Pro.</string>
     <string name="map_modes_pro_choice_note">Ο χάρτης %1$s χρειάζεται το OpenHikes Pro, οπότε ο χάρτης δείχνει τον δωρεάν χάρτη OpenHikes μέχρι να εγγραφείτε.</string>
     <string name="pro_paywall_header">Διαβάστε το έδαφος όπου περπατάτε</string>
-    <string name="pro_paywall_subheader">Μία συνδρομή ξεκλειδώνει όλους τους παρακάτω χάρτες. Όλα τα υπόλοιπα στο OpenHikes μένουν δωρεάν.</string>
+    <string name="pro_paywall_subheader">Μία συνδρομή ξεκλειδώνει όλους τους παρακάτω χάρτες.</string>
+    <string name="pro_paywall_stays_free">Όλα τα υπόλοιπα στο OpenHikes μένουν δωρεάν.</string>
     <string name="pro_paywall_keeps_osm_free_title">Διατηρεί το OpenStreetMap δωρεάν</string>
     <string name="pro_paywall_keeps_osm_free_body">Οι εμπορικοί χάρτες χρεώνονται ανά προβολή. Η συνδρομή σας τους καλύπτει, ώστε το OpenStreetMap να μένει δωρεάν.</string>
     <string name="pro_paywall_price">%1$s τον μήνα</string>
