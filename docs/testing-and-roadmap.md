@@ -120,8 +120,9 @@ Its screens and its tile have goldens in the same screenshot suite
 Every other test runs a debug build. Release turns on R8 (full mode) and
 resource shrinking, and what they break (a renamed Proto DataStore field, a
 serialized route key, a Hilt entry point, a Room database, a Glance or
-WorkManager class looked up by name, MapLibre's native bridge) fails only at
-run time, and only in that build. One journey therefore launches it.
+WorkManager class looked up by name, MapLibre's native bridge, OkHttp and its
+TLS, a `@Serializable` model a server's answer decodes into) fails only at run
+time, and only in that build. Two journeys therefore launch it.
 
 - **The build under test is `:app`'s `benchmarkRelease` build type:**
   `initWith(release)`, so it gets release's R8 rules, resource shrinking,
@@ -133,6 +134,26 @@ run time, and only in that build. One journey therefore launches it.
   plugin gives its release-like build type: when that plugin is applied to
   `:app`, it adopts this one, marking it profileable, rather than adding a
   second.
+- **`benchmarkRelease` differs from `release` in two things only:** the debug
+  key, and a network security config
+  (`app/src/benchmarkRelease/AndroidManifest.xml`) that trusts the release
+  journey's test anchor, beside Android's own certificate authorities, for
+  `tiles.openhikes.app` and `api.open-meteo.com` alone, with cleartext refused
+  as everywhere. Its code, R8 rules and resources are release's, plus the
+  anchor (`res/raw/release_journey_anchor.der`) and the config. build-logic's
+  `ReleaseJourneyConventionPlugin` makes the anchor and the server certificate
+  it signs (EC P-256, two years) in `build/release-journey/` whenever that
+  folder is empty; the anchor's private key is dropped once it has signed, and
+  the server's key goes only into `:releasetest`'s APK, as an asset; the tasks
+  that copy it, merge and compress the assets, and package the APK are never
+  cached. None of it is in the repository, the key reaches no build cache, and
+  nothing prints either. A shipping
+  build can never take it: `:app`'s `GooglePlayRecordTest`, which every unit
+  test run of `:app` runs, fails when `release`'s merged manifest names a
+  network security config or allows cleartext traffic, as
+  [google-play.md](google-play.md) tells the Data safety form it has neither,
+  and the release workflow's bundle check fails a bundle with the anchor's
+  subject or the config's name anywhere in it ([releasing.md](releasing.md)).
 - **`:releasetest` drives it from outside.** It is a `com.android.test` module
   (`openhikes.android.test`) with `targetProjectPath = ":app"` that builds only
   its `benchmarkRelease` variant. It is self-instrumenting, so the test process
@@ -157,6 +178,59 @@ run time, and only in that build. One journey therefore launches it.
   the widget's setup screen, and waits until the widget shows its title. Any
   crash the app logged on the way fails the journey, even one the next screen
   hid.
+- **What `MinifiedReleaseNetworkJourneyTest` does:** clears the app's data,
+  grants its permissions, takes the device out of signal, brings up the closed
+  network (below), starts the walking GPS, and launches the app. It waits
+  until the middle of the map shows the default style's land
+  (`OpenHikesMapLand.Light`), which only a basemap tile from the server draws,
+  then until the weather badge reads the served forecast's 12 °C (`12°`, or
+  `54°` on a device set to Fahrenheit). The land proves the app fetched the
+  tile server's manifest through its manifest client, decoded it
+  (`VectorTileArchiveManifest`), adopted the archive it names, asked for tiles
+  of that archive through its tile client, and handed them to MapLibre; the
+  badge proves the forecast came through the tile client, gzip-encoded as
+  Open-Meteo sends it, was inflated by OkHttp's transparent gzip, and decoded
+  (`OpenMeteoResponsePayload`). It clears the app again at the end, so the
+  manifest it adopted never reaches the other journey. It takes about 10
+  seconds on a local emulator. The other clients and sources share the same
+  OkHttp, TLS stack and decoding library but are not exercised: the map
+  engine's requests (`MapHttpFetcher`, raster and remote styles only), style
+  previews, offline country downloads, the square archives the served manifest
+  does not list (trails, routes, routing, places, elevation), Overpass,
+  Wikidata, Wikimedia Commons, NWS alerts and shared hike links. Nor are
+  HTTP/2 (the proxy speaks HTTP/1.1, the real hosts h2) or OkHttp's disk cache
+  (every answer is `no-store`).
+- **The closed network** (`ClosedNetwork`) is the app's only network during
+  that journey. The device stays offline as in the first journey; a VPN of the
+  test APK's (`ClosedNetworkVpn`, consent given by app op, so no dialog) is
+  set up for the app alone and gives it an online network whose HTTP proxy is
+  a server in the test process (`ClosedNetworkProxy`, on loopback) and whose
+  every other address leads into the VPN's interface, which nothing answers.
+  The proxy opens no connection of its own: it ends a tunnel to a journey
+  host itself, with TLS from the build's server certificate, answers what
+  `ServedPlan` plans for (the manifest, any tile of the served archive, the
+  forecast, sent only gzip-encoded) and refuses the rest with `404` (`406` for
+  a forecast request that does not accept gzip), and refuses a tunnel to any
+  other host with `403`. Whatever the app sends around the proxy (a DNS query, a
+  socket that ignores it) is read off the VPN's interface and dropped. Each is
+  logged (`ClosedNetworkLog`), and every failing step says what was served,
+  refused, and dropped, so a failure points at the request path or the
+  decoding; a passing run logs it under `ReleaseJourney`. Choosing the
+  OpenStreetMap raster style during such a run, by hand, shows the map
+  engine's requests (`MapHttpFetcher`) refused as `CONNECT
+  tile.openstreetmap.org:443 (403)`, with nothing sent around the proxy.
+- **Why a VPN, not the global proxy setting.** The app asks for nothing while
+  `ConnectivityManager` reports no network with internet
+  (`TileNetworkPolicy`), so with the device offline a global
+  `settings put global http_proxy` reaches nothing: tried on the API 36
+  managed device, the app sent no request at all. With a network, OkHttp
+  does follow that setting in a process started after it (it even outranks a
+  VPN's proxy), but the device would then be online for real, and anything
+  that ignored the proxy would reach the internet. The VPN keeps the device
+  offline and catches what ignores the proxy. The certificate has to be in the
+  build: release-like builds trust no user certificate, and a managed device
+  runs with a read-only system image, whose certificate store a test cannot add
+  to.
 - **Android's own error dialogs are dealt with at every wait.** A struggling
   emulator's System UI or launcher can raise "isn't responding" over the app,
   and UiAutomator then sees only that dialog's window. Before each look,
@@ -170,12 +244,14 @@ run time, and only in that build. One journey therefore launches it.
   (`ErrorDialogDecision`) is plain Kotlin in `releasetest/src/journeyRules`,
   which `:core:map`'s unit tests compile, as `:releasetest` runs none of its
   own, and `ErrorDialogDecisionTest` checks it there.
-- **It reads no server, but runs on the real clock.** The minified app keeps
-  no test hooks, so nothing can point it at fakes: with no signal it runs its
-  real no-signal path (its tile sources refuse to fetch, and MapLibre still
-  calls them), so what the journey checks on the map, the style's background
-  and the app's own layers, comes from the build alone, and an outage of
-  `tiles.openhikes.app` cannot fail it. The app has no clock seam either, and a
+- **They read no server on the internet, but run on the real clock.** The
+  minified app keeps no test hooks, so nothing points it at fakes: in the
+  first journey, with no signal, it runs its real no-signal path (its tile
+  sources refuse to fetch, and MapLibre still calls them), so what the journey
+  checks on the map, the style's background and the app's own layers, comes
+  from the build alone; in the second, the app asks its real hosts and the
+  closed network answers. An outage of `tiles.openhikes.app` or Open-Meteo
+  fails neither. The app has no clock seam either, and a
   build that added one would no longer be the one testers install, so the walk
   is the bounded exception to the deterministic-seam rule in `AGENTS.md`: each
   fix carries the device's own time, as a GPS chip's does, the walk is paced by
@@ -184,9 +260,12 @@ run time, and only in that build. One journey therefore launches it.
   Compose exposes as resource ids where a root sets `testTagsAsResourceId` (the
   shell, and the widget's setup activity). No class of the app's is on the test
   APK's classpath, so the journeys keep their own copies of the tags and map
-  colors they read in `releasetest/src/appContract` (`AppTestTags`,
-  `AppMapLook`); `:core:map`'s unit tests compile that folder, and
-  `ReleaseJourneyContractTest` fails when a copy no longer matches the app. A
+  colors they read, and of the hosts and payloads the closed network serves, in
+  `releasetest/src/appContract` (`AppTestTags`, `AppMapLook`, `ServedHosts`,
+  `ServedManifest`, `ServedForecast`); `:core:map`'s unit tests compile that
+  folder, and `ReleaseJourneyContractTest` fails when a copy no longer matches
+  the app, or a payload no longer decodes, with the app's own decoder, to what
+  the journey looks for. A
   new journey reuses these steps and adds the tags it needs there; a screen on
   a new Compose root needs that semantics flag before UiAutomator can see its
   tags.
@@ -214,8 +293,8 @@ run time, and only in that build. One journey therefore launches it.
   stage of their own, so R8 or resource shrinking failing breaks the gate. The
   phone leg of `instrumented` alone (an R8 break does not depend on the screen)
   builds the minified app and `:releasetest` after the debug APKs, before any
-  emulator boots, and runs the journey after the debug journeys, even when one
-  of those failed, once the debug journeys' emulator is gone
+  emulator boots, and runs both release journeys after the debug journeys,
+  even when one of those failed, once the debug journeys' emulator is gone
   (`.github/scripts/stop-lingering-emulator.sh` ends it if it lingers, and
   fails the step if it cannot). Its result joins the job summary, and on
   failure the R8 mapping uploads as the `release-journey-r8-mapping` artifact.

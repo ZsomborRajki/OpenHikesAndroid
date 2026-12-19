@@ -95,5 +95,9 @@ gradlePlugin {
             id = "openhikes.release"
             implementationClass = "app.openhikes.buildlogic.ReleaseConventionPlugin"
         }
+        register("releaseJourney") {
+            id = "openhikes.release.journey"
+            implementationClass = "app.openhikes.buildlogic.ReleaseJourneyConventionPlugin"
+        }
     }
 }

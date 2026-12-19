@@ -1,6 +1,9 @@
 plugins {
     id("openhikes.android.test")
     id("openhikes.lint")
+    // The closed network's server key and chain, made for each build with the anchor only the
+    // app's benchmarkRelease trusts.
+    id("openhikes.release.journey")
 }
 
 android {

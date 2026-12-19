@@ -218,7 +218,12 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    runs are refused unless `-Popenhikes.releasetest.connectedDevices=true`).
    It depends on no project module: it keeps its own copies of the test tags
    and map colors it reads (`releasetest/src/appContract`), which `:core:map`'s
-   unit tests compile and check against the app's.
+   unit tests compile and check against the app's. `benchmarkRelease` alone
+   trusts the journey's test anchor, made for each build and never committed,
+   and only for the hosts the journey serves; `release` and the Play bundles
+   carry no network security config and allow no cleartext traffic, which
+   `:app`'s `GooglePlayRecordTest` and the release workflow's bundle check
+   enforce.
 
 ### Storage & backup policy
 

@@ -5,6 +5,8 @@ plugins {
     id("openhikes.android.screenshot")
     id("openhikes.hilt")
     id("openhikes.lint")
+    // benchmarkRelease alone trusts the release journey's per-build test certificate.
+    id("openhikes.release.journey")
     alias(libs.plugins.kotlin.serialization)
 }
 

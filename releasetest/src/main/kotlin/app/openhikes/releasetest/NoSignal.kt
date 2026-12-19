@@ -13,7 +13,9 @@ import androidx.test.uiautomator.UiDevice
  * it runs its real no-signal path instead (the tile sources refuse to fetch, and MapLibre draws the
  * style's own background and the app's layers), so no journey depends on a server being up, and a
  * journey that fails names the app, never an outage. [start] fails at once when the device keeps a
- * network, rather than letting the journey reach the internet unnoticed.
+ * network, rather than letting the journey reach the internet unnoticed. A journey that checks the
+ * app's requests gives it a network of its own on top, which leads only into the test process
+ * ([ClosedNetwork]).
  */
 class NoSignal(instrumentation: Instrumentation) : AutoCloseable {
     private val device = UiDevice.getInstance(instrumentation)

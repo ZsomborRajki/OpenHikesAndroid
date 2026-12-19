@@ -25,6 +25,7 @@ object AppTestTags {
     const val RECORDING_STOP_NAME_FIELD = "recording-stop-name-field"
     const val RECORDING_STOP_SAVE_BUTTON = "recording-stop-save-button"
     const val WIDGET_CONFIG_SCREEN = "widget-config-screen"
+    const val WEATHER_BADGE = "weather-badge"
 }
 
 /**
@@ -37,6 +38,12 @@ object AppMapLook {
      * signal and no downloaded country, MapLibre draws this and the app's own layers, nothing else.
      */
     const val DEFAULT_STYLE_BACKGROUND_RGB = 0xAAD3DF
+
+    /**
+     * The default map style's land (its `earth` layer), as `0xRRGGBB`: what MapLibre draws where a
+     * basemap tile from the server covers the ground, as the closed network's tile ([ServedPlan]) does.
+     */
+    const val DEFAULT_STYLE_LAND_RGB = 0xF2EFE9
 
     /**
      * The colors the app gives a hike's line (`RouteTint.palette`), as `0xRRGGBB`, in order: a new
