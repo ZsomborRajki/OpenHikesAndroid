@@ -26,6 +26,7 @@ import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.TrailGraphProvider
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -260,10 +261,15 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }
         applicationScope.launch {
-            journal.backgroundFlushFailures.collect { error ->
+            journal.backgroundFlushFailures.collect { failure ->
                 engineMutex.withLock {
-                    if (runtime.stateFlow.value.isActive) {
-                        runtime.fail(RecordingFailure.Storage(error.message ?: "Journal flush failed"))
+                    val current = runtime.stateFlow.value
+                    if (
+                        current.isActive &&
+                        current.phase != RecordingPhase.FAILED &&
+                        journal.isUnresolved(failure)
+                    ) {
+                        runtime.fail(RecordingFailure.Storage(failure.error.message ?: "Journal flush failed"))
                     }
                 }
             }
@@ -520,9 +526,18 @@ internal class DefaultRecordingController @Inject constructor(
     override suspend fun flushJournal() {
         applicationScope.async {
             engineMutex.withLock {
-                if (!runtime.stateFlow.value.isActive) return@withLock
+                val current = runtime.stateFlow.value
+                if (!current.isActive || current.phase == RecordingPhase.FAILED) return@withLock
                 journalQueue.drain()
-                runCatching { journal.flush() }
+                try {
+                    journal.flush()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: TrackJournalException) {
+                    if (!journal.hasPendingRetry()) {
+                        runtime.fail(RecordingFailure.Storage(error.message ?: "Journal flush failed"))
+                    }
+                }
                 runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
             }
         }.await()

@@ -3,9 +3,12 @@ package app.openhikes
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -274,6 +277,42 @@ class RecordingJourneyTest {
             assertThat(recordingController.stats.value.pointCount).isEqualTo(2)
         }
     }
+
+    @Test
+    fun stopQuestionKeepsItsTypedNameThroughAResizeToTheSidePanelAndARotation() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use { scenario ->
+            startRecordingFromToolbar()
+            emitTwoWalkedFixes()
+            composeRule.waitUntilAtLeastOneExists(hasText("Recording"), timeoutMillis = WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD))
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD).performTextReplacement("Ridge Loop")
+
+            // The sheet becomes a side panel and the question, in a window of its own, stays up.
+            scenario.onActivity { activity ->
+                RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+                activity.onConfigurationChanged(activity.resources.configuration)
+            }
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
+            composeRule.waitUntilExactlyOneExists(typedNameInTheQuestion(), WAIT_TIMEOUT_MILLIS)
+
+            // Turned back to portrait through a recreated activity, as a rotation does.
+            RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(typedNameInTheQuestion(), WAIT_TIMEOUT_MILLIS)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNode(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE) and hasText("Ridge Loop"))
+                .assertIsDisplayed()
+            // Still the hiker's Save in the name question, one of the rating prompt's two moments.
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { reviewPrompt.asked.isNotEmpty() }
+            assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
+        }
+    }
+
+    private fun typedNameInTheQuestion(): SemanticsMatcher =
+        hasTestTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD) and hasText("Ridge Loop") and hasAnyAncestor(isDialog())
 
     private fun buildLaunchIntent(failFirstSave: Boolean = false, autoPauseSeconds: Double? = null): Intent {
         val context = ApplicationProvider.getApplicationContext<Context>()

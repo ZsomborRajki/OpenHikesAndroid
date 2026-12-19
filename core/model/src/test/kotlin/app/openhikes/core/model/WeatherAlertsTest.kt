@@ -44,26 +44,113 @@ class WeatherAlertsTest {
         assertThat(reading.standingAlertsAt(dayFast + 60_000L)).isEqualTo(WeatherAlerts.Active(listOf(standing)))
     }
 
+    private val boulder = GeoCoordinate(40.015, -105.27)
+    private val denver = GeoCoordinate(39.74, -104.99)
+    private val nearBoulderEast = GeoCoordinate(40.015, -105.2653) // ~400 m east of boulder
+    private val furtherEast = GeoCoordinate(40.015, -105.2606) // ~800 m east of boulder, ~400 m from nearBoulderEast
+
     @Test
-    fun aFailedWarningCheckKeepsOnlyWarningsStillStanding() {
+    fun aFailedWarningCheckKeepsOnlyWarningsStillStandingAtTheSameLocation() {
         val standing = severe.copy(endsAtEpochMillis = now + 60_000L)
         val ended = extreme.copy(endsAtEpochMillis = now - 1)
-        val previous = snapshot(WeatherAlerts.Active(listOf(standing, ended)))
+        val checkedAt = now - 60_000L
+        val previous = StoredWeatherReading(
+            snapshot = snapshot(WeatherAlerts.Active(listOf(standing, ended)), capturedAt = checkedAt),
+            subject = WeatherSubject.Me(boulder)
+        )
 
-        val unchecked = snapshot(alerts = null)
-        assertThat(unchecked.keepingStandingAlertsOf(previous, now).alerts)
-            .isEqualTo(WeatherAlerts.Active(listOf(standing)))
+        val unchecked = snapshot(alerts = null, capturedAt = now)
+        val carried = unchecked.keepingStandingAlertsOf(previous, boulder, now)
+        assertThat(carried.alerts).isEqualTo(WeatherAlerts.Active(listOf(standing)))
+        assertThat(carried.alertOrigin).isEqualTo(WeatherAlertOrigin(boulder, checkedAt))
 
-        // A checked answer always wins, even a quieter one.
-        val checked = snapshot(WeatherAlerts.Clear)
-        assertThat(checked.keepingStandingAlertsOf(previous, now).alerts).isEqualTo(WeatherAlerts.Clear)
+        // A checked answer always wins, even a quieter one, and stamps the new check origin.
+        val checked = snapshot(WeatherAlerts.Clear, capturedAt = now)
+        val cleared = checked.keepingStandingAlertsOf(previous, boulder, now)
+        assertThat(cleared.alerts).isEqualTo(WeatherAlerts.Clear)
+        assertThat(cleared.alertOrigin).isEqualTo(WeatherAlertOrigin(boulder, now))
 
         // An earlier all-clear or "not watched" is not repeated as if it had been checked again.
-        assertThat(unchecked.keepingStandingAlertsOf(snapshot(WeatherAlerts.Clear), now).alerts).isNull()
-        assertThat(unchecked.keepingStandingAlertsOf(snapshot(WeatherAlerts.Unavailable), now).alerts).isNull()
-        assertThat(unchecked.keepingStandingAlertsOf(snapshot(WeatherAlerts.Active(listOf(ended))), now).alerts)
-            .isNull()
-        assertThat(unchecked.keepingStandingAlertsOf(null, now).alerts).isNull()
+        val prevClear = StoredWeatherReading(snapshot(WeatherAlerts.Clear), WeatherSubject.Me(boulder))
+        val prevUnavailable = StoredWeatherReading(snapshot(WeatherAlerts.Unavailable), WeatherSubject.Me(boulder))
+        val prevEnded = StoredWeatherReading(
+            snapshot(WeatherAlerts.Active(listOf(ended))),
+            WeatherSubject.Me(boulder)
+        )
+        assertThat(unchecked.keepingStandingAlertsOf(prevClear, boulder, now).alerts).isNull()
+        assertThat(unchecked.keepingStandingAlertsOf(prevUnavailable, boulder, now).alerts).isNull()
+        assertThat(unchecked.keepingStandingAlertsOf(prevEnded, boulder, now).alerts).isNull()
+        assertThat(unchecked.keepingStandingAlertsOf(null, boulder, now).alerts).isNull()
+    }
+
+    @Test
+    fun aFailedWarningCheckNeverCarriesWarningsToAMateriallyDifferentPointOrDriftsAcrossHops() {
+        val standing = severe.copy(endsAtEpochMillis = now + 3_600_000L)
+        val checkedAt = now - 60_000L
+        val atBoulder = StoredWeatherReading(
+            snapshot = snapshot(WeatherAlerts.Active(listOf(standing)), capturedAt = checkedAt),
+            subject = WeatherSubject.Me(boulder)
+        )
+
+        // Materially different point sharing the same "me" key -> unchecked, never A's alert.
+        val atDenver = snapshot(alerts = null, capturedAt = now).keepingStandingAlertsOf(atBoulder, denver, now)
+        assertThat(atDenver.alerts).isNull()
+        assertThat(atDenver.alertOrigin).isNull()
+
+        // First small hop (~400 m) keeps the warning AND its original origin at boulder.
+        val firstHop = snapshot(alerts = null, capturedAt = now)
+            .keepingStandingAlertsOf(atBoulder, nearBoulderEast, now)
+        assertThat(firstHop.alerts).isEqualTo(WeatherAlerts.Active(listOf(standing)))
+        assertThat(firstHop.alertOrigin).isEqualTo(WeatherAlertOrigin(boulder, checkedAt))
+
+        // Second small hop (~400 m from firstHop, ~800 m from boulder) must not drift past 500 m.
+        val storedFirstHop = StoredWeatherReading(firstHop, WeatherSubject.Me(nearBoulderEast))
+        val secondHop = snapshot(alerts = null, capturedAt = now + 60_000L)
+            .keepingStandingAlertsOf(storedFirstHop, furtherEast, now + 60_000L)
+        assertThat(secondHop.alerts).isNull()
+        assertThat(secondHop.alertOrigin).isNull()
+    }
+
+    @Test
+    fun carriedWarningsKeepTheirOriginalCheckAgeForStaleness() {
+        val twoHoursAgo = now - 2L * 3_600_000L
+        val standing = severe.copy(endsAtEpochMillis = now + 3_600_000L)
+        val aged = StoredWeatherReading(
+            snapshot = snapshot(WeatherAlerts.Active(listOf(standing)), capturedAt = twoHoursAgo),
+            subject = WeatherSubject.Me(boulder)
+        )
+
+        val carried = snapshot(alerts = null, capturedAt = now).keepingStandingAlertsOf(aged, boulder, now)
+        assertThat(carried.alerts).isEqualTo(WeatherAlerts.Active(listOf(standing)))
+        assertThat(carried.isStale(now)).isFalse()
+        assertThat(carried.areAlertsStale(now)).isTrue()
+
+        val tenMinutesAgo = now - 10L * 60_000L
+        val fresh = StoredWeatherReading(
+            snapshot = snapshot(WeatherAlerts.Active(listOf(standing)), capturedAt = tenMinutesAgo),
+            subject = WeatherSubject.Me(boulder)
+        )
+        val carriedFresh = snapshot(alerts = null, capturedAt = now).keepingStandingAlertsOf(fresh, boulder, now)
+        assertThat(carriedFresh.areAlertsStale(now)).isFalse()
+    }
+
+    @Test
+    fun storedReadingSnapshotForStripsWarningsWhenViewedFromAnotherLocation() {
+        val checkedAt = now - 60_000L
+        val standing = severe.copy(endsAtEpochMillis = now + 3_600_000L)
+        val stored = StoredWeatherReading(
+            snapshot = snapshot(WeatherAlerts.Active(listOf(standing)), capturedAt = checkedAt),
+            subject = WeatherSubject.Me(boulder)
+        )
+
+        val forSame = stored.snapshotFor(WeatherSubject.Me(boulder))
+        assertThat(forSame.alerts).isEqualTo(WeatherAlerts.Active(listOf(standing)))
+        assertThat(forSame.alertOrigin).isEqualTo(WeatherAlertOrigin(boulder, checkedAt))
+
+        val forMoved = stored.snapshotFor(WeatherSubject.Me(denver))
+        assertThat(forMoved.temperatureCelsius).isEqualTo(10.0)
+        assertThat(forMoved.alerts).isNull()
+        assertThat(forMoved.alertOrigin).isNull()
     }
 
     private fun snapshot(alerts: WeatherAlerts?, capturedAt: Long = now - 60_000L): WeatherSnapshot = WeatherSnapshot(

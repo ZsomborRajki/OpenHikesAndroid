@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Wczytywanie trasy…</string>
     <string name="community_preview_failure_title">Nie udało się wczytać tego szlaku</string>
     <string name="community_preview_failure_body">Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="community_preview_rate_limited_body">Poczekaj chwilę i spróbuj ponownie.</string>
     <string name="community_preview_elevation_credit">Dane o wysokości: %1$s.</string>
     <string name="community_preview_stats_distance">Dystans</string>
     <string name="community_preview_stats_gain">Suma podejść</string>
