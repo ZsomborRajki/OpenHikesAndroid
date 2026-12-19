@@ -1,5 +1,6 @@
 package app.openhikes.feature.settings
 
+import app.openhikes.core.model.MotionSensorsDisclosure
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -40,5 +41,17 @@ class MotionSensorsAskTest {
     @Test
     fun allowedAccessIsWithdrawnInSystemSettings() {
         assertThat(MotionSensorsAsk.onTap(isGranted = true)).isEqualTo(MotionSensorsAsk.Tap.OPEN_SYSTEM_SETTINGS)
+    }
+
+    @Test
+    fun accessAllowedAfterAnEarlierExplanationShowsTheExplanationAsItIsNow() {
+        // Allowed when the explanation named Auto-Pause alone: the counts are not yet used to
+        // tell paths apart, and the row explains that use before anything else.
+        assertThat(MotionSensorsAsk.onTap(isGranted = true, acceptedVersion = 0))
+            .isEqualTo(MotionSensorsAsk.Tap.DISCLOSE)
+        assertThat(MotionSensorsAsk.onTap(isGranted = true, acceptedVersion = MotionSensorsDisclosure.CURRENT_VERSION))
+            .isEqualTo(MotionSensorsAsk.Tap.OPEN_SYSTEM_SETTINGS)
+        assertThat(MotionSensorsAsk.onTap(isGranted = false, acceptedVersion = MotionSensorsDisclosure.CURRENT_VERSION))
+            .isEqualTo(MotionSensorsAsk.Tap.DISCLOSE)
     }
 }

@@ -25,6 +25,12 @@ object TestFixtures {
     const val THUMSEE_LOOP_TRAILS_GRAPH_NAME = "ThumseeLoopTrails"
 
     /**
+     * A 334 m approach north to a fork round a lake: a 223 m west shore path and a 446 m east one,
+     * meeting again 178 m north of the fork. GPS alone draws the west path across a gap there.
+     */
+    const val THUMSEE_LAKE_FORK_GRAPH_NAME = "ThumseeLakeFork"
+
+    /**
      * Two ways between the same two points: a 400 m residential lane and a 518 m shore path. A hike
      * takes the path (roads cost it more), a walk takes the shorter lane.
      */

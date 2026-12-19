@@ -20,7 +20,10 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 private val DisclosureButtonMinHeight = 48.dp
 
 /**
- * What OpenHikes reads for Auto-Pause's motion sensors, why, and that it stays on the phone, put
+ * What OpenHikes reads from the motion sensors while recording with Auto-Pause on, what for
+ * (Auto-Pause, and which of two paths the hiker took where GPS dropped out), and that the counts
+ * stay on the phone and out of the saved hike: version
+ * [app.openhikes.core.model.MotionSensorsDisclosure.CURRENT_VERSION] of the explanation, put
  * up before Android's physical activity prompt and never in its place: only [onContinue], the
  * hiker's own tap, leads to that prompt. [onNotNow] declines and leaves recording exactly as it
  * is; [onDismiss] (Back, or a tap outside) only closes the dialog, which is no answer either way.

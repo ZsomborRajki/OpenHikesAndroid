@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -61,19 +62,33 @@ class SettingsMotionSensorsRowTest {
             .performClick()
         assertThat(clicks).isEqualTo(1)
 
+        // Allowed after the explanation that named Auto-Pause alone: the summary claims only that
+        // use and says what Allow adds, and a tap shows the explanation as it is now.
         uiState = uiState.copy(motionSensors = MotionSensorsSetting(isSupported = true, isGranted = true))
         composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW)
-            .assert(hasText("OpenHikes reads your step counter", substring = true))
             .assert(
-                SemanticsMatcher("opens system settings") { node ->
-                    SemanticsActions.OnClick in node.config &&
-                        node.config[SemanticsActions.OnClick].label == "Opens system settings"
-                }
+                hasText(
+                    "OpenHikes reads your step counter while you record with Auto-Pause on, so it can tell a rest " +
+                        "from a walk. Allow it to also tell which path you took when GPS can’t."
+                )
             )
+            .assert(hasText("Allow"))
+            .assert(hasClickLabel("Allow"))
+
+        uiState = uiState.copy(
+            settings = uiState.settings.copy(motionDisclosureAcceptedVersion = MotionSensorsDisclosure.CURRENT_VERSION)
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW)
+            .assert(hasText("and which path you took, even when GPS can’t", substring = true))
+            .assert(hasClickLabel("Opens system settings"))
             .performClick()
         assertThat(clicks).isEqualTo(2)
 
         uiState = uiState.copy(motionSensors = MotionSensorsSetting(isSupported = false))
         composeRule.onNodeWithTag(OpenHikesTestTags.MOTION_SENSORS_ROW).assertDoesNotExist()
+    }
+
+    private fun hasClickLabel(label: String) = SemanticsMatcher("click label $label") { node ->
+        SemanticsActions.OnClick in node.config && node.config[SemanticsActions.OnClick].label == label
     }
 }

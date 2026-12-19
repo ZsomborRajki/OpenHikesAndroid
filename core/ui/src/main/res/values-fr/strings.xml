@@ -248,8 +248,8 @@
     <string name="map_credit_land_cover_prefix">Occupation du sol ©</string>
     <string name="map_credit_hiking_routes_prefix">Itinéraires de randonnée ©</string>
     <string name="motion_sensors_action">Capteurs de mouvement</string>
-    <string name="motion_sensors_disclosure_title">Utiliser les capteurs de mouvement pour la pause auto ?</string>
-    <string name="motion_sensors_disclosure_body">OpenHikes peut lire le podomètre et le capteur de mouvement de votre téléphone pendant un enregistrement avec la pause auto activée, pour distinguer une halte de la marche là où le GPS n’y arrive pas, par exemple à l’intérieur ou dans une gorge. Le nombre de pas reste sur ce téléphone : il est conservé environ une demi-minute, jamais enregistré avec une randonnée et jamais envoyé nulle part.\n\nSi vous préférez refuser, l’enregistrement et la pause auto fonctionnent comme aujourd’hui, avec le GPS seul. Vous pouvez changer cela à tout moment dans les Paramètres.</string>
+    <string name="motion_sensors_disclosure_title">Utiliser les capteurs de mouvement pendant l’enregistrement ?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes peut lire le podomètre et le capteur de mouvement de votre téléphone pendant un enregistrement avec la pause auto activée : pour distinguer une halte de la marche là où le GPS n’y arrive pas, par exemple à l’intérieur ou dans une gorge, et pour savoir lequel de deux chemins vous avez pris pendant une interruption du GPS. Le nombre de pas reste sur ce téléphone : il n’est conservé que jusqu’à la fin de l’enregistrement, jamais enregistré avec une randonnée et jamais envoyé nulle part. Votre itinéraire enregistré reste tracé à partir du GPS et de la carte.\n\nSi vous préférez refuser, l’enregistrement et la pause auto fonctionnent comme aujourd’hui, avec le GPS seul. Vous pouvez changer cela à tout moment dans les Paramètres.</string>
     <string name="motion_sensors_disclosure_continue">Continuer</string>
     <string name="motion_sensors_disclosure_not_now">Plus tard</string>
     <string name="photo_viewer_zoom_in">Zoom avant</string>

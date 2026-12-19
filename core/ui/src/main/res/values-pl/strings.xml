@@ -252,8 +252,8 @@
     <string name="map_credit_land_cover_prefix">Pokrycie terenu ©</string>
     <string name="map_credit_hiking_routes_prefix">Szlaki piesze ©</string>
     <string name="motion_sensors_action">Czujniki ruchu</string>
-    <string name="motion_sensors_disclosure_title">Używać czujników ruchu do automatycznych przerw?</string>
-    <string name="motion_sensors_disclosure_body">OpenHikes może podczas nagrywania z włączonymi automatycznymi przerwami odczytywać krokomierz i czujnik ruchu telefonu, aby odróżnić odpoczynek od marszu tam, gdzie GPS tego nie potrafi, na przykład w budynku lub w wąwozie. Liczba kroków zostaje na tym telefonie: jest przechowywana przez około pół minuty, nigdy nie jest zapisywana z wędrówką i nigdy nigdzie nie jest wysyłana.\n\nJeśli wolisz nie, nagrywanie i automatyczne przerwy działają tak jak teraz, tylko na podstawie GPS. Możesz to zmienić w dowolnej chwili w Ustawieniach.</string>
+    <string name="motion_sensors_disclosure_title">Używać czujników ruchu podczas nagrywania?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes może podczas nagrywania z włączonymi automatycznymi przerwami odczytywać krokomierz i czujnik ruchu telefonu: aby odróżnić odpoczynek od marszu tam, gdzie GPS tego nie potrafi, na przykład w budynku lub w wąwozie, oraz aby ustalić, którą z dwóch ścieżek przebyto tam, gdzie zabrakło sygnału GPS. Liczba kroków zostaje na tym telefonie: jest przechowywana tylko do końca nagrywania, nigdy nie jest zapisywana z wędrówką i nigdy nigdzie nie jest wysyłana. Zapisana trasa nadal powstaje z GPS i mapy.\n\nJeśli wolisz nie, nagrywanie i automatyczne przerwy działają tak jak teraz, tylko na podstawie GPS. Możesz to zmienić w dowolnej chwili w Ustawieniach.</string>
     <string name="motion_sensors_disclosure_continue">Dalej</string>
     <string name="motion_sensors_disclosure_not_now">Nie teraz</string>
     <string name="photo_viewer_zoom_in">Powiększ</string>

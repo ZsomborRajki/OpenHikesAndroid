@@ -248,8 +248,8 @@
     <string name="map_credit_land_cover_prefix">Acoperirea terenului ©</string>
     <string name="map_credit_hiking_routes_prefix">Trasee turistice ©</string>
     <string name="motion_sensors_action">Senzori de mișcare</string>
-    <string name="motion_sensors_disclosure_title">Folosiți senzorii de mișcare pentru suspendarea automată?</string>
-    <string name="motion_sensors_disclosure_body">OpenHikes poate citi contorul de pași și senzorul de mișcare ale telefonului în timpul unei înregistrări cu suspendarea automată activată, pentru a deosebi o pauză de mers acolo unde GPS-ul nu poate, de exemplu în interior sau într-un defileu. Numărul de pași rămâne pe acest telefon: este păstrat aproximativ jumătate de minut, nu este salvat niciodată împreună cu o drumeție și nu este trimis niciodată nicăieri.\n\nDacă nu doriți, înregistrarea și suspendarea automată funcționează ca acum, doar cu GPS-ul. Puteți schimba oricând acest lucru în Setări.</string>
+    <string name="motion_sensors_disclosure_title">Folosiți senzorii de mișcare în timpul înregistrării?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes poate citi contorul de pași și senzorul de mișcare ale telefonului în timpul unei înregistrări cu suspendarea automată activată: pentru a deosebi o pauză de mers acolo unde GPS-ul nu poate, de exemplu în interior sau într-un defileu, și pentru a afla pe care dintre două trasee ați mers acolo unde lipsește semnalul GPS. Numărul de pași rămâne pe acest telefon: este păstrat doar până la sfârșitul înregistrării, nu este salvat niciodată împreună cu o drumeție și nu este trimis niciodată nicăieri. Traseul salvat este în continuare desenat din GPS și hartă.\n\nDacă nu doriți, înregistrarea și suspendarea automată funcționează ca acum, doar cu GPS-ul. Puteți schimba oricând acest lucru în Setări.</string>
     <string name="motion_sensors_disclosure_continue">Continuați</string>
     <string name="motion_sensors_disclosure_not_now">Nu acum</string>
     <string name="photo_viewer_zoom_in">Zoom înainte</string>

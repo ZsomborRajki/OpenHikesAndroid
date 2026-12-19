@@ -244,8 +244,8 @@
     <string name="map_credit_land_cover_prefix">Bodembedekking ©</string>
     <string name="map_credit_hiking_routes_prefix">Wandelroutes ©</string>
     <string name="motion_sensors_action">Bewegingssensoren</string>
-    <string name="motion_sensors_disclosure_title">Bewegingssensoren gebruiken voor automatische pauze?</string>
-    <string name="motion_sensors_disclosure_body">OpenHikes kan tijdens het opnemen met automatische pauze aan de stappenteller en bewegingssensor van je telefoon lezen, om een rustmoment van lopen te onderscheiden waar GPS dat niet kan, zoals binnen of in een kloof. Stappentellingen blijven op deze telefoon: ze worden ongeveer een halve minuut bewaard, nooit bij een wandeling opgeslagen en nooit ergens naartoe gestuurd.\n\nWil je dat liever niet, dan werken opnemen en automatische pauze net als nu, alleen met GPS. Je kunt dit altijd wijzigen in Instellingen.</string>
+    <string name="motion_sensors_disclosure_title">Bewegingssensoren gebruiken tijdens het opnemen?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes kan tijdens het opnemen met automatische pauze aan de stappenteller en bewegingssensor van je telefoon lezen: om een rustmoment van lopen te onderscheiden waar GPS dat niet kan, zoals binnen of in een kloof, en om te bepalen welk van twee paden je nam waar GPS wegviel. Stappentellingen blijven op deze telefoon: ze worden alleen bewaard tot de opname stopt, nooit bij een wandeling opgeslagen en nooit ergens naartoe gestuurd. Je opgeslagen route wordt nog steeds getekend uit GPS en de kaart.\n\nWil je dat liever niet, dan werken opnemen en automatische pauze net als nu, alleen met GPS. Je kunt dit altijd wijzigen in Instellingen.</string>
     <string name="motion_sensors_disclosure_continue">Doorgaan</string>
     <string name="motion_sensors_disclosure_not_now">Niet nu</string>
     <string name="photo_viewer_zoom_in">Zoom in</string>
