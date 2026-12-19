@@ -35,12 +35,17 @@ import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.FakeMotionSensorAccess
+import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -150,13 +155,14 @@ class SettingsScreenTest {
         assertThat(offeredSwitches).containsExactly(
             OpenHikesTestTags.AUTO_PAUSE_TOGGLE,
             OpenHikesTestTags.HIKE_REMINDERS_TOGGLE,
+            BackgroundTrailTrackingTestTags.TOGGLE,
             OpenHikesTestTags.LIVE_UPDATES_TOGGLE,
             OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE,
             OpenHikesTestTags.SAVES_HIKES_TO_HEALTH_CONNECT_TOGGLE,
             OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE,
-            OpenHikesTestTags.COMMONS_PHOTOS_TOGGLE
+            OpenHikesTestTags.COMMONS_PHOTOS_TOGGLE,
+            OpenHikesTestTags.AUTO_SAVE_TILES_TOGGLE
         ).inOrder()
-        composeRule.onNodeWithText("Auto-Save Tiles").assertDoesNotExist()
     }
 
     @Test
@@ -358,7 +364,11 @@ class SettingsScreenTest {
             libraryBackupRepository = FakeLibraryBackupRepository(),
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
-            healthConnectGateway = FakeHealthConnectGateway()
+            healthConnectGateway = FakeHealthConnectGateway(),
+            proEntitlementRepository = FakeProEntitlementRepository(),
+            motionSensorAccess = FakeMotionSensorAccess(),
+            backgroundTrailTracking = FakeBackgroundTrailTracking(),
+            keptTileStore = FakeKeptTileStore()
         )
 
         composeRule.setContent {

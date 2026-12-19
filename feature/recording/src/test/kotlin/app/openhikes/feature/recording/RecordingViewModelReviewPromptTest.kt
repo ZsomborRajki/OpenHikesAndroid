@@ -17,6 +17,7 @@ import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.FakeAppReviewPrompt
+import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
@@ -25,6 +26,7 @@ import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -73,6 +75,31 @@ class RecordingViewModelReviewPromptTest {
         assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
     }
 
+    /**
+     * The saved hike's screen replaces this one as soon as the save is published, which clears
+     * this ViewModel; a `stop` whose answer has not reached the main thread by then must not take
+     * the rating's ask down with it.
+     */
+    @Test
+    fun aSaveStillAsksWhenTheSavedHikesScreenTakesOverBeforeStopAnswers() = runTest {
+        val viewModel = openScreen()
+        startRecordingWithALine(viewModel)
+        viewModel.onAction(RecordingAction.Stop)
+        advanceUntilIdle()
+
+        val answer = CompletableDeferred<Unit>()
+        controller.savedAnswerGate = answer
+        viewModel.onAction(RecordingAction.ConfirmStopSave)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.savedHikeId).isNotNull()
+
+        store.clear() // the hand-over to the saved hike
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
+    }
+
     @Test
     fun aFailedSaveAndItsRetryAskNothing() = runTest {
         val viewModel = openScreen()
@@ -90,6 +117,26 @@ class RecordingViewModelReviewPromptTest {
 
         assertThat(controller.retrySaveCount).isEqualTo(1)
         assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(reviewPrompt.asked).isEmpty()
+    }
+
+    /**
+     * On a launch that could not open the hike library the Save keeps the recording for a later
+     * launch to save, and that launch saves it silently: nothing asks here or then.
+     */
+    @Test
+    fun aSaveThatKeepsTheRecordingForALaterLaunchAsksNothing() = runTest {
+        controller.keepsStopsUnsaved = true
+        val viewModel = openScreen()
+        startRecordingWithALine(viewModel)
+        viewModel.onAction(RecordingAction.Stop)
+        advanceUntilIdle()
+
+        viewModel.onAction(RecordingAction.ConfirmStopSave)
+        advanceUntilIdle()
+
+        assertThat(controller.state.value.keptRecording).isNotNull()
+        assertThat(viewModel.uiState.value.savedHikeId).isNull()
         assertThat(reviewPrompt.asked).isEmpty()
     }
 
@@ -154,7 +201,8 @@ class RecordingViewModelReviewPromptTest {
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             photoCaptureController = PhotoCaptureController(),
             addPlaceRequestRelay = AddPlaceRequestRelay(),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true)),
+            motionSensorAccess = FakeMotionSensorAccess()
         )
         store.put("recording", viewModel)
         backgroundScope.launch { viewModel.uiState.collect {} }

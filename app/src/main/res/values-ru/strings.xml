@@ -39,6 +39,10 @@
     <string name="photo_alert_library_failed_title">Не удалось добавить фото</string>
     <string name="photo_alert_library_failed_message">Одно или несколько выбранных фото не удалось добавить в этот поход.</string>
     <string name="photo_alert_dismiss">ОК</string>
+    <string name="library_storage_temporary_title">Сохраненные походы недоступны</string>
+    <string name="library_storage_temporary_body">Не удалось открыть сохраненные походы. В этом запуске OpenHikes использует временное хранилище, поэтому изменения пропадут при следующем запуске. Существующие данные не тронуты.</string>
+    <string name="library_storage_temporary_recording">Одно исключение: поход, который вы запишете сейчас, останется на этом устройстве и сам будет добавлен к сохраненным походам, когда OpenHikes снова сможет их открыть. Так может ждать только один поход, поэтому другой нельзя записать, пока этот не сохранится или вы его не удалите.</string>
+    <string name="library_storage_temporary_dismiss">ОК</string>
     <string name="map_search_area_label">Искать здесь</string>
     <string name="map_search_area_searching">Поиск…</string>
     <string name="walk_started_pill_label">Поход начат: %1$s</string>
@@ -81,6 +85,8 @@
     <string name="activity_capsule_walk_paused">Поход на паузе</string>
     <string name="trail_widget_name">Тропа</string>
     <string name="trail_widget_description">Показывает выбранную тропу или поход, который сейчас записывается.</string>
+    <string name="trail_stats_widget_name">Статистика тропы</string>
+    <string name="trail_stats_widget_description">Показывает данные выбранной тропы или похода, который сейчас записывается, рядом с картой.</string>
     <string name="trail_widget_empty_prompt">Выберите тропу в OpenHikes</string>
     <string name="trail_widget_pinned_missing">Тропа недоступна — коснитесь, чтобы открыть OpenHikes</string>
     <string name="trail_widget_config_title">Виджет тропы</string>
@@ -112,5 +118,7 @@
     <string name="map_basemap_offer_action">Использовать загруженную карту</string>
     <string name="map_basemap_unreadable_title">Не удаётся открыть загруженные карты</string>
     <string name="map_basemap_unreadable_action">Открыть «Офлайн-карты»</string>
+    <string name="map_basemap_refused_title">Сейчас не удаётся загрузить эту карту</string>
+    <string name="map_basemap_refused_action">Сменить карту</string>
     <string name="map_basemap_notice_dismiss_description">Закрыть уведомление карты</string>
 </resources>

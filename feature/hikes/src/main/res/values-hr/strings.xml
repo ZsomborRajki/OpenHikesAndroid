@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Gotovo</string>
     <string name="hikes_reorder_hint">Strelicama posložite svoju biblioteku.</string>
     <string name="hikes_totals_button">Ukupno</string>
+    <string name="hikes_history_button">Povijest</string>
+    <string name="hikes_history_empty_title">Još nema tura</string>
+    <string name="hikes_history_error_title">Nije moguće učitati vašu povijest</string>
+    <string name="hikes_history_row_hiked">Prepješačeno %1$s</string>
     <string name="library_totals_title">Ukupno</string>
     <string name="library_totals_all_time">Cijelo vrijeme</string>
     <string name="library_totals_records">Rekordi</string>
@@ -63,6 +67,7 @@
     <string name="hikes_import_error_too_large">Ova GPX datoteka je prevelika za uvoz.</string>
     <string name="hikes_import_error_too_short">Ovoj turi trebaju barem dvije točke za rutu.</string>
     <string name="hikes_import_error_unreadable">Ovu datoteku nije moguće pročitati. Provjerite je li to valjana .gpx datoteka.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes nije mogao otvoriti spremljene ture, pa je uvoz zasad isključen. Ništa nije uvezeno.</string>
     <string name="hikes_error_dismiss">Odbaci</string>
     <string name="hikes_delete_dialog_title">Obrisati turu?</string>
     <string name="hikes_delete_dialog_body">Ukloniti “%1$s” iz biblioteke? Njezina spremljena ruta i mjesta uklonit će se s ovog uređaja.</string>
@@ -314,4 +319,13 @@
     <string name="shared_hike_already_saved">Ovu ste turu već dodali.</string>
     <string name="shared_hike_notes_heading">Bilješke</string>
     <string name="shared_hike_adding">Dodavanje u Moje ture…</string>
+    <string name="hike_detail_offline_tiles">Izvanmrežne pločice</string>
+    <string name="hike_detail_delete_offline_tiles">Obriši izvanmrežne pločice ove ture</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Izvanmrežne pločice ove ture nije moguće obrisati. Pokušajte ponovno.</string>
+    <string name="hike_detail_auto_saving_tiles">Pločice uz stazu automatski se spremaju dok pregledavate (dosad %1$s).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Automatski spremljena %1$s pločica uz stazu – dosegnuto je ograničenje memorije.</item>
+        <item quantity="few">Automatski spremljene %1$s pločice uz stazu – dosegnuto je ograničenje memorije.</item>
+        <item quantity="other">Automatski spremljeno %1$s pločica uz stazu – dosegnuto je ograničenje memorije.</item>
+    </plurals>
 </resources>

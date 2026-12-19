@@ -3,9 +3,13 @@ package app.openhikes.core.testing.android
 import app.openhikes.core.common.RecordingStopName
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.location.CompletedRecordingSave
+import app.openhikes.core.location.KeptRecording
+import app.openhikes.core.location.KeptRecordingSummary
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingKeptException
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.EmptySessionDiscardResult
+import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -63,6 +67,12 @@ class FakeRecordingController(
         private set
     var holdsKeepsakesForStop: Boolean = false
 
+    /**
+     * A launch that could not open the hike library: a Stop keeps the recording rather than saving
+     * it, as the real engine does, and answers [RecordingKeptException].
+     */
+    var keepsStopsUnsaved: Boolean = false
+
     /** What [recoverOpenSession] restores from the journal into an idle recorder, as a cold launch does. */
     var sessionRecoveredAtLaunch: RecordingSessionState? = null
     var nextStopStepOverride: RecordingStopStep? = null
@@ -72,6 +82,22 @@ class FakeRecordingController(
     var settledStopGate: CompletableDeferred<Unit>? = null
     var preStopGate: CompletableDeferred<Unit>? = null
     var discardGate: CompletableDeferred<Unit>? = null
+
+    /** Fails the next [exportKeptRecording] with this, once. */
+    var nextKeptExportFailure: Throwable? = null
+
+    /** Fails the next [discardKeptRecording], once, keeping the hike as the real engine does. */
+    var failsNextKeptDiscard: Boolean = false
+    var keptExportCount: Int = 0
+        private set
+    var keptDiscardCount: Int = 0
+        private set
+
+    /**
+     * Holds a save's answer after its completed save is published, as the real controller's answer
+     * still has its way back to the caller's thread to make while the screen already sees the save.
+     */
+    var savedAnswerGate: CompletableDeferred<Unit>? = null
 
     var startCount: Int = 0
         private set
@@ -126,6 +152,8 @@ class FakeRecordingController(
     override suspend fun start(carrying: RecordingSeed?) {
         startCount += 1
         startSeeds += carrying
+        // The journal holds the kept recording, which a new one would replace.
+        if (stateFlow.value.keptRecording != null) return
         unclaimedSeed = null
         completedSaveFlow.value = null
         if (!grantedFinePermission) {
@@ -141,7 +169,8 @@ class FakeRecordingController(
             phase = RecordingPhase.WAITING_FOR_FIX,
             sessionId = sessionId,
             sessionStartedAtEpochMillis = defaultStartEpochMillis,
-            draftTitle = RecordingTitle.defaultTitle(defaultStartEpochMillis, EnglishRecordingTitleWords)
+            draftTitle = RecordingTitle.defaultTitle(defaultStartEpochMillis, EnglishRecordingTitleWords),
+            libraryUnavailable = keepsStopsUnsaved
         )
         traceFlow.value = traceFlow.value.copy(hikeId = HikeId(sessionId))
     }
@@ -270,8 +299,56 @@ class FakeRecordingController(
                 )
                 Result.failure(injectedError)
             }
+            keepsStopsUnsaved -> keepUnsaved(customName, offeredTitle)
             else -> finishWithHike(customName, offeredTitle)
         }
+    }
+
+    private suspend fun keepUnsaved(customName: String?, offeredTitle: String?): Result<Hike> {
+        val current = stateFlow.value
+        val sessionId = current.sessionId ?: "fake-hike"
+        val summary = KeptRecordingSummary(
+            name = customName?.takeIf(String::isNotBlank) ?: offeredTitle ?: current.draftTitle ?: suggestedTitle(),
+            startedAtEpochMillis = current.sessionStartedAtEpochMillis ?: defaultStartEpochMillis,
+            distanceMeters = statsFlow.value.distanceMeters,
+            recordedSeconds = maxOf(simulatedElapsedSeconds, statsFlow.value.recordedDurationSeconds)
+        )
+        resetState()
+        stateFlow.value = RecordingSessionState(
+            libraryUnavailable = true,
+            keptRecording = KeptRecording(sessionId, summary)
+        )
+        return Result.failure(RecordingKeptException(sessionId))
+    }
+
+    /** A GPX file named after the kept hike, as the real engine builds one from its journal. */
+    override suspend fun exportKeptRecording(): Result<ExportedGpx> {
+        keptExportCount += 1
+        val failure = nextKeptExportFailure
+        nextKeptExportFailure = null
+        val current = stateFlow.value
+        val summary = current.keptRecording?.summary?.takeIf { current.phase == RecordingPhase.IDLE }
+        return when {
+            failure != null -> Result.failure(failure)
+            summary == null -> Result.failure(IllegalStateException("No kept recording to share"))
+            else -> Result.success(
+                ExportedGpx(
+                    fileName = "${summary.name}.gpx",
+                    xml = "<gpx><trk><name>${summary.name}</name></trk></gpx>"
+                )
+            )
+        }
+    }
+
+    override suspend fun discardKeptRecording(expectedSessionId: String?): Boolean {
+        keptDiscardCount += 1
+        val current = stateFlow.value
+        val kept = current.keptRecording
+        val matches = kept != null && kept.sessionId == expectedSessionId && current.phase == RecordingPhase.IDLE
+        val discards = matches && !failsNextKeptDiscard
+        if (matches) failsNextKeptDiscard = false
+        if (discards) stateFlow.value = current.copy(keptRecording = null)
+        return discards
     }
 
     override suspend fun retrySave(): Result<Hike> {
@@ -438,6 +515,7 @@ class FakeRecordingController(
         )
         completedSaveFlow.value = CompletedRecordingSave(sessionId = sessionId, hikeId = hikeId)
         resetState(preserveCompletedSave = true)
+        savedAnswerGate?.await()
         return Result.success(saved)
     }
 

@@ -3,6 +3,8 @@ package app.openhikes.widget
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
@@ -14,6 +16,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedTrailSnapshot
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -38,6 +41,12 @@ import kotlinx.coroutines.withContext
 /**
  * App-scoped coordinator keeping device-local widget snapshots synchronized with live recordings,
  * active trail walks, selected/pinned hike edits, deleted hike pruning, and distance-unit changes.
+ *
+ * On a launch whose library could not be opened ([LibraryStorage]) the selected and pinned trails
+ * are left exactly as they are. The empty stand-in would read every pinned hike as deleted, and a
+ * pinned snapshot is written only when its widget is configured, so a pruned pin would read *Trail
+ * unavailable* for good; a hike selected from the stand-in would replace the selected trail with one
+ * that is gone at the end of the launch.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
@@ -52,24 +61,44 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     private val clock: OpenHikesClock,
     private val installedWidgetPins: InstalledTrailWidgetPins,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-    @ApplicationScope private val applicationScope: CoroutineScope
+    @ApplicationScope private val applicationScope: CoroutineScope,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) {
     private val started = AtomicBoolean(false)
     private val selectedHikeIdState = MutableStateFlow<HikeId?>(null)
     private val installedWidgetsRevision = MutableStateFlow(0L)
+    private val fontScaleState = AtomicReference<Float?>(null)
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
         recordingWidgetSync.start()
         trailWalkWidgetSync.start()
-        observeSelectedHike()
-        observePinnedHikes()
-        observeLibraryChanges()
         observeDistanceUnit()
+        applicationScope.launch {
+            if (!libraryStorage.isDurable()) return@launch
+            followStoredSelection()
+            observeSelectedHike()
+            observePinnedHikes()
+            observeLibraryChanges()
+        }
     }
 
     fun onHikeSelected(hikeId: HikeId) {
         selectedHikeIdState.value = hikeId
+    }
+
+    /**
+     * The text scale the app runs at, at start and at each change of configuration. The Trail
+     * Stats widget sets each line at a size measured to fit at the scale it was drawn at, while the
+     * launcher sets the text it was given at the phone's scale now: so a change of scale draws the
+     * trail widgets again, or a line laid out for 100% is cut at 200% until something else redraws
+     * them (for an idle trail, the six-hour update).
+     */
+    fun onFontScale(fontScale: Float) {
+        val previous = fontScaleState.getAndSet(fontScale)
+        if (previous != null && previous != fontScale) {
+            updateDispatcher.requestTrailWidgetUpdate()
+        }
     }
 
     /**
@@ -78,6 +107,19 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
      */
     fun onInstalledWidgetsChanged() {
         installedWidgetsRevision.update { it + 1L }
+    }
+
+    /**
+     * Until a hike is opened in this process, follows the one the stored selected snapshot shows,
+     * so it is rewritten at start as every pinned snapshot is: a snapshot an older release wrote
+     * gains what this one draws (such as the elevation profile) without waiting for the hiker to
+     * open the hike again. A hike the library cannot find is left as it is, never cleared here.
+     */
+    private fun followStoredSelection() {
+        applicationScope.launch {
+            val stored = snapshotStore.loadSelectedTrail()?.hikeId ?: return@launch
+            selectedHikeIdState.compareAndSet(expect = null, update = stored)
+        }
     }
 
     private fun observeSelectedHike() {
@@ -163,7 +205,7 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         trailWalkWidgetSync.buildSnapshotIfActiveWalk(hike = hike, nowEpochMillis = nowEpochMillis)
             ?: SharedTrailSnapshot.fromHike(
                 hike = hike,
-                updatedAtEpochMillis = nowEpochMillis,
+                updatedAtEpochMillis = preserved?.takeIf { it.hasWalkProgress }?.updatedAtEpochMillis ?: nowEpochMillis,
                 liveFix = preserved?.liveFix,
                 walk = preserved?.walk
             )
@@ -232,10 +274,22 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
      * progress: they are read under the store's lock, so a walk that ended (or moved on) while the
      * route was being rebuilt is never undone. Answers `null` when [current] already shows this
      * route, so nothing is written.
+     *
+     * Kept progress keeps the moment it was written, too: a walk's arrival and how long it reads as
+     * live count from that moment, so a rewrite of the route alone, such as the one at start after
+     * an upgrade, must not make a walk that stopped writing (its process died) read as live again,
+     * nor push its arrival back by the time since.
      */
     private fun SharedTrailSnapshot.withRouteContentOver(current: SharedTrailSnapshot?): SharedTrailSnapshot? = when {
         current == null -> this
         current.hasSameTrailContent(this) -> null
-        else -> copy(liveFix = current.liveFix, walk = current.walk)
+        else -> copy(
+            liveFix = current.liveFix,
+            walk = current.walk,
+            updatedAtEpochMillis = if (current.hasWalkProgress) current.updatedAtEpochMillis else updatedAtEpochMillis
+        )
     }
+
+    private val SharedTrailSnapshot.hasWalkProgress: Boolean
+        get() = walk != null || liveFix != null
 }

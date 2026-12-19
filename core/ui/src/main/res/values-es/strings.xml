@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">Eliminar %1$s</string>
     <string name="sheet_header_close">Cerrar</string>
     <string name="sheet_header_back">Atrás</string>
+    <string name="sheet_header_title_show_whole">Mostrar todo el título</string>
     <string name="sheet_action_take_photo">Tomar foto</string>
     <string name="sheet_action_add_photos">Añadir fotos</string>
     <string name="sheet_action_add_place">Añadir lugar</string>
@@ -200,6 +201,25 @@
         <item quantity="many">%1$s pts</item>
         <item quantity="other">%1$s pts</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Desnivel restante</string>
+    <string name="trail_widget_metric_descent">Desnivel −</string>
+    <string name="trail_widget_metric_elapsed">Transcurrido</string>
+    <string name="trail_widget_metric_high_point">Punto más alto</string>
+    <string name="trail_widget_metric_low_point">Punto más bajo</string>
+    <string name="trail_widget_metric_points">Puntos GPS</string>
+    <string name="trail_stats_left">Quedan %1$s</string>
+    <string name="trail_stats_arrival">llegada aprox. %1$s</string>
+    <string name="trail_stats_ascent_left">Quedan %1$s de subida</string>
+    <string name="trail_stats_climbed">%1$s de subida</string>
+    <string name="trail_stats_heights">Mín. %1$s · máx. %2$s</string>
+    <string name="trail_stats_heights_now">%1$s ahora · máx. %2$s</string>
+    <string name="trail_stats_length">%1$s de largo</string>
+    <string name="trail_stats_finished">Terminada</string>
+    <string name="trail_stats_paused">En pausa</string>
+    <string name="trail_stats_recording">Grabación de excursión</string>
+    <string name="trail_stats_percent_hiked">%1$s por ciento recorrido</string>
+    <string name="trail_stats_percent_complete">%1$s por ciento completado</string>
+    <string name="trail_stats_started">Inicio: %1$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>
@@ -227,4 +247,21 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Cobertura del suelo ©</string>
     <string name="map_credit_hiking_routes_prefix">Rutas de senderismo ©</string>
+    <string name="motion_sensors_action">Sensores de movimiento</string>
+    <string name="motion_sensors_disclosure_title">¿Usar los sensores de movimiento al grabar?</string>
+    <string name="motion_sensors_disclosure_body">OpenHikes puede leer el contador de pasos y el sensor de movimiento de tu teléfono mientras grabas con la pausa automática activada: para distinguir un descanso de una caminata donde el GPS no puede, como en interiores o en un desfiladero, y para saber cuál de dos caminos tomaste cuando se perdió la señal GPS. Los recuentos de pasos se quedan en este teléfono: solo se conservan hasta que termina la grabación, nunca se guardan con una ruta y nunca se envían a ningún sitio. El recorrido guardado se sigue trazando a partir del GPS y el mapa.\n\nSi prefieres que no, la grabación y la pausa automática funcionan igual que ahora, solo con el GPS. Puedes cambiarlo cuando quieras en Ajustes.</string>
+    <string name="motion_sensors_disclosure_continue">Continuar</string>
+    <string name="motion_sensors_disclosure_not_now">Ahora no</string>
+    <string name="photo_viewer_zoom_in">Acercar</string>
+    <string name="photo_viewer_zoom_out">Alejar</string>
+    <string name="photo_viewer_next">Foto siguiente</string>
+    <string name="photo_viewer_previous">Foto anterior</string>
+    <string name="photo_viewer_hide_controls">Ocultar controles</string>
+    <string name="photo_viewer_show_controls">Mostrar controles</string>
+    <string name="photo_caption_from_commons">De Wikimedia Commons</string>
+    <string name="photo_caption_by">Foto: %1$s</string>
+    <string name="photo_caption_by_license">Foto: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Foto · %1$s</string>
+    <string name="photo_viewer_position">Foto %1$d de %2$d</string>
+    <string name="photo_viewer_position_credit">Foto %1$d de %2$d, %3$s</string>
 </resources>

@@ -16,7 +16,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeHealthExport
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
@@ -95,7 +97,13 @@ class MainActivity : ComponentActivity() {
     lateinit var mapFocusGate: MapFocusGate
 
     @Inject
+    lateinit var backgroundTrailTracking: BackgroundTrailTracking
+
+    @Inject
     lateinit var screenInFront: ScreenInFront
+
+    @Inject
+    lateinit var proEntitlementRepository: ProEntitlementRepository
 
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
@@ -158,6 +166,11 @@ class MainActivity : ComponentActivity() {
         trailWalkController.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
         hikeHealthExport.onAppForegrounded()
+        // Location access may have changed in Android's settings while OpenHikes was away.
+        backgroundTrailTracking.refreshAccess()
+        // Every foreground, as Google Play asks: a renewal, a lapse, a refund or a purchase made on
+        // another device while OpenHikes was away is picked up here.
+        proEntitlementRepository.refresh()
         lifecycleScope.launch {
             vectorTileArchivesManager.refresh()
         }
@@ -165,6 +178,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (!isChangingConfigurations) trailWalkController.onAppBackgrounded()
         lifecycleScope.launch {
             recordingController.flushJournal()
         }
@@ -193,8 +207,10 @@ class MainActivity : ComponentActivity() {
                 recordingEntryCoordinator.requestStopPrompt()
                 openRecordingRequestCount += 1
             }
-            // The recording screen shows the failed save with Retry Save and Discard.
-            QuickSettingsCommand.OPEN_SAVE_RETRY -> openRecordingRequestCount += 1
+            // The recording screen shows the failed save with Retry Save and Discard, or the
+            // recording kept for a launch that can save it.
+            QuickSettingsCommand.OPEN_SAVE_RETRY,
+            QuickSettingsCommand.SHOW_KEPT_RECORDING -> openRecordingRequestCount += 1
             QuickSettingsCommand.WALK_END_CONFLICT -> openWalkConflictRequestCount += 1
             QuickSettingsCommand.OPEN_TRAIL_MAKER -> openTrailMakerRequestCount += 1
         }

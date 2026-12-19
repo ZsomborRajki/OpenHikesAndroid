@@ -39,6 +39,10 @@
     <string name="photo_alert_library_failed_title">Impossible d’ajouter les photos</string>
     <string name="photo_alert_library_failed_message">Une ou plusieurs photos sélectionnées n’ont pas pu être ajoutées à cette randonnée.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Randonnées enregistrées indisponibles</string>
+    <string name="library_storage_temporary_body">OpenHikes n’a pas pu ouvrir ses randonnées enregistrées. Ce lancement utilise un stockage temporaire : les modifications seront perdues au prochain lancement. Les données existantes n’ont pas été modifiées.</string>
+    <string name="library_storage_temporary_recording">Une exception : une randonnée que vous enregistrez maintenant reste sur cet appareil et rejoindra d’elle-même vos randonnées enregistrées quand OpenHikes pourra de nouveau les ouvrir. Une seule randonnée peut attendre ainsi : aucune autre ne peut être enregistrée avant qu’elle ait rejoint vos randonnées ou que vous l’ayez supprimée.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Rechercher dans cette zone</string>
     <string name="map_search_area_searching">Recherche…</string>
     <string name="walk_started_pill_label">Randonnée commencée sur %1$s</string>
@@ -81,6 +85,8 @@
     <string name="activity_capsule_walk_paused">Randonnée en pause</string>
     <string name="trail_widget_name">Sentier</string>
     <string name="trail_widget_description">Affiche votre sentier sélectionné ou une randonnée en cours d’enregistrement.</string>
+    <string name="trail_stats_widget_name">Statistiques du sentier</string>
+    <string name="trail_stats_widget_description">Affiche les chiffres de votre sentier sélectionné, ou d’une randonnée en cours d’enregistrement, à côté de sa carte.</string>
     <string name="trail_widget_empty_prompt">Choisissez un sentier dans OpenHikes</string>
     <string name="trail_widget_pinned_missing">Sentier indisponible – touchez pour ouvrir OpenHikes</string>
     <string name="trail_widget_config_title">Widget Sentier</string>
@@ -112,5 +118,7 @@
     <string name="map_basemap_offer_action">Utiliser la carte téléchargée</string>
     <string name="map_basemap_unreadable_title">Impossible d’ouvrir vos cartes téléchargées</string>
     <string name="map_basemap_unreadable_action">Ouvrir Cartes hors ligne</string>
+    <string name="map_basemap_refused_title">Cette carte ne peut pas se charger pour le moment</string>
+    <string name="map_basemap_refused_action">Changer de carte</string>
     <string name="map_basemap_notice_dismiss_description">Fermer l’avis de la carte</string>
 </resources>

@@ -15,6 +15,15 @@ OpenHikes’s `OpenHikesUITests`:
    - Covers `:core:model`, `:core:common`, repositories, Room/DAO logic,
      ViewModels, `RecordingFixPolicy`, `AutoPauseWatch`, GPX codecs,
      `HikeTitle` grapheme bounding, and PMTiles/manifest parsers.
+   - Room migrations: `MigrationTestHelper` builds each database at every
+     exported version from the frozen one, from the checked-in schemas in
+     `core/database/schemas/` (the module’s unit-test assets), migrates it to
+     the current version, and reads back rows written at the frozen version.
+     A test per database checks the build's compiled schema identity against
+     the checked-in schema of its version. `OpenHikesDatabasesTest` opens a
+     release-configured library over older, newer, unreadable and corrupt
+     files and finds them still on disk, and each consumer that reconciles
+     against the library has a test on a temporary launch.
    - Runs in seconds on every change via `./gradlew test testDebugUnitTest`
      (`test` runs pure JVM modules; `testDebugUnitTest` runs Android modules).
    - **Fakes over mocks:** Share pure-JVM fakes in `:core:testing` and
@@ -58,14 +67,239 @@ OpenHikes’s `OpenHikesUITests`:
      push to `main`, in parallel with `verify`. A failing journey or
      accessibility check fails that device’s check and is listed in the job
      summary; reports, JUnit XML, and per-test logcat upload as the
-     `instrumented-<device>` artifact. Like `verify`, these checks report on
+     `instrumented-<device>` artifact, with each device's whole log under
+     `build/emulator-logs/` (`device-logcat-debug.txt`, and
+     `device-logcat-release.txt` for the minified journey): the per-test
+     logcat ends where a test's process dies, so the reason is only there.
+     Like `verify`, these checks report on
      every pull request but are not required status checks for merging.
 
 **The Wear OS companion (`:wear`)** has no Gradle Managed Device. Its decisions
 are pure value types in `:core:model` (Tier 1); its link, tile content and
 layout, ongoing activity, and screen run under Robolectric with
 `FakeWearableMessageLink` and a plain `Application` (Tier 2), so no test touches
-Play services or boots a watch image.
+Play services or boots a watch image. What TalkBack reads on the tile is checked
+twice: from the layout's semantics, read back from the built proto in every
+state and shipped language, and from the tile as a watch draws it, inflated by
+the tiles renderer (`tiles-renderer`) and read through its accessibility nodes.
+The renderer is a `debugImplementation` dependency, used by nothing in the app,
+because a test dependency's resources are not visible to an app module's unit
+tests and the renderer cannot inflate without them.
+
+Its screens and its tile have goldens in the same screenshot suite
+(`wear/src/screenshotTest`), which the gate's
+`testDebugScreenshotTestDefaultTestSuite` runs with the phone's:
+
+- **One matrix for every golden:** `@WatchScreenPreviews` and
+  `@WatchTilePreviews` (`WatchPreviews.kt`) record each screen and tile layout
+  on a small (192 dp) and a large (227 dp) round watch, at the largest Wear OS
+  font size (`1.24`), and in French — the watch's translation with the longest
+  strings on these screens — alone and at that size (the exception to English
+  goldens that `AGENTS.md` records). The renderer draws them
+  round (`isScreenRound` is true, the corners outside the screen transparent),
+  so a golden shows what the bezel cuts.
+- **Adding a screen:** one function marked `@PreviewTest` and
+  `@WatchScreenPreviews` that draws the stateless screen (never its route or
+  ViewModel) inside `WatchScreenshotHost`, which adds the watch theme with its
+  pine palette and the app scaffold's curved time, stopped at 10:10. Sample
+  data lives in `WatchScreenshotFixtures`. A screen that needs its ViewModel to
+  draw is split into route and screen first.
+- **The tile:** ProtoLayout, not Compose. A function marked `@PreviewTest` and
+  `@WatchTilePreviews` returns a `TilePreviewData` (`tiles-tooling-preview`)
+  built the way `PhoneRecordingTileService` builds its tile; the engine renders
+  it through the tiles tooling's renderer (`tiles-tooling`), as Android
+  Studio's tile preview does. Both libraries are on the suite's classpath only.
+- **Recording:** `./gradlew :wear:updateDebugScreenshotTestDefaultTestSuite`,
+  after deleting the goldens a change should redraw (the update task keeps a
+  golden that differs by less than the 0.1% limit). Open every golden it
+  writes: the point is to see clipped text, content under the bezel, and
+  buttons cut by the curve.
+
+### The minified release journey (`:releasetest`)
+
+Every other test runs a debug build. Release turns on R8 (full mode) and
+resource shrinking, and what they break (a renamed Proto DataStore field, a
+serialized route key, a Hilt entry point, a Room database, a Glance or
+WorkManager class looked up by name, MapLibre's native bridge, OkHttp and its
+TLS, a `@Serializable` model a server's answer decodes into) fails only at run
+time, and only in that build. Two journeys therefore launch it.
+
+- **The build under test is `:app`'s `benchmarkRelease` build type:**
+  `initWith(release)`, so it gets release's R8 rules, resource shrinking,
+  application ID, and release-only sources (`src/release/kotlin`, which has no
+  launch test hooks), but is signed with the debug key so a managed device can
+  install it. `release` is signed only by the release workflow, with the
+  upload key ([releasing.md](releasing.md)), and this build type keeps the
+  debug key whatever release gets. The name is the one the AndroidX Baseline Profile
+  plugin gives its release-like build type: when that plugin is applied to
+  `:app`, it adopts this one, marking it profileable, rather than adding a
+  second.
+- **`benchmarkRelease` differs from `release` in two things only:** the debug
+  key, and a network security config
+  (`app/src/benchmarkRelease/AndroidManifest.xml`) that trusts the release
+  journey's test anchor, beside Android's own certificate authorities, for
+  `tiles.openhikes.app` and `api.open-meteo.com` alone, with cleartext refused
+  as everywhere. Its code, R8 rules and resources are release's, plus the
+  anchor (`res/raw/release_journey_anchor.der`) and the config. build-logic's
+  `ReleaseJourneyConventionPlugin` makes the anchor and the server certificate
+  it signs (EC P-256, two years) in `build/release-journey/` whenever that
+  folder is empty; the anchor's private key is dropped once it has signed, and
+  the server's key goes only into `:releasetest`'s APK, as an asset; the tasks
+  that copy it, merge and compress the assets, and package the APK are never
+  cached. None of it is in the repository, the key reaches no build cache, and
+  nothing prints either. A shipping
+  build can never take it: `:app`'s `GooglePlayRecordTest`, which every unit
+  test run of `:app` runs, fails when `release`'s merged manifest names a
+  network security config or allows cleartext traffic, as
+  [google-play.md](google-play.md) tells the Data safety form it has neither,
+  and the release workflow's bundle check fails a bundle with the anchor's
+  subject or the config's name anywhere in it ([releasing.md](releasing.md)).
+- **`:releasetest` drives it from outside.** It is a `com.android.test` module
+  (`openhikes.android.test`) with `targetProjectPath = ":app"` that builds only
+  its `benchmarkRelease` variant. It is self-instrumenting, so the test process
+  lives in its own package and outlives a force-stop of the app, and it runs
+  without the Test Orchestrator, whose `clearPackageData` would clear the test
+  package's own data. A benchmark or Baseline Profile module can be another
+  module of this kind, on the same build type and managed devices.
+- **What `MinifiedReleaseJourneyTest` does:** grants the app's permissions up
+  front, takes the device out of signal (`NoSignal`: airplane mode, Wi-Fi and
+  mobile data off, checked through `ConnectivityManager`), replaces GPS with a
+  test provider walking north from Thumsee once a second (`WalkingGps`),
+  launches the app, and waits until MapLibre has drawn the default style's own
+  background across the middle of the map. It records three points, stops and
+  saves the hike under a title, and turns the phone on its side and back with
+  the hike's details open (the activity is recreated and the back stack's route
+  keys are serialized and read back); on its side it waits until the map
+  beside the panel shows the hike's line, in one of the app's route tints
+  (`RouteTint.palette`), drawn over that background. It finds the hike in My
+  Hikes, force-stops the app, launches it cold, finds the hike again, hosts the
+  app's trail widget (`TrailGlanceWidgetReceiver`, found by its manifest name
+  among the app's widgets) in an `AppWidgetHost` of its own, picks the hike on
+  the widget's setup screen, and waits until the widget shows its title. Any
+  crash the app logged on the way fails the journey, even one the next screen
+  hid.
+- **What `MinifiedReleaseNetworkJourneyTest` does:** clears the app's data,
+  grants its permissions, takes the device out of signal, brings up the closed
+  network (below), starts the walking GPS, and launches the app. It waits
+  until the middle of the map shows the default style's land
+  (`OpenHikesMapLand.Light`), which only a basemap tile from the server draws,
+  then until the weather badge reads the served forecast's 12 °C (`12°`, or
+  `54°` on a device set to Fahrenheit). The land proves the app fetched the
+  tile server's manifest through its manifest client, decoded it
+  (`VectorTileArchiveManifest`), adopted the archive it names, asked for tiles
+  of that archive through its tile client, and handed them to MapLibre; the
+  badge proves the forecast came through the tile client, gzip-encoded as
+  Open-Meteo sends it, was inflated by OkHttp's transparent gzip, and decoded
+  (`OpenMeteoResponsePayload`). It clears the app again at the end, so the
+  manifest it adopted never reaches the other journey. It takes about 10
+  seconds on a local emulator. The other clients and sources share the same
+  OkHttp, TLS stack and decoding library but are not exercised: the map
+  engine's requests (`MapHttpFetcher`, raster and remote styles only), style
+  previews, offline country downloads, the square archives the served manifest
+  does not list (trails, routes, routing, places, elevation), Overpass,
+  Wikidata, Wikimedia Commons, NWS alerts and shared hike links. Nor are
+  HTTP/2 (the proxy speaks HTTP/1.1, the real hosts h2) or OkHttp's disk cache
+  (every answer is `no-store`).
+- **The closed network** (`ClosedNetwork`) is the app's only network during
+  that journey. The device stays offline as in the first journey; a VPN of the
+  test APK's (`ClosedNetworkVpn`, consent given by app op, so no dialog) is
+  set up for the app alone and gives it an online network whose HTTP proxy is
+  a server in the test process (`ClosedNetworkProxy`, on loopback) and whose
+  every other address leads into the VPN's interface, which nothing answers.
+  The proxy opens no connection of its own: it ends a tunnel to a journey
+  host itself, with TLS from the build's server certificate, answers what
+  `ServedPlan` plans for (the manifest, any tile of the served archive, the
+  forecast, sent only gzip-encoded) and refuses the rest with `404` (`406` for
+  a forecast request that does not accept gzip), and refuses a tunnel to any
+  other host with `403`. Whatever the app sends around the proxy (a DNS query, a
+  socket that ignores it) is read off the VPN's interface and dropped. Each is
+  logged (`ClosedNetworkLog`), and every failing step says what was served,
+  refused, and dropped, so a failure points at the request path or the
+  decoding; a passing run logs it under `ReleaseJourney`. Choosing the
+  OpenStreetMap raster style during such a run, by hand, shows the map
+  engine's requests (`MapHttpFetcher`) refused as `CONNECT
+  tile.openstreetmap.org:443 (403)`, with nothing sent around the proxy.
+- **Why a VPN, not the global proxy setting.** The app asks for nothing while
+  `ConnectivityManager` reports no network with internet
+  (`TileNetworkPolicy`), so with the device offline a global
+  `settings put global http_proxy` reaches nothing: tried on the API 36
+  managed device, the app sent no request at all. With a network, OkHttp
+  does follow that setting in a process started after it (it even outranks a
+  VPN's proxy), but the device would then be online for real, and anything
+  that ignored the proxy would reach the internet. The VPN keeps the device
+  offline and catches what ignores the proxy. The certificate has to be in the
+  build: release-like builds trust no user certificate, and a managed device
+  runs with a read-only system image, whose certificate store a test cannot add
+  to.
+- **Android's own error dialogs are dealt with at every wait.** A struggling
+  emulator's System UI or launcher can raise "isn't responding" over the app,
+  and UiAutomator then sees only that dialog's window. Before each look,
+  `OpenHikesDevice` checks for the system's error dialog by its resource ids
+  (`android:id/aerr_*`, never its words): another process's is dismissed with
+  Wait (or Close, for one that keeps stopping) and logged under the
+  `ReleaseJourney` tag, and a step that fails later counts the dismissals in its
+  message. The app's own dialog, told by its label in the title, fails the
+  journey at once, as does one whose title cannot be read or is cut short, and
+  two dialogs at once, whose buttons share their ids. The decision
+  (`ErrorDialogDecision`) is plain Kotlin in `releasetest/src/journeyRules`,
+  which `:core:map`'s unit tests compile, as `:releasetest` runs none of its
+  own, and `ErrorDialogDecisionTest` checks it there.
+- **They read no server on the internet, but run on the real clock.** The
+  minified app keeps no test hooks, so nothing points it at fakes: in the
+  first journey, with no signal, it runs its real no-signal path (its tile
+  sources refuse to fetch, and MapLibre still calls them), so what the journey
+  checks on the map, the style's background and the app's own layers, comes
+  from the build alone; in the second, the app asks its real hosts and the
+  closed network answers. An outage of `tiles.openhikes.app` or Open-Meteo
+  fails neither. The app has no clock seam either, and a
+  build that added one would no longer be the one testers install, so the walk
+  is the bounded exception to the deterministic-seam rule in `AGENTS.md`: each
+  fix carries the device's own time, as a GPS chip's does, the walk is paced by
+  it, and the journey checks nothing that depends on the time.
+- **Steps live in `OpenHikesDevice`** and find leaves by test tags, which
+  Compose exposes as resource ids where a root sets `testTagsAsResourceId` (the
+  shell, and the widget's setup activity). No class of the app's is on the test
+  APK's classpath, so the journeys keep their own copies of the tags and map
+  colors they read, and of the hosts and payloads the closed network serves, in
+  `releasetest/src/appContract` (`AppTestTags`, `AppMapLook`, `ServedHosts`,
+  `ServedManifest`, `ServedForecast`); `:core:map`'s unit tests compile that
+  folder, and `ReleaseJourneyContractTest` fails when a copy no longer matches
+  the app, or a payload no longer decodes, with the app's own decoder, to what
+  the journey looks for. A
+  new journey reuses these steps and adds the tags it needs there; a screen on
+  a new Compose root needs that semantics flag before UiAutomator can see its
+  tags.
+- **A missing keep rule goes in the module that owns the code** as a consumer
+  rule (`consumer-rules.pro`, wired through `consumerProguardFiles`) with the
+  reason beside it, like `:core:datastore`'s rule for protobuf-lite fields.
+  A failing run's stack traces name R8's short class names; retrace them with
+  `app/build/outputs/mapping/benchmarkRelease/mapping.txt`.
+- **Run it locally** with
+  `./gradlew :releasetest:pixelPhoneApi36BenchmarkReleaseAndroidTest`. Results,
+  logcat, and the window dumped on a failure land under
+  `releasetest/build/outputs/androidTest-results/managedDevice/benchmarkrelease/`.
+- **Managed devices only.** On a phone plugged in for `connectedCheck` the
+  journey would install the app under its release ID (AGP uninstalls the tested
+  APKs afterwards, taking a debug-signed install's hikes with them), turn
+  location on, replace GPS for every app, and turn the radios off. So
+  `connectedCheck` and `connectedAndroidTest` leave `:releasetest` out, and
+  asking for `:releasetest:connectedBenchmarkReleaseAndroidTest` fails before
+  anything builds unless `-Popenhikes.releasetest.connectedDevices=true` is
+  passed. `verify` checks both by dry run
+  (`.github/scripts/check-release-journey-device-guard.sh`). Android Studio's
+  run button on the test class asks for that connected-device run, so it
+  fails the same way; run the managed-device task above instead.
+- **In CI:** `verify` builds `:app:assembleRelease :wear:assembleRelease` in a
+  stage of their own, so R8 or resource shrinking failing breaks the gate. The
+  phone leg of `instrumented` alone (an R8 break does not depend on the screen)
+  builds the minified app and `:releasetest` after the debug APKs, before any
+  emulator boots, and runs both release journeys after the debug journeys,
+  even when one of those failed, once the debug journeys' emulator is gone
+  (`.github/scripts/stop-lingering-emulator.sh` ends it if it lingers, and
+  fails the step if it cannot). Its result joins the job summary, and on
+  failure the R8 mapping uploads as the `release-journey-r8-mapping` artifact.
+  The watch's release build is built but never launched, since it has no
+  managed device.
 
 ---
 
@@ -173,12 +407,34 @@ added to a build, and tests run as they always do.
   and Android variant tasks (`detektDebug` and any registered debug test variant
   tasks), enforcing complexity ceilings, file/function length hygiene, coroutine
   rules, and no wildcard/unused imports.
+- **Screenshot-test sources are linted too:** every module with a
+  `src/screenshotTest` source set, the watch's included, runs ktlint over it
+  (`ktlintScreenshotTestSourceSetCheck` under `ktlintCheck`, which fails on what
+  `runKtlintCheckOverScreenshotTestSourceSet` finds, and
+  `runKtlintFormatOverScreenshotTestSourceSet` under `ktlintFormat`) and
+  type-resolved detekt (`detektDebugScreenshotTest`, under `detektAll`), so CI's
+  `verify` needs no extra command. AGP's screenshot suites are neither
+  `android.sourceSets` entries nor variant test components, which is all both
+  plugins read, so `LintConventionPlugin` wires them itself; its KDoc says how.
+  Because that wiring could again go quiet and read nothing, every module's
+  `verifyScreenshotTestLintCoverage`, under both `ktlintCheck` and `detektAll`,
+  fails when either tool's task does not read a Kotlin file under
+  `src/screenshotTest` or a suite's folder, and says how to fix it. The
+  screenshot convention plugin (`openhikes.android.screenshot`) applies
+  `openhikes.lint` itself, so no module has screenshot tests without both. Previews
+  follow the same rules as other code, with one decision in
+  `config/detekt/detekt.yml`: `TooManyFunctions` does not count `@PreviewTest`
+  functions, because each is one golden named after its function and file, while
+  their helpers still count. Fix a finding in place, without renaming a preview
+  or changing what it draws, so no golden moves.
 - **Android Lint + `com.slack.lint.compose:compose-lint-checks`:** Enforces
   Compose state hoisting, modifier forwarding/reuse, slot rules, missing content
   descriptions, and Android API safety with `warningsAsErrors = true`.
 - **No silent skips:** CI must verify test tasks actually executed tests
   (including both `test` and `testDebugUnitTest`) and never silently matched
-  zero classes.
+  zero classes. Screenshot tests are checked module by module: every module
+  with a `src/screenshotTest` source set, the watch's included, must have run
+  some of its own.
 
 ---
 

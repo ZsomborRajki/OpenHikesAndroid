@@ -1,0 +1,379 @@
+name: Release
+
+# Builds the phone's and the watch's bundles for Google Play, signs both with the upload key, checks
+# them for what Play would refuse, and uploads both to internal testing in one edit.
+# docs/releasing.md is the owner's checklist: the one-time Play Console and Google Cloud setup, the
+# `google-play` environment's secrets and variables, and how to cut a release.
+#
+# - A `v*` tag starts a release. The `version` job fails unless the tag's commit is on `main`, and
+#   works out the version name (from the tag) and codes (from this workflow's run number,
+#   build-logic's ReleaseVersions), failing on a malformed tag before anything builds. Its summary
+#   shows the commit, its subject and date and how far behind `main` it is, and the numbers: what
+#   the approval ships. Then the `release` job, in the `google-play` environment, waits for the
+#   owner's approval, builds that same commit, checks, and uploads.
+# - Run by hand (`gh workflow run release.yml`, optionally `-f tag=v1.2.3`), or on a pull request
+#   that touches the release path, it is a dry run (the `dry-run` job): the same scripts with a
+#   throwaway upload key made in the job and placeholder map keys, no secret, and no upload. Its
+#   bundles are kept for a week, named not-for-play: Play would take the throwaway key as the app's
+#   upload key, so never upload one. That a release built without the upload key stays unsigned is
+#   checked by ci.yml, on the release apps it already builds.
+#
+# Least privilege: no permissions by default, each job asks for its own; secrets reach only the
+# step that uses them, and every Gradle run in a step that holds them runs without a daemon and
+# without the build cache, so nothing holding a secret outlives the step or lands in a cache. Every
+# action is pinned to a commit, with its release in a comment.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to name the dry run's version with (nothing is uploaded)
+        required: false
+        default: v0.0.0-dryrun
+        type: string
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/release.yml
+      - .github/scripts/release/**
+      - build-logic/**
+      - build.gradle.kts
+      - settings.gradle.kts
+      - gradle.properties
+      - gradle/libs.versions.toml
+      - gradle/wrapper/gradle-wrapper.properties
+      - app/build.gradle.kts
+      - app/proguard-rules.pro
+      - wear/build.gradle.kts
+      # The merged manifests check_bundles.py reads, with release's own sources; test-only and the
+      # release journey's are not.
+      - '**/src/main/AndroidManifest.xml'
+      - app/src/release/**
+      - wear/src/release/**
+      - '!releasetest/**'
+
+permissions: {}
+
+jobs:
+  dry-run:
+    name: Dry run (throwaway key, no upload)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    concurrency:
+      group: release-dry-run-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      # Passed through the environment, never into a script, and checked by ReleaseVersions.
+      RELEASE_TAG: ${{ inputs.tag || 'v0.0.0-dryrun' }}
+      RELEASE_RUN_NUMBER: ${{ github.run_number }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      # Stand-ins for the map keys, one for each, so the bundle check can find both in the phone's
+      # code and neither in the watch's.
+      DRY_RUN_STADIA_API_KEY: dry-run-stadia-placeholder-not-a-key
+      DRY_RUN_THUNDERFOREST_API_KEY: dry-run-thunderforest-placeholder-not-a-key
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Restores the Gradle cache ci.yml's verify job saves on main (the release ci.yml's v4 tag
+      # points to today) and never writes one, so a dry run downloads from Maven Central, which has
+      # answered 429, only what main's run did not read, not the whole build.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: true
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Test the Play upload against a fake Play
+        run: python3 -m unittest discover -s .github/scripts/release -p 'test_*.py' -v
+
+      - name: Check the tag and work out the version numbers
+        run: |
+          ./gradlew --no-daemon releaseVersions \
+            "-Popenhikes.release.tag=$RELEASE_TAG" "-Popenhikes.release.runNumber=$RELEASE_RUN_NUMBER"
+          { echo '```json'; cat build/release/versions.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Make a throwaway upload key
+        run: .github/scripts/release/make-throwaway-upload-key.sh "$RUNNER_TEMP/throwaway-upload-key"
+
+      - name: Build the phone's bundle
+        env:
+          STADIA_API_KEY: ${{ env.DRY_RUN_STADIA_API_KEY }}
+          THUNDERFOREST_API_KEY: ${{ env.DRY_RUN_THUNDERFOREST_API_KEY }}
+        run: .github/scripts/release/build-bundle.sh app --stacktrace
+
+      - name: Build the watch's bundle
+        run: .github/scripts/release/build-bundle.sh wear --stacktrace
+
+      - name: Check the bundles for what Play would refuse
+        run: |
+          bundletool=$(.github/scripts/release/fetch-bundletool.sh "$RUNNER_TEMP/bundletool")
+          python3 .github/scripts/release/check_bundles.py --bundletool "$bundletool" \
+            --versions build/release/versions.json --signer-sha256 "$EXPECTED_UPLOAD_CERT_SHA256" \
+            --map-key "$DRY_RUN_STADIA_API_KEY" --map-key "$DRY_RUN_THUNDERFOREST_API_KEY"
+
+      - name: Keep the dry run's bundles and R8 mappings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dry-run-${{ github.run_number }}-not-for-play
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            build/release/versions.json
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/mapping/release/mapping.txt
+            wear/build/outputs/bundle/release/wear-release.aab
+            wear/build/outputs/mapping/release/mapping.txt
+
+  # Before the release job asks for approval: a tag on a commit that is not on main, or a malformed
+  # tag, fails here with no secret in reach, and the summary shows the approver what they approve.
+  version:
+    name: Check the tag and work out the version numbers
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_RUN_NUMBER: ${{ github.run_number }}
+
+    steps:
+      # Every commit, without file contents beyond the tag's own, to compare the tag with main.
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      # An annotated or a plain tag; on main's tip or on an older commit of main. A commit on any
+      # other branch fails before the approval is asked for.
+      - name: Check the tag's commit is on main and show what it releases
+        id: commit
+        run: |
+          commit=$(git rev-parse 'HEAD^{commit}')
+          tagged=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
+          if [[ "$commit" != "$tagged" ]]; then
+            echo "::error::$RELEASE_TAG now names $tagged, not $commit, which this run checked out: the tag moved after the run started. Approve the run for its new commit, not this one."
+            exit 1
+          fi
+          main=$(git rev-parse refs/remotes/origin/main)
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$commit"
+          on_main=false
+          if git merge-base --is-ancestor "$commit" "$main"; then on_main=true; fi
+          {
+            echo "### Releasing $RELEASE_TAG"
+            echo
+            echo "- Commit: [\`$commit\`]($url)"
+            echo "- Subject: $(git log -1 --format=%s "$commit" | sed 's/[<>|]/ /g')"
+            echo "- Committed: $(git log -1 --format=%cI "$commit")"
+            if [[ "$on_main" == true ]]; then
+              echo "- On \`main\`: yes, $(git rev-list --count "$commit..$main") commits behind its tip (\`${main:0:12}\`)"
+            else
+              echo "- On \`main\`: **no**. Nothing is released; tag a commit of main."
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$on_main" != true ]]; then
+            echo "::error::$RELEASE_TAG names $commit, which is not on main. Delete the tag (git push origin :refs/tags/$RELEASE_TAG) and tag a commit of main."
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # Reads main's Gradle cache, as the dry run does; this job holds no secret. The release job
+      # restores no cache at all.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: true
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Check the tag and work out the version numbers
+        run: |
+          ./gradlew --no-daemon releaseVersions \
+            "-Popenhikes.release.tag=$RELEASE_TAG" "-Popenhikes.release.runNumber=$RELEASE_RUN_NUMBER"
+          { echo '```json'; cat build/release/versions.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Build, check and upload to internal testing
+    needs: version
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Holds every secret and variable below. Its protection rules (required reviewers, tags v*
+    # only) are the owner's gate on every upload; docs/releasing.md says how to set them.
+    environment: google-play
+    permissions:
+      contents: read
+      # Workload Identity Federation to the Play service account; no key is stored. GitHub grants it
+      # to the whole job, so any step could ask for the OIDC token Google exchanges for the Play
+      # credential, the builds included (docs/releasing.md says why that is accepted). build-bundle.sh
+      # hides the request variables from Gradle, which stops a tool from using them unasked but is no
+      # boundary: the build steps also hold the upload key, a larger secret than a testing-track token.
+      id-token: write
+    # One upload at a time: Play gives each user one open edit, and a second edit discards the
+    # first. A tag pushed while one runs waits (a third replaces the waiting one).
+    concurrency:
+      group: google-play-upload
+      cancel-in-progress: false
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_RUN_NUMBER: ${{ github.run_number }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # What was approved is the commit the version job showed.
+      - name: Check this is the commit the approval was for
+        env:
+          APPROVED_COMMIT: ${{ needs.version.outputs.commit }}
+        run: |
+          commit=$(git rev-parse 'HEAD^{commit}')
+          if [[ -z "$APPROVED_COMMIT" || "$commit" != "$APPROVED_COMMIT" ]]; then
+            echo "::error::This job checked out $commit, not the commit the version job showed ($APPROVED_COMMIT)."
+            exit 1
+          fi
+
+      # No Gradle cache: nothing from a job that holds the release's secrets is saved for another.
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      # Only whether each is set reaches this step, never a value.
+      - name: Check the google-play environment holds everything a release reads
+        env:
+          HAS_STADIA_API_KEY: ${{ secrets.STADIA_API_KEY != '' }}
+          HAS_THUNDERFOREST_API_KEY: ${{ secrets.THUNDERFOREST_API_KEY != '' }}
+          HAS_UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 != '' }}
+          HAS_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD != '' }}
+          HAS_UPLOAD_KEY_ALIAS: ${{ vars.UPLOAD_KEY_ALIAS != '' }}
+          HAS_UPLOAD_CERTIFICATE_SHA256: ${{ vars.UPLOAD_CERTIFICATE_SHA256 != '' }}
+          HAS_PLAY_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER != '' }}
+          HAS_PLAY_SERVICE_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT != '' }}
+        run: |
+          missing=0
+          for name in STADIA_API_KEY THUNDERFOREST_API_KEY UPLOAD_KEYSTORE_BASE64 UPLOAD_KEYSTORE_PASSWORD \
+            UPLOAD_KEY_ALIAS UPLOAD_CERTIFICATE_SHA256 PLAY_WORKLOAD_IDENTITY_PROVIDER PLAY_SERVICE_ACCOUNT; do
+            has="HAS_$name"
+            if [[ "${!has}" != true ]]; then
+              echo "::error::The google-play environment has no $name. docs/releasing.md says how to set it."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Write the version numbers
+        run: |
+          ./gradlew --no-daemon releaseVersions \
+            "-Popenhikes.release.tag=$RELEASE_TAG" "-Popenhikes.release.runNumber=$RELEASE_RUN_NUMBER"
+
+      # The map keys reach this step alone: `:app:bundleRelease` on its own, as app/build.gradle.kts
+      # requires.
+      - name: Build the phone's bundle
+        env:
+          STADIA_API_KEY: ${{ secrets.STADIA_API_KEY }}
+          THUNDERFOREST_API_KEY: ${{ secrets.THUNDERFOREST_API_KEY }}
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ vars.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: .github/scripts/release/build-bundle.sh app --stacktrace
+
+      - name: Build the watch's bundle
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ vars.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+        run: .github/scripts/release/build-bundle.sh wear --stacktrace
+
+      - name: Check the bundles for what Play would refuse
+        env:
+          UPLOAD_CERTIFICATE_SHA256: ${{ vars.UPLOAD_CERTIFICATE_SHA256 }}
+        run: |
+          bundletool=$(.github/scripts/release/fetch-bundletool.sh "$RUNNER_TEMP/bundletool")
+          python3 .github/scripts/release/check_bundles.py --bundletool "$bundletool" \
+            --versions build/release/versions.json --signer-sha256 "$UPLOAD_CERTIFICATE_SHA256"
+
+      # The mappings, for retracing a stack trace by hand. Not the bundles: this repository is
+      # public, so its artifacts are too, and the phone's bundle carries the map keys. Play keeps
+      # every bundle it is given (App bundle explorer).
+      - name: Keep the R8 mappings and version numbers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ github.run_number }}-r8-mappings
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            build/release/versions.json
+            app/build/outputs/mapping/release/mapping.txt
+            wear/build/outputs/mapping/release/mapping.txt
+
+      # After every build step, so the access token itself never reaches a build. Fifteen minutes
+      # covers both uploads and their retries many times over; an expired token fails the edit with
+      # nothing committed.
+      - name: Sign in to Google Play through Workload Identity Federation
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 900s
+          create_credentials_file: false
+          export_environment_variables: false
+
+      # PLAY_RELEASE_STATUS (completed, or draft while Play treats the app as a draft) and
+      # PLAY_CHANGES_NOT_SENT_FOR_REVIEW (true only while Play asks for it) are the environment's
+      # variables; docs/releasing.md says when to set them.
+      - name: Upload both bundles to internal testing
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          PLAY_CHANGES_NOT_SENT_FOR_REVIEW: ${{ vars.PLAY_CHANGES_NOT_SENT_FOR_REVIEW || 'false' }}
+        run: python3 .github/scripts/release/upload_to_play.py --versions build/release/versions.json

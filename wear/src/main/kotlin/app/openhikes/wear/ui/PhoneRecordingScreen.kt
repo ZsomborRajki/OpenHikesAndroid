@@ -18,12 +18,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
-import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.CircularProgressIndicator
@@ -41,6 +41,7 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
+import app.openhikes.wear.format.figureLocale
 import kotlinx.coroutines.delay
 
 /**
@@ -58,13 +59,14 @@ fun PhoneRecordingScreen(
     nowMonotonicMillis: () -> Long = SystemClock::elapsedRealtime
 ) {
     var confirmingStop by rememberSaveable { mutableStateOf(false) }
-    val listState = rememberScalingLazyListState()
+    val listState = rememberWatchListState()
     val resources = LocalResources.current
     val refusal = state.wait.refusal?.let { WatchFigureFormatter.refusal(resources, it) }
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(
             state = listState,
             contentPadding = contentPadding,
+            autoCentering = null,
             modifier = Modifier.fillMaxWidth()
         ) {
             when (val display = state.display) {
@@ -102,31 +104,47 @@ private fun ScalingLazyListScope.activeItems(
     onStop: () -> Unit
 ) {
     val recording = display.recording
+    // What a glance at the wrist looks for comes first and stays in view without a scroll on a
+    // small round watch at the largest font: the state in a short line, the clock and the distance
+    // together, then Pause or Resume and Stop. The trail and the pause note follow below the fold.
     item {
-        ListHeader {
-            Text(stringResource(if (display.isPaused) R.string.phone_paused_title else R.string.phone_recording_title))
-        }
-    }
-    item { PhoneRecordingClock(held = display.held, nowMonotonicMillis = nowMonotonicMillis) }
-    item {
-        val resources = LocalResources.current
         Text(
-            text = WatchFigureFormatter.distance(resources, recording.distanceMeters, recording.distanceUnit),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.testTag(WatchTestTags.DISTANCE)
+            text = stringResource(
+                if (display.isPaused) R.string.phone_paused_title else R.string.phone_recording_title
+            ),
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .watchListTextPadding()
+                .semantics { heading() }
         )
     }
-    if (recording.trailName != null) {
-        item {
+    item {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            PhoneRecordingClock(held = display.held, nowMonotonicMillis = nowMonotonicMillis)
             Text(
-                text = WatchFigureFormatter.trailLine(LocalResources.current, recording).orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-                maxLines = 2
+                text = WatchFigureFormatter.distance(
+                    LocalResources.current,
+                    recording.distanceMeters,
+                    recording.distanceUnit
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.testTag(WatchTestTags.DISTANCE)
             )
         }
     }
     item { RecordingControls(display = display, onPress = onPress, onStop = onStop) }
+    if (recording.trailName != null) {
+        item {
+            Text(
+                text = WatchFigureFormatter.trailLine(LocalResources.current, recording).orEmpty(),
+                style = MaterialTheme.typography.bodySmall.forTrailName(),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                modifier = Modifier.watchListTextPadding()
+            )
+        }
+    }
     if (display.isPaused) {
         item {
             Text(
@@ -134,7 +152,8 @@ private fun ScalingLazyListScope.activeItems(
                     if (recording.isAutoPaused) R.string.auto_paused_note else R.string.paused_by_hand_note
                 ),
                 style = MaterialTheme.typography.bodyExtraSmall,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = Modifier.watchListTextPadding()
             )
         }
     }
@@ -142,7 +161,13 @@ private fun ScalingLazyListScope.activeItems(
 
 private fun ScalingLazyListScope.checkingItems() {
     item { CircularProgressIndicator() }
-    item { Text(stringResource(R.string.phone_checking), textAlign = TextAlign.Center) }
+    item {
+        Text(
+            text = stringResource(R.string.phone_checking),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.watchListTextPadding()
+        )
+    }
 }
 
 private fun ScalingLazyListScope.messageItems(titleRes: Int, bodyRes: Int) {
@@ -151,7 +176,8 @@ private fun ScalingLazyListScope.messageItems(titleRes: Int, bodyRes: Int) {
         Text(
             text = stringResource(bodyRes),
             style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.watchListTextPadding()
         )
     }
 }
@@ -174,10 +200,10 @@ private fun PhoneRecordingClock(
         }
     }
     val label = stringResource(R.string.time_hiking)
-    val reading = WatchFigureFormatter.clock(elapsedSeconds)
+    val reading = WatchFigureFormatter.clock(elapsedSeconds, LocalResources.current.figureLocale)
     Text(
         text = reading,
-        style = MaterialTheme.typography.numeralMedium,
+        style = MaterialTheme.typography.numeralSmall,
         modifier = modifier
             .testTag(WatchTestTags.CLOCK)
             .semantics { contentDescription = "$label $reading" }
@@ -255,7 +281,9 @@ private fun RefusalNote(text: String, onDismiss: () -> Unit, modifier: Modifier 
             text = text,
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
-            modifier = Modifier.testTag(WatchTestTags.REFUSAL)
+            modifier = Modifier
+                .watchListTextPadding()
+                .testTag(WatchTestTags.REFUSAL)
         )
         TextButton(onClick = onDismiss) {
             Text(stringResource(R.string.refusal_dismiss))

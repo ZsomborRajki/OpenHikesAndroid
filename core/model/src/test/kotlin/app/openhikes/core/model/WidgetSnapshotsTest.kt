@@ -35,6 +35,51 @@ class WidgetSnapshotsTest {
     )
 
     @Test
+    fun aRouteWhoseEveryHeightIsZeroHasHeightsThatStandForNoneButACoastWalkKeepsItsOwn() {
+        // A source that wrote zero for "no altitude" at every fix: an emulator, a mock location app.
+        assertThat(trailSnapshot().copy(elevationLowMeters = 0.0, elevationHighMeters = 0.0).hasPlaceholderHeights)
+            .isTrue()
+        assertThat(trailSnapshot().copy(elevationLowMeters = -0.0, elevationHighMeters = 0.0).hasPlaceholderHeights)
+            .isTrue()
+        assertThat(trailSnapshot().copy(elevationLowMeters = null, elevationHighMeters = 0.0).hasPlaceholderHeights)
+            .isTrue()
+        // A walk along a real coast: GPS and barometer heights wander around zero, never all exactly on it.
+        assertThat(trailSnapshot().copy(elevationLowMeters = -1.4, elevationHighMeters = 2.3).hasPlaceholderHeights)
+            .isFalse()
+        assertThat(trailSnapshot().copy(elevationLowMeters = 0.0, elevationHighMeters = 0.6).hasPlaceholderHeights)
+            .isFalse()
+        // Below the sea to the shore, as by the Dead Sea or behind a dike.
+        assertThat(trailSnapshot().copy(elevationLowMeters = -4.0, elevationHighMeters = 0.0).hasPlaceholderHeights)
+            .isFalse()
+        // A route with no heights at all is told apart already: it carries none.
+        assertThat(trailSnapshot().copy(elevationLowMeters = null, elevationHighMeters = null).hasPlaceholderHeights)
+            .isFalse()
+        assertThat(trailSnapshot().hasPlaceholderHeights).isFalse()
+    }
+
+    @Test
+    fun aRouteBuiltFromFixesWithNoAltitudeCarriesNoHeightsAndOneOfZerosCarriesPlaceholders() {
+        fun hike(elevation: Double?) = Hike(
+            id = HikeId("coast"),
+            title = "Coast",
+            distanceMeters = 330.0,
+            dateEpochMillis = 0L,
+            route = List(4) { index ->
+                RouteCoordinate(latitude = 47.63 + index * 0.001, longitude = 12.86, elevationMeters = elevation)
+            }
+        )
+
+        val noAltitude = SharedTrailSnapshot.fromHike(hike(elevation = null), updatedAtEpochMillis = 0L)
+        assertThat(noAltitude.elevationHighMeters).isNull()
+        assertThat(noAltitude.elevationProfileMeters).isNull()
+        assertThat(noAltitude.hasPlaceholderHeights).isFalse()
+
+        val zeros = SharedTrailSnapshot.fromHike(hike(elevation = 0.0), updatedAtEpochMillis = 0L)
+        assertThat(zeros.elevationHighMeters).isEqualTo(0.0)
+        assertThat(zeros.hasPlaceholderHeights).isTrue()
+    }
+
+    @Test
     fun progressClampsWithinUnitRangeAndAvoidsZeroLengthNan() {
         val partial = trailSnapshot(total = 10_000.0, along = 2_500.0)
         assertThat(partial.fractionComplete).isWithin(1e-6).of(0.25)
@@ -138,5 +183,56 @@ class WidgetSnapshotsTest {
         assertThat(base.hasSameTrailContent(base.copy(elevationHighMeters = 950.0))).isFalse()
         assertThat(base.hasSameTrailContent(base.copy(elevationGainMeters = 450.0))).isFalse()
         assertThat(base.hasSameTrailContent(base.copy(elevationLossMeters = 390.0))).isFalse()
+        assertThat(base.hasSameTrailContent(base.copy(elevationProfileMeters = listOf(600.0, 900.0)))).isFalse()
+        assertThat(
+            base.copy(elevationProfileMeters = listOf(600.0, 900.0, 600.0)).hasSameTrailContent(
+                base.copy(
+                    elevationProfileMeters = listOf(600.0, 900.0, 600.0),
+                    elevationProfilePauseIndices = listOf(1)
+                )
+            )
+        ).isFalse()
+        assertThat(
+            base.hasSameTrailContent(sameTrailDifferentRuntime.copy(walk = walk.copy(ascentLeftMeters = 120.0)))
+        ).isTrue()
+    }
+
+    @Test
+    fun aRecordingsClockIsTheElapsedTimeItCarriesAndRunsOnFromIt() {
+        val written = 1_750_000_000_000L
+        val recording = SharedRecordingSnapshot(
+            sessionId = "session",
+            startedAtEpochMillis = written - 2_100_000L,
+            distanceMeters = 3_420.0,
+            pointCount = 185,
+            polyline = emptyList(),
+            elapsedSeconds = 2_040.0,
+            updatedAtEpochMillis = written
+        )
+
+        assertThat(recording.recordedSeconds).isEqualTo(2_040.0)
+        assertThat(recording.clockStartEpochMillis).isEqualTo(written - 2_040_000L)
+        assertThat(recording.clockSecondsAt(written + 600_000L)).isEqualTo(2_640.0)
+        // A redraw dated before the write never takes the clock back.
+        assertThat(recording.clockSecondsAt(written - 60_000L)).isEqualTo(2_040.0)
+    }
+
+    @Test
+    fun aRecordingFromAWriterWithNoClockCountsFromItsStart() {
+        val written = 1_750_000_000_000L
+        val recording = SharedRecordingSnapshot(
+            sessionId = "session",
+            startedAtEpochMillis = written - 2_100_000L,
+            distanceMeters = 0.0,
+            pointCount = 0,
+            polyline = emptyList(),
+            elapsedSeconds = Double.NaN,
+            updatedAtEpochMillis = written
+        )
+
+        assertThat(recording.recordedSeconds).isEqualTo(2_100.0)
+        assertThat(recording.copy(elapsedSeconds = null).clockStartEpochMillis).isEqualTo(written - 2_100_000L)
+        assertThat(recording.copy(startedAtEpochMillis = written + 5_000L, elapsedSeconds = null).recordedSeconds)
+            .isEqualTo(0.0)
     }
 }

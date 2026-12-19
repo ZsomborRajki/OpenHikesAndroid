@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">Видалити %1$s</string>
     <string name="sheet_header_close">Закрити</string>
     <string name="sheet_header_back">Назад</string>
+    <string name="sheet_header_title_show_whole">Показати всю назву</string>
     <string name="sheet_action_take_photo">Зробити знімок</string>
     <string name="sheet_action_add_photos">Додати фото</string>
     <string name="sheet_action_add_place">Додати місце</string>
@@ -201,6 +202,25 @@
         <item quantity="many">%1$s точок</item>
         <item quantity="other">%1$s точки</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Залишилося підйому</string>
+    <string name="trail_widget_metric_descent">Спуск</string>
+    <string name="trail_widget_metric_elapsed">Минуло</string>
+    <string name="trail_widget_metric_high_point">Найвища точка</string>
+    <string name="trail_widget_metric_low_point">Найнижча точка</string>
+    <string name="trail_widget_metric_points">Точки треку</string>
+    <string name="trail_stats_left">Залишилося %1$s</string>
+    <string name="trail_stats_arrival">прибуття близько %1$s</string>
+    <string name="trail_stats_ascent_left">Залишилося %1$s підйому</string>
+    <string name="trail_stats_climbed">Набрано %1$s</string>
+    <string name="trail_stats_heights">Мін. %1$s · макс. %2$s</string>
+    <string name="trail_stats_heights_now">Зараз %1$s · макс. %2$s</string>
+    <string name="trail_stats_length">Довжина %1$s</string>
+    <string name="trail_stats_finished">Завершено</string>
+    <string name="trail_stats_paused">Призупинено</string>
+    <string name="trail_stats_recording">Запис походу</string>
+    <string name="trail_stats_percent_hiked">Пройдено %1$s%%</string>
+    <string name="trail_stats_percent_complete">Завершено на %1$s%%</string>
+    <string name="trail_stats_started">Почато о %1$s</string>
     <string name="storage_size_bytes">%1$s Б</string>
     <string name="storage_size_kilobytes">%1$s КБ</string>
     <string name="storage_size_megabytes">%1$s МБ</string>
@@ -231,4 +251,21 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Земний покрив ©</string>
     <string name="map_credit_hiking_routes_prefix">Піші маршрути ©</string>
+    <string name="motion_sensors_action">Датчики руху</string>
+    <string name="motion_sensors_disclosure_title">Використовувати датчики руху під час запису?</string>
+    <string name="motion_sensors_disclosure_body">Під час запису з увімкненою автопаузою OpenHikes може зчитувати крокомір і датчик руху телефона: щоб відрізняти відпочинок від ходьби там, де GPS не може, наприклад у приміщенні чи в ущелині, і щоб визначати, якою з двох стежок ви пройшли там, де зникав сигнал GPS. Дані про кроки залишаються на цьому телефоні: вони зберігаються лише до кінця запису, ніколи не зберігаються разом із походом і нікуди не надсилаються. Збережений маршрут і далі будується за GPS і картою.\n\nЯкщо ви не хочете, запис і автопауза працюють як зараз, лише за GPS. Змінити це можна будь-коли в налаштуваннях.</string>
+    <string name="motion_sensors_disclosure_continue">Продовжити</string>
+    <string name="motion_sensors_disclosure_not_now">Не зараз</string>
+    <string name="photo_viewer_zoom_in">Наблизити</string>
+    <string name="photo_viewer_zoom_out">Віддалити</string>
+    <string name="photo_viewer_next">Наступне фото</string>
+    <string name="photo_viewer_previous">Попереднє фото</string>
+    <string name="photo_viewer_hide_controls">Сховати елементи керування</string>
+    <string name="photo_viewer_show_controls">Показати елементи керування</string>
+    <string name="photo_caption_from_commons">З Wikimedia Commons</string>
+    <string name="photo_caption_by">Автор фото: %1$s</string>
+    <string name="photo_caption_by_license">Автор фото: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Фото · %1$s</string>
+    <string name="photo_viewer_position">Фото %1$d з %2$d</string>
+    <string name="photo_viewer_position_credit">Фото %1$d з %2$d, %3$s</string>
 </resources>

@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Bitti</string>
     <string name="hikes_reorder_hint">Kitaplığınızı düzenlemek için okları kullanın.</string>
     <string name="hikes_totals_button">Toplamlar</string>
+    <string name="hikes_history_button">Geçmiş</string>
+    <string name="hikes_history_empty_title">Henüz yürüyüş yok</string>
+    <string name="hikes_history_error_title">Geçmişiniz Yüklenemedi</string>
+    <string name="hikes_history_row_hiked">%1$s yüründü</string>
     <string name="library_totals_title">Toplamlar</string>
     <string name="library_totals_all_time">Tüm Zamanlar</string>
     <string name="library_totals_records">Rekorlar</string>
@@ -62,6 +66,7 @@
     <string name="hikes_import_error_too_large">Bu GPX dosyası içe aktarılamayacak kadar büyük.</string>
     <string name="hikes_import_error_too_short">Bu yürüyüşün rota oluşturması için en az iki nokta gerekir.</string>
     <string name="hikes_import_error_unreadable">Bu dosya okunamadı. Geçerli bir .gpx dosyası olduğunu denetleyin.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes kayıtlı yürüyüşlerini açamadı, bu yüzden içe aktarma şimdilik kapalı. Hiçbir şey içe aktarılmadı.</string>
     <string name="hikes_error_dismiss">Kapat</string>
     <string name="hikes_delete_dialog_title">Yürüyüş Silinsin mi?</string>
     <string name="hikes_delete_dialog_body">“%1$s” kitaplığınızdan kaldırılsın mı? Bu işlem, kayıtlı rotasını ve yerlerini bu aygıttan kaldırır.</string>
@@ -296,4 +301,12 @@
     <string name="shared_hike_already_saved">Bu yürüyüşü daha önce eklediniz.</string>
     <string name="shared_hike_notes_heading">Notlar</string>
     <string name="shared_hike_adding">Yürüyüşlerime ekleniyor…</string>
+    <string name="hike_detail_offline_tiles">Çevrimdışı karolar</string>
+    <string name="hike_detail_delete_offline_tiles">Bu yürüyüşün çevrimdışı karolarını sil</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Bu yürüyüşün çevrimdışı karoları silinemedi. Lütfen yeniden deneyin.</string>
+    <string name="hike_detail_auto_saving_tiles">Siz gezinirken parkurun yakınındaki karolar otomatik kaydediliyor (şimdiye kadar %1$s).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Parkurun yakınında %1$s karo otomatik kaydedildi – saklama sınırına ulaşıldı.</item>
+        <item quantity="other">Parkurun yakınında %1$s karo otomatik kaydedildi – saklama sınırına ulaşıldı.</item>
+    </plurals>
 </resources>

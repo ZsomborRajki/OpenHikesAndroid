@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">OK</string>
     <string name="hikes_reorder_hint">Use as setas para organizar a sua biblioteca.</string>
     <string name="hikes_totals_button">Totais</string>
+    <string name="hikes_history_button">Histórico</string>
+    <string name="hikes_history_empty_title">Ainda sem caminhadas</string>
+    <string name="hikes_history_error_title">Não foi possível carregar o seu histórico</string>
+    <string name="hikes_history_row_hiked">%1$s percorridos</string>
     <string name="library_totals_title">Totais</string>
     <string name="library_totals_all_time">Desde sempre</string>
     <string name="library_totals_records">Recordes</string>
@@ -63,6 +67,7 @@
     <string name="hikes_import_error_too_large">Este ficheiro GPX é demasiado grande para importar.</string>
     <string name="hikes_import_error_too_short">Esta caminhada precisa de pelo menos dois pontos para formar um percurso.</string>
     <string name="hikes_import_error_unreadable">Não foi possível ler este ficheiro. Verifique se é um ficheiro .gpx válido.</string>
+    <string name="hikes_import_error_library_unavailable">O OpenHikes não conseguiu abrir as caminhadas guardadas, por isso a importação está desativada por agora. Nada foi importado.</string>
     <string name="hikes_error_dismiss">Fechar</string>
     <string name="hikes_delete_dialog_title">Apagar a caminhada?</string>
     <string name="hikes_delete_dialog_body">Remover “%1$s” da sua biblioteca? O percurso e os locais guardados serão removidos deste dispositivo.</string>
@@ -314,4 +319,13 @@
     <string name="shared_hike_already_saved">Já adicionou esta caminhada.</string>
     <string name="shared_hike_notes_heading">Notas</string>
     <string name="shared_hike_adding">A adicionar às minhas caminhadas…</string>
+    <string name="hike_detail_offline_tiles">Blocos offline</string>
+    <string name="hike_detail_delete_offline_tiles">Apagar os blocos offline desta caminhada</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Não foi possível apagar os blocos offline desta caminhada. Volte a tentar.</string>
+    <string name="hike_detail_auto_saving_tiles">A guardar blocos perto do trilho automaticamente enquanto navega (%1$s até agora).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">%1$s bloco guardado automaticamente perto do trilho — limite de armazenamento atingido.</item>
+        <item quantity="many">%1$s blocos guardados automaticamente perto do trilho — limite de armazenamento atingido.</item>
+        <item quantity="other">%1$s blocos guardados automaticamente perto do trilho — limite de armazenamento atingido.</item>
+    </plurals>
 </resources>

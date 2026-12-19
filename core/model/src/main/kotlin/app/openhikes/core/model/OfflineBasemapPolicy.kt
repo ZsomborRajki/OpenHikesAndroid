@@ -35,6 +35,13 @@ sealed interface MapBasemapNotice {
      * Maps, which explains it and can read the list again.
      */
     data object DownloadsUnreadable : MapBasemapNotice
+
+    /**
+     * The map drawn, [styleId], cannot load because the server it comes from refuses its tiles (see
+     * [RefusedMapPolicy]). Points to Map Modes, where the hiker can pick another map; nothing
+     * switches by itself.
+     */
+    data class TilesRefused(val styleId: String) : MapBasemapNotice
 }
 
 /**
@@ -44,9 +51,15 @@ sealed interface MapBasemapNotice {
  * [loadedRemoteStyleIds] are the online styles drawn while online this session. MapLibre keeps
  * what they showed, so they stay usable offline ("warm") where a style never drawn shows nothing
  * ("cold").
+ *
+ * [keptStyleIds] are the online styles with tiles *Auto-Save Tiles* kept on this device. Those
+ * draw offline from any launch, but only where they were kept: whether that is under the camera is
+ * asked of [OfflineBasemapPolicy.isColdMiss] apart. They are read from the device, not said by the
+ * hiker, but like the rest they only decide what draws now.
  */
 data class MapBasemapSession(
     val loadedRemoteStyleIds: Set<String> = emptySet(),
+    val keptStyleIds: Set<String> = emptySet(),
     val downloadedMapStyleIds: Set<String> = emptySet(),
     val dismissedNotices: Set<MapBasemapNotice> = emptySet()
 )
@@ -81,21 +94,30 @@ object OfflineBasemapPolicy {
     fun needsConnection(style: MapStyle): Boolean = style.kind != MapStyleKind.OPENHIKES_VECTOR
 
     /**
-     * Whether [style] cannot draw now: it needs a connection, has none, and was never drawn this
-     * session.
+     * Whether [style] cannot draw now: it needs a connection, has none, was never drawn this
+     * session, and has no tiles kept where the camera is ([keptTilesInView]). Tiles kept elsewhere
+     * do not draw this view, so they leave it as cold as no tiles at all.
      */
-    fun isColdMiss(style: MapStyle, allowsRemoteRequests: Boolean, session: MapBasemapSession): Boolean =
-        needsConnection(style) && !allowsRemoteRequests && style.id !in session.loadedRemoteStyleIds
+    fun isColdMiss(
+        style: MapStyle,
+        allowsRemoteRequests: Boolean,
+        session: MapBasemapSession,
+        keptTilesInView: Boolean = false
+    ): Boolean = needsConnection(style) &&
+        !allowsRemoteRequests &&
+        style.id !in session.loadedRemoteStyleIds &&
+        !(keptTilesInView && style.id in session.keptStyleIds)
 
     fun decide(
         chosenStyle: MapStyle,
         allowsRemoteRequests: Boolean,
         coverage: DownloadedBasemapCoverage,
-        session: MapBasemapSession
+        session: MapBasemapSession,
+        keptTilesInView: Boolean = false
     ): MapBasemapDecision {
         val chosenStyleId = chosenStyle.id
         val needsDownloads = if (needsConnection(chosenStyle)) {
-            isColdMiss(chosenStyle, allowsRemoteRequests, session)
+            isColdMiss(chosenStyle, allowsRemoteRequests, session, keptTilesInView)
         } else {
             !allowsRemoteRequests
         }
@@ -138,5 +160,37 @@ object OfflineBasemapPolicy {
         bounds.contains(longitude = center.longitude, latitude = center.latitude)
     } else {
         contains(longitude = center.longitude, latitude = center.latitude)
+    }
+}
+
+/**
+ * Tells the hiker when the map drawn cannot load because the server it comes from refuses its
+ * tiles. Which maps are refused is heard from the map's own requests (`MapTileRefusalWatch` in
+ * `:core:map` says what counts, and when it ends); this only decides whether the notice shows.
+ *
+ * - It is about the map drawn ([MapBasemapDecision.displayedStyleId]), never a stored choice that
+ *   is not on screen: while the downloaded map stands in, or a locked Pro choice draws the free
+ *   map, the map drawn is not the refused one, and nothing is said.
+ * - One notice at a time: the offline notices go first, since without a connection nothing is
+ *   asked and they offer something that draws.
+ * - Closing it is its consumed callback: the notice for that map does not show again this session,
+ *   whatever its tiles do afterwards. Until closed it stays while the refusal lasts, and goes by
+ *   itself when the map's tiles come through or another map is drawn. Whether it may come back is
+ *   the watch's to say: a map is told of once each time it is put on screen.
+ *
+ * Nothing here changes what is drawn or the hiker's stored choice: the notice offers a switch,
+ * and the hiker makes it.
+ */
+object RefusedMapPolicy {
+    fun decide(
+        decision: MapBasemapDecision,
+        refusedStyleIds: Set<String>,
+        session: MapBasemapSession
+    ): MapBasemapDecision {
+        val notice = MapBasemapNotice.TilesRefused(decision.displayedStyleId)
+        val tells = decision.notice == null &&
+            decision.displayedStyleId in refusedStyleIds &&
+            notice !in session.dismissedNotices
+        return if (tells) decision.copy(notice = notice) else decision
     }
 }

@@ -12,7 +12,9 @@ import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.common.walkWasEndedAndSaved
 import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.OfflineCountryRepository
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WatchTrailSender
 import app.openhikes.core.location.RecordingController
@@ -62,6 +64,7 @@ import app.openhikes.core.model.OfflineRouteCoverageCalculator
 import app.openhikes.core.model.OrderedHikePhotos
 import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.PhotoTrailAnchor
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteElevationSource
@@ -136,12 +139,14 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val routeElevationSource: RouteElevationSource,
     hikeCommonsPhotoSearch: HikeCommonsPhotoSearch,
     mapProviderKeys: MapProviderKeys,
+    proEntitlementRepository: ProEntitlementRepository,
     private val launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope applicationScope: CoroutineScope,
     watchTrailSender: WatchTrailSender,
     private val photoPinWords: PhotoPinWords,
-    private val appReviewPrompt: AppReviewPrompt
+    private val appReviewPrompt: AppReviewPrompt,
+    private val keptTileStore: KeptTileStore
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -238,7 +243,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             latestProfile = prepared?.profile
             val bounds = prepared?.profile?.boundingBox
             if (bounds != null && hasAutoFitted.compareAndSet(false, true)) {
-                dispatchFitBounds(bounds)
+                mapClaimCoordinator.requestOpeningCameraCommand(routeKey, fitBounds(bounds))
             }
         }
 
@@ -246,7 +251,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         isRenamingState,
         titleDraftState,
         showDeleteDialogState,
-        combine(actionErrorState, controlSaves.failedControls, controlSaves.requestedValues, ::Triple),
+        combine(actionErrorState, controlSaves.failedControls, controlSaves.shownValues, ::Triple),
         combine(
             pendingExportState,
             pendingArchiveFileNameState,
@@ -269,14 +274,14 @@ class HikeDetailViewModel @AssistedInject constructor(
                 isSearchingCommonsPhotos = searchingCommons
             )
         }
-    ) { isRenaming, draft, showDelete, (error, failedControls, requestedControls), exportTransient ->
+    ) { isRenaming, draft, showDelete, (error, failedControls, shownControls), exportTransient ->
         TransientDetailState(
             isRenaming = isRenaming,
             titleDraft = draft,
             showDeleteDialog = showDelete,
             actionError = error,
             failedControlSaves = failedControls,
-            requestedControlValues = requestedControls,
+            shownControlValues = shownControls,
             pendingExport = exportTransient.pendingExport,
             pendingArchiveFileName = exportTransient.pendingArchiveFileName,
             exportSuccess = exportTransient.exportSuccess,
@@ -390,9 +395,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         )
     }
 
-    val uiState: StateFlow<HikeDetailUiState> = combine(
-        hikeFlow,
-        preparedFlow,
+    private val settingsAndKeptTiles = combine(
         userSettingsRepository.userSettings.catch { exception ->
             if (exception is IOException) {
                 emit(UserSettings())
@@ -400,9 +403,17 @@ class HikeDetailViewModel @AssistedInject constructor(
                 throw exception
             }
         },
+        proEntitlementRepository.entitlement,
+        keptTileStore.usage
+    ) { settings, entitlement, usage -> Triple(settings, entitlement, usage) }
+
+    val uiState: StateFlow<HikeDetailUiState> = combine(
+        hikeFlow,
+        preparedFlow,
+        settingsAndKeptTiles,
         editUiStateFlow,
         offlineAndWalkFlow
-    ) { hike: Hike?, prepared, settings, transient, bundle ->
+    ) { hike: Hike?, prepared, (settings, entitlement, keptTileUsage), transient, bundle ->
         HikeDetailUiState(
             hikeId = hikeId,
             hike = hike,
@@ -415,6 +426,7 @@ class HikeDetailViewModel @AssistedInject constructor(
                 repoState = bundle.repoState,
                 settings = settings,
                 mapProviderKeys = mapProviderKeys,
+                entitlement = entitlement,
                 showDialog = bundle.showOfflineDialog
             ),
             selectedTab = bundle.walkState.selectedTab,
@@ -431,7 +443,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             showDeleteDialog = transient.showDeleteDialog,
             actionError = transient.actionError,
             failedControlSaves = transient.failedControlSaves,
-            requestedControlValues = transient.requestedControlValues,
+            shownControlValues = transient.shownControlValues,
             pendingExport = transient.pendingExport,
             pendingArchiveFileName = transient.pendingArchiveFileName,
             exportSuccess = transient.exportSuccess,
@@ -444,7 +456,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             isRetryingCommunityPhotos = bundle.placesBundle.photosSummary.isRetryingCommunityPhotos,
             pendingOpenPhotoId = bundle.placesBundle.pendingOpenPhotoId,
             placeRows = bundle.placesBundle.rows,
-            showsPlacePins = transient.requestedControlValues[HikeControl.PLACE_PINS] ?: settings.showsPlacePins,
+            showsPlacePins = transient.shownControlValues[HikeControl.PLACE_PINS] ?: settings.showsPlacePins,
             canSearchPlaces = trailPointSource.isAvailable && (hike?.route?.size ?: 0) > 1,
             pendingOpenPlaceId = bundle.placesBundle.pendingOpenPlaceId,
             pendingAddPlaceCoordinate = bundle.placesBundle.pendingAddPlaceCoordinate,
@@ -452,7 +464,14 @@ class HikeDetailViewModel @AssistedInject constructor(
             difficultyBreakdown = hike?.difficultyBreakdown,
             isReadingElevation = transient.isReadingElevation,
             isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos,
-            mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).chrome
+            mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).chrome,
+            keptTiles = HikeKeptTilesState(
+                tileCount = keptTileUsage.tileCount(hikeId),
+                bytes = keptTileUsage.bytes(hikeId),
+                isSaving = settings.autoSaveTilesEnabled &&
+                    MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).keepsBrowsedTiles,
+                isAtCap = keptTileUsage.isAtCap(hikeId)
+            )
         )
     }.stateIn(
         scope = viewModelScope,
@@ -472,6 +491,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     init {
+        viewModelScope.launch { keptTileStore.load() }
         mapClaimCoordinator.registerClaim(
             MapClaim(
                 routeKey = routeKey,
@@ -972,7 +992,7 @@ class HikeDetailViewModel @AssistedInject constructor(
                 HikeControl.JUNCTION_WARNINGS,
                 !controlSaves.shownValue(
                     HikeControl.JUNCTION_WARNINGS,
-                    trailWalkController.sessionState.value.isJunctionWarningsEnabled
+                    unreported = trailWalkController.sessionState.value.isJunctionWarningsEnabled
                 )
             )
             HikeWalkAction.RetryJunctionSpeech -> trailWalkController.retryJunctionSpeech()
@@ -1050,26 +1070,20 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
-    /** The walk engine hears about Follow only once the hike has stored it. */
-    private suspend fun saveAutoFollow(enabled: Boolean): ControlSaveOutcome {
-        val saved = try {
-            hikeRepository.setAutoFollowEnabled(hikeId, enabled).isSuccess
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            false
-        }
-        return when {
-            saved -> {
-                trailWalkController.onAutoFollowChanged(hikeId, enabled)
-                ControlSaveOutcome.SAVED
-            }
-            isHikeGone() -> ControlSaveOutcome.ABANDONED
-            else -> ControlSaveOutcome.FAILED
-        }
+    /**
+     * The walk engine stores Follow and applies it once stored, one change at a time for every
+     * screen, so a screen closed while saving can never leave the walk on another value than the store.
+     */
+    private suspend fun saveAutoFollow(enabled: Boolean): ControlSaveOutcome = when {
+        trailWalkController.setAutoFollowEnabled(hikeId, enabled) -> ControlSaveOutcome.SAVED
+        isHikeGone() -> ControlSaveOutcome.ABANDONED
+        else -> ControlSaveOutcome.FAILED
     }
 
-    /** Lets a saved switch stop showing the value asked for once the store says the same. */
+    /**
+     * Tells [controlSaves] what is stored: each switch shows it from there, and a saved switch stops
+     * showing the value asked for once the store says the same.
+     */
     private fun observeStoredControlValues() {
         viewModelScope.launch {
             hikeRepository.observeHike(hikeId)
@@ -1266,18 +1280,21 @@ class HikeDetailViewModel @AssistedInject constructor(
             is HikeOfflineAction.Cancel -> viewModelScope.launch {
                 offlineCountryRepository.cancelDownload(action.countryId)
             }
+
+            HikeOfflineAction.DeleteKeptTiles -> viewModelScope.launch {
+                if (keptTileStore.releaseHike(hikeId).isFailure) {
+                    actionErrorState.value = HikeDetailError.KEPT_TILES_DELETE_FAILED
+                }
+            }
         }
     }
 
     private fun dispatchFitBounds(bounds: GeoBoundingBox) {
-        mapClaimCoordinator.requestCameraCommand(
-            routeKey = routeKey,
-            command = MapCameraCommand.FitBounds(
-                id = mapClaimCoordinator.nextCommandId(),
-                bounds = bounds
-            )
-        )
+        mapClaimCoordinator.requestCameraCommand(routeKey = routeKey, command = fitBounds(bounds))
     }
+
+    private fun fitBounds(bounds: GeoBoundingBox) =
+        MapCameraCommand.FitBounds(id = mapClaimCoordinator.nextCommandId(), bounds = bounds)
 
     private data class PreparedDetailData(
         val profile: RouteProfile,
@@ -1303,7 +1320,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val showDeleteDialog: Boolean,
         val actionError: HikeDetailError?,
         val failedControlSaves: Set<HikeControl>,
-        val requestedControlValues: Map<HikeControl, Boolean>,
+        val shownControlValues: Map<HikeControl, Boolean>,
         val pendingExport: ExportedGpx?,
         val pendingArchiveFileName: String?,
         val exportSuccess: Boolean,
@@ -1369,9 +1386,11 @@ private fun buildOfflineCoverageState(
     repoState: OfflineCountriesState,
     settings: UserSettings,
     mapProviderKeys: MapProviderKeys,
+    entitlement: ProEntitlement,
     showDialog: Boolean
 ): HikeOfflineCoverageState {
-    val isOpenHikes = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).supportsOfflineCountries
+    val isOpenHikes = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement)
+        .supportsOfflineCountries
     val drawnIds = repoState.installed.keys.filter { repoState.isDrawn(it) }.toSet()
     val saving = OfflineRouteCoverageCalculator.evaluateSaving(coverage, drawnIds)
     val crossedIds = coverage.crossed.map { it.id }

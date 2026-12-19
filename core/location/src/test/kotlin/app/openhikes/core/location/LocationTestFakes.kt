@@ -32,14 +32,12 @@ import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.SettledRecordingStop
-import app.openhikes.core.model.StepCountSample
 import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.testing.EnglishRecordingTitleWords
-import app.openhikes.core.testing.TestClock
 import java.io.IOException
 import java.util.Collections
 import javax.inject.Inject
@@ -296,6 +294,9 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
     override suspend fun setAutoSaveTilesEnabled(enabled: Boolean) = Unit
     override suspend fun setSavePhotosToLibrary(enabled: Boolean) = Unit
     override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) = Unit
+    override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) {
+        state.update { it.copy(backgroundTrailTrackingEnabled = enabled) }
+    }
 
     override suspend fun setCommonsPhotosEnabled(enabled: Boolean) = Unit
     override suspend fun setMapStyleId(styleId: String) = Unit
@@ -319,6 +320,14 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
 
     override suspend fun setTrailPhotosShown(shown: Boolean) {
         state.update { it.copy(trailPhotosShown = shown) }
+    }
+
+    override suspend fun setMotionAccessAsked(asked: Boolean) {
+        state.update { it.copy(motionAccessAsked = asked) }
+    }
+
+    override suspend fun setMotionDisclosureAccepted(version: Int) {
+        state.update { it.copy(motionDisclosureAcceptedVersion = version) }
     }
 
     override suspend fun setPlaceSymbolVisible(symbol: app.openhikes.core.model.TrailPlaceSymbol, visible: Boolean) {
@@ -348,8 +357,14 @@ internal class LocalFakeHikeRepository : HikeRepository {
     var nextFinalizeFailure: Throwable? = null
     var nextDeleteRecordingDraftFailure: Throwable? = null
     var createDraftGate: CompletableDeferred<Unit>? = null
+
+    /** Number of upcoming draft claims that fail as a full phone's database write would. */
+    var failingDraftClaims: Int = 0
     var finalizeGate: CompletableDeferred<Unit>? = null
     var lastFinalizedPrepared: PreparedRecording? = null
+    var lastFinalizedEndedAtEpochMillis: Long? = null
+    var finalizeCount: Int = 0
+        private set
 
     /** Number of upcoming [observeHike] reads that fail as an unreadable database would. */
     var failingHikeLookups: Int = 0
@@ -360,6 +375,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override val mapRoutes: Flow<List<HikeMapRoute>> = MutableStateFlow(emptyList())
     override val libraryLines: Flow<List<app.openhikes.core.model.LibraryLine>> = MutableStateFlow(emptyList())
     override val totalsInvalidation: Flow<Long> = MutableStateFlow(0L)
+
+    override val libraryOutingsInvalidation: Flow<Long> = MutableStateFlow(0L)
 
     fun setLocalStateForTest(localState: HikeLocalState) {
         localStateMap.update { it + (localState.hikeId to localState) }
@@ -412,6 +429,13 @@ internal class LocalFakeHikeRepository : HikeRepository {
         hike: app.openhikes.core.model.SharedHike,
         hikeId: HikeId,
         dateEpochMillis: Long
+    ): Result<Hike?> = error("Unused")
+    override suspend fun saveWatchWalk(
+        hikeId: HikeId,
+        title: String,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording
     ): Result<Hike?> = error("Unused")
     override suspend fun saveDrawnTrail(
         title: String,
@@ -517,9 +541,19 @@ internal class LocalFakeHikeRepository : HikeRepository {
         asOfEpochMillis: Long,
         zoneId: java.time.ZoneId
     ): Result<app.openhikes.core.model.LibraryTotals> = error("Unused")
+
+    override suspend fun computeLibraryHistory(
+        asOfEpochMillis: Long,
+        zoneId: java.time.ZoneId
+    ): Result<app.openhikes.core.model.LibraryHistory> = error("Unused")
     override suspend fun seedFixtureIfConfigured(): HikeId? = null
 
     fun getHike(hikeId: HikeId): Hike? = hikesState.value.firstOrNull { it.id == hikeId }
+
+    /** Changes a saved hike as the hiker's rename or deletion would, between two launches. */
+    fun replaceHikeForTest(hikeId: HikeId, transform: (Hike) -> Hike?) {
+        hikesState.update { hikes -> hikes.mapNotNull { if (it.id == hikeId) transform(it) else it } }
+    }
 
     override suspend fun createOrClaimRecordingDraft(
         hikeId: HikeId,
@@ -527,6 +561,21 @@ internal class LocalFakeHikeRepository : HikeRepository {
         title: String
     ): Result<Hike> {
         createDraftGate?.await()
+        val failsThisClaim = failingDraftClaims > 0
+        if (failsThisClaim) failingDraftClaims -= 1
+        // As the library does: a hike already there is answered as it is, and only a draft is claimed.
+        val existing = getHike(hikeId)
+        if (existing?.isRecording == true && !failsThisClaim) {
+            localStateMap.update { it + (hikeId to HikeLocalState(hikeId = hikeId, ownsRecordingDraft = true)) }
+        }
+        return when {
+            failsThisClaim -> Result.failure(java.io.IOException("database or disk is full"))
+            existing != null -> Result.success(existing)
+            else -> createDraft(hikeId, startedAtEpochMillis, title)
+        }
+    }
+
+    private fun createDraft(hikeId: HikeId, startedAtEpochMillis: Long, title: String): Result<Hike> {
         val draft = Hike(
             id = hikeId,
             title = HikeTitle.bounded(title).orEmpty().ifBlank { "Hike" },
@@ -551,6 +600,10 @@ internal class LocalFakeHikeRepository : HikeRepository {
         finalizeGate?.await()
         var lastPrepared: PreparedRecording? = null
         val failure = nextFinalizeFailure?.also { nextFinalizeFailure = null }
+        // As the library does: a hike saved already is answered as it is, never saved over.
+        getHike(hikeId)?.takeIf { failure == null && !it.isRecording }?.let { saved ->
+            return Result.success(saved)
+        }
         val initialEdit = app.openhikes.core.model.RouteEdit(
             assembly = prepared.assembly,
             notOnFoot = prepared.notOnFoot
@@ -574,6 +627,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
         } else {
             lastPrepared = prepared
             lastFinalizedPrepared = lastPrepared
+            lastFinalizedEndedAtEpochMillis = endedAtEpochMillis
+            finalizeCount += 1
             hikesState.update { it.filterNot { h -> h.id == hikeId } + finalized }
             localStateMap.update { it + (hikeId to HikeLocalState(hikeId = hikeId, ownsRecordingDraft = false)) }
             Result.success(finalized)
@@ -618,7 +673,10 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
         letGoOfUnclaimedWalkCount += 1
     }
 
-    override fun elapsedSeconds(): Double = 0.0
+    /** What [elapsedSeconds] reports: the session clock a test sets. */
+    var elapsed: Double = 0.0
+
+    override fun elapsedSeconds(): Double = elapsed
     override fun photoCoordinateAt(shutterEpochMillis: Long?): app.openhikes.core.model.GeoCoordinate? = null
     override fun consumeCompletedSave(hikeId: HikeId) = Unit
     override suspend fun start() {
@@ -819,47 +877,5 @@ internal class FakeJunctionSpeechBackendFactory(
             created.completeInit(autoStatus)
         }
         return created
-    }
-}
-
-/**
- * [StepCountSensor] fake playing cumulative counts stamped on the test clock; readings sent while
- * it is not listening are lost, like a stopped hardware sensor's.
- */
-internal class LocalFakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
-    var isAvailable: Boolean = true
-    var startCount: Int = 0
-        private set
-    var stopCount: Int = 0
-        private set
-
-    /** While set and open, flushes never complete: nothing confirms the batch was delivered. */
-    var flushGate: CompletableDeferred<Unit>? = null
-    private var listener: StepCountSensor.Listener? = null
-
-    val isListening: Boolean
-        get() = listener != null
-
-    override fun start(listener: StepCountSensor.Listener): Boolean {
-        if (!isAvailable) return false
-        startCount += 1
-        this.listener = listener
-        return true
-    }
-
-    override suspend fun flush() {
-        flushGate?.await()
-        listener?.onDelivered(clock.now().toEpochMilli())
-    }
-
-    override fun stop() {
-        stopCount += 1
-        // Stopping flushes the batch first; a hanging flush never confirms it.
-        if (flushGate?.isCompleted != false) listener?.onDelivered(clock.now().toEpochMilli())
-        listener = null
-    }
-
-    fun emit(cumulativeSteps: Long, atEpochMillis: Long = clock.now().toEpochMilli()) {
-        listener?.onReading(StepCountSample(epochMillis = atEpochMillis, cumulativeSteps = cumulativeSteps))
     }
 }

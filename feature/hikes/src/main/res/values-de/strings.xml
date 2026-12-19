@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Fertig</string>
     <string name="hikes_reorder_hint">Ordne deine Bibliothek mit den Pfeilen.</string>
     <string name="hikes_totals_button">Gesamtwerte</string>
+    <string name="hikes_history_button">Verlauf</string>
+    <string name="hikes_history_empty_title">Noch keine Wanderungen</string>
+    <string name="hikes_history_error_title">Dein Verlauf konnte nicht geladen werden</string>
+    <string name="hikes_history_row_hiked">%1$s gewandert</string>
     <string name="library_totals_title">Gesamtwerte</string>
     <string name="library_totals_all_time">Gesamt</string>
     <string name="library_totals_records">Rekorde</string>
@@ -62,6 +66,7 @@
     <string name="hikes_import_error_too_large">Diese GPX-Datei ist zu groß zum Importieren.</string>
     <string name="hikes_import_error_too_short">Diese Wanderung braucht mindestens zwei Punkte für eine Route.</string>
     <string name="hikes_import_error_unreadable">Diese Datei konnte nicht gelesen werden. Prüfe, ob es eine gültige GPX-Datei ist.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes konnte seine gespeicherten Wanderungen nicht öffnen, daher ist das Importieren vorerst aus. Es wurde nichts importiert.</string>
     <string name="hikes_error_dismiss">Schließen</string>
     <string name="hikes_delete_dialog_title">Wanderung löschen?</string>
     <string name="hikes_delete_dialog_body">„%1$s“ aus deiner Bibliothek entfernen? Dadurch werden die gespeicherte Route und die Orte von diesem Gerät entfernt.</string>
@@ -296,4 +301,12 @@
     <string name="shared_hike_already_saved">Du hast diese Wanderung schon hinzugefügt.</string>
     <string name="shared_hike_notes_heading">Notizen</string>
     <string name="shared_hike_adding">Wird zu meinen Wanderungen hinzugefügt…</string>
+    <string name="hike_detail_offline_tiles">Offlinekacheln</string>
+    <string name="hike_detail_delete_offline_tiles">Offlinekacheln dieser Wanderung löschen</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Die Offlinekacheln dieser Wanderung konnten nicht gelöscht werden. Bitte versuche es erneut.</string>
+    <string name="hike_detail_auto_saving_tiles">Kacheln nahe dem Weg werden beim Ansehen automatisch gespeichert (bisher %1$s).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">%1$s Kachel nahe dem Weg automatisch gespeichert – Speichergrenze erreicht.</item>
+        <item quantity="other">%1$s Kacheln nahe dem Weg automatisch gespeichert – Speichergrenze erreicht.</item>
+    </plurals>
 </resources>

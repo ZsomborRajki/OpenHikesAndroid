@@ -7,8 +7,28 @@
     <string name="settings_section_recording">Запис і стежка</string>
     <string name="settings_auto_pause_title">Автопауза</string>
     <string name="settings_auto_pause_summary">Ставить запис на паузу, коли ви зупиняєтеся на п’ять хвилин, і поновлює його, коли ви йдете далі.</string>
+    <string name="settings_motion_sensors_title">Датчики руху</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes зчитує крокомір під час запису з увімкненою автопаузою, щоб відрізняти відпочинок від ходьби та визначати, якою стежкою ви йшли, навіть коли GPS не може.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Дозвольте OpenHikes зчитувати крокомір під час запису з увімкненою автопаузою, щоб відрізняти відпочинок від ходьби та визначати, якою стежкою ви йшли, навіть коли GPS не може.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">OpenHikes зчитує крокомір під час запису з увімкненою автопаузою, щоб відрізняти відпочинок від ходьби. Дозвольте йому також визначати, якою стежкою ви йшли, коли GPS не може.</string>
+    <string name="settings_motion_sensors_allow">Дозволити</string>
+    <string name="settings_motion_sensors_open_system_settings">Відкриється в налаштуваннях системи</string>
     <string name="settings_hike_reminders_title">Нагадування в поході</string>
     <string name="settings_hike_reminders_summary">Сповіщає, коли ви рушаєте в дорогу під час призупиненого походу, стоїте на місці 15 хвилин під час запису або 30 хвилин на автопаузі, сходите зі стежки, якою йдете, або можете завершити похід уже після настання темряви.</string>
+    <string name="settings_background_tracking_title">Фонове відстеження стежки</string>
+    <string name="settings_background_tracking_summary">OpenHikes може час від часу перевіряти вашу геопозицію, поки програма закрита, щоб почати вести останньою відкритою стежкою, щойно ви вирушите нею.</string>
+    <string name="settings_background_tracking_needs_all_the_time">OpenHikes не має дозволу завжди використовувати вашу геопозицію, тому ця функція не може працювати.</string>
+    <string name="settings_background_tracking_needs_precise">OpenHikes може використовувати лише приблизну геопозицію, тому не зрозуміє, коли ви дійдете до стежки.</string>
+    <string name="settings_background_tracking_needs_notifications">OpenHikes не має дозволу показувати сповіщення, тому ця функція не може працювати.</string>
+    <string name="settings_background_tracking_battery_restricted">Використання батареї для OpenHikes обмежено, тому ця функція може не працювати, поки програма OpenHikes закрита.</string>
+    <string name="settings_background_tracking_open_settings">Відкрити налаштування</string>
+    <string name="settings_background_tracking_waiting">Відкрийте стежку з увімкненою функцією «Іти цією стежкою», щоб вибрати її.</string>
+    <string name="settings_background_tracking_watching">Очікування стежки %1$s</string>
+    <string name="settings_background_tracking_disclosure_title">Використовувати геопозицію, коли програму закрито?</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes збирає дані про геопозицію, щоб помітити, коли ви доходите до останньої відкритої стежки, і почати вести нею, щойно ви вирушите, навіть якщо програма закрита або не використовується. Перевірені геопозиції залишаються на цьому телефоні: вони ніколи не зберігаються разом із походом і нікуди не надсилаються.\n\nЯкщо ви не хочете, ви й далі можете самі вмикати ведення стежкою, як зараз. Змінити це можна будь-коли в налаштуваннях.</string>
+    <string name="settings_background_tracking_disclosure_steps">Щоб увімкнути її, дозвольте доступ до геопозиції та сповіщення, коли Android запитає, а потім виберіть «%1$s» у відкритих налаштуваннях.</string>
+    <string name="settings_background_tracking_disclosure_continue">Продовжити</string>
+    <string name="settings_background_tracking_disclosure_not_now">Не зараз</string>
     <string name="settings_live_updates_title">Оновлення в реальному часі</string>
     <string name="settings_live_updates_summary">Показує відстань, час і поступ на стежці в постійному сповіщенні під час запису чи руху стежкою.</string>
     <string name="settings_keep_screen_awake_title">Не вимикати екран</string>
@@ -131,6 +151,7 @@
     <string name="settings_restore_error_too_large">Ця резервна копія завелика для відновлення. Звільніть місце й спробуйте ще раз.</string>
     <string name="settings_restore_error_unreadable">Не вдалося прочитати резервну копію. Можливо, вона пошкоджена або неповна.</string>
     <string name="settings_restore_error_save">Не вдалося зберегти всі відновлені походи. Перевірте вільне місце й відновіть знову, щоб додати решту.</string>
+    <string name="settings_library_unavailable_error">Не вдалося відкрити збережені походи, тому резервне копіювання та відновлення поки вимкнено. Збережені походи не змінено.</string>
     <string name="settings_backup_outcome_dismiss">Закрити</string>
     <string name="settings_save_error_single_message">Не вдалося зберегти «%1$s». Перевірте вільне місце й спробуйте ще раз.</string>
     <plurals name="settings_save_error_multiple_message">
@@ -139,4 +160,17 @@
         <item quantity="many">Не вдалося зберегти %1$d параметрів. Перевірте вільне місце й спробуйте ще раз.</item>
         <item quantity="other">Не вдалося зберегти %1$d параметра. Перевірте вільне місце й спробуйте ще раз.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Карти походів</string>
+    <string name="settings_auto_save_tiles_title">Автозбереження тайлів</string>
+    <string name="settings_auto_save_tiles_summary">Зберігає карту навколо походу, поки ви її переглядаєте, щоб вона була доступна без сигналу. Цілу країну можна викачати в розділі «Офлайн-карти».</string>
+    <string name="settings_delete_saved_tiles">Видалити всі збережені тайли</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Видалити всі збережені тайли карти?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Ваші походи втратять офлайн-карти, а кеш карт також буде очищено. Тайли буде викачано заново, коли ви знову переглядатимете карти онлайн.</string>
+    <string name="settings_delete_saved_tiles_confirm">Видалити всі</string>
+    <string name="settings_delete_saved_tiles_cancel">Скасувати</string>
+    <string name="settings_delete_saved_tiles_failed">Не вдалося видалити деякі збережені тайли. Те, що лишилося, видно в розділі «Карти походів».</string>
+    <string name="settings_section_subscription">Підписка</string>
+    <string name="settings_pro_subscribed">Підписка активна</string>
+    <string name="settings_pro_paywall_hint">Відкриває екран підписки, де також можна відновити покупки.</string>
+    <string name="settings_pro_manage_hint">Відкриває параметри підписок у Google Play.</string>
 </resources>

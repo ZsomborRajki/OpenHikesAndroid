@@ -8,12 +8,23 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A new push to a pull request replaces its run under way. On main, a run
+  # that has started finishes: merges land faster than CI runs, and when each
+  # cancelled the one before, most commits on main got no result and no run
+  # saved the Gradle cache, which only main writes, so pull requests restored
+  # one several merges old and downloaded what it lacked from Maven Central,
+  # which answered 429. A run still waiting to start is replaced by a newer
+  # push, so at most one main run is in progress and one waits.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # After a change to build-logic every task misses the build cache: the
+    # stages then take about 44 minutes, and main's run still has to save the
+    # Gradle cache for everyone else. At 45 minutes that save was cut off with
+    # every stage green, so the next run missed again and was cut off again.
+    timeout-minutes: 60
 
     steps:
       - name: Check out repository
@@ -43,8 +54,37 @@ jobs:
       - name: Check formatting and run static analysis
         run: ./gradlew ktlintCheck detektAll lintDebug --stacktrace
 
+      # A dry run: connectedCheck must never install the minified release
+      # journey's app on whatever phone a developer has plugged in.
+      - name: Check the release journey stays off connected devices
+        run: .github/scripts/check-release-journey-device-guard.sh
+
+      # This stage has died of "Java heap space" in an androidTest packaging
+      # task about three minutes in (#363), on runs where the build cache
+      # missed and every module's D8 and resource merging ran for real, four
+      # at a time in the daemon's 4 GB heap. Two workers halve what runs at
+      # once; when the cache hits the stage takes about a minute either way.
+      # The stages would also share one daemon, and static analysis leaves
+      # about 0.4 GB live in its heap (415 MB measured after a full
+      # collection), so each build stage starts with a fresh one, which takes
+      # two seconds, and the log keeps what the old one held.
+      - name: Give the debug build a fresh Gradle daemon
+        run: .github/scripts/restart-gradle-daemon.sh
+
       - name: Build the debug app and test APKs
-        run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --max-workers=2 --stacktrace
+
+      # R8 and resource shrinking run only for release, and need more daemon
+      # heap than D8, so the minified apps build in a stage of their own.
+      - name: Give the release build a fresh Gradle daemon
+        run: .github/scripts/restart-gradle-daemon.sh
+
+      - name: Build the minified release apps
+        run: ./gradlew :app:assembleRelease :wear:assembleRelease --stacktrace
+
+      # This job holds no upload key, so both came out unsigned: only release.yml signs.
+      - name: Check the release apps built with no upload key are unsigned
+        run: .github/scripts/release/check-unsigned-release.sh
 
       # This step takes five to seven minutes. :core:data's tests have hung in it
       # on this runner and never on a developer's machine, so past 15 minutes the
@@ -98,9 +138,41 @@ jobs:
               if executed <= 0 or failures > 0 or errors > 0:
                   failed = True
 
+          # The sum above would hide a module whose screenshot tests stopped
+          # running behind the others, so every module with screenshot tests,
+          # the watch's included, must have run some of its own.
+          for source in sorted(glob.glob("**/src/screenshotTest", recursive=True)):
+              module = source[: -len("/src/screenshotTest")]
+              suites, tests, skipped, executed, failures, errors = summarize(
+                  f"{module}/build/intermediates/debug/testDebugScreenshotTestDefaultTestSuite/results/TEST-*.xml"
+              )
+              print(
+                  f"Screenshot tests in {module}: suites={suites} executed={executed} "
+                  f"failures={failures} errors={errors}"
+              )
+              if executed <= 0 or failures > 0 or errors > 0:
+                  failed = True
+
           if failed:
               sys.exit(1)
           EOF
+
+      # Only this job, on main, saves the Gradle cache that every job
+      # restores, and before saving it setup-gradle deletes every file the
+      # job's builds did not read. A pull request then downloads from Maven
+      # Central, which has answered 429, whatever main's run did not read:
+      # - protoc, which the proto tasks resolve only when they run, so a main
+      #   run that takes them from the build cache drops it;
+      # - the release journey's tested-app dependencies, which only the
+      #   instrumented phone job's device task resolves, and verify never.
+      # Reading both here keeps them in. It runs last, so if a download
+      # fails here it cannot skip the tests above.
+      - name: Keep what other jobs resolve in the Gradle cache main saves
+        if: github.ref == 'refs/heads/main'
+        run: >-
+          ./gradlew :core:datastore:generateDebugProto --rerun
+          :releasetest:dependencies --configuration benchmarkReleaseTestedApks
+          --stacktrace
 
       - name: Upload verification reports on failure
         if: failure()
@@ -124,8 +196,14 @@ jobs:
       fail-fast: false
       matrix:
         device: [pixelPhoneApi36, pixelTabletApi36]
+        # An R8 break does not depend on the screen, so the minified release
+        # journey (:releasetest) runs on the phone alone, after its debug ones.
+        include:
+          - device: pixelPhoneApi36
+            release-journey: true
     env:
       DEVICE: ${{ matrix.device }}
+      RELEASE_JOURNEY: ${{ matrix.release-journey && 'true' || 'false' }}
       # Headless runners have no GPU, and one emulator fits a 4-core runner.
       MANAGED_DEVICE_FLAGS: >-
         -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
@@ -188,10 +266,18 @@ jobs:
         # Gradle does not report when a boot fails. The setup task may already
         # have snapshotted the AVD at 2 GB, which the emulator then refuses to
         # load, so drop that snapshot and let the test task take a new one.
+        # The emulator download is sometimes corrupt ("Archive is not a ZIP
+        # archive"); the setup then fails before any test. Drop the partial
+        # download and try once more.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
-          ./gradlew "${modules[0]}:${DEVICE}Setup" "${flags[@]}" --stacktrace
+          setup=(./gradlew "${modules[0]}:${DEVICE}Setup" "${flags[@]}" --stacktrace)
+          if ! "${setup[@]}"; then
+            echo "::warning::Managed device setup failed; dropping partial SDK downloads and trying again."
+            rm -rf "${ANDROID_HOME:?}/.temp" "${ANDROID_HOME:?}/.downloadIntermediates"
+            "${setup[@]}"
+          fi
           emulator="${ANDROID_HOME:?}/emulator/emulator"
           mv "$emulator" "$emulator-without-ram-override"
           cat > "$emulator" <<'SH'
@@ -212,26 +298,16 @@ jobs:
           SH
           sed -i "s|__LOG_DIR__|$GITHUB_WORKSPACE/build/emulator-logs|" "$emulator"
           chmod +x "$emulator"
-          # The setup task's emulator can outlive the task while it shuts
-          # down; booting the same AVD again then fails with "Another emulator
-          # instance is running". Wait for it to exit, end it if it hangs,
-          # and clear the locks it leaves behind.
-          for _ in $(seq 1 60); do
-            pgrep -f qemu-system > /dev/null || break
-            sleep 1
-          done
-          pkill -9 -f qemu-system || true
-          # Managed AVDs live under $XDG_CONFIG_HOME/.android on hosted runners.
-          while IFS= read -r avd; do
-            echo "Dropping the setup snapshot and locks of $avd"
-            rm -rf "$avd/snapshots"
-            find "$avd" -maxdepth 1 -name '*.lock' -exec rm -rf {} +
-          done < <(find "$HOME" -maxdepth 6 -type d -path '*/avd/gradle-managed/*.avd' -prune -print 2>/dev/null)
+          # The setup task's emulator can outlive the task; a second boot of
+          # the same AVD then fails with "Another emulator instance is running".
+          .github/scripts/stop-lingering-emulator.sh --drop-snapshots
 
       - name: Build the app and test APKs
+        id: build
         # Build before any emulator boots, then stop the Gradle and Kotlin
         # daemons: compiling next to a booting emulator starved the runner
-        # until it lost contact with GitHub.
+        # until it lost contact with GitHub. That includes the minified app
+        # the release journey installs, whose R8 pass is the longest compile.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           tasks=()
@@ -239,11 +315,23 @@ jobs:
             tasks+=("${module}:assembleDebug" "${module}:assembleDebugAndroidTest")
           done
           ./gradlew "${tasks[@]}" --stacktrace
+          if [ "$RELEASE_JOURNEY" = true ]; then
+            # Apart from the debug builds, as in verify: R8 needs more heap.
+            ./gradlew :app:assembleBenchmarkRelease :releasetest:assembleBenchmarkRelease --stacktrace
+          fi
           ./gradlew --stop
           pkill -f KotlinCompileDaemon || true
           free -m
 
       - name: Run instrumented journeys and accessibility checks
+        # One worker runs the modules' device tasks one after another. In
+        # parallel, each waits for the runner's one device slot, and gives up
+        # after 600 seconds ("Could not acquire device lock") when the other
+        # module's journeys take longer than that, as :app's tablet ones can.
+        # The APKs are built in the step above, so only the device tasks wait.
+        # --continue still runs a module's journeys after another's failed.
+        # The device's whole log is kept beside the emulator's: the per-test
+        # logcat ends where a test's process dies and says nothing of why.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
@@ -251,7 +339,24 @@ jobs:
           for module in "${modules[@]}"; do
             tasks+=("${module}:${DEVICE}DebugAndroidTest")
           done
-          ./gradlew "${tasks[@]}" "${flags[@]}" --stacktrace
+          .github/scripts/record-device-logcat.sh build/emulator-logs/device-logcat-debug.txt > /dev/null 2>&1 &
+          recorder=$!
+          trap 'kill "$recorder" 2> /dev/null || true' EXIT
+          ./gradlew "${tasks[@]}" "${flags[@]}" --max-workers=1 --continue --stacktrace
+
+      - name: Run the minified release journey
+        id: release-journey
+        # Runs even when a debug journey failed, so each result stands alone.
+        if: ${{ !cancelled() && matrix.release-journey && steps.build.outcome == 'success' }}
+        run: |
+          read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
+          # The debug journeys' emulator can still be shutting down; make sure
+          # it is gone so two 6 GB emulators never share the runner.
+          .github/scripts/stop-lingering-emulator.sh
+          .github/scripts/record-device-logcat.sh build/emulator-logs/device-logcat-release.txt > /dev/null 2>&1 &
+          recorder=$!
+          trap 'kill "$recorder" 2> /dev/null || true' EXIT
+          ./gradlew ":releasetest:${DEVICE}BenchmarkReleaseAndroidTest" "${flags[@]}" --stacktrace
 
       - name: Verify instrumented tests executed
         if: ${{ !cancelled() }}
@@ -263,8 +368,10 @@ jobs:
           import xml.etree.ElementTree as ET
 
           device = os.environ["DEVICE"]
-          pattern = f"**/build/outputs/androidTest-results/managedDevice/debug/{device}/TEST-*.xml"
-          files = sorted(glob.glob(pattern, recursive=True))
+          # Managed-device results sit under the variant's name in lower case.
+          runs = [("Instrumented tests", "debug")]
+          if os.environ["RELEASE_JOURNEY"] == "true":
+              runs.append(("Minified release journey", "benchmarkrelease"))
 
           def escape(value: str, is_property: bool = False) -> str:
               value = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
@@ -272,49 +379,58 @@ jobs:
                   value = value.replace(":", "%3A").replace(",", "%2C")
               return value
 
-          tests = 0
-          skipped = 0
-          failures = []
-          for path in files:
-              for case in ET.parse(path).getroot().iter("testcase"):
-                  tests += 1
-                  if case.find("skipped") is not None:
-                      skipped += 1
-                      continue
-                  problem = case.find("failure")
-                  if problem is None:
-                      problem = case.find("error")
-                  if problem is not None:
-                      text = problem.get("message") or problem.text or ""
-                      lines = [line.strip() for line in text.splitlines()]
-                      lines = [line for line in lines if line and not line.startswith("at ")]
-                      name = f"{case.get('classname')}.{case.get('name')}"
-                      failures.append((name, " ".join(lines[:2])[:300] or "failed"))
+          summary = []
+          failed = False
+          for label, variant in runs:
+              pattern = f"**/build/outputs/androidTest-results/managedDevice/{variant}/{device}/TEST-*.xml"
+              files = sorted(glob.glob(pattern, recursive=True))
+              tests = 0
+              skipped = 0
+              failures = []
+              for path in files:
+                  for case in ET.parse(path).getroot().iter("testcase"):
+                      tests += 1
+                      if case.find("skipped") is not None:
+                          skipped += 1
+                          continue
+                      problem = case.find("failure")
+                      if problem is None:
+                          problem = case.find("error")
+                      if problem is not None:
+                          text = problem.get("message") or problem.text or ""
+                          lines = [line.strip() for line in text.splitlines()]
+                          lines = [line for line in lines if line and not line.startswith("at ")]
+                          name = f"{case.get('classname')}.{case.get('name')}"
+                          failures.append((name, " ".join(lines[:2])[:300] or "failed"))
 
-          executed = tests - skipped
-          passed = executed - len(failures)
-          print(
-              f"{device}: result files={len(files)} tests={tests} skipped={skipped} "
-              f"executed={executed} passed={passed} failed={len(failures)}"
-          )
-          for name, message in failures:
-              print(f"::error title={escape(f'{device}: {name}', True)}::{escape(message)}")
+              executed = tests - skipped
+              passed = executed - len(failures)
+              print(
+                  f"{label} on {device}: result files={len(files)} tests={tests} skipped={skipped} "
+                  f"executed={executed} passed={passed} failed={len(failures)}"
+              )
+              for name, message in failures:
+                  print(f"::error title={escape(f'{device}: {name}', True)}::{escape(message)}")
 
-          summary = [
-              f"### Instrumented tests on `{device}`",
-              "",
-              "| Executed | Passed | Failed | Skipped |",
-              "|---:|---:|---:|---:|",
-              f"| {executed} | {passed} | {len(failures)} | {skipped} |",
-          ]
-          if failures:
-              summary += ["", "Failed:", ""] + [f"- `{name}`: {message}" for name, message in failures]
-          if not files:
-              summary += ["", "No managed-device result files were written."]
+              summary += [
+                  f"### {label} on `{device}`",
+                  "",
+                  "| Executed | Passed | Failed | Skipped |",
+                  "|---:|---:|---:|---:|",
+                  f"| {executed} | {passed} | {len(failures)} | {skipped} |",
+              ]
+              if failures:
+                  summary += ["", "Failed:", ""] + [f"- `{name}`: {message}" for name, message in failures]
+              if not files:
+                  summary += ["", "No managed-device result files were written."]
+              summary.append("")
+              if executed <= 0 or failures:
+                  failed = True
+
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as handle:
               handle.write("\n".join(summary) + "\n")
 
-          if executed <= 0 or failures:
+          if failed:
               sys.exit(1)
           EOF
 
@@ -327,4 +443,14 @@ jobs:
             **/build/reports/androidTests/managedDevice/**
             **/build/outputs/androidTest-results/managedDevice/**
             build/emulator-logs/**
+          if-no-files-found: warn
+
+      # Stack traces from the minified app name R8's short class names; the
+      # mapping turns them back (retrace). It is over 100 MB, so only on failure.
+      - name: Upload the minified app's R8 mapping
+        if: ${{ failure() && steps.release-journey.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-journey-r8-mapping
+          path: app/build/outputs/mapping/benchmarkRelease/mapping.txt
           if-no-files-found: warn

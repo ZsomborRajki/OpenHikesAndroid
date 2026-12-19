@@ -17,9 +17,12 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
+import app.openhikes.core.testing.android.FakeMapTileRefusals
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -52,6 +55,8 @@ class MapModesViewModelTest {
             mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = previewProvider,
             basemapCoordinator = idleBasemapCoordinator(),
+            // This hiker subscribes, so every style this build can draw can be chosen.
+            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed()),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -120,6 +125,7 @@ class MapModesViewModelTest {
             mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = FakeMapStylePreviewProvider(),
             basemapCoordinator = idleBasemapCoordinator(),
+            proEntitlementRepository = FakeProEntitlementRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -153,6 +159,8 @@ class MapModesViewModelTest {
             mapProviderKeys = keys,
             previewProvider = previewProvider,
             basemapCoordinator = idleBasemapCoordinator(),
+            // This hiker subscribes, so every style this build can draw can be chosen.
+            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed()),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -195,6 +203,7 @@ class MapModesViewModelTest {
             mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = FakeMapStylePreviewProvider(),
             basemapCoordinator = idleBasemapCoordinator(),
+            proEntitlementRepository = FakeProEntitlementRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -230,7 +239,10 @@ class MapModesViewModelTest {
             offlineCountryRepository = offlineRepo,
             mapNetworkPolicy = network,
             mapCameraTracker = camera,
+            keptTiles = FakeKeptTileStore(),
             mapProviderKeys = MapProviderKeys.Empty,
+            proEntitlementRepository = FakeProEntitlementRepository(),
+            tileRefusals = FakeMapTileRefusals(),
             scope = backgroundScope,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
@@ -241,6 +253,7 @@ class MapModesViewModelTest {
             mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = FakeMapStylePreviewProvider(),
             basemapCoordinator = basemap,
+            proEntitlementRepository = FakeProEntitlementRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -281,7 +294,10 @@ class MapModesViewModelTest {
         offlineCountryRepository = FakeOfflineCountryRepository(),
         mapNetworkPolicy = FakeMapNetworkPolicy(),
         mapCameraTracker = MapCameraTracker(),
+        keptTiles = FakeKeptTileStore(),
         mapProviderKeys = MapProviderKeys.Empty,
+        proEntitlementRepository = FakeProEntitlementRepository(),
+        tileRefusals = FakeMapTileRefusals(),
         scope = backgroundScope,
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )

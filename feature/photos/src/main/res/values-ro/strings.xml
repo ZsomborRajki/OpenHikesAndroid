@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photos_nav_back">Înapoi</string>
     <string name="photos_viewer_fallback_title">Poză</string>
     <string name="photos_viewer_position_title">%1$d din %2$d</string>
     <string name="photos_action_show_on_map">Afișați unde a fost făcută această poză</string>
     <string name="photos_action_share">Partajați poza</string>
     <string name="photos_action_delete">Ștergeți poza</string>
-    <string name="photos_action_previous">Poza anterioară</string>
-    <string name="photos_action_next">Poza următoare</string>
     <string name="photos_action_try_again">Reîncercați</string>
     <string name="photos_action_remove">Eliminați poza</string>
     <string name="photos_action_close">Închideți</string>
@@ -15,12 +12,6 @@
     <string name="photos_delete_dialog_title">Ștergeți această poză?</string>
     <string name="photos_delete_dialog_message">Poza este eliminată din această drumeție. Orice copie păstrată în OpenHikes pe acest dispozitiv este ștearsă definitiv.</string>
     <string name="photos_delete_dialog_confirm">Ștergeți poza</string>
-    <string name="photos_credit_by">Poză de %1$s</string>
-    <string name="photos_credit_by_license">Poză de %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Poză · %1$s</string>
-    <string name="photos_license_dialog_title">Atribuirea pozei</string>
-    <string name="photos_license_view_commons">Afișați pe Wikimedia Commons</string>
-    <string name="photos_license_about">Despre licența %1$s</string>
     <string name="photos_unavailable_place_only_title">Nicio poză în fișier</string>
     <string name="photos_unavailable_place_only_body">Aceasta provine dintr-un fișier GPX, care înregistrează unde a fost făcută o poză, dar nu și poza propriu-zisă. Poziția ei apare pe hartă.</string>
     <string name="photos_unavailable_not_on_device_title">Nu este pe acest dispozitiv</string>

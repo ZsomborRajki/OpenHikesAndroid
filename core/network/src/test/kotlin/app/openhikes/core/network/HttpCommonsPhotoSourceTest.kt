@@ -212,9 +212,40 @@ class HttpCommonsPhotoSourceTest {
         assertThat(server.requestCount).isEqualTo(asked)
     }
 
+    @Test
+    fun aTemporaryFileAKilledProcessLeftAmongThePhotoDescriptionsIsGoneOnceTheyAreRead() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target.contains("list=geosearch") ->
+                    MockResponse.Builder().code(200).body(GEOSEARCH_JSON).build()
+                else -> MockResponse.Builder().code(500).build()
+            }
+        }
+        val clock = TestClock(1_780_000_000_000L)
+        val source = createSource(
+            allowsNetwork = true,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            clock = clock
+        )
+        val leftover = leftoverTemporaryFile(File(tempDir, "commons_meta"), "page_9001.json", clock)
+        val stagingDir = File(tempDir, "staging_leftover").apply { mkdirs() }
+        val route = listOf(
+            RouteCoordinate(47.6680, 13.0250),
+            RouteCoordinate(47.6740, 13.0190),
+            RouteCoordinate(47.6810, 13.0120)
+        )
+
+        // Commons does not describe the photos, so the route has no answer; the kept descriptions
+        // were read first all the same.
+        runCatching { source.photosAlongRoute(route, stagingDir.absolutePath) }
+
+        assertThat(leftover.exists()).isFalse()
+    }
+
     private fun createSource(
         allowsNetwork: Boolean,
-        ioDispatcher: kotlinx.coroutines.CoroutineDispatcher
+        ioDispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        clock: TestClock = TestClock(1_780_000_000_000L)
     ): HttpCommonsPhotoSource {
         val mockHost = server.hostName
         val mockPort = server.port
@@ -236,7 +267,6 @@ class HttpCommonsPhotoSourceTest {
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
                 TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !allowsNetwork)
         }
-        val clock = TestClock(1_780_000_000_000L)
         return HttpCommonsPhotoSource(
             httpClient = redirectingClient,
             tileNetworkPolicy = policy,

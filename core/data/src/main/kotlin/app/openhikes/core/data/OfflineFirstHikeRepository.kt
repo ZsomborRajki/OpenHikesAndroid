@@ -15,6 +15,7 @@ import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
+import app.openhikes.core.database.dao.LibraryHikeKeyRow
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.model.CommonsPhotoSource
@@ -40,6 +41,7 @@ import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.HikeTrailBreakdowns
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.LibraryHistory
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryPhotoMatch
 import app.openhikes.core.model.LibraryTotals
@@ -70,6 +72,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -261,10 +264,31 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         .map { rows -> libraryMetricsStore.toLibraryLines(rows) }
         .flowOn(defaultDispatcher)
 
-    override val totalsInvalidation: Flow<Long> = combine(
-        hikeDao.observeAllHikes(),
+    private val walkCountChanges: Flow<Int> = hikeWalkDao.observeTotalWalkCount()
+
+    /**
+     * Totals' records name their hikes, so a rename sums Totals again; nothing else written to a
+     * hike's row that no outing is made of (a color, auto-follow, a breakdown) does.
+     */
+    override val totalsInvalidation: Flow<Long> = libraryInvalidation(
+        hikeDao.observeLibraryHikeKeys().distinctUntilChanged()
+    )
+
+    /**
+     * Route chunks and walks are written only when a route or a walk is made, changed or deleted,
+     * so any write to either counts; a hike's row counts only when a column an outing is read from
+     * changes, never its name or its look.
+     */
+    override val libraryOutingsInvalidation: Flow<Long> = libraryInvalidation(
+        hikeDao.observeLibraryHikeKeys()
+            .map { rows -> rows.map { row -> row.copy(title = "", customName = null) } }
+            .distinctUntilChanged()
+    )
+
+    private fun libraryInvalidation(hikeKeys: Flow<List<LibraryHikeKeyRow>>): Flow<Long> = combine(
+        hikeKeys,
         hikeDao.observeRouteChunkCount(),
-        hikeWalkDao.observeTotalWalkCount()
+        walkCountChanges
     ) { _, _, _ ->
         totalsRevisionCounter.incrementAndGet()
     }
@@ -614,6 +638,20 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }
 
+    override suspend fun saveWatchWalk(
+        hikeId: HikeId,
+        title: String,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording
+    ): Result<Hike?> = recordingDraftStore.saveWatchWalk(
+        hikeId = hikeId,
+        title = title,
+        startedAtEpochMillis = startedAtEpochMillis,
+        endedAtEpochMillis = endedAtEpochMillis,
+        prepared = prepared
+    )
+
     override suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?> =
         withContext(ioDispatcher) {
             if (shouldFailFirstSave()) {
@@ -719,6 +757,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile> =
         withHike(hikeId) { hikePhotoImportStore.prepareShareFile(it, format) }
 
+    override suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
+        hikePhotoImportStore.prepareGpxShareFile(exported)
+
     private suspend fun <T> withHike(hikeId: HikeId, block: suspend (Hike) -> Result<T>): Result<T> =
         observeHike(hikeId).first()?.let { block(it) }
             ?: Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
@@ -748,6 +789,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     override suspend fun computeLibraryTotals(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryTotals> =
         libraryMetricsStore.computeLibraryTotals(asOfEpochMillis, zoneId)
+
+    override suspend fun computeLibraryHistory(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryHistory> =
+        libraryMetricsStore.computeLibraryHistory(asOfEpochMillis, zoneId)
 
     override suspend fun seedFixtureIfConfigured(): HikeId? {
         val config = launchConfigHolder.current.value

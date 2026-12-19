@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photos_nav_back">Geri</string>
     <string name="photos_viewer_fallback_title">Fotoğraf</string>
     <string name="photos_viewer_position_title">%1$d / %2$d</string>
     <string name="photos_action_show_on_map">Bu fotoğrafın çekildiği yeri göster</string>
     <string name="photos_action_share">Fotoğrafı paylaş</string>
     <string name="photos_action_delete">Fotoğrafı sil</string>
-    <string name="photos_action_previous">Önceki fotoğraf</string>
-    <string name="photos_action_next">Sonraki fotoğraf</string>
     <string name="photos_action_try_again">Yeniden Dene</string>
     <string name="photos_action_remove">Fotoğrafı Kaldır</string>
     <string name="photos_action_close">Kapat</string>
@@ -15,12 +12,6 @@
     <string name="photos_delete_dialog_title">Bu fotoğraf silinsin mi?</string>
     <string name="photos_delete_dialog_message">Fotoğraf bu yürüyüşten kaldırılır. OpenHikes’ta bu aygıtta saklanan kopyalar kalıcı olarak silinir.</string>
     <string name="photos_delete_dialog_confirm">Fotoğrafı Sil</string>
-    <string name="photos_credit_by">Fotoğraf: %1$s</string>
-    <string name="photos_credit_by_license">Fotoğraf: %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Fotoğraf · %1$s</string>
-    <string name="photos_license_dialog_title">Fotoğraf kaynağı</string>
-    <string name="photos_license_view_commons">Wikimedia Commons’ta Görüntüle</string>
-    <string name="photos_license_about">%1$s Lisansı Hakkında</string>
     <string name="photos_unavailable_place_only_title">Dosyada Fotoğraf Yok</string>
     <string name="photos_unavailable_place_only_body">Bu, bir fotoğrafın nerede çekildiğini kaydeden ama fotoğrafın kendisini içermeyen bir GPX dosyasından geldi. Yeri haritada.</string>
     <string name="photos_unavailable_not_on_device_title">Bu Aygıtta Değil</string>

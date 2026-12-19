@@ -410,6 +410,9 @@ class OfflineCountryReconcilerTest {
         override suspend fun setShowsPlacePins(enabled: Boolean) = state.update { it.copy(showsPlacePins = enabled) }
         override suspend fun setPlaceSymbolVisible(symbol: TrailPlaceSymbol, visible: Boolean) = Unit
         override suspend fun setTrailPhotosShown(shown: Boolean) = Unit
+
+        override suspend fun setMotionAccessAsked(asked: Boolean) = Unit
+        override suspend fun setMotionDisclosureAccepted(version: Int) = Unit
         override suspend fun setHikeListSort(sort: HikeListSort) = state.update { it.copy(hikeListSort = sort) }
         override suspend fun setRouteColoring(coloring: RouteColoring) =
             state.update { it.copy(routeColoring = coloring) }
@@ -419,6 +422,9 @@ class OfflineCountryReconcilerTest {
 
         override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) =
             state.update { it.copy(savesHikesToHealthConnect = enabled) }
+
+        override suspend fun setBackgroundTrailTrackingEnabled(enabled: Boolean) =
+            state.update { it.copy(backgroundTrailTrackingEnabled = enabled) }
 
         override suspend fun setCommonsPhotosEnabled(enabled: Boolean) =
             state.update { it.copy(commonsPhotosEnabled = enabled) }

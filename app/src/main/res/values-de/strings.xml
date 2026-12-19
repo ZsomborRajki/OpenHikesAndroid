@@ -39,6 +39,10 @@
     <string name="photo_alert_library_failed_title">Fotos konnten nicht hinzugefügt werden</string>
     <string name="photo_alert_library_failed_message">Mindestens ein ausgewähltes Foto konnte dieser Wanderung nicht hinzugefügt werden.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Gespeicherte Wanderungen nicht verfügbar</string>
+    <string name="library_storage_temporary_body">OpenHikes konnte seine gespeicherten Wanderungen nicht öffnen. Dieser Start verwendet einen temporären Speicher, daher bleiben Änderungen nach einem Neustart nicht erhalten. Vorhandene Daten wurden nicht verändert.</string>
+    <string name="library_storage_temporary_recording">Eine Ausnahme: Eine Wanderung, die du jetzt aufzeichnest, bleibt auf diesem Gerät und kommt von selbst zu deinen gespeicherten Wanderungen, sobald OpenHikes sie wieder öffnen kann. Nur eine Wanderung kann so warten, daher lässt sich keine weitere aufzeichnen, bis sie gespeichert ist oder du sie verwirfst.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">In diesem Bereich suchen</string>
     <string name="map_search_area_searching">Suche läuft …</string>
     <string name="walk_started_pill_label">Wanderung auf %1$s gestartet</string>
@@ -81,6 +85,8 @@
     <string name="activity_capsule_walk_paused">Wanderung pausiert</string>
     <string name="trail_widget_name">Weg</string>
     <string name="trail_widget_description">Zeigt deinen ausgewählten Weg oder eine Wanderung, die gerade aufgezeichnet wird.</string>
+    <string name="trail_stats_widget_name">Wegstatistik</string>
+    <string name="trail_stats_widget_description">Zeigt die Werte deines ausgewählten Wegs oder einer Wanderung, die gerade aufgezeichnet wird, neben der Karte.</string>
     <string name="trail_widget_empty_prompt">Wähle einen Weg in OpenHikes</string>
     <string name="trail_widget_pinned_missing">Weg nicht verfügbar – tippe, um OpenHikes zu öffnen</string>
     <string name="trail_widget_config_title">Weg-Widget</string>
@@ -112,5 +118,7 @@
     <string name="map_basemap_offer_action">Heruntergeladene Karte verwenden</string>
     <string name="map_basemap_unreadable_title">Deine heruntergeladenen Karten können nicht geöffnet werden</string>
     <string name="map_basemap_unreadable_action">Offlinekarten öffnen</string>
+    <string name="map_basemap_refused_title">Diese Karte kann gerade nicht geladen werden</string>
+    <string name="map_basemap_refused_action">Karte wechseln</string>
     <string name="map_basemap_notice_dismiss_description">Kartenhinweis schließen</string>
 </resources>

@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">OK</string>
     <string name="hikes_reorder_hint">Usa las flechas para ordenar tu biblioteca.</string>
     <string name="hikes_totals_button">Totales</string>
+    <string name="hikes_history_button">Historial</string>
+    <string name="hikes_history_empty_title">Aún no hay excursiones</string>
+    <string name="hikes_history_error_title">No se ha podido cargar tu historial</string>
+    <string name="hikes_history_row_hiked">%1$s recorrido</string>
     <string name="library_totals_title">Totales</string>
     <string name="library_totals_all_time">Desde siempre</string>
     <string name="library_totals_records">Récords</string>
@@ -63,6 +67,7 @@
     <string name="hikes_import_error_too_large">Este archivo GPX es demasiado grande para importarlo.</string>
     <string name="hikes_import_error_too_short">Esta excursión necesita al menos dos puntos para formar una ruta.</string>
     <string name="hikes_import_error_unreadable">No se ha podido leer este archivo. Comprueba que sea un archivo .gpx válido.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes no ha podido abrir sus excursiones guardadas, así que la importación está desactivada por ahora. No se ha importado nada.</string>
     <string name="hikes_error_dismiss">Cerrar</string>
     <string name="hikes_delete_dialog_title">¿Eliminar la excursión?</string>
     <string name="hikes_delete_dialog_body">¿Quitar «%1$s» de tu biblioteca? Se eliminarán de este dispositivo su ruta y sus lugares guardados.</string>
@@ -314,4 +319,13 @@
     <string name="shared_hike_already_saved">Ya añadiste esta excursión.</string>
     <string name="shared_hike_notes_heading">Notas</string>
     <string name="shared_hike_adding">Añadiendo a Mis excursiones…</string>
+    <string name="hike_detail_offline_tiles">Teselas sin conexión</string>
+    <string name="hike_detail_delete_offline_tiles">Eliminar las teselas sin conexión de esta excursión</string>
+    <string name="hike_detail_delete_offline_tiles_failed">No se han podido eliminar las teselas sin conexión de esta excursión. Vuelve a intentarlo.</string>
+    <string name="hike_detail_auto_saving_tiles">Guardando automáticamente teselas cerca del sendero mientras exploras el mapa (%1$s hasta ahora).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">%1$s tesela guardada automáticamente cerca del sendero: se ha alcanzado el límite de almacenamiento.</item>
+        <item quantity="many">%1$s teselas guardadas automáticamente cerca del sendero: se ha alcanzado el límite de almacenamiento.</item>
+        <item quantity="other">%1$s teselas guardadas automáticamente cerca del sendero: se ha alcanzado el límite de almacenamiento.</item>
+    </plurals>
 </resources>

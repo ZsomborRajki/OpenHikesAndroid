@@ -6,6 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.tooling.preview.Preview
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.location.KeptRecording
+import app.openhikes.core.location.KeptRecordingSummary
+import app.openhikes.core.location.KeptRecordingWait
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingFailure
@@ -130,12 +133,79 @@ fun RecordingLargeFontPreview() {
     )
 }
 
+/** A launch that could not open the saved hikes records into the journal alone, and says so. */
+@PreviewTest
+@Preview(name = "Recording Without Library Light", showBackground = true, widthDp = 411, heightDp = 700)
 @Composable
-private fun RecordingPreviewHost(
-    darkTheme: Boolean,
-    uiState: RecordingUiState,
-    stats: RecordingStatsSnapshot
-) {
+fun RecordingWithoutLibraryLightPreview() {
+    RecordingPreviewHost(
+        darkTheme = false,
+        uiState = RecordingUiState(
+            session = RecordingSessionState(
+                phase = RecordingPhase.RECORDING,
+                sessionId = "shot-without-library",
+                libraryUnavailable = true
+            )
+        ),
+        stats = RecordingStatsSnapshot(
+            distanceMeters = 1_240.0,
+            recordedDurationSeconds = 900.0,
+            movingSeconds = 850.0,
+            horizontalAccuracyMeters = 4.0,
+            pointCount = 34
+        )
+    )
+}
+
+/**
+ * The hike that launch stopped, kept on the device in place of Start until it can be saved: which
+ * hike, why nothing else can be recorded, and its way out.
+ */
+@PreviewTest
+@Preview(name = "Recording Kept Dark", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun RecordingKeptDarkPreview() {
+    RecordingPreviewHost(
+        darkTheme = true,
+        uiState = RecordingUiState(
+            session = RecordingSessionState(
+                libraryUnavailable = true,
+                keptRecording = KeptRecording(sessionId = "shot-kept", summary = KEPT_SUMMARY)
+            )
+        ),
+        stats = RecordingStatsSnapshot()
+    )
+}
+
+/** A kept hike whose save failed on a launch that opened the library, with Try again above its way out. */
+@PreviewTest
+@Preview(name = "Recording Kept Save Retry Light", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun RecordingKeptSaveRetryLightPreview() {
+    RecordingPreviewHost(
+        darkTheme = false,
+        uiState = RecordingUiState(
+            session = RecordingSessionState(
+                keptRecording = KeptRecording(
+                    sessionId = "shot-kept",
+                    summary = KEPT_SUMMARY,
+                    waitsFor = KeptRecordingWait.SAVE_RETRY
+                )
+            )
+        ),
+        stats = RecordingStatsSnapshot()
+    )
+}
+
+private val KEPT_SUMMARY = KeptRecordingSummary(
+    name = "Rinnkendlsteig and Grünstein",
+    startedAtEpochMillis = 1_781_510_400_000L,
+    distanceMeters = 8_412.0,
+    recordedSeconds = 9_840.0
+)
+
+@Composable
+private fun RecordingPreviewHost(darkTheme: Boolean, uiState: RecordingUiState, stats: RecordingStatsSnapshot) {
     val statsFlow = remember(stats) { MutableStateFlow(stats) }
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.surface) {

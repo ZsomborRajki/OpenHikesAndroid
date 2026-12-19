@@ -1,5 +1,7 @@
 package app.openhikes.widget
 
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.location.RecordingWidgetSync
 import app.openhikes.core.location.TrailWalkWidgetSync
 import app.openhikes.core.model.EditedLine
@@ -19,8 +21,11 @@ import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.model.arrivalEpochMillis
+import app.openhikes.core.model.isWalkLiveAt
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeMinuteTicks
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -40,6 +45,96 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrailWidgetSnapshotCoordinatorTest {
     private val startInstant = Instant.ofEpochMilli(1_750_000_000_000L)
+
+    @Test
+    fun theSelectedSnapshotAnOlderReleaseWroteGainsItsProfileAtStartWithNoHikeOpened() = runTest {
+        val hike = otherHike()
+        val harness = createHarness(listOf(hike), StandardTestDispatcher(testScheduler), backgroundScope)
+        // As an older release wrote it: the same route, without the elevation profile.
+        val written = SharedTrailSnapshot.fromHike(hike, updatedAtEpochMillis = harness.clock.nowEpochMillis())
+        assertThat(written.elevationProfileMeters).isNotNull()
+        harness.snapshotStore.saveSelectedTrail(
+            written.copy(elevationProfileMeters = null, elevationProfilePauseIndices = null)
+        )
+
+        harness.coordinator.start()
+        runCurrent()
+
+        val rewritten = checkNotNull(harness.snapshotStore.loadSelectedTrail())
+        assertThat(rewritten.hikeId).isEqualTo(hike.id)
+        assertThat(rewritten.elevationProfileMeters).isEqualTo(written.elevationProfileMeters)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isAtLeast(1)
+    }
+
+    @Test
+    fun aLaunchWithATemporaryLibraryNeitherFollowsNorRewritesTheStoredSelection() = runTest {
+        val hike = otherHike()
+        val snapshotStore = FakeWidgetSnapshotStore()
+        val clock = TestClock(startInstant)
+        val written = SharedTrailSnapshot.fromHike(hike, updatedAtEpochMillis = clock.nowEpochMillis())
+            .copy(elevationProfileMeters = null, elevationProfilePauseIndices = null)
+        snapshotStore.saveSelectedTrail(written)
+        val harness = createHarness(
+            // The library reads as empty on this launch: its hikes are not gone.
+            repository = FakeHikeRepository(emptyList()),
+            snapshotStore = snapshotStore,
+            clock = clock,
+            dispatcher = StandardTestDispatcher(testScheduler),
+            scope = backgroundScope,
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
+        )
+
+        harness.coordinator.start()
+        runCurrent()
+
+        assertThat(snapshotStore.loadSelectedTrail()).isEqualTo(written)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
+    }
+
+    @Test
+    fun aRewriteAtStartKeepsWhenTheWalkItCarriesWasWrittenSoAQuietWalkDoesNotReadAsLiveAgain() = runTest {
+        val hike = otherHike()
+        val harness = createHarness(listOf(hike), StandardTestDispatcher(testScheduler), backgroundScope)
+        val writtenAt = harness.clock.nowEpochMillis()
+        val walk = SharedTrailSnapshot.Walk(
+            state = SharedTrailSnapshot.Walk.State.ACTIVE,
+            coveredFraction = 0.4,
+            furthestDistanceMeters = 200.0,
+            activeSeconds = 600.0,
+            startedAtEpochMillis = writtenAt,
+            secondsLeft = 1_800.0,
+            metersLeft = 300.0
+        )
+        // An older release's snapshot of a walk whose process died: nothing has written it since.
+        harness.snapshotStore.saveSelectedTrail(
+            SharedTrailSnapshot.fromHike(hike, updatedAtEpochMillis = writtenAt)
+                .copy(elevationProfileMeters = null, elevationProfilePauseIndices = null, walk = walk)
+        )
+        harness.clock.advanceBy(Duration.ofMinutes(40))
+
+        harness.coordinator.start()
+        runCurrent()
+
+        val rewritten = checkNotNull(harness.snapshotStore.loadSelectedTrail())
+        assertThat(rewritten.elevationProfileMeters).isNotNull()
+        assertThat(rewritten.walk).isEqualTo(walk)
+        assertThat(rewritten.updatedAtEpochMillis).isEqualTo(writtenAt)
+        assertThat(rewritten.isWalkLiveAt(harness.clock.nowEpochMillis())).isFalse()
+        assertThat(rewritten.arrivalEpochMillis).isEqualTo(writtenAt + 1_800_000L)
+    }
+
+    @Test
+    fun aChangeOfTextSizeDrawsTheTrailWidgetsAgainAndTheSameSizeDoesNot() = runTest {
+        val harness = createHarness(listOf(otherHike()), StandardTestDispatcher(testScheduler), backgroundScope)
+
+        // The size at start is the one the widgets were last drawn at as far as anyone knows.
+        harness.coordinator.onFontScale(1f)
+        harness.coordinator.onFontScale(1f)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
+
+        harness.coordinator.onFontScale(2f)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(1)
+    }
 
     @Test
     fun pinnedWidgetRefreshesWhenItsRouteChangesWhileAnotherHikeIsSelectedAndLibraryIdsAreUnchanged() = runTest {
@@ -90,6 +185,53 @@ class TrailWidgetSnapshotCoordinatorTest {
         val revertedPinned = checkNotNull(harness.snapshotStore.loadPinnedTrail(hikeA.id))
         assertThat(revertedPinned.hasSameTrailContent(initialPinned)).isTrue()
         assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(updatesBeforeEdit + 2)
+    }
+
+    /**
+     * A launch whose library could not be opened reads an empty library, which is no evidence that
+     * a pinned or selected hike was deleted: every snapshot stays, and opening a hike saved only in
+     * the stand-in replaces none of them.
+     */
+    @Test
+    fun aLaunchOnTemporaryStorageKeepsEverySnapshotItsEmptyLibraryLacks() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val clock = TestClock(startInstant)
+        val snapshotStore = FakeWidgetSnapshotStore()
+        val pinned = otherHike()
+        val selected = sampleHike(
+            id = "hike-a",
+            title = "Thumsee Loop",
+            tintHex = "#34C759FF",
+            route = listOf(RouteCoordinate(47.630, 12.860), RouteCoordinate(47.634, 12.864))
+        )
+        snapshotStore.savePinnedTrail(
+            SharedTrailSnapshot.fromHike(pinned, updatedAtEpochMillis = clock.nowEpochMillis())
+        )
+        snapshotStore.saveSelectedTrail(
+            SharedTrailSnapshot.fromHike(selected, updatedAtEpochMillis = clock.nowEpochMillis())
+        )
+        val thisLaunchOnly = sampleHike(
+            id = "saved-this-launch",
+            title = "Gone At The End Of The Launch",
+            tintHex = "#0A84FFFF",
+            route = listOf(RouteCoordinate(47.700, 12.900), RouteCoordinate(47.705, 12.906))
+        )
+        val harness = createHarness(
+            repository = FakeHikeRepository(listOf(thisLaunchOnly)),
+            snapshotStore = snapshotStore,
+            clock = clock,
+            dispatcher = dispatcher,
+            scope = backgroundScope,
+            libraryStorage = LibraryStorage { LibraryStorageState.TEMPORARY }
+        )
+
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(thisLaunchOnly.id)
+        runCurrent()
+
+        assertThat(snapshotStore.listPinnedHikeIds()).containsExactly(pinned.id)
+        assertThat(snapshotStore.loadSelectedTrail()?.hikeId).isEqualTo(selected.id)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
     }
 
     @Test
@@ -447,7 +589,8 @@ class TrailWidgetSnapshotCoordinatorTest {
         clock: TestClock,
         dispatcher: TestDispatcher,
         scope: CoroutineScope,
-        installedWidgetPins: InstalledTrailWidgetPins = InstalledTrailWidgetPins { snapshotStore.listPinnedHikeIds() }
+        installedWidgetPins: InstalledTrailWidgetPins = InstalledTrailWidgetPins { snapshotStore.listPinnedHikeIds() },
+        libraryStorage: LibraryStorage = LibraryStorage.Durable
     ): CoordinatorHarness {
         val updateDispatcher = FakeWidgetUpdateDispatcher(snapshotStore)
         val recordingSync = RecordingWidgetSync(
@@ -455,6 +598,7 @@ class TrailWidgetSnapshotCoordinatorTest {
             snapshotStore = snapshotStore,
             updateDispatcher = updateDispatcher,
             clock = clock,
+            minuteTicks = FakeMinuteTicks(),
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )
@@ -477,7 +621,8 @@ class TrailWidgetSnapshotCoordinatorTest {
             clock = clock,
             installedWidgetPins = installedWidgetPins,
             defaultDispatcher = dispatcher,
-            applicationScope = scope
+            applicationScope = scope,
+            libraryStorage = libraryStorage
         )
         return CoordinatorHarness(
             repository = repository,

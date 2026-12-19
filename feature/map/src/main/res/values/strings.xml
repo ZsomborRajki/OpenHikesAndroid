@@ -39,4 +39,35 @@
     <string name="searched_place_trails_nearby">Trails nearby</string>
     <string name="searched_place_coordinates_label">Coordinates</string>
     <string name="map_modes_downloaded_map_note">%1$s can’t load right now, so the map shows your downloaded OpenHikes map until it can.</string>
+    <string name="map_modes_pro_locked">Requires OpenHikes Pro. Opens the subscription screen.</string>
+    <string name="map_modes_pro_checking">Checking your subscription.</string>
+    <string name="map_modes_pro_note">Maps with a lock need OpenHikes Pro.</string>
+    <string name="map_modes_pro_choice_note">%1$s needs OpenHikes Pro, so the map shows the free OpenHikes map until you subscribe.</string>
+    <string name="pro_paywall_title" translatable="false">OpenHikes Pro</string>
+    <string name="pro_paywall_header">Read the ground you hike on</string>
+    <string name="pro_paywall_subheader">One subscription unlocks every map below.</string>
+    <string name="pro_paywall_stays_free">Everything else in OpenHikes stays free.</string>
+    <string name="pro_paywall_keeps_osm_free_title">Keeps OpenStreetMap Free</string>
+    <string name="pro_paywall_keeps_osm_free_body">The commercial maps are billed per view. Your subscription covers them, so OpenStreetMap stays free.</string>
+    <string name="pro_paywall_price">%1$s a month</string>
+    <string name="pro_paywall_trial_price">Free for %1$s, then %2$s a month</string>
+    <string name="pro_paywall_renewal">Renews automatically every month until you cancel. Cancel anytime in Google Play; Pro stays unlocked until the end of the month you paid for.</string>
+    <string name="pro_paywall_trial_renewal">Cancel in Google Play before the free trial ends and you won’t be charged. After it, the subscription renews automatically every month until you cancel.</string>
+    <string name="pro_paywall_subscribe">Subscribe</string>
+    <string name="pro_paywall_start_trial">Start Free Trial</string>
+    <string name="pro_paywall_restore">Restore Purchases</string>
+    <string name="pro_paywall_manage">Manage in Google Play</string>
+    <string name="pro_paywall_unlocks_everywhere">Unlocks on every device signed in to your Google Account.</string>
+    <string name="pro_paywall_terms">Terms &amp; Conditions</string>
+    <string name="pro_paywall_privacy">Privacy Policy</string>
+    <string name="pro_paywall_nothing_to_restore_title">Nothing to Restore</string>
+    <string name="pro_paywall_nothing_to_restore_body">No previous purchase was found for this Google Account. If you bought Pro with a different account, switch to that one in Google Play and try again.</string>
+    <string name="pro_paywall_ok">OK</string>
+    <string name="pro_paywall_try_again">Try Again</string>
+    <string name="pro_paywall_restore_failed">Restore couldn’t be completed. Nothing has changed — you can try again in a moment.</string>
+    <string name="pro_paywall_purchase_failed">The purchase couldn’t be completed. Nothing has changed — you can try again in a moment.</string>
+    <string name="pro_paywall_pending">Your payment is pending. Pro unlocks as soon as Google Play confirms it.</string>
+    <string name="pro_paywall_on_hold">Your subscription is on hold in Google Play: a payment didn’t go through, or it’s paused. Sort it out in Google Play to unlock Pro again.</string>
+    <string name="pro_paywall_no_google_play">Google Play isn’t available on this device, so OpenHikes Pro can’t be bought here. Everything else in OpenHikes stays free.</string>
+    <string name="pro_paywall_unavailable">OpenHikes Pro can’t be bought right now. Try again in a moment.</string>
 </resources>

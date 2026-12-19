@@ -9,6 +9,7 @@ import app.openhikes.core.model.MapChrome
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.model.ProEntitlement
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
@@ -91,6 +92,7 @@ class CountryOutlineLookTest {
             overlayState = MapOverlayState(mapStyleId = MapStyleId.STADIA_OUTDOORS),
             allowRemoteRequests = true,
             loadedRemoteStyleIds = emptySet(),
+            entitlement = ProEntitlement.ENTITLED,
             mapProviderKeys = MapProviderKeys.Empty
         )
         assertThat(plan.backdrop).isEqualTo(mapBackdropFor(MapStyleCatalog.default))
@@ -98,7 +100,8 @@ class CountryOutlineLookTest {
         val darkPlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_TERRAIN_DARK),
             allowRemoteRequests = false,
-            loadedRemoteStyleIds = emptySet()
+            loadedRemoteStyleIds = emptySet(),
+            entitlement = ProEntitlement.ENTITLED
         )
         assertThat(darkPlan.backdrop.chrome).isEqualTo(MapChrome.DARK)
         assertThat(darkPlan.backdrop.ground).contains(OpenHikesDarkPalette.forest)

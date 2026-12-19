@@ -278,7 +278,7 @@ class WalkTimeLeftJourneyTest {
                 verticalAccuracyMeters = 4.0,
                 speedMps = 1.4
             )
-            runBlocking { locationFeed.emitFix(fix) }
+            composeRule.emitFixAndWaitUntilHandled(locationFeed, fix)
         }
     }
 

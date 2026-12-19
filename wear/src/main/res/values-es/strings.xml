@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Excursión en tu teléfono</string>
-    <string name="tile_description">Muestra la excursión que graba tu teléfono y la pausa o la reanuda.</string>
+    <string name="tile_label">Grabación de excursión</string>
+    <string name="tile_description">Muestra la excursión que graba este reloj o tu teléfono, y la pausa o la reanuda.</string>
     <string name="tile_open">Abrir</string>
+    <string name="tile_recording_title">En el teléfono</string>
+    <string name="tile_paused_title">Teléfono: pausa</string>
+    <string name="tile_watch_recording_title">En el reloj</string>
+    <string name="tile_watch_paused_title">Reloj: pausa</string>
     <string name="phone_recording_title">En tu teléfono</string>
     <string name="phone_paused_title">En pausa en tu teléfono</string>
     <string name="phone_checking">Comprobando tu teléfono…</string>
@@ -11,6 +15,7 @@
     <string name="phone_out_of_reach_body">Acerca tu teléfono para ver aquí su excursión.</string>
     <string name="phone_not_recording_title">No hay excursión en tu teléfono</string>
     <string name="phone_not_recording_body">Empieza a grabar en OpenHikes en tu teléfono y aparecerá aquí.</string>
+    <string name="phone_hike_label">Excursión en tu teléfono</string>
     <string name="time_hiking">Tiempo caminando</string>
     <string name="trail_last_on">Última vez en %1$s</string>
     <string name="paused_by_hand_note">En pausa. El terreno que recorras ahora no forma parte de la excursión.</string>
@@ -30,18 +35,19 @@
     <string name="refusal_finish_on_phone">Termina esta excursión en tu teléfono.</string>
     <string name="refusal_phone_unreachable">No se pudo contactar con tu teléfono. Vuelve a intentarlo.</string>
     <string name="refusal_recording_changed">Esa excursión ha terminado en tu teléfono.</string>
+    <string name="refusal_kept_unsaved">Tu teléfono no ha podido abrir sus excursiones guardadas, así que conserva esta excursión para guardarla más tarde.</string>
     <string name="refusal_stale_button">Ese botón estaba desactualizado. Revisa la excursión y vuelve a intentarlo.</string>
     <string name="refusal_dismiss">Cerrar</string>
     <string name="ongoing_channel_name">Excursión en tu teléfono</string>
     <string name="ongoing_channel_description">Muestra la excursión que graba tu teléfono mientras estás fuera de la app.</string>
     <string name="ongoing_recording_title">Grabando en tu teléfono</string>
     <string name="ongoing_paused_title">En pausa en tu teléfono</string>
-    <string name="distance_meters">%1$s m</string>
-    <string name="distance_kilometers">%1$s km</string>
-    <string name="distance_feet">%1$s ft</string>
-    <string name="distance_miles">%1$s mi</string>
-    <string name="elapsed_minutes">%1$d min</string>
-    <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+    <string name="distance_meters">%1$s\u00A0m</string>
+    <string name="distance_kilometers">%1$s\u00A0km</string>
+    <string name="distance_feet">%1$s\u00A0ft</string>
+    <string name="distance_miles">%1$s\u00A0mi</string>
+    <string name="elapsed_minutes">%1$d\u00A0min</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0h %2$02d\u00A0min</string>
 
     <string name="trails_header">Rutas de tu teléfono</string>
     <string name="trails_empty">Envía una ruta desde la pantalla de una excursión en OpenHikes en tu teléfono para seguirla aquí.</string>
@@ -78,4 +84,47 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">En %1$s, gira bruscamente a la derecha en el cruce</string>
     <string name="junction_cue_go_straight_at_junction">En el cruce, sigue recto</string>
     <string name="junction_cue_go_straight_at_junction_in">En %1$s, sigue recto en el cruce</string>
+
+    <string name="watch_recording_title">Grabando en este reloj</string>
+    <string name="watch_paused_title">En pausa en este reloj</string>
+    <string name="watch_action_pause_description">Pausar la grabación en el reloj</string>
+    <string name="watch_action_resume_description">Reanudar la grabación en el reloj</string>
+    <string name="watch_action_stop_description">Detener la grabación en el reloj</string>
+    <string name="watch_stop_confirm_body">Pasa a tu teléfono cuando vuelva a estar al alcance.</string>
+    <string name="watch_channel_name">Excursión en este reloj</string>
+    <string name="watch_channel_description">Muestra la excursión que graba este reloj mientras estás fuera de la app.</string>
+    <string name="record_home_label">Grabar una excursión</string>
+    <string name="record_on_this_watch">En este reloj</string>
+    <string name="record_start">Iniciar excursión</string>
+    <string name="record_starting">Iniciando…</string>
+    <string name="record_note">Graba en este reloj, con o sin tu teléfono. La excursión pasa a tu teléfono cuando vuelve a estar al alcance.</string>
+    <string name="record_refusal_phone_recording">Tu teléfono está grabando una excursión. Detenla allí para grabar en este reloj.</string>
+    <string name="record_refusal_checking_phone">Aún se está comprobando si tu teléfono está grabando. Vuelve a intentarlo en un momento.</string>
+    <string name="record_refusal_needs_location">OpenHikes necesita tu ubicación para poder grabar una excursión.</string>
+    <string name="record_refusal_storage">Este reloj no tiene espacio. Libera espacio e inténtalo de nuevo.</string>
+    <string name="record_refusal_service">Este reloj no ha podido empezar a grabar. Inténtalo de nuevo.</string>
+    <string name="record_paused_service">En pausa porque este reloj no ha podido seguir grabando con la pantalla apagada. Reanuda la grabación para continuar.</string>
+    <string name="record_storage_full">Este reloj no tiene espacio, así que las nuevas posiciones no se están guardando.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d excursión a la espera de tu teléfono</item>
+        <item quantity="many">%1$d excursiones a la espera de tu teléfono</item>
+        <item quantity="other">%1$d excursiones a la espera de tu teléfono</item>
+    </plurals>
+    <string name="record_rejected">Tu teléfono no ha podido recibir una excursión de este reloj, así que se queda aquí. Actualiza OpenHikes en tu teléfono e inténtalo de nuevo.</string>
+    <string name="record_kept_title">Excursión conservada</string>
+    <string name="record_kept_waiting">Esperando a tu teléfono. Se enviará automáticamente.</string>
+    <string name="record_kept_sent">Enviada a tu teléfono.</string>
+    <string name="record_done">Listo</string>
+    <string name="record_too_short">Esa excursión era demasiado corta para conservarla.</string>
+    <string name="record_unsaved_title">Excursión no guardada</string>
+    <string name="record_try_again">Reintentar</string>
+    <string name="record_discard">Descartar excursión</string>
+    <string name="record_discard_confirm_title">¿Descartar esta excursión?</string>
+    <string name="record_discard_confirm_body">No se ha guardado en ningún sitio, así que no se puede recuperar.</string>
+    <string name="record_discard_failed">Este reloj no ha podido descartar la excursión. Inténtalo de nuevo más tarde.</string>
+    <string name="record_interrupted_title">Excursión interrumpida</string>
+    <string name="record_interrupted_body">La grabación se detuvo a las %1$s. Se conserva todo lo anterior.</string>
+    <string name="record_continue">Continuar</string>
+    <string name="record_save">Guardar excursión</string>
+    <string name="record_unreadable_body">Este reloj no puede leer la excursión interrumpida en este momento. Inténtalo de nuevo o descártala para grabar una nueva.</string>
 </resources>

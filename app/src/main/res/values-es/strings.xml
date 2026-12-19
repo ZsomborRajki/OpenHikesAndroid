@@ -39,6 +39,10 @@
     <string name="photo_alert_library_failed_title">No se han podido añadir las fotos</string>
     <string name="photo_alert_library_failed_message">No se han podido añadir a esta excursión una o varias de las fotos seleccionadas.</string>
     <string name="photo_alert_dismiss">Aceptar</string>
+    <string name="library_storage_temporary_title">Excursiones guardadas no disponibles</string>
+    <string name="library_storage_temporary_body">OpenHikes no ha podido abrir sus excursiones guardadas. Esta sesión usa almacenamiento temporal, así que los cambios se perderán al volver a abrir la app. Los datos existentes no se han modificado.</string>
+    <string name="library_storage_temporary_recording">Una excepción: una excursión que grabes ahora se queda en este dispositivo y se añadirá por sí sola a tus excursiones guardadas cuando OpenHikes pueda volver a abrirlas. Solo una excursión puede esperar así, de modo que no se puede grabar otra hasta que se guarde o la descartes.</string>
+    <string name="library_storage_temporary_dismiss">Aceptar</string>
     <string name="map_search_area_label">Buscar en esta zona</string>
     <string name="map_search_area_searching">Buscando…</string>
     <string name="walk_started_pill_label">Excursión iniciada en %1$s</string>
@@ -81,6 +85,8 @@
     <string name="activity_capsule_walk_paused">Excursión en pausa</string>
     <string name="trail_widget_name">Sendero</string>
     <string name="trail_widget_description">Muestra el sendero seleccionado o una excursión que se esté grabando.</string>
+    <string name="trail_stats_widget_name">Estadísticas del sendero</string>
+    <string name="trail_stats_widget_description">Muestra las cifras del sendero seleccionado, o de una excursión que se esté grabando, junto a su mapa.</string>
     <string name="trail_widget_empty_prompt">Elige un sendero en OpenHikes</string>
     <string name="trail_widget_pinned_missing">Sendero no disponible: toca para abrir OpenHikes</string>
     <string name="trail_widget_config_title">Widget de sendero</string>
@@ -112,5 +118,7 @@
     <string name="map_basemap_offer_action">Usar el mapa descargado</string>
     <string name="map_basemap_unreadable_title">No se pueden abrir tus mapas descargados</string>
     <string name="map_basemap_unreadable_action">Abrir Mapas sin conexión</string>
+    <string name="map_basemap_refused_title">Este mapa no puede cargarse ahora</string>
+    <string name="map_basemap_refused_action">Cambiar de mapa</string>
     <string name="map_basemap_notice_dismiss_description">Cerrar el aviso del mapa</string>
 </resources>

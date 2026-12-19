@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Gereed</string>
     <string name="hikes_reorder_hint">Gebruik de pijlen om je bibliotheek te ordenen.</string>
     <string name="hikes_totals_button">Totalen</string>
+    <string name="hikes_history_button">Geschiedenis</string>
+    <string name="hikes_history_empty_title">Nog geen wandelingen</string>
+    <string name="hikes_history_error_title">Kon je geschiedenis niet laden</string>
+    <string name="hikes_history_row_hiked">%1$s gewandeld</string>
     <string name="library_totals_title">Totalen</string>
     <string name="library_totals_all_time">Altijd</string>
     <string name="library_totals_records">Records</string>
@@ -62,6 +66,7 @@
     <string name="hikes_import_error_too_large">Dit GPX-bestand is te groot om te importeren.</string>
     <string name="hikes_import_error_too_short">Deze wandeling heeft minstens twee punten nodig om een route te vormen.</string>
     <string name="hikes_import_error_unreadable">Dit bestand kon niet worden gelezen. Controleer of het een geldig .gpx-bestand is.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes kon zijn bewaarde wandelingen niet openen, dus importeren staat voorlopig uit. Er is niets geïmporteerd.</string>
     <string name="hikes_error_dismiss">Sluit</string>
     <string name="hikes_delete_dialog_title">Wandeling verwijderen?</string>
     <string name="hikes_delete_dialog_body">‘%1$s’ uit je bibliotheek verwijderen? De bewaarde route en plaatsen worden van dit apparaat verwijderd.</string>
@@ -296,4 +301,12 @@
     <string name="shared_hike_already_saved">Je hebt deze wandeling al toegevoegd.</string>
     <string name="shared_hike_notes_heading">Notities</string>
     <string name="shared_hike_adding">Toevoegen aan mijn wandelingen…</string>
+    <string name="hike_detail_offline_tiles">Offline tegels</string>
+    <string name="hike_detail_delete_offline_tiles">Verwijder de offline tegels van deze wandeling</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Kon de offline tegels van deze wandeling niet verwijderen. Probeer het opnieuw.</string>
+    <string name="hike_detail_auto_saving_tiles">Tegels bij het pad worden automatisch bewaard terwijl je rondkijkt (tot nu toe %1$s).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">%1$s tegel bij het pad automatisch bewaard – opslaglimiet bereikt.</item>
+        <item quantity="other">%1$s tegels bij het pad automatisch bewaard – opslaglimiet bereikt.</item>
+    </plurals>
 </resources>

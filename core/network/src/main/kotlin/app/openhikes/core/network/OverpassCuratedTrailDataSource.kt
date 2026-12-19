@@ -17,11 +17,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TileNetworkPurpose
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -58,6 +54,7 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : OverpassCuratedTrailDataSource {
     private val json = Json { ignoreUnknownKeys = true }
+    private val directory = CacheDirectory(cacheDir, CACHE_EXT, clock)
 
     override suspend fun queryTrails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome =
         withContext(ioDispatcher) {
@@ -94,7 +91,9 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
 
     override suspend fun readCachedTrails(area: CommunitySearchArea, limit: Int): List<CuratedTrail> =
         withContext(ioDispatcher) {
-            if (limit <= 0 || !cacheDir.isDirectory) return@withContext emptyList()
+            if (limit <= 0) return@withContext emptyList()
+            directory.open()
+            if (!cacheDir.isDirectory) return@withContext emptyList()
             val boxes = CuratedTrailQuery.searchBoxes(area)
             val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(CACHE_EXT) }
                 ?: return@withContext emptyList()
@@ -278,6 +277,7 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
     }
 
     private fun readCachedTrail(relationId: Long): CuratedTrail? {
+        directory.open()
         val file = safeTrailFile(relationId)?.takeIf {
             it.isFile && (clock.nowEpochMillis() - it.lastModified()) in 0L..CACHE_LIFETIME_MILLIS
         }
@@ -288,51 +288,17 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
 
     private fun saveCachedTrails(trails: List<CuratedTrail>) {
         if (trails.isEmpty()) return
-        runCatching {
-            if (!cacheDir.exists()) cacheDir.mkdirs()
-            val now = clock.nowEpochMillis()
-            for (trail in trails) {
-                val target = safeTrailFile(trail.relationId) ?: continue
-                writeAtomically(target, json.encodeToString(CachedTrailRecord.from(trail)).encodeToByteArray(), now)
-            }
-            trimCache()
+        for (trail in trails) {
+            val name = trailName(trail.relationId) ?: continue
+            val record = runCatching { json.encodeToString(CachedTrailRecord.from(trail)) }.getOrNull()
+            if (record != null) directory.write(name, record.encodeToByteArray())
         }
+        directory.trim(MAX_CACHED_TRAILS)
     }
 
-    private fun writeAtomically(target: File, bytes: ByteArray, timestampMillis: Long) {
-        var tempFile: File? = null
-        runCatching {
-            val uniqueTmp = Files.createTempFile(cacheDir.toPath(), "${target.name}.", ".tmp").toFile()
-            tempFile = uniqueTmp
-            FileOutputStream(uniqueTmp).use { out ->
-                out.write(bytes)
-                out.flush()
-            }
-            uniqueTmp.setLastModified(timestampMillis)
-            try {
-                Files.move(
-                    uniqueTmp.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(uniqueTmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-            tempFile = null
-        }.onFailure { tempFile?.delete() }
-    }
+    private fun safeTrailFile(relationId: Long): File? = trailName(relationId)?.let(directory::file)
 
-    private fun trimCache() {
-        val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(CACHE_EXT) } ?: return
-        if (files.size <= MAX_CACHED_TRAILS) return
-        files.sortedBy { it.lastModified() }
-            .take(files.size - MAX_CACHED_TRAILS)
-            .forEach { it.delete() }
-    }
-
-    private fun safeTrailFile(relationId: Long): File? =
-        if (relationId > 0L) File(cacheDir, "rel_$relationId$CACHE_EXT") else null
+    private fun trailName(relationId: Long): String? = if (relationId > 0L) "rel_$relationId" else null
 
     private sealed interface HttpOutcome {
         data class Bytes(val payload: ByteArray) : HttpOutcome

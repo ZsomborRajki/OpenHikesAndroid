@@ -1,0 +1,173 @@
+package app.openhikes.shell
+
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.map.AddPlaceRequestRelay
+import app.openhikes.core.map.CommunityOverlayState
+import app.openhikes.core.map.MapCameraTracker
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.PhotoCaptureController
+import app.openhikes.core.map.RouteEditOverlayState
+import app.openhikes.core.map.RouteHighlightState
+import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.map.WalkOverlayState
+import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.testing.FakeAppReviewPrompt
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeHikerPositionFeed
+import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeRecordingController
+import app.openhikes.core.testing.android.FakeTrailWalkController
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.FakeWeatherRepository
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * A launch whose library could not be opened says so once it is known, and leaves the photos on
+ * disk alone: the temporary library has none, which a sweep would read as every photo orphaned. Nor
+ * does its emptiness make the hiker a new one, which first-run tips would keep for later launches.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class MapShellTemporaryLibraryTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun aTemporaryLibraryIsSaidUntilDismissedAndSweepsNoPhotos() = runTest {
+        val hikes = FakeHikeRepository()
+        val shell = shellViewModel(hikes) { LibraryStorageState.TEMPORARY }
+
+        advanceUntilIdle()
+
+        assertThat(shell.showsTemporaryLibraryNotice.value).isTrue()
+        assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(0)
+
+        shell.onDismissTemporaryLibraryNotice()
+
+        assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
+        assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun aLibraryOnDiskSaysNothingAndSweepsOrphanedPhotos() = runTest {
+        val hikes = FakeHikeRepository()
+        val shell = shellViewModel(hikes) { LibraryStorageState.DURABLE }
+
+        advanceUntilIdle()
+
+        assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
+        assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun aTemporaryLibraryNeverMakesTheHikerANewOne() = runTest {
+        val tips = FakeFirstRunTipsRepository(initialEnabled = true)
+        shellViewModel(FakeHikeRepository(), firstRunTips = tips) { LibraryStorageState.TEMPORARY }
+
+        advanceUntilIdle()
+        tips.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
+
+        // The stand-in's empty library says nothing about the hikes kept on disk: a tap on Record
+        // would otherwise keep the hiker as a new one, and the creation tips, at every later launch.
+        assertThat(tips.state.value.audience.isNewHiker).isFalse()
+    }
+
+    @Test
+    fun recordingFromAnEmptyLibraryOnDiskMakesTheHikerANewOne() = runTest {
+        val tips = FakeFirstRunTipsRepository(initialEnabled = true)
+        shellViewModel(FakeHikeRepository(), firstRunTips = tips) { LibraryStorageState.DURABLE }
+
+        advanceUntilIdle()
+        tips.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
+
+        assertThat(tips.state.value.audience.isNewHiker).isTrue()
+    }
+
+    /**
+     * The recording on such a launch becomes a hike only when a later launch saves it, so the map
+     * has no hike to add a place to meanwhile.
+     */
+    @Test
+    fun aRecordingOnATemporaryLaunchIsNoHikeToAddPlacesTo() = runTest {
+        val recording = FakeRecordingController().apply { keepsStopsUnsaved = true }
+        val shell = shellViewModel(FakeHikeRepository(), recording = recording) { LibraryStorageState.TEMPORARY }
+        val collector = backgroundScope.launch { shell.activeRecordingHikeId.collect {} }
+
+        recording.start()
+        advanceUntilIdle()
+
+        assertThat(recording.state.value.isActive).isTrue()
+        assertThat(shell.activeRecordingHikeId.value).isNull()
+        collector.cancel()
+    }
+
+    @Test
+    fun aRecordingOnALaunchThatOpenedTheLibraryIsTheHikePlacesJoin() = runTest {
+        val recording = FakeRecordingController()
+        val shell = shellViewModel(FakeHikeRepository(), recording = recording) { LibraryStorageState.DURABLE }
+        val collector = backgroundScope.launch { shell.activeRecordingHikeId.collect {} }
+
+        recording.start()
+        advanceUntilIdle()
+
+        assertThat(shell.activeRecordingHikeId.value).isEqualTo(recording.state.value.sessionId?.let(::HikeId))
+        collector.cancel()
+    }
+
+    private fun shellViewModel(
+        hikes: FakeHikeRepository,
+        firstRunTips: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
+        recording: FakeRecordingController = FakeRecordingController(),
+        libraryStorage: LibraryStorage
+    ) = MapShellViewModel(
+        userSettingsRepository = FakeUserSettingsRepository(),
+        hikeRepository = hikes,
+        offlineCountryRepository = FakeOfflineCountryRepository(),
+        firstRunTipsRepository = firstRunTips,
+        mapClaimCoordinator = MapClaimCoordinator(),
+        recordingController = recording,
+        trailWalkController = FakeTrailWalkController(),
+        routeHighlightState = RouteHighlightState(),
+        walkOverlayState = WalkOverlayState(),
+        routeEditOverlayState = RouteEditOverlayState(),
+        trailDraftOverlayState = TrailDraftOverlayState(),
+        mapCameraTracker = MapCameraTracker(),
+        trailPlacesOverlayState = TrailPlacesOverlayState(),
+        trailPhotosOverlayState = TrailPhotosOverlayState(),
+        communityOverlayState = CommunityOverlayState(),
+        photoCaptureController = PhotoCaptureController(),
+        addPlaceRequestRelay = AddPlaceRequestRelay(),
+        trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+        mapProviderKeys = MapProviderKeys.Empty,
+        weatherRepository = FakeWeatherRepository(),
+        locationFeed = FakeLocationFeed(),
+        hikerPositionFeed = FakeHikerPositionFeed(),
+        clock = TestClock(),
+        launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        appReviewPrompt = FakeAppReviewPrompt(),
+        libraryStorage = libraryStorage
+    )
+}

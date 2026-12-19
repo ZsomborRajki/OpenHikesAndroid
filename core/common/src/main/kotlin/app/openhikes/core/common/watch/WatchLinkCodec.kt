@@ -29,6 +29,11 @@ import kotlinx.serialization.json.Json
  *   [TRAIL_RECEIVED] so the phone says it arrived only when it did.
  * - [TRAIL_CHECK] is the watch naming the trails it keeps and the revision of each; the phone
  *   answers with a newer [TRAIL] for one that changed and [TRAIL_GONE] for those it no longer has.
+ * - [WALK_OFFER] and [WALK_CHUNK] carry a hike recorded on the watch to the phone in pieces, each
+ *   answered on [WALK_ANSWER] ([app.openhikes.core.model.WatchWalkTransfer]); [WALK_REQUEST] is
+ *   the phone asking the watch to offer what it keeps. The phone receives [WALK_OFFER] and
+ *   [WALK_CHUNK] even while OpenHikes is not running: its manifest listens for those two paths
+ *   alone.
  */
 object WatchLinkPaths {
     private const val ROOT = "/openhikes/watch/v1"
@@ -40,6 +45,10 @@ object WatchLinkPaths {
     const val TRAIL_RECEIVED = "$ROOT/trail/received"
     const val TRAIL_CHECK = "$ROOT/trail/check"
     const val TRAIL_GONE = "$ROOT/trail/gone"
+    const val WALK_OFFER = "$ROOT/walk/offer"
+    const val WALK_CHUNK = "$ROOT/walk/chunk"
+    const val WALK_ANSWER = "$ROOT/walk/answer"
+    const val WALK_REQUEST = "$ROOT/walk/request"
 
     /** Declared by the phone app. */
     const val PHONE_CAPABILITY = "openhikes_phone_recording"
@@ -98,18 +107,34 @@ object WatchLinkCodec {
         }
     }
 
-    fun encodeOutcome(outcome: WatchCommandOutcome): ByteArray = encode(
-        OutcomeWire(
-            schemaVersion = WatchCommandOutcome.SCHEMA_VERSION,
-            commandId = outcome.commandId,
-            refusal = outcome.refusal?.wireKey,
-            recording = outcome.recording.toWire()
+    /**
+     * A kept Stop ([WatchCommandRefusal.KEPT_UNSAVED]) goes as [WatchCommandRefusal.RECORDING_CHANGED]
+     * with `keptUnsaved` set: a watch from before that refusal ignores the field it does not know
+     * and says the hike has ended on the phone, which is true, rather than throw the whole answer
+     * away and say the phone could not be reached. A watch that knows it reads the kept refusal.
+     */
+    fun encodeOutcome(outcome: WatchCommandOutcome): ByteArray {
+        val kept = outcome.refusal == WatchCommandRefusal.KEPT_UNSAVED
+        return encode(
+            OutcomeWire(
+                schemaVersion = WatchCommandOutcome.SCHEMA_VERSION,
+                commandId = outcome.commandId,
+                refusal = if (kept) WatchCommandRefusal.RECORDING_CHANGED.wireKey else outcome.refusal?.wireKey,
+                recording = outcome.recording.toWire(),
+                keptUnsaved = kept
+            )
         )
-    )
+    }
 
     fun decodeOutcome(payload: ByteArray): WatchCommandOutcome? = decode<OutcomeWire>(payload)?.let { wire ->
         val recording = wire.recording.toModel()
-        val refusal = wire.refusal?.let(WatchCommandRefusal::fromWireKey)
+        val refusal = wire.refusal?.let(WatchCommandRefusal::fromWireKey)?.let { sent ->
+            if (wire.keptUnsaved && sent == WatchCommandRefusal.RECORDING_CHANGED) {
+                WatchCommandRefusal.KEPT_UNSAVED
+            } else {
+                sent
+            }
+        }
         val valid = wire.schemaVersion == WatchCommandOutcome.SCHEMA_VERSION &&
             wire.commandId.isNotBlank() &&
             (wire.refusal == null || refusal != null)
@@ -261,7 +286,9 @@ private data class OutcomeWire(
     val schemaVersion: Int,
     val commandId: String,
     val refusal: String? = null,
-    val recording: RecordingWire
+    val recording: RecordingWire,
+    /** Read with [refusal] `recordingChanged` as the kept refusal; see [WatchLinkCodec.encodeOutcome]. */
+    val keptUnsaved: Boolean = false
 )
 
 @Serializable

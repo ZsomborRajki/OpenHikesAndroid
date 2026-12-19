@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.AppReviewPrompt
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
+import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
@@ -30,6 +32,7 @@ import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.MotionSensorsDisclosure
 import app.openhikes.core.model.OrderedHikePhotos
 import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.RecordingFailure
@@ -72,7 +75,7 @@ class RecordingViewModel @Inject constructor(
     private val recordingController: RecordingController,
     recordingEntryCoordinator: RecordingEntryCoordinator,
     private val hikeRepository: HikeRepository,
-    userSettingsRepository: UserSettingsRepository,
+    private val userSettingsRepository: UserSettingsRepository,
     private val firstRunTipsRepository: FirstRunTipsRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
@@ -81,12 +84,17 @@ class RecordingViewModel @Inject constructor(
     private val addPlaceRequestRelay: AddPlaceRequestRelay,
     private val launchConfigHolder: LaunchConfigHolder,
     private val photoPinWords: PhotoPinWords,
-    private val appReviewPrompt: AppReviewPrompt
+    private val appReviewPrompt: AppReviewPrompt,
+    private val motionSensorAccess: MotionSensorAccess
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
+    private val keptActions = KeptRecordingActions(recordingController, hikeRepository, viewModelScope)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
     private var pendingSaveSessionId: String? = null
+
+    /** The session whose save the hiker's Save in the name question began, until it asks once. */
+    private var namedSaveSessionId: String? = null
 
     /** The seed a start waiting on the location permission answer begins with. */
     private var pendingStartSeed: RecordingSeed? = null
@@ -144,21 +152,23 @@ class RecordingViewModel @Inject constructor(
             if (exception is IOException) emit(UserSettings()) else throw exception
         },
         launchConfigHolder.current,
-        dialogState,
+        combine(dialogState, keptActions.state, ::Pair),
         combine(
             activeDraftFlow,
             pendingOpenPlaceIdState,
             pendingOpenPhotoIdState,
-            firstRunTipsRepository.state
-        ) { draft, openPlace, openPhoto, tipsState ->
+            firstRunTipsRepository.state,
+            motionSensorAccess.isGranted
+        ) { draft, openPlace, openPhoto, tipsState, motionAccessGranted ->
             RecordingExtrasBundle(
                 draft = draft,
                 pendingOpenPlaceId = openPlace,
                 pendingOpenPhotoId = openPhoto,
-                isAddPlaceTipDue = tipsState.currentRecordingTip == FirstRunTip.ADD_PLACE
+                isAddPlaceTipDue = tipsState.currentRecordingTip == FirstRunTip.ADD_PLACE,
+                motionAccessGranted = motionAccessGranted
             )
         }
-    ) { session, settings, launchConfig, dialog, extras ->
+    ) { session, settings, launchConfig, (dialog, keptCard), extras ->
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
@@ -172,11 +182,21 @@ class RecordingViewModel @Inject constructor(
             discardCompleted = dialog.discardCompleted,
             discardedHikeId = dialog.discardedHikeId,
             requestLocationPermission = dialog.requestLocationPermission,
+            offerMotionAccess = session.phase == RecordingPhase.RECORDING &&
+                settings.autoPauseEnabled &&
+                !settings.motionAccessAsked &&
+                motionSensorAccess.isSupported &&
+                !extras.motionAccessGranted &&
+                !dialog.requestLocationPermission &&
+                !launchConfig.isUiTesting,
+            showMotionAccessDisclosure = dialog.showMotionAccessDisclosure,
+            requestMotionAccess = dialog.requestMotionAccess,
             places = extras.draft.places,
             pendingOpenPlaceId = extras.pendingOpenPlaceId,
             photos = extras.draft.photos,
             pendingOpenPhotoId = extras.pendingOpenPhotoId,
-            showAddPlaceTip = session.phase == RecordingPhase.RECORDING && extras.isAddPlaceTipDue
+            showAddPlaceTip = session.offersAddPlace() && extras.isAddPlaceTipDue,
+            keptCard = keptCard
         )
     }.stateIn(
         scope = viewModelScope,
@@ -184,7 +204,7 @@ class RecordingViewModel @Inject constructor(
         initialValue = RecordingUiState(
             session = recordingController.state.value,
             isSimulatedLocationEnabled = launchConfigHolder.current.value.enableSimulatedLocation,
-            showAddPlaceTip = recordingController.state.value.phase == RecordingPhase.RECORDING &&
+            showAddPlaceTip = recordingController.state.value.offersAddPlace() &&
                 firstRunTipsRepository.state.value.currentRecordingTip == FirstRunTip.ADD_PLACE
         )
     )
@@ -206,7 +226,7 @@ class RecordingViewModel @Inject constructor(
         viewModelScope.launch {
             recordingEntryCoordinator.pendingAutoStart.collect { requested ->
                 val request = if (requested) recordingEntryCoordinator.consumeAutoStartRequest() else null
-                if (request != null && !recordingController.state.value.isActive) {
+                if (request != null && recordingController.state.value.canBeginRecording()) {
                     dispatchStart(request.seed)
                 }
             }
@@ -265,6 +285,9 @@ class RecordingViewModel @Inject constructor(
 
     fun currentElapsedSeconds(): Double = recordingController.elapsedSeconds()
 
+    /** The kept hike's GPX file went to the share sheet ([opened]), or nothing could take it. */
+    fun onKeptShareOpened(opened: Boolean) = keptActions.onShareSheetOpened(opened)
+
     fun consumeNavigation() {
         dialogState.update { it.copy(savedHikeId = null, discardCompleted = false, discardedHikeId = null) }
     }
@@ -273,7 +296,9 @@ class RecordingViewModel @Inject constructor(
     fun onAction(action: RecordingAction) {
         when (action) {
             // The screen's Start is where a failed *Record Instead* was explained, so it is the retry.
-            RecordingAction.Start -> dispatchStart(recordingController.unclaimedSeed)
+            RecordingAction.Start -> if (recordingController.state.value.canBeginRecording()) {
+                dispatchStart(recordingController.unclaimedSeed)
+            }
             is RecordingAction.PermissionResult -> handlePermissionResult(action.grantedFine)
             RecordingAction.Pause -> {
                 val sessionId = recordingController.state.value.sessionId
@@ -308,6 +333,17 @@ class RecordingViewModel @Inject constructor(
             RecordingAction.TakePhoto -> photoCaptureController.requestCamera()
             RecordingAction.AddPhotosFromLibrary -> photoCaptureController.requestLibrary()
             RecordingAction.AddPlace -> addPlaceRequestRelay.requestAddPlace()
+            RecordingAction.OpenMotionAccess -> dialogState.update { it.copy(showMotionAccessDisclosure = true) }
+            RecordingAction.MotionAccessContinue -> answerMotionAccess(requestPrompt = true)
+            RecordingAction.MotionAccessNotNow -> answerMotionAccess(requestPrompt = false)
+            RecordingAction.DismissMotionAccess -> dialogState.update { it.copy(showMotionAccessDisclosure = false) }
+            RecordingAction.MotionAccessPromptShown -> dialogState.update { it.copy(requestMotionAccess = false) }
+            RecordingAction.MotionAccessAnswered -> motionSensorAccess.refresh()
+            RecordingAction.ShareKeptRecording -> keptActions.share()
+            RecordingAction.RequestDiscardKeptRecording -> keptActions.requestDiscard()
+            RecordingAction.ConfirmDiscardKeptRecording -> keptActions.confirmDiscard()
+            RecordingAction.DismissDiscardKeptRecording -> keptActions.dismissDiscard()
+            RecordingAction.TryAgainKeptRecording -> keptActions.tryAgain()
         }
     }
 
@@ -345,6 +381,7 @@ class RecordingViewModel @Inject constructor(
                 .collect { completed ->
                     if (pendingSaveSessionId == completed.sessionId) {
                         pendingSaveSessionId = null
+                        askForRatingIfNamed(completed.sessionId)
                         recordingController.consumeCompletedSave(completed.hikeId)
                         dialogState.update { it.copy(savedHikeId = completed.hikeId) }
                     }
@@ -398,7 +435,10 @@ class RecordingViewModel @Inject constructor(
     private fun observePhotoCaptureSubject() {
         viewModelScope.launch {
             recordingController.state
-                .map { session -> session.sessionId?.takeIf { session.isActive }?.let(::HikeId) }
+                // A recording on a launch that could not open the library has no hike to take one.
+                .map { session ->
+                    session.sessionId?.takeIf { session.isActive && !session.libraryUnavailable }?.let(::HikeId)
+                }
                 .distinctUntilChanged()
                 .collect { activeHikeId ->
                     if (activeHikeId == null) {
@@ -513,6 +553,11 @@ class RecordingViewModel @Inject constructor(
      * own Stop, the tile's prompt, or an exported link's ask-stop. It is the hiker's Save here that
      * asks, never the request that raised the question. A failed save never asks, and nor does its
      * *Retry Save* ([retrySave]).
+     *
+     * The ask goes out when the controller publishes the completed save, before this screen hands
+     * over to the saved hike's: that hand-over clears this ViewModel, and with it a `stop` still
+     * on its way back to the main thread, which on a busy phone can lose the race. The answer of
+     * `stop` asks too, for a completed save this screen did not see; either asks once.
      */
     private fun confirmStopSave() {
         val current = dialogState.value
@@ -520,14 +565,16 @@ class RecordingViewModel @Inject constructor(
         dialogState.update { it.copy(stopDialogStep = null, askedStopSessionId = null) }
         if (expectedSessionId == null || expectedSessionId != recordingController.state.value.sessionId) return
         pendingSaveSessionId = expectedSessionId
+        namedSaveSessionId = expectedSessionId
         viewModelScope.launch {
             recordingController.stop(
                 customName = current.stopNameDraft,
                 offeredTitle = current.offeredTitle,
                 expectedSessionId = expectedSessionId
             ).onSuccess {
-                appReviewPrompt.ask(AppReviewMoment.RECORDING_NAMED)
+                askForRatingIfNamed(expectedSessionId)
             }.onFailure {
+                if (namedSaveSessionId == expectedSessionId) namedSaveSessionId = null
                 val state = recordingController.state.value
                 val stillSavingSame = state.sessionId == expectedSessionId &&
                     (state.canRetrySave || state.phase == RecordingPhase.SAVING)
@@ -536,6 +583,12 @@ class RecordingViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun askForRatingIfNamed(sessionId: String) {
+        if (namedSaveSessionId != sessionId) return
+        namedSaveSessionId = null
+        appReviewPrompt.ask(AppReviewMoment.RECORDING_NAMED)
     }
 
     private fun confirmDiscard() {
@@ -583,6 +636,16 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
+    /**
+     * No recording under way, and none kept unsaved in the journal a new one would replace: the
+     * kept one's card says why there is no Start, and no location prompt goes up for nothing.
+     */
+    private fun RecordingSessionState.canBeginRecording(): Boolean = !isActive && keptRecording == null
+
+    /** Add Place's tip points at a chip that is there: not while the recording has no hike to join. */
+    private fun RecordingSessionState.offersAddPlace(): Boolean =
+        phase == RecordingPhase.RECORDING && !libraryUnavailable
+
     private data class DraftKeepsakes(
         val places: List<TrailPoint> = emptyList(),
         val photos: List<HikePhoto> = emptyList(),
@@ -593,8 +656,27 @@ class RecordingViewModel @Inject constructor(
         val draft: DraftKeepsakes,
         val pendingOpenPlaceId: String?,
         val pendingOpenPhotoId: String?,
-        val isAddPlaceTipDue: Boolean
+        val isAddPlaceTipDue: Boolean,
+        val motionAccessGranted: Boolean
     )
+
+    /**
+     * Either answer in the explanation is the one ask: the chip is not offered again. Continue is
+     * also the hiker's agreement to the uses the explanation names ([MotionSensorsDisclosure]).
+     */
+    private fun answerMotionAccess(requestPrompt: Boolean) {
+        dialogState.update { it.copy(showMotionAccessDisclosure = false, requestMotionAccess = requestPrompt) }
+        viewModelScope.launch {
+            if (requestPrompt) {
+                // Unsaved, the counts serve Auto-Pause alone until the hiker agrees again in Settings.
+                runCatching {
+                    userSettingsRepository.setMotionDisclosureAccepted(MotionSensorsDisclosure.CURRENT_VERSION)
+                }
+            }
+            // Unsaved, the worst case is the chip offered once more at the next recording.
+            runCatching { userSettingsRepository.setMotionAccessAsked(true) }
+        }
+    }
 
     private data class RecordingDialogState(
         val stopDialogStep: RecordingStopStep? = null,
@@ -605,7 +687,9 @@ class RecordingViewModel @Inject constructor(
         val savedHikeId: HikeId? = null,
         val discardCompleted: Boolean = false,
         val discardedHikeId: HikeId? = null,
-        val requestLocationPermission: Boolean = false
+        val requestLocationPermission: Boolean = false,
+        val showMotionAccessDisclosure: Boolean = false,
+        val requestMotionAccess: Boolean = false
     )
 
     private companion object {

@@ -2,12 +2,16 @@ package app.openhikes.wear.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.watch.WaitingWalks
+import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchTrailShelf
 import app.openhikes.wear.follow.TrailFollowController
 import app.openhikes.wear.follow.TrailFollowState
 import app.openhikes.wear.follow.WatchLocationSource
 import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.WatchRecorder
+import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.trail.WatchTrailRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -15,24 +19,34 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * The trails sent from the phone, the one being followed, and the phone's hike for the home list.
+ * The trails sent from the phone, the one being followed, the phone's hike, and the watch's own
+ * for the home list.
  */
 @HiltViewModel
 class TrailsViewModel @Inject constructor(
     private val trails: WatchTrailRepository,
     private val follow: TrailFollowController,
     private val location: WatchLocationSource,
-    phone: PhoneRecordingRepository
+    phone: PhoneRecordingRepository,
+    recorder: WatchRecorder,
+    private val sender: WatchWalkSender
 ) : ViewModel() {
     val shelf: StateFlow<WatchTrailShelf?> = trails.shelf
     val following: StateFlow<TrailFollowState?> = follow.state
     val phone: StateFlow<WatchPhoneLinkState> = phone.state
+    val recording: StateFlow<WatchRecordingState> = recorder.state
+    val waiting: StateFlow<WaitingWalks> = sender.waiting
 
-    /** The app came to the front: read the kept trails, and ask the phone whether they are current. */
+    /**
+     * The app came on screen, once a showing ([OnEachShowing]): read the kept trails, ask the phone
+     * whether they are current, and offer it the walks kept for it. The hiker opening the app is an
+     * ask for a round, so it sends during a recording too; the process starting is not one.
+     */
     fun onShown() {
         trails.load()
         trails.checkWithPhone()
         follow.resumeAfterGap()
+        sender.send()
     }
 
     fun hasPreciseLocation(): Boolean = location.hasPreciseLocation()

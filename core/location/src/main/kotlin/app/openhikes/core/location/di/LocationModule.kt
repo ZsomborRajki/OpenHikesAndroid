@@ -5,19 +5,25 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitleWords
+import app.openhikes.core.common.motion.MotionSensorAccess
+import app.openhikes.core.common.motion.SignificantMotionSensor
+import app.openhikes.core.common.motion.StepCountSensor
+import app.openhikes.core.location.AndroidArrivalGiveUpAlarm
 import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
 import app.openhikes.core.location.AndroidHikeReminderNotifier
 import app.openhikes.core.location.AndroidHikerPositionFeed
 import app.openhikes.core.location.AndroidJunctionVoice
 import app.openhikes.core.location.AndroidLocationFeed
+import app.openhikes.core.location.AndroidMotionSensorAccess
 import app.openhikes.core.location.AndroidNotificationPoster
 import app.openhikes.core.location.AndroidRecordingServiceBridge
 import app.openhikes.core.location.AndroidRecordingTitleWords
+import app.openhikes.core.location.AndroidSignificantMotionSensor
 import app.openhikes.core.location.AndroidStepCountSensor
+import app.openhikes.core.location.ArrivalGiveUpAlarm
 import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DefaultHikeReminderController
-import app.openhikes.core.location.DefaultMotionFeed
 import app.openhikes.core.location.DefaultRecordingController
 import app.openhikes.core.location.DefaultTrailJunctionProvider
 import app.openhikes.core.location.DefaultTrailWalkController
@@ -27,13 +33,15 @@ import app.openhikes.core.location.HikeReminderNotifier
 import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.LocationFeed
+import app.openhikes.core.location.MinuteTicks
 import app.openhikes.core.location.MotionFeed
 import app.openhikes.core.location.NotificationPoster
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingDistanceEvidenceSource
 import app.openhikes.core.location.RecordingServiceBridge
-import app.openhikes.core.location.StepCountSensor
+import app.openhikes.core.location.SensorMotionFeed
 import app.openhikes.core.location.StepCounterDistanceEvidenceSource
+import app.openhikes.core.location.SystemMinuteTicks
 import app.openhikes.core.location.TrackJournal
 import app.openhikes.core.location.TrailJunctionProvider
 import app.openhikes.core.location.TrailWalkController
@@ -76,8 +84,16 @@ abstract class LocationBindingsModule {
     internal abstract fun bindHikeReminderController(impl: DefaultHikeReminderController): HikeReminderController
 
     @Binds
+    internal abstract fun bindArrivalGiveUpAlarm(impl: AndroidArrivalGiveUpAlarm): ArrivalGiveUpAlarm
+
+    @Binds
     @Singleton
     abstract fun bindRecordingTitleWords(impl: AndroidRecordingTitleWords): RecordingTitleWords
+
+    /** Software over the step counter, which test graphs replace with a fake counter, never this. */
+    @Binds
+    @Singleton
+    internal abstract fun bindDistanceEvidence(impl: StepCounterDistanceEvidenceSource): RecordingDistanceEvidenceSource
 
     companion object {
         @Provides
@@ -112,7 +128,7 @@ abstract class LocationHardwareModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindMotionFeed(impl: DefaultMotionFeed): MotionFeed
+    internal abstract fun bindMotionFeed(impl: SensorMotionFeed): MotionFeed
 
     @Binds
     @Singleton
@@ -120,13 +136,15 @@ abstract class LocationHardwareModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindDistanceEvidenceSource(
-        impl: StepCounterDistanceEvidenceSource
-    ): RecordingDistanceEvidenceSource
+    internal abstract fun bindStepCountSensor(impl: AndroidStepCountSensor): StepCountSensor
 
     @Binds
     @Singleton
-    internal abstract fun bindStepCountSensor(impl: AndroidStepCountSensor): StepCountSensor
+    internal abstract fun bindSignificantMotionSensor(impl: AndroidSignificantMotionSensor): SignificantMotionSensor
+
+    @Binds
+    @Singleton
+    internal abstract fun bindMotionSensorAccess(impl: AndroidMotionSensorAccess): MotionSensorAccess
 
     @Binds
     @Singleton
@@ -147,6 +165,9 @@ abstract class LocationHardwareModule {
     @Binds
     @Singleton
     internal abstract fun bindHikeReminderNotifier(impl: AndroidHikeReminderNotifier): HikeReminderNotifier
+
+    @Binds
+    internal abstract fun bindMinuteTicks(impl: SystemMinuteTicks): MinuteTicks
 
     companion object {
         private const val JOURNAL_DIR_NAME = "recording"

@@ -58,6 +58,13 @@ sealed interface QuickSettingsToggleOutcome {
     data object StoppedEmpty : QuickSettingsToggleOutcome
 
     /**
+     * The recording stopped on a launch that could not open the hike library, so it was kept on the
+     * device rather than saved, for the first launch that can save it. There is no hike yet: the
+     * tile opens the recording screen, which says so, and the watch says it in its own words.
+     */
+    data object StoppedKept : QuickSettingsToggleOutcome
+
+    /**
      * Starting a `location` foreground service requires a visible foreground Activity on modern
      * Android even when fine location permission is already granted; the tile hands off via a
      * trusted non-exported trampoline Activity.

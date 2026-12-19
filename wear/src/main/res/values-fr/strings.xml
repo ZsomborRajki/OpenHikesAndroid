@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Randonnée sur votre téléphone</string>
-    <string name="tile_description">Affiche la randonnée enregistrée par votre téléphone et la met en pause ou la reprend.</string>
+    <string name="tile_label">Enregistrement de randonnée</string>
+    <string name="tile_description">Affiche la randonnée enregistrée par cette montre ou votre téléphone, et la met en pause ou la reprend.</string>
     <string name="tile_open">Ouvrir</string>
+    <string name="tile_recording_title">Sur téléphone</string>
+    <string name="tile_paused_title">Tél. en pause</string>
+    <string name="tile_watch_recording_title">Sur la montre</string>
+    <string name="tile_watch_paused_title">Montre\u00A0: pause</string>
     <string name="phone_recording_title">Sur votre téléphone</string>
     <string name="phone_paused_title">En pause sur le téléphone</string>
     <string name="phone_checking">Vérification du téléphone…</string>
@@ -11,6 +15,7 @@
     <string name="phone_out_of_reach_body">Rapprochez votre téléphone pour voir sa randonnée ici.</string>
     <string name="phone_not_recording_title">Aucune randonnée sur votre téléphone</string>
     <string name="phone_not_recording_body">Lancez l’enregistrement dans OpenHikes sur votre téléphone pour l’afficher ici.</string>
+    <string name="phone_hike_label">Randonnée sur votre téléphone</string>
     <string name="time_hiking">Temps de marche</string>
     <string name="trail_last_on">Dernièrement sur %1$s</string>
     <string name="paused_by_hand_note">En pause. Le terrain parcouru maintenant ne fait pas partie de la randonnée.</string>
@@ -30,18 +35,19 @@
     <string name="refusal_finish_on_phone">Terminez cette randonnée sur votre téléphone.</string>
     <string name="refusal_phone_unreachable">Impossible de joindre votre téléphone. Réessayez.</string>
     <string name="refusal_recording_changed">Cette randonnée est terminée sur votre téléphone.</string>
+    <string name="refusal_kept_unsaved">Votre téléphone n’a pas pu ouvrir ses randonnées enregistrées : il garde cette randonnée pour l’enregistrer plus tard.</string>
     <string name="refusal_stale_button">Ce bouton n’était plus à jour. Vérifiez la randonnée et réessayez.</string>
     <string name="refusal_dismiss">Fermer</string>
     <string name="ongoing_channel_name">Randonnée sur votre téléphone</string>
     <string name="ongoing_channel_description">Affiche la randonnée enregistrée par votre téléphone lorsque vous êtes hors de l’app.</string>
     <string name="ongoing_recording_title">Enregistrement sur votre téléphone</string>
     <string name="ongoing_paused_title">En pause sur le téléphone</string>
-    <string name="distance_meters">%1$s m</string>
-    <string name="distance_kilometers">%1$s km</string>
-    <string name="distance_feet">%1$s ft</string>
-    <string name="distance_miles">%1$s mi</string>
-    <string name="elapsed_minutes">%1$d min</string>
-    <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+    <string name="distance_meters">%1$s\u00A0m</string>
+    <string name="distance_kilometers">%1$s\u00A0km</string>
+    <string name="distance_feet">%1$s\u00A0ft</string>
+    <string name="distance_miles">%1$s\u00A0mi</string>
+    <string name="elapsed_minutes">%1$d\u00A0min</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0h %2$02d\u00A0min</string>
 
     <string name="trails_header">Itinéraires de votre téléphone</string>
     <string name="trails_empty">Envoyez un itinéraire depuis l’écran d’une randonnée dans OpenHikes sur votre téléphone pour le suivre ici.</string>
@@ -78,4 +84,47 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Dans %1$s, tournez fortement à droite à l’intersection</string>
     <string name="junction_cue_go_straight_at_junction">À l’intersection, continuez tout droit</string>
     <string name="junction_cue_go_straight_at_junction_in">Dans %1$s, continuez tout droit à l’intersection</string>
+
+    <string name="watch_recording_title">Enregistrement sur cette montre</string>
+    <string name="watch_paused_title">En pause sur cette montre</string>
+    <string name="watch_action_pause_description">Mettre en pause l’enregistrement sur la montre</string>
+    <string name="watch_action_resume_description">Reprendre l’enregistrement sur la montre</string>
+    <string name="watch_action_stop_description">Arrêter l’enregistrement sur la montre</string>
+    <string name="watch_stop_confirm_body">Elle sera envoyée à votre téléphone dès qu’il sera de nouveau à portée.</string>
+    <string name="watch_channel_name">Randonnée sur cette montre</string>
+    <string name="watch_channel_description">Affiche la randonnée enregistrée par cette montre lorsque vous êtes hors de l’app.</string>
+    <string name="record_home_label">Enregistrer une randonnée</string>
+    <string name="record_on_this_watch">Sur cette montre</string>
+    <string name="record_start">Démarrer une randonnée</string>
+    <string name="record_starting">Démarrage…</string>
+    <string name="record_note">Enregistre sur cette montre, avec ou sans votre téléphone. La randonnée est envoyée à votre téléphone dès qu’il est de nouveau à portée.</string>
+    <string name="record_refusal_phone_recording">Votre téléphone enregistre une randonnée. Arrêtez-la sur le téléphone pour enregistrer sur cette montre.</string>
+    <string name="record_refusal_checking_phone">Vérification de l’enregistrement sur votre téléphone en cours. Réessayez dans un instant.</string>
+    <string name="record_refusal_needs_location">OpenHikes a besoin de votre position avant de pouvoir enregistrer une randonnée.</string>
+    <string name="record_refusal_storage">Le stockage de cette montre est saturé. Libérez de l’espace, puis réessayez.</string>
+    <string name="record_refusal_service">Cette montre n’a pas pu lancer l’enregistrement. Réessayez.</string>
+    <string name="record_paused_service">En pause, car cette montre n’a pas pu continuer à enregistrer écran éteint. Reprenez l’enregistrement pour continuer.</string>
+    <string name="record_storage_full">Le stockage de cette montre est saturé, les nouvelles positions ne sont donc pas enregistrées.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d randonnée en attente de votre téléphone</item>
+        <item quantity="many">%1$d randonnées en attente de votre téléphone</item>
+        <item quantity="other">%1$d randonnées en attente de votre téléphone</item>
+    </plurals>
+    <string name="record_rejected">Votre téléphone n’a pas pu recevoir une randonnée de cette montre, elle reste donc ici. Mettez à jour OpenHikes sur votre téléphone, puis réessayez.</string>
+    <string name="record_kept_title">Randonnée conservée</string>
+    <string name="record_kept_waiting">En attente de votre téléphone. Le transfert se fera automatiquement.</string>
+    <string name="record_kept_sent">Envoyée à votre téléphone.</string>
+    <string name="record_done">Terminé</string>
+    <string name="record_too_short">Cette randonnée était trop courte pour être conservée.</string>
+    <string name="record_unsaved_title">Randonnée non sauvegardée</string>
+    <string name="record_try_again">Réessayer</string>
+    <string name="record_discard">Supprimer la randonnée</string>
+    <string name="record_discard_confirm_title">Supprimer cette randonnée ?</string>
+    <string name="record_discard_confirm_body">Elle n’a été sauvegardée nulle part et ne peut donc pas être récupérée.</string>
+    <string name="record_discard_failed">Cette montre n’a pas pu supprimer la randonnée. Réessayez plus tard.</string>
+    <string name="record_interrupted_title">Randonnée interrompue</string>
+    <string name="record_interrupted_body">Enregistrement arrêté à %1$s. Tout ce qui précède est conservé.</string>
+    <string name="record_continue">Continuer</string>
+    <string name="record_save">Sauvegarder la randonnée</string>
+    <string name="record_unreadable_body">Cette montre ne peut pas lire la randonnée interrompue pour le moment. Réessayez, ou supprimez-la pour en enregistrer une nouvelle.</string>
 </resources>

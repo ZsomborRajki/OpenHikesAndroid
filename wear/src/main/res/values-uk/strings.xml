@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenHikes</string>
-    <string name="tile_label">Похід на телефоні</string>
-    <string name="tile_description">Показує похід, який записує телефон, і призупиняє або продовжує його.</string>
+    <string name="tile_label">Запис походу</string>
+    <string name="tile_description">Показує похід, який записує цей годинник або телефон, і призупиняє чи поновлює його.</string>
     <string name="tile_open">Відкрити</string>
+    <string name="tile_recording_title">На телефоні</string>
+    <string name="tile_paused_title">Телефон: пауза</string>
+    <string name="tile_watch_recording_title">На годиннику</string>
+    <string name="tile_watch_paused_title">На годиннику</string>
     <string name="phone_recording_title">На телефоні</string>
     <string name="phone_paused_title">Призупинено на телефоні</string>
     <string name="phone_checking">Перевірка телефона…</string>
@@ -11,6 +15,7 @@
     <string name="phone_out_of_reach_body">Піднесіть телефон ближче, щоб побачити похід тут.</string>
     <string name="phone_not_recording_title">На телефоні немає походу</string>
     <string name="phone_not_recording_body">Почніть запис в OpenHikes на телефоні, і він з’явиться тут.</string>
+    <string name="phone_hike_label">Похід на телефоні</string>
     <string name="time_hiking">Час у дорозі</string>
     <string name="trail_last_on">Останнє: %1$s</string>
     <string name="paused_by_hand_note">Призупинено. Шлях, який ви проходите зараз, не входить у похід.</string>
@@ -30,18 +35,19 @@
     <string name="refusal_finish_on_phone">Завершіть цей похід на телефоні.</string>
     <string name="refusal_phone_unreachable">Не вдалося зв’язатися з телефоном. Спробуйте ще раз.</string>
     <string name="refusal_recording_changed">Цей похід завершено на телефоні.</string>
+    <string name="refusal_kept_unsaved">Телефону не вдалося відкрити збережені походи, тож він залишив цей похід, щоб зберегти його пізніше.</string>
     <string name="refusal_stale_button">Ця кнопка застаріла. Перевірте похід і спробуйте ще раз.</string>
     <string name="refusal_dismiss">Закрити</string>
     <string name="ongoing_channel_name">Похід на телефоні</string>
     <string name="ongoing_channel_description">Показує похід, який записує телефон, поки ви поза застосунком.</string>
     <string name="ongoing_recording_title">Запис на телефоні</string>
     <string name="ongoing_paused_title">Призупинено на телефоні</string>
-    <string name="distance_meters">%1$s м</string>
-    <string name="distance_kilometers">%1$s км</string>
-    <string name="distance_feet">%1$s фт</string>
-    <string name="distance_miles">%1$s мі</string>
-    <string name="elapsed_minutes">%1$d хв</string>
-    <string name="elapsed_hours_minutes">%1$d год %2$02d хв</string>
+    <string name="distance_meters">%1$s\u00A0м</string>
+    <string name="distance_kilometers">%1$s\u00A0км</string>
+    <string name="distance_feet">%1$s\u00A0фт</string>
+    <string name="distance_miles">%1$s\u00A0мі</string>
+    <string name="elapsed_minutes">%1$d\u00A0хв</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0год %2$02d\u00A0хв</string>
 
     <string name="trails_header">Маршрути з телефона</string>
     <string name="trails_empty">Надішліть маршрут з екрана походу в OpenHikes на телефоні, щоб іти ним тут.</string>
@@ -78,4 +84,48 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">До перехрестя %1$s: різко поверніть праворуч</string>
     <string name="junction_cue_go_straight_at_junction">На перехресті йдіть прямо</string>
     <string name="junction_cue_go_straight_at_junction_in">До перехрестя %1$s: ідіть прямо</string>
+
+    <string name="watch_recording_title">Запис на цьому годиннику</string>
+    <string name="watch_paused_title">Призупинено на цьому годиннику</string>
+    <string name="watch_action_pause_description">Призупинити запис на годиннику</string>
+    <string name="watch_action_resume_description">Поновити запис на годиннику</string>
+    <string name="watch_action_stop_description">Зупинити запис на годиннику</string>
+    <string name="watch_stop_confirm_body">Похід буде передано на телефон, щойно той знову буде в полі дії.</string>
+    <string name="watch_channel_name">Похід на цьому годиннику</string>
+    <string name="watch_channel_description">Показує похід, який записує цей годинник, поки ви поза застосунком.</string>
+    <string name="record_home_label">Записати похід</string>
+    <string name="record_on_this_watch">На цьому годиннику</string>
+    <string name="record_start">Почати похід</string>
+    <string name="record_starting">Запуск…</string>
+    <string name="record_note">Запис ведеться на цьому годиннику, з телефоном або без нього. Похід буде передано на телефон, щойно той знову буде в полі дії.</string>
+    <string name="record_refusal_phone_recording">Телефон записує похід. Зупиніть запис там, щоб записувати на цьому годиннику.</string>
+    <string name="record_refusal_checking_phone">Ще перевіряємо, чи записує телефон. Спробуйте ще раз за мить.</string>
+    <string name="record_refusal_needs_location">Щоб записати похід, програмі OpenHikes потрібна ваша геопозиція.</string>
+    <string name="record_refusal_storage">На годиннику закінчилося місце. Звільніть трохи місця й спробуйте ще раз.</string>
+    <string name="record_refusal_service">Годиннику не вдалося почати запис. Спробуйте ще раз.</string>
+    <string name="record_paused_service">Призупинено: годинник не зміг продовжити запис з вимкненим екраном. Відновіть запис, щоб продовжити.</string>
+    <string name="record_storage_full">На годиннику закінчилося місце, тому нові координати не зберігаються.</string>
+    <plurals name="record_waiting">
+        <item quantity="one">%1$d похід чекає на телефон</item>
+        <item quantity="few">%1$d походи чекають на телефон</item>
+        <item quantity="many">%1$d походів чекають на телефон</item>
+        <item quantity="other">%1$d походу чекають на телефон</item>
+    </plurals>
+    <string name="record_rejected">Телефону не вдалося прийняти похід із цього годинника, тож він залишається тут. Оновіть OpenHikes на телефоні й спробуйте ще раз.</string>
+    <string name="record_kept_title">Похід збережено</string>
+    <string name="record_kept_waiting">Очікування телефона. Передавання почнеться саме.</string>
+    <string name="record_kept_sent">Надіслано на телефон.</string>
+    <string name="record_done">Готово</string>
+    <string name="record_too_short">Цей похід закороткий, щоб його зберегти.</string>
+    <string name="record_unsaved_title">Похід не збережено</string>
+    <string name="record_try_again">Ще раз</string>
+    <string name="record_discard">Видалити похід</string>
+    <string name="record_discard_confirm_title">Видалити цей похід?</string>
+    <string name="record_discard_confirm_body">Його ніде не збережено, тож відновити його неможливо.</string>
+    <string name="record_discard_failed">Годиннику не вдалося видалити похід. Спробуйте ще раз пізніше.</string>
+    <string name="record_interrupted_title">Похід перервано</string>
+    <string name="record_interrupted_body">Запис зупинився о %1$s. Усе, що було до цього, збережено.</string>
+    <string name="record_continue">Продовжити</string>
+    <string name="record_save">Зберегти похід</string>
+    <string name="record_unreadable_body">Годинник зараз не може прочитати перерваний похід. Спробуйте ще раз або видаліть його, щоб записати новий.</string>
 </resources>

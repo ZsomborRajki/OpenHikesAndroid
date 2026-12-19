@@ -57,6 +57,7 @@ import app.openhikes.core.ui.components.HikePhotoTileSpacing
 import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.rememberFocusReturn
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -313,6 +314,7 @@ private fun CommonsPhotosSearchingRow() {
 
 @Composable
 private fun CommonsPhotoTile(photo: CommonsTrailPhoto, index: Int, totalCount: Int, onClick: () -> Unit) {
+    val focusReturn = rememberFocusReturn()
     val bitmap = rememberDecodedFileBitmap(photo.localFilePath, PHOTO_TILE_DECODE_PX)
     val tileDescription = stringResource(R.string.community_preview_photo_tile_cd, index + 1, totalCount)
     Box(
@@ -321,7 +323,11 @@ private fun CommonsPhotoTile(photo: CommonsTrailPhoto, index: Int, totalCount: I
             .size(HikePhotoTileSize)
             .clip(RoundedCornerShape(HikePhotoTileCornerRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(onClick = onClick)
+            .then(focusReturn.modifier)
+            .clickable {
+                focusReturn.opening()
+                onClick()
+            }
             .semantics {
                 role = Role.Button
                 contentDescription = tileDescription
@@ -497,22 +503,25 @@ private fun FactRow(label: String, value: String, waymarkColor: WaymarkColor? = 
     }
 }
 
-@Suppress("InjectDispatcher")
 @Composable
 internal fun rememberDecodedFileBitmap(filePath: String?, maxEdgePx: Int): ImageBitmap? {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = filePath, key2 = maxEdgePx) {
-        value = if (filePath.isNullOrBlank()) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                val bytes = runCatching { File(filePath).takeIf(File::isFile)?.readBytes() }.getOrNull()
-                if (bytes != null && bytes.isNotEmpty()) {
-                    PhotoBitmapDecoder.decodeUpright(bytes, maxEdgePx)
-                } else {
-                    null
-                }
-            }
-        }
+        value = decodeFileBitmap(filePath, maxEdgePx)
     }
     return bitmap
+}
+
+/** Reads and decodes the picture at [filePath] off the main thread; null when there is none to show. */
+@Suppress("InjectDispatcher")
+internal suspend fun decodeFileBitmap(filePath: String?, maxEdgePx: Int): ImageBitmap? = if (filePath.isNullOrBlank()) {
+    null
+} else {
+    withContext(Dispatchers.IO) {
+        val bytes = runCatching { File(filePath).takeIf(File::isFile)?.readBytes() }.getOrNull()
+        if (bytes != null && bytes.isNotEmpty()) {
+            PhotoBitmapDecoder.decodeUpright(bytes, maxEdgePx)
+        } else {
+            null
+        }
+    }
 }

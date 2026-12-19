@@ -46,7 +46,9 @@ import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -128,8 +130,9 @@ class HikeDetailViewModelTest {
     @Test
     fun controlsWalkLifecycleSyncsFollowScrubAndHandlesEndOutcomes() = runTest {
         val hike = sampleDetailHike()
-        val walkController = FakeTrailWalkController()
-        val viewModel = createViewModel(hike = hike, walkController = walkController)
+        val repo = FakeHikeRepository(listOf(hike))
+        val walkController = FakeTrailWalkController(autoFollowStore = repo)
+        val viewModel = createViewModel(hike = hike, repo = repo, walkController = walkController)
         val openedSummaries = mutableListOf<Pair<HikeId, String>>()
 
         viewModel.uiState.test {
@@ -241,9 +244,7 @@ class HikeDetailViewModelTest {
         val hike = sampleDetailHike()
         val keylessViewModel = createViewModel(
             hike = hike,
-            userSettingsRepository = FakeUserSettingsRepository(
-                initialSettings = UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)
-            ),
+            userSettingsRepository = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)),
             mapProviderKeys = MapProviderKeys.Empty
         )
         keylessViewModel.uiState.test {
@@ -254,10 +255,9 @@ class HikeDetailViewModelTest {
 
         val keyedViewModel = createViewModel(
             hike = hike,
-            userSettingsRepository = FakeUserSettingsRepository(
-                initialSettings = UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)
-            ),
-            mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key")
+            userSettingsRepository = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)),
+            mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key"),
+            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
         )
         keyedViewModel.uiState.test {
             advanceUntilIdle()
@@ -272,9 +272,8 @@ class HikeDetailViewModelTest {
         )) {
             val variantViewModel = createViewModel(
                 hike = hike,
-                userSettingsRepository = FakeUserSettingsRepository(
-                    initialSettings = UserSettings(mapStyleId = styleId)
-                )
+                userSettingsRepository = FakeUserSettingsRepository(UserSettings(mapStyleId = styleId)),
+                proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
             )
             variantViewModel.uiState.test {
                 advanceUntilIdle()
@@ -683,7 +682,7 @@ class HikeDetailViewModelTest {
         userSettingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         offlineCountryRepository: FakeOfflineCountryRepository = FakeOfflineCountryRepository(),
         mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty,
-        walkController: FakeTrailWalkController = FakeTrailWalkController(),
+        walkController: FakeTrailWalkController = FakeTrailWalkController(autoFollowStore = repo),
         coordinator: MapClaimCoordinator = MapClaimCoordinator(),
         highlightState: RouteHighlightState = RouteHighlightState(),
         trailPlacesOverlayState: TrailPlacesOverlayState = TrailPlacesOverlayState(),
@@ -693,11 +692,13 @@ class HikeDetailViewModelTest {
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         routeElevationSource: RouteElevationSource = FakeRouteElevationSource(isAvailable = false),
         launchConfigHolder: LaunchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
-        commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false)
+        commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false),
+        proEntitlementRepository: FakeProEntitlementRepository = FakeProEntitlementRepository()
     ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
         appReviewPrompt = FakeAppReviewPrompt(),
+        keptTileStore = FakeKeptTileStore(),
         hikeRepository = repo,
         userSettingsRepository = userSettingsRepository,
         offlineCountryRepository = offlineCountryRepository,
@@ -714,6 +715,7 @@ class HikeDetailViewModelTest {
         routeElevationSource = routeElevationSource,
         hikeCommonsPhotoSearch = commonsPhotoSearch,
         mapProviderKeys = mapProviderKeys,
+        proEntitlementRepository = proEntitlementRepository,
         launchConfigHolder = launchConfigHolder,
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher),

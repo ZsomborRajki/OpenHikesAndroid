@@ -39,6 +39,10 @@
     <string name="photo_alert_library_failed_title">Impossibile aggiungere le foto</string>
     <string name="photo_alert_library_failed_message">Non è stato possibile aggiungere a questa escursione una o più foto selezionate.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Escursioni salvate non disponibili</string>
+    <string name="library_storage_temporary_body">OpenHikes non ha potuto aprire le escursioni salvate. Questo avvio usa uno spazio temporaneo, quindi le modifiche non sopravvivranno a un nuovo avvio. I dati esistenti non sono stati toccati.</string>
+    <string name="library_storage_temporary_recording">Un’eccezione: un’escursione che registri ora resta su questo dispositivo e verrà aggiunta da sola alle escursioni salvate quando OpenHikes potrà riaprirle. Può attendere così una sola escursione, quindi non se ne può registrare un’altra finché non viene salvata o non la scarti.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Cerca in questa zona</string>
     <string name="map_search_area_searching">Ricerca…</string>
     <string name="walk_started_pill_label">Escursione iniziata su %1$s</string>
@@ -81,6 +85,8 @@
     <string name="activity_capsule_walk_paused">Escursione in pausa</string>
     <string name="trail_widget_name">Sentiero</string>
     <string name="trail_widget_description">Mostra il sentiero selezionato o un’escursione in fase di registrazione.</string>
+    <string name="trail_stats_widget_name">Statistiche del sentiero</string>
+    <string name="trail_stats_widget_description">Mostra i dati del sentiero selezionato, o di un’escursione in fase di registrazione, accanto alla mappa.</string>
     <string name="trail_widget_empty_prompt">Scegli un sentiero in OpenHikes</string>
     <string name="trail_widget_pinned_missing">Sentiero non disponibile – tocca per aprire OpenHikes</string>
     <string name="trail_widget_config_title">Widget Sentiero</string>
@@ -112,5 +118,7 @@
     <string name="map_basemap_offer_action">Usa la mappa scaricata</string>
     <string name="map_basemap_unreadable_title">Impossibile aprire le mappe scaricate</string>
     <string name="map_basemap_unreadable_action">Apri Mappe offline</string>
+    <string name="map_basemap_refused_title">Al momento questa mappa non si carica</string>
+    <string name="map_basemap_refused_action">Cambia mappa</string>
     <string name="map_basemap_notice_dismiss_description">Chiudi l’avviso della mappa</string>
 </resources>

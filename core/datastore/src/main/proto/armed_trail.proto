@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+option java_package = "app.openhikes.core.datastore";
+option java_multiple_files = true;
+
+// The trail Background Trail Tracking is armed for, and a simplified copy of its line. Device-local:
+// it says which trail the hiker means to walk next, so it lives in noBackupFilesDir and never leaves
+// the device.
+message ArmedTrailPreferences {
+    bool is_armed = 1;
+    string hike_id = 2;
+    string title = 3;
+    string route_revision = 4;
+    int64 armed_at_epoch_millis = 5;
+    repeated ArmedTrailPiece pieces = 6;
+    // Whether a fix has placed the hiker away from the trail since it was armed or last arrived at:
+    // a flag, never a position.
+    bool seen_away = 7;
+}
+
+// One walked piece of the line: a pause in the recording is never bridged.
+message ArmedTrailPiece {
+    repeated double latitudes = 1;
+    repeated double longitudes = 2;
+}

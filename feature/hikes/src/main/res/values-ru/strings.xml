@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Готово</string>
     <string name="hikes_reorder_hint">Упорядочите библиотеку с помощью стрелок.</string>
     <string name="hikes_totals_button">Итоги</string>
+    <string name="hikes_history_button">История</string>
+    <string name="hikes_history_empty_title">Пока нет походов</string>
+    <string name="hikes_history_error_title">Не удалось загрузить вашу историю</string>
+    <string name="hikes_history_row_hiked">Пройдено %1$s</string>
     <string name="library_totals_title">Итоги</string>
     <string name="library_totals_all_time">За все время</string>
     <string name="library_totals_records">Рекорды</string>
@@ -64,6 +68,7 @@
     <string name="hikes_import_error_too_large">Этот файл GPX слишком велик для импорта.</string>
     <string name="hikes_import_error_too_short">Для маршрута в этом походе нужно не меньше двух точек.</string>
     <string name="hikes_import_error_unreadable">Не удалось прочитать этот файл. Убедитесь, что это корректный файл .gpx.</string>
+    <string name="hikes_import_error_library_unavailable">Не удалось открыть сохраненные походы, поэтому импорт пока отключен. Ничего не импортировано.</string>
     <string name="hikes_error_dismiss">Закрыть</string>
     <string name="hikes_delete_dialog_title">Удалить поход?</string>
     <string name="hikes_delete_dialog_body">Удалить «%1$s» из библиотеки? Сохраненный маршрут и места этого похода будут удалены с устройства.</string>
@@ -332,4 +337,14 @@
     <string name="shared_hike_already_saved">Вы уже добавили этот поход.</string>
     <string name="shared_hike_notes_heading">Заметки</string>
     <string name="shared_hike_adding">Добавление в мои походы…</string>
+    <string name="hike_detail_offline_tiles">Офлайн-тайлы</string>
+    <string name="hike_detail_delete_offline_tiles">Удалить офлайн-тайлы этого похода</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Не удалось удалить офлайн-тайлы этого похода. Повторите попытку.</string>
+    <string name="hike_detail_auto_saving_tiles">Автосохранение тайлов рядом с тропой, пока вы просматриваете карту (уже %1$s).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Автоматически сохранен %1$s тайл рядом с тропой — достигнут лимит хранилища.</item>
+        <item quantity="few">Автоматически сохранено %1$s тайла рядом с тропой — достигнут лимит хранилища.</item>
+        <item quantity="many">Автоматически сохранено %1$s тайлов рядом с тропой — достигнут лимит хранилища.</item>
+        <item quantity="other">Автоматически сохранено %1$s тайла рядом с тропой — достигнут лимит хранилища.</item>
+    </plurals>
 </resources>

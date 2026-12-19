@@ -1,8 +1,15 @@
 package app.openhikes.feature.community
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.graphics.createBitmap
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.CommonsPhotoCredit
@@ -25,6 +32,7 @@ import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
 import app.openhikes.core.ui.components.HikeLineLookup
 import com.android.tools.screenshot.PreviewTest
+import kotlinx.coroutines.awaitCancellation
 
 private val PreviewRoute = listOf(
     RouteCoordinate(47.6680, 13.0250, elevationMeters = 560.0),
@@ -135,6 +143,24 @@ private val PreviewPhotos = listOf(
     )
 )
 
+/** A Commons photo credited to an institution, the longest kind of author line. */
+private val PreviewLongCreditPhoto = CommonsTrailPhoto(
+    id = "commons:9003",
+    pageId = 9003,
+    coordinate = GeoCoordinate(47.6750, 13.0240),
+    capturedAtEpochMillis = 1_720_000_120_000L,
+    thumbnailUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Klause.jpg/960px-Klause.jpg",
+    credit = CommonsPhotoCredit(
+        author = "Bayerisches Landesamt für Denkmalpflege, Außenstelle Berchtesgaden",
+        license = CommonsPhotoLicense(
+            name = "CC BY-SA 3.0 DE",
+            url = "https://creativecommons.org/licenses/by-sa/3.0/de/",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:Klause.jpg"
+        )
+    ),
+    distanceAlongRouteMeters = 2_600.0
+)
+
 @PreviewTest
 @Preview(name = "Community Browse Light", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
@@ -183,7 +209,13 @@ fun CommunityBrowseDarkPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Community Browse 200% Font Scale", showBackground = true, widthDp = 411, heightDp = 1100, fontScale = 2.0f)
+@Preview(
+    name = "Community Browse 200% Font Scale",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 1100,
+    fontScale = 2.0f
+)
 @Composable
 fun CommunityBrowseLargeFontPreview() {
     OpenHikesTheme(darkTheme = false, dynamicColor = false) {
@@ -284,7 +316,13 @@ fun CommunityTrailPreviewLightPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Community Preview 200% Font Scale", showBackground = true, widthDp = 411, heightDp = 1100, fontScale = 2.0f)
+@Preview(
+    name = "Community Preview 200% Font Scale",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 1100,
+    fontScale = 2.0f
+)
 @Composable
 fun CommunityTrailPreviewLargeFontPreview() {
     val profile = RouteProfile.from(PreviewRoute)
@@ -316,27 +354,138 @@ fun CommunityTrailPreviewLargeFontPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Community Photo Viewer Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerPortraitPreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 0)
+}
+
+@PreviewTest
 @Preview(name = "Community Photo Viewer Landscape Dark", showBackground = true, widthDp = 800, heightDp = 400)
 @Composable
 fun CommunityPhotoViewerLandscapePreview() {
-    OpenHikesTheme(darkTheme = true, dynamicColor = false) {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 1)
+}
+
+/** The viewer is black in both themes: the light one pins that it never takes the sheet's colors. */
+@PreviewTest
+@Preview(name = "Community Photo Viewer Light", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerPortraitLightPreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 0, darkTheme = false)
+}
+
+@PreviewTest
+@Preview(name = "Community Photo Viewer Landscape Light", showBackground = true, widthDp = 800, heightDp = 400)
+@Composable
+fun CommunityPhotoViewerLandscapeLightPreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 1, darkTheme = false)
+}
+
+/** At 200% a long author's credit wraps and the license link moves under it. */
+@PreviewTest
+@Preview(
+    name = "Community Photo Viewer 200% Font Scale",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 891,
+    fontScale = 2.0f
+)
+@Composable
+fun CommunityPhotoViewerLargeFontPreview() {
+    LoadedCommunityPhotoViewerPreview(
+        currentIndex = PreviewPhotos.size,
+        photos = PreviewPhotos + PreviewLongCreditPhoto
+    )
+}
+
+/** A tap on the photo clears both bars away, leaving the photo alone on black. */
+@PreviewTest
+@Preview(name = "Community Photo Viewer Bars Hidden Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerBarsHiddenPreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 0, barsInitiallyVisible = false)
+}
+
+/** A photo whose downloaded copy cannot be read says so in its place; its credit stays. */
+@PreviewTest
+@Preview(name = "Community Photo Viewer Unavailable Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerUnavailablePreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 1, decodedPhotoIds = setOf(PreviewPhotos.first().id))
+}
+
+/** The second photo's picture is still being read from disk: a spinner, never the notice. */
+@PreviewTest
+@Preview(name = "Community Photo Viewer Loading Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerLoadingPreview() {
+    LoadedCommunityPhotoViewerPreview(
+        currentIndex = 1,
+        decodedPhotoIds = setOf(PreviewPhotos.first().id),
+        loadPhoto = { awaitCancellation() }
+    )
+}
+
+/** The trail's photos are gone from the session, so the viewer has none to show. */
+@PreviewTest
+@Preview(name = "Community Photo Viewer Empty Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun CommunityPhotoViewerEmptyPreview() {
+    LoadedCommunityPhotoViewerPreview(currentIndex = 0, photos = emptyList())
+}
+
+/**
+ * [decodedPhotoIds] are the photos whose picture is ready; any other is read with [loadPhoto], which
+ * by default finds nothing, so the page shows the viewer's notice.
+ */
+@Composable
+private fun LoadedCommunityPhotoViewerPreview(
+    currentIndex: Int,
+    darkTheme: Boolean = true,
+    photos: List<CommonsTrailPhoto> = PreviewPhotos,
+    decodedPhotoIds: Set<String> = photos.map { it.id }.toSet(),
+    barsInitiallyVisible: Boolean = true,
+    loadPhoto: suspend (CommonsTrailPhoto) -> ImageBitmap? = { null }
+) {
+    val picture = remember { previewGorgePicture() }
+    OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
             CommunityPhotoViewerScreen(
-                uiState = CommunityPhotoViewerUiState(
-                    photos = PreviewPhotos,
-                    currentIndex = 0
-                ),
+                uiState = CommunityPhotoViewerUiState(photos = photos, currentIndex = currentIndex),
                 onSelectIndex = {},
-                onStepPrevious = {},
-                onStepNext = {},
                 onShowOnMap = {},
                 onShare = {},
-                onTapSurface = {},
                 onBack = {},
-                onOpenUrl = {}
+                onOpenUrl = {},
+                decodedPhotos = photos.filter { it.id in decodedPhotoIds }.associate { it.id to picture },
+                barsInitiallyVisible = barsInitiallyVisible,
+                loadPhoto = loadPhoto
             )
         }
     }
+}
+
+/**
+ * A gorge under a summit, drawn opaque in level-edged bands only, so the golden renders the same
+ * on every machine.
+ */
+private fun previewGorgePicture(): ImageBitmap {
+    val bitmap = createBitmap(800, 1000, Bitmap.Config.RGB_565)
+    val canvas = Canvas(bitmap)
+    val paint = Paint()
+    fun band(color: Long, left: Int, top: Int, right: Int, bottom: Int) {
+        paint.color = color.toInt()
+        canvas.drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), paint)
+    }
+    band(0xFFA9D3EE, 0, 0, 800, 1000)
+    band(0xFFF2F4F6, 340, 120, 460, 200)
+    band(0xFF7D8D9E, 260, 200, 540, 320)
+    band(0xFF5E4B3C, 0, 260, 240, 1000)
+    band(0xFF6E5A48, 560, 220, 800, 1000)
+    band(0xFF4C7A3A, 240, 640, 560, 820)
+    band(0xFF2F7FA0, 240, 820, 560, 1000)
+    return bitmap.asImageBitmap()
 }
 
 @PreviewTest

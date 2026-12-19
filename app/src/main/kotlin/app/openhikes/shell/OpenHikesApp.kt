@@ -156,6 +156,7 @@ data class ShellHomeScope(
     val onOpenSettings: () -> Unit,
     val onOpenTotals: () -> Unit = {},
     val onOpenHike: (HikeId) -> Unit,
+    val onOpenWalk: (HikeId, String) -> Unit = { _, _ -> },
     val onOpenPlace: (MapPlaceSuggestion) -> Unit = {},
     val onOpenCommunityPreview: (String) -> Unit = {},
     val onOpenRecording: () -> Unit = {},
@@ -198,6 +199,7 @@ fun OpenHikesApp(
         showDeniedNotice = state.showMyLocationDeniedNotice,
         callbacks = shellViewModel.createMyLocationPermissionCallbacks()
     )
+    TemporaryLibraryNoticeHost(state.showsTemporaryLibraryNotice, shellViewModel::onDismissTemporaryLibraryNotice)
 
     OpenHikesShellContent(
         trailMapRenderer = trailMapRenderer,
@@ -283,7 +285,8 @@ private data class CollectedShellAppState(
     val photoAlert: app.openhikes.core.map.PhotoCaptureAlert?,
     val openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     val myLocationPermissionRequest: Long?,
-    val showMyLocationDeniedNotice: Boolean
+    val showMyLocationDeniedNotice: Boolean,
+    val showsTemporaryLibraryNotice: Boolean
 )
 
 @Composable
@@ -312,7 +315,8 @@ private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedSh
     photoAlert = shellViewModel.photoAlert.collectAsStateWithLifecycle().value,
     openLibraryLineHikeRequest = shellViewModel.openHikeFromMapRequest.collectAsStateWithLifecycle().value,
     myLocationPermissionRequest = shellViewModel.myLocationPermissionRequest.collectAsStateWithLifecycle().value,
-    showMyLocationDeniedNotice = shellViewModel.showMyLocationDeniedNotice.collectAsStateWithLifecycle().value
+    showMyLocationDeniedNotice = shellViewModel.showMyLocationDeniedNotice.collectAsStateWithLifecycle().value,
+    showsTemporaryLibraryNotice = shellViewModel.showsTemporaryLibraryNotice.collectAsStateWithLifecycle().value
 )
 
 @Composable
@@ -470,7 +474,11 @@ private fun buildFloatingChromeBundle(
     searchAreaPill = searchAreaPill,
     communityChrome = communityChrome,
     weatherChrome = weatherChrome.copy(onOpenWeather = navHostState.onOpenWeather),
-    basemapChrome = basemapChrome.copy(onOpenOfflineMaps = navHostState.onOpenOfflineMaps),
+    basemapChrome = basemapChrome.copy(
+        onOpenOfflineMaps = navHostState.onOpenOfflineMaps,
+        // The floating Map Modes button toggles it; the notice only opens it, and leaves it open.
+        onOpenMapModes = { if (!navHostState.isMapModesOpen) navHostState.onOpenMapModes() }
+    ),
     activityChrome = activityChrome.copy(
         recordingOnTop = navHostState.isRecordingOnTop,
         hikeOnTop = navHostState.topHikeId,

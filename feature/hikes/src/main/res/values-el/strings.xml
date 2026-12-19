@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Τέλος</string>
     <string name="hikes_reorder_hint">Χρησιμοποιήστε τα βέλη για να ταξινομήσετε τη βιβλιοθήκη σας.</string>
     <string name="hikes_totals_button">Σύνολα</string>
+    <string name="hikes_history_button">Ιστορικό</string>
+    <string name="hikes_history_empty_title">Δεν υπάρχουν ακόμη πεζοπορίες</string>
+    <string name="hikes_history_error_title">Αδυναμία φόρτωσης του ιστορικού σας</string>
+    <string name="hikes_history_row_hiked">Διανύθηκε %1$s</string>
     <string name="library_totals_title">Σύνολα</string>
     <string name="library_totals_all_time">Συνολικά</string>
     <string name="library_totals_records">Ρεκόρ</string>
@@ -62,6 +66,7 @@
     <string name="hikes_import_error_too_large">Αυτό το αρχείο GPX είναι πολύ μεγάλο για εισαγωγή.</string>
     <string name="hikes_import_error_too_short">Αυτή η πεζοπορία χρειάζεται τουλάχιστον δύο σημεία για να σχηματίσει διαδρομή.</string>
     <string name="hikes_import_error_unreadable">Αδυναμία ανάγνωσης αυτού του αρχείου. Ελέγξτε ότι είναι έγκυρο αρχείο .gpx.</string>
+    <string name="hikes_import_error_library_unavailable">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του, οπότε η εισαγωγή είναι προς το παρόν απενεργοποιημένη. Δεν εισήχθη τίποτα.</string>
     <string name="hikes_error_dismiss">Παράβλεψη</string>
     <string name="hikes_delete_dialog_title">Διαγραφή πεζοπορίας;</string>
     <string name="hikes_delete_dialog_body">Αφαίρεση του «%1$s» από τη βιβλιοθήκη σας; Η αποθηκευμένη διαδρομή και τα μέρη του θα αφαιρεθούν από αυτήν τη συσκευή.</string>
@@ -296,4 +301,12 @@
     <string name="shared_hike_already_saved">Έχετε ήδη προσθέσει αυτή την πεζοπορία.</string>
     <string name="shared_hike_notes_heading">Σημειώσεις</string>
     <string name="shared_hike_adding">Προσθήκη στις πεζοπορίες μου…</string>
+    <string name="hike_detail_offline_tiles">Πλακίδια εκτός σύνδεσης</string>
+    <string name="hike_detail_delete_offline_tiles">Διαγραφή των πλακιδίων εκτός σύνδεσης αυτής της πεζοπορίας</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Αδυναμία διαγραφής των πλακιδίων εκτός σύνδεσης αυτής της πεζοπορίας. Δοκιμάστε ξανά.</string>
+    <string name="hike_detail_auto_saving_tiles">Αυτόματη αποθήκευση πλακιδίων κοντά στο μονοπάτι καθώς περιηγείστε (%1$s μέχρι στιγμής).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Αποθηκεύτηκε αυτόματα %1$s πλακίδιο κοντά στο μονοπάτι – συμπληρώθηκε το όριο αποθήκευσης.</item>
+        <item quantity="other">Αποθηκεύτηκαν αυτόματα %1$s πλακίδια κοντά στο μονοπάτι – συμπληρώθηκε το όριο αποθήκευσης.</item>
+    </plurals>
 </resources>

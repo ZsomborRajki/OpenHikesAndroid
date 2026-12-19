@@ -39,6 +39,10 @@
     <string name="photo_alert_library_failed_title">Nie udało się dodać zdjęć</string>
     <string name="photo_alert_library_failed_message">Nie udało się dodać do tej wędrówki co najmniej jednego z wybranych zdjęć.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Zapisane wędrówki niedostępne</string>
+    <string name="library_storage_temporary_body">Nie udało się otworzyć zapisanych wędrówek. To uruchomienie korzysta z pamięci tymczasowej, więc zmiany nie przetrwają ponownego uruchomienia. Istniejące dane pozostały nietknięte.</string>
+    <string name="library_storage_temporary_recording">Jeden wyjątek: wędrówka, którą teraz nagrasz, zostaje na tym urządzeniu i sama trafi do zapisanych wędrówek, gdy OpenHikes znów będzie mógł je otworzyć. Tak może czekać tylko jedna wędrówka, więc nie nagrasz kolejnej, dopóki nie zostanie zapisana albo jej nie odrzucisz.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Szukaj tutaj</string>
     <string name="map_search_area_searching">Wyszukiwanie…</string>
     <string name="walk_started_pill_label">Rozpoczęto wędrówkę: %1$s</string>
@@ -81,6 +85,8 @@
     <string name="activity_capsule_walk_paused">Wędrówka wstrzymana</string>
     <string name="trail_widget_name">Szlak</string>
     <string name="trail_widget_description">Pokazuje wybrany szlak albo wędrówkę, która jest właśnie nagrywana.</string>
+    <string name="trail_stats_widget_name">Statystyki szlaku</string>
+    <string name="trail_stats_widget_description">Pokazuje dane wybranego szlaku albo wędrówki, która jest właśnie nagrywana, obok mapy.</string>
     <string name="trail_widget_empty_prompt">Wybierz szlak w OpenHikes</string>
     <string name="trail_widget_pinned_missing">Szlak niedostępny – stuknij, aby otworzyć OpenHikes</string>
     <string name="trail_widget_config_title">Widżet szlaku</string>
@@ -112,5 +118,7 @@
     <string name="map_basemap_offer_action">Użyj pobranej mapy</string>
     <string name="map_basemap_unreadable_title">Nie można otworzyć pobranych map</string>
     <string name="map_basemap_unreadable_action">Otwórz Mapy offline</string>
+    <string name="map_basemap_refused_title">Nie można teraz wczytać tej mapy</string>
+    <string name="map_basemap_refused_action">Zmień mapę</string>
     <string name="map_basemap_notice_dismiss_description">Zamknij informację mapy</string>
 </resources>

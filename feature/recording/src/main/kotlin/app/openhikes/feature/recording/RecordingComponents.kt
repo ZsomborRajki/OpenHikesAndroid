@@ -45,7 +45,6 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RecordingEnergyReason
-import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingStatsSnapshot
@@ -62,9 +61,9 @@ import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.StateFlow
 
-private val TouchTargetMin = 48.dp
-private val NoticeCornerRadius = 18.dp
-private val IconSize = 18.dp
+internal val TouchTargetMin = 48.dp
+internal val NoticeCornerRadius = 18.dp
+internal val IconSize = 18.dp
 private const val STALE_TRAIL_ALPHA = 0.6f
 
 /**
@@ -89,7 +88,7 @@ internal fun RecordingHeaderBar(
         contextActions = sheetActions,
         subtitle = {
             Text(
-                text = phaseLabel(session.phase, session.isAutoPaused),
+                text = phaseLabel(session),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
@@ -98,10 +97,14 @@ internal fun RecordingHeaderBar(
             )
         }
     ) {
-        RecordingPointBadge(
-            statsFlow = statsFlow,
-            modifier = Modifier.padding(end = SheetHeaderFilledActionEndPadding)
-        )
+        // A kept recording's points are in its journal, not in the live count, which starts again at
+        // zero: a badge reading "0 points" beside it would say the kept hike is empty.
+        if (session.keptRecording == null) {
+            RecordingPointBadge(
+                statsFlow = statsFlow,
+                modifier = Modifier.padding(end = SheetHeaderFilledActionEndPadding)
+            )
+        }
     }
 }
 
@@ -320,90 +323,20 @@ internal fun RecordingConditionsNotice(session: RecordingSessionState) {
     }
 }
 
-@Composable
-internal fun RecordingFailureBanner(
-    failure: RecordingFailure,
-    canRetrySave: Boolean,
-    onAction: (RecordingAction) -> Unit
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(NoticeCornerRadius),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(OpenHikesTestTags.RECORDING_FAILURE_DIALOG)
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(
-                    painter = androidx.compose.ui.res.painterResource(OpenHikesIcons.Warning),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.size(IconSize)
-                )
-                Text(
-                    text = failureMessage(failure),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (canRetrySave) {
-                    Button(
-                        onClick = { onAction(RecordingAction.RetrySave) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = TouchTargetMin)
-                            .testTag(OpenHikesTestTags.RECORDING_RETRY_SAVE)
-                    ) {
-                        Text(stringResource(R.string.recording_action_retry_save))
-                    }
-                    OutlinedButton(
-                        onClick = { onAction(RecordingAction.RequestDiscard) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = TouchTargetMin)
-                            .testTag(OpenHikesTestTags.RECORDING_DISCARD_BUTTON)
-                    ) {
-                        Text(stringResource(R.string.recording_action_discard))
-                    }
-                } else {
-                    Button(
-                        onClick = { onAction(RecordingAction.TryAgain) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = TouchTargetMin)
-                            .testTag(OpenHikesTestTags.RECORDING_TRY_AGAIN_BUTTON)
-                    ) {
-                        Text(stringResource(R.string.recording_action_try_again))
-                    }
-                    TextButton(
-                        onClick = { onAction(RecordingAction.DismissFailure) },
-                        modifier = Modifier.defaultMinSize(minHeight = TouchTargetMin)
-                    ) {
-                        Text(stringResource(R.string.recording_action_dismiss))
-                    }
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun RecordingControlsBar(session: RecordingSessionState, onAction: (RecordingAction) -> Unit) {
+internal fun RecordingControlsBar(
+    session: RecordingSessionState,
+    keptCard: KeptRecordingCardState,
+    distanceUnit: DistanceUnit,
+    onAction: (RecordingAction) -> Unit
+) {
+    val kept = session.keptRecording
     when (session.phase) {
-        RecordingPhase.IDLE -> Button(
-            onClick = { onAction(RecordingAction.Start) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = TouchTargetMin)
-                .testTag(OpenHikesTestTags.RECORDING_START_BUTTON)
-        ) {
-            Icon(
-                painter = androidx.compose.ui.res.painterResource(OpenHikesIcons.Record),
-                contentDescription = null,
-                modifier = Modifier.size(IconSize)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.recording_action_start))
+        RecordingPhase.IDLE -> if (kept != null) {
+            RecordingKeptCard(kept = kept, cardState = keptCard, distanceUnit = distanceUnit, onAction = onAction)
+        } else {
+            RecordingStartButton(onAction = onAction)
         }
         RecordingPhase.WAITING_FOR_FIX,
         RecordingPhase.RECORDING -> RecordingActiveControlsRow(onAction = onAction)
@@ -411,6 +344,25 @@ internal fun RecordingControlsBar(session: RecordingSessionState, onAction: (Rec
         RecordingPhase.SAVING,
         RecordingPhase.RECOVERING -> LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         RecordingPhase.FAILED -> Unit
+    }
+}
+
+@Composable
+private fun RecordingStartButton(onAction: (RecordingAction) -> Unit) {
+    Button(
+        onClick = { onAction(RecordingAction.Start) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = TouchTargetMin)
+            .testTag(OpenHikesTestTags.RECORDING_START_BUTTON)
+    ) {
+        Icon(
+            painter = androidx.compose.ui.res.painterResource(OpenHikesIcons.Record),
+            contentDescription = null,
+            modifier = Modifier.size(IconSize)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(stringResource(R.string.recording_action_start))
     }
 }
 
@@ -508,29 +460,23 @@ private fun RecordingPausedControlsColumn(onAction: (RecordingAction) -> Unit) {
 }
 
 @Composable
-private fun phaseLabel(phase: RecordingPhase, isAutoPaused: Boolean): String = when (phase) {
-    RecordingPhase.IDLE -> stringResource(R.string.recording_phase_idle)
+private fun phaseLabel(session: RecordingSessionState): String = when (session.phase) {
+    // Nothing can be recorded until the kept hike is saved, so this screen is not ready to record.
+    RecordingPhase.IDLE -> if (session.keptRecording != null) {
+        stringResource(R.string.recording_kept_title)
+    } else {
+        stringResource(R.string.recording_phase_idle)
+    }
     RecordingPhase.RECOVERING -> stringResource(R.string.recording_phase_recovering)
     RecordingPhase.WAITING_FOR_FIX -> stringResource(R.string.recording_phase_waiting_for_fix)
     RecordingPhase.RECORDING -> stringResource(R.string.recording_phase_recording)
-    RecordingPhase.PAUSED -> if (isAutoPaused) {
+    RecordingPhase.PAUSED -> if (session.isAutoPaused) {
         stringResource(R.string.recording_phase_auto_paused)
     } else {
         stringResource(R.string.recording_phase_paused)
     }
     RecordingPhase.SAVING -> stringResource(R.string.recording_phase_saving)
     RecordingPhase.FAILED -> stringResource(R.string.recording_phase_failed)
-}
-
-@Composable
-private fun failureMessage(failure: RecordingFailure): String = when (failure) {
-    RecordingFailure.LocationDenied -> stringResource(R.string.recording_failure_location_denied)
-    RecordingFailure.PreciseLocationRequired -> stringResource(R.string.recording_failure_precise_required)
-    RecordingFailure.TooShort -> stringResource(R.string.recording_failure_too_short)
-    RecordingFailure.StorageUnavailable -> stringResource(R.string.recording_failure_storage_unavailable)
-    is RecordingFailure.Storage -> stringResource(R.string.recording_failure_storage)
-    is RecordingFailure.Save -> stringResource(R.string.recording_failure_save_generic)
-    is RecordingFailure.Discard -> stringResource(R.string.recording_failure_discard)
 }
 
 @Composable

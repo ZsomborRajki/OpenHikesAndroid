@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">OK</string>
     <string name="hikes_reorder_hint">Folosiți săgețile pentru a vă ordona biblioteca.</string>
     <string name="hikes_totals_button">Totaluri</string>
+    <string name="hikes_history_button">Istoric</string>
+    <string name="hikes_history_empty_title">Încă nicio drumeție</string>
+    <string name="hikes_history_error_title">Nu s-a putut încărca istoricul</string>
+    <string name="hikes_history_row_hiked">Parcurs: %1$s</string>
     <string name="library_totals_title">Totaluri</string>
     <string name="library_totals_all_time">Tot timpul</string>
     <string name="library_totals_records">Recorduri</string>
@@ -63,6 +67,7 @@
     <string name="hikes_import_error_too_large">Acest fișier GPX este prea mare pentru a fi importat.</string>
     <string name="hikes_import_error_too_short">Această drumeție are nevoie de cel puțin două puncte pentru a forma o rută.</string>
     <string name="hikes_import_error_unreadable">Acest fișier nu a putut fi citit. Verificați dacă este un fișier .gpx valid.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes nu a putut deschide drumețiile salvate, deci importul este oprit deocamdată. Nu s-a importat nimic.</string>
     <string name="hikes_error_dismiss">Închideți</string>
     <string name="hikes_delete_dialog_title">Ștergeți drumeția?</string>
     <string name="hikes_delete_dialog_body">Eliminați „%1$s” din bibliotecă? Ruta și locurile salvate vor fi eliminate de pe acest dispozitiv.</string>
@@ -314,4 +319,13 @@
     <string name="shared_hike_already_saved">Ați adăugat deja această drumeție.</string>
     <string name="shared_hike_notes_heading">Notițe</string>
     <string name="shared_hike_adding">Se adaugă la drumețiile mele…</string>
+    <string name="hike_detail_offline_tiles">Dale offline</string>
+    <string name="hike_detail_delete_offline_tiles">Ștergeți dalele offline ale acestei drumeții</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Dalele offline ale acestei drumeții nu au putut fi șterse. Reîncercați.</string>
+    <string name="hike_detail_auto_saving_tiles">Se salvează automat dalele de lângă traseu pe măsură ce explorați harta (%1$s până acum).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">S-a salvat automat %1$s dală lângă traseu – limita de spațiu a fost atinsă.</item>
+        <item quantity="few">S-au salvat automat %1$s dale lângă traseu – limita de spațiu a fost atinsă.</item>
+        <item quantity="other">S-au salvat automat %1$s de dale lângă traseu – limita de spațiu a fost atinsă.</item>
+    </plurals>
 </resources>

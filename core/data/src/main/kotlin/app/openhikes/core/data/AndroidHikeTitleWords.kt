@@ -5,7 +5,8 @@ import app.openhikes.core.common.HikeTitleWords
 
 /**
  * [HikeTitleWords] read from this module's string resources, in the app's language at the moment a
- * hike is named: when a drawn trail is saved, a GPX file is imported, or a backup is restored. Also
+ * hike is named: when a drawn trail is saved, a GPX file is imported, a backup is restored, or a
+ * hike recorded on the watch arrives. Also
  * what the trail maker offers as the name it will save, so the two agree.
  */
 class AndroidHikeTitleWords(private val context: Context) : HikeTitleWords {
@@ -19,4 +20,6 @@ class AndroidHikeTitleWords(private val context: Context) : HikeTitleWords {
     override fun importedHike(): String = context.getString(R.string.hike_title_imported)
 
     override fun restoredHike(): String = context.getString(R.string.hike_title_restored)
+
+    override fun watchHike(recordedOn: String): String = context.getString(R.string.hike_title_watch_hike, recordedOn)
 }

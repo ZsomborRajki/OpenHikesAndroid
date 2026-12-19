@@ -7,8 +7,28 @@
     <string name="settings_section_recording">Záznam a trasa</string>
     <string name="settings_auto_pause_title">Automatické pozastavení</string>
     <string name="settings_auto_pause_summary">Pozastaví záznam, když se na pět minut zastavíte, a pokračuje, když vyrazíte dál.</string>
+    <string name="settings_motion_sensors_title">Snímače pohybu</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes při záznamu se zapnutým automatickým pozastavením čte krokoměr, aby rozeznal odpočinek od chůze a poznal, kudy jste šli, i když to GPS nedokáže.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Povolte OpenHikes při záznamu se zapnutým automatickým pozastavením číst krokoměr, aby rozeznal odpočinek od chůze a poznal, kudy jste šli, i když to GPS nedokáže.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">OpenHikes při záznamu se zapnutým automatickým pozastavením čte krokoměr, aby rozeznal odpočinek od chůze. Povolte mu také poznat, kudy jste šli, když to GPS nedokáže.</string>
+    <string name="settings_motion_sensors_allow">Povolit</string>
+    <string name="settings_motion_sensors_open_system_settings">Otevře se v nastavení systému</string>
     <string name="settings_hike_reminders_title">Připomínky během túry</string>
     <string name="settings_hike_reminders_summary">Upozorní vás, když vyrazíte při pozastavené túře, zastavíte se na 15 minut během záznamu nebo na 30 minut při automatickém pozastavení, opustíte sledovanou trasu nebo když hrozí, že dorazíte po setmění.</string>
+    <string name="settings_background_tracking_title">Sledování trasy na pozadí</string>
+    <string name="settings_background_tracking_summary">OpenHikes může občas zkontrolovat vaši polohu, i když je aplikace zavřená, aby vás začal vést po trase, kterou jste naposledy otevřeli, jakmile po ní vyrazíte.</string>
+    <string name="settings_background_tracking_needs_all_the_time">OpenHikes nemá povoleno používat vaši polohu neustále, takže to nemůže fungovat.</string>
+    <string name="settings_background_tracking_needs_precise">OpenHikes smí používat jen vaši přibližnou polohu, takže nepozná, kdy dorazíte k trase.</string>
+    <string name="settings_background_tracking_needs_notifications">OpenHikes nemá povoleno zobrazovat oznámení, takže to nemůže fungovat.</string>
+    <string name="settings_background_tracking_battery_restricted">Využití baterie je pro OpenHikes omezené, takže to nemusí fungovat, když je aplikace OpenHikes zavřená.</string>
+    <string name="settings_background_tracking_open_settings">Otevřít Nastavení</string>
+    <string name="settings_background_tracking_waiting">Otevřete trasu se zapnutou funkcí Jít po této trase a tím ji zvolíte.</string>
+    <string name="settings_background_tracking_watching">Čeká se na trasu %1$s</string>
+    <string name="settings_background_tracking_disclosure_title">Používat polohu, i když je aplikace zavřená?</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes shromažďuje údaje o poloze, aby poznala, kdy dorazíte k trase, kterou jste naposledy otevřeli, a jakmile po ní vyrazíte, začala vás po ní vést, i když je aplikace zavřená nebo se nepoužívá. Kontrolované polohy zůstávají v tomto telefonu: nikdy se neukládají k túře a nikdy se nikam neodesílají.\n\nPokud nechcete, můžete vedení po trase dál zapínat sami, jako dosud. Změnit to můžete kdykoli v Nastavení.</string>
+    <string name="settings_background_tracking_disclosure_steps">Pro zapnutí povolte polohu a oznámení, až se Android zeptá, a pak v nastavení, které otevře, zvolte „%1$s“.</string>
+    <string name="settings_background_tracking_disclosure_continue">Pokračovat</string>
+    <string name="settings_background_tracking_disclosure_not_now">Teď ne</string>
     <string name="settings_live_updates_title">Živé aktualizace</string>
     <string name="settings_live_updates_summary">Během záznamu nebo sledování zobrazuje vzdálenost, uplynulý čas a postup na trase v trvalém oznámení.</string>
     <string name="settings_keep_screen_awake_title">Nechat obrazovku zapnutou</string>
@@ -131,6 +151,7 @@
     <string name="settings_restore_error_too_large">Tato záloha je pro obnovení příliš velká. Uvolněte místo a zkuste to znovu.</string>
     <string name="settings_restore_error_unreadable">Tuto zálohu se nepodařilo přečíst. Může být poškozená nebo neúplná.</string>
     <string name="settings_restore_error_save">Nepodařilo se uložit všechny obnovené túry. Zkontrolujte volné místo a obnovte znovu, abyste přidali zbytek.</string>
+    <string name="settings_library_unavailable_error">Uložené túry se nepodařilo otevřít, takže zálohování a obnovení jsou zatím vypnuté. Uložené túry zůstaly nedotčené.</string>
     <string name="settings_backup_outcome_dismiss">Zavřít</string>
     <string name="settings_save_error_single_message">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>
     <plurals name="settings_save_error_multiple_message">
@@ -139,4 +160,17 @@
         <item quantity="many">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
         <item quantity="other">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Mapy uložené s túrami</string>
+    <string name="settings_auto_save_tiles_title">Automaticky ukládat dlaždice</string>
+    <string name="settings_auto_save_tiles_summary">Při procházení uloží mapu kolem túry, aby byla k dispozici i bez signálu. Celou zemi stáhnete v Offline mapách.</string>
+    <string name="settings_delete_saved_tiles">Smazat všechny uložené dlaždice</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Smazat všechny uložené dlaždice map?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Vaše túry přijdou o offline mapy a vymaže se i mezipaměť map. Dlaždice se znovu stáhnou, až budete mapy zase prohlížet online.</string>
+    <string name="settings_delete_saved_tiles_confirm">Smazat vše</string>
+    <string name="settings_delete_saved_tiles_cancel">Zrušit</string>
+    <string name="settings_delete_saved_tiles_failed">Některé uložené dlaždice se nepodařilo smazat. Co zbylo, ukazují Mapy uložené s túrami.</string>
+    <string name="settings_section_subscription">Předplatné</string>
+    <string name="settings_pro_subscribed">Předplaceno</string>
+    <string name="settings_pro_paywall_hint">Otevře obrazovku předplatného, kde lze také obnovit nákupy.</string>
+    <string name="settings_pro_manage_hint">Otevře nastavení předplatného v Google Play.</string>
 </resources>

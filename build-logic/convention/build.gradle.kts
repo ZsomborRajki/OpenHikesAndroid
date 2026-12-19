@@ -28,6 +28,10 @@ dependencies {
     compileOnly(libs.kotlin.gradlePlugin)
     compileOnly(libs.ksp.gradlePlugin)
     compileOnly(libs.ktlint.gradlePlugin)
+    compileOnly(libs.room.gradlePlugin)
+
+    testImplementation(libs.junit4)
+    testImplementation(libs.truth)
 }
 
 tasks {
@@ -55,6 +59,10 @@ gradlePlugin {
             id = "openhikes.android.library.compose"
             implementationClass = "app.openhikes.buildlogic.AndroidLibraryComposeConventionPlugin"
         }
+        register("androidTest") {
+            id = "openhikes.android.test"
+            implementationClass = "app.openhikes.buildlogic.AndroidTestConventionPlugin"
+        }
         register("wearApplication") {
             id = "openhikes.android.wear.application"
             implementationClass = "app.openhikes.buildlogic.WearApplicationConventionPlugin"
@@ -71,6 +79,10 @@ gradlePlugin {
             id = "openhikes.jvm.library"
             implementationClass = "app.openhikes.buildlogic.JvmLibraryConventionPlugin"
         }
+        register("androidRoom") {
+            id = "openhikes.android.room"
+            implementationClass = "app.openhikes.buildlogic.AndroidRoomConventionPlugin"
+        }
         register("hilt") {
             id = "openhikes.hilt"
             implementationClass = "app.openhikes.buildlogic.HiltConventionPlugin"
@@ -82,6 +94,14 @@ gradlePlugin {
         register("recompositionTrace") {
             id = "openhikes.recomposition.trace"
             implementationClass = "app.openhikes.buildlogic.RecompositionTraceConventionPlugin"
+        }
+        register("release") {
+            id = "openhikes.release"
+            implementationClass = "app.openhikes.buildlogic.ReleaseConventionPlugin"
+        }
+        register("releaseJourney") {
+            id = "openhikes.release.journey"
+            implementationClass = "app.openhikes.buildlogic.ReleaseJourneyConventionPlugin"
         }
     }
 }

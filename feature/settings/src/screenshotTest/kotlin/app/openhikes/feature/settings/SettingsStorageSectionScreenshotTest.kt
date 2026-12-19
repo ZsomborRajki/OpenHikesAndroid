@@ -35,14 +35,21 @@ fun SettingsStorageMeasuredDarkPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Storage Clearing Large Font 200%", showBackground = true, widthDp = 411, fontScale = 2.0f)
+@Preview(
+    name = "Storage Clearing Large Font 200%",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 1300,
+    fontScale = 2.0f
+)
 @Composable
 fun SettingsStorageClearingLargeFontPreview() {
     StorageSectionPreviewSurface(
         darkTheme = false,
         offlineMapsBytes = 0L,
         photoBytes = 186_000_000L,
-        mapCacheBytes = null
+        mapCacheBytes = null,
+        autoSavesTiles = false
     )
 }
 
@@ -51,7 +58,9 @@ private fun StorageSectionPreviewSurface(
     darkTheme: Boolean,
     offlineMapsBytes: Long,
     photoBytes: Long?,
-    mapCacheBytes: Long?
+    mapCacheBytes: Long?,
+    keptTileBytes: Long? = 63_800_000L,
+    autoSavesTiles: Boolean = true
 ) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
@@ -61,8 +70,9 @@ private fun StorageSectionPreviewSurface(
                     photoBytes = photoBytes,
                     mapCacheBytes = mapCacheBytes,
                     canClearMapCache = (mapCacheBytes ?: 0L) > 0L,
-                    onOpenOfflineMaps = {},
-                    onClearMapCache = {}
+                    keptTileBytes = keptTileBytes,
+                    autoSavesTiles = autoSavesTiles,
+                    actions = SettingsStorageActions()
                 )
             }
         }

@@ -66,13 +66,35 @@ Supporting reference docs:
   `SharedPreferences`, KAPT, or pre-Android-15 compatibility shims.
 - **No glassmorphism chrome.** Use Material 3 Expressive tonal surface
   containers, dynamic color, and spring motion (`MotionScheme.expressive()`).
-- **Secrets & distributed APK hygiene.** Optional developer map keys (Stadia,
-  Thunderforest) live in gitignored `local.properties` / `secrets.properties`
-  injected via `BuildConfig` for **local builds only**. Never commit secrets,
-  and never embed private or unrestricted provider credentials into distributed
-  APKs — distributed builds may include only credentials the provider explicitly
-  supports for public mobile clients with appropriate restrictions. A build with
-  no keys must compile, run, and render the free OpenHikes map cleanly.
+- **Secrets & distributed APK hygiene.** The Stadia and Thunderforest map keys
+  ship only in the Google Play bundle, as the iOS release does, for the
+  OpenHikes Pro styles: `app/build.gradle.kts` puts them in `BuildConfig` only
+  when the build runs `bundleRelease` alone (with `clean` at most). On CI that
+  build reads only the `STADIA_API_KEY` / `THUNDERFOREST_API_KEY` Gradle
+  properties or environment variables (CI secrets), never a local file; a local
+  bundle reads gitignored `secrets.properties` / `local.properties` first. Every
+  other release, benchmark, or test task builds keyless and reads neither, and a
+  debug build reads only the local files, so tests run keyless. A release
+  bundle without both keys is never built: asking for one without them fails,
+  and `VerifyPlayBundleKeysTask` fails a bundle reached any other way (`bR`, a
+  publishing task that depends on it), so a release workflow runs
+  `./gradlew :app:bundleRelease --no-build-cache` on its own (CI refuses it with
+  the build cache on) and uploads the file in a separate step. The build never
+  prints a key, and a workflow exports the two secrets only to the step that
+  runs `bundleRelease`, never to verify, instrumented, or benchmark jobs
+  (`:wear:bundleRelease`, the watch's, has no map and needs no keys). The upload
+  key that signs both Play bundles is a secret of the same kind: `release` in
+  `:app` and `:wear` is signed only when the `OPENHIKES_UPLOAD_*` environment
+  variables name it (build-logic's `UploadSigning`), never from a file in the
+  checkout or a Gradle property, and builds unsigned without them;
+  `benchmarkRelease` keeps the debug key. Only
+  `.github/workflows/release.yml` signs and uploads to Google Play
+  ([docs/releasing.md](docs/releasing.md)). Never
+  commit secrets, and never embed any other private or unrestricted provider
+  credential into a distributed APK — distributed builds may include only
+  credentials the provider supports for public mobile clients with appropriate
+  restrictions. A build with no keys must compile, run, and render the free
+  OpenHikes map cleanly, and never shows or sells a style it cannot draw.
 - **Recomposition isolation on hot paths.** High-frequency state (GPS fixes,
   recording timer ticks, chart scrub position, camera bounds) must be read only
   in leaf composables or deferred to layout/draw phases — never hoisted into
@@ -83,7 +105,11 @@ Supporting reference docs:
 - **Deterministic test seams.** Tests never touch the network, real GPS, wall
   clock, or singletons. Every external dependency sits behind an injectable seam
   in `:core:*` with fakes in `:core:testing` (pure JVM) or
-  `:core:testing-android` (Android/Compose).
+  `:core:testing-android` (Android/Compose). The one bounded exception is
+  `:releasetest`'s journey against the minified build, which by design has no
+  seams: it takes the device offline and stands in for GPS with the platform's
+  test provider, but its walk runs on the device's real clock (see
+  [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md#the-minified-release-journey-releasetest)).
 - **No fixed sleeps as barriers.** Never use `Thread.sleep` or arbitrary
   `delay(...)` to wait for UI or async work. Use Compose clock/semantics
   synchronization, `waitUntil`, `TestDispatcher`, and Turbine.
@@ -130,11 +156,18 @@ beta/experimental Jetpack APIs directly.
     - `openhikes.android.feature` (Compose, M3E, Nav3, Hilt, Lifecycle, tests)
     - `openhikes.android.wear.application` (Wear OS app: Compose for Wear OS
       Material 3, no Gradle Managed Devices)
+    - `openhikes.android.test` (self-instrumenting `com.android.test` module
+      that drives an installed app on the Gradle Managed Devices)
     - `openhikes.jvm.library` (pure Kotlin JVM — zero Android coupling)
     - `openhikes.hilt` (KSP-backed Hilt — never KAPT)
+    - `openhikes.android.room` (Room on KSP with exported schemas checked in
+      under the module’s `schemas/`, which are also its unit tests’ assets)
     - `openhikes.lint` (Ktlint + type-resolved Detekt 2.0 + Android/Compose lint)
     - `openhikes.recomposition.trace` (the report tasks of the optional
       recomposition trace; `:core:testing` alone applies it)
+    - `openhikes.release` (root project: `releaseVersions`, the version name
+      and both version codes from the release tag and run number, which the
+      application plugins stamp on `:app` and `:wear`)
 - **Language & compiler:**
   - **Kotlin 2.3+** with `alias(libs.plugins.compose.compiler)`, Strong Skipping
     Mode enabled, and `allWarningsAsErrors = true` on all project modules.
@@ -191,11 +224,28 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    (the Wearable Data Layer), and only `:app` and `:wear` depend on it. It sends
    `MessageClient` messages to nearby nodes only — never `DataClient`, which can
    sync through the cloud — and degrades to no peers without Play services.
-   Tests replace it with `FakeWearableMessageLink`. The one exception is `:app`'s
-   `PlayAppReviewPrompt` and its test, the only code that uses the Play review
-   library (`com.google.android.play.core.review`): that library answers through
-   Play services tasks (`com.google.android.gms.tasks`), which they touch and
-   nothing else of `com.google.android.gms.*`.
+   Tests replace it with `FakeWearableMessageLink`. There are two exceptions,
+   both in `:app`. `PlayAppReviewPrompt` and its test are the only code that
+   uses the Play review library (`com.google.android.play.core.review`): that
+   library answers through Play services tasks (`com.google.android.gms.tasks`),
+   which they touch and nothing else of `com.google.android.gms.*`.
+   `PlayBillingSubscriptionStore` is the only code that uses the Play Billing
+   Library (`com.android.billingclient`), behind the `SubscriptionStore` seam in
+   `:core:common`: that library brings Play services in as its own dependency,
+   and the store touches nothing of `com.google.android.gms.*`. Tests replace it
+   with `FakeSubscriptionStore`.
+8. `:releasetest` (`openhikes.android.test`) drives `:app`'s minified
+   `benchmarkRelease` build from its own process through UiAutomator, with no
+   test hooks in the app, on Gradle Managed Devices only (its connected-device
+   runs are refused unless `-Popenhikes.releasetest.connectedDevices=true`).
+   It depends on no project module: it keeps its own copies of the test tags
+   and map colors it reads (`releasetest/src/appContract`), which `:core:map`'s
+   unit tests compile and check against the app's. `benchmarkRelease` alone
+   trusts the journey's test anchor, made for each build and never committed,
+   and only for the hosts the journey serves; `release` and the Play bundles
+   carry no network security config and allow no cleartext traffic, which
+   `:app`'s `GooglePlayRecordTest` and the release workflow's bundle check
+   enforce.
 
 ### Storage & backup policy
 
@@ -288,11 +338,29 @@ contracts across every slice:
 - **Hike truth vs. device-local state:** Separate portable hike data (`Hike`,
   `HikeWalk`, `TrailPoint`) from `HikeLocalState` (walk progress, draft
   ownership, offline claims, local paths).
+- **History lists what Totals counts:** My Hikes' *History* is exactly the
+  outings `LibraryTotals` counts, from the same `LibraryMetricsStore` sweep: a
+  recording or timed GPX file once, each walk along a saved trail once, never
+  a recording's own walk. A recording whose line lost its times keeps the clock
+  of the walk it wrote of itself. The switch starts off at every launch.
 - **Bounded titles (grapheme-cluster safe):** Cap hike titles at **128 extended
   grapheme clusters** and **512 UTF-8 bytes**, truncating only on whole extended
   grapheme cluster boundaries (never UTF-16 `String.take(128)`, which cuts 4-byte
   emoji in half and can split flags or ZWJ sequences). Apply the exact same rule
   to typed titles and GPX track names, including filename fallbacks.
+- **A library that could not be opened is never treated as empty:** on a
+  launch whose databases could not be opened (`LibraryStorage` answers
+  `TEMPORARY`) the files stay untouched, and nothing that reconciles disk, a
+  system surface, a backup, Health Connect, or another device against the
+  library deletes, overwrites, or reports as gone what the empty stand-in lacks.
+  Each such consumer asks `LibraryStorage.isDurable()` first; a new one joins
+  the list in `LibraryStorage`’s KDoc. Nor is anything added to the stand-in
+  that would look saved and be gone at the next launch: imports and saves are
+  refused. A hike can still be recorded, one at a time: Stop keeps it on the
+  device rather than saving it, no new recording starts until it is saved or
+  the hiker discards it, and the first launch that opens the library saves it
+  once, as the Stop that kept it would have, before anything can start a
+  recording and without the rating prompt.
 - **Recording outranks trail following** on notifications, Live Updates,
   widgets, and launcher shortcuts.
 - **Health Connect is opt-in and write-only:** nothing is written until the
@@ -315,6 +383,21 @@ contracts across every slice:
   only pacing, and nothing branches on the outcome, which Play never tells.
   Callers ask through the `AppReviewPrompt` seam (`:core:common`); only `:app`'s
   `PlayAppReviewPrompt` reaches Play, and test graphs bind `FakeAppReviewPrompt`.
+- **Background location is opt-in and for one feature:** only *Background
+  Trail Tracking* uses location while OpenHikes is closed. Its switch is off by
+  default, the in-app disclosure comes before Android's grant is asked for, and
+  `ACCESS_BACKGROUND_LOCATION` is requested only from that switch. It watches
+  through the platform `LocationManager`, never Play services, keeps its armed
+  trail in no-backup storage, and starts nothing while a recording is under
+  way; the privacy policy says what it keeps and when it is cleared. Nothing
+  runs without notifications allowed. A delivery at the trail is never a walk
+  by itself: it only begins a bounded confirmation (`ArrivalConfirmation`) under
+  a notification that says so, the walk starts on the same evidence as the
+  in-app auto-start, and a walk started with the app closed reads nothing over
+  the network.
+  A recording or a follow on the phone or the watch, in its `location`
+  foreground service started from a tap with the app on screen, is
+  while-in-use location, not background location, and asks for no more.
 - **One recording, one owner:** the device that started a recording owns it.
   The watch mirrors and drives a phone recording only through the paths the
   Quick Settings tile uses (`RecordingController` pause/resume against the
@@ -322,13 +405,42 @@ contracts across every slice:
   exported phone component; a phone recording outranks the watch's. Community,
   photos, weather, and offline maps stay off the watch; a trail sent to it
   carries only its simplified line, pause breaks, and junction turns, and
-  following it there records nothing.
+  following it there records nothing. A hike the watch records alone stays on
+  the watch until the phone answers that it stored it, and reaches the
+  library only through `WatchWalkReceiver`, keyed by the watch's walk id and
+  the digest of the version sent, so a resend is never a second hike and a
+  different version is never lost, changing no recording on the phone. Only
+  the hiker or the phone asks for a send (opening the watch app, Stop, Try
+  again, the phone's app starting), and a send nobody asked for, the bounded
+  background retry's (`WatchWalkBackgroundRetry`) among them, sends nothing
+  while either device records.
 - **Exported links only show or ask:** `openhikes://` links on the exported
   `MainActivity` (widgets, recent-hike shortcuts, Assistant capabilities) never
   start, stop, or discard a recording by themselves. Commands that act arrive
   only through the non-exported `QuickSettingsCommandActivity` trampoline
   (Quick Settings tile, static launcher shortcuts), and every Start lands
   through `QuickSettingsRecordingCoordinator.foregroundStartHandoff()`.
+- **One gate for OpenHikes Pro:** `MapStyle.requiresPro` in `MapStyleCatalog`
+  says what Pro unlocks, and `MapStyleCatalog.renderable(id, keys,
+  entitlement)` is the only way a stored style becomes the drawn one, wherever
+  a style is chosen or drawn (the shell, Map Modes, Offline Maps, hike details,
+  the route style editor, share cards, and the MapLibre renderer, which gates
+  again on its own so no keyed tile is asked for without Pro). The paywall
+  lists `MapStyleCatalog.proStyles(keys)`: everything it sells, and only what
+  this build can draw. A locked or lapsed style draws the free map without
+  overwriting the stored choice, so it returns with Pro; Map Modes keeps that
+  choice selected and locked with one line saying the free map is shown, and
+  the map's outline and chrome follow the drawn style. Offline tiles of a Pro
+  style are served only while it passes `renderable`, never answer a free
+  style's requests, and stay on the device and in Storage through a lapse, to
+  come back with Pro. Play's last real answer is remembered, in no-backup
+  storage; a failure or a phone without Play is never remembered, and a check
+  that gets no answer locks Pro unless Play said "yes" within a short grace. Play
+  Billing lives only in `:app` behind `SubscriptionStore`, connecting at every
+  foreground (purchases made outside the app must be acknowledged within
+  three days). Tests and UI-test launches never reach Play and start without
+  Pro, granting it where they need it; debug builds alone can grant it at
+  launch (`LaunchConfig.grantsPro`), and no release source names that grant.
 - **Map isolation & attribution:** Keep all `org.maplibre.*` usage inside
   `:core:map` behind `TrailMapHost`; never do synchronous disk/network I/O on
   render threads; always render required OSM/WorldCover/Waymarked/provider
@@ -368,7 +480,8 @@ contracts across every slice:
   from the entries already there. Copy with no words to translate (`%1$s · %2$s`,
   provider names) is `translatable="false"`. `TranslationCatalogTest` (`:app`)
   fails on a missing translation, a dropped or retyped placeholder, a missing
-  plural category, or a straight quote; screenshot goldens stay English.
+  plural category, or a straight quote; screenshot goldens stay English, except
+  the Wear OS matrix, which also records its longest-worded translation (French).
 
 ---
 
@@ -391,8 +504,9 @@ contracts across every slice:
 ## Build, lint, and test commands
 
 *(CI gates in `.github/workflows/ci.yml` map 1:1 to these commands; `verify`
-runs the full gate's tasks in four sequential invocations, `:app`'s Robolectric
-journeys last and alone, so they never compete for the runner's memory. See
+runs the full gate's tasks in five sequential invocations, the minified release
+apps on their own and `:app`'s Robolectric journeys last and alone, so they
+never compete for the runner's memory. See
 [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) for the 3-tier test
 strategy and static analysis details.)*
 
@@ -406,8 +520,12 @@ strategy and static analysis details.)*
 # Android/Slack Compose lint
 ./gradlew detektAll lintDebug
 
-# Tier 1 + Tier 2: pure JVM unit tests (`test`) + Android/Robolectric tests (`testDebugUnitTest`)
+# Tier 1 + Tier 2: pure JVM unit tests (`test`, build-logic's included) + Android/Robolectric tests (`testDebugUnitTest`)
 ./gradlew test testDebugUnitTest
+
+# The release workflow's scripts: the Play upload against a fake Play, and the bundle checks.
+# release.yml's dry run runs them on pull requests that touch the release path (docs/releasing.md)
+python3 -m unittest discover -s .github/scripts/release -p 'test_*.py'
 
 # Narrow to a single module or test class
 ./gradlew :core:model:test
@@ -424,9 +542,11 @@ strategy and static analysis details.)*
 # Optional, never part of the gate: which composables each statement of the chosen
 # Robolectric tests made run, and why → build/recomposition-trace/report.md
 ./gradlew :app:testDebugUnitTest --tests "*.WalkTimeLeftJourneyTest" -Popenhikes.recompositionTrace
+# Tier 3: the minified release journey (R8 + resource shrinking, debug-signed)
+./gradlew :releasetest:pixelPhoneApi36BenchmarkReleaseAndroidTest
 
 # Full local & CI verification gate before opening a PR
-./gradlew ktlintCheck detektAll lintDebug test testDebugUnitTest testDebugScreenshotTestDefaultTestSuite assembleDebug assembleDebugAndroidTest
+./gradlew ktlintCheck detektAll lintDebug test testDebugUnitTest testDebugScreenshotTestDefaultTestSuite assembleDebug assembleDebugAndroidTest :app:assembleRelease :wear:assembleRelease
 ```
 
 ---
@@ -449,9 +569,17 @@ decision:
   surfaces, dynamic color, and spring motion only.
 - **Fakes over mocks in tests.** Keep clean `:core:testing` (pure JVM) and
   `:core:testing-android` (Android/Compose) modules with reusable fakes.
-- **Clean schemas during pre-release development.** Keep Room schemas clean and
-  resettable in debug until the first public release ships; then freeze exported
-  schemas (`exportSchema = true`) and require tested migrations.
+- **Frozen Room schemas with tested migrations.** Both databases export their
+  schemas (`exportSchema = true`) to `core/database/schemas/`, checked in and
+  frozen at portable version 9 and device-local version 4 before the first
+  tester build. Every version bump ships its exported schema, a migration from
+  the version before, and a `MigrationTestHelper` test carrying rows written at
+  the frozen version across it, and the build's compiled schema identity must
+  match the checked-in schema of its version. Only debug builds fall back to
+  destructive migration; a release build that cannot open either file (a
+  version it cannot migrate, a schema mismatch, a file SQLite reports corrupt)
+  keeps both files untouched, runs that launch on temporary storage, and tells
+  the hiker.
 
 ---
 
@@ -464,8 +592,10 @@ Each fact lives in exactly one place:
 | `AGENTS.md` (this file) | Enforceable rules, toolchain floor, module boundaries, contracts, verification commands, and settled decisions. |
 | `docs/architecture.md` | Annotated module layout, storage/backup rules detail, shared iOS archive formats, MapLibre/network/Live Updates mechanics, M3E component guide. |
 | `docs/testing-and-roadmap.md` | 3-tier test pyramid details, how to run and read the recomposition trace, iOS test-porting workflow (`OpenHikesUITests`, fixtures, tags, `LaunchConfig`), static analysis wiring, the closed Phase 0–24 bootstrap roadmap. |
+| `docs/releasing.md` | How a release reaches Google Play: what the release workflow does and checks, what an approval trusts, version numbers, the owner's one-time Play Console, Google Cloud and GitHub setup with the secrets and variables it reads, cutting a release, and what to do when Play refuses one. |
 | `README.md` | What OpenHikes for Android is, setup prerequisites, and high-level layout (no engineering rationale). |
 | `CONTRIBUTING.md` | Short path to a first contribution; points here for rules. |
 | `docs/privacy-policy.md`, `docs/terms.md` | The Android app’s record of its privacy policy and terms (what it sends, stores, and asks permission for), updated in the pull request of each change that alters it. A hiker is given the published pages the app links to, not these files: openhikes.app, from the OpenHikesWeb repository, one page per document for both apps in each app language, updated from these files. |
+| `docs/google-play.md` | What the Play Console is told: the store listing, the Data safety, permission, foreground service and Health apps declarations, and the release checklist, updated in the pull request of each change that alters what the app declares (a permission, foreground service type, exported component, network host, or data sent). `GooglePlayRecordTest` (`:app`, `:wear`) fails when the release manifests and its inventory disagree. |
 | KDoc headers on owning types | Why a subsystem is designed a given way, measurements, and edge-case arguments. |
 | GitHub Issues | Open work, bugs, and undecided product questions. |

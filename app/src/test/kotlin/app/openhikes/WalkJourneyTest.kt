@@ -533,6 +533,9 @@ class WalkJourneyTest {
                 hasTestTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE),
                 WAIT_TIMEOUT_MILLIS
             )
+            // The chip, and the notice with it, show warnings on the moment the chip is tapped, but the
+            // walk turns them on only once the setting is stored, and ignores Retry until then.
+            composeRule.waitUntilMainLooperShows { trailWalkController.sessionState.value.isJunctionWarningsEnabled }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_RETRY).performClick()
 
             composeRule.waitUntilMainLooperShows { junctionVoice.retryCount == 1 }
@@ -639,7 +642,7 @@ class WalkJourneyTest {
             verticalAccuracyMeters = 4.0,
             speedMps = 1.4
         )
-        runBlocking { locationFeed.emitFix(fix) }
+        composeRule.emitFixAndWaitUntilHandled(locationFeed, fix)
     }
 
     private fun buildLaunchIntent(seedWalkPreset: String? = null, seedPhotoCount: Int = 0): Intent {

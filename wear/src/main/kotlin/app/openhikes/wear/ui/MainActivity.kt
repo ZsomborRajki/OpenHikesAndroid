@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,11 +28,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.SwipeToDismissBox
 import app.openhikes.core.model.WatchTrail
+import app.openhikes.wear.follow.TrailFollowState
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
- * The watch app's single activity, holding a small stack of screens: home, the phone's hike, a
- * kept trail, and the trail being followed. Back (the swipe from the edge) pops one.
+ * The watch app's single activity, holding a small stack of screens: home, the hike this watch
+ * records, the phone's hike, a kept trail, and the trail being followed. Back (the swipe from the
+ * edge) pops one.
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -56,6 +59,7 @@ class MainActivity : ComponentActivity() {
 
     private fun screenRequested(intent: Intent?): String? = when {
         intent == null -> null
+        intent.getBooleanExtra(EXTRA_OPEN_RECORD, false) -> RECORD
         intent.getBooleanExtra(EXTRA_OPEN_FOLLOW, false) -> FOLLOW
         intent.getBooleanExtra(EXTRA_OPEN_PHONE, false) -> PHONE
         else -> null
@@ -67,11 +71,15 @@ class MainActivity : ComponentActivity() {
 
         /** Set by the tile and the recording's ongoing activity, to open the phone's hike. */
         const val EXTRA_OPEN_PHONE = "app.openhikes.wear.OPEN_PHONE"
+
+        /** Set by the tile and the watch's own recording's ongoing activity, to open that hike. */
+        const val EXTRA_OPEN_RECORD = "app.openhikes.wear.OPEN_RECORD"
     }
 }
 
 private const val HOME = "home"
 private const val PHONE = "phone"
+private const val RECORD = "record"
 private const val FOLLOW = "follow"
 private const val TRAIL_PREFIX = "trail:"
 private const val NO_SCREEN = "none"
@@ -82,7 +90,9 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val shelf by viewModel.shelf.collectAsStateWithLifecycle()
     val following by viewModel.following.collectAsStateWithLifecycle()
     val phone by viewModel.phone.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onShown() }
+    val recording by viewModel.recording.collectAsStateWithLifecycle()
+    val waiting by viewModel.waiting.collectAsStateWithLifecycle()
+    OnEachShowing(viewModel::onShown)
     NotificationPermissionRequest()
     LaunchedEffect(openRequest) {
         if (openRequest != null) {
@@ -96,26 +106,24 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val screen: @Composable (String) -> Unit = { key ->
         when (key) {
             HOME -> WatchHomeScreen(
+                watch = recording,
+                waitingCount = waiting.waitingIds.size,
                 phone = phone.display,
                 trails = shelf?.trails,
                 following = following,
+                onOpenRecord = { push(RECORD) },
                 onOpenPhone = { push(PHONE) },
                 onOpenFollow = { push(FOLLOW) },
                 onOpenTrail = { push(TRAIL_PREFIX + it) }
             )
             PHONE -> PhoneRecordingRoute()
-            FOLLOW -> {
-                val state = following
-                if (state == null) {
-                    LaunchedEffect(Unit) { if (stack.last() == FOLLOW) pop() }
-                } else {
-                    TrailFollowScreen(
-                        state = state,
-                        onStop = viewModel::stopFollowing,
-                        onDismissCue = viewModel::dismissCue
-                    )
-                }
-            }
+            RECORD -> WatchRecordingRoute()
+            FOLLOW -> FollowRoute(
+                state = following,
+                onStop = viewModel::stopFollowing,
+                onDismissCue = viewModel::dismissCue,
+                onGone = { if (stack.last() == FOLLOW) pop() }
+            )
             else -> {
                 val hikeId = key.removePrefix(TRAIL_PREFIX)
                 TrailRoute(
@@ -132,6 +140,16 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
         }
     }
     ScreenStack(stack = stack, onPop = pop, screen = screen)
+}
+
+/** The trail being followed, until the follow is over and [onGone] takes the screen away. */
+@Composable
+private fun FollowRoute(state: TrailFollowState?, onStop: () -> Unit, onDismissCue: (Int) -> Unit, onGone: () -> Unit) {
+    if (state == null) {
+        LaunchedEffect(Unit) { onGone() }
+    } else {
+        TrailFollowScreen(state = state, onStop = onStop, onDismissCue = onDismissCue)
+    }
 }
 
 /**
@@ -205,6 +223,62 @@ private val LOCATION_PERMISSIONS = arrayOf(
     Manifest.permission.ACCESS_FINE_LOCATION,
     Manifest.permission.ACCESS_COARSE_LOCATION
 )
+
+/**
+ * Collects the watch's own hike for [WatchRecordingScreen]. Start, and Continue after an
+ * interruption, ask for precise location the first time, never at launch; the one asked for runs
+ * once it is allowed.
+ */
+@Composable
+private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchRecordingViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val waiting by viewModel.waiting.collectAsStateWithLifecycle()
+    var needsPermission by rememberSaveable { mutableStateOf(false) }
+    var afterPermission by rememberSaveable { mutableStateOf<String?>(null) }
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        needsPermission = !viewModel.hasPreciseLocation()
+        if (!needsPermission) {
+            if (afterPermission == AFTER_PERMISSION_CONTINUE) viewModel.continueInterrupted() else viewModel.start()
+        }
+        afterPermission = null
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onShown() }
+    // The screen's model lives as long as this screen, so the launcher alone keys the actions.
+    val actions = remember(permissions) {
+        fun withLocation(after: String, run: () -> Unit) {
+            if (viewModel.hasPreciseLocation()) {
+                run()
+            } else {
+                afterPermission = after
+                permissions.launch(LOCATION_PERMISSIONS)
+            }
+        }
+        WatchRecordingActions(
+            onStart = { withLocation(AFTER_PERMISSION_START, viewModel::start) },
+            onPause = viewModel::pause,
+            onResume = viewModel::resume,
+            onStop = viewModel::stop,
+            onContinue = { withLocation(AFTER_PERMISSION_CONTINUE, viewModel::continueInterrupted) },
+            onSaveInterrupted = viewModel::saveInterrupted,
+            onRetrySave = viewModel::retrySave,
+            onRetryRead = viewModel::retryRead,
+            onDiscard = viewModel::discard,
+            onAcknowledge = viewModel::acknowledge,
+            onRetryRejected = viewModel::retryRejected,
+            onDiscardRejected = viewModel::discardRejected
+        )
+    }
+    WatchRecordingScreen(
+        state = state,
+        waiting = waiting,
+        needsPermission = needsPermission,
+        actions = actions,
+        modifier = modifier
+    )
+}
+
+private const val AFTER_PERMISSION_START = "start"
+private const val AFTER_PERMISSION_CONTINUE = "continue"
 
 /**
  * Collects the phone's hike for [PhoneRecordingScreen] and keeps the phone's watching lease open

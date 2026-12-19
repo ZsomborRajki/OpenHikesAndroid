@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Kész</string>
     <string name="hikes_reorder_hint">A nyilakkal rendezheti a könyvtárát.</string>
     <string name="hikes_totals_button">Összesítés</string>
+    <string name="hikes_history_button">Előzmények</string>
+    <string name="hikes_history_empty_title">Még nincsenek túrák</string>
+    <string name="hikes_history_error_title">Nem sikerült betölteni az előzményeit</string>
+    <string name="hikes_history_row_hiked">Bejárva: %1$s</string>
     <string name="library_totals_title">Összesítés</string>
     <string name="library_totals_all_time">Teljes időszak</string>
     <string name="library_totals_records">Rekordok</string>
@@ -62,6 +66,7 @@
     <string name="hikes_import_error_too_large">Ez a GPX-fájl túl nagy az importáláshoz.</string>
     <string name="hikes_import_error_too_short">Ehhez a túrához legalább két pont kell egy útvonal kialakításához.</string>
     <string name="hikes_import_error_unreadable">Nem sikerült beolvasni ezt a fájlt. Ellenőrizze, hogy érvényes .gpx fájl-e.</string>
+    <string name="hikes_import_error_library_unavailable">Az OpenHikes nem tudta megnyitni a mentett túráit, ezért az importálás egyelőre ki van kapcsolva. Semmi sem lett importálva.</string>
     <string name="hikes_error_dismiss">Bezárás</string>
     <string name="hikes_delete_dialog_title">Törli a túrát?</string>
     <string name="hikes_delete_dialog_body">Eltávolítja a(z) „%1$s” túrát a könyvtárából? Ezzel a mentett útvonala és helyei is törlődnek erről a készülékről.</string>
@@ -296,4 +301,12 @@
     <string name="shared_hike_already_saved">Ezt a túrát már hozzáadta.</string>
     <string name="shared_hike_notes_heading">Jegyzetek</string>
     <string name="shared_hike_adding">Hozzáadás a saját túrákhoz…</string>
+    <string name="hike_detail_offline_tiles">Offline csempék</string>
+    <string name="hike_detail_delete_offline_tiles">A túra offline csempéinek törlése</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Nem sikerült törölni a túra offline csempéit. Próbálja újra.</string>
+    <string name="hike_detail_auto_saving_tiles">Böngészés közben az útvonal közelében lévő csempék automatikus mentése (eddig %1$s).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Automatikusan mentve %1$s csempe az útvonal közelében – a tárhelykorlát betelt.</item>
+        <item quantity="other">Automatikusan mentve %1$s csempe az útvonal közelében – a tárhelykorlát betelt.</item>
+    </plurals>
 </resources>

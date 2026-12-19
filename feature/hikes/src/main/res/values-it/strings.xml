@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Fine</string>
     <string name="hikes_reorder_hint">Usa le frecce per ordinare la tua libreria.</string>
     <string name="hikes_totals_button">Totali</string>
+    <string name="hikes_history_button">Cronologia</string>
+    <string name="hikes_history_empty_title">Ancora nessuna escursione</string>
+    <string name="hikes_history_error_title">Impossibile caricare la cronologia</string>
+    <string name="hikes_history_row_hiked">%1$s percorso</string>
     <string name="library_totals_title">Totali</string>
     <string name="library_totals_all_time">Da sempre</string>
     <string name="library_totals_records">Record</string>
@@ -63,6 +67,7 @@
     <string name="hikes_import_error_too_large">Questo file GPX è troppo grande per essere importato.</string>
     <string name="hikes_import_error_too_short">Questa escursione ha bisogno di almeno due punti per formare un percorso.</string>
     <string name="hikes_import_error_unreadable">Impossibile leggere questo file. Verifica che sia un file .gpx valido.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes non ha potuto aprire le escursioni salvate, quindi l’importazione è disattivata per ora. Non è stato importato nulla.</string>
     <string name="hikes_error_dismiss">Chiudi</string>
     <string name="hikes_delete_dialog_title">Eliminare l’escursione?</string>
     <string name="hikes_delete_dialog_body">Rimuovere «%1$s» dalla tua libreria? Il percorso e i luoghi salvati verranno rimossi da questo dispositivo.</string>
@@ -314,4 +319,13 @@
     <string name="shared_hike_already_saved">Hai già aggiunto questa escursione.</string>
     <string name="shared_hike_notes_heading">Note</string>
     <string name="shared_hike_adding">Aggiunta alle mie escursioni…</string>
+    <string name="hike_detail_offline_tiles">Tasselli offline</string>
+    <string name="hike_detail_delete_offline_tiles">Elimina i tasselli offline di questa escursione</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Impossibile eliminare i tasselli offline di questa escursione. Riprova.</string>
+    <string name="hike_detail_auto_saving_tiles">Salvataggio automatico dei tasselli vicino al sentiero mentre esplori la mappa (%1$s finora).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Salvato automaticamente %1$s tassello vicino al sentiero: limite di spazio raggiunto.</item>
+        <item quantity="many">Salvati automaticamente %1$s tasselli vicino al sentiero: limite di spazio raggiunto.</item>
+        <item quantity="other">Salvati automaticamente %1$s tasselli vicino al sentiero: limite di spazio raggiunto.</item>
+    </plurals>
 </resources>

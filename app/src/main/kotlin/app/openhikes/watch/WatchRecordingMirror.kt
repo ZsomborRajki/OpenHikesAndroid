@@ -214,6 +214,8 @@ class WatchRecordingMirror @Inject constructor(
     private fun QuickSettingsToggleOutcome.refusal(): WatchCommandRefusal? = when (this) {
         is QuickSettingsToggleOutcome.StoppedSaved,
         QuickSettingsToggleOutcome.StoppedEmpty -> null
+        // Stopped, but not saved as the watch's Stop said it would be.
+        QuickSettingsToggleOutcome.StoppedKept -> WatchCommandRefusal.KEPT_UNSAVED
         QuickSettingsToggleOutcome.BusyFinishing -> WatchCommandRefusal.BUSY_FINISHING
         QuickSettingsToggleOutcome.RecordingChanged -> WatchCommandRefusal.RECORDING_CHANGED
         QuickSettingsToggleOutcome.NeedsDiscardConfirmation,

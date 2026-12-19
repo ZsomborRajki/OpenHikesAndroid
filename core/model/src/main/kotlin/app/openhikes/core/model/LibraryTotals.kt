@@ -23,7 +23,12 @@ data class LibraryOuting(
     /** `null` when a walk's trail was redrawn since it was walked. */
     val climbMeters: Double?,
     val movingSeconds: Double,
-    val isWalk: Boolean
+    val isWalk: Boolean,
+    /**
+     * Which walk, for a list that opens it ([LibraryHistory]); `null` for a clocked hike, and for
+     * a walk whose facts were not read from a stored walk.
+     */
+    val walkId: String? = null
 )
 
 /**
@@ -59,6 +64,72 @@ data class LibraryHikeFacts(
 ) {
     val hasClock: Boolean
         get() = clockStartEpochMillis != null && clockEndEpochMillis != null
+
+    companion object {
+        /**
+         * The facts of a finished hike whose line is [route], and whose clock says when it was
+         * walked and for how long.
+         *
+         * The clock is the line's own, from its first stamp to its last. A recording keeps its
+         * clock when its line loses it: Edit Route takes the stamps off a line it turns round or
+         * begins elsewhere, and the walk the recording wrote of itself ([recordedWalk]) still says
+         * when it was walked and for how long. Such a recording counts by that walk's clock and
+         * active time, once, as the hike it is (its own walk is never an outing), and is weighed
+         * against followed walks over the ground of its whole line, since no stamp is left to say
+         * which part of it the clock was the time of. A line with no stamps and no recording's walk
+         * is nobody's walk.
+         */
+        @Suppress("LongParameterList")
+        fun of(
+            hikeId: HikeId,
+            title: String,
+            dateEpochMillis: Long,
+            distanceMeters: Double,
+            isFromCommunity: Boolean,
+            route: List<RouteCoordinate>,
+            recordedWalk: HikeWalk? = null
+        ): LibraryHikeFacts {
+            val stats = HikeRouteStatistics.from(distanceMeters, route)
+            val lineStart = stats.startEpochMillis
+            val lineEnd = stats.endEpochMillis
+            val clock = when {
+                stats.durationSeconds != null && lineStart != null && lineEnd != null -> WalkedClock(
+                    startEpochMillis = lineStart,
+                    endEpochMillis = max(lineStart, lineEnd),
+                    movingSeconds = stats.movingDurationSeconds ?: stats.durationSeconds,
+                    footprint = LibraryFootprint.clockedPartOf(route)
+                )
+                recordedWalk != null -> WalkedClock(
+                    startEpochMillis = recordedWalk.startedAtEpochMillis,
+                    endEpochMillis = max(recordedWalk.startedAtEpochMillis, recordedWalk.endedAtEpochMillis),
+                    movingSeconds = recordedWalk.activeSeconds,
+                    footprint = LibraryFootprint.fromCoordinates(route.map { it.coordinate })
+                )
+                else -> null
+            }
+            return LibraryHikeFacts(
+                hikeId = hikeId,
+                title = title,
+                dateEpochMillis = dateEpochMillis,
+                distanceMeters = distanceMeters,
+                climbMeters = stats.elevationGainMeters,
+                highestMeters = stats.maxElevationMeters,
+                movingSeconds = clock?.movingSeconds ?: stats.movingDurationSeconds ?: stats.durationSeconds,
+                clockStartEpochMillis = clock?.startEpochMillis,
+                clockEndEpochMillis = clock?.endEpochMillis,
+                isFromCommunity = isFromCommunity,
+                footprint = clock?.footprint
+            )
+        }
+    }
+
+    /** When a hike was walked, for how long, and over which ground: see [of]. */
+    private class WalkedClock(
+        val startEpochMillis: Long,
+        val endEpochMillis: Long,
+        val movingSeconds: Double?,
+        val footprint: LibraryFootprint?
+    )
 }
 
 /**
@@ -74,7 +145,14 @@ data class LibraryWalkFacts(
     val climbMeters: Double,
     val isRecordingsOwn: Boolean,
     val trailHasChanged: Boolean,
-    val footprint: LibraryFootprint? = null
+    val footprint: LibraryFootprint? = null,
+    /** The stored walk's own id, which an outing of this walk is named by; `null` when not read from one. */
+    val walkId: String? = null,
+    /**
+     * How much of its trail the walk covered, from 0 to 1, by the trail's length at the time
+     * ([HikeWalk.coveredFraction]). Read by the History's rows and by no figure.
+     */
+    val coveredFraction: Double = 0.0
 )
 
 /**
@@ -302,7 +380,8 @@ data class LibraryTotals(
                     walkedMeters = walk.walkedMeters * share,
                     climbMeters = if (walk.trailHasChanged) null else walk.climbMeters * share,
                     movingSeconds = walk.activeSeconds * share,
-                    isWalk = true
+                    isWalk = true,
+                    walkId = walk.walkId
                 )
             }
             return clockedOutings + followedOutings
@@ -313,7 +392,11 @@ data class LibraryTotals(
             return clocked.meets(walked, SAME_GROUND_MARGIN_METERS)
         }
 
-        private fun nextStartAfter(
+        /**
+         * The first moment after [asOfEpochMillis] at which an outing begins: the moment figures
+         * and lists read as of [asOfEpochMillis] stop being true by the passing of time alone.
+         */
+        internal fun nextStartAfter(
             hikes: List<LibraryHikeFacts>,
             walks: List<LibraryWalkFacts>,
             asOfEpochMillis: Long

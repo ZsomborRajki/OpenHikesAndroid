@@ -19,6 +19,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.HikeTrailBreakdowns
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.LibraryHistory
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryPhotoMatch
 import app.openhikes.core.model.LibraryTotals
@@ -65,10 +66,20 @@ interface HikeRepository {
     val libraryLines: Flow<List<LibraryLine>>
 
     /**
-     * Emits a fresh revision token whenever portable hike rows, route chunks, or walk records
-     * mutate so [LibraryTotals] screens re-sum even when distance, climb, and walk count are unchanged.
+     * Emits a fresh revision token whenever what [LibraryTotals] is summed from may have changed,
+     * so its screen sums again even when distance, climb and walk count come out the same: what
+     * [libraryOutingsInvalidation] follows, and the hikes' names, which its records carry.
      */
     val totalsInvalidation: Flow<Long>
+
+    /**
+     * Emits a fresh revision token whenever the library's outings may have changed, which is what
+     * the History lists and Totals counts: a finished hike added or removed, its date, distance or
+     * source, its route, or its walks. A write that changes no outing (a name, a color, auto-follow,
+     * a trail breakdown) emits nothing. Its first value on collection is the library as it is, not
+     * a change.
+     */
+    val libraryOutingsInvalidation: Flow<Long>
 
     fun observeHike(hikeId: HikeId): Flow<Hike?>
 
@@ -208,6 +219,21 @@ interface HikeRepository {
      */
     suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?>
 
+    /**
+     * Keeps a hike recorded on a paired watch as [hikeId], the id the watch gave it, with the walk
+     * the watch recorded, written in one transaction as a phone recording is finalized. Answers
+     * `null`, with nothing written, when [hikeId] is already in the library, so a walk the watch
+     * sends again is one hike. Starts, stops, or changes no recording, and is not filed for Health
+     * Connect, which holds only hikes recorded on this device.
+     */
+    suspend fun saveWatchWalk(
+        hikeId: HikeId,
+        title: String,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording
+    ): Result<Hike?>
+
     suspend fun importCommunityTrail(
         listing: CommunityListing,
         route: List<RouteCoordinate>,
@@ -300,6 +326,14 @@ interface HikeRepository {
      */
     suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile>
 
+    /**
+     * Writes [exported], a GPX file made without the library, into the share cache as
+     * [prepareShareFile] writes a hike's: a recording kept unsaved on a launch that could not open
+     * the library is shared this way ([RecordedHike.gpx]). Reads and writes nothing of the library.
+     */
+    suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
+        Result.failure(UnsupportedOperationException("Unused"))
+
     suspend fun measurePhotoStorageBytes(): Long
 
     suspend fun reclaimOrphanedPhotos(): Result<Int>
@@ -311,6 +345,12 @@ interface HikeRepository {
     suspend fun validateElevationMetrics(hikeIds: List<HikeId>): Result<Boolean>
 
     suspend fun computeLibraryTotals(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryTotals>
+
+    /**
+     * The hiker's activities as of [asOfEpochMillis], newest first, a month to a section in
+     * [zoneId]: exactly the outings [computeLibraryTotals] counts, read by the same sweep.
+     */
+    suspend fun computeLibraryHistory(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryHistory>
 
     suspend fun seedFixtureIfConfigured(): HikeId?
 }

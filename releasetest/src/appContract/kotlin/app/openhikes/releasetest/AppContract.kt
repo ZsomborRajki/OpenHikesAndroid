@@ -1,0 +1,53 @@
+package app.openhikes.releasetest
+
+/**
+ * The test tags the journeys find the app's screens by, copied from `OpenHikesTestTags` in
+ * `:core:ui`.
+ *
+ * The test APK carries no class of the app's: the app under test is minified, so its own classes
+ * are renamed, and a class that only compiles against the app would be missing on the device. The
+ * journeys therefore keep their own copies of what they read from it, in this source folder, which
+ * `:core:map`'s unit tests also compile: `ReleaseJourneyContractTest` fails when a copy here no
+ * longer matches the app's value of the same name.
+ */
+object AppTestTags {
+    const val TRAIL_MAP = "trail-map"
+    const val MAP_SIDE_PANEL = "map-side-panel"
+    const val SHEET_DRAG_HANDLE = "sheet-drag-handle"
+    const val HIKE_LIST = "hike-list"
+    const val HIKE_LIBRARY_TITLE = "hike-library-title"
+    const val HIKE_DETAIL_SCREEN = "hike-detail-screen"
+    const val RECORD_BUTTON = "record-button"
+    const val RECORDING_SCREEN = "recording-screen"
+    const val RECORDING_POINT_COUNT = "recording-point-count"
+    const val RECORDING_STOP_BUTTON = "recording-stop-button"
+    const val RECORDING_STOP_DIALOG = "recording-stop-dialog"
+    const val RECORDING_STOP_NAME_FIELD = "recording-stop-name-field"
+    const val RECORDING_STOP_SAVE_BUTTON = "recording-stop-save-button"
+    const val WIDGET_CONFIG_SCREEN = "widget-config-screen"
+    const val WEATHER_BADGE = "weather-badge"
+}
+
+/**
+ * What the app's map looks like where it has no map data, copied from `:core:map` and checked
+ * against it the same way as [AppTestTags].
+ */
+object AppMapLook {
+    /**
+     * The default map style's background layer (the OpenHikes map's water), as `0xRRGGBB`. With no
+     * signal and no downloaded country, MapLibre draws this and the app's own layers, nothing else.
+     */
+    const val DEFAULT_STYLE_BACKGROUND_RGB = 0xAAD3DF
+
+    /**
+     * The default map style's land (its `earth` layer), as `0xRRGGBB`: what MapLibre draws where a
+     * basemap tile from the server covers the ground, as the closed network's tile ([ServedPlan]) does.
+     */
+    const val DEFAULT_STYLE_LAND_RGB = 0xF2EFE9
+
+    /**
+     * The colors the app gives a hike's line (`RouteTint.palette`), as `0xRRGGBB`, in order: a new
+     * hike takes the next one, so the journey's first hike is drawn in one of these.
+     */
+    val HIKE_LINE_PALETTE_RGB = listOf(0x1B7F3B, 0xD85A17, 0x1E64B4, 0xB92B47, 0xC4820E, 0x7845A8, 0x0E7C7B, 0x3A5199)
+}

@@ -5,9 +5,12 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitleWords
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.EmptySessionDiscardResult
+import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -29,8 +32,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -39,6 +42,39 @@ import kotlinx.coroutines.withContext
 /**
  * Production [RecordingController] coordinating live location ingestion, crash-safe [TrackJournal]
  * writes, auto-pause, energy throttling, draft persistence, and Live Update notifications.
+ *
+ * ## A launch that could not open the hike library
+ *
+ * On such a launch ([LibraryStorage]) the library is an empty stand-in that lasts as long as the
+ * process, so nothing of a recording goes into it: a hike saved there, or a draft made there, would
+ * be gone at the next launch, and a save deletes the journal that was the hike's only other copy.
+ * The [TrackJournal] carries the recording alone instead, as it carries every recording through a
+ * crash: start, pause, resume and a relaunch work as on any launch, with no draft.
+ *
+ * Stop writes the end, the pauses and the name into the journal as it always does, prepares the
+ * hike as a save would (a recording too short to save fails the same way), and then keeps the
+ * journal rather than saving it: the hiker is told it is kept ([KeptRecording]), [stop] answers
+ * [RecordingKeptException], and no hike id exists for any surface to open or show as saved. Every
+ * surface that stops a recording (the app's screens, the Quick Settings tile, the watch) goes
+ * through this engine and says so in its own words.
+ *
+ * A hike can still be recorded, one at a time: Stop keeps it on the device rather than saving it,
+ * no new recording starts until it is saved or the hiker discards it, and the first launch that
+ * opens the library saves it once, as the Stop that kept it would have, before anything can start
+ * a recording and without the rating prompt.
+ *
+ * That save is the interrupted-recording recovery ([recoverOpenSession]), which runs at launch and
+ * before every start, and saves the kept journal as it saves a Stop the process died during: the
+ * same hike, walk, Health Connect filing and History entry. The one thing that does not carry over
+ * is what the recording held only in memory: the step counts it read are gone with the process, as
+ * after any crash, so the save tells two paths across a gap apart without them.
+ *
+ * A stopped hike's journal is left byte for byte as it is by every later launch that cannot open
+ * the library (a recording still under way is resumed and appended to, as on any launch), and by
+ * every recovery that cannot save it, which keeps it ([KeptRecordingWait.SAVE_RETRY]) to be tried
+ * again at the next launch, the next start and the hiker's Try again. Nothing but its save or the
+ * hiker's own Discard ([discardKeptRecording]) overwrites or deletes it. Sharing it
+ * ([exportKeptRecording]) reads it and changes nothing.
  */
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions")
@@ -60,15 +96,17 @@ internal class DefaultRecordingController @Inject constructor(
     titleWords: RecordingTitleWords,
     startTownSource: RecordingStartTownSource,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
-    @ApplicationScope private val applicationScope: CoroutineScope
+    @ApplicationScope private val applicationScope: CoroutineScope,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : RecordingController {
     private val engineMutex = Mutex()
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val journalQueue = SerialTaskQueue(applicationScope)
+    private val startedMotionFeed = StartedMotionFeed(motionFeed)
     private val runtime = RecordingSessionRuntime(
         clock = clock,
         locationFeed = locationFeed,
-        motionFeed = motionFeed,
+        motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         notificationController = notificationController,
         serviceBridge = serviceBridge
@@ -92,6 +130,7 @@ internal class DefaultRecordingController @Inject constructor(
         userSettingsRepository = userSettingsRepository,
         launchConfigHolder = launchConfigHolder,
         hikeReminderController = hikeReminderController,
+        motionFeed = startedMotionFeed,
         scope = applicationScope,
         onReplayFix = { fix, receivedAt -> lifecycleSupport.acceptFix(fix, receivedAt) },
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
@@ -106,13 +145,26 @@ internal class DefaultRecordingController @Inject constructor(
         clock = clock,
         hikeRepository = hikeRepository,
         locationFeed = locationFeed,
-        motionFeed = motionFeed,
+        motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         journal = journal,
         journalQueue = journalQueue,
         serviceBridge = serviceBridge,
         hikeReminderController = hikeReminderController,
-        defaultDispatcher = defaultDispatcher
+        defaultDispatcher = defaultDispatcher,
+        libraryStorage = libraryStorage,
+        keepUntilLibraryOpens = { pending -> keptSupport.keepUntilLibraryOpens(pending) }
+    )
+    private val keptSupport: KeptRecordingSupport = KeptRecordingSupport(
+        runtime = runtime,
+        journal = journal,
+        hikeRepository = hikeRepository,
+        libraryStorage = libraryStorage,
+        titleWords = titleWords,
+        defaultDispatcher = defaultDispatcher,
+        prepareSave = { session, customName, offeredTitle ->
+            lifecycleSupport.prepareSave(session, customName, offeredTitle)
+        }
     )
     private val recoverySupport: RecordingRecoverySupport = RecordingRecoverySupport(
         runtime = runtime,
@@ -122,13 +174,15 @@ internal class DefaultRecordingController @Inject constructor(
         clock = clock,
         hikeRepository = hikeRepository,
         locationFeed = locationFeed,
-        motionFeed = motionFeed,
+        motionFeed = startedMotionFeed,
         barometerFeed = barometerFeed,
         journal = journal,
         serviceBridge = serviceBridge,
         hikeReminderController = hikeReminderController,
+        libraryStorage = libraryStorage,
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
-        finalizeSession = { session, customName -> lifecycleSupport.finishPreparedSession(session, customName) }
+        finalizeSession = { session, customName -> lifecycleSupport.finishPreparedSession(session, customName) },
+        summarize = { session, title -> keptSupport.summary(session, title) }
     )
 
     override val state: StateFlow<RecordingSessionState> = runtime.stateFlow
@@ -159,21 +213,22 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }
         applicationScope.launch {
-            motionFeed.motionState.collect { motion ->
+            startedMotionFeed.motionState.collect { motion ->
                 engineMutex.withLock {
                     runtime.latestMotionState = motion
+                    autoPauseSupport.motionChanged()
                 }
             }
         }
         applicationScope.launch {
-            // Steps count only while recording: a pause or Auto-Pause ends the counter's run, and a
-            // new or ended session forgets the last one's readings.
-            runtime.stateFlow
-                .map { state ->
-                    val capturing = state.phase == RecordingPhase.WAITING_FOR_FIX ||
-                        state.phase == RecordingPhase.RECORDING
-                    state.sessionId to (capturing && !state.isAutoPaused)
-                }
+            // Steps count only while recording with the recording's sensors started, which waits for
+            // its foreground service: a pause or Auto-Pause ends the counter's run, and a new or
+            // ended session forgets the last one's readings.
+            combine(runtime.stateFlow, startedMotionFeed.isStarted) { state, sensorsStarted ->
+                val capturing = state.phase == RecordingPhase.WAITING_FOR_FIX ||
+                    state.phase == RecordingPhase.RECORDING
+                state.sessionId to (capturing && !state.isAutoPaused && sensorsStarted)
+            }
                 .distinctUntilChanged()
                 .collect { (sessionId, collecting) -> distanceEvidenceSource.track(sessionId, collecting) }
         }
@@ -243,7 +298,8 @@ internal class DefaultRecordingController @Inject constructor(
             if (current.phase == RecordingPhase.FAILED && current.sessionId == null) {
                 runtime.resetSession()
             }
-            if (runtime.stateFlow.value.phase != RecordingPhase.IDLE) return@withLock
+            settleJournalBeforeStartLocked()
+            if (!canStartLocked()) return@withLock
             runtime.completedSaveFlow.value = null
             runtime.takeSeedForStart(carrying)
             runtime.startRequested = true
@@ -263,7 +319,8 @@ internal class DefaultRecordingController @Inject constructor(
                 if (current.phase == RecordingPhase.FAILED && current.sessionId == null) {
                     runtime.resetSession()
                 }
-                if (runtime.stateFlow.value.phase == RecordingPhase.IDLE) {
+                settleJournalBeforeStartLocked()
+                if (canStartLocked()) {
                     runtime.completedSaveFlow.value = null
                     runtime.takeSeedForStart(carrying)
                     runtime.startRequested = true
@@ -399,9 +456,64 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
+    override suspend fun hasUnsettledRecording(): Boolean = state.value.isActive || journal.holdsUnsavedSession()
+
     override suspend fun recoverOpenSession(automaticallyResume: Boolean) = withContext(engineContext) {
         engineMutex.withLock {
+            publishLibraryStorageLocked()
             recoverySupport.recoverOpenSession(automaticallyResume)
+        }
+    }
+
+    override suspend fun exportKeptRecording(): Result<ExportedGpx> = withContext(engineContext) {
+        engineMutex.withLock {
+            val current = runtime.stateFlow.value
+            val kept = current.keptRecording
+            if (kept == null || current.phase != RecordingPhase.IDLE) {
+                Result.failure(IllegalStateException("No kept recording to share"))
+            } else {
+                keptSupport.export(kept)
+            }
+        }
+    }
+
+    override suspend fun discardKeptRecording(expectedSessionId: String?): Boolean = applicationScope.async {
+        engineMutex.withLock {
+            val current = runtime.stateFlow.value
+            val kept = current.keptRecording
+            kept != null &&
+                kept.sessionId == expectedSessionId &&
+                current.phase == RecordingPhase.IDLE &&
+                keptSupport.discard(kept)
+        }
+    }.await()
+
+    /**
+     * A journal on disk holding a session not yet in the library is a hike no start may replace:
+     * one under way when the process ended, one stopped and kept, or one whose save failed. Each
+     * start brings it back first, as [recoverOpenSession] does at launch, so the save is tried again
+     * there: saved, the start goes on; brought back or kept, it does not ([canStartLocked]).
+     */
+    private suspend fun settleJournalBeforeStartLocked() {
+        publishLibraryStorageLocked()
+        val current = runtime.stateFlow.value
+        val idle = current.phase == RecordingPhase.IDLE && current.sessionId == null
+        if (idle && journal.holdsUnsavedSession()) {
+            recoverySupport.recoverOpenSession(automaticallyResume = true)
+        }
+    }
+
+    /** Idle, with no unsaved hike waiting in the journal a new recording would replace. */
+    private fun canStartLocked(): Boolean {
+        val current = runtime.stateFlow.value
+        return current.phase == RecordingPhase.IDLE && current.keptRecording == null
+    }
+
+    private suspend fun publishLibraryStorageLocked() {
+        val unavailable = !libraryStorage.isDurable()
+        if (runtime.libraryUnavailable != unavailable || runtime.stateFlow.value.libraryUnavailable != unavailable) {
+            runtime.libraryUnavailable = unavailable
+            runtime.stateFlow.value = runtime.stateFlow.value.copy(libraryUnavailable = unavailable)
         }
     }
 

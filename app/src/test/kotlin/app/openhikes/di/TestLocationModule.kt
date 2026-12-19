@@ -1,26 +1,31 @@
 package app.openhikes.di
 
+import app.openhikes.core.common.motion.MotionSensorAccess
+import app.openhikes.core.common.motion.StepCountSensor
 import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DevicePowerMonitor
 import app.openhikes.core.location.HikeReminderNotifier
 import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.LocationFeed
+import app.openhikes.core.location.MinuteTicks
 import app.openhikes.core.location.MotionFeed
 import app.openhikes.core.location.NotificationPoster
-import app.openhikes.core.location.RecordingDistanceEvidenceSource
 import app.openhikes.core.location.RecordingServiceBridge
 import app.openhikes.core.location.di.LocationHardwareModule
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.testing.FakeMotionSensorAccess
+import app.openhikes.core.testing.FakeStepCountSensor
+import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeBarometerFeed
 import app.openhikes.core.testing.android.FakeDevicePowerMonitor
 import app.openhikes.core.testing.android.FakeHikeReminderNotifier
 import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.testing.android.FakeJunctionVoice
 import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeMinuteTicks
 import app.openhikes.core.testing.android.FakeMotionFeed
 import app.openhikes.core.testing.android.FakeNotificationPoster
-import app.openhikes.core.testing.android.FakeRecordingDistanceEvidenceSource
 import app.openhikes.core.testing.android.FakeRecordingServiceBridge
 import dagger.Binds
 import dagger.Module
@@ -46,6 +51,9 @@ interface TestLocationModule {
     fun bindLocationFeed(impl: FakeLocationFeed): LocationFeed
 
     @Binds
+    fun bindMinuteTicks(impl: FakeMinuteTicks): MinuteTicks
+
+    @Binds
     @Singleton
     fun bindHikerPositionFeed(impl: FakeHikerPositionFeed): HikerPositionFeed
 
@@ -56,10 +64,6 @@ interface TestLocationModule {
     @Binds
     @Singleton
     fun bindBarometerFeed(impl: FakeBarometerFeed): BarometerFeed
-
-    @Binds
-    @Singleton
-    fun bindDistanceEvidenceSource(impl: FakeRecordingDistanceEvidenceSource): RecordingDistanceEvidenceSource
 
     @Binds
     @Singleton
@@ -82,6 +86,23 @@ interface TestLocationModule {
     fun bindHikeReminderNotifier(impl: FakeHikeReminderNotifier): HikeReminderNotifier
 
     companion object {
+        /** Allowed already, so no journey meets the system prompt; the feeds are fakes either way. */
+        @Provides
+        @Singleton
+        fun provideMotionSensorAccess(): MotionSensorAccess = FakeMotionSensorAccess(granted = true)
+
+        /**
+         * The step counter, a fake every journey shares: the real distance evidence reads it, so
+         * a journey that agrees to path evidence and emits steps exercises Stop end to end.
+         */
+        @Provides
+        @Singleton
+        fun provideFakeStepCountSensor(clock: TestClock): FakeStepCountSensor = FakeStepCountSensor(clock)
+
+        @Provides
+        @Singleton
+        fun provideStepCountSensor(sensor: FakeStepCountSensor): StepCountSensor = sensor
+
         @Provides
         @Singleton
         @RecordingJournalDir

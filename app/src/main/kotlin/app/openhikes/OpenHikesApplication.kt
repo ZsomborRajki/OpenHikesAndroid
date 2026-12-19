@@ -4,18 +4,25 @@ import android.app.Application
 import android.content.res.Configuration as ResourcesConfiguration
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import app.openhikes.core.location.BackgroundTrailTracker
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
 import app.openhikes.watch.WatchRecordingMirror
 import app.openhikes.watch.WatchTrailLink
+import app.openhikes.watch.WatchWalkReceiver
+import app.openhikes.widget.TrailStatsWidgetPreviews
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
 /**
  * Application entry point bootstrapping Hilt dependency injection, MapLibre request hooks,
- * Hilt-backed WorkManager, and the paired watch's recording mirror.
+ * Hilt-backed WorkManager, the paired watch's recording mirror, the hikes recorded on the watch,
+ * and *Background Trail Tracking*, which a process started by a background location delivery or a
+ * reboot needs running first. The watch's hikes wait in their own coroutine for the library to
+ * say whether it opened ([app.openhikes.core.common.storage.LibraryStorage]), so the order of these
+ * starts does not matter.
  */
 @HiltAndroidApp
 class OpenHikesApplication :
@@ -37,29 +44,45 @@ class OpenHikesApplication :
     lateinit var watchTrailLink: WatchTrailLink
 
     @Inject
+    lateinit var watchWalkReceiver: WatchWalkReceiver
+
+    @Inject
     lateinit var notificationChannelLocalizer: NotificationChannelLocalizer
 
     @Inject
     lateinit var junctionVoice: JunctionVoice
 
+    @Inject
+    lateinit var backgroundTrailTracker: BackgroundTrailTracker
+
+    @Inject
+    lateinit var trailStatsWidgetPreviews: TrailStatsWidgetPreviews
+
     override fun onCreate() {
         super.onCreate()
         mapRuntimeConfigurator.ensureConfigured()
         trailWidgetSnapshotCoordinator.start()
+        trailWidgetSnapshotCoordinator.onFontScale(resources.configuration.fontScale)
         watchRecordingMirror.start()
         watchTrailLink.start()
+        watchWalkReceiver.start()
+        backgroundTrailTracker.start()
+        trailStatsWidgetPreviews.start()
     }
 
     /**
      * A language picked for OpenHikes alone, or for the whole system, while the app runs: the
      * channels Android lists in its settings take the new language's names, and spoken junction
-     * guidance switches voice and phrasing to match. See [LocaleChangedReceiver] for a change
-     * made while the app was not running.
+     * guidance switches voice and phrasing to match, and the Trail Stats widget's picture in the
+     * widget picker is drawn again in it. A new text size draws the placed trail widgets again.
+     * See [LocaleChangedReceiver] for a change made while the app was not running.
      */
     override fun onConfigurationChanged(newConfig: ResourcesConfiguration) {
         super.onConfigurationChanged(newConfig)
         notificationChannelLocalizer.refreshExistingChannels()
         junctionVoice.onLocaleChanged()
+        trailStatsWidgetPreviews.onConfigurationChanged()
+        trailWidgetSnapshotCoordinator.onFontScale(newConfig.fontScale)
     }
 
     override val workManagerConfiguration: Configuration

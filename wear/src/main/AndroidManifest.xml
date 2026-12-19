@@ -3,13 +3,14 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-feature android:name="android.hardware.type.watch" />
-    <!-- Following a trail uses the watch's location; a watch without GPS uses its phone's. -->
+    <!-- Following a trail and recording a hike use the watch's location; a watch without GPS
+         uses its phone's. -->
     <uses-feature
         android:name="android.hardware.location.gps"
         android:required="false" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Asked for only when the hiker first follows a trail on the watch. -->
+    <!-- Asked for only when the hiker first follows a trail or starts a hike on the watch. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -26,7 +27,9 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.DeviceDefault">
 
-        <!-- This slice mirrors the phone's recording, so the watch app needs its phone. -->
+        <!-- The watch records a hike with its phone out of reach or switched off, but keeps it only
+             until the phone app has stored it: the phone app is where every hike is seen, so the
+             watch app is not offered without it. -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
             android:value="false" />
@@ -44,8 +47,9 @@
 
         <!-- Bound only by Play services: WearableListenerService rejects any other caller. It
              receives the phone's pushes and answers even while this app is not running, and hands
-             them to PhoneLinkReceiver and TrailLinkReceiver. Lint can't see that it is a Service: its
-             Play services parent stays inside :core:wearable, off this module's compile path. -->
+             them to PhoneLinkReceiver, TrailLinkReceiver, and WatchWalkSender. Lint can't see that
+             it is a Service: its Play services parent stays inside :core:wearable, off this
+             module's compile path. -->
         <service
             android:name="app.openhikes.core.wearable.DataLayerListenerService"
             android:exported="true"
@@ -72,6 +76,26 @@
             android:name=".follow.TrailFollowService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <!-- Started only by the app as the hiker starts or continues a hike on the watch; nothing
+             outside it can bind or start it. -->
+        <service
+            android:name=".record.WatchRecordingService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- WorkManager runs the background retry of a walk the phone has not stored; the app
+             starts it on demand (OpenHikesWatchApplication), not at every start of its process. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
 
         <service
             android:name=".tile.PhoneRecordingTileService"

@@ -11,11 +11,7 @@ import app.openhikes.core.model.RouteSquare
 import app.openhikes.core.model.RouteSquareGrid
 import app.openhikes.core.model.VectorTileSource
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -89,7 +85,7 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
     private val archivesManager: VectorTileArchivesManager,
     private val clock: OpenHikesClock,
     private val launchConfigHolder: LaunchConfigHolder,
-    @HikingRouteSquaresDir private val cacheDir: File,
+    @HikingRouteSquaresDir cacheDir: File,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : HikingRouteSquareDataSource {
@@ -97,6 +93,7 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
     private val inFlight = ConcurrentHashMap<RouteSquare, Deferred<DrawnRouteSquare?>>()
     private val failedUntil = ConcurrentHashMap<RouteSquare, Long>()
     private val rateLimitedUntilEpochMillis = AtomicLong(0L)
+    private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock)
     private val arrivalEvents = MutableSharedFlow<Set<RouteSquare>>(
         extraBufferCapacity = ARRIVAL_BUFFER,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
@@ -137,18 +134,9 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
 
     /** One square from disk or the network, shared by every tile that asks for it meanwhile. */
     private fun read(square: RouteSquare, allowNetwork: Boolean): Deferred<DrawnRouteSquare?> =
-        inFlight[square] ?: run {
-            val created = applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
+        inFlight.joinOrStartSharedFetch(square) {
+            applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
                 load(square, allowNetwork)
-            }
-            val winner = inFlight.putIfAbsent(square, created)
-            if (winner != null) {
-                created.cancel()
-                winner
-            } else {
-                created.invokeOnCompletion { inFlight.remove(square, created) }
-                created.start()
-                created
             }
         }
 
@@ -234,8 +222,10 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
         rateLimitedUntilEpochMillis.accumulateAndGet(now + delay, ::maxOf)
     }
 
-    private fun readStored(name: String): StoredSquare? = storedFile(name)?.takeIf { it.isFile }?.let { target ->
-        runCatching { RouteSquareFile.decode(target.readBytes()) }.getOrNull()?.let { file ->
+    private fun readStored(name: String): StoredSquare? {
+        directory.open()
+        val target = storedFile(name)?.takeIf { it.isFile } ?: return null
+        return runCatching { RouteSquareFile.decode(target.readBytes()) }.getOrNull()?.let { file ->
             val keptAt = target.lastModified()
             val age = clock.nowEpochMillis() - keptAt
             StoredSquare(
@@ -247,45 +237,18 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
         }
     }
 
+    /**
+     * Keeps the square on disk, with the [MAXIMUM_STORED_SQUARES] fetched most recently, and no more
+     * than [MAXIMUM_STORED_BYTES].
+     */
     private fun keep(name: String, bytes: ByteArray) {
-        val target = storedFile(name) ?: return
-        runCatching {
-            if (!cacheDir.exists()) cacheDir.mkdirs()
-            val temporary = File(cacheDir, "${target.name}$TEMPORARY_SUFFIX")
-            FileOutputStream(temporary).use { it.write(bytes) }
-            try {
-                Files.move(
-                    temporary.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-            target.setLastModified(clock.nowEpochMillis())
-            trimStore()
-        }
-    }
-
-    /** Keeps the [MAXIMUM_STORED_SQUARES] squares fetched most recently, and no more than [MAXIMUM_STORED_BYTES]. */
-    private fun trimStore() {
-        val files = cacheDir.listFiles { file -> file.isFile && file.name.endsWith(FILE_EXTENSION) } ?: return
-        var bytes = files.sumOf { it.length() }
-        var count = files.size
-        for (file in files.sortedBy { it.lastModified() }) {
-            if (count <= MAXIMUM_STORED_SQUARES && bytes <= MAXIMUM_STORED_BYTES) break
-            val length = file.length()
-            if (file.delete()) {
-                count -= 1
-                bytes -= length
-            }
-        }
+        if (storedFile(name) == null) return
+        directory.write(name, bytes)
+        directory.trim(maxFiles = MAXIMUM_STORED_SQUARES, maxBytes = MAXIMUM_STORED_BYTES)
     }
 
     /** Only a name that is one of this generation's squares ever becomes a path. */
-    private fun storedFile(name: String): File? =
-        RouteSquareGrid.squareNamed(name)?.let { File(cacheDir, "$name$FILE_EXTENSION") }
+    private fun storedFile(name: String): File? = RouteSquareGrid.squareNamed(name)?.let { directory.file(name) }
 
     private class StoredSquare(val file: RouteSquareFile, val isStale: Boolean, val staleAtEpochMillis: Long)
 
@@ -345,7 +308,6 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
         const val STALE_AFTER_MILLIS = 30L * 24L * 60L * 60L * 1000L
 
         private const val FILE_EXTENSION = ".ohrs"
-        private const val TEMPORARY_SUFFIX = ".tmp"
         private const val ARRIVAL_BUFFER = 64
         private const val RETRY_AFTER_HEADER = "Retry-After"
         private const val HTTP_OK = 200

@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import app.openhikes.core.model.ActivityHapticCue
 import app.openhikes.core.model.EmptySessionDiscardResult
+import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -35,7 +36,15 @@ data class RecordingSessionState(
      * written so a collector that missed the states in between still reads the right one; see
      * [RecordingStateFlow].
      */
-    val hapticCue: ActivityHapticCue? = null
+    val hapticCue: ActivityHapticCue? = null,
+    /**
+     * This launch could not open the hike library: a recording is carried by its journal alone,
+     * and Stop keeps it there ([keptRecording]) for a later launch to save. A photo or place has
+     * no hike to go into until then, so none is offered. See [DefaultRecordingController].
+     */
+    val libraryUnavailable: Boolean = false,
+    /** A hike waiting unsaved in the journal, which no new recording may replace. */
+    val keptRecording: KeptRecording? = null
 ) {
     val isActive: Boolean
         get() = when (phase) {
@@ -60,6 +69,48 @@ data class RecordingSessionState(
  * temporary navigation away from the recording screen.
  */
 data class CompletedRecordingSave(val sessionId: String, val hikeId: HikeId)
+
+/**
+ * A hike that waits in the recording journal, unsaved, and which nothing but its save or the
+ * hiker's own Discard may replace or delete: no new recording starts while it waits.
+ *
+ * It waits for one of two things ([waitsFor]). A recording stopped on a launch that could not open
+ * the hike library waits for the first launch that can, which saves it before anything else can
+ * start a recording ([KeptRecordingWait.LIBRARY]). A journal the save could not take on a launch
+ * whose library did open (a write that failed, a full phone, a journal that could not be read)
+ * waits for the save to be tried again: at each launch, at each attempt to start a recording,
+ * and when the hiker asks ([KeptRecordingWait.SAVE_RETRY]).
+ *
+ * [sessionId] and [summary] are `null` for a journal that could not be read.
+ */
+data class KeptRecording(
+    val sessionId: String?,
+    val summary: KeptRecordingSummary? = null,
+    val waitsFor: KeptRecordingWait = KeptRecordingWait.LIBRARY
+)
+
+/** What the kept hike's card shows of it, read from its journal. */
+data class KeptRecordingSummary(
+    /** The name it will be saved under: the one the hiker typed, else the one the Stop resolved. */
+    val name: String,
+    val startedAtEpochMillis: Long,
+    val distanceMeters: Double,
+    /** The time recorded, pauses left out, or `null` for a recording too short to time. */
+    val recordedSeconds: Double?
+)
+
+/** What a [KeptRecording] waits for; see there. */
+enum class KeptRecordingWait {
+    LIBRARY,
+    SAVE_RETRY
+}
+
+/**
+ * What [RecordingController.stop] answers when the recording was kept rather than saved
+ * ([KeptRecording]): there is no hike yet to open, to show as saved, or to ask a rating after.
+ */
+class RecordingKeptException(val sessionId: String) :
+    IllegalStateException("The hike library could not be opened; the recording is kept to be saved later.")
 
 /**
  * App-scoped live recording engine contract shared between `:feature:recording`, `:app`,
@@ -155,6 +206,28 @@ interface RecordingController {
     fun dismissRecoveryNotice()
 
     suspend fun recoverOpenSession(automaticallyResume: Boolean = true)
+
+    /**
+     * The kept hike ([RecordingSessionState.keptRecording]) as the GPX file its save will make, built
+     * from its journal without the library. Fails when no readable hike is kept or nothing is
+     * idle. Changes nothing: sharing a kept hike does not discard it.
+     */
+    suspend fun exportKeptRecording(): Result<ExportedGpx> = Result.failure(IllegalStateException("No kept recording"))
+
+    /**
+     * Deletes the kept hike [expectedSessionId] (`null` for one that could not be read) from this
+     * device, as the hiker asked, and lets recording start again. `true` once it is gone; `false`
+     * when that hike is no longer the one kept, or when its journal could not be deleted, which
+     * keeps it as it was.
+     */
+    suspend fun discardKeptRecording(expectedSessionId: String?): Boolean = false
+
+    /**
+     * Whether a recording is under way, or was cut off with the process and still waits to be
+     * recovered: a process started in the background has not recovered it yet, and reading the
+     * journal is how it can tell, without recovering it there.
+     */
+    suspend fun hasUnsettledRecording(): Boolean = state.value.isActive
 
     suspend fun flushJournal()
 }

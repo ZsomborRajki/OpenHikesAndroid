@@ -4,6 +4,8 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingStopName
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.common.RecordingTitleWords
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -51,17 +53,27 @@ internal class RecordingLifecycleSupport(
     private val journalQueue: SerialTaskQueue,
     private val serviceBridge: RecordingServiceBridge,
     private val hikeReminderController: HikeReminderController,
-    private val defaultDispatcher: CoroutineDispatcher
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val libraryStorage: LibraryStorage,
+    private val keepUntilLibraryOpens: suspend (PendingPreparedSave) -> Result<Hike>
 ) {
     suspend fun activateSessionIfPossible() {
         val current = runtime.stateFlow.value
         if (!runtime.startRequested || current.sessionId != null || runtime.activeActivationId != null) return
+        activateSession()
+    }
+
+    private suspend fun activateSession() {
         val activationId = UUID.randomUUID().toString()
         runtime.activeActivationId = activationId
         try {
             if (!verifyFineLocationPermission()) return
-            hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = null)
-            startAndClaimDraft(activationId)
+            // On a launch that could not open the library, the journal alone carries the recording:
+            // a draft made in the stand-in would be gone at the next launch, and the library's own
+            // drafts cannot be read, let alone swept.
+            val claimsDraft = libraryStorage.isDurable()
+            if (claimsDraft) hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = null)
+            startAndClaimDraft(activationId, claimsDraft)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: TrackJournalException) {
@@ -125,10 +137,12 @@ internal class RecordingLifecycleSupport(
                     flags = flags or RecordingPointFlags.RESUMED
                     runtime.pendingResumeFlag = false
                 }
-                flags = when (runtime.latestMotionState) {
-                    RecordingMotionState.STATIONARY -> flags or RecordingPointFlags.MOTION_STATIONARY
-                    RecordingMotionState.NON_PEDESTRIAN -> flags or RecordingPointFlags.NON_PEDESTRIAN
-                    RecordingMotionState.UNKNOWN, RecordingMotionState.PEDESTRIAN -> flags
+                // No stillness mark: the phone's stillness is the absence of steps and movement,
+                // which a smooth roll or ride can also be. It serves Auto-Pause alone, because a
+                // wrong mark would let the distance drop ground the hiker covered (iOS marks
+                // points from Core Motion's own confident answer, which Android has no match for).
+                if (runtime.latestMotionState == RecordingMotionState.NON_PEDESTRIAN) {
+                    flags = flags or RecordingPointFlags.NON_PEDESTRIAN
                 }
                 keepAcceptedPoint(
                     RecordingPoint(
@@ -285,13 +299,20 @@ internal class RecordingLifecycleSupport(
      * holding them: only a positively read, empty draft may end without asking, so a failed lookup
      * leads Stop to confirm the discard, keeping the journal and draft until the hiker retries Stop
      * or confirms.
+     *
+     * On a launch that could not open the library, the stand-in reads every draft as missing. A
+     * session this launch started has no draft anywhere and could take no photo or place; one it
+     * recovered may have a draft in the library, which then counts as holding them.
      */
-    private suspend fun mayHoldKeepsakes(sessionId: String): Boolean = runCatching {
-        val hike = hikeRepository.observeHike(HikeId(sessionId)).first()
-        hike != null && (hike.places.isNotEmpty() || hike.hasPhotos)
-    }.getOrElse { error ->
-        if (error is CancellationException) throw error
-        true
+    private suspend fun mayHoldKeepsakes(sessionId: String): Boolean {
+        if (!libraryStorage.isDurable()) return runtime.hasUnreadableDraft
+        return runCatching {
+            val hike = hikeRepository.observeHike(HikeId(sessionId)).first()
+            hike != null && (hike.places.isNotEmpty() || hike.hasPhotos)
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            true
+        }
     }
 
     suspend fun stop(customName: String?, offeredTitle: String?, expectedSessionId: String? = null): Result<Hike> {
@@ -395,6 +416,31 @@ internal class RecordingLifecycleSupport(
     }
 
     suspend fun finishPreparedSession(session: TrackJournalSession, customName: String?): Result<Hike> {
+        val pending = prepareSave(session, customName, offeredTitle = runtime.lastOfferedTitle)
+        if (pending == null) {
+            runtime.fail(RecordingFailure.TooShort, endLocationUpdates = false)
+            return Result.failure(IllegalStateException("Recording has fewer than two points."))
+        }
+        runtime.dominantTrailName = pending.prepared.matchedTrailName ?: runtime.dominantTrailName
+        return if (libraryStorage.isDurable()) {
+            runtime.pendingPreparedSave = pending
+            persistPreparedSave(pending)
+        } else {
+            keepUntilLibraryOpens(pending)
+        }
+    }
+
+    /**
+     * Prepares [session] as its save does, or `null` for a recording too short to save. The name is
+     * [offeredTitle], the one the stop sheet showed, even when the start's town or a trail the save
+     * matched would say more by now. Only a Stop that showed no name, from the Quick Settings tile
+     * or the watch, takes whatever has arrived.
+     */
+    suspend fun prepareSave(
+        session: TrackJournalSession,
+        customName: String?,
+        offeredTitle: String?
+    ): PendingPreparedSave? {
         val startedAt = session.metadata.startedAtEpochMillis
         val normalized = RecordingPreparation.normalizedPoints(session.points)
         val graph = liveTrailMatcher.loadGraphForSave(normalized)
@@ -407,33 +453,24 @@ internal class RecordingLifecycleSupport(
                 gapDistances = gapDistances
             )
         }
-        if (prepResult !is RecordingPreparationResult.Success) {
-            runtime.fail(RecordingFailure.TooShort, endLocationUpdates = false)
-            return Result.failure(IllegalStateException("Recording has fewer than two points."))
-        }
+        if (prepResult !is RecordingPreparationResult.Success) return null
         val prepared = prepResult.prepared
-        runtime.dominantTrailName = prepared.matchedTrailName ?: runtime.dominantTrailName
-        // The name the stop sheet showed is the name saved, even when the start's town or a trail
-        // the save matched would say more by now. Only a Stop that showed no name, from the Quick
-        // Settings tile or the watch, takes whatever has arrived.
-        val title = runtime.lastOfferedTitle?.takeIf(String::isNotBlank)
+        val title = offeredTitle?.takeIf(String::isNotBlank)
             ?: liveTrailMatcher.suggestedTitleForSave(
                 prepared,
                 town = startTownNamer.town(session.metadata.sessionId)
             )
             ?: session.metadata.title
             ?: RecordingTitle.defaultTitle(startedAt, titleWords)
-        val pending = PendingPreparedSave(
+        return PendingPreparedSave(
             session = session,
             prepared = prepared,
             title = title,
             customName = customName
         )
-        runtime.pendingPreparedSave = pending
-        return persistPreparedSave(pending)
     }
 
-    private suspend fun startAndClaimDraft(activationId: String) {
+    private suspend fun startAndClaimDraft(activationId: String, claimsDraft: Boolean) {
         val sessionId = UUID.randomUUID().toString()
         val activatedAtMillis = clock.now().toEpochMilli()
         val seed = runtime.carriedSeed
@@ -441,6 +478,9 @@ internal class RecordingLifecycleSupport(
         // default name and clock count from there.
         val startedAtMillis = seed?.startedAtEpochMillis ?: activatedAtMillis
         val draftTitle = RecordingTitle.defaultTitle(startedAtMillis, titleWords)
+        // A start is let through only once no unsaved hike waits in the journal (the engine settles
+        // it first), so this never replaces one; should one be there all the same, the journal
+        // refuses to start and the start fails.
         // The carried points go into the journal in the same call that opens it, so a crash a moment
         // later recovers a recording that has them: there is no second write to lose.
         journal.start(
@@ -453,12 +493,29 @@ internal class RecordingLifecycleSupport(
             runCatching { journal.discardIfSessionIs(sessionId) }
             return
         }
+        // On a launch that could not open the library, the journal alone carries the recording.
+        if (claimsDraft && !claimDraft(activationId, sessionId, startedAtMillis, draftTitle)) return
+        runtime.carriedSeed = null
+        initializeActiveSession(sessionId, startedAtMillis, activatedAtMillis, draftTitle, seed)
+    }
+
+    /**
+     * Makes the library's draft of the session the journal has just opened. When it cannot, or the
+     * start is no longer wanted by then, lets both go again, and says why if the start still is.
+     */
+    private suspend fun claimDraft(
+        activationId: String,
+        sessionId: String,
+        startedAtMillis: Long,
+        draftTitle: String
+    ): Boolean {
         val draftResult = hikeRepository.createOrClaimRecordingDraft(
             hikeId = HikeId(sessionId),
             startedAtEpochMillis = startedAtMillis,
             title = draftTitle
         )
-        if (draftResult.isFailure || !isActivationStillWanted(activationId)) {
+        val claimed = draftResult.isSuccess && isActivationStillWanted(activationId)
+        if (!claimed) {
             runCatching { journal.discardIfSessionIs(sessionId) }
             if (draftResult.isSuccess) runCatching { hikeRepository.deleteRecordingDraft(HikeId(sessionId)) }
             if (isActivationStillWanted(activationId)) {
@@ -467,10 +524,8 @@ internal class RecordingLifecycleSupport(
                     endLocationUpdates = false
                 )
             }
-            return
         }
-        runtime.carriedSeed = null
-        initializeActiveSession(sessionId, startedAtMillis, activatedAtMillis, draftTitle, seed)
+        return claimed
     }
 
     private fun verifyFineLocationPermission(endOnFail: Boolean = false): Boolean {
@@ -501,6 +556,9 @@ internal class RecordingLifecycleSupport(
         )
         return result.fold(
             onSuccess = { saved ->
+                // Marked saved first: a journal whose deletion then fails is let go of at the next
+                // launch, never saved again over a rename, an edit or a deletion made since.
+                runCatching { journal.markSaved(sessionId) }
                 runCatching { journal.discard() }
                 runtime.resetSession(preserveCompletedSave = true)
                 runtime.completedSaveFlow.value = CompletedRecordingSave(
@@ -543,7 +601,8 @@ internal class RecordingLifecycleSupport(
             phase = if (carriesPoints) RecordingPhase.RECORDING else RecordingPhase.WAITING_FOR_FIX,
             sessionId = sessionId,
             sessionStartedAtEpochMillis = startedAtMillis,
-            draftTitle = draftTitle
+            draftTitle = draftTitle,
+            libraryUnavailable = runtime.libraryUnavailable
         )
         seed?.let(::adoptCarriedSeed)
         if (!startForegroundServiceOrFail(pauseJournalOnFailure = true)) return

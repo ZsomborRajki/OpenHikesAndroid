@@ -7,8 +7,28 @@
     <string name="settings_section_recording">Nagrywanie i szlak</string>
     <string name="settings_auto_pause_title">Autom. przerwy</string>
     <string name="settings_auto_pause_summary">Wstrzymuje nagrywanie, gdy zatrzymasz się na pięć minut, i wznawia je, gdy ruszysz dalej.</string>
+    <string name="settings_motion_sensors_title">Czujniki ruchu</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes podczas nagrywania z włączonymi automatycznymi przerwami odczytuje krokomierz, aby odróżnić odpoczynek od marszu i ustalić przebytą ścieżkę, nawet gdy GPS tego nie potrafi.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Zezwól OpenHikes na odczyt krokomierza podczas nagrywania z włączonymi automatycznymi przerwami, aby odróżnić odpoczynek od marszu i ustalić przebytą ścieżkę, nawet gdy GPS tego nie potrafi.</string>
+    <string name="settings_motion_sensors_summary_auto_pause_only">OpenHikes podczas nagrywania z włączonymi automatycznymi przerwami odczytuje krokomierz, aby odróżnić odpoczynek od marszu. Zezwól mu też ustalać przebytą ścieżkę, gdy GPS tego nie potrafi.</string>
+    <string name="settings_motion_sensors_allow">Zezwól</string>
+    <string name="settings_motion_sensors_open_system_settings">Otwiera się w ustawieniach systemu</string>
     <string name="settings_hike_reminders_title">Przypomnienia podczas wędrówki</string>
     <string name="settings_hike_reminders_summary">Powiadamia, gdy ruszysz w drogę przy wstrzymanej wędrówce, zatrzymasz się na 15 minut podczas nagrywania lub na 30 minut przy automatycznej przerwie, zejdziesz ze szlaku, którym idziesz, albo gdy możesz skończyć po zmroku.</string>
+    <string name="settings_background_tracking_title">Śledzenie szlaku w tle</string>
+    <string name="settings_background_tracking_summary">OpenHikes może co jakiś czas sprawdzać Twoje położenie, gdy aplikacja jest zamknięta, aby zacząć prowadzić ostatnio otwartym szlakiem, gdy nim wyruszysz.</string>
+    <string name="settings_background_tracking_needs_all_the_time">OpenHikes nie może stale korzystać z Twojego położenia, więc ta funkcja nie może działać.</string>
+    <string name="settings_background_tracking_needs_precise">OpenHikes może korzystać tylko z Twojego przybliżonego położenia, więc nie rozpozna, kiedy dotrzesz do szlaku.</string>
+    <string name="settings_background_tracking_needs_notifications">OpenHikes nie może wyświetlać powiadomień, więc ta funkcja nie może działać.</string>
+    <string name="settings_background_tracking_battery_restricted">Użycie baterii przez OpenHikes jest ograniczone, więc ta funkcja może nie działać, gdy aplikacja OpenHikes jest zamknięta.</string>
+    <string name="settings_background_tracking_open_settings">Otwórz Ustawienia</string>
+    <string name="settings_background_tracking_waiting">Otwórz szlak z włączoną opcją „Idź tym szlakiem”, aby go wybrać.</string>
+    <string name="settings_background_tracking_watching">Oczekiwanie na szlak %1$s</string>
+    <string name="settings_background_tracking_disclosure_title">Używać położenia, gdy aplikacja jest zamknięta?</string>
+    <string name="settings_background_tracking_disclosure_body">OpenHikes zbiera dane o położeniu, aby rozpoznać, kiedy docierasz do ostatnio otwartego szlaku, i zacząć Cię nim prowadzić, gdy wyruszysz, nawet gdy aplikacja jest zamknięta lub nieużywana. Sprawdzane położenia pozostają na tym telefonie: nigdy nie są zapisywane z wędrówką i nigdy nigdzie nie są wysyłane.\n\nJeśli wolisz nie, nadal możesz sam włączać prowadzenie szlakiem, tak jak teraz. Możesz to zmienić w dowolnej chwili w Ustawieniach.</string>
+    <string name="settings_background_tracking_disclosure_steps">Aby to włączyć, zezwól na dostęp do położenia i powiadomienia, gdy Android zapyta, a potem w otwartych ustawieniach wybierz „%1$s”.</string>
+    <string name="settings_background_tracking_disclosure_continue">Kontynuuj</string>
+    <string name="settings_background_tracking_disclosure_not_now">Nie teraz</string>
     <string name="settings_live_updates_title">Aktualizacje na żywo</string>
     <string name="settings_live_updates_summary">Pokazuje dystans, czas i postęp na szlaku w stałym powiadomieniu podczas nagrywania lub podążania szlakiem.</string>
     <string name="settings_keep_screen_awake_title">Nie wygaszaj ekranu</string>
@@ -131,6 +151,7 @@
     <string name="settings_restore_error_too_large">Ta kopia jest za duża do przywrócenia. Zwolnij miejsce i spróbuj ponownie.</string>
     <string name="settings_restore_error_unreadable">Nie udało się odczytać tej kopii. Może być uszkodzona lub niekompletna.</string>
     <string name="settings_restore_error_save">Nie udało się zapisać wszystkich przywróconych wędrówek. Sprawdź dostępne miejsce i przywróć ponownie, aby dodać resztę.</string>
+    <string name="settings_library_unavailable_error">Nie udało się otworzyć zapisanych wędrówek, więc tworzenie i przywracanie kopii zapasowej jest na razie wyłączone. Zapisane wędrówki pozostały nietknięte.</string>
     <string name="settings_backup_outcome_dismiss">Zamknij</string>
     <string name="settings_save_error_single_message">Nie udało się zapisać „%1$s”. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
     <plurals name="settings_save_error_multiple_message">
@@ -139,4 +160,17 @@
         <item quantity="many">Nie udało się zapisać %1$d ustawień. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
         <item quantity="other">Nie udało się zapisać %1$d ustawienia. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Mapy wędrówek</string>
+    <string name="settings_auto_save_tiles_title">Automatyczne zapisywanie kafelków</string>
+    <string name="settings_auto_save_tiles_summary">Zapisuje mapę wokół wędrówki, gdy ją przeglądasz, aby była dostępna bez zasięgu. Cały kraj pobierzesz w sekcji „Mapy offline”.</string>
+    <string name="settings_delete_saved_tiles">Usuń wszystkie zapisane kafelki</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Usunąć wszystkie zapisane kafelki mapy?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Twoje wędrówki stracą mapy offline, a pamięć podręczna map też zostanie wyczyszczona. Kafelki pobiorą się ponownie, gdy znów otworzysz mapy online.</string>
+    <string name="settings_delete_saved_tiles_confirm">Usuń wszystkie</string>
+    <string name="settings_delete_saved_tiles_cancel">Anuluj</string>
+    <string name="settings_delete_saved_tiles_failed">Nie udało się usunąć części zapisanych kafelków. „Mapy wędrówek” pokazują, co zostało.</string>
+    <string name="settings_section_subscription">Subskrypcja</string>
+    <string name="settings_pro_subscribed">Subskrypcja aktywna</string>
+    <string name="settings_pro_paywall_hint">Otwiera ekran subskrypcji, na którym można też przywrócić zakupy.</string>
+    <string name="settings_pro_manage_hint">Otwiera ustawienia subskrypcji w Google Play.</string>
 </resources>

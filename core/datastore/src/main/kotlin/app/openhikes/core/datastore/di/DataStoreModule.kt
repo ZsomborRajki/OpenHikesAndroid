@@ -8,12 +8,18 @@ import androidx.datastore.dataStoreFile
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.datastore.ArmedTrailPreferences
+import app.openhikes.core.datastore.ArmedTrailSerializer
 import app.openhikes.core.datastore.FirstRunTipsPreferences
 import app.openhikes.core.datastore.FirstRunTipsSerializer
 import app.openhikes.core.datastore.FirstRunTipsStore
 import app.openhikes.core.datastore.MapViewpointPreferences
 import app.openhikes.core.datastore.MapViewpointSerializer
+import app.openhikes.core.datastore.ProEntitlementMemory
+import app.openhikes.core.datastore.ProEntitlementMemorySerializer
+import app.openhikes.core.datastore.ProEntitlementMemoryStore
 import app.openhikes.core.datastore.ProtoFirstRunTipsStore
+import app.openhikes.core.datastore.ProtoProEntitlementMemoryStore
 import app.openhikes.core.datastore.UserPreferences
 import app.openhikes.core.datastore.UserPreferencesSerializer
 import dagger.Module
@@ -40,6 +46,10 @@ object DataStoreModule {
     private const val ISOLATED_TIPS_DIR_NAME = "openhikes-test-tips"
     private const val MAP_VIEWPOINT_FILE_NAME = "map_viewpoint.pb"
     private const val ISOLATED_VIEWPOINT_DIR_NAME = "openhikes-test-viewpoint"
+    private const val ARMED_TRAIL_FILE_NAME = "armed_trail.pb"
+    private const val ISOLATED_ARMED_TRAIL_DIR_NAME = "openhikes-test-armed-trail"
+    private const val PRO_ENTITLEMENT_FILE_NAME = "pro_entitlement.pb"
+    private const val ISOLATED_PRO_ENTITLEMENT_DIR_NAME = "openhikes-test-pro-entitlement"
 
     @Provides
     @Singleton
@@ -106,6 +116,62 @@ object DataStoreModule {
             }
         }
     )
+
+    /**
+     * The trail Background Trail Tracking is armed for, with a simplified copy of its line: which
+     * trail the hiker means to walk next, so it stays in `noBackupFilesDir`, out of cloud backups
+     * and device-to-device transfers, like `HikeLocalState`. A corrupt file only costs the arming.
+     */
+    @Provides
+    @Singleton
+    fun provideArmedTrailDataStore(
+        @ApplicationContext context: Context,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        @ApplicationScope applicationScope: CoroutineScope,
+        launchConfigHolder: LaunchConfigHolder
+    ): DataStore<ArmedTrailPreferences> = DataStoreFactory.create(
+        serializer = ArmedTrailSerializer,
+        corruptionHandler = ReplaceFileCorruptionHandler { ArmedTrailPreferences.getDefaultInstance() },
+        scope = CoroutineScope(applicationScope.coroutineContext + ioDispatcher),
+        produceFile = {
+            val config = launchConfigHolder.current.value
+            if (config.useIsolatedDataStore || config.isUiTesting) {
+                File(context.cacheDir, "$ISOLATED_ARMED_TRAIL_DIR_NAME/armed_trail_${UUID.randomUUID()}.pb")
+            } else {
+                File(File(context.noBackupFilesDir, NO_BACKUP_DATASTORE_DIR_NAME), ARMED_TRAIL_FILE_NAME)
+            }
+        }
+    )
+
+    /**
+     * Google Play's last answer about OpenHikes Pro. Device-local like the tips: a restored backup or
+     * a new phone asks Play afresh. A corrupt file only forgets the answer, so it is replaced.
+     */
+    @Provides
+    @Singleton
+    fun provideProEntitlementMemoryDataStore(
+        @ApplicationContext context: Context,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+        @ApplicationScope applicationScope: CoroutineScope,
+        launchConfigHolder: LaunchConfigHolder
+    ): DataStore<ProEntitlementMemory> = DataStoreFactory.create(
+        serializer = ProEntitlementMemorySerializer,
+        corruptionHandler = ReplaceFileCorruptionHandler { ProEntitlementMemory.getDefaultInstance() },
+        scope = CoroutineScope(applicationScope.coroutineContext + ioDispatcher),
+        produceFile = {
+            val config = launchConfigHolder.current.value
+            if (config.useIsolatedDataStore || config.isUiTesting) {
+                File(context.cacheDir, "$ISOLATED_PRO_ENTITLEMENT_DIR_NAME/pro_entitlement_${UUID.randomUUID()}.pb")
+            } else {
+                File(File(context.noBackupFilesDir, NO_BACKUP_DATASTORE_DIR_NAME), PRO_ENTITLEMENT_FILE_NAME)
+            }
+        }
+    )
+
+    @Provides
+    @Singleton
+    fun provideProEntitlementMemoryStore(dataStore: DataStore<ProEntitlementMemory>): ProEntitlementMemoryStore =
+        ProtoProEntitlementMemoryStore(dataStore)
 
     @Provides
     @Singleton

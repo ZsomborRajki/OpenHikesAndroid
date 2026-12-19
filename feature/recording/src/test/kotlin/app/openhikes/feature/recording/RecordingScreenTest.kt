@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.location.KeptRecording
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.RecordingFailure
@@ -186,6 +187,73 @@ class RecordingScreenTest {
 
         composeRule.onNodeWithText("The recording could not be written safely.").assertIsDisplayed()
         composeRule.onNodeWithText("Journal flush failed", substring = true).assertDoesNotExist()
+    }
+
+    /**
+     * A launch that could not open the saved hikes records into the journal alone: the screen says
+     * the recording is kept on the device and offers no photo or place, which would have no hike to
+     * join until a later launch saves it.
+     */
+    @Test
+    fun aRecordingOnALaunchThatCannotOpenTheLibrarySaysItIsKeptAndTakesNoKeepsakes() {
+        val uiState = RecordingUiState(
+            session = RecordingSessionState(
+                phase = RecordingPhase.RECORDING,
+                sessionId = "rec-temporary",
+                libraryUnavailable = true
+            )
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RecordingScreen(
+                    uiState = uiState,
+                    statsFlow = MutableStateFlow(RecordingStatsSnapshot()),
+                    elapsedSecondsProvider = { 0.0 },
+                    onBack = {},
+                    onAction = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_LIBRARY_UNAVAILABLE_NOTICE)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("This recording stays on this device", substring = true).assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).assertExists()
+        val chips = uiState.sheetContextActions {}
+        assertThat(chips.showPhotoActions).isFalse()
+        assertThat(chips.showAddPlace).isFalse()
+    }
+
+    /** The kept recording holds the journal a new one would replace, so it stands where Start was. */
+    @Test
+    fun aKeptRecordingStandsWhereStartWasAndSaysWhy() {
+        val actions = mutableListOf<RecordingAction>()
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RecordingScreen(
+                    uiState = RecordingUiState(
+                        session = RecordingSessionState(
+                            libraryUnavailable = true,
+                            keptRecording = KeptRecording("rec-kept")
+                        )
+                    ),
+                    statsFlow = MutableStateFlow(RecordingStatsSnapshot()),
+                    elapsedSecondsProvider = { 0.0 },
+                    onBack = {},
+                    onAction = actions::add
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_KEPT_NOTICE).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Hike kept on this device").assertExists()
+        composeRule.onNodeWithText("because it would replace this one", substring = true).assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_START_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_LIBRARY_UNAVAILABLE_NOTICE).assertDoesNotExist()
+        // The live count starts again at zero; the kept hike's points are not zero.
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_POINT_COUNT).assertDoesNotExist()
+        assertThat(actions).isEmpty()
     }
 
     @Test

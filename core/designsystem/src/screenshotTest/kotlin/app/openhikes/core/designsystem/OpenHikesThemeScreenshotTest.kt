@@ -21,7 +21,7 @@ fun LightFallbackThemePreview() {
                 text = "OpenHikes",
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(16.dp)
             )
         }
     }
@@ -37,7 +37,7 @@ fun DarkFallbackThemePreview() {
                 text = "OpenHikes",
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(16.dp)
             )
         }
     }

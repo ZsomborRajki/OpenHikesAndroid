@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The journey walks the hiker by replacing GPS with a test provider. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_MOCK_LOCATION"
+        tools:ignore="MockLocation,ProtectedPermissions" />
+
+    <!-- The journey runs with no signal, and checks the device has no network left. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- The closed network's proxy listens on this process's loopback for the app. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Package visibility: launch the app and find its widget provider. -->
+    <queries>
+        <package android:name="app.openhikes" />
+    </queries>
+
+    <application>
+        <!--
+            The closed network's VPN, for the app alone (ClosedNetworkVpn). Android requires a
+            VpnService to be protected by BIND_VPN_SERVICE and to answer its action; only this
+            APK, installed on the managed device for the journey, declares one.
+        -->
+        <service
+            android:name=".ClosedNetworkVpn"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+    </application>
+
+</manifest>

@@ -7,12 +7,15 @@ import app.openhikes.core.common.AppReviewPrompt
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.PhotoMetadataCodec
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.location.HikerPositionFeed
@@ -83,6 +86,7 @@ import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopPromptState
@@ -188,7 +192,9 @@ class MapShellViewModel internal constructor(
     private val trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator? = null,
     mapViewpointRepository: MapViewpointRepository? = null,
     private val communitySessionStore: CommunitySessionStore? = null,
-    private val basemapCoordinator: MapBasemapCoordinator? = null
+    private val basemapCoordinator: MapBasemapCoordinator? = null,
+    private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE },
+    proEntitlementRepository: ProEntitlementRepository? = null
 ) : ViewModel() {
     @Inject
     constructor(
@@ -220,7 +226,9 @@ class MapShellViewModel internal constructor(
         mapViewpointRepository: MapViewpointRepository,
         communitySessionStore: CommunitySessionStore,
         basemapCoordinator: MapBasemapCoordinator,
+        libraryStorage: LibraryStorage,
         appReviewPrompt: AppReviewPrompt,
+        proEntitlementRepository: ProEntitlementRepository,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -252,9 +260,12 @@ class MapShellViewModel internal constructor(
         trailWidgetSnapshotCoordinator = trailWidgetSnapshotCoordinator as TrailWidgetSnapshotCoordinator?,
         mapViewpointRepository = mapViewpointRepository as MapViewpointRepository?,
         communitySessionStore = communitySessionStore as CommunitySessionStore?,
-        basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?
+        basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?,
+        libraryStorage = libraryStorage,
+        proEntitlementRepository = proEntitlementRepository as ProEntitlementRepository?
     )
     private val showAttributionDialog = MutableStateFlow(false)
+    private val temporaryLibraryNotice = MutableStateFlow(false)
     private var cameraReadBusyToken: Long? = null
     private val searchQueryState = MutableStateFlow("")
     private val openHikeFromMapRequestState = MutableStateFlow<Pair<Int, HikeId>?>(null)
@@ -427,15 +438,18 @@ class MapShellViewModel internal constructor(
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = null
     )
+
+    /**
+     * The hike the recording under way becomes, which places are added to. A recording on a launch
+     * that could not open the library has none until a later launch saves it.
+     */
     val activeRecordingHikeId: StateFlow<HikeId?> = recordingController.state
-        .map { session -> session.sessionId?.takeIf { session.isActive }?.let(::HikeId) }
+        .map(::recordingHikeId)
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = recordingController.state.value.sessionId
-                ?.takeIf { recordingController.state.value.isActive }
-                ?.let(::HikeId)
+            initialValue = recordingHikeId(recordingController.state.value)
         )
     val walkSession: StateFlow<TrailWalkSessionState> = trailWalkController.sessionState
 
@@ -478,6 +492,9 @@ class MapShellViewModel internal constructor(
     val myLocationPermissionRequest: StateFlow<Long?> = myLocationCoordinator.permissionRequest
     val showMyLocationDeniedNotice: StateFlow<Boolean> = myLocationCoordinator.showDeniedNotice
     val firstRunTipsState: StateFlow<FirstRunTipsState> = firstRunTipsRepository.state
+
+    /** Whether to tell the hiker this launch could not open the library and keeps it in memory. */
+    val showsTemporaryLibraryNotice: StateFlow<Boolean> = temporaryLibraryNotice.asStateFlow()
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
         .flowOn(defaultDispatcher)
@@ -498,8 +515,16 @@ class MapShellViewModel internal constructor(
         launchCamera.rememberViewpoints(cameraStateFlow)
         viewModelScope.launch {
             hikeRepository.seedFixtureIfConfigured()
-            launch { observeFirstRunTipsLibrary() }
-            hikeRepository.reclaimOrphanedPhotos()
+            // A temporary library is empty without failing, so a sweep would read every photo on
+            // disk as orphaned and delete the photos of hikes that are only out of reach this launch,
+            // and the first-run tips would take the hiker for a new one, which a tap on Record or
+            // Make a Trail would keep for every launch after.
+            if (libraryStorage.open() == LibraryStorageState.TEMPORARY) {
+                temporaryLibraryNotice.value = true
+            } else {
+                launch { observeFirstRunTipsLibrary() }
+                hikeRepository.reclaimOrphanedPhotos()
+            }
             if (!launchConfigHolder.current.value.disableAutomaticRecovery) {
                 recordingController.recoverOpenSession()
             }
@@ -827,20 +852,29 @@ class MapShellViewModel internal constructor(
         )
     }.flowOn(defaultDispatcher)
 
+    // A test graph without the Pro repository draws as most hikers do: without OpenHikes Pro.
+    private val proEntitlement: Flow<ProEntitlement> =
+        proEntitlementRepository?.entitlement ?: flowOf(ProEntitlement.NOT_ENTITLED)
+
     val chromeUiState: StateFlow<MapChromeUiState> = combine(
-        userSettingsRepository.userSettings.catch { exception ->
-            if (exception is IOException) {
-                emit(UserSettings())
-            } else {
-                throw exception
-            }
-        },
+        combine(
+            userSettingsRepository.userSettings.catch { exception ->
+                if (exception is IOException) {
+                    emit(UserSettings())
+                } else {
+                    throw exception
+                }
+            },
+            proEntitlement
+        ) { settings, entitlement -> settings to entitlement },
         mapClaimCoordinator.activeClaim,
         routeOverlaysFlow,
         showAttributionDialog,
         basemapDecision
-    ) { settings, activeClaim, routeLayers, attributionDialogOpen, basemap ->
-        val resolvedStyleId = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).id
+    ) { (settings, entitlement), activeClaim, routeLayers, attributionDialogOpen, basemap ->
+        // A Pro style the hiker no longer holds draws as the free map; the choice stays saved, so it
+        // comes back by itself when Pro does.
+        val resolvedStyleId = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).id
         // The downloaded map may stand in for a chosen style that cannot draw; the credits follow
         // the map actually drawn. A decision made for an earlier choice is ignored.
         val displayedStyleId = basemap?.takeIf { it.chosenStyleId == resolvedStyleId }?.displayedStyleId
@@ -1225,6 +1259,10 @@ class MapShellViewModel internal constructor(
         }
     }
 
+    fun onDismissTemporaryLibraryNotice() {
+        temporaryLibraryNotice.value = false
+    }
+
     fun onDismissWalkStartNotice() {
         trailWalkController.dismissStartNotice()
     }
@@ -1445,3 +1483,6 @@ private fun WalkTimeLeftMark.toMapWalkTimeLeft(): MapWalkTimeLeft = MapWalkTimeL
     coordinate = coordinate,
     minutesLeft = WalkTimeLeft.minutesLeft(remainingSeconds)
 )
+
+private fun recordingHikeId(session: RecordingSessionState): HikeId? =
+    session.sessionId?.takeIf { session.isActive && !session.libraryUnavailable }?.let(::HikeId)

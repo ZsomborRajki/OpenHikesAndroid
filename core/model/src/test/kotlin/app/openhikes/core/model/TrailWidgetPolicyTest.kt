@@ -155,6 +155,19 @@ class TrailWidgetPolicyTest {
     }
 
     @Test
+    fun theElevationChipIsLeftOutWhereTheRoutesHeightsStandForNone() {
+        val zeros = trail(gain = 0.0, liveElevation = 0.0).copy(elevationLowMeters = 0.0, elevationHighMeters = 0.0)
+        assertThat(TrailWidgetPolicy.trailMetrics(zeros, limit = 3).map { it.kind })
+            .containsExactly(TrailWidgetMetricKind.LENGTH)
+
+        // A hiker at the shore of a route that has its own heights is at 0 m, and the chip says so.
+        val shore = zeros.copy(elevationLowMeters = -1.4, elevationHighMeters = 2.3)
+        assertThat(TrailWidgetPolicy.trailMetrics(shore, limit = 3).map { it.kind })
+            .containsExactly(TrailWidgetMetricKind.LENGTH, TrailWidgetMetricKind.CURRENT_ELEVATION)
+            .inOrder()
+    }
+
+    @Test
     fun nextRefreshPullsEarlierForWeatherExpiryOnlyAndUsesRecordingCadenceOnlyWhileCapturing() {
         val safetyNet = TrailWidgetPolicy.nextRefreshAt(now, isCapturingRecording = false)
         assertThat(safetyNet).isEqualTo(now + TrailWidgetPolicy.SAFETY_NET_REFRESH_MILLIS)
@@ -174,6 +187,40 @@ class TrailWidgetPolicyTest {
             weatherExpiresAtEpochMillis = soonExpiry
         )
         assertThat(capturing).isEqualTo(now + TrailWidgetPolicy.RECORDING_REFRESH_MILLIS)
+    }
+
+    @Test
+    fun aWalkUnderWayIsRedrawnWhenItsArrivalPassesAndAgainWhenItStopsReadingAsLive() {
+        val walking = trail().copy(
+            walk = SharedTrailSnapshot.Walk(
+                state = SharedTrailSnapshot.Walk.State.ACTIVE,
+                coveredFraction = 0.5,
+                furthestDistanceMeters = 2_100.0,
+                activeSeconds = 1_200.0,
+                startedAtEpochMillis = now - 1_200_000L,
+                secondsLeft = 600.0
+            )
+        )
+        val arrival = now + 600_000L
+        val goesQuiet = now + TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS
+
+        assertThat(walking.arrivalEpochMillis).isEqualTo(arrival)
+        assertThat(walking.walkLiveUntilEpochMillis).isEqualTo(goesQuiet)
+        assertThat(TrailWidgetEntry(now, walking, null, null).nextRefreshAtEpochMillis()).isEqualTo(arrival)
+        // Drawn again at the arrival, it next changes as it stops reading as live.
+        assertThat(TrailWidgetEntry(arrival, walking, null, null).nextRefreshAtEpochMillis()).isEqualTo(goesQuiet)
+        assertThat(TrailWidgetEntry(goesQuiet, walking, null, null).nextRefreshAtEpochMillis())
+            .isEqualTo(goesQuiet + TrailWidgetPolicy.SAFETY_NET_REFRESH_MILLIS)
+        assertThat(walking.isWalkLiveAt(goesQuiet - 1L)).isTrue()
+        assertThat(walking.isWalkLiveAt(goesQuiet)).isFalse()
+
+        // A paused or finished walk, and a trail nobody is on, has nothing that runs on.
+        val paused = walking.copy(walk = walking.walk?.copy(state = SharedTrailSnapshot.Walk.State.PAUSED))
+        assertThat(paused.walkLiveUntilEpochMillis).isNull()
+        assertThat(paused.isWalkLiveAt(now + 24L * 60L * 60L * 1_000L)).isTrue()
+        assertThat(trail().walkLiveUntilEpochMillis).isNull()
+        assertThat(TrailWidgetEntry(now, paused, null, null).nextRefreshAtEpochMillis())
+            .isEqualTo(now + TrailWidgetPolicy.SAFETY_NET_REFRESH_MILLIS)
     }
 
     @Test

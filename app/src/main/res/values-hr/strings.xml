@@ -39,6 +39,10 @@
     <string name="photo_alert_library_failed_title">Fotografije nije moguće dodati</string>
     <string name="photo_alert_library_failed_message">Jednu ili više odabranih fotografija nije bilo moguće dodati ovoj turi.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Spremljene ture nisu dostupne</string>
+    <string name="library_storage_temporary_body">OpenHikes nije mogao otvoriti spremljene ture. Ovo pokretanje koristi privremenu pohranu, pa promjene neće preživjeti ponovno pokretanje. Postojeći podaci ostali su netaknuti.</string>
+    <string name="library_storage_temporary_recording">Jedna iznimka: tura koju sada snimite ostaje na ovom uređaju i sama će biti dodana spremljenim turama kad ih OpenHikes ponovno uspije otvoriti. Ovako može čekati samo jedna tura, pa drugu ne možete snimiti dok ona ne bude spremljena ili je ne odbacite.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Pretraži ovo područje</string>
     <string name="map_search_area_searching">Traženje…</string>
     <string name="walk_started_pill_label">Tura započeta %1$s</string>
@@ -81,6 +85,8 @@
     <string name="activity_capsule_walk_paused">Tura pauzirana</string>
     <string name="trail_widget_name">Staza</string>
     <string name="trail_widget_description">Prikazuje vašu odabranu stazu ili turu koja se trenutačno snima.</string>
+    <string name="trail_stats_widget_name">Statistika staze</string>
+    <string name="trail_stats_widget_description">Prikazuje podatke vaše odabrane staze ili ture koja se trenutačno snima, uz kartu.</string>
     <string name="trail_widget_empty_prompt">Odaberite stazu u OpenHikesu</string>
     <string name="trail_widget_pinned_missing">Staza nije dostupna – dodirnite za otvaranje aplikacije OpenHikes</string>
     <string name="trail_widget_config_title">Widget staze</string>
@@ -112,5 +118,7 @@
     <string name="map_basemap_offer_action">Koristite preuzetu kartu</string>
     <string name="map_basemap_unreadable_title">Preuzete karte nije moguće otvoriti</string>
     <string name="map_basemap_unreadable_action">Otvorite Izvanmrežne karte</string>
+    <string name="map_basemap_refused_title">Ova se karta trenutačno ne može učitati</string>
+    <string name="map_basemap_refused_action">Promijenite kartu</string>
     <string name="map_basemap_notice_dismiss_description">Zatvori obavijest karte</string>
 </resources>

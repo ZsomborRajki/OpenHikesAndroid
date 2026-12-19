@@ -74,6 +74,7 @@ data class HikeDetailUiState(
     val routeSegments: List<RouteSegment> = emptyList(),
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val offlineCoverage: HikeOfflineCoverageState = HikeOfflineCoverageState(),
+    val keptTiles: HikeKeptTilesState = HikeKeptTilesState(),
     val selectedTab: HikeDetailTab = HikeDetailTab.DETAILS,
     val walks: List<HikeWalk> = emptyList(),
     val walkSession: TrailWalkSessionState = TrailWalkSessionState(),
@@ -90,10 +91,12 @@ data class HikeDetailUiState(
     /** Switches whose latest change failed to save: each is back on what is stored. */
     val failedControlSaves: Set<HikeControl> = emptySet(),
     /**
-     * Switches being saved, with the value the hiker asked for: the switch shows it until the save
-     * fails or the store catches up, while the walk and the map follow only the stored value.
+     * What each switch shows, from one source: the value the hiker asked for while it is being saved,
+     * until the save fails or the store catches up, else the value stored. The walk and the map follow
+     * only the stored value. A switch missing here, before its stored value has been read, shows what
+     * the hike, the settings or the walk say.
      */
-    val requestedControlValues: Map<HikeControl, Boolean> = emptyMap(),
+    val shownControlValues: Map<HikeControl, Boolean> = emptyMap(),
     val pendingExport: ExportedGpx? = null,
     val pendingArchiveFileName: String? = null,
     val exportSuccess: Boolean = false,
@@ -120,6 +123,10 @@ data class HikeDetailUiState(
     val isWalkingThisHike: Boolean
         get() = walkSession.walkedHikeId == hikeId && walkSession.phase != null
 
+    /** Whether the *Follow This Trail* switch shows on; see [shownControlValues]. */
+    val isFollowTrailShownOn: Boolean
+        get() = shownControlValues[HikeControl.FOLLOW_TRAIL] ?: hike?.autoFollowEnabled ?: true
+
     /**
      * The walk *Share Picture* is about: the hike's latest, since the picture a hiker wants on the
      * way home is of the walk just made. An earlier one is shared from its own summary, under History.
@@ -136,7 +143,8 @@ enum class HikeDetailError {
     DELETE_FAILED,
     EXPORT_FAILED,
     SHARE_FAILED,
-    ARCHIVE_TOO_LARGE
+    ARCHIVE_TOO_LARGE,
+    KEPT_TILES_DELETE_FAILED
 }
 
 /**
@@ -159,6 +167,26 @@ sealed interface HikeOfflineAction {
     data class Download(val countryId: String) : HikeOfflineAction
     data class Retry(val countryId: String) : HikeOfflineAction
     data class Cancel(val countryId: String) : HikeOfflineAction
+
+    /** Deletes the tiles *Auto-Save Tiles* kept for this hike, except those another hike keeps. */
+    data object DeleteKeptTiles : HikeOfflineAction
+}
+
+/**
+ * The map tiles *Auto-Save Tiles* kept around this hike: how many and what they take, whether the
+ * map is keeping more as the hiker browses (the switch is on and the map shown keeps tiles), and
+ * whether the hike holds as many as one hike may.
+ */
+@Immutable
+data class HikeKeptTilesState(
+    val tileCount: Int = 0,
+    val bytes: Long = 0L,
+    val isSaving: Boolean = false,
+    val isAtCap: Boolean = false
+) {
+    /** The row shows while there is something kept to delete, or something being kept. */
+    val isShown: Boolean
+        get() = tileCount > 0 || isSaving
 }
 
 sealed interface HikeWalkAction {
@@ -214,7 +242,7 @@ internal fun HikeDetailUiState.sheetContextActions(
     onAddPlace = { onPlaceAction(HikePlaceAction.AddPlaceOnMap) },
     junctionWarnings = if (isWalkingThisHike && walkSession.isJunctionWarningsOffered) {
         JunctionWarningsAction(
-            isEnabled = requestedControlValues[HikeControl.JUNCTION_WARNINGS]
+            isEnabled = shownControlValues[HikeControl.JUNCTION_WARNINGS]
                 ?: walkSession.isJunctionWarningsEnabled,
             onToggle = { onWalkAction(HikeWalkAction.ToggleJunctionWarnings) },
             speechStatus = walkSession.junctionSpeechStatus,

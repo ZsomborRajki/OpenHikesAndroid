@@ -230,6 +230,22 @@ class HttpPlaceSquareDataSourceTest {
         harness.scope.cancel()
     }
 
+    @Test
+    fun aTemporaryFileAKilledProcessLeftIsGoneOnceTheCacheIsRead() = runTest {
+        val square = PlaceSquareGrid.squaresCovering(TrailPointQuery.searchBoxes(VALLEY).single()).single()
+        val harness = createDataSource(allowsNetwork = false, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val leftover = leftoverTemporaryFile(
+            File(tempDir, "place_squares"),
+            "${PlaceSquareGrid.recordName(square)}.ohps",
+            harness.clock
+        )
+
+        assertThat(harness.dataSource.cachedPlacesNear(VALLEY, TrailPlaceSymbol.entries.toSet(), limit = 10)).isEmpty()
+
+        assertThat(leftover.exists()).isFalse()
+        harness.scope.cancel()
+    }
+
     /** More car parks round the valley's middle than a stand-in reads, and one summit 2.45 km out. */
     private fun denseValleyBytes(): ByteArray {
         val parking = List(TrailPointQuery.MAXIMUM_STORED_RESULTS + 50) { index ->

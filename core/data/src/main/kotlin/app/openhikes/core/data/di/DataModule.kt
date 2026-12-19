@@ -5,6 +5,7 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryStore
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.data.AndroidGpxFileSink
 import app.openhikes.core.data.AndroidGpxFileSource
 import app.openhikes.core.data.AndroidPhotoFileIo
@@ -19,6 +20,7 @@ import app.openhikes.core.data.BundledGpxFixtureSource
 import app.openhikes.core.data.BundledTrailGraphFixtureSource
 import app.openhikes.core.data.CommonsPhotoRefetchRepository
 import app.openhikes.core.data.CommonsPhotosConsent
+import app.openhikes.core.data.DataStoreArmedTrailStore
 import app.openhikes.core.data.DataStoreMapViewpointRepository
 import app.openhikes.core.data.DefaultCommonsPhotoRefetchRepository
 import app.openhikes.core.data.DefaultFirstRunTipsRepository
@@ -28,26 +30,28 @@ import app.openhikes.core.data.DefaultPhotoShareRepository
 import app.openhikes.core.data.DefaultReliefSquaresSource
 import app.openhikes.core.data.DefaultSharedHikeRepository
 import app.openhikes.core.data.DefaultWeatherRepository
-import app.openhikes.core.data.DiskHikePhotoStore
 import app.openhikes.core.data.DownloadedElevationSquares
 import app.openhikes.core.data.DownloadedTrailCells
+import app.openhikes.core.data.DurableLibraryHikeRepository
+import app.openhikes.core.data.FileKeptTileStore
 import app.openhikes.core.data.FileWeatherReadingStore
 import app.openhikes.core.data.FileWidgetSnapshotStore
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.GpxFileSink
 import app.openhikes.core.data.GpxFileSource
-import app.openhikes.core.data.HealthConnectAwareHikeRepository
 import app.openhikes.core.data.HealthConnectHikeExport
 import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.LaunchAwareCommonsPhotoRefetchSource
 import app.openhikes.core.data.LaunchAwareCommonsPhotoSource
 import app.openhikes.core.data.LaunchAwareCuratedTrailSource
 import app.openhikes.core.data.LaunchAwareMapPlaceSearchSource
 import app.openhikes.core.data.LaunchAwareRouteElevationSource
 import app.openhikes.core.data.LaunchAwareWeatherReadingSource
+import app.openhikes.core.data.LibraryHikePhotoStore
 import app.openhikes.core.data.LocalTrailStopGround
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.MediaStorePhotoLibraryMirror
@@ -83,6 +87,7 @@ import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WorkManagerOfflineCountryDownloadScheduler
 import app.openhikes.core.data.WorkManagerShareCacheSweepScheduler
+import app.openhikes.core.model.ArmedTrailStore
 import app.openhikes.core.model.CommonsPhotoRefetchSource
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CuratedTrailSource
@@ -122,7 +127,7 @@ abstract class DataModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindHikeRepository(impl: HealthConnectAwareHikeRepository): HikeRepository
+    internal abstract fun bindHikeRepository(impl: DurableLibraryHikeRepository): HikeRepository
 
     @Binds
     @Singleton
@@ -303,6 +308,10 @@ abstract class TipsDataModule {
     @Binds
     @Singleton
     internal abstract fun bindMapViewpointRepository(impl: DataStoreMapViewpointRepository): MapViewpointRepository
+
+    @Binds
+    @Singleton
+    internal abstract fun bindArmedTrailStore(impl: DataStoreArmedTrailStore): ArmedTrailStore
 }
 
 @Module
@@ -323,11 +332,32 @@ object OfflineStoreProvidesModule {
         return OfflineCountryStore(directory)
     }
 
+    /**
+     * The tiles *Auto-Save Tiles* keeps, in `noBackupFilesDir`. A UI test with an in-memory library
+     * gets a folder of its own, as its photos do, so no run sees another's tiles.
+     */
+    @Provides
+    @Singleton
+    fun provideKeptTileStore(
+        @ApplicationContext context: Context,
+        launchConfigHolder: LaunchConfigHolder,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ): KeptTileStore {
+        val config = launchConfigHolder.current.value
+        val directory = if (config.isUiTesting && config.useInMemoryDatabase) {
+            File(context.cacheDir, "ui_test_kept_tiles_${UUID.randomUUID()}")
+        } else {
+            File(context.noBackupFilesDir, FileKeptTileStore.DIRECTORY_NAME)
+        }
+        return FileKeptTileStore(root = directory, ioDispatcher = ioDispatcher)
+    }
+
     @Provides
     @Singleton
     fun provideHikePhotoStore(
         @ApplicationContext context: Context,
         launchConfigHolder: LaunchConfigHolder,
+        libraryStorage: LibraryStorage,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ): HikePhotoStore {
@@ -337,8 +367,10 @@ object OfflineStoreProvidesModule {
         } else {
             File(context.noBackupFilesDir, HikePhotoStore.DIRECTORY_NAME)
         }
-        return DiskHikePhotoStore(
-            rootDir = directory,
+        return LibraryHikePhotoStore(
+            libraryStorage = libraryStorage,
+            durableDirectory = directory,
+            temporaryDirectory = File(context.cacheDir, LibraryHikePhotoStore.TEMPORARY_DIRECTORY_NAME),
             ioDispatcher = ioDispatcher,
             defaultDispatcher = defaultDispatcher
         )

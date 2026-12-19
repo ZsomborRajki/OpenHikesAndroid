@@ -4,6 +4,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.ActivityHapticCue
+import app.openhikes.core.model.ArrivalConfirmation
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -61,6 +62,25 @@ internal class TrailWalkRuntimeState(
     var foregroundHike: Hike? = null
     var foregroundProfile: RouteProfile? = null
     var pendingStart: PendingWalkStart? = null
+
+    /** The armed trail an arrival noticed with OpenHikes closed waits at; see [ArrivalConfirmation]. */
+    var arrivingHike: Hike? = null
+    var arrivalProfile: RouteProfile? = null
+    var arrivalConfirmation: ArrivalConfirmation? = null
+
+    /**
+     * The walk was started by an arrival with OpenHikes closed: its junctions are read only from
+     * what the phone holds until the app next comes to the front, so no request leaves the phone
+     * the hiker did not open the app for.
+     */
+    var junctionsOnPhoneOnly: Boolean = false
+
+    /**
+     * Whether OpenHikes is on screen. An open trail screen watches GPS for its walk to start only
+     * then: with *Allow all the time* granted for Background Trail Tracking, a screen left open
+     * behind Home would otherwise keep GPS on for as long as the process lives.
+     */
+    var isAppInForeground: Boolean = true
     val endedHikeIds: MutableSet<HikeId> = HashSet()
     var junctionAnnouncer: JunctionAnnouncer? = null
     var junctionCoverage: TrailJunctionCoverage = TrailJunctionCoverage.UNKNOWN
@@ -137,7 +157,30 @@ internal class TrailWalkRuntimeState(
             permissionIssue = permissionIssue,
             junctionSpeechStatus = junctionVoice.speechStatus.value,
             junctionCoverage = junctionCoverage,
-            hapticCue = hapticCue
+            hapticCue = hapticCue,
+            arrivingTrail = arrivingHike?.let { ArrivingTrail(hikeId = it.id, title = it.displayTitle) }
+        )
+    }
+
+    /** Forgets the arrival waiting for the hiker to set off; the caller decides about the service. */
+    fun clearArrival() {
+        arrivingHike = null
+        arrivalProfile = null
+        arrivalConfirmation = null
+    }
+
+    /** Shows that the hiker is near [arrivingHike] and following starts when they set off. */
+    fun publishArrivalUpdate() {
+        val hike = arrivingHike ?: return
+        notificationController.onFollowingUpdate(
+            LiveUpdatePayload(
+                kind = LiveUpdateKind.FOLLOWING,
+                sessionId = "walk-${hike.id.value}",
+                title = hike.displayTitle,
+                runState = LiveUpdateRunState.NEAR_TRAIL,
+                distanceMeters = 0.0,
+                hikeId = hike.id.value
+            )
         )
     }
 
@@ -170,12 +213,23 @@ internal class TrailWalkRuntimeState(
             coveredFraction = record?.coveredFraction ?: 0.0,
             metersLeft = metersLeft,
             secondsLeft = secondsLeft,
+            ascentLeftMeters = ascentLeftMeters(record, profile, position),
             timeLeftMark = mark,
             lastMatchedDistanceMeters = position,
             isOnRoute = lastIsOnRoute,
             followMarkerHikeId = followMarkerHikeId,
             followMarkerDistanceMeters = followMarkerDistanceMeters
         )
+    }
+
+    /**
+     * A way ahead with heights but no climb on it measures zero, which the widget states as nothing
+     * left to climb; only a route with no heights, or a walk not yet placed on it, leaves it unknown.
+     */
+    private fun ascentLeftMeters(record: TrailWalkRecord?, profile: RouteProfile?, position: Double?): Double? {
+        val measured = profile?.takeIf { it.samples.isNotEmpty() }
+        if (record == null || position == null || measured == null) return null
+        return WalkTimeLeft.climbAhead(measured, position, record.coverage)?.gainMeters ?: 0.0
     }
 
     fun syncLocationFeed() {
@@ -214,7 +268,8 @@ internal class TrailWalkRuntimeState(
     private fun desiredLocationProfile(): RecordingEnergyProfile? {
         if (locationFeed.permissionStatus.value != LocationPermissionStatus.GRANTED_FINE) return null
         val wantsPrecise = activeRecord?.phase == TrailWalkPhase.FOLLOWING ||
-            foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true
+            arrivalConfirmation != null ||
+            (isAppInForeground && foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true)
         val wantsPausedWatch = activeRecord?.phase == TrailWalkPhase.PAUSED &&
             hikeReminderController.isWatchingPausedWalk
         return when {
@@ -369,6 +424,7 @@ internal class TrailWalkRuntimeState(
         lastJunctionCue = null
         activeCueTarget = null
         lastIsOnRoute = true
+        junctionsOnPhoneOnly = false
         callVoice {
             junctionVoice.stopSpeaking()
             junctionVoice.release()

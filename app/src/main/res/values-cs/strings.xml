@@ -39,6 +39,10 @@
     <string name="photo_alert_library_failed_title">Fotky se nepodařilo přidat</string>
     <string name="photo_alert_library_failed_message">Jednu nebo více vybraných fotek se nepodařilo přidat k této túře.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Uložené túry nejsou k dispozici</string>
+    <string name="library_storage_temporary_body">Uložené túry se nepodařilo otevřít. Toto spuštění používá dočasné úložiště, takže změny po dalším spuštění nezůstanou. Stávající data zůstala nedotčená.</string>
+    <string name="library_storage_temporary_recording">Jedna výjimka: túra, kterou teď zaznamenáte, zůstane v tomto zařízení a sama se přidá k uloženým túrám, až je OpenHikes znovu otevře. Takto může čekat jen jedna túra, takže další nelze zaznamenat, dokud nebude uložena nebo ji nezahodíte.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Hledat v této oblasti</string>
     <string name="map_search_area_searching">Hledání…</string>
     <string name="walk_started_pill_label">Túra zahájena %1$s</string>
@@ -81,6 +85,8 @@
     <string name="activity_capsule_walk_paused">Túra pozastavena</string>
     <string name="trail_widget_name">Trasa</string>
     <string name="trail_widget_description">Ukazuje vybranou trasu nebo túru, která se právě zaznamenává.</string>
+    <string name="trail_stats_widget_name">Statistiky trasy</string>
+    <string name="trail_stats_widget_description">Ukazuje údaje vybrané trasy nebo túry, která se právě zaznamenává, vedle mapy.</string>
     <string name="trail_widget_empty_prompt">Vyberte trasu v OpenHikes</string>
     <string name="trail_widget_pinned_missing">Trasa není k dispozici – klepnutím otevřete OpenHikes</string>
     <string name="trail_widget_config_title">Widget trasy</string>
@@ -112,5 +118,7 @@
     <string name="map_basemap_offer_action">Použít staženou mapu</string>
     <string name="map_basemap_unreadable_title">Stažené mapy se nepodařilo otevřít</string>
     <string name="map_basemap_unreadable_action">Otevřít Offline mapy</string>
+    <string name="map_basemap_refused_title">Tuto mapu teď nelze načíst</string>
+    <string name="map_basemap_refused_action">Přepnout mapu</string>
     <string name="map_basemap_notice_dismiss_description">Zavřít upozornění mapy</string>
 </resources>

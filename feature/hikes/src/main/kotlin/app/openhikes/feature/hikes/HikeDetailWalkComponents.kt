@@ -1,6 +1,5 @@
 package app.openhikes.feature.hikes
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -25,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -41,14 +42,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -57,6 +59,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.ui.components.TrailCoverageRing
 import app.openhikes.core.ui.components.WalkEndConfirmationDialog
 import app.openhikes.core.ui.components.WalkEndRefusedDialog
 import app.openhikes.core.ui.components.WalkStartRefusedDialog
@@ -71,18 +74,20 @@ import kotlinx.coroutines.flow.StateFlow
 private val WalkCardCornerRadius = 24.dp
 private val WalkCardPadding = 16.dp
 private val WalkTouchTargetMin = 48.dp
+private val WalkToggleIconSpacing = 6.dp
 private val WalkRowMinHeight = 64.dp
 private val PhaseDotSize = 10.dp
 private val ProgressHeight = 8.dp
-private val CoverageRingSize = 40.dp
-private val CoverageRingStroke = 4.dp
 private const val WALK_CLOCK_TICK_MILLIS = 1_000L
-private const val FULL_SWEEP_DEGREES = 360f
-private const val RING_START_DEGREES = -90f
 
 /**
  * Top bar walk toggle button (`Start Hike` -> `Pause Hike` -> `Resume Hike`).
  * This is the sole pause/resume control on the hike detail screen.
+ *
+ * The button keeps the width of its widest label whichever one it shows, so a tap that changes the
+ * label never resizes it or moves it out from under the finger: the sheet header decides from the
+ * actions' width whether they sit beside the hike's name or under it, and *Pause* is narrower than
+ * *Start Hike*.
  */
 @Composable
 internal fun WalkToggleTopBarButton(
@@ -104,17 +109,44 @@ internal fun WalkToggleTopBarButton(
             .defaultMinSize(minHeight = WalkTouchTargetMin)
             .testTag(OpenHikesTestTags.WALK_TOGGLE)
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            modifier = Modifier.size(ButtonDefaults.IconSize)
+        val labels = listOf(
+            stringResource(R.string.walk_action_start),
+            stringResource(R.string.walk_action_pause),
+            stringResource(R.string.walk_action_resume)
         )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = stringResource(labelRes),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        // The icon and label stay centered together in the room the widest label needs.
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.widthIn(
+                min = ButtonDefaults.IconSize + WalkToggleIconSpacing + widestLabelWidth(labels)
+            )
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize)
+                )
+                Spacer(modifier = Modifier.width(WalkToggleIconSpacing))
+                Text(
+                    text = stringResource(labelRes),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** The width of the widest of [labels] in the current text style, on one line. */
+@Composable
+private fun widestLabelWidth(labels: List<String>): Dp {
+    val textMeasurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current
+    val density = LocalDensity.current
+    return remember(labels, style, density, textMeasurer) {
+        val widest = labels.maxOf { label -> textMeasurer.measure(label, style = style, maxLines = 1).size.width }
+        with(density) { widest.toDp() }
     }
 }
 
@@ -430,8 +462,6 @@ internal fun WalkHistoryEmptyCard(modifier: Modifier = Modifier) {
 @Composable
 internal fun WalkHistoryRow(walk: HikeWalk, tintHex: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val accent = parseHexColorOrDefault(tintHex, MaterialTheme.colorScheme.primary).toOpaque()
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val fraction = walk.coveredFraction.toFloat().coerceIn(0f, 1f)
     val subtitle = stringResource(
         R.string.walk_row_hiked_subtitle,
         HikeMetricsFormatter.formatPercent(walk.coveredFraction),
@@ -455,7 +485,7 @@ internal fun WalkHistoryRow(walk: HikeWalk, tintHex: String, onClick: () -> Unit
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            WalkCoverageRing(fraction = fraction, accent = accent, trackColor = trackColor)
+            TrailCoverageRing(fraction = walk.coveredFraction, tint = accent)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -481,27 +511,6 @@ internal fun WalkHistoryRow(walk: HikeWalk, tintHex: String, onClick: () -> Unit
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    }
-}
-
-@Composable
-private fun WalkCoverageRing(fraction: Float, accent: Color, trackColor: Color) {
-    Canvas(modifier = Modifier.size(CoverageRingSize)) {
-        val stroke = Stroke(width = CoverageRingStroke.toPx(), cap = StrokeCap.Round)
-        drawArc(
-            color = trackColor,
-            startAngle = RING_START_DEGREES,
-            sweepAngle = FULL_SWEEP_DEGREES,
-            useCenter = false,
-            style = stroke
-        )
-        drawArc(
-            color = accent,
-            startAngle = RING_START_DEGREES,
-            sweepAngle = FULL_SWEEP_DEGREES * fraction,
-            useCenter = false,
-            style = stroke
-        )
     }
 }
 

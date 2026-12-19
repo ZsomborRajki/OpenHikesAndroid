@@ -46,6 +46,10 @@
     <string name="photo_alert_library_failed_title">Couldn’t Add Photos</string>
     <string name="photo_alert_library_failed_message">One or more selected photos couldn’t be added to this hike.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Saved Hikes Unavailable</string>
+    <string name="library_storage_temporary_body">OpenHikes couldn’t open its saved hikes. This launch is using temporary storage, so changes won’t survive a relaunch. Existing data was left untouched.</string>
+    <string name="library_storage_temporary_recording">One exception: a hike you record now stays on this device and is added to your saved hikes by itself when OpenHikes can open them again. Only one hike can wait like this, so you can’t record another until it’s saved or you discard it.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Search This Area</string>
     <string name="map_search_area_searching">Searching…</string>
     <string name="walk_started_pill_label">Hike started on %1$s</string>
@@ -94,6 +98,8 @@
     <string name="activity_capsule_spoken_figures_pair" translatable="false">%1$s, %2$s</string>
     <string name="trail_widget_name">Trail</string>
     <string name="trail_widget_description">Shows your selected trail or a hike currently being recorded.</string>
+    <string name="trail_stats_widget_name">Trail Stats</string>
+    <string name="trail_stats_widget_description">Shows the figures of your selected trail, or of a hike being recorded, beside its map.</string>
     <string name="trail_widget_empty_prompt">Select a trail in OpenHikes</string>
     <string name="trail_widget_pinned_missing">Trail unavailable — tap to open OpenHikes</string>
     <string name="trail_widget_config_title">Trail Widget</string>
@@ -118,5 +124,7 @@
     <string name="map_basemap_offer_action">Use Downloaded Map</string>
     <string name="map_basemap_unreadable_title">Your downloaded maps can’t be opened</string>
     <string name="map_basemap_unreadable_action">Open Offline Maps</string>
+    <string name="map_basemap_refused_title">This map can’t load right now</string>
+    <string name="map_basemap_refused_action">Switch Map</string>
     <string name="map_basemap_notice_dismiss_description">Dismiss map notice</string>
 </resources>

@@ -48,6 +48,28 @@ class StepCountTrace internal constructor(private val runs: List<Run>) {
         )
     }
 
+    /**
+     * How long of the time between [fromEpochMillis] and [toEpochMillis] was spent walking, or
+     * `null` when no single run covers both: a stretch between readings stepped slower than
+     * [REST_CADENCE] is a rest, and its time is left out. The counter reports on every step, so
+     * the reading that ends a rest comes with the first steps after it.
+     */
+    fun walkingMillisBetween(fromEpochMillis: Long, toEpochMillis: Long): Long? {
+        val run = runs.firstOrNull { it.covers(fromEpochMillis) && it.covers(toEpochMillis) }
+            ?.takeIf { toEpochMillis >= fromEpochMillis }
+            ?: return null
+        val inside = run.samples.filter { it.epochMillis in (fromEpochMillis + 1) until toEpochMillis }
+        val start = StepCountSample(fromEpochMillis, run.countAt(fromEpochMillis).midpoint())
+        val end = StepCountSample(toEpochMillis, run.countAt(toEpochMillis).midpoint())
+        return (listOf(start) + inside + end).zipWithNext { earlier, later ->
+            val millis = later.epochMillis - earlier.epochMillis
+            val steps = (later.cumulativeSteps - earlier.cumulativeSteps).coerceAtLeast(0L)
+            if (steps * MILLIS_PER_SECOND < millis * REST_CADENCE) 0L else millis
+        }.sum()
+    }
+
+    private fun Pair<Long, Long>.midpoint(): Long = (first + second) / 2
+
     private fun Run.covers(epochMillis: Long): Boolean =
         samples.isNotEmpty() && epochMillis >= samples.first().epochMillis && epochMillis <= endEpochMillis
 
@@ -65,6 +87,12 @@ class StepCountTrace internal constructor(private val runs: List<Run>) {
             before.epochMillis == epochMillis || after == null -> before.cumulativeSteps to before.cumulativeSteps
             else -> before.cumulativeSteps to after.cumulativeSteps
         }
+    }
+
+    companion object {
+        /** Slower than a step every two seconds is standing, not walking. */
+        const val REST_CADENCE = 0.5
+        private const val MILLIS_PER_SECOND = 1_000.0
     }
 }
 

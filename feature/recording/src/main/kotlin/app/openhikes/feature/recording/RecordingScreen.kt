@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.withStateAtLeast
+import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.FirstRunTip
@@ -46,6 +47,7 @@ import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RouteSegment
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
+import app.openhikes.core.ui.share.HikeFileShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +79,15 @@ fun RecordingRoute(
         onOpenPlace = onOpenPlace,
         onConsumeOpenPhoto = viewModel::consumePendingOpenPhoto,
         onOpenPhoto = onOpenPhoto
+    )
+    RecordingKeptShareEffect(
+        pendingShare = uiState.keptCard.pendingShare,
+        onShareSheetOpened = viewModel::onKeptShareOpened
+    )
+    RecordingMotionAccessEffect(
+        requestMotionAccess = uiState.requestMotionAccess,
+        onPromptShown = { viewModel.onAction(RecordingAction.MotionAccessPromptShown) },
+        onAnswered = { viewModel.onAction(RecordingAction.MotionAccessAnswered) }
     )
     RecordingScreen(
         uiState = uiState,
@@ -142,6 +153,25 @@ private fun RecordingRouteEffects(
     }
 }
 
+/** Hands the kept hike's GPX file, once written, to Android's share sheet. */
+@Composable
+private fun RecordingKeptShareEffect(pendingShare: PreparedShareFile?, onShareSheetOpened: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val title = stringResource(R.string.recording_kept_share_gpx)
+    LaunchedEffect(pendingShare) {
+        val prepared = pendingShare ?: return@LaunchedEffect
+        onShareSheetOpened(
+            HikeFileShareSheet.open(
+                context = context,
+                file = prepared.file,
+                displayName = prepared.displayName,
+                mimeType = prepared.mimeType,
+                title = title
+            )
+        )
+    }
+}
+
 @Composable
 private fun RecordingLocationPermissionEffect(
     requestLocationPermission: Boolean,
@@ -180,6 +210,30 @@ private fun RecordingLocationPermissionEffect(
             }
             permissionLauncher.launch(permissions.toTypedArray())
         }
+    }
+}
+
+/**
+ * Puts up Android's physical activity prompt once the hiker has read the in-app explanation and
+ * chosen Continue: never by itself, and never alongside the location prompt. Declined, recording
+ * goes on exactly as before, on GPS alone; Settings can ask again.
+ */
+@Composable
+private fun RecordingMotionAccessEffect(
+    requestMotionAccess: Boolean,
+    onPromptShown: () -> Unit,
+    onAnswered: () -> Unit
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { onAnswered() }
+
+    LaunchedEffect(requestMotionAccess) {
+        if (!requestMotionAccess) return@LaunchedEffect
+        lifecycleOwner.withStateAtLeast(Lifecycle.State.RESUMED) {}
+        onPromptShown()
+        permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
     }
 }
 
@@ -262,8 +316,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
             )
         }
     }
+    // Added only when shown: an empty item still takes the list's spacing.
+    if (uiState.session.libraryUnavailable && uiState.session.isActive) {
+        item(key = "library_unavailable") { RecordingLibraryUnavailableNotice() }
+    }
     item(key = "conditions") { RecordingConditionsNotice(session = uiState.session) }
-    item(key = "controls") { RecordingControlsBar(session = uiState.session, onAction = onAction) }
+    item(key = "controls") {
+        RecordingControlsBar(
+            session = uiState.session,
+            keptCard = uiState.keptCard,
+            distanceUnit = uiState.distanceUnit,
+            onAction = onAction
+        )
+    }
     if (uiState.showAddPlaceTip) {
         item(key = "add_place_tip") {
             FirstRunTipCard(

@@ -3,17 +3,24 @@ package app.openhikes.feature.settings
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.data.HealthConnectGateway
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.MapCacheRepository
 import app.openhikes.core.data.MapCacheUsage
 import app.openhikes.core.data.OfflineCountryRepository
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.location.BackgroundTrailTracking
 import app.openhikes.core.model.AppBuildInfo
+import app.openhikes.core.model.BackgroundLocationAccess
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
+import app.openhikes.core.model.MotionSensorsDisclosure
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -34,10 +41,11 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Coordinates Settings screen state, persists user preference changes via [UserSettingsRepository],
- * and measures and clears the map cache via [MapCacheRepository].
+ * measures and clears the map cache via [MapCacheRepository], and measures and deletes the tiles
+ * *Auto-Save Tiles* kept via [KeptTileStore].
  */
 @HiltViewModel
-@Suppress("TooManyFunctions")
+@Suppress("LongParameterList", "TooManyFunctions")
 class SettingsViewModel @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     offlineCountryRepository: OfflineCountryRepository,
@@ -45,7 +53,11 @@ class SettingsViewModel @Inject constructor(
     private val libraryBackupRepository: LibraryBackupRepository,
     private val mapCacheRepository: MapCacheRepository,
     appBuildInfo: AppBuildInfo,
-    private val healthConnectGateway: HealthConnectGateway
+    private val healthConnectGateway: HealthConnectGateway,
+    private val keptTileStore: KeptTileStore,
+    private val motionSensorAccess: MotionSensorAccess,
+    proEntitlementRepository: ProEntitlementRepository,
+    private val backgroundTrailTracking: BackgroundTrailTracking
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
     private val writeTokenGenerator = AtomicLong(0L)
@@ -55,11 +67,15 @@ class SettingsViewModel @Inject constructor(
     private val hasHikesState = MutableStateFlow(false)
     private val healthConnectState = MutableStateFlow(HealthConnectSetting())
     private val healthConnectPromptState = MutableStateFlow<HealthConnectPrompt?>(null)
+    private val backgroundDisclosureState = MutableStateFlow(false)
+    private val backgroundLocationPromptState = MutableStateFlow<BackgroundLocationPrompt?>(null)
 
     /** Health Connect's own permission screen, launched by [SettingsRoute] for a permission prompt. */
     val healthConnectPermissionContract: ActivityResultContract<Unit, Boolean>
         get() = healthConnectGateway.permissionRequestContract
     private val mapCacheState = MutableStateFlow<MapCacheUsage?>(null)
+    private val deletingKeptTilesState = MutableStateFlow(false)
+    private val keptTilesDeleteFailedState = MutableStateFlow(false)
 
     init {
         viewModelScope.launch {
@@ -71,6 +87,9 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             mapCacheState.value = mapCacheRepository.measure()
         }
+        viewModelScope.launch {
+            keptTileStore.load()
+        }
         refreshHealthConnect()
     }
 
@@ -78,9 +97,46 @@ class SettingsViewModel @Inject constructor(
         backup to hasHikes
     }
 
-    private val measuredStorage = combine(photoStorageBytesState, mapCacheState, ::MeasuredStorage)
+    private val keptTileBytes = combine(keptTileStore.usage, deletingKeptTilesState) { usage, deleting ->
+        usage.totalBytes.takeIf { usage.isMeasured && !deleting }
+    }
 
-    val uiState: StateFlow<SettingsUiState> = combine(
+    private val measuredStorage = combine(
+        photoStorageBytesState,
+        mapCacheState,
+        keptTileBytes,
+        keptTilesDeleteFailedState,
+        ::MeasuredStorage
+    )
+
+    private val backgroundTrackingState = combine(
+        backgroundTrailTracking.arming,
+        backgroundDisclosureState
+    ) { arming, showsDisclosure ->
+        BackgroundTrackingSetting(
+            status = arming.status,
+            watchedTrailTitle = arming.armed?.title,
+            showsDisclosure = showsDisclosure
+        )
+    }
+
+    /** Google Play's page for the OpenHikes Pro subscription, opened from the row for a subscriber. */
+    val manageSubscriptionUrl: String = proEntitlementRepository.manageSubscriptionUrl
+
+    private val isProSubscribed = proEntitlementRepository.status
+        .map { it.entitlement == ProEntitlement.ENTITLED }
+        .distinctUntilChanged()
+
+    private val extras = combine(
+        healthConnectState,
+        healthConnectPromptState,
+        motionSensorAccess.isGranted.map { granted -> MotionSensorsSetting(motionSensorAccess.isSupported, granted) },
+        backgroundTrackingState,
+        backgroundLocationPromptState,
+        ::SettingsExtras
+    )
+
+    private val settingsContent = combine(
         userSettingsRepository.userSettings.catch { exception ->
             if (exception is IOException) {
                 emit(UserSettings())
@@ -91,13 +147,13 @@ class SettingsViewModel @Inject constructor(
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         measuredStorage,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
-        combine(libraryBackupState, healthConnectState, healthConnectPromptState, ::Triple)
+        combine(libraryBackupState, extras, ::Pair)
     ) {
             settings,
             offlineInstalledBytes,
             storage,
             saveError,
-            (libraryBackupAndHikes, healthConnect, healthConnectPrompt)
+            (libraryBackupAndHikes, extras)
         ->
         val (libraryBackup, hasHikes) = libraryBackupAndHikes
         SettingsUiState(
@@ -107,13 +163,22 @@ class SettingsViewModel @Inject constructor(
             photoStorageBytes = storage.photoBytes,
             mapCacheBytes = storage.mapCache?.bytes,
             canClearMapCache = storage.mapCache?.hasClearableEntries == true,
+            keptTileBytes = storage.keptTileBytes,
+            keptTilesDeleteFailed = storage.keptTilesDeleteFailed,
             isLoaded = true,
             saveError = saveError,
             libraryBackup = libraryBackup,
             hasHikes = hasHikes,
-            healthConnect = healthConnect,
-            healthConnectPrompt = healthConnectPrompt
+            healthConnect = extras.healthConnect,
+            healthConnectPrompt = extras.healthConnectPrompt,
+            motionSensors = extras.motionSensors,
+            backgroundTracking = extras.backgroundTracking,
+            backgroundLocationPrompt = extras.backgroundLocationPrompt
         )
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(settingsContent, isProSubscribed) { content, subscribed ->
+        content.copy(isProSubscribed = subscribed)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -147,6 +212,12 @@ class SettingsViewModel @Inject constructor(
     fun onKeepScreenAwakeChange(enabled: Boolean) {
         persistPreference(SettingsPreference.KEEP_SCREEN_AWAKE) {
             userSettingsRepository.setKeepScreenAwake(enabled)
+        }
+    }
+
+    fun onAutoSaveTilesChange(enabled: Boolean) {
+        persistPreference(SettingsPreference.AUTO_SAVE_TILES) {
+            userSettingsRepository.setAutoSaveTilesEnabled(enabled)
         }
     }
 
@@ -224,9 +295,82 @@ class SettingsViewModel @Inject constructor(
         healthConnectPromptState.update { current -> current?.takeUnless { it.id == promptId } }
     }
 
-    /** Settings came back to the front, perhaps from Health Connect, where permissions may have changed. */
+    /**
+     * *Background Trail Tracking* is off until the hiker turns it on here. Turning it on with
+     * location already allowed all the time just turns it on, asking for notifications first when
+     * they are off: a walk started with the app closed has to be seen. Without location all the
+     * time it first explains what that is for, as Google Play requires before Android's own
+     * prompt, and asks nothing until the hiker continues. Turning it off forgets the armed trail
+     * at once.
+     */
+    fun onBackgroundTrailTrackingChange(enabled: Boolean) {
+        val arming = backgroundTrailTracking.arming.value
+        if (enabled && arming.access != BackgroundLocationAccess.ALL_THE_TIME) {
+            backgroundDisclosureState.value = true
+            return
+        }
+        backgroundDisclosureState.value = false
+        persistBackgroundTrailTracking(enabled)
+        if (enabled && !arming.allowances.notifications) {
+            backgroundLocationPromptState.value = BackgroundLocationPrompt(id = errorIdGenerator.incrementAndGet())
+        }
+    }
+
+    /**
+     * The hiker read the explanation and continued: the switch goes on, and stays on whatever
+     * Android's prompts come to, its row then saying what is missing and offering Android's settings.
+     */
+    fun onBackgroundTrackingDisclosureContinue() {
+        if (!backgroundDisclosureState.value) return
+        backgroundDisclosureState.value = false
+        persistBackgroundTrailTracking(true)
+        backgroundLocationPromptState.value = BackgroundLocationPrompt(id = errorIdGenerator.incrementAndGet())
+    }
+
+    /** Not now: nothing was asked and nothing changes. */
+    fun onBackgroundTrackingDisclosureDismiss() {
+        backgroundDisclosureState.value = false
+    }
+
+    fun onBackgroundLocationPromptHandled(promptId: Long) {
+        backgroundLocationPromptState.update { current -> current?.takeUnless { it.id == promptId } }
+    }
+
+    /** Android's location prompt or settings page closed: read what it now allows. */
+    fun onBackgroundLocationResult() {
+        backgroundTrailTracking.refreshAccess()
+    }
+
+    /**
+     * Settings came back to the front, perhaps from Health Connect or Android's settings, where
+     * permissions may have changed.
+     */
     fun onResume() {
         refreshHealthConnect()
+        motionSensorAccess.refresh()
+        backgroundTrailTracking.refreshAccess()
+    }
+
+    private fun persistBackgroundTrailTracking(enabled: Boolean) {
+        persistPreference(SettingsPreference.BACKGROUND_TRAIL_TRACKING) {
+            userSettingsRepository.setBackgroundTrailTrackingEnabled(enabled)
+        }
+    }
+
+    /**
+     * The hiker chose Continue on the Motion Sensors explanation: they agreed to the uses it names,
+     * and the row is about to ask with the system prompt where access is missing, so the recording
+     * screen never asks again on its own.
+     */
+    fun onMotionAccessAsked() {
+        viewModelScope.launch {
+            runCatching { userSettingsRepository.setMotionDisclosureAccepted(MotionSensorsDisclosure.CURRENT_VERSION) }
+            runCatching { userSettingsRepository.setMotionAccessAsked(true) }
+        }
+    }
+
+    fun onMotionAccessAnswered() {
+        motionSensorAccess.refresh()
     }
 
     /**
@@ -239,6 +383,27 @@ class SettingsViewModel @Inject constructor(
         mapCacheState.value = null
         viewModelScope.launch {
             mapCacheState.value = mapCacheRepository.clear()
+        }
+    }
+
+    /**
+     * *Delete All Saved Tiles*: every hike's kept tiles, and the map cache with them, as on iPhone,
+     * so nothing of a map viewed stays behind. Both figures read as measuring until it is done,
+     * which also keeps a second delete from starting. A delete that left tiles behind says so, and
+     * the amount then shows what is left.
+     */
+    fun onDeleteAllKeptTiles() {
+        if (deletingKeptTilesState.value) return
+        deletingKeptTilesState.value = true
+        keptTilesDeleteFailedState.value = false
+        mapCacheState.value = null
+        viewModelScope.launch {
+            try {
+                keptTilesDeleteFailedState.value = keptTileStore.clear().isFailure
+                mapCacheState.value = mapCacheRepository.clear()
+            } finally {
+                deletingKeptTilesState.value = false
+            }
         }
     }
 
@@ -408,7 +573,20 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private data class MeasuredStorage(val photoBytes: Long?, val mapCache: MapCacheUsage?)
+    private data class MeasuredStorage(
+        val photoBytes: Long?,
+        val mapCache: MapCacheUsage?,
+        val keptTileBytes: Long?,
+        val keptTilesDeleteFailed: Boolean
+    )
+
+    private data class SettingsExtras(
+        val healthConnect: HealthConnectSetting,
+        val healthConnectPrompt: HealthConnectPrompt?,
+        val motionSensors: MotionSensorsSetting,
+        val backgroundTracking: BackgroundTrackingSetting,
+        val backgroundLocationPrompt: BackgroundLocationPrompt?
+    )
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L

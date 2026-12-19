@@ -11,6 +11,13 @@ import kotlinx.serialization.Serializable
 interface OpenHikesRoute : NavKey
 
 /**
+ * Marker interface for routes drawn over the whole window, map and sheet or side panel included,
+ * rather than inside the sheet or the side panel. They stay on the same app-owned back stack, so
+ * rotating, resizing, process death and predictive back treat them like any other route.
+ */
+interface FullWindowRoute : OpenHikesRoute
+
+/**
  * Marker interface for routes tied to a specific [HikeId] so deleting that hike strips
  * all of its destinations atomically from the shared back stack.
  */
@@ -59,7 +66,9 @@ data class WalkSummaryRoute(override val hikeId: HikeId, val walkId: String) : H
  * from [WalkSummaryRoute].
  */
 @Serializable
-data class WalkShareRoute(override val hikeId: HikeId, val walkId: String) : HikeScopedRoute
+data class WalkShareRoute(override val hikeId: HikeId, val walkId: String) :
+    HikeScopedRoute,
+    FullWindowRoute
 
 /**
  * Saved or recording hike place detail destination pushed from a hike's Places list or map pin.
@@ -102,10 +111,12 @@ data class RecordingAddPlaceRoute(
 ) : HikeScopedRoute
 
 /**
- * Full-screen swipeable photograph viewer pushed over a hike or active recording.
+ * Full-screen swipeable photograph viewer pushed over a hike, a place or an active recording.
  */
 @Serializable
-data class HikePhotoViewerRoute(override val hikeId: HikeId, val startPhotoId: String) : HikeScopedRoute
+data class HikePhotoViewerRoute(override val hikeId: HikeId, val startPhotoId: String) :
+    HikeScopedRoute,
+    FullWindowRoute
 
 /**
  * Device photo library discovery review destination for matching photos taken during a hike.
@@ -139,6 +150,13 @@ data object TrailMakerRoute : OpenHikesRoute
 data object MapModesRoute : OpenHikesRoute
 
 /**
+ * The OpenHikes Pro paywall, pushed from a locked card in Map Modes or Settings' OpenHikes Pro row,
+ * never shown on its own.
+ */
+@Serializable
+data object ProPaywallRoute : OpenHikesRoute
+
+/**
  * Offline countries catalog & download manager destination.
  *
  * When [overMap] is `true`, draws country polygon outlines on the live map and supports tapping
@@ -166,7 +184,7 @@ data class SharedHikeRoute(val linkId: String) : OpenHikesRoute
  * preview (`ownerKey = listingId`) or an area photo search (`ownerKey = "area"`).
  */
 @Serializable
-data class CommunityPhotoViewerRoute(val ownerKey: String, val startPhotoId: String) : OpenHikesRoute
+data class CommunityPhotoViewerRoute(val ownerKey: String, val startPhotoId: String) : FullWindowRoute
 
 /**
  * Detail card for a single area Wikimedia Commons photograph tapped on the Community map.

@@ -81,6 +81,7 @@ interface WeatherWords : CompassWords {
  * The words [TrailWidgetFormatter] puts around its figures on the home screen widget and in what
  * TalkBack reads from it. Whole phrases, so each language orders them its own way.
  */
+@Suppress("TooManyFunctions") // One phrase per slot of both trail widgets, each whole for its language.
 interface TrailWidgetWords {
     fun metricLabel(kind: TrailWidgetMetricKind): String
 
@@ -101,6 +102,45 @@ interface TrailWidgetWords {
 
     /** `120 pts`, with the plural [count] takes; [formattedCount] is [count] in the reader's digits. */
     fun pointCount(count: Int, formattedCount: String): String
+
+    /** The Trail Stats widget's heading for a walk: “{time or distance} left”. */
+    fun statsLeft(figure: String): String
+
+    /** “arrive about {clock time}”: when a walk under way reaches its end. */
+    fun statsArrival(time: String): String
+
+    /** “{elevation} still to climb” between where a walk is and its end. */
+    fun statsAscentLeft(elevation: String): String
+
+    /** “{elevation} climbed” so far by a recording. */
+    fun statsClimbed(elevation: String): String
+
+    /** “Lowest {low} · top {high}”: the two heights a trail runs between. */
+    fun statsHeights(low: String, high: String): String
+
+    /** “{now} now · top {high}”: the height the hiker is at, and the trail's highest. */
+    fun statsHeightsNow(now: String, high: String): String
+
+    /** “{length} long”. */
+    fun statsLength(length: String): String
+
+    /** `Finished`: a walk that reached its end. */
+    fun statsFinished(): String
+
+    /** `Paused`: a walk on hold. */
+    fun statsPaused(): String
+
+    /** `Hike Recording`: what a paused recording's heading says is paused, so the title need not. */
+    fun statsRecording(): String
+
+    /** “{n} percent hiked” of a walk, or “{n} percent complete” of a trail followed without one. */
+    fun statsPercent(wholePercent: String, isWalking: Boolean): String
+
+    /** “Started {clock time}”: when a recording's clock began. */
+    fun statsStarted(time: String): String
+
+    /** Two figures on one line with a dot between them. */
+    fun statsJoined(first: String, second: String): String
 }
 
 /**
@@ -140,10 +180,16 @@ class ResourceFormatterWords(private val context: Context) :
     override fun metricLabel(kind: TrailWidgetMetricKind): String = context.getString(
         when (kind) {
             TrailWidgetMetricKind.ASCENT -> R.string.trail_widget_metric_ascent
+            TrailWidgetMetricKind.ASCENT_LEFT -> R.string.trail_widget_metric_ascent_left
             TrailWidgetMetricKind.AVERAGE_SPEED -> R.string.trail_widget_metric_average_speed
             TrailWidgetMetricKind.CURRENT_ELEVATION -> R.string.trail_widget_metric_elevation
+            TrailWidgetMetricKind.DESCENT -> R.string.trail_widget_metric_descent
             TrailWidgetMetricKind.DISTANCE -> R.string.trail_widget_metric_hiked
+            TrailWidgetMetricKind.ELAPSED -> R.string.trail_widget_metric_elapsed
+            TrailWidgetMetricKind.HIGH_POINT -> R.string.trail_widget_metric_high_point
             TrailWidgetMetricKind.LENGTH -> R.string.trail_widget_metric_length
+            TrailWidgetMetricKind.LOW_POINT -> R.string.trail_widget_metric_low_point
+            TrailWidgetMetricKind.POINTS -> R.string.trail_widget_metric_points
         }
     )
 
@@ -166,6 +212,39 @@ class ResourceFormatterWords(private val context: Context) :
 
     override fun pointCount(count: Int, formattedCount: String): String =
         context.resources.getQuantityString(R.plurals.trail_widget_point_count, count, formattedCount)
+
+    override fun statsLeft(figure: String): String = context.getString(R.string.trail_stats_left, figure)
+
+    override fun statsArrival(time: String): String = context.getString(R.string.trail_stats_arrival, time)
+
+    override fun statsAscentLeft(elevation: String): String =
+        context.getString(R.string.trail_stats_ascent_left, elevation)
+
+    override fun statsClimbed(elevation: String): String = context.getString(R.string.trail_stats_climbed, elevation)
+
+    override fun statsHeights(low: String, high: String): String =
+        context.getString(R.string.trail_stats_heights, low, high)
+
+    override fun statsHeightsNow(now: String, high: String): String =
+        context.getString(R.string.trail_stats_heights_now, now, high)
+
+    override fun statsLength(length: String): String = context.getString(R.string.trail_stats_length, length)
+
+    override fun statsFinished(): String = context.getString(R.string.trail_stats_finished)
+
+    override fun statsPaused(): String = context.getString(R.string.trail_stats_paused)
+
+    override fun statsRecording(): String = context.getString(R.string.trail_stats_recording)
+
+    override fun statsPercent(wholePercent: String, isWalking: Boolean): String = context.getString(
+        if (isWalking) R.string.trail_stats_percent_hiked else R.string.trail_stats_percent_complete,
+        wholePercent
+    )
+
+    override fun statsStarted(time: String): String = context.getString(R.string.trail_stats_started, time)
+
+    override fun statsJoined(first: String, second: String): String =
+        context.getString(R.string.trail_stats_joined, first, second)
 
     override fun bytes(figure: String): String = context.getString(R.string.storage_size_bytes, figure)
 

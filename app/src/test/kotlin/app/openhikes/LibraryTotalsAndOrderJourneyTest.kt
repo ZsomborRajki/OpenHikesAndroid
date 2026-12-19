@@ -109,6 +109,9 @@ class LibraryTotalsAndOrderJourneyTest {
     }
 
     private fun verifyTotalsAndRecordNavigation() {
+        // Totals stands where the order does while the History is on.
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.LIBRARY_TOTALS_SCREEN),
@@ -133,6 +136,11 @@ class LibraryTotalsAndOrderJourneyTest {
             timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BACK).performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.LIBRARY_HISTORY_LIST),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_HISTORY_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKE_LIST),
             timeoutMillis = JOURNEY_WAIT_MILLIS

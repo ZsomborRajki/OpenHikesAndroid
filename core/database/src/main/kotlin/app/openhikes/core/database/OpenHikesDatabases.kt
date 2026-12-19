@@ -1,0 +1,90 @@
+package app.openhikes.core.database
+
+import android.content.Context
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import app.openhikes.core.common.storage.LibraryStorage
+import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+
+/**
+ * The hike library's two Room databases, built together so that they open together (see
+ * [LibraryOpening]), and the [LibraryStorage] that says where this launch keeps them.
+ */
+class OpenHikesDatabases private constructor(
+    val portable: OpenHikesDatabase,
+    val local: OpenHikesLocalDatabase,
+    val storage: LibraryStorage
+) {
+    companion object {
+        const val PORTABLE_DB_NAME = "openhikes_portable.db"
+        const val LOCAL_DB_NAME = "openhikes_local.db"
+
+        /**
+         * The library's files: the portable database among the app's databases, the device-local one
+         * in `noBackupFilesDir`. Nothing is opened until the first use of either.
+         */
+        fun onDisk(
+            context: Context,
+            policy: MigrationPolicy,
+            ioDispatcher: CoroutineDispatcher,
+            portableName: String = PORTABLE_DB_NAME,
+            localPath: String = File(context.noBackupFilesDir, LOCAL_DB_NAME).absolutePath
+        ): OpenHikesDatabases {
+            File(localPath).parentFile?.mkdirs()
+            val opening = LibraryOpening()
+            val factory = KeepingOpenHelperFactory(opening)
+            val portable = Room.databaseBuilder(context, OpenHikesDatabase::class.java, portableName)
+                .openHelperFactory(factory)
+                .migrating(OpenHikesMigrations.portable, policy)
+                .build()
+            val local = Room.databaseBuilder(context, OpenHikesLocalDatabase::class.java, localPath)
+                .openHelperFactory(factory)
+                .migrating(OpenHikesMigrations.local, policy)
+                .build()
+            return OpenHikesDatabases(
+                portable = portable,
+                local = local,
+                storage = LibraryStorage { withContext(ioDispatcher) { opening.open() } }
+            )
+        }
+
+        /** A library that lives as long as the process, for UI-testing launches. */
+        fun inMemory(context: Context): OpenHikesDatabases = OpenHikesDatabases(
+            portable = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java).build(),
+            local = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java).build(),
+            storage = LibraryStorage.Durable
+        )
+
+        private fun <T : RoomDatabase> RoomDatabase.Builder<T>.migrating(
+            migrations: List<Migration>,
+            policy: MigrationPolicy
+        ): RoomDatabase.Builder<T> = apply {
+            migrations.forEach { migration -> addMigrations(migration) }
+            if (policy == MigrationPolicy.DROP_UNMIGRATABLE) fallbackToDestructiveMigration(dropAllTables = true)
+        }
+    }
+}
+
+/** What a database does with a version on disk it has no migration path from. */
+enum class MigrationPolicy {
+    /**
+     * Drops every table and starts empty. Debug builds only, where schemas still move between
+     * commits and a developer's test hikes are cheap.
+     */
+    DROP_UNMIGRATABLE,
+
+    /**
+     * Leaves the file exactly as it is and opens the library on temporary storage for the launch,
+     * as a release build always does: a hiker's hikes are never dropped by an update.
+     */
+    KEEP_UNMIGRATABLE;
+
+    companion object {
+        /** The policy of the build this code was compiled into. */
+        val forThisBuild: MigrationPolicy
+            get() = if (BuildConfig.DEBUG) DROP_UNMIGRATABLE else KEEP_UNMIGRATABLE
+    }
+}

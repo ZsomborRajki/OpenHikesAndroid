@@ -16,6 +16,10 @@
     <string name="hikes_reorder_done">Done</string>
     <string name="hikes_reorder_hint">Use the arrows to arrange your library.</string>
     <string name="hikes_totals_button">Totals</string>
+    <string name="hikes_history_button">History</string>
+    <string name="hikes_history_empty_title">No hikes yet</string>
+    <string name="hikes_history_error_title">Couldn’t Load Your History</string>
+    <string name="hikes_history_row_hiked">%1$s hiked</string>
     <string name="library_totals_title">Totals</string>
     <string name="library_totals_all_time">All Time</string>
     <string name="library_totals_records">Records</string>
@@ -67,6 +71,7 @@
     <string name="hikes_import_error_too_large">This file is too large to import.</string>
     <string name="hikes_import_error_too_short">This hike needs at least two points to form a route.</string>
     <string name="hikes_import_error_unreadable">This file couldn’t be read. Check that it’s a .gpx file or a hike shared with its photos.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes couldn’t open its saved hikes, so importing is off for now. Nothing was imported.</string>
     <string name="hikes_error_dismiss">Dismiss</string>
     <string name="hikes_open_gpx_failed_title">Couldn’t Import GPX File</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
@@ -312,4 +317,12 @@
     <string name="shared_hike_already_saved">You added this hike before.</string>
     <string name="shared_hike_notes_heading">Notes</string>
     <string name="shared_hike_adding">Adding to My Hikes…</string>
+    <string name="hike_detail_offline_tiles">Offline tiles</string>
+    <string name="hike_detail_delete_offline_tiles">Delete this hike’s offline tiles</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Couldn’t delete this hike’s offline tiles. Please try again.</string>
+    <string name="hike_detail_auto_saving_tiles">Auto-saving tiles near the trail as you browse (%1$s so far).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Auto-saved %1$s tile near the trail — storage limit reached.</item>
+        <item quantity="other">Auto-saved %1$s tiles near the trail — storage limit reached.</item>
+    </plurals>
 </resources>
