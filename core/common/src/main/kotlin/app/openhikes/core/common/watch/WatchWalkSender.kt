@@ -133,7 +133,10 @@ class WatchWalkSender @Inject constructor(
     private var armLeftToAttempt = false
 
     /** Rejections this run that could not be written down; under [lock]. */
-    private val rejectedThisRun = mutableSetOf<String>()
+    private val rejectedThisRun = mutableMapOf<String, WatchWalkRejection>()
+
+    /** Rejected versions last published to the watch UI; under [lock]. */
+    private var rejectedDigests = emptyMap<String, String>()
 
     /** The walks the outbox last listed; under [lock]. */
     private var lastRead: List<WaitingWalk> = emptyList()
@@ -186,10 +189,13 @@ class WatchWalkSender @Inject constructor(
     }
 
     /** The hiker's Discard, confirmed: deletes the walk the phone rejected, [walkId], from the watch. */
-    fun discardRejected(walkId: String): Job = scope.launch {
-        if (walkId !in mutableWaiting.value.rejectedIds) return@launch
-        withContext(ioDispatcher) { runCatching { outbox.remove(walkId) } }
-        reload()
+    fun discardRejected(walkId: String): Job {
+        val digest = synchronized(lock) { rejectedDigests[walkId] }
+        return scope.launch {
+            if (digest == null) return@launch
+            withContext(ioDispatcher) { runCatching { outbox.removeIfUnchanged(walkId, digest) } }
+            reload()
+        }
     }
 
     private suspend fun forgetRejections(which: (WatchWalkRejection) -> Boolean) {
@@ -348,7 +354,6 @@ class WatchWalkSender @Inject constructor(
         if (!anyOfferedWithAttemptsLeft()) retryScheduler.disarm()
     }
 
-    /** Whether a walk waits that a round offers and that has background attempts left. */
     /** Whether a walk waits that a round offers and that has background attempts left; one may, unread. */
     private suspend fun anyOfferedWithAttemptsLeft(): Boolean =
         readWaiting()?.any { isOffered(it.walkId) && hasAttemptsLeft(it.walkId) } ?: true
@@ -458,7 +463,7 @@ class WatchWalkSender @Inject constructor(
                 val written = withContext(ioDispatcher) {
                     runCatching { outbox.markRejected(walkId, rejection) }.isSuccess
                 }
-                if (!written) synchronized(lock) { rejectedThisRun += walkId }
+                if (!written) synchronized(lock) { rejectedThisRun[walkId] = rejection }
                 reload()
                 true
             }
@@ -530,10 +535,21 @@ class WatchWalkSender @Inject constructor(
 
     /** [reload], or `null` when the outbox could not be listed; a round that gets it ends unsent. */
     private suspend fun readWaiting(): List<WaitingWalk>? {
+        val fallbackRejections = synchronized(lock) { rejectedThisRun.toMap() }
         val read = withContext(ioDispatcher) {
             try {
                 val walks = outbox.waiting()
-                walks to walks.map { it.walkId }.filter { outbox.rejectionStands(it, appVersion) }.toSet()
+                val rejected = walks.mapNotNull { (walkId) ->
+                    val rejection = outbox.rejection(walkId) ?: fallbackRejections[walkId]
+                    val bytes = rejection?.let { outbox.read(walkId) }
+                    val digest = bytes?.let(WatchWalkCodec::digest)
+                    if (digest != null && rejection?.holds(digest, appVersion) == true) {
+                        walkId to digest
+                    } else {
+                        null
+                    }
+                }.toMap()
+                walks to rejected
             } catch (_: IOException) {
                 null
             }
@@ -544,17 +560,17 @@ class WatchWalkSender @Inject constructor(
         }
         val (walks, rejected) = read
         val ids = walks.map { it.walkId }
-        val thisRun = synchronized(lock) {
+        synchronized(lock) {
             outboxUnread = false
             lastRead = walks
             digests.clear()
-            rejectedThisRun.toSet()
+            rejectedDigests = rejected
+            mutableWaiting.value = WaitingWalks(
+                isLoaded = true,
+                waitingIds = ids,
+                rejectedIds = rejected.keys
+            )
         }
-        mutableWaiting.value = WaitingWalks(
-            isLoaded = true,
-            waitingIds = ids,
-            rejectedIds = (rejected + thisRun) intersect ids.toSet()
-        )
         return walks
     }
 
@@ -568,16 +584,4 @@ private fun WatchWalkOutbox.readOrNull(walkId: String): ByteArray? = try {
     read(walkId)
 } catch (_: IOException) {
     null
-}
-
-/**
- * Whether the phone's rejection of [walkId] still stands: for these very bytes, and from the watch
- * app at [appVersion]. One that no longer does is forgotten, and the walk offered again.
- */
-private fun WatchWalkOutbox.rejectionStands(walkId: String, appVersion: Long): Boolean {
-    val rejection = runCatching { rejection(walkId) }.getOrNull()
-    val bytes = rejection?.let { readOrNull(walkId) }
-    val stands = rejection != null && bytes != null && rejection.holds(WatchWalkCodec.digest(bytes), appVersion)
-    if (rejection != null && !stands) runCatching { clearRejection(walkId) }
-    return stands
 }

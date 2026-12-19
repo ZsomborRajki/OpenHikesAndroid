@@ -285,6 +285,28 @@ class WatchWalkSenderTest {
     }
 
     @Test
+    fun discardingAnOldRejectionKeepsTheReplacementWalk() = runTest {
+        val walk = WatchWalkFixtures.walk()
+        outbox.put(walk)
+        phone.verdict = { WatchWalkAnswer.Rejected(it.id, WatchWalkCodec.digest(WatchWalkCodec.encode(it)), 7L) }
+        val sender = started()
+        sender.send()
+        runCurrent()
+        assertThat(sender.waiting.value.rejectedIds).containsExactly(walk.id)
+
+        val replacement = walk.copy(
+            endedAtEpochMillis = walk.endedAtEpochMillis + 1_000L,
+            points = walk.points + walk.points.last().copy(timestampEpochMillis = walk.endedAtEpochMillis + 1_000L)
+        )
+        outbox.put(replacement)
+        sender.discardRejected(walk.id)
+        runCurrent()
+
+        assertThat(outbox.walk(walk.id)).isEqualTo(replacement)
+        assertThat(sender.waiting.value.rejectedIds).isEmpty()
+    }
+
+    @Test
     fun onlyAWalkThePhoneRejectedCanBeDiscardedFromHere() = runTest {
         outbox.put(WatchWalkFixtures.walk())
         phone.nearby = false
