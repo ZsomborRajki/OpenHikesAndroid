@@ -43,7 +43,8 @@
     <string name="map_modes_pro_note">Mapy z kłódką wymagają OpenHikes Pro.</string>
     <string name="map_modes_pro_choice_note">Mapa %1$s wymaga OpenHikes Pro, więc do czasu wykupienia subskrypcji widać bezpłatną mapę OpenHikes.</string>
     <string name="pro_paywall_header">Poznaj teren, po którym wędrujesz</string>
-    <string name="pro_paywall_subheader">Jedna subskrypcja odblokowuje wszystkie mapy poniżej. Cała reszta OpenHikes pozostaje za darmo.</string>
+    <string name="pro_paywall_subheader">Jedna subskrypcja odblokowuje wszystkie mapy poniżej.</string>
+    <string name="pro_paywall_stays_free">Cała reszta OpenHikes pozostaje za darmo.</string>
     <string name="pro_paywall_keeps_osm_free_title">OpenStreetMap pozostaje za darmo</string>
     <string name="pro_paywall_keeps_osm_free_body">Komercyjne mapy są rozliczane za każde wyświetlenie. Twoja subskrypcja pokrywa ten koszt, dzięki czemu mapa OpenStreetMap pozostaje bezpłatna.</string>
     <string name="pro_paywall_price">%1$s miesięcznie</string>
