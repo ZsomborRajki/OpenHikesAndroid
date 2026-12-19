@@ -5,7 +5,6 @@ import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import app.openhikes.core.common.storage.RefetchableCache
-import app.openhikes.core.model.MAP_CACHE_BYTE_LIMIT
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -20,6 +19,14 @@ import org.maplibre.compose.offline.offlineStorage
 import org.maplibre.compose.util.ExperimentalMaplibreComposeApi
 
 private const val MAPLIBRE_CACHE_FILE_NAME = "maplibre-cache.db"
+
+/**
+ * The most bytes MapLibre's ambient cache keeps of everything the map drew, every server's tiles,
+ * styles and glyphs together: 50 MiB, MapLibre Native's own default (`util::DEFAULT_MAX_CACHE_SIZE`).
+ * Set rather than inherited, so the room the map's cache may take on a hiker's phone is the app's
+ * decision, and a MapLibre update cannot change it unnoticed.
+ */
+internal const val MAP_CACHE_BYTE_LIMIT = 50L * 1_024L * 1_024L
 
 /** SQLite writes beside its database; all of it is the cache's disk use. */
 private val DATABASE_SIDECAR_SUFFIXES = listOf("", "-wal", "-shm", "-journal")
@@ -38,9 +45,8 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  *
  * What MapLibre Native does with it, read in the source of the build maplibre-compose 0.20.0 runs
  * (maplibre-native-ffi 0.202610.0, on MapLibre Native 43e10605). Every request the engine makes
- * goes to the app's [OpenHikesMapResourceProvider] ([MapHttpResources], [KeptRasterTiles]), which
- * answers it as the engine's own loader would have; the cache stores those answers as it stored
- * that loader's:
+ * goes to the app's [OpenHikesMapResourceProvider] ([MapHttpResources]), which answers it as the
+ * engine's own loader would have; the cache stores those answers as it stored that loader's:
  *
  * - It stores every tile and resource answered, and when a new one would pass the size it deletes
  *   the least recently drawn ones: by size only, never by age (`OfflineDatabase::putInternal`,
@@ -58,16 +64,6 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  *
  * Against each tile host's terms, as read on December 19, 2026:
  *
- * - Stadia Maps: item 5 of section 8 of its terms allows standard client-side caching if "the data
- *   is not retained for longer than the HTTP caching headers, or 7 days in the case that a header is
- *   not returned", which an expired tile kept until size eviction does not meet word for word. Its
- *   offline guide asks a cache to "observe the HTTP cache headers", to "attempt revalidate expired
- *   cache entries whenever possible, but may serve a stale tile if the user's device is offline",
- *   and says "The MapLibre Native offline storage engine in its default configuration is within our
- *   limits": this is that engine at its default size. Whether item 5 reads the same way is an open
- *   question for Stadia, not settled here.
- * - Thunderforest: "Apps may retain tiles beyond the HTTP Expiry date, until fresh tiles are
- *   downloaded." The engine keeps an expired tile until a fresh copy replaces it or size evicts it.
  * - OpenStreetMap: the OSMF tile policy asks clients to "Honour server caching headers
  *   (Cache-Control, Expires, Etag)" and says "Offline use is not permitted on tile.openstreetmap.org."
  *   Its tiles come with `stale-if-error=604800` (a stale tile may stand in for a failed request for 7
@@ -76,9 +72,6 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  *   flag for OpenStreetMap's tiles as the engine's own loader did, so this is unchanged.
  * - OpenFreeMap: its terms limit offline downloads (at most 3,000 tiles and 50 MB each, started by
  *   the user) and say nothing about a client's cache of the tiles a map viewed.
- *
- * The size is set here, not left to the library, because the Stadia tiles this cache can hold count
- * toward the 100 MB a device Stadia allows ([app.openhikes.core.model.KeptTileQuota.STADIA]).
  */
 @OptIn(ExperimentalMaplibreComposeApi::class)
 internal fun MapRuntimeOptions.Builder.useAmbientCache(file: File) {

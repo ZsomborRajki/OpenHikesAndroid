@@ -28,8 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalUriHandler
@@ -266,7 +266,8 @@ private fun WeatherDetailTopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .alpha(titleAlpha)
+                    // Read while drawing, so the fade never composes the bar again.
+                    .graphicsLayer { alpha = titleAlpha }
                     .then(
                         if (showTitle) {
                             Modifier.semantics { heading() }

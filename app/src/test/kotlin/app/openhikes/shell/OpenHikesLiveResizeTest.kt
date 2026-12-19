@@ -32,7 +32,6 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.AppBuildInfo
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -47,7 +46,6 @@ import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.testing.android.FakeTrailWalkController
@@ -161,7 +159,6 @@ class OpenHikesLiveResizeTest {
         photoCaptureController = PhotoCaptureController(),
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-        mapProviderKeys = MapProviderKeys.Empty,
         weatherRepository = FakeWeatherRepository(),
         locationFeed = FakeLocationFeed(),
         hikerPositionFeed = FakeHikerPositionFeed(),
@@ -194,7 +191,6 @@ class OpenHikesLiveResizeTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
-            proEntitlementRepository = FakeProEntitlementRepository(),
             motionSensorAccess = FakeMotionSensorAccess(),
             backgroundTrailTracking = FakeBackgroundTrailTracking(),
             keptTileStore = FakeKeptTileStore()

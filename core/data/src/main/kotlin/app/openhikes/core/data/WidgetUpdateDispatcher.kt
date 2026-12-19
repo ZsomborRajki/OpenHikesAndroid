@@ -28,6 +28,13 @@ interface WidgetUpdateDispatcher {
     fun requestRecordingClockRedraw()
 
     /**
+     * Whether a Trail or Trail Stats widget is on a home screen, so writes that only keep a placed
+     * widget current can be skipped when none is. A widget placed later catches up as it is first
+     * drawn.
+     */
+    suspend fun isTrailWidgetPlaced(): Boolean
+
+    /**
      * Requests a Quick Settings tile refresh when recording availability or phase changes.
      */
     fun requestQuickSettingsTileUpdate()
@@ -53,6 +60,8 @@ object NoOpWidgetUpdateDispatcher : WidgetUpdateDispatcher {
     override suspend fun requestTrailWidgetUpdateUnlessRecording(): Boolean = false
 
     override fun requestRecordingClockRedraw() = Unit
+
+    override suspend fun isTrailWidgetPlaced(): Boolean = false
 
     override fun requestQuickSettingsTileUpdate() = Unit
 

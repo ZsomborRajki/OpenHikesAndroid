@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Route wird geladen …</string>
     <string name="community_preview_failure_title">Dieser Weg konnte nicht geladen werden</string>
     <string name="community_preview_failure_body">Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="community_preview_rate_limited_body">Warte einen Moment und versuche es erneut.</string>
     <string name="community_preview_elevation_credit">Höhendaten von %1$s.</string>
     <string name="community_preview_stats_distance">Distanz</string>
     <string name="community_preview_stats_gain">Aufstieg</string>

@@ -98,11 +98,12 @@ class PhoneRecordingRepository @Inject constructor(
     }
 
     /**
-     * The hiker pressed [action]. Returns `null` while another press waits. A press that is not
-     * answered within [COMMAND_TIMEOUT_MILLIS] ends as undelivered and is never retried: a button
-     * that lands late is worse than one that never lands.
+     * The hiker pressed [action] on the recording named by [recordingToken]. Returns `null` while
+     * another press waits. A press that is not answered within [COMMAND_TIMEOUT_MILLIS] ends as
+     * undelivered and is never retried: a button that lands late is worse than one that never
+     * lands.
      */
-    fun press(action: WatchRecordingAction, recordingToken: String? = currentRecordingToken()): Job? {
+    fun press(action: WatchRecordingAction, recordingToken: String?): Job? {
         val command = synchronized(lock) {
             val current = mutableState.value
             val (wait, command) = current.wait.press(

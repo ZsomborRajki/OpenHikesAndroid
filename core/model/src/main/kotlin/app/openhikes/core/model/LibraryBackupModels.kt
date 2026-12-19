@@ -24,6 +24,9 @@ enum class LibraryBackupFailure {
     /** The picked file could not be opened or read to the end. */
     UNREADABLE,
 
+    /** One or more saved hikes have a damaged route that could not be decoded for backup. */
+    UNREADABLE_ROUTE,
+
     /** The backup file could not be written; any partial file was removed. */
     WRITE_FAILED,
 

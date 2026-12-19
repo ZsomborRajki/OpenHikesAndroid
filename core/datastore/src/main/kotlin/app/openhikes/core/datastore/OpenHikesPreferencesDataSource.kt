@@ -24,7 +24,7 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
             if (exception is IOException) {
                 // Defaults stand in for what could not be read, except a consent that sends the
                 // hiker's line away: an unreadable store never grants what it cannot confirm.
-                emit(UserPreferences.getDefaultInstance().copy { commonsPhotosEnabled = false })
+                emit(UserPreferencesSerializer.unreadableRecoveryValue)
             } else {
                 throw exception
             }

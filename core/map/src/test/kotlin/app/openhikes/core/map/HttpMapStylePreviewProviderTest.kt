@@ -1,7 +1,6 @@
 package app.openhikes.core.map
 
 import android.graphics.Bitmap
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleKind
@@ -37,27 +36,24 @@ class HttpMapStylePreviewProviderTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun returnsNullWithoutNetworkForVectorStylesMissingKeyOrOfflinePolicy() = runTest {
+    fun returnsNullWithoutNetworkForVectorStylesOrOfflinePolicy() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = MockWebServer().apply { start() }
         try {
             val onlineProvider = HttpMapStylePreviewProvider(
                 okHttpClient = OkHttpClient(),
                 tileNetworkPolicy = stubPolicy(isOnline = true),
-                mapProviderKeys = MapProviderKeys.Empty,
                 ioDispatcher = dispatcher
             )
             val offlineProvider = HttpMapStylePreviewProvider(
                 okHttpClient = OkHttpClient(),
                 tileNetworkPolicy = stubPolicy(isOnline = false),
-                mapProviderKeys = MapProviderKeys.Empty,
                 ioDispatcher = dispatcher
             )
             val frame = TilePreviewFrame.around(null)
 
             assertThat(onlineProvider.loadPreview(MapStyleCatalog.openHikes, frame)).isNull()
             assertThat(onlineProvider.loadPreview(MapStyleCatalog.openFreeMap, frame)).isNull()
-            assertThat(onlineProvider.loadPreview(MapStyleCatalog.stadiaOutdoors, frame)).isNull()
 
             val localRaster = testRasterStyle(tileTemplate(server))
             assertThat(offlineProvider.loadPreview(localRaster, frame)).isNull()
@@ -88,7 +84,6 @@ class HttpMapStylePreviewProviderTest {
             val provider = HttpMapStylePreviewProvider(
                 okHttpClient = OkHttpClient(),
                 tileNetworkPolicy = stubPolicy(isOnline = true),
-                mapProviderKeys = MapProviderKeys.Empty,
                 ioDispatcher = dispatcher
             )
             val style = testRasterStyle(tileTemplate(server))
@@ -96,7 +91,7 @@ class HttpMapStylePreviewProviderTest {
 
             val first = provider.loadPreview(style, frame)
             assertThat(first).isNotNull()
-            assertThat(first!!.width).isEqualTo(8)
+            assertThat(checkNotNull(first).width).isEqualTo(8)
             assertThat(first.height).isEqualTo(8)
             assertThat(requestCount.get()).isEqualTo(4)
 
@@ -127,7 +122,6 @@ class HttpMapStylePreviewProviderTest {
             val provider = HttpMapStylePreviewProvider(
                 okHttpClient = OkHttpClient(),
                 tileNetworkPolicy = stubPolicy(isOnline = true),
-                mapProviderKeys = MapProviderKeys.Empty,
                 ioDispatcher = dispatcher
             )
             val style = testRasterStyle(tileTemplate(server))
@@ -166,13 +160,11 @@ class HttpMapStylePreviewProviderTest {
             val firstProvider = HttpMapStylePreviewProvider(
                 okHttpClient = cachedClient,
                 tileNetworkPolicy = stubPolicy(isOnline = true),
-                mapProviderKeys = MapProviderKeys.Empty,
                 ioDispatcher = dispatcher
             )
             val secondProvider = HttpMapStylePreviewProvider(
                 okHttpClient = cachedClient,
                 tileNetworkPolicy = stubPolicy(isOnline = true),
-                mapProviderKeys = MapProviderKeys.Empty,
                 ioDispatcher = dispatcher
             )
 
@@ -193,54 +185,6 @@ class HttpMapStylePreviewProviderTest {
         }
     }
 
-    @Test
-    fun stadiaSamplesNeverEnterTheHttpCacheWhateverTheKeyWhileOtherKeyedStylesStillDo() = runTest {
-        val dispatcher = StandardTestDispatcher(testScheduler)
-        val pngBytes = encodeSolidTilePng()
-        val requestCount = AtomicInteger(0)
-        val server = MockWebServer().apply {
-            this.dispatcher = object : Dispatcher() {
-                override fun dispatch(request: RecordedRequest): MockResponse {
-                    requestCount.incrementAndGet()
-                    return MockResponse.Builder()
-                        .code(200)
-                        .addHeader("Cache-Control", "public, max-age=604800")
-                        .body(Buffer().write(pngBytes))
-                        .build()
-                }
-            }
-            start()
-        }
-        val cache = Cache(tempFolder.newFolder("preview-http-cache"), 4L * 1024L * 1024L)
-        val cachedClient = OkHttpClient.Builder().cache(cache).build()
-        try {
-            val keyedTemplate = "${tileTemplate(server)}?api_key={key}"
-            val stadia = MapStyleCatalog.stadiaOutdoors.copy(urlTemplate = keyedTemplate)
-            val thunderforest = MapStyleCatalog.thunderforestOutdoors.copy(urlTemplate = keyedTemplate)
-            val frame = TilePreviewFrame.around(null)
-            fun provider(key: String) = HttpMapStylePreviewProvider(
-                okHttpClient = cachedClient,
-                tileNetworkPolicy = stubPolicy(isOnline = true),
-                mapProviderKeys = MapProviderKeys(stadiaApiKey = key, thunderforestApiKey = key),
-                ioDispatcher = dispatcher
-            )
-
-            assertThat(provider("first").loadPreview(stadia, frame)).isNotNull()
-            assertThat(provider("second").loadPreview(stadia, frame)).isNotNull()
-            // Each launch asks again, and nothing of either key's sample is on disk.
-            assertThat(requestCount.get()).isEqualTo(8)
-            assertThat(cache.urls().asSequence().toList()).isEmpty()
-
-            assertThat(provider("first").loadPreview(thunderforest, frame)).isNotNull()
-            assertThat(provider("first").loadPreview(thunderforest, frame)).isNotNull()
-            assertThat(requestCount.get()).isEqualTo(12)
-            assertThat(cache.urls().asSequence().toList()).hasSize(4)
-        } finally {
-            cache.close()
-            server.close()
-        }
-    }
-
     private fun tileTemplate(server: MockWebServer): String = "${server.url("/tiles/")}{z}/{x}/{y}.png"
 
     private fun testRasterStyle(urlTemplate: String): MapStyle = MapStyle(
@@ -249,9 +193,7 @@ class HttpMapStylePreviewProviderTest {
         urlTemplate = urlTemplate,
         maximumZoom = 19,
         attribution = MapStyleCatalog.openStreetMapRaster.attribution,
-        supportsOfflineCountries = false,
-        supportsBulkDownload = false,
-        apiKeySlot = null
+        supportsOfflineCountries = false
     )
 
     private fun encodeSolidTilePng(): ByteArray {
