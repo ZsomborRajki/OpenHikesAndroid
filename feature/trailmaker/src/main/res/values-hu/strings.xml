@@ -112,6 +112,7 @@
     <string name="trail_restore_failure_malformed_message">Az ezen az eszközön mentett vázlatot nem sikerült beolvasni, ezért érintetlen maradt. Kezdjen új útvonalat a felülírásához, vagy zárja be a szerkesztőt.</string>
     <string name="trail_restore_failure_start_fresh">Új útvonal kezdése</string>
     <string name="trail_restore_failure_close">Bezárás</string>
+    <string name="trail_restore_failure_start_fresh_failed">A régi vázlatot nem sikerült törölni, ezért semmi sem változott. Próbálja újra, vagy zárja be a szerkesztőt.</string>
     <string name="trail_temporary_storage_notice">Ez az indítás ideiglenes tárhelyet használ, ezért ez a vázlat nem menthető el és nem tartható meg későbbre.</string>
     <string name="trail_temporary_close_dialog_message">Ez az indítás ideiglenes tárhelyet használ, ezért ez a vázlat nem tartható meg későbbre.</string>
     <string name="trail_temporary_keep_title">Ez a vázlat nem tartható meg későbbre.</string>

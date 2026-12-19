@@ -235,6 +235,8 @@ data class TrailMakerUiState(
     val worstLegSnap: TrailLegSnap? = null,
     val isRestoring: Boolean = false,
     val restoreFailure: TrailDraftRestoreFailure? = null,
+    /** Start New Trail could not clear the unreadable drawing, which was left as it was. */
+    val startFreshFailed: Boolean = false,
     val isTemporaryStorage: Boolean = false,
     val isSaving: Boolean = false,
     val isClosing: Boolean = false,

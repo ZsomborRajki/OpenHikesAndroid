@@ -113,6 +113,7 @@
     <string name="trail_restore_failure_malformed_message">Le brouillon enregistré sur cet appareil n’a pas pu être lu et n’a pas été modifié. Commencez un nouveau sentier pour le remplacer ou fermez le créateur de sentier.</string>
     <string name="trail_restore_failure_start_fresh">Commencer un nouveau sentier</string>
     <string name="trail_restore_failure_close">Fermer</string>
+    <string name="trail_restore_failure_start_fresh_failed">L’ancien brouillon n’a pas pu être effacé, rien n’a donc été modifié. Réessayez ou fermez le créateur de sentier.</string>
     <string name="trail_temporary_storage_notice">Ce lancement utilise un stockage temporaire : ce brouillon ne peut pas être enregistré ni gardé pour plus tard.</string>
     <string name="trail_temporary_close_dialog_message">Ce lancement utilise un stockage temporaire : ce brouillon ne peut pas être gardé pour plus tard.</string>
     <string name="trail_temporary_keep_title">Impossible de garder ce brouillon pour plus tard.</string>

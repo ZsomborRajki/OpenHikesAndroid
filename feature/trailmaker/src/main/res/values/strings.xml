@@ -74,6 +74,7 @@
     <string name="trail_restore_failure_malformed_message">The saved drawing on this device couldn’t be read and was left untouched. Start a new trail to replace it, or close Trail Maker.</string>
     <string name="trail_restore_failure_start_fresh">Start New Trail</string>
     <string name="trail_restore_failure_close">Close</string>
+    <string name="trail_restore_failure_start_fresh_failed">The old drawing couldn’t be cleared, so nothing was changed. Try again, or close Trail Maker.</string>
 
     <string name="trail_temporary_storage_notice">This launch is using temporary storage, so this drawing can’t be saved or kept for later.</string>
     <string name="trail_temporary_close_dialog_message">This launch is using temporary storage, so this drawing can’t be kept for later.</string>

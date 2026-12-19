@@ -227,6 +227,17 @@ class TrailDraftAndRoutingRepositoryTest {
     }
 
     @Test
+    fun aStoredRowWithNothingRecognizableIsMalformedNotEmpty() = runTest {
+        val unrecognized = """{"unexpectedStops":[{"id":"x","lat":47.7,"lon":12.8}]}"""
+        localDb.trailDraftDao().upsert(
+            TrailDraftEntity(id = TrailDraftEntity.SINGLETON_ID, draftJson = unrecognized, updatedAtEpochMillis = 1L)
+        )
+
+        assertThat(repository.loadDraft()).isInstanceOf(TrailDraftLoadResult.Malformed::class.java)
+        assertThat(localDb.trailDraftDao().getDraft()?.draftJson).isEqualTo(unrecognized)
+    }
+
+    @Test
     fun draftOperationsPropagateCoroutineCancellation() = runTest {
         val cancellingDao = object : TrailDraftDao {
             override suspend fun getDraft(): TrailDraftEntity? = throw CancellationException("cancelled read")

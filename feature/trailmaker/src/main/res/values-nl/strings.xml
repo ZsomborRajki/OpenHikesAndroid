@@ -112,6 +112,7 @@
     <string name="trail_restore_failure_malformed_message">Het ontwerp op dit apparaat kon niet worden gelezen en is ongewijzigd gebleven. Begin een nieuw pad om het te vervangen of sluit de route-editor.</string>
     <string name="trail_restore_failure_start_fresh">Nieuw pad beginnen</string>
     <string name="trail_restore_failure_close">Sluiten</string>
+    <string name="trail_restore_failure_start_fresh_failed">Het oude ontwerp kon niet worden gewist, dus er is niets gewijzigd. Probeer het opnieuw of sluit de route-editor.</string>
     <string name="trail_temporary_storage_notice">Deze keer wordt tijdelijke opslag gebruikt, dus dit ontwerp kan niet worden opgeslagen of voor later worden bewaard.</string>
     <string name="trail_temporary_close_dialog_message">Deze keer wordt tijdelijke opslag gebruikt, dus dit ontwerp kan niet voor later worden bewaard.</string>
     <string name="trail_temporary_keep_title">Dit ontwerp kan niet voor later worden bewaard.</string>

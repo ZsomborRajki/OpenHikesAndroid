@@ -112,6 +112,7 @@
     <string name="trail_restore_failure_malformed_message">Bu cihazda kayıtlı taslak okunamadı ve dokunulmadı. Yerine geçmesi için yeni bir parkur başlatın veya parkur oluşturucuyu kapatın.</string>
     <string name="trail_restore_failure_start_fresh">Yeni Parkur Başlat</string>
     <string name="trail_restore_failure_close">Kapat</string>
+    <string name="trail_restore_failure_start_fresh_failed">Eski taslak temizlenemedi, bu yüzden hiçbir şey değişmedi. Tekrar deneyin veya parkur oluşturucuyu kapatın.</string>
     <string name="trail_temporary_storage_notice">Bu açılış geçici saklama alanı kullanıyor, bu yüzden bu taslak kaydedilemez veya sonrası için saklanamaz.</string>
     <string name="trail_temporary_close_dialog_message">Bu açılış geçici saklama alanı kullanıyor, bu yüzden bu taslak sonrası için saklanamaz.</string>
     <string name="trail_temporary_keep_title">Bu taslak sonrası için saklanamaz.</string>

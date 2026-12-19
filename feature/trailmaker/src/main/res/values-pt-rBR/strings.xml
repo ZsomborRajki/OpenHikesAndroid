@@ -113,6 +113,7 @@
     <string name="trail_restore_failure_malformed_message">O rascunho salvo neste dispositivo não pôde ser lido e foi mantido intacto. Comece uma nova trilha para substituí-lo ou feche o editor.</string>
     <string name="trail_restore_failure_start_fresh">Começar nova trilha</string>
     <string name="trail_restore_failure_close">Fechar</string>
+    <string name="trail_restore_failure_start_fresh_failed">Não foi possível apagar o rascunho antigo, então nada foi alterado. Tente novamente ou feche o editor.</string>
     <string name="trail_temporary_storage_notice">Esta abertura está usando armazenamento temporário, então este rascunho não pode ser salvo nem guardado para depois.</string>
     <string name="trail_temporary_close_dialog_message">Esta abertura está usando armazenamento temporário, então este rascunho não pode ser guardado para depois.</string>
     <string name="trail_temporary_keep_title">Este rascunho não pode ser guardado para depois.</string>

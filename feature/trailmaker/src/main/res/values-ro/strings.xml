@@ -113,6 +113,7 @@
     <string name="trail_restore_failure_malformed_message">Schița salvată pe acest dispozitiv nu a putut fi citită și a rămas neatinsă. Începeți un traseu nou pentru a o înlocui sau închideți editorul.</string>
     <string name="trail_restore_failure_start_fresh">Începeți un traseu nou</string>
     <string name="trail_restore_failure_close">Închideți</string>
+    <string name="trail_restore_failure_start_fresh_failed">Schița veche nu a putut fi ștearsă, așa că nu s-a schimbat nimic. Încercați din nou sau închideți editorul.</string>
     <string name="trail_temporary_storage_notice">Această lansare folosește stocare temporară, deci această schiță nu poate fi salvată sau păstrată pentru mai târziu.</string>
     <string name="trail_temporary_close_dialog_message">Această lansare folosește stocare temporară, deci această schiță nu poate fi păstrată pentru mai târziu.</string>
     <string name="trail_temporary_keep_title">Această schiță nu poate fi păstrată pentru mai târziu.</string>

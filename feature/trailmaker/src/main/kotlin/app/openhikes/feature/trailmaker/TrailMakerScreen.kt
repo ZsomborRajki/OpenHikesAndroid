@@ -1,6 +1,7 @@
 package app.openhikes.feature.trailmaker
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,7 +73,7 @@ fun TrailMakerRoute(
 
     TrailMakerScreen(
         uiState = uiState,
-        onBack = onBack,
+        onBack = { viewModel.onBackRequested(onBack) },
         onCloseRequested = { viewModel.onCloseRequested(onBack) },
         onDiscardTrail = { viewModel.onDiscardTrail(onBack) },
         onKeepForLater = { viewModel.onKeepForLater(onBack) },
@@ -108,6 +109,9 @@ fun TrailMakerScreen(
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
+        // A drawing on temporary storage is lost when the screen goes, so system Back asks first;
+        // composed before the dialogs and sheets so their own Back still wins while they are open.
+        BackHandler(enabled = uiState.isTemporaryStorage && !uiState.isEmpty, onBack = onBack)
         Column(modifier = Modifier.fillMaxSize()) {
             TrailMakerTopBar(
                 canBeSaved = uiState.canBeSaved && uiState.isEditingEnabled,

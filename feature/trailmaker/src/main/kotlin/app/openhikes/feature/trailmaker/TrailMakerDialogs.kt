@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.common.HikeTitle
@@ -58,6 +60,7 @@ internal fun TrailMakerDialogs(
     uiState.restoreFailure?.let { failure ->
         TrailRestoreFailureDialog(
             failure = failure,
+            startFreshFailed = uiState.startFreshFailed,
             onTryAgain = { onAction(TrailMakerAction.RetryRestore) },
             onStartFresh = { onAction(TrailMakerAction.StartFreshAfterRestoreFailure) },
             onClose = onBack
@@ -99,6 +102,7 @@ internal fun TrailMakerDialogs(
 @Composable
 private fun TrailRestoreFailureDialog(
     failure: TrailDraftRestoreFailure,
+    startFreshFailed: Boolean,
     onTryAgain: () -> Unit,
     onStartFresh: () -> Unit,
     onClose: () -> Unit
@@ -118,6 +122,15 @@ private fun TrailRestoreFailureDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(DialogContentSpacing)) {
                 Text(text = stringResource(messageRes))
+                if (startFreshFailed) {
+                    Text(
+                        text = stringResource(R.string.trail_restore_failure_start_fresh_failed),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .testTag(OpenHikesTestTags.TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH_ERROR)
+                    )
+                }
                 if (failure == TrailDraftRestoreFailure.READ_FAILED) {
                     TextButton(
                         onClick = onTryAgain,

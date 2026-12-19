@@ -112,6 +112,7 @@
     <string name="trail_restore_failure_malformed_message">Der auf diesem Gerät gespeicherte Entwurf konnte nicht gelesen werden und blieb unverändert. Beginne eine neue Route, um ihn zu ersetzen, oder schließe den Routenplaner.</string>
     <string name="trail_restore_failure_start_fresh">Neue Route beginnen</string>
     <string name="trail_restore_failure_close">Schließen</string>
+    <string name="trail_restore_failure_start_fresh_failed">Der alte Entwurf konnte nicht gelöscht werden, daher wurde nichts geändert. Versuche es erneut oder schließe den Routenplaner.</string>
     <string name="trail_temporary_storage_notice">Dieser Start verwendet einen temporären Speicher, daher kann dieser Entwurf nicht gespeichert oder für später behalten werden.</string>
     <string name="trail_temporary_close_dialog_message">Dieser Start verwendet einen temporären Speicher, daher kann dieser Entwurf nicht für später behalten werden.</string>
     <string name="trail_temporary_keep_title">Dieser Entwurf kann nicht für später behalten werden.</string>

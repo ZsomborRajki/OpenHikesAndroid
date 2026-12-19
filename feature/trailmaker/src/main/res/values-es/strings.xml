@@ -113,6 +113,7 @@
     <string name="trail_restore_failure_malformed_message">El borrador guardado en este dispositivo no se pudo leer y se dejó intacto. Empieza un nuevo sendero para reemplazarlo o cierra el creador de senderos.</string>
     <string name="trail_restore_failure_start_fresh">Empezar un nuevo sendero</string>
     <string name="trail_restore_failure_close">Cerrar</string>
+    <string name="trail_restore_failure_start_fresh_failed">No se pudo borrar el borrador anterior, así que no se cambió nada. Inténtalo de nuevo o cierra el creador de senderos.</string>
     <string name="trail_temporary_storage_notice">Esta sesión usa almacenamiento temporal, así que este borrador no se puede guardar ni conservar para más tarde.</string>
     <string name="trail_temporary_close_dialog_message">Esta sesión usa almacenamiento temporal, así que este borrador no se puede guardar para más tarde.</string>
     <string name="trail_temporary_keep_title">No se puede guardar este borrador para más tarde.</string>

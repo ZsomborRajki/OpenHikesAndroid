@@ -369,6 +369,7 @@ object OpenHikesTestTags {
     const val TRAIL_DRAFT_RESTORE_FAILURE_DIALOG = "trail-draft-restore-failure-dialog"
     const val TRAIL_DRAFT_RESTORE_FAILURE_RETRY = "trail-draft-restore-failure-retry"
     const val TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH = "trail-draft-restore-failure-start-fresh"
+    const val TRAIL_DRAFT_RESTORE_FAILURE_START_FRESH_ERROR = "trail-draft-restore-failure-start-fresh-error"
     const val TRAIL_DRAFT_RESTORE_FAILURE_CLOSE = "trail-draft-restore-failure-close"
     const val TRAIL_DRAFT_TEMPORARY_STORAGE_NOTICE = "trail-draft-temporary-storage-notice"
     const val TRAIL_DRAFT_DROPPED_PIN = "trail-draft-dropped-pin"

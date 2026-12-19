@@ -24,6 +24,7 @@ import app.openhikes.core.map.MapCommonsPhotoPinItem
 import app.openhikes.core.map.MapPlacePin
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.map.MapTrailPlacesOverlay
+import app.openhikes.core.map.PendingTrailPlanDestination
 import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
@@ -128,6 +129,14 @@ class TrailMakerViewModel @Inject constructor(
     private var nameDraft: String = ""
     private var isRestoring: Boolean = true
     private var restoreFailure: TrailDraftRestoreFailure? = null
+    private var startFreshFailed: Boolean = false
+
+    /**
+     * The destination this editor was opened to plan toward, claimed when it opens so it belongs to
+     * this editor alone: applied once the stored drawing is read (or the hiker starts fresh), and
+     * gone with the editor if it closes first, never left for the next one.
+     */
+    private var claimedPlanDestination: PendingTrailPlanDestination? = null
     private var isTemporaryStorage: Boolean = false
     private var isSaving: Boolean = false
     private var isClosing: Boolean = false
@@ -331,6 +340,7 @@ class TrailMakerViewModel @Inject constructor(
         publishOverlay()
         publishUiState()
         observeSettingsAndRecents()
+        claimedPlanDestination = trailDraftOverlayState.consumePendingPlanDestination()
         restoreInitialDraft()
         viewModelScope.launch {
             // Keeps watching while the screen is in the background, so the line is current on return.
@@ -355,7 +365,6 @@ class TrailMakerViewModel @Inject constructor(
         engine.cancelDrag()
         placeFinder.cancel()
         photoFinder.clear()
-        if (restoreFailure != null) trailDraftOverlayState.consumePendingPlanDestination()
         trailDraftOverlayState.clear()
         placeSources.overlayState.clearClaim(TrailMakerRoute)
         mapClaimCoordinator.releaseClaim(TrailMakerRoute)
@@ -449,6 +458,19 @@ class TrailMakerViewModel @Inject constructor(
         val previous = shownLanguageTags
         shownLanguageTags = languageTags
         if (previous != null && previous != languageTags && canMutateDraft) publishOverlay()
+    }
+
+    /**
+     * Back from the header arrow or the system. A kept drawing leaves as it always has, but one on
+     * temporary storage would be gone without a word, so it asks the same question as Close.
+     */
+    fun onBackRequested(onBack: () -> Unit) {
+        if (!isTemporaryStorage || engine.isEmpty) {
+            onBack()
+        } else if (canMutateDraft) {
+            showCloseDialog = true
+            publishUiState()
+        }
     }
 
     fun onCloseRequested(onClose: () -> Unit) {
@@ -683,6 +705,7 @@ class TrailMakerViewModel @Inject constructor(
         if (restoreFailure == null || isRestoring || isClosing) return
         isRestoring = true
         restoreFailure = null
+        startFreshFailed = false
         publishUiState()
         restoreInitialDraft()
     }
@@ -690,11 +713,13 @@ class TrailMakerViewModel @Inject constructor(
     private fun startFreshAfterRestoreFailure() {
         if (restoreFailure == null || isRestoring || isClosing) return
         isClosing = true
+        startFreshFailed = false
         publishUiState()
         viewModelScope.launch {
             val cleared = draftWriteCoordinator.writeAndAwait(trailDraftRepository, StoredTrailDraft.Empty)
             isClosing = false
             if (cleared.isFailure) {
+                startFreshFailed = true
                 publishUiState()
                 return@launch
             }
@@ -705,7 +730,8 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     private fun finishRestore(persistPendingDestination: Boolean) {
-        val pendingDestination = trailDraftOverlayState.consumePendingPlanDestination()
+        val pendingDestination = claimedPlanDestination
+        claimedPlanDestination = null
         if (pendingDestination != null) {
             if (engine.slots.contains(TrailStopSlot.Open(TrailStopRole.End))) {
                 engine.fill(
@@ -1436,6 +1462,7 @@ class TrailMakerViewModel @Inject constructor(
                 canSnapToPaths = trailLegRouter.supportsMode(engine.travelMode),
                 isRestoring = isRestoring,
                 restoreFailure = restoreFailure,
+                startFreshFailed = startFreshFailed,
                 isTemporaryStorage = isTemporaryStorage,
                 isSaving = isSaving,
                 isClosing = isClosing,

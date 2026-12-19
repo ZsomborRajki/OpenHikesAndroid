@@ -30,7 +30,7 @@ import kotlinx.serialization.json.Json
  * decode failure and from a launch running on temporary in-memory storage.
  */
 sealed interface TrailDraftLoadResult {
-    /** No draft row is stored on this device. */
+    /** No draft row is stored on this device; any stored row is never reported as this. */
     data object Empty : TrailDraftLoadResult
 
     /** A stored draft was read and decoded cleanly. */
@@ -39,7 +39,10 @@ sealed interface TrailDraftLoadResult {
     /** Storage refused to read the stored draft; retrying may succeed. */
     data class ReadFailed(val cause: Throwable) : TrailDraftLoadResult
 
-    /** A stored row exists but could not be decoded; preserved until an explicit decision. */
+    /**
+     * A stored row exists but could not be decoded, or decoded to nothing this version recognizes;
+     * preserved until an explicit decision.
+     */
     data class Malformed(val cause: Throwable) : TrailDraftLoadResult
 
     /**
@@ -190,7 +193,13 @@ internal class OfflineFirstTrailDraftRepository @Inject constructor(
 
     private fun decodeDraft(rawJson: String): TrailDraftLoadResult = try {
         val decoded = json.decodeFromString(StoredTrailDraft.serializer(), rawJson)
-        if (decoded.isEmpty) TrailDraftLoadResult.Empty else TrailDraftLoadResult.Loaded(decoded)
+        // An empty drawing is cleared, never stored: a row with nothing recognizable in it is
+        // something this version cannot read, and must not be mistaken for no drawing at all.
+        if (decoded.isEmpty) {
+            TrailDraftLoadResult.Malformed(IllegalArgumentException("Stored draft holds no recognized stops or places"))
+        } else {
+            TrailDraftLoadResult.Loaded(decoded)
+        }
     } catch (error: SerializationException) {
         TrailDraftLoadResult.Malformed(error)
     } catch (error: IllegalArgumentException) {

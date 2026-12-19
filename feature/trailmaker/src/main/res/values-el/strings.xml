@@ -112,6 +112,7 @@
     <string name="trail_restore_failure_malformed_message">Το αποθηκευμένο σχέδιο σε αυτήν τη συσκευή δεν μπόρεσε να διαβαστεί και έμεινε ανέπαφο. Ξεκινήστε ένα νέο μονοπάτι για να το αντικαταστήσετε ή κλείστε τον επεξεργαστή.</string>
     <string name="trail_restore_failure_start_fresh">Έναρξη νέου μονοπατιού</string>
     <string name="trail_restore_failure_close">Κλείσιμο</string>
+    <string name="trail_restore_failure_start_fresh_failed">Το παλιό σχέδιο δεν μπόρεσε να διαγραφεί, οπότε δεν άλλαξε τίποτα. Δοκιμάστε ξανά ή κλείστε τον επεξεργαστή.</string>
     <string name="trail_temporary_storage_notice">Αυτή η εκκίνηση χρησιμοποιεί προσωρινό χώρο αποθήκευσης, οπότε αυτό το σχέδιο δεν μπορεί να αποθηκευτεί ούτε να διατηρηθεί για αργότερα.</string>
     <string name="trail_temporary_close_dialog_message">Αυτή η εκκίνηση χρησιμοποιεί προσωρινό χώρο αποθήκευσης, οπότε αυτό το σχέδιο δεν μπορεί να διατηρηθεί για αργότερα.</string>
     <string name="trail_temporary_keep_title">Αυτό το σχέδιο δεν μπορεί να διατηρηθεί για αργότερα.</string>

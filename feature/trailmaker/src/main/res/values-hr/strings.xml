@@ -113,6 +113,7 @@
     <string name="trail_restore_failure_malformed_message">Nacrt spremljen na ovom uređaju nije bilo moguće pročitati i ostao je netaknut. Započnite novu stazu da ga zamijenite ili zatvorite uređivač.</string>
     <string name="trail_restore_failure_start_fresh">Započni novu stazu</string>
     <string name="trail_restore_failure_close">Zatvori</string>
+    <string name="trail_restore_failure_start_fresh_failed">Stari nacrt nije bilo moguće izbrisati pa ništa nije promijenjeno. Pokušajte ponovno ili zatvorite uređivač.</string>
     <string name="trail_temporary_storage_notice">Ovo pokretanje koristi privremenu pohranu, pa se ovaj nacrt ne može spremiti niti zadržati za kasnije.</string>
     <string name="trail_temporary_close_dialog_message">Ovo pokretanje koristi privremenu pohranu, pa se ovaj nacrt ne može zadržati za kasnije.</string>
     <string name="trail_temporary_keep_title">Ovaj nacrt nije moguće zadržati za kasnije.</string>
