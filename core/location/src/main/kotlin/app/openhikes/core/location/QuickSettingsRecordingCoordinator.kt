@@ -12,6 +12,7 @@ import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.SharedRecordingSnapshot
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
 
 /**
  * Single authority coordinating Quick Settings tile reads and start/stop actions, and the Start a
@@ -88,7 +89,8 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
      */
     suspend fun foregroundStartHandoff(): RecordingStartHandoff {
         settleColdRecoveryIfNeeded(automaticallyResume = true)
-        val state = recordingController.state.value
+        // The shell can already be opening the journal. Only its settled state decides the handoff.
+        val state = recordingController.state.first { it.phase != RecordingPhase.RECOVERING }
         return when {
             // A stopped recording kept for a launch that can save it holds the journal a new one
             // would replace: the recording screen says so.

@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Завантаження маршруту…</string>
     <string name="community_preview_failure_title">Не вдалося завантажити цю стежку</string>
     <string name="community_preview_failure_body">Перевірте підключення й спробуйте ще раз.</string>
+    <string name="community_preview_rate_limited_body">Зачекайте трохи й спробуйте ще раз.</string>
     <string name="community_preview_elevation_credit">Дані про висоту: %1$s.</string>
     <string name="community_preview_stats_distance">Відстань</string>
     <string name="community_preview_stats_gain">Набір висоти</string>

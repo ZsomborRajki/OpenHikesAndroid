@@ -8,6 +8,9 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PickedPhotoMetadata
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileDescriptor
+import java.io.IOException
+import java.io.InputStream
 import java.time.ZoneId
 
 /**
@@ -15,9 +18,31 @@ import java.time.ZoneId
  * AndroidX [ExifInterface].
  */
 object PhotoMetadataCodec {
-    fun readMetadata(bytes: ByteArray, fallbackZone: ZoneId = ZoneId.systemDefault()): PickedPhotoMetadata {
-        val exif = runCatching { ExifInterface(ByteArrayInputStream(bytes)) }.getOrNull()
-            ?: return PickedPhotoMetadata()
+    fun readMetadata(bytes: ByteArray, fallbackZone: ZoneId = ZoneId.systemDefault()): PickedPhotoMetadata =
+        readMetadata(ByteArrayInputStream(bytes), fallbackZone)
+
+    fun readMetadata(inputStream: InputStream, fallbackZone: ZoneId = ZoneId.systemDefault()): PickedPhotoMetadata =
+        readMetadataSafely(fallbackZone) { ExifInterface(inputStream) }
+
+    fun readMetadata(
+        fileDescriptor: FileDescriptor,
+        fallbackZone: ZoneId = ZoneId.systemDefault()
+    ): PickedPhotoMetadata = readMetadataSafely(fallbackZone) { ExifInterface(fileDescriptor) }
+
+    private inline fun readMetadataSafely(fallbackZone: ZoneId, openExif: () -> ExifInterface): PickedPhotoMetadata {
+        val exif = try {
+            openExif()
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+        return if (exif != null) readMetadata(exif, fallbackZone) else PickedPhotoMetadata()
+    }
+
+    private fun readMetadata(exif: ExifInterface, fallbackZone: ZoneId): PickedPhotoMetadata {
         val capturedAt = PhotoCaptureDate.resolveCaptureTimestamp(
             dateTimeOriginal = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL),
             offsetTimeOriginal = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL),

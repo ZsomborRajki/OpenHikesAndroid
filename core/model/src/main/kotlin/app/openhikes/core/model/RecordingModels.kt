@@ -152,7 +152,9 @@ data class TrackJournalMetadata(
      * When the session was saved into the hike library, written just before the journal is
      * deleted: a journal that outlives its deletion is then let go of, never saved a second time.
      */
-    val savedAtEpochMillis: Long? = null
+    val savedAtEpochMillis: Long? = null,
+    /** File offset of the next fix after a torn record was removed during recovery. */
+    val tornTailBreakOffset: Long? = null
 )
 
 /**

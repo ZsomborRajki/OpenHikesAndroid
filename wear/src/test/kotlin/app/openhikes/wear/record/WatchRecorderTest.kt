@@ -63,7 +63,7 @@ class WatchRecorderTest {
             location = location,
             tapper = {},
             service = object : FollowServiceStarter {
-                override fun start() = Unit
+                override fun start(sessionId: Long) = true
 
                 override fun stop() = Unit
             },

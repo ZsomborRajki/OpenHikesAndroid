@@ -20,17 +20,16 @@ import org.maplibre.compose.resource.MapResourceKind
 /**
  * The maps the hiker is to be told cannot load because their servers refuse them, as the map's own
  * requests hear it. What [MapBasemapCoordinator] turns into the notice that the map drawn cannot
- * load. Only map ids ([app.openhikes.core.model.MapStyleId]) leave here: never a URL, a key or a
- * header.
+ * load. Only map ids ([app.openhikes.core.model.MapStyleId]) leave here: never a URL or a header.
  */
 interface MapTileRefusals {
     /** The ids of the maps to tell of now; empty while every map can load. */
     val refusedStyleIds: StateFlow<Set<String>>
 
     /**
-     * The map the hiker has on screen is [styleId] (their choice, as drawn: a locked Pro choice is
-     * the free map it draws), with requests to its server [requestsAllowed] or not. Said again
-     * whenever either changes; what it means is [MapRefusalTelling]'s.
+     * The map the hiker has on screen is [styleId] (their choice, as drawn), with requests to its
+     * server [requestsAllowed] or not. Said again whenever either changes; what it means is
+     * [MapRefusalTelling]'s.
      */
     fun onMapShown(styleId: String, requestsAllowed: Boolean)
 }
@@ -46,10 +45,10 @@ interface MapTileRefusals {
  *   return, not the downloaded map standing in for it offline. Only the map on screen is told of.
  * - **Withdrawn.** The notice goes when the map's tiles come through, or when requests to its server
  *   stop being allowed (no connection, Data Saver): then nothing is asked, so nothing is refused,
- *   and the map draws what it holds (what it drew this session, a hike's kept tiles) or the offline
- *   notices speak. Either way the showing's one telling is spent: it is not told again until the
- *   hiker puts the map on screen again, so a connection that comes and goes, or a server that lets
- *   some tiles through, never makes the notice come and go.
+ *   and the map draws what it drew this session or the offline notices speak. Either way the
+ *   showing's one telling is spent: it is not told again until the hiker puts the map on screen
+ *   again, so a connection that comes and goes, or a server that lets some tiles through, never
+ *   makes the notice come and go.
  */
 class MapRefusalTelling {
     private val refused = MutableStateFlow<Set<String>>(emptySet())
@@ -98,18 +97,17 @@ class MapRefusalTelling {
 /**
  * Hears the status of every answer a server gives the map, where it is first known: in
  * [MapHttpFetcher], through which every request MapLibre makes of a server goes (the requests of
- * [MapHttpResources], and of [KeptRasterTiles] for a map whose tiles are kept). From those it
- * decides when the map on screen is told of as refused, by [MapRefusalTelling]'s rule.
+ * [MapHttpResources]). From those it decides when the map on screen is told of as refused, by
+ * [MapRefusalTelling]'s rule.
  *
  * **Which map.** An answer belongs to the catalog map its address begins with: a raster map's tile
- * address up to its first placeholder (OpenStreetMap, Stadia Outdoors, Stamen Terrain and
- * Thunderforest Outdoors each have their own), and OpenFreeMap's server for OpenFreeMap. Answers
- * for anything else are not heard. The OpenHikes maps' tiles never come this way: they come from
+ * address up to its first placeholder (OpenStreetMap's), and OpenFreeMap's server for OpenFreeMap.
+ * Answers for anything else are not heard. The OpenHikes maps' tiles never come this way: they come from
  * OpenHikes's own server through the app's vector tile client, so this says nothing about them.
  *
  * **What counts as refused.** Only a server's answer: a request never sent (no connection, Data
- * Saver, a Pro map that is locked) and a request that got no answer (a lost connection, a timeout)
- * say nothing either way, nor does a server error (5xx). Of the answers:
+ * Saver) and a request that got no answer (a lost connection, a timeout) say nothing either way,
+ * nor does a server error (5xx). Of the answers:
  *
  * - *Refused*: 401 and 403, outright, and 429, a rate limit, to a tile, a style or a TileJSON. A
  *   style or TileJSON counts as [REFUSALS_TO_TELL] tiles, since nothing of the map draws without
@@ -122,9 +120,7 @@ class MapRefusalTelling {
  * - A refusal of a request for a copy MapLibre already drew counts for nothing: MapLibre only asks
  *   whether that copy changed, and keeps drawing it whatever the answer. So a map drawing from its
  *   ambient cache where the hiker looks says nothing; once tiles it has no copy of are refused
- *   (panning past what it holds) they count. A hike's kept tiles answer only when the network
- *   cannot (see [KeptRasterTiles]), never after a refusal, so with no signal nothing is asked,
- *   nothing counts, and the kept map draws.
+ *   (panning past what it holds) they count.
  *
  * **A run.** Refusals of one map make a run, judged by three rules:
  *
@@ -328,8 +324,8 @@ internal class MapTileRefusalWatch @Inject constructor(
         }
 
         /**
-         * Where every request of [style] begins, without its key: a raster map's tile address up to
-         * its first placeholder, a vector style's server; `null` for a map not fetched this way.
+         * Where every request of [style] begins: a raster map's tile address up to its first
+         * placeholder, a vector style's server; `null` for a map not fetched this way.
          */
         private fun requestAddress(style: MapStyle): String? {
             val template = style.urlTemplate ?: return null

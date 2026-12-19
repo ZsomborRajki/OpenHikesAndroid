@@ -19,7 +19,6 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
@@ -189,7 +188,6 @@ class MapShellTemporaryLibraryTest {
         photoCaptureController = PhotoCaptureController(),
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-        mapProviderKeys = MapProviderKeys.Empty,
         weatherRepository = FakeWeatherRepository(),
         locationFeed = FakeLocationFeed(),
         hikerPositionFeed = FakeHikerPositionFeed(),

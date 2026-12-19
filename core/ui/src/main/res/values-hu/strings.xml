@@ -35,9 +35,6 @@
     <string name="map_style_openhikes_terrain_name">OpenHikes Terep</string>
     <string name="map_style_openhikes_terrain_dark_name">OpenHikes Terep Sötét</string>
     <string name="map_style_osm_raster_name">OpenStreetMap</string>
-    <string name="map_style_stadia_outdoors_name">Stadia Outdoors</string>
-    <string name="map_style_stamen_terrain_name">Stamen Terrain</string>
-    <string name="map_style_thunderforest_outdoors_name">Thunderforest Outdoors</string>
     <string name="map_style_other_name">egy másik térkép</string>
     <string name="place_kind_none">Nincs</string>
     <string name="place_unnamed_fallback">Hely</string>
@@ -260,4 +257,8 @@
     <string name="photo_caption_license_only">Fotó · %1$s</string>
     <string name="photo_viewer_position">%1$d. fotó / %2$d</string>
     <string name="photo_viewer_position_credit">%1$d. fotó / %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
+    <string name="place_filter_save_failed_multiple">Nem sikerült menteni a módosításokat. Próbálja újra.</string>
+    <string name="place_filter_save_dismiss">Bezárás</string>
+    <string name="place_filter_save_try_again">Újrapróbálkozás</string>
 </resources>

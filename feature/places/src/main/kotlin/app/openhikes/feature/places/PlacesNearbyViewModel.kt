@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.PlaceSymbolFilterSaves
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WikidataPlaceLookup
 import app.openhikes.core.location.RecordingController
@@ -62,6 +63,7 @@ data class PlacesNearbyUiState(
     val hasAnsweredEmpty: Boolean = false,
     val isZoomedOutTooFar: Boolean = false,
     val shownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet(),
+    val failedFilterSymbols: Set<TrailPlaceSymbol> = emptySet(),
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val entries: List<PlacesNearbyEntry> = emptyList(),
     val selectedCard: SelectedAroundCard? = null,
@@ -76,7 +78,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     @Assisted("lat") initialLatitude: Double?,
     @Assisted("lon") initialLongitude: Double?,
     private val hikeRepository: HikeRepository,
-    private val userSettingsRepository: UserSettingsRepository,
+    userSettingsRepository: UserSettingsRepository,
     private val recordingController: RecordingController,
     private val trailPointSource: TrailPointSource,
     private val wikidataPlaceLookup: WikidataPlaceLookup,
@@ -102,6 +104,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private val wikidataState = MutableStateFlow<WikidataPlace?>(null)
     private val showSaveRefusalState = MutableStateFlow(false)
     private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
+    private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
     private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
         override fun onTapPlacePin(placeId: String) = onSelectPlace(placeId)
         override fun onTapCandidatePin(placeId: String) = onSelectPlace(placeId)
@@ -125,13 +128,21 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         if (ex is IOException) emit(UserSettings()) else throw ex
     }
 
+    private val filterSavesFlow = combine(
+        filterSaves.shownValues,
+        filterSaves.failedSymbols
+    ) { shownValues, failedSymbols ->
+        NearbyFilterSavesBundle(shownValues, failedSymbols)
+    }
+
     private val selectionBundleFlow = combine(
         selectedIdState,
         wikidataState,
         showSaveRefusalState,
-        pendingLongPressState
-    ) { selectedId, wikidata, refusal, longPress ->
-        NearbySelectionBundle(selectedId, wikidata, refusal, longPress)
+        pendingLongPressState,
+        filterSavesFlow
+    ) { selectedId, wikidata, refusal, longPress, filterState ->
+        NearbySelectionBundle(selectedId, wikidata, refusal, longPress, filterState)
     }
 
     val uiState: StateFlow<PlacesNearbyUiState> = combine(
@@ -171,7 +182,11 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             outage = search.outage,
             hasAnsweredEmpty = search.hasAnswered && entries.isEmpty(),
             isZoomedOutTooFar = !canSearchArea && !search.isSearching,
-            shownSymbols = settings.shownSearchPlaceSymbols,
+            shownSymbols = filterSaves.resolveShownSymbols(
+                storedShown = settings.shownSearchPlaceSymbols,
+                shownMap = sel.filterSaves.shownValues
+            ),
+            failedFilterSymbols = sel.filterSaves.failedSymbols,
             distanceUnit = settings.distanceUnit,
             entries = entries,
             selectedCard = selectedCard,
@@ -206,9 +221,15 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     }
 
     fun onToggleSymbol(symbol: TrailPlaceSymbol, visible: Boolean) {
-        viewModelScope.launch {
-            userSettingsRepository.setPlaceSymbolVisible(symbol, visible)
-        }
+        filterSaves.toggle(symbol, visible)
+    }
+
+    fun onRetryFilterSave() {
+        filterSaves.retryFailed()
+    }
+
+    fun onDismissFilterSaveError() {
+        filterSaves.dismissFailures()
     }
 
     fun onRetry() {
@@ -312,6 +333,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private fun observeSymbolWidening() {
         viewModelScope.launch {
             settingsFlow.map { it.shownSearchPlaceSymbols }.distinctUntilChanged().collect { shown ->
+                filterSaves.onStored(shown)
                 latestShownSymbols = shown
                 val area = lastAreaAsked
                 if (area != null && shown.isNotEmpty() && !shown.all(lastSymbolsAsked::contains)) {
@@ -441,11 +463,17 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         val found: List<TrailPlaceRow> = emptyList()
     )
 
+    private data class NearbyFilterSavesBundle(
+        val shownValues: Map<TrailPlaceSymbol, Boolean> = emptyMap(),
+        val failedSymbols: Set<TrailPlaceSymbol> = emptySet()
+    )
+
     private data class NearbySelectionBundle(
         val selectedId: String?,
         val wikidata: WikidataPlace?,
         val showSaveRefusal: Boolean,
-        val longPressCoordinate: GeoCoordinate?
+        val longPressCoordinate: GeoCoordinate?,
+        val filterSaves: NearbyFilterSavesBundle = NearbyFilterSavesBundle()
     )
 
     private companion object {

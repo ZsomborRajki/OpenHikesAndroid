@@ -1,6 +1,7 @@
 plugins {
     id("openhikes.jvm.library")
     id("openhikes.lint")
+    id("openhikes.recomposition.trace")
 }
 
 dependencies {

@@ -6,10 +6,8 @@ import androidx.compose.ui.graphics.Color
 import app.openhikes.core.designsystem.theme.OpenHikesDarkColorScheme
 import app.openhikes.core.designsystem.theme.OpenHikesLightColorScheme
 import app.openhikes.core.model.MapChrome
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
-import app.openhikes.core.model.ProEntitlement
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
@@ -87,21 +85,18 @@ class CountryOutlineLookTest {
     }
 
     @Test
-    fun aKeyGatedStyleWithoutItsKeyOutlinesForTheMapDrawnInItsPlace() {
+    fun theOutlineFollowsTheMapDrawn() {
         val plan = resolveMapStylePlan(
-            overlayState = MapOverlayState(mapStyleId = MapStyleId.STADIA_OUTDOORS),
+            overlayState = MapOverlayState(mapStyleId = "unknown-style"),
             allowRemoteRequests = true,
-            loadedRemoteStyleIds = emptySet(),
-            entitlement = ProEntitlement.ENTITLED,
-            mapProviderKeys = MapProviderKeys.Empty
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(plan.backdrop).isEqualTo(mapBackdropFor(MapStyleCatalog.default))
 
         val darkPlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_TERRAIN_DARK),
             allowRemoteRequests = false,
-            loadedRemoteStyleIds = emptySet(),
-            entitlement = ProEntitlement.ENTITLED
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(darkPlan.backdrop.chrome).isEqualTo(MapChrome.DARK)
         assertThat(darkPlan.backdrop.ground).contains(OpenHikesDarkPalette.forest)

@@ -22,6 +22,8 @@ import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.TrailWalkPhase
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -240,6 +242,19 @@ class QuickSettingsRecordingCoordinatorTest {
     }
 
     @Test
+    fun foregroundStartWaitsForRecoveryAlreadyRunningInTheShell() = runTest {
+        val recording = TileRecordingFake(RecordingPhase.RECOVERING)
+        val coordinator = createCoordinator(recording = recording, launchConfig = LaunchConfig())
+
+        val handoff = async(start = CoroutineStart.UNDISPATCHED) { coordinator.foregroundStartHandoff() }
+        assertThat(handoff.isCompleted).isFalse()
+        recording.discard()
+
+        assertThat(handoff.await()).isEqualTo(RecordingStartHandoff.START)
+        assertThat(recording.recoverCalls).isEmpty()
+    }
+
+    @Test
     fun foregroundStartFromIdleSettlesRecoveryAsALaunchDoesAndThenStartsHere() = runTest {
         val recording = TileRecordingFake()
         val coordinator = createCoordinator(recording = recording, launchConfig = LaunchConfig())
@@ -310,8 +325,8 @@ class QuickSettingsRecordingCoordinatorTest {
     )
 
     @Suppress("TooManyFunctions")
-    private class TileRecordingFake : RecordingController {
-        private val stateFlow = MutableStateFlow(RecordingSessionState())
+    private class TileRecordingFake(phase: RecordingPhase = RecordingPhase.IDLE) : RecordingController {
+        private val stateFlow = MutableStateFlow(RecordingSessionState(phase = phase))
         override val state: StateFlow<RecordingSessionState> = stateFlow.asStateFlow()
         override val stats: StateFlow<RecordingStatsSnapshot> = MutableStateFlow(RecordingStatsSnapshot())
         override val trace: StateFlow<RecordingTraceSnapshot> = MutableStateFlow(RecordingTraceSnapshot())

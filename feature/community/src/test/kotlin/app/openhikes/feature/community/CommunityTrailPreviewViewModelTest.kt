@@ -10,6 +10,7 @@ import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
@@ -142,10 +143,44 @@ class CommunityTrailPreviewViewModelTest {
         collector.cancel()
     }
 
-    private fun createHarness(hikeRepo: FakeHikeRepository = FakeHikeRepository()): PreviewTestHarness {
+    @Test
+    fun directPreviewThatCouldNotAskSaysWhyAndLoadsOnRetry() = runTest {
+        val harness = createHarness(
+            curatedTrailSource = FakeCuratedTrailSource(trailOutage = CuratedTrailOutage.RATE_LIMITED)
+        )
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        val failed = harness.viewModel.uiState.value
+        assertThat(failed.phase).isEqualTo(CommunityPreviewPhase.FAILED)
+        assertThat(failed.failureOutage).isEqualTo(CuratedTrailOutage.RATE_LIMITED)
+
+        harness.curatedSource.trailOutage = CuratedTrailOutage.OFFLINE
+        harness.viewModel.onRetry()
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.failureOutage).isEqualTo(CuratedTrailOutage.OFFLINE)
+
+        harness.curatedSource.trailOutage = null
+        harness.viewModel.onRetry()
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.phase).isEqualTo(CommunityPreviewPhase.FAILED)
+        assertThat(harness.viewModel.uiState.value.failureOutage).isNull()
+
+        harness.curatedSource.byRelationId = mapOf(harness.trail.relationId to harness.trail)
+        harness.viewModel.onRetry()
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.phase).isEqualTo(CommunityPreviewPhase.LOADED)
+        assertThat(harness.viewModel.uiState.value.failureOutage).isNull()
+        collector.cancel()
+    }
+
+    private fun createHarness(
+        hikeRepo: FakeHikeRepository = FakeHikeRepository(),
+        curatedTrailSource: FakeCuratedTrailSource? = null
+    ): PreviewTestHarness {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val trail = CommunityTestFixtures.almbachklammTrail()
-        val curatedSource = FakeCuratedTrailSource(
+        val curatedSource = curatedTrailSource ?: FakeCuratedTrailSource(
             trailsOutcome = CuratedTrailOutcome.Trails(listOf(trail)),
             byRelationId = mapOf(trail.relationId to trail)
         )
@@ -200,6 +235,7 @@ class CommunityTrailPreviewViewModelTest {
         )
         return PreviewTestHarness(
             trail,
+            curatedSource,
             hikeRepo,
             highlightState,
             photosOverlayState,
@@ -211,6 +247,7 @@ class CommunityTrailPreviewViewModelTest {
 
     private data class PreviewTestHarness(
         val trail: app.openhikes.core.model.CuratedTrail,
+        val curatedSource: FakeCuratedTrailSource,
         val hikeRepo: FakeHikeRepository,
         val highlightState: RouteHighlightState,
         val photosOverlayState: TrailPhotosOverlayState,

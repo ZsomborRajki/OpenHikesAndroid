@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
+import app.openhikes.core.common.photos.PhotoByteBudget
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -18,6 +19,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -173,12 +176,13 @@ class DiskStagedPlacePhotoStore(
 
     override suspend fun readOriginalBytes(id: String): ByteArray? = withContext(ioDispatcher) {
         val file = fileForId(id)
+        val activeContext = currentCoroutineContext()
         try {
-            if (!file.isFile || file.length() <= 0L || file.length() > maxImageBytes.toLong()) {
-                null
-            } else {
-                file.readBytes().takeIf { it.isNotEmpty() }
-            }
+            PhotoByteBudget.readBoundedFile(
+                file = file,
+                maxBytes = maxImageBytes,
+                checkActive = { activeContext.ensureActive() }
+            )?.takeIf { it.isNotEmpty() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {

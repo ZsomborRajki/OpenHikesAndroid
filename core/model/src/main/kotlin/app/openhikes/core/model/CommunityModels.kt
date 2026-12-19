@@ -323,6 +323,22 @@ sealed interface CuratedTrailOutcome {
 }
 
 /**
+ * Answer of [CuratedTrailSource.trail]: the trail, an answer that it does not exist, or why it
+ * could not be asked (offline or Data Saver, a provider wait, or no usable answer), so a direct
+ * preview can say which.
+ */
+sealed interface CuratedTrailLookup {
+    data class Found(val trail: CuratedTrail) : CuratedTrailLookup
+
+    data object NotFound : CuratedTrailLookup
+
+    data class Failed(val outage: CuratedTrailOutage) : CuratedTrailLookup
+
+    val trailOrNull: CuratedTrail?
+        get() = (this as? Found)?.trail
+}
+
+/**
  * Combined Community tab answer pairing listings with an optional partial/outage notice.
  */
 data class CommunityNearbyAnswer(

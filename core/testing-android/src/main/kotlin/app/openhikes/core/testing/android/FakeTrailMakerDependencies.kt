@@ -1,6 +1,7 @@
 package app.openhikes.core.testing.android
 
 import app.openhikes.core.data.StopPlaceSearchSource
+import app.openhikes.core.data.TrailDraftLoadResult
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailGraphCoverage
 import app.openhikes.core.data.TrailStopGround
@@ -37,14 +38,18 @@ class FakeTrailDraftRepository(
     /** While set, every draft write and clear is refused with this error and nothing is stored. */
     var writeFailure: Throwable? = null
 
+    /** While set, [loadDraft] returns this result instead of reading [storedDraft]. */
+    var loadResultOverride: TrailDraftLoadResult? = null
+
     override val recentStops: Flow<List<TrailStopRecent>> = recentsFlow.asStateFlow()
 
     /** While set, [loadDraft] waits for it, so a test can act while the draft is still being read. */
     var loadGate: CompletableDeferred<Unit>? = null
 
-    override suspend fun loadDraft(): StoredTrailDraft {
+    override suspend fun loadDraft(): TrailDraftLoadResult {
         loadGate?.await()
-        return storedDraft
+        loadResultOverride?.let { return it }
+        return if (storedDraft.isEmpty) TrailDraftLoadResult.Empty else TrailDraftLoadResult.Loaded(storedDraft)
     }
 
     override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {

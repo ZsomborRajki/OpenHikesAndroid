@@ -77,14 +77,20 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
             updateDownloadForAttempt(countryId, attemptId, transform)
         }
 
-        override fun failDownload(countryId: String, attemptId: Long, failure: OfflineDownloadFailure): Boolean =
-            updateDownloadForAttempt(countryId, attemptId) { existing ->
-                existing.copy(
-                    phase = OfflineDownloadPhase.FAILED,
-                    failure = failure,
-                    inFlightRoles = emptySet()
-                )
-            }
+        override fun failDownload(
+            countryId: String,
+            attemptId: Long,
+            failure: OfflineDownloadFailure,
+            writtenBytes: Long?,
+            stagedRoles: Set<OfflineFileRole>?
+        ): Boolean = updateDownloadForAttempt(countryId, attemptId) { existing ->
+            existing.withPhaseSnapshot(
+                phase = OfflineDownloadPhase.FAILED,
+                failure = failure,
+                writtenBytes = writtenBytes,
+                stagedRoles = stagedRoles
+            )
+        }
 
         override suspend fun commitPendingPhase(
             countryId: String,

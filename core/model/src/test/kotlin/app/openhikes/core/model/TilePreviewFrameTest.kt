@@ -47,29 +47,17 @@ class TilePreviewFrameTest {
     }
 
     @Test
-    fun previewSourceRespectsStyleKindAndApiKeyAvailability() {
+    fun previewSourceFollowsStyleKind() {
         assertThat(TilePreviewSource.from(MapStyleCatalog.openHikes))
             .isEqualTo(TilePreviewSource.VectorSwatch(MapStyleId.OPENHIKES))
         assertThat(TilePreviewSource.from(MapStyleCatalog.openFreeMap))
             .isEqualTo(TilePreviewSource.VectorSwatch(MapStyleId.OPENFREEMAP))
-        assertThat(TilePreviewSource.from(MapStyleCatalog.stadiaOutdoors, MapProviderKeys.Empty))
-            .isEqualTo(TilePreviewSource.Unavailable)
 
-        val stadiaSource = TilePreviewSource.from(
-            MapStyleCatalog.stadiaOutdoors,
-            MapProviderKeys(stadiaApiKey = "secret")
-        ) as TilePreviewSource.RasterTiles
         val tile = TilePreviewFrame.around(TilePreviewFrame.FALLBACK_COORDINATE).tiles[3]
-        assertThat(stadiaSource.urlFor(tile))
-            .isEqualTo("https://tiles.stadiamaps.com/tiles/outdoors/${tile.z}/${tile.x}/${tile.y}.png?api_key=secret")
-        assertThat(stadiaSource.cacheKeyFor(tile))
-            .isEqualTo("stadia_outdoors_${tile.z}_${tile.x}_${tile.y}")
-        // Stadia caps its tiles on a device, so its sample stays off the preview HTTP cache.
-        assertThat(stadiaSource.cachedOnDisk).isFalse()
-
         val osmSource = TilePreviewSource.from(MapStyleCatalog.openStreetMapRaster) as TilePreviewSource.RasterTiles
         assertThat(osmSource.urlFor(tile))
             .isEqualTo("https://tile.openstreetmap.org/${tile.z}/${tile.x}/${tile.y}.png")
-        assertThat(osmSource.cachedOnDisk).isTrue()
+        assertThat(osmSource.cacheKeyFor(tile))
+            .isEqualTo("osm_raster_${tile.z}_${tile.x}_${tile.y}")
     }
 }

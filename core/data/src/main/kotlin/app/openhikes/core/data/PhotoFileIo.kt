@@ -8,9 +8,9 @@ import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.photos.PhotoAssetIdentity
+import app.openhikes.core.common.photos.PhotoByteBudget
 import app.openhikes.core.common.photos.PickedImageLocation
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -77,13 +77,24 @@ interface PhotoFileIo {
 }
 
 @Singleton
-internal class AndroidPhotoFileIo @Inject constructor(
-    @ApplicationContext private val context: Context,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+internal class AndroidPhotoFileIo(
+    private val context: Context,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val maxImageBytes: Int = PhotoByteBudget.MAX_PHOTO_BYTES
 ) : PhotoFileIo {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ) : this(
+        context = context,
+        ioDispatcher = ioDispatcher,
+        maxImageBytes = PhotoByteBudget.MAX_PHOTO_BYTES
+    )
+
     override suspend fun readPickedUri(uriString: String): PickedImagePayload? = withContext(ioDispatcher) {
         val uri = runCatching { uriString.toUri() }.getOrNull() ?: return@withContext null
-        val bytes = readBoundedBytes(uri, MAX_IMAGE_BYTES) ?: return@withContext null
+        val bytes = readBoundedBytes(uri, maxImageBytes) ?: return@withContext null
         PickedImagePayload(
             bytes = bytes,
             assetLocalIdentifier = resolveAssetIdentity(uri)
@@ -93,7 +104,7 @@ internal class AndroidPhotoFileIo @Inject constructor(
     override suspend fun copyPickedUriToFile(uriString: String, destination: File): PickedImageFileResult? =
         withContext(ioDispatcher) {
             val uri = runCatching { uriString.toUri() }.getOrNull() ?: return@withContext null
-            val byteCount = copyBoundedToFile(uri, destination, MAX_IMAGE_BYTES) ?: return@withContext null
+            val byteCount = copyBoundedToFile(uri, destination, maxImageBytes) ?: return@withContext null
             PickedImageFileResult(
                 byteCount = byteCount,
                 assetLocalIdentifier = resolveAssetIdentity(uri)
@@ -167,11 +178,21 @@ internal class AndroidPhotoFileIo @Inject constructor(
         }
     }
 
-    private fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray? = runCatching {
+    private suspend fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray? = try {
         context.contentResolver.openInputStream(uri)?.use { stream ->
-            readBoundedStream(stream, maxBytes)
-        }
-    }.getOrNull()
+            PhotoByteBudget.readBoundedStreamCancellable(stream = stream, maxBytes = maxBytes)
+        }?.takeIf { it.isNotEmpty() }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    } catch (_: IllegalStateException) {
+        null
+    }
 
     private fun copyBoundedToFile(uri: Uri, destination: File, maxBytes: Int): Long? {
         var succeeded = false
@@ -233,8 +254,8 @@ internal class AndroidPhotoFileIo @Inject constructor(
 
     internal companion object {
         private const val UIDS_PER_USER = 100_000
-        const val MAX_IMAGE_BYTES = 64 * 1024 * 1024
-        const val STREAM_BUFFER_SIZE = 8192
+        private const val STREAM_BUFFER_SIZE = 8192
+        const val MAX_IMAGE_BYTES = PhotoByteBudget.MAX_PHOTO_BYTES
 
         /**
          * The Android user this process runs as, the profile whose `MediaStore` rows the local photo
@@ -245,22 +266,8 @@ internal class AndroidPhotoFileIo @Inject constructor(
          */
         fun currentUserId(): Int = Process.myUid() / UIDS_PER_USER
 
-        fun readBoundedStream(stream: InputStream, maxBytes: Int): ByteArray? {
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(STREAM_BUFFER_SIZE)
-            var total = 0
-            while (total < maxBytes) {
-                val read = stream.read(buffer, 0, minOf(buffer.size, maxBytes - total))
-                if (read <= 0) break
-                output.write(buffer, 0, read)
-                total += read
-            }
-            return if (total == maxBytes && stream.read() != -1) {
-                null
-            } else {
-                output.toByteArray()
-            }
-        }
+        fun readBoundedStream(stream: InputStream, maxBytes: Int): ByteArray? =
+            PhotoByteBudget.readBoundedStream(stream = stream, maxBytes = maxBytes)
 
         fun copyBoundedStream(input: InputStream, output: OutputStream, maxBytes: Int): Long? {
             val buffer = ByteArray(STREAM_BUFFER_SIZE)

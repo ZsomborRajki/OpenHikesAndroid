@@ -71,6 +71,22 @@ class PhotoFileIoTest {
     }
 
     @Test
+    fun readPickedUriEnforcesSyntheticBudgetAndRejectsOversizedOrEmptyFiles() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val io = AndroidPhotoFileIo(context = context, ioDispatcher = dispatcher, maxImageBytes = 64)
+        val folder = temporaryFolder.newFolder("picked")
+        val exactBytes = ByteArray(64) { index -> (index + 1).toByte() }
+        val exact = File(folder, "exact.jpg").apply { writeBytes(exactBytes) }
+        val oversized = File(folder, "oversized.jpg").apply { writeBytes(ByteArray(65) { 0x2A }) }
+        val empty = File(folder, "empty.jpg").apply { writeBytes(ByteArray(0)) }
+
+        assertThat(io.readPickedUri(Uri.fromFile(exact).toString())?.bytes).isEqualTo(exactBytes)
+        assertThat(io.readPickedUri(Uri.fromFile(oversized).toString())).isNull()
+        assertThat(io.readPickedUri(Uri.fromFile(empty).toString())).isNull()
+    }
+
+    @Test
     fun copyBoundedStreamCopiesUpToExactCapAndRejectsEmptyOrOverflow() {
         val exact = ByteArray(1024) { index -> (index % 251).toByte() }
         val exactOut = ByteArrayOutputStream()

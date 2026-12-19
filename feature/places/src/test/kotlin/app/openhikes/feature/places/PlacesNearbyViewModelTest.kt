@@ -23,6 +23,7 @@ import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -244,4 +245,90 @@ class PlacesNearbyViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun failedPlaceFilterSaveKeepsLastSavedFilterSkipsWidenedSearchAndRecoversOnRetry() = runTest {
+        val hikeId = HikeId("rec-fail")
+        val here = GeoCoordinate(47.7188, 12.8311)
+        val settingsRepo = FakeUserSettingsRepository(
+            initialSettings = UserSettings(hiddenPlaceSymbols = setOf(TrailPlaceSymbol.SUMMIT))
+        )
+        val pointSource = FakeTrailPointSource()
+        val recordingController = FakeRecordingController()
+        recordingController.start()
+        val overlayState = TrailPlacesOverlayState()
+        val viewModel = activeWalkViewModel(hikeId, here, settingsRepo, recordingController, pointSource, overlayState)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            // Search the visible area with the saved filter (SUMMIT hidden) so turning SUMMIT on widens it.
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val loaded = expectMostRecentItem()
+            val searchesBefore = pointSource.searchCount
+            val entriesBefore = loaded.entries.map { it.id }
+            val pinsBefore = overlayState.claims.value.values.single().overlay.candidates.map { it.id }
+            assertThat(loaded.shownSymbols).doesNotContain(TrailPlaceSymbol.SUMMIT)
+
+            // Failing toggle to turn SUMMIT on: must not crash, must revert chip, must not widen search.
+            settingsRepo.nextWriteFailure = IOException("storage full")
+            viewModel.onToggleSymbol(TrailPlaceSymbol.SUMMIT, visible = true)
+            advanceUntilIdle()
+
+            val failed = expectMostRecentItem()
+            assertThat(failed.failedFilterSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(failed.shownSymbols).doesNotContain(TrailPlaceSymbol.SUMMIT)
+            assertThat(failed.entries.map { it.id }).isEqualTo(entriesBefore)
+            assertThat(overlayState.claims.value.values.single().overlay.candidates.map { it.id }).isEqualTo(pinsBefore)
+            assertThat(pointSource.searchCount).isEqualTo(searchesBefore)
+            assertThat(recordingController.state.value.isActive).isTrue()
+
+            // Retry saves SUMMIT, clears the failure, and only now triggers the widened search.
+            viewModel.onRetryFilterSave()
+            advanceUntilIdle()
+
+            val retried = expectMostRecentItem()
+            assertThat(retried.failedFilterSymbols).isEmpty()
+            assertThat(retried.shownSymbols).contains(TrailPlaceSymbol.SUMMIT)
+            assertThat(settingsRepo.currentSettings.shownSearchPlaceSymbols).contains(TrailPlaceSymbol.SUMMIT)
+            assertThat(pointSource.searchCount).isGreaterThan(searchesBefore)
+
+            // Dismiss clears a subsequent failure without changing saved settings.
+            settingsRepo.nextWriteFailure = IOException("storage full")
+            viewModel.onToggleSymbol(TrailPlaceSymbol.WATER, visible = false)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().failedFilterSymbols).containsExactly(TrailPlaceSymbol.WATER)
+
+            viewModel.onDismissFilterSaveError()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().failedFilterSymbols).isEmpty()
+            assertThat(settingsRepo.currentSettings.shownSearchPlaceSymbols).contains(TrailPlaceSymbol.WATER)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun activeWalkViewModel(
+        hikeId: HikeId,
+        here: GeoCoordinate,
+        settingsRepo: FakeUserSettingsRepository,
+        recordingController: FakeRecordingController,
+        pointSource: FakeTrailPointSource,
+        overlayState: TrailPlacesOverlayState
+    ) = PlacesNearbyViewModel(
+        rawHikeId = hikeId.value,
+        initialLatitude = here.latitude,
+        initialLongitude = here.longitude,
+        hikeRepository = FakeHikeRepository(
+            listOf(Hike(id = hikeId, title = "Active Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
+        ),
+        userSettingsRepository = settingsRepo,
+        recordingController = recordingController,
+        trailPointSource = pointSource,
+        wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
+        mapClaimCoordinator = MapClaimCoordinator(),
+        mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 15.0)) },
+        trailPlacesOverlayState = overlayState,
+        photoCaptureController = PhotoCaptureController()
+    )
 }
