@@ -33,6 +33,7 @@ class TrailsViewModel @Inject constructor(
 ) : ViewModel() {
     val shelf: StateFlow<WatchTrailShelf?> = trails.shelf
     val following: StateFlow<TrailFollowState?> = follow.state
+    val followServiceRefusedHikeId: StateFlow<String?> = follow.serviceRefusedHikeId
     val phone: StateFlow<WatchPhoneLinkState> = phone.state
     val recording: StateFlow<WatchRecordingState> = recorder.state
     val waiting: StateFlow<WaitingWalks> = sender.waiting

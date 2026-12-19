@@ -1,6 +1,9 @@
 package app.openhikes.wear.ui
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -172,6 +175,7 @@ class TrailScreensTest {
                 trail = trail,
                 isFollowing = false,
                 needsPermission = false,
+                serviceRefused = false,
                 onFollow = {},
                 onOpenFollow = {},
                 onRemove = { removed++ }
@@ -194,6 +198,7 @@ class TrailScreensTest {
                 trail = trail,
                 isFollowing = false,
                 needsPermission = true,
+                serviceRefused = false,
                 onFollow = {},
                 onOpenFollow = {},
                 onRemove = {}
@@ -204,6 +209,49 @@ class TrailScreensTest {
         composeRule.onNodeWithTag(WatchTestTags.PERMISSION_NOTE)
             .assert(hasTextEqualTo("Allow precise location to follow a trail with your watch."))
         composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).assertExists()
+    }
+
+    @Test
+    fun failedFollowStartStaysOnTrailDetailShowsRefusalAndAllowsRetry() {
+        var serviceRefused by mutableStateOf(false)
+        var shouldStart = false
+        var navigatedToFollow = 0
+        content {
+            TrailRoute(
+                trail = trail,
+                isShelfLoaded = true,
+                isFollowing = false,
+                serviceRefused = serviceRefused,
+                hasPreciseLocation = { true },
+                onFollow = {
+                    if (shouldStart) {
+                        serviceRefused = false
+                        true
+                    } else {
+                        serviceRefused = true
+                        false
+                    }
+                },
+                onRemove = {},
+                onFollowing = { navigatedToFollow++ },
+                onGone = {}
+            )
+        }
+
+        scrollTo(WatchTestTags.FOLLOW_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).performClick()
+        assertThat(navigatedToFollow).isEqualTo(0)
+
+        scrollTo(WatchTestTags.FOLLOW_REFUSAL)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_REFUSAL)
+            .assert(hasTextEqualTo("This watch couldn’t start following this trail. Try again."))
+        scrollTo(WatchTestTags.FOLLOW_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).assert(hasTextEqualTo("Try again"))
+
+        shouldStart = true
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).performClick()
+        assertThat(navigatedToFollow).isEqualTo(1)
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_REFUSAL).assertDoesNotExist()
     }
 
     @Test

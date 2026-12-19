@@ -44,9 +44,14 @@ class TrailFollowControllerTest {
 
     private class FakeService : FollowServiceStarter {
         var running = false
+        var refuses = false
+        var lastSessionId: Long? = null
 
-        override fun start() {
+        override fun start(sessionId: Long): Boolean {
+            lastSessionId = sessionId
+            if (refuses) return false
             running = true
+            return true
         }
 
         override fun stop() {
@@ -204,6 +209,67 @@ class TrailFollowControllerTest {
         assertThat(controller.state.value).isNull()
         assertThat(service.running).isFalse()
         assertThat(trails.followingHikeId).isNull()
+    }
+
+    @Test
+    fun immediateServiceRefusalLeavesNothingRunningOrPinnedAndAllowsRetry() = runTest {
+        val trails = keptTrails()
+        val controller = controller(trails)
+        service.refuses = true
+
+        assertThat(controller.start("hike-1")).isFalse()
+        runCurrent()
+
+        assertThat(controller.state.value).isNull()
+        assertThat(controller.serviceRefusedHikeId.value).isEqualTo("hike-1")
+        assertThat(trails.followingHikeId).isNull()
+        assertThat(service.running).isFalse()
+        assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
+        assertThat(taps).isEmpty()
+
+        service.refuses = false
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+
+        assertThat(controller.state.value?.hikeId).isEqualTo("hike-1")
+        assertThat(controller.serviceRefusedHikeId.value).isNull()
+        assertThat(trails.followingHikeId).isEqualTo("hike-1")
+        assertThat(service.running).isTrue()
+        assertThat(location.fixes.subscriptionCount.value).isEqualTo(1)
+    }
+
+    @Test
+    fun lateServiceRefusalStopsTheRefusedFollowAndDoesNotStopANewerFollow() = runTest {
+        val trails = keptTrails("hike-1", "hike-2")
+        val controller = controller(trails)
+
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+        val firstSessionId = checkNotNull(service.lastSessionId)
+
+        assertThat(controller.start("hike-2")).isTrue()
+        runCurrent()
+        val secondSessionId = checkNotNull(service.lastSessionId)
+
+        // A late refusal from the first follow's start leaves the newer follow untouched.
+        controller.onServiceRefused(firstSessionId)
+        runCurrent()
+
+        assertThat(controller.state.value?.hikeId).isEqualTo("hike-2")
+        assertThat(controller.serviceRefusedHikeId.value).isNull()
+        assertThat(trails.followingHikeId).isEqualTo("hike-2")
+        assertThat(service.running).isTrue()
+        assertThat(location.fixes.subscriptionCount.value).isEqualTo(1)
+
+        // A late refusal matching the active follow ends it and reports the refusal.
+        controller.onServiceRefused(secondSessionId)
+        runCurrent()
+
+        assertThat(controller.state.value).isNull()
+        assertThat(controller.serviceRefusedHikeId.value).isEqualTo("hike-2")
+        assertThat(trails.followingHikeId).isNull()
+        assertThat(service.running).isFalse()
+        assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
     }
 
     private companion object {

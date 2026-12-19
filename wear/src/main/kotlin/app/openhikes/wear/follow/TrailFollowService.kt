@@ -63,6 +63,15 @@ class TrailFollowService : Service() {
     private var notificationJob: Job? = null
     private var lastStartId = 0
 
+    internal var startForegroundAction: (Notification) -> Unit = { notification ->
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + mainDispatcher)
@@ -77,9 +86,11 @@ class TrailFollowService : Service() {
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
+        val sessionId = intent?.takeIf { it.hasExtra(EXTRA_SESSION_ID) }
+            ?.getLongExtra(EXTRA_SESSION_ID, 0L)
         val state = controller.state.value?.takeUnless { it.reading.hasReachedEnd }
         if (!enterForeground(state)) {
-            controller.stop()
+            controller.onServiceRefused(sessionId)
             stopSelf(startId)
         } else if (state == null) {
             stopFollowService()
@@ -91,15 +102,12 @@ class TrailFollowService : Service() {
 
     /** `false` when Android refuses, such as when location permission was taken back meanwhile. */
     private fun enterForeground(state: TrailFollowState?): Boolean = try {
-        ServiceCompat.startForeground(
-            this,
-            NOTIFICATION_ID,
+        startForegroundAction(
             state?.let {
                 val recordingOutranks = phone.state.value.display is WatchPhoneRecordingDisplay.Active ||
                     recorder.state.value is WatchRecordingState.Active
                 notification(it, recordingOutranks)
-            } ?: endingNotification(),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            } ?: endingNotification()
         )
         true
     } catch (_: SecurityException) {
@@ -204,6 +212,7 @@ class TrailFollowService : Service() {
     companion object {
         const val CHANNEL_ID = "trail_following"
         const val NOTIFICATION_ID = 9302
+        const val EXTRA_SESSION_ID = "app.openhikes.wear.FOLLOW_SESSION_ID"
         private const val REQUEST_OPEN_FOLLOW = 1
 
         fun ensureChannel(context: Context) {
@@ -225,8 +234,17 @@ class TrailFollowService : Service() {
  */
 class SystemFollowServiceStarter @Inject constructor(@ApplicationContext private val context: Context) :
     FollowServiceStarter {
-    override fun start() {
-        ContextCompat.startForegroundService(context, Intent(context, TrailFollowService::class.java))
+    override fun start(sessionId: Long): Boolean = try {
+        ContextCompat.startForegroundService(
+            context,
+            Intent(context, TrailFollowService::class.java).putExtra(TrailFollowService.EXTRA_SESSION_ID, sessionId)
+        )
+        true
+    } catch (_: IllegalStateException) {
+        // ForegroundServiceStartNotAllowedException: the app was not in front.
+        false
+    } catch (_: SecurityException) {
+        false
     }
 
     override fun stop() = Unit

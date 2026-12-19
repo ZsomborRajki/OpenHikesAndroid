@@ -36,8 +36,12 @@ data class TrailFollowState(
  * taps go on with the screen off.
  */
 interface FollowServiceStarter {
-    /** Called only from the app on screen: Android starts a `location` service only from there. */
-    fun start()
+    /**
+     * Called only from the app on screen: Android starts a `location` service only from there.
+     * `false` when Android refused at once; a service that starts and then cannot enter the
+     * foreground says so through [TrailFollowController.onServiceRefused].
+     */
+    fun start(sessionId: Long = 0L): Boolean
 
     /** The follow is over. The system's service stops itself on [TrailFollowController.state]. */
     fun stop()
@@ -63,52 +67,84 @@ class TrailFollowController @Inject constructor(
 ) {
     private val lock = Any()
     private val mutableState = MutableStateFlow<TrailFollowState?>(null)
+    private val mutableServiceRefusedHikeId = MutableStateFlow<String?>(null)
     private val watchingShelf = AtomicBoolean(false)
 
     /** The follow under way; read and replaced only under [lock]. */
     private var session: Session? = null
+    private var sessionCount = 0L
     private var cueCount = 0
 
     /** One follow: its rules and the collection of its fixes, which ends with it. */
-    private class Session(val follower: WatchTrailFollower) {
+    private class Session(val id: Long, val follower: WatchTrailFollower) {
         var fixes: Job? = null
     }
 
     val state: StateFlow<TrailFollowState?> = mutableState.asStateFlow()
 
+    /** The trail whose last follow start Android refused, until the next follow or stop. */
+    val serviceRefusedHikeId: StateFlow<String?> = mutableServiceRefusedHikeId.asStateFlow()
+
     /**
-     * Follows [hikeId], ending any other follow. `false` when the watch does not keep that trail
-     * or precise location is not allowed, in which case nothing starts.
+     * Follows [hikeId], ending any other follow. `false` when the watch does not keep that trail,
+     * precise location is not allowed, or Android refuses to start the foreground service, in
+     * which case nothing starts and nothing is pinned on the shelf.
      *
-     * Everything that starts or ends a follow (this, [stop], the trail's removal, the end of the
-     * trail, the fixes ending for good) happens under one lock, so a removal that crosses a start
-     * can never leave location running for a follow no longer shown.
+     * Everything that starts or ends a follow (this, [stop], [onServiceRefused], the trail's
+     * removal, the end of the trail, the fixes ending for good) happens under one lock, so a
+     * removal or late refusal that crosses a start can never leave location running for a follow
+     * no longer shown, or stop a newer follow.
      */
     fun start(hikeId: String): Boolean {
         val trail = trails.shelf.value?.trail(hikeId)
             ?.takeIf { it.isFollowable && location.hasPreciseLocation() }
             ?: return false
         watchShelf()
-        val started = Session(WatchTrailFollower(trail, startedAtEpochMillis = clock.now().toEpochMilli()))
-        synchronized(lock) {
+        val follower = WatchTrailFollower(trail, startedAtEpochMillis = clock.now().toEpochMilli())
+        return synchronized(lock) {
             endLocked()
-            session = started
-            mutableState.value =
-                TrailFollowState(trail.hikeId, trail.title, trail.distanceUnit, started.follower.reading)
-            trails.followingHikeId = hikeId
-            service.start()
-            started.fixes = scope.launch {
-                location.fixes().collect { fix -> onFix(started, fix) }
-                // The fixes ended by themselves (no location provider, or permission gone): a
-                // follow that can no longer move is over rather than left on screen.
-                synchronized(lock) { if (session === started) endLocked() }
+            val sessionId = ++sessionCount
+            if (service.start(sessionId)) {
+                mutableServiceRefusedHikeId.value = null
+                val started = Session(sessionId, follower)
+                session = started
+                mutableState.value =
+                    TrailFollowState(trail.hikeId, trail.title, trail.distanceUnit, started.follower.reading)
+                trails.followingHikeId = hikeId
+                started.fixes = scope.launch {
+                    location.fixes().collect { fix -> onFix(started, fix) }
+                    // The fixes ended by themselves (no location provider, or permission gone): a
+                    // follow that can no longer move is over rather than left on screen.
+                    synchronized(lock) { if (session === started) endLocked() }
+                }
+                true
+            } else {
+                mutableServiceRefusedHikeId.value = hikeId
+                false
             }
         }
-        return true
+    }
+
+    /**
+     * The follow service could not enter the foreground (Android refused it, or took location
+     * back). Ends only the session whose start failed, never a newer follow, and notes the
+     * refusal so the hiker can try again.
+     */
+    fun onServiceRefused(sessionId: Long? = null) {
+        synchronized(lock) {
+            val current = session ?: return
+            if (sessionId != null && current.id != sessionId) return
+            val hikeId = current.follower.trail.hikeId
+            endLocked()
+            mutableServiceRefusedHikeId.value = hikeId
+        }
     }
 
     fun stop() {
-        synchronized(lock) { endLocked() }
+        synchronized(lock) {
+            mutableServiceRefusedHikeId.value = null
+            endLocked()
+        }
     }
 
     /**
@@ -158,8 +194,15 @@ class TrailFollowController @Inject constructor(
         if (!watchingShelf.compareAndSet(false, true)) return
         scope.launch {
             trails.shelf.collect { shelf ->
-                val followed = mutableState.value?.hikeId ?: return@collect
-                if (shelf != null && shelf.trail(followed) == null) stopIfFollowing(followed)
+                if (shelf == null) return@collect
+                val followed = mutableState.value?.hikeId
+                if (followed != null && shelf.trail(followed) == null) stopIfFollowing(followed)
+                val refused = mutableServiceRefusedHikeId.value
+                if (refused != null && shelf.trail(refused) == null) {
+                    synchronized(lock) {
+                        if (mutableServiceRefusedHikeId.value == refused) mutableServiceRefusedHikeId.value = null
+                    }
+                }
             }
         }
     }
