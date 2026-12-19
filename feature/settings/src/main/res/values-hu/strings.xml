@@ -136,6 +136,15 @@
         <item quantity="one">%1$d beállítást nem sikerült menteni. Ellenőrizd a szabad tárhelyet, és próbáld újra.</item>
         <item quantity="other">%1$d beállítást nem sikerült menteni. Ellenőrizd a szabad tárhelyet, és próbáld újra.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Túrákkal mentett térképek</string>
+    <string name="settings_auto_save_tiles_title">Csempék automatikus mentése</string>
+    <string name="settings_auto_save_tiles_summary">Böngészés közben elmenti a túra körüli térképet, így térerő nélkül is elérhető. Egy teljes országot az Offline térképek tölt le.</string>
+    <string name="settings_delete_saved_tiles">Összes mentett csempe törlése</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Törli az összes mentett térképcsempét?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">A túrái elvesztik az offline térképeiket, és a térkép-gyorsítótár is kiürül. A csempék újra letöltődnek, amikor ismét online nézi a térképeket.</string>
+    <string name="settings_delete_saved_tiles_confirm">Összes törlése</string>
+    <string name="settings_delete_saved_tiles_cancel">Mégsem</string>
+    <string name="settings_delete_saved_tiles_failed">Néhány mentett csempét nem sikerült törölni. A Túrákkal mentett térképek mutatja, mi maradt.</string>
     <string name="settings_section_subscription">Előfizetés</string>
     <string name="settings_pro_subscribed">Előfizetve</string>
     <string name="settings_pro_paywall_hint">Megnyitja az előfizetési képernyőt, ahol a vásárlások vissza is állíthatók.</string>

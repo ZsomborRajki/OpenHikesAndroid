@@ -17,6 +17,7 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -237,6 +238,7 @@ class MapModesViewModelTest {
             offlineCountryRepository = offlineRepo,
             mapNetworkPolicy = network,
             mapCameraTracker = camera,
+            keptTiles = FakeKeptTileStore(),
             mapProviderKeys = MapProviderKeys.Empty,
             proEntitlementRepository = FakeProEntitlementRepository(),
             scope = backgroundScope,
@@ -290,6 +292,7 @@ class MapModesViewModelTest {
         offlineCountryRepository = FakeOfflineCountryRepository(),
         mapNetworkPolicy = FakeMapNetworkPolicy(),
         mapCameraTracker = MapCameraTracker(),
+        keptTiles = FakeKeptTileStore(),
         mapProviderKeys = MapProviderKeys.Empty,
         proEntitlementRepository = FakeProEntitlementRepository(),
         scope = backgroundScope,

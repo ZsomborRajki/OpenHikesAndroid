@@ -74,6 +74,7 @@ data class HikeDetailUiState(
     val routeSegments: List<RouteSegment> = emptyList(),
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val offlineCoverage: HikeOfflineCoverageState = HikeOfflineCoverageState(),
+    val keptTiles: HikeKeptTilesState = HikeKeptTilesState(),
     val selectedTab: HikeDetailTab = HikeDetailTab.DETAILS,
     val walks: List<HikeWalk> = emptyList(),
     val walkSession: TrailWalkSessionState = TrailWalkSessionState(),
@@ -142,7 +143,8 @@ enum class HikeDetailError {
     DELETE_FAILED,
     EXPORT_FAILED,
     SHARE_FAILED,
-    ARCHIVE_TOO_LARGE
+    ARCHIVE_TOO_LARGE,
+    KEPT_TILES_DELETE_FAILED
 }
 
 /**
@@ -165,6 +167,26 @@ sealed interface HikeOfflineAction {
     data class Download(val countryId: String) : HikeOfflineAction
     data class Retry(val countryId: String) : HikeOfflineAction
     data class Cancel(val countryId: String) : HikeOfflineAction
+
+    /** Deletes the tiles *Auto-Save Tiles* kept for this hike, except those another hike keeps. */
+    data object DeleteKeptTiles : HikeOfflineAction
+}
+
+/**
+ * The map tiles *Auto-Save Tiles* kept around this hike: how many and what they take, whether the
+ * map is keeping more as the hiker browses (the switch is on and the map shown keeps tiles), and
+ * whether the hike holds as many as one hike may.
+ */
+@Immutable
+data class HikeKeptTilesState(
+    val tileCount: Int = 0,
+    val bytes: Long = 0L,
+    val isSaving: Boolean = false,
+    val isAtCap: Boolean = false
+) {
+    /** The row shows while there is something kept to delete, or something being kept. */
+    val isShown: Boolean
+        get() = tileCount > 0 || isSaving
 }
 
 sealed interface HikeWalkAction {

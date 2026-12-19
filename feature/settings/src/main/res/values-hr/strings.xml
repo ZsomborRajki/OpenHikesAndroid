@@ -148,6 +148,15 @@
         <item quantity="few">Nije moguće spremiti %1$d postavke. Provjerite slobodnu pohranu i pokušajte ponovno.</item>
         <item quantity="other">Nije moguće spremiti %1$d postavki. Provjerite slobodnu pohranu i pokušajte ponovno.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Karte tura</string>
+    <string name="settings_auto_save_tiles_title">Automatski spremaj pločice</string>
+    <string name="settings_auto_save_tiles_summary">Sprema kartu oko ture dok je pregledavate, kako bi bila dostupna bez signala. Izvanmrežne karte preuzimaju cijelu zemlju.</string>
+    <string name="settings_delete_saved_tiles">Obriši sve spremljene pločice</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Obrisati sve spremljene pločice karte?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Vaše ture gube izvanmrežne karte, a briše se i predmemorija karte. Pločice se ponovno preuzimaju kad opet pregledavate karte na mreži.</string>
+    <string name="settings_delete_saved_tiles_confirm">Obriši sve</string>
+    <string name="settings_delete_saved_tiles_cancel">Poništi</string>
+    <string name="settings_delete_saved_tiles_failed">Neke spremljene pločice nije moguće obrisati. Karte tura prikazuju što je ostalo.</string>
     <string name="settings_section_subscription">Pretplata</string>
     <string name="settings_pro_subscribed">Pretplaćeno</string>
     <string name="settings_pro_paywall_hint">Otvara zaslon pretplate, gdje se kupnje mogu i obnoviti.</string>

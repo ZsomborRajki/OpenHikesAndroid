@@ -160,6 +160,15 @@
         <item quantity="many">Не вдалося зберегти %1$d параметрів. Перевірте вільне місце й спробуйте ще раз.</item>
         <item quantity="other">Не вдалося зберегти %1$d параметра. Перевірте вільне місце й спробуйте ще раз.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Карти походів</string>
+    <string name="settings_auto_save_tiles_title">Автозбереження тайлів</string>
+    <string name="settings_auto_save_tiles_summary">Зберігає карту навколо походу, поки ви її переглядаєте, щоб вона була доступна без сигналу. Цілу країну можна викачати в розділі «Офлайн-карти».</string>
+    <string name="settings_delete_saved_tiles">Видалити всі збережені тайли</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Видалити всі збережені тайли карти?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Ваші походи втратять офлайн-карти, а кеш карт також буде очищено. Тайли буде викачано заново, коли ви знову переглядатимете карти онлайн.</string>
+    <string name="settings_delete_saved_tiles_confirm">Видалити всі</string>
+    <string name="settings_delete_saved_tiles_cancel">Скасувати</string>
+    <string name="settings_delete_saved_tiles_failed">Не вдалося видалити деякі збережені тайли. Те, що лишилося, видно в розділі «Карти походів».</string>
     <string name="settings_section_subscription">Підписка</string>
     <string name="settings_pro_subscribed">Підписка активна</string>
     <string name="settings_pro_paywall_hint">Відкриває екран підписки, де також можна відновити покупки.</string>

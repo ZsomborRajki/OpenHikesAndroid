@@ -136,6 +136,15 @@
         <item quantity="one">%1$d Einstellung konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</item>
         <item quantity="other">%1$d Einstellungen konnten nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Karten der Wanderungen</string>
+    <string name="settings_auto_save_tiles_title">Kacheln automatisch speichern</string>
+    <string name="settings_auto_save_tiles_summary">Speichert die Karte rund um eine Wanderung, während du sie ansiehst, damit sie auch ohne Empfang da ist. Ein ganzes Land lädst du unter „Offlinekarten“ herunter.</string>
+    <string name="settings_delete_saved_tiles">Alle gespeicherten Kacheln löschen</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Alle gespeicherten Kartenkacheln löschen?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Deine Wanderungen verlieren ihre Offlinekarten, und auch der Kartencache wird geleert. Kacheln werden erneut geladen, wenn du Karten wieder online ansiehst.</string>
+    <string name="settings_delete_saved_tiles_confirm">Alle löschen</string>
+    <string name="settings_delete_saved_tiles_cancel">Abbrechen</string>
+    <string name="settings_delete_saved_tiles_failed">Einige gespeicherte Kacheln konnten nicht gelöscht werden. „Karten der Wanderungen“ zeigt, was übrig ist.</string>
     <string name="settings_section_subscription">Abo</string>
     <string name="settings_pro_subscribed">Abonniert</string>
     <string name="settings_pro_paywall_hint">Öffnet die Abo-Seite, auf der auch Käufe wiederhergestellt werden können.</string>

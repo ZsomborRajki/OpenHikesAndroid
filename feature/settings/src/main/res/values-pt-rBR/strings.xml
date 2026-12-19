@@ -148,6 +148,15 @@
         <item quantity="many">Não foi possível salvar %1$d de configurações. Verifique o armazenamento disponível e tente de novo.</item>
         <item quantity="other">Não foi possível salvar %1$d configurações. Verifique o armazenamento disponível e tente de novo.</item>
     </plurals>
+    <string name="settings_hike_maps_title">Mapas Salvos com Trilhas</string>
+    <string name="settings_auto_save_tiles_title">Salvar Blocos Automaticamente</string>
+    <string name="settings_auto_save_tiles_summary">Salva o mapa ao redor de uma trilha enquanto você navega, para que ele esteja disponível sem sinal. Os Mapas Off-line baixam um país inteiro.</string>
+    <string name="settings_delete_saved_tiles">Apagar Todos os Blocos Salvos</string>
+    <string name="settings_delete_saved_tiles_dialog_title">Apagar todos os blocos de mapa salvos?</string>
+    <string name="settings_delete_saved_tiles_dialog_message">Suas trilhas perdem os mapas off-line, e o cache de mapas também é limpo. Os blocos são baixados novamente quando você voltar a ver mapas on-line.</string>
+    <string name="settings_delete_saved_tiles_confirm">Apagar Tudo</string>
+    <string name="settings_delete_saved_tiles_cancel">Cancelar</string>
+    <string name="settings_delete_saved_tiles_failed">Não foi possível apagar alguns blocos salvos. Mapas Salvos com Trilhas mostra o que restou.</string>
     <string name="settings_section_subscription">Assinatura</string>
     <string name="settings_pro_subscribed">Assinatura Ativa</string>
     <string name="settings_pro_paywall_hint">Abre a tela de assinatura, onde também é possível restaurar compras.</string>
