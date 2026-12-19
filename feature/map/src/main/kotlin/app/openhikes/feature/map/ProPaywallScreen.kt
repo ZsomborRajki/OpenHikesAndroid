@@ -34,7 +34,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -104,8 +106,8 @@ fun ProPaywallRoute(
  * predictive back leave it at any point, and everything else in OpenHikes stays free.
  *
  * The offer, with those terms and any message about buying, stays pinned under the scrolling list
- * of what Pro gives, so a short window never puts the only action below the fold; see
- * [PaywallBody]. Restore, Manage and the legal links end the list.
+ * of what Pro gives, or leads the screen where the window is too short for both, so it is never
+ * below the fold; see [PaywallBody]. Restore, Manage and the legal links end the list.
  */
 @Composable
 fun ProPaywallScreen(
@@ -129,33 +131,27 @@ fun ProPaywallScreen(
         )
         PaywallBody(
             modifier = Modifier.weight(1f),
-            leadingItems = {
-                item(key = "header") { PaywallHeader() }
-                item(key = "features") {
-                    PaywallFeatures(
-                        styles = uiState.proStyles,
-                        showsKeepsOsmFree = uiState.showsKeepsOpenStreetMapFree
-                    )
-                }
+            offerKey = OfferContent(uiState.message, uiState.offer, uiState.isLoadingOffer, uiState.showsSubscribe),
+            list = {
+                PaywallHeader()
+                PaywallFeatures(
+                    styles = uiState.proStyles,
+                    showsKeepsOsmFree = uiState.showsKeepsOpenStreetMapFree
+                )
+                PaywallRestoreRow(
+                    canRestore = uiState.canRestore,
+                    showsManage = uiState.status.store != ProStoreAvailability.UNAVAILABLE,
+                    onRestore = onRestore,
+                    onManage = onManage
+                )
+                PaywallLegalLinks(onOpenUrl = onOpenUrl)
             },
-            trailingItems = {
-                item(key = "restore") {
-                    PaywallRestoreRow(
-                        canRestore = uiState.canRestore,
-                        showsManage = uiState.status.store != ProStoreAvailability.UNAVAILABLE,
-                        onRestore = onRestore,
-                        onManage = onManage
-                    )
-                }
-                item(key = "legal") { PaywallLegalLinks(onOpenUrl = onOpenUrl) }
-            },
-            offer = { offerModifier ->
+            offer = {
                 PaywallOffer(
                     uiState = uiState,
                     onSubscribe = onSubscribe,
                     onTryAgain = onTryAgain,
-                    onManage = onManage,
-                    modifier = offerModifier
+                    onManage = onManage
                 )
             }
         )
@@ -164,6 +160,14 @@ fun ProPaywallScreen(
         NothingToRestoreDialog(onDismiss = onDismissRestoreOutcome)
     }
 }
+
+/** What the offer shows: when it changes, the paywall brings it into view. */
+private data class OfferContent(
+    val message: ProPaywallMessage?,
+    val offer: ProOffer?,
+    val isLoadingOffer: Boolean,
+    val showsSubscribe: Boolean
+)
 
 @Composable
 private fun PaywallHeader() {
@@ -283,7 +287,11 @@ private fun PaywallMessageCard(
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.testTag(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
+                modifier = Modifier
+                    // Said when it appears, wherever TalkBack's focus is: it explains a change to
+                    // Subscribe the hiker may not be looking at.
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
             )
             when (message) {
                 ProPaywallMessage.ON_HOLD -> TextButton(
@@ -306,7 +314,9 @@ private fun PaywallMessageCard(
 /**
  * Anything the screen has to say about buying, the price Google Play quotes, what happens after it,
  * and the button that buys exactly that. Laid flat on the sheet rather than in a card of its own: it
- * is pinned under the list, and a card's margins would cost a landscape phone its list.
+ * is pinned under the list, and a card's margins would cost a landscape phone its list. Every fact
+ * Google Play asks to be shown with a price is here (the price and period, a trial's length and
+ * what follows it, automatic renewal, where to cancel), so wherever the offer is, they are with it.
  */
 @Composable
 private fun PaywallOffer(

@@ -31,7 +31,8 @@ private val forSale = ProStatus(
 )
 
 // Phones are the expanded sheet's room on a 411×891dp phone, as the module's other phone goldens;
-// the landscape panel is an 800×400dp phone's side panel. Both are real heights, so a fold shows.
+// the landscape panels are an 800×400dp and a 780×360dp phone's side panel. All are real heights,
+// so a fold shows.
 
 @PreviewTest
 @Preview(name = "Paywall Light", showBackground = true, widthDp = 411, heightDp = 760)
@@ -80,7 +81,7 @@ fun ProPaywallLandscapePanelDarkPreview() {
     ProPaywallPreviewHost(darkTheme = true, status = forSale)
 }
 
-/** Too short to pin the offer at 200%: everything scrolls together, the offer after the features. */
+/** The offer alone is taller than the panel at 200%: it leads, from the price, and everything scrolls. */
 @PreviewTest
 @Preview(
     name = "Paywall Landscape Panel Large Font 200%",
@@ -91,6 +92,17 @@ fun ProPaywallLandscapePanelDarkPreview() {
 )
 @Composable
 fun ProPaywallLandscapePanelLargeFontPreview() {
+    ProPaywallPreviewHost(darkTheme = false, status = forSale)
+}
+
+/**
+ * A 780×360dp phone's side panel: pinned, the offer would leave less than a feature row of list,
+ * so it leads, and what it buys follows under it.
+ */
+@PreviewTest
+@Preview(name = "Paywall Short Landscape Panel", showBackground = true, widthDp = 318, heightDp = 272)
+@Composable
+fun ProPaywallShortLandscapePanelPreview() {
     ProPaywallPreviewHost(darkTheme = false, status = forSale)
 }
 

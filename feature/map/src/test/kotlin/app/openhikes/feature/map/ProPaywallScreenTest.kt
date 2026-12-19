@@ -1,16 +1,20 @@
 package app.openhikes.feature.map
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.LegalLinks
 import app.openhikes.core.model.MapProviderKeys
@@ -146,7 +150,9 @@ class ProPaywallScreenTest {
 
         composeRule.onNodeWithText("Your subscription is on hold", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertDoesNotExist()
-        composeRule.onAllNodesWithText("Manage in Google Play")[0].performClick()
+        // The one beside the message, not the one at the list's end.
+        composeRule.onNode(hasText("Manage in Google Play") and !hasTestTag(OpenHikesTestTags.PRO_PAYWALL_MANAGE))
+            .performClick()
         assertThat(opened).containsExactly(manageUrl)
     }
 
@@ -192,8 +198,23 @@ class ProPaywallScreenTest {
             .isEqualTo("1 Monat")
     }
 
+    /**
+     * Scrolls [tag] into view: the list where the offer is pinned under it, the whole body where
+     * the offer leads (the list is then laid out at its full height and does not scroll itself).
+     */
     private fun scrollTo(tag: String) {
-        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN).performScrollToNode(hasTestTag(tag))
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_LIST).performScrollToNode(hasTestTag(tag))
+        val body = composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN).getUnclippedBoundsInRoot()
+        val target = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        val distance = when {
+            target.bottom > body.bottom -> target.bottom - body.bottom
+            target.top < body.top -> target.top - body.top
+            else -> 0.dp
+        }
+        val pixels = with(composeRule.density) { distance.toPx() }
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN)
+            .performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, pixels) }
+        composeRule.waitForIdle()
     }
 
     private fun setPaywall(

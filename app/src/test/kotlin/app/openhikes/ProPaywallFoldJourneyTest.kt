@@ -38,10 +38,11 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The OpenHikes Pro paywall at the window sizes hikers have, through the app's shell: its price,
- * renewal terms and Subscribe on screen without a scroll in the expanded sheet and in a landscape
- * phone's side panel, and a scroll away, never out of reach, where the window is too short to pin
- * them. Before the offer was pinned, every landscape window and 200% text put Subscribe below the
- * fold. Native graphics measures real glyphs, so the terms wrap where they would on a phone.
+ * renewal terms and Subscribe on screen without a scroll, pinned under the list in the expanded
+ * sheet and in a landscape phone's side panel, and leading the screen where the window is too short
+ * to pin them over a whole feature row of list. Before the offer was pinned, every landscape window
+ * and 200% text put Subscribe below the fold. Native graphics measures real glyphs, so the terms
+ * wrap where they would on a phone.
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -66,73 +67,133 @@ class ProPaywallFoldJourneyTest {
 
     @Test
     fun aNarrowPhoneShowsThePriceAndSubscribeInTheExpandedSheet() = launchPaywall {
-        assertOfferOnScreen()
+        assertOfferOnScreen(Arrangement.PINNED)
         subscribe()
     }
 
     @Test
     @Config(application = JourneyApplication_Application::class, qualifiers = "w360dp-h780dp-port", fontScale = 2.0f)
     fun aNarrowPhoneAtDoubleTextStillShowsThePriceAndSubscribe() = launchPaywall {
-        assertOfferOnScreen()
+        assertOfferOnScreen(Arrangement.PINNED)
         subscribe()
+    }
+
+    /**
+     * Map Modes opens at half height and the paywall raises the sheet to expanded as it opens:
+     * every frame of the way the offer stays where it is in the expanded sheet, pinned, rather than
+     * being placed for the half-height sheet it starts in.
+     */
+    @Test
+    @Config(application = JourneyApplication_Application::class, qualifiers = "w360dp-h780dp-port", fontScale = 2.0f)
+    fun openedFromHalfHeightAtDoubleTextTheOfferStaysPinnedWhileTheSheetRises() {
+        ActivityScenario.launch<MainActivity>(baseIntent()).use { _ ->
+            openLockedMapCard {
+                composeRule.mainClock.autoAdvance = false
+            }
+            val sheetTops = mutableListOf<Float>()
+            repeat(SETTLE_FRAMES) { frame ->
+                composeRule.mainClock.advanceTimeByFrame()
+                composeRule.waitForIdle()
+                if (composeRule.onAllNodesWithTag(
+                        OpenHikesTestTags.PRO_PAYWALL_PRICE
+                    ).fetchSemanticsNodes().isEmpty()
+                ) {
+                    return@repeat
+                }
+                sheetTops += bounds(OpenHikesTestTags.MAP_SHEET).top.value
+                assertWithMessage("frame $frame, sheet top at ${sheetTops.last()}dp: the price sits under the list")
+                    .that(bounds(OpenHikesTestTags.PRO_PAYWALL_PRICE).top)
+                    .isAtLeast(bounds(OpenHikesTestTags.PRO_PAYWALL_LIST).bottom)
+            }
+            composeRule.mainClock.autoAdvance = true
+            assertWithMessage("the paywall opened in a lower sheet that then rose").that(sheetTops.first())
+                .isGreaterThan(sheetTops.last())
+            assertOfferOnScreen(Arrangement.PINNED)
+        }
     }
 
     @Test
     @Config(application = JourneyApplication_Application::class, qualifiers = "w800dp-h400dp-land")
     fun aLandscapePhoneShowsThePriceAndSubscribeInTheSidePanel() = launchPaywall {
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).assertIsDisplayed()
-        assertOfferOnScreen()
+        assertOfferOnScreen(Arrangement.PINNED)
         subscribe()
     }
 
     @Test
     @Config(application = JourneyApplication_Application::class, qualifiers = "w780dp-h360dp-land")
-    fun theShortestLandscapePhoneStillShowsThePriceAndSubscribe() = launchPaywall {
-        assertOfferOnScreen()
+    fun theShortestLandscapePhoneShowsThePriceAndSubscribe() = launchPaywall {
+        // Robolectric's window has no status or gesture bar, so its panel is 48dp taller than a
+        // phone's and keeps a feature row of list over the offer. On a phone, with the bars, the
+        // offer leads there instead (ProPaywallOfferPlacementTest's 780×360 panel).
+        assertOfferOnScreen(Arrangement.PINNED)
         subscribe()
     }
 
     @Test
     @Config(application = JourneyApplication_Application::class, qualifiers = "w800dp-h400dp-land", fontScale = 2.0f)
-    fun aLandscapePhoneAtDoubleTextScrollsToSubscribe() = launchPaywall {
-        // Too short to pin the offer: it scrolls with the list, after the features.
+    fun aLandscapePhoneAtDoubleTextLeadsWithThePriceAndScrollsToSubscribe() = launchPaywall {
+        // The offer alone is taller than the panel: it leads, the price first, and the panel
+        // scrolls on to Subscribe and then the features.
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_PRICE), JOURNEY_WAIT_MILLIS)
+        assertWhollyOnScreen(OpenHikesTestTags.PRO_PAYWALL_PRICE)
+        assertArrangement(Arrangement.LEADS)
         scrollPaywallTo(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
         subscribe()
     }
 
     @Test
     @Config(application = JourneyApplication_Application::class, qualifiers = "w411dp-h430dp-port")
-    fun halfOfASplitScreenScrollsToSubscribe() = launchPaywall {
-        scrollPaywallTo(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
+    fun halfOfASplitScreenLeadsWithThePriceAndSubscribe() = launchPaywall {
+        // Pinned, the offer would leave less than a feature row of list: it leads instead.
+        assertOfferOnScreen(Arrangement.LEADS)
         subscribe()
     }
 
     private fun launchPaywall(check: () -> Unit) {
         ActivityScenario.launch<MainActivity>(baseIntent()).use { _ ->
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OPENHIKES_DARK)
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)) and
-                    SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LOCKED),
-                timeoutMillis = JOURNEY_WAIT_MILLIS
-            )
-            composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)).performClick()
+            openLockedMapCard()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN))
             composeRule.waitForIdle()
             check()
         }
     }
 
-    /** The price, its terms and Subscribe lie wholly on screen, under the list, before any scroll. */
-    private fun assertOfferOnScreen() {
+    /** Opens Map Modes and taps a locked map, doing [beforeTap] just before the tap. */
+    private fun openLockedMapCard(beforeTap: () -> Unit = {}) {
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OPENHIKES_DARK)
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)) and
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LOCKED),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
+        composeRule.waitForIdle()
+        beforeTap()
+        composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)).performClick()
+    }
+
+    /** The price, its terms and Subscribe lie wholly on screen, placed as [arrangement] says, before any scroll. */
+    private fun assertOfferOnScreen(arrangement: Arrangement) {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_PRICE), JOURNEY_WAIT_MILLIS)
-        val list = bounds(OpenHikesTestTags.PRO_PAYWALL_SCREEN)
-        for (tag in OFFER_TAGS) {
-            assertWhollyOnScreen(tag)
-            assertWithMessage("$tag sits under the list").that(bounds(tag).top).isAtLeast(list.bottom)
+        OFFER_TAGS.forEach(::assertWhollyOnScreen)
+        assertArrangement(arrangement)
+    }
+
+    private fun assertArrangement(arrangement: Arrangement) {
+        val list = bounds(OpenHikesTestTags.PRO_PAYWALL_LIST)
+        val price = bounds(OpenHikesTestTags.PRO_PAYWALL_PRICE)
+        when (arrangement) {
+            Arrangement.PINNED ->
+                assertWithMessage("the price sits under the list").that(price.top).isAtLeast(list.bottom)
+            Arrangement.LEADS ->
+                assertWithMessage("the price leads the list").that(price.bottom).isAtMost(list.top)
         }
     }
+
+    /** Where the offer sits: under the list, or at the top with the list after it. */
+    private enum class Arrangement { PINNED, LEADS }
 
     private fun subscribe() {
         composeRule.waitUntilExactlyOneExists(
@@ -186,6 +247,9 @@ class ProPaywallFoldJourneyTest {
 
     private companion object {
         const val LOCKED = "Requires OpenHikes Pro. Opens the subscription screen."
+
+        /** Frames for the sheet to rise from half height to expanded and settle: two seconds. */
+        const val SETTLE_FRAMES = 120
 
         val OFFER_TAGS = listOf(
             OpenHikesTestTags.PRO_PAYWALL_PRICE,

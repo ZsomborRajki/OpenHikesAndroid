@@ -43,6 +43,7 @@ object OpenHikesTestTags {
     const val MAP_MODES_PRO_NOTE = "map-modes-pro-note"
     const val MAP_MODES_PRO_CHOICE_NOTE = "map-modes-pro-choice-note"
     const val PRO_PAYWALL_SCREEN = "map-paywall"
+    const val PRO_PAYWALL_LIST = "paywall-list"
     const val PRO_PAYWALL_CLOSE = "map-paywall-close"
     const val PRO_PAYWALL_PRICE = "paywall-price"
     const val PRO_PAYWALL_RENEWAL = "paywall-renewal"

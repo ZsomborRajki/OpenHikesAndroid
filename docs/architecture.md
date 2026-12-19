@@ -283,8 +283,12 @@ Play to pixels:
   with each style's Map Modes name and summary, so it sells exactly what the
   gate locks and nothing a build without keys cannot draw. Its price, renewal
   terms and Subscribe, with any message about buying, stay pinned under that
-  scrolling list in the sheet and the side panel, and scroll with it only
-  where the window is too short to keep both (`PaywallBody`). Settings' OpenHikes
+  scrolling list in the sheet and the side panel; where pinning them would
+  leave less than a whole feature row of list, they lead the screen and the
+  list follows. The choice is made in one measure pass from the offer as it is
+  now against the room at rest (the expanded sheet, which the sheet hands its
+  content as `LocalRoomToExpand`), so the sheet moving never changes it and a
+  message arriving re-decides it at once (`PaywallBody`). Settings' OpenHikes
   Pro row always shows: it opens the paywall, or Google Play's subscription page
   (`ProSubscription.manageUrl`) for a subscriber.
 

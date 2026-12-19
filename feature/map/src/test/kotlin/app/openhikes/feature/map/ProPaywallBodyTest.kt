@@ -7,23 +7,34 @@ import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -62,6 +73,7 @@ class ProPaywallBodyTest {
     val composeRule = createComposeRule()
 
     private lateinit var hostView: View
+    private var uiState by mutableStateOf(ProPaywallUiState(proStyles = emptyList()))
     private val keys = MapProviderKeys(stadiaApiKey = "s-key", thunderforestApiKey = "t-key")
     private val forSale = FakeProEntitlementRepository.notSubscribed()
 
@@ -83,11 +95,29 @@ class ProPaywallBodyTest {
     }
 
     @Test
-    fun inTheShortestLandscapePanelTheOfferStaysPinnedOverAListThatStillScrolls() {
+    fun aPinnedOfferLeavesAWholeFeatureRowOfListAboveIt() {
+        setPaywall(LANDSCAPE_PANEL)
+
+        val strip = bounds(OpenHikesTestTags.PRO_PAYWALL_LIST).height()
+        scrollListTo(OpenHikesTestTags.proPaywallFeature(MapStyleCatalog.proStyles(keys).first().id))
+        assertThat(
+            strip
+        ).isAtLeast(bounds(OpenHikesTestTags.proPaywallFeature(MapStyleCatalog.proStyles(keys).first().id)).height())
+    }
+
+    @Test
+    fun inTheShortestLandscapePanelTheOfferLeadsAndTheFeaturesFollowIt() {
         setPaywall(SHORT_LANDSCAPE_PANEL)
 
-        assertOfferPinned()
-        assertThat(bounds(OpenHikesTestTags.PRO_PAYWALL_SCREEN).height()).isAtLeast(MIN_LIST_HEIGHT)
+        // Pinned, the offer would leave less than a feature row of list: it leads instead.
+        assertOfferLeads()
+        listOf(
+            OpenHikesTestTags.PRO_PAYWALL_PRICE,
+            OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
+        ).forEach(::assertWhollyOnScreen)
+        scrollBodyTo(OpenHikesTestTags.PRO_PAYWALL_PRIVACY)
+        assertWhollyOnScreen(OpenHikesTestTags.PRO_PAYWALL_PRIVACY)
     }
 
     @Test
@@ -98,19 +128,85 @@ class ProPaywallBodyTest {
     }
 
     @Test
-    fun atDoubleTextInALandscapePanelEverythingScrollsTogetherAndSubscribeIsAScrollAway() {
+    fun atDoubleTextInALandscapePanelTheOfferLeadsAndSubscribeFollowsTheTerms() {
         var subscribed = false
         setPaywall(LANDSCAPE_PANEL, fontScale = LARGE_FONT_SCALE, onSubscribe = { subscribed = true })
 
-        // Pinned, the offer would be taller than the panel: it goes back after the features instead,
-        // and the list runs to the panel's edge.
-        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_MORE_BELOW).assertDoesNotExist()
+        // The offer alone is taller than the panel: it starts the panel, the price first, and the
+        // body runs to the panel's edge.
+        assertOfferLeads()
+        assertWhollyOnScreen(OpenHikesTestTags.PRO_PAYWALL_PRICE)
         assertThat(bounds(OpenHikesTestTags.PRO_PAYWALL_SCREEN).bottom.value).isWithin(1f).of(hostBounds().bottom.value)
-        scrollListTo(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
+        scrollBodyTo(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
         assertWhollyOnScreen(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertIsEnabled().performClick()
         assertThat(subscribed).isTrue()
-        scrollListTo(OpenHikesTestTags.PRO_PAYWALL_PRIVACY)
+        scrollBodyTo(OpenHikesTestTags.PRO_PAYWALL_PRIVACY)
         assertWhollyOnScreen(OpenHikesTestTags.PRO_PAYWALL_PRIVACY)
+    }
+
+    @Test
+    fun aFailureWhileScrolledIntoTheFeaturesBringsTheOfferBackIntoView() {
+        setPaywall(SHORT_LANDSCAPE_PANEL)
+        scrollBodyTo(OpenHikesTestTags.PRO_PAYWALL_PRIVACY)
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertIsNotDisplayed()
+
+        uiState = uiState.copy(status = forSale.copy(purchase = ProPurchaseState.FAILED))
+        composeRule.waitForIdle()
+
+        // Taller than the panel now, the offer is back from its top: the reason first.
+        assertWhollyOnScreen(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
+        assertWhollyOnScreen(composeRule.onNodeWithText("Try Again"))
+    }
+
+    @Test
+    fun aMessageThatArrivesIsSaidToTalkBack() {
+        setPaywall(PHONE_360_SHEET)
+
+        uiState = uiState.copy(status = forSale.copy(isPending = true))
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun aMessageThatArrivesWhilePinnedKeepsTheOfferPinnedOnAPhone() {
+        setPaywall(PHONE_360_SHEET)
+        val list = bounds(OpenHikesTestTags.PRO_PAYWALL_LIST)
+
+        uiState = uiState.copy(status = forSale.copy(purchase = ProPurchaseState.FAILED))
+        composeRule.waitForIdle()
+
+        assertMessagePinned()
+        assertThat(bounds(OpenHikesTestTags.PRO_PAYWALL_LIST).top).isEqualTo(list.top)
+        listOf(
+            OpenHikesTestTags.PRO_PAYWALL_PRICE,
+            OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
+        ).forEach(::assertWhollyOnScreen)
+    }
+
+    @Test
+    fun talkBackReadsALeadingOfferFirstAsItIsShown() {
+        enableScreenReader()
+        setPaywall(SHORT_LANDSCAPE_PANEL)
+
+        val offer = listOf(
+            OpenHikesTestTags.PRO_PAYWALL_PRICE,
+            OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
+        )
+        assertThat(readingOrder(offer)).containsExactlyElementsIn(offer).inOrder()
+
+        // Only what is on screen is in TalkBack's order: scrolled until the list's heading shows
+        // under Subscribe, Subscribe leads to it.
+        scrollBodyBy(HEADING_INTO_VIEW)
+        val onward = mapOf(
+            OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE to
+                composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE),
+            HEADING to composeRule.onNodeWithText(HEADING)
+        )
+        assertThat(readingOrder(onward)).containsExactlyElementsIn(onward.keys).inOrder()
     }
 
     @Test
@@ -119,8 +215,7 @@ class ProPaywallBodyTest {
         val subscribe = bounds(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_MORE_BELOW).assertIsDisplayed()
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN).performScrollToKey("legal")
-        composeRule.waitForIdle()
+        scrollListToItsEnd()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_MORE_BELOW).assertDoesNotExist()
         assertThat(bounds(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)).isEqualTo(subscribe)
@@ -130,8 +225,7 @@ class ProPaywallBodyTest {
     fun talkBackReadsTheListThenThePriceTheTermsAndSubscribe() {
         enableScreenReader()
         setPaywall(PHONE_360_SHEET)
-        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN).performScrollToKey("legal")
-        composeRule.waitForIdle()
+        scrollListTo(OpenHikesTestTags.PRO_PAYWALL_PRIVACY)
 
         val order = listOf(
             OpenHikesTestTags.PRO_PAYWALL_TERMS,
@@ -196,7 +290,11 @@ class ProPaywallBodyTest {
         setPaywall(PHONE_360_SHEET, status = forSale.copy(isOnHold = true))
 
         assertMessagePinned()
-        assertWhollyOnScreen(composeRule.onNodeWithText("Manage in Google Play"))
+        assertWhollyOnScreen(
+            composeRule.onNode(
+                hasText("Manage in Google Play") and !hasTestTag(OpenHikesTestTags.PRO_PAYWALL_MANAGE)
+            )
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertDoesNotExist()
     }
 
@@ -246,8 +344,7 @@ class ProPaywallBodyTest {
         assertListAboveOffer(OpenHikesTestTags.PRO_PAYWALL_PRICE)
         val before = pinned.map(::bounds)
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN).performScrollToKey("legal")
-        composeRule.waitForIdle()
+        scrollListToItsEnd()
 
         assertThat(pinned.map(::bounds)).isEqualTo(before)
         assertWhollyOnScreen(OpenHikesTestTags.PRO_PAYWALL_PRIVACY)
@@ -260,7 +357,17 @@ class ProPaywallBodyTest {
 
     /** [tag] sits under the scrolling list rather than in it. */
     private fun assertListAboveOffer(tag: String) {
-        assertThat(bounds(OpenHikesTestTags.PRO_PAYWALL_SCREEN).bottom).isAtMost(bounds(tag).top)
+        assertThat(bounds(OpenHikesTestTags.PRO_PAYWALL_LIST).bottom).isAtMost(bounds(tag).top)
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_MORE_BELOW).assertIsDisplayed()
+    }
+
+    /** The offer starts the body, above the list, with no divider: it scrolls with the list. */
+    private fun assertOfferLeads() {
+        val body = bounds(OpenHikesTestTags.PRO_PAYWALL_SCREEN)
+        val price = bounds(OpenHikesTestTags.PRO_PAYWALL_PRICE)
+        assertThat(price.top).isAtLeast(body.top)
+        assertThat(price.bottom).isAtMost(bounds(OpenHikesTestTags.PRO_PAYWALL_LIST).top)
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_MORE_BELOW).assertDoesNotExist()
     }
 
     private fun assertWhollyOnScreen(tag: String): SemanticsNodeInteraction =
@@ -276,8 +383,38 @@ class ProPaywallBodyTest {
         return node
     }
 
+    /** Scrolls the list a pinned offer sits under. */
     private fun scrollListTo(tag: String) {
-        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN).performScrollToNode(hasTestTag(tag))
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_LIST).performScrollToNode(hasTestTag(tag))
+        composeRule.waitForIdle()
+    }
+
+    private fun scrollListToItsEnd() {
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_LIST)
+            .performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, Float.MAX_VALUE) }
+        composeRule.waitForIdle()
+    }
+
+    /**
+     * Scrolls the whole body until [tag] is in it, as a hiker does where the offer leads. Asked of
+     * the body, `performScrollToNode` scrolls only the list nearest the node, which is the list
+     * itself, laid out at its full height there.
+     */
+    private fun scrollBodyTo(tag: String) {
+        val body = bounds(OpenHikesTestTags.PRO_PAYWALL_SCREEN)
+        val target = bounds(tag)
+        val distance = when {
+            target.bottom > body.bottom -> target.bottom - body.bottom
+            target.top < body.top -> target.top - body.top
+            else -> 0.dp
+        }
+        scrollBodyBy(distance)
+    }
+
+    private fun scrollBodyBy(distance: Dp) {
+        val pixels = with(composeRule.density) { distance.toPx() }
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN)
+            .performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, pixels) }
         composeRule.waitForIdle()
     }
 
@@ -300,14 +437,22 @@ class ProPaywallBodyTest {
      * The order TalkBack reads the nodes tagged [tags] in, from the next-node links Compose hands
      * the screen reader (and repeats under an extra for tests).
      */
-    private fun readingOrder(tags: List<String>): List<String> {
+    private fun readingOrder(tags: List<String>): List<String> =
+        readingOrder(tags.associateWith { tag -> composeRule.onNodeWithTag(tag) })
+
+    private fun readingOrder(nodes: Map<String, SemanticsNodeInteraction>): List<String> {
         val provider = hostView.accessibilityNodeProvider
-        val tagById = tags.associateBy { tag -> composeRule.onNodeWithTag(tag).fetchSemanticsNode().id }
-        val next = tagById.keys.associateWith { id ->
-            provider.createAccessibilityNodeInfo(id)?.extras?.getInt(TRAVERSAL_BEFORE_EXTRA, -1) ?: -1
+        val tagById = nodes.entries.associate { (name, node) -> node.fetchSemanticsNode().id to name }
+        fun next(id: Int) = provider.createAccessibilityNodeInfo(id)?.extras?.getInt(TRAVERSAL_BEFORE_EXTRA, -1) ?: -1
+        // The next tagged node TalkBack reaches from each, past any untagged ones between them.
+        val nextTagged = tagById.keys.associateWith { id ->
+            generateSequence(next(id)) { other -> next(other).takeIf { other !in tagById && other != -1 } }
+                .take(MAX_TRAVERSAL_STEPS)
+                .firstOrNull { it in tagById || it == -1 }
+                ?: -1
         }
-        val first = tagById.keys.single { id -> id !in next.values }
-        return generateSequence(first) { id -> next.getValue(id).takeIf { it in tagById } }
+        val first = tagById.keys.single { id -> id !in nextTagged.values }
+        return generateSequence(first) { id -> nextTagged.getValue(id).takeIf { it in tagById } }
             .map(tagById::getValue)
             .toList()
     }
@@ -321,7 +466,7 @@ class ProPaywallBodyTest {
         onSubscribe: () -> Unit = {},
         onTryAgain: () -> Unit = {}
     ) {
-        val state = ProPaywallUiState(
+        uiState = ProPaywallUiState(
             proStyles = MapStyleCatalog.proStyles(keys),
             status = status,
             isRestoring = isRestoring,
@@ -334,7 +479,7 @@ class ProPaywallBodyTest {
                 OpenHikesTheme(dynamicColor = false) {
                     Box(modifier = Modifier.size(size).testTag(HOST_TAG)) {
                         ProPaywallScreen(
-                            uiState = state,
+                            uiState = uiState,
                             onClose = {},
                             onSubscribe = onSubscribe,
                             onRestore = {},
@@ -353,7 +498,9 @@ class ProPaywallBodyTest {
         const val HOST_TAG = "paywall-host"
         const val LARGE_FONT_SCALE = 2f
         const val TRAVERSAL_BEFORE_EXTRA = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
-        val MIN_LIST_HEIGHT = 48.dp
+        const val MAX_TRAVERSAL_STEPS = 200
+        const val HEADING = "Read the ground you hike on"
+        val HEADING_INTO_VIEW = 80.dp
 
         /**
          * The expanded sheet's room on a 360×780dp phone (a Galaxy S24 at its default display size):
