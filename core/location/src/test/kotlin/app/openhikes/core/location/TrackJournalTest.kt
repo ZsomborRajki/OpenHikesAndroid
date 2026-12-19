@@ -279,6 +279,42 @@ class TrackJournalTest {
         assertThat(journal.holdsUnsavedSession()).isTrue()
     }
 
+    /**
+     * A new session never replaces one not yet in the library, readable or not, and leaves its files
+     * byte for byte; once that one is marked saved, or discarded, a new one starts.
+     */
+    @Test
+    fun startRefusesToReplaceAnUnsavedSessionUntilItIsMarkedSaved() = runTest {
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        val keptId = UUID.randomUUID().toString()
+        journal.start(sessionId = keptId, startedAtEpochMillis = clock.now().toEpochMilli(), title = "Ridge")
+        journal.append(pointAt(offsetSeconds = 1L))
+        journal.finish(atEpochMillis = clock.now().toEpochMilli() + 60_000L)
+        val keptPoints = journal.journalFile.readBytes()
+        val keptMetadata = journal.metadataFile.readBytes()
+
+        assertThrows(TrackJournalException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                journal.start(sessionId = "next", startedAtEpochMillis = clock.now().toEpochMilli())
+            }
+        }
+        assertThat(journal.journalFile.readBytes()).isEqualTo(keptPoints)
+        assertThat(journal.metadataFile.readBytes()).isEqualTo(keptMetadata)
+
+        journal.metadataFile.writeText("{ not json")
+        assertThrows(TrackJournalException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                journal.start(sessionId = "next", startedAtEpochMillis = clock.now().toEpochMilli())
+            }
+        }
+        assertThat(journal.journalFile.readBytes()).isEqualTo(keptPoints)
+
+        journal.metadataFile.writeBytes(keptMetadata)
+        journal.markSaved(keptId)
+        journal.start(sessionId = "next", startedAtEpochMillis = clock.now().toEpochMilli())
+        assertThat(checkNotNull(journal.loadSession()).metadata.sessionId).isEqualTo("next")
+    }
+
     private fun newJournal(dispatcher: kotlinx.coroutines.CoroutineDispatcher): TrackJournal = TrackJournal(
         directory = tempFolder.newFolder(),
         clock = clock,

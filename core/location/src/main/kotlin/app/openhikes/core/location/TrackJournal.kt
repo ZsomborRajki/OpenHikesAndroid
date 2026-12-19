@@ -63,6 +63,11 @@ class TrackJournal(
     private var lastFlushAtMillis: Long? = null
     private var scheduledFlushJob: Job? = null
 
+    /**
+     * Opens a new session [sessionId], replacing whatever the journal held, but never a session not
+     * yet in the hike library ([holdsUnsavedSession]): that fails with [TrackJournalException.Io]
+     * and leaves the journal as it was, so only its save or a discard ([discard]) makes room.
+     */
     suspend fun start(
         sessionId: String,
         startedAtEpochMillis: Long,
@@ -70,6 +75,9 @@ class TrackJournal(
         carryingPoints: List<RecordingPoint> = emptyList()
     ) = mutex.withLock {
         withContext(ioDispatcher) {
+            if (holdsUnsavedSessionInternal()) {
+                throw TrackJournalException.Io("An unsaved recording waits in the journal")
+            }
             runIo {
                 closeHandleQuietly()
                 directory.mkdirs()
@@ -216,14 +224,14 @@ class TrackJournal(
      * Only a session marked saved ([markSaved]) is not: it is a leftover whose deletion failed.
      */
     suspend fun holdsUnsavedSession(): Boolean = mutex.withLock {
-        withContext(ioDispatcher) {
-            journalFile.exists() &&
-                metadataFile.exists() &&
-                runCatching {
-                    json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
-                }.getOrNull()?.savedAtEpochMillis == null
-        }
+        withContext(ioDispatcher) { holdsUnsavedSessionInternal() }
     }
+
+    private fun holdsUnsavedSessionInternal(): Boolean = journalFile.exists() &&
+        metadataFile.exists() &&
+        runCatching {
+            json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
+        }.getOrNull()?.savedAtEpochMillis == null
 
     /**
      * Marks the session [sessionId] on disk as saved into the hike library, atomically, before the

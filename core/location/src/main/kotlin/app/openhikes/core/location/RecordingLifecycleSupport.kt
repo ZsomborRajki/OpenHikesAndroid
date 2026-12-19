@@ -479,10 +479,8 @@ internal class RecordingLifecycleSupport(
         val startedAtMillis = seed?.startedAtEpochMillis ?: activatedAtMillis
         val draftTitle = RecordingTitle.defaultTitle(startedAtMillis, titleWords)
         // A start is let through only once no unsaved hike waits in the journal (the engine settles
-        // it first), so this never replaces one; should one be there all the same, the start fails.
-        if (journal.holdsUnsavedSession()) {
-            throw TrackJournalException.Io("An unsaved recording waits in the journal")
-        }
+        // it first), so this never replaces one; should one be there all the same, the journal
+        // refuses to start and the start fails.
         // The carried points go into the journal in the same call that opens it, so a crash a moment
         // later recovers a recording that has them: there is no second write to lose.
         journal.start(
