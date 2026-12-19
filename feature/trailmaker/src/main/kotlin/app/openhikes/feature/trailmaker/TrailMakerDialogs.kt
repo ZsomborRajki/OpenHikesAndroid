@@ -1,15 +1,10 @@
 package app.openhikes.feature.trailmaker
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -26,17 +21,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+<<<<<<< HEAD
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+=======
+>>>>>>> f8cc7e9
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.model.TrailDraftRefusal
+import app.openhikes.core.ui.components.QuestionWindow
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val DialogTouchTarget = 48.dp
@@ -45,7 +46,6 @@ private val OverlayPadding = 20.dp
 private val OverlayMinWidth = 260.dp
 private val OverlayMaxWidth = 400.dp
 private val OverlayButtonSpacing = 8.dp
-private const val SCRIM_ALPHA = 0.32f
 
 @Composable
 internal fun TrailMakerDialogs(
@@ -236,6 +236,10 @@ private fun CloseTrailConfirmDialog(
     )
 }
 
+/**
+ * The name asked for a drawn trail, in a [QuestionWindow] of its own so that keys and focus stay
+ * in it and its field takes typed text as it opens (#393). Back and a tap outside it dismiss it.
+ */
 @Composable
 private fun NameTrailOverlay(
     nameDraft: String,
@@ -244,18 +248,11 @@ private fun NameTrailOverlay(
     onSave: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    BackHandler(onBack = onDismiss)
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA))
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onDismiss
-            )
-            .padding(OverlayPadding),
-        contentAlignment = Alignment.Center
+    val nameFocus = remember { FocusRequester() }
+    QuestionWindow(
+        onDismissRequest = onDismiss,
+        margin = PaddingValues(OverlayPadding),
+        focusOnOpen = nameFocus
     ) {
         Surface(
             shape = AlertDialogDefaults.shape,
@@ -264,15 +261,11 @@ private fun NameTrailOverlay(
             modifier = Modifier
                 .widthIn(min = OverlayMinWidth, max = OverlayMaxWidth)
                 .fillMaxWidth()
-                .semantics(mergeDescendants = false) {}
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() }
-                ) {}
         ) {
             NameTrailOverlayContent(
                 nameDraft = nameDraft,
                 placeholder = placeholder,
+                nameFocus = nameFocus,
                 onValueChange = onValueChange,
                 onSave = onSave,
                 onDismiss = onDismiss
@@ -285,6 +278,7 @@ private fun NameTrailOverlay(
 private fun NameTrailOverlayContent(
     nameDraft: String,
     placeholder: String,
+    nameFocus: FocusRequester,
     onValueChange: (String) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit
@@ -311,6 +305,7 @@ private fun NameTrailOverlayContent(
             placeholder = { Text(text = placeholder) },
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(nameFocus)
                 .testTag(OpenHikesTestTags.TRAIL_DRAFT_NAME)
         )
         Row(
