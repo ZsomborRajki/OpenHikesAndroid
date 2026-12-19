@@ -288,7 +288,12 @@ jobs:
           create_credentials_file: false
           export_environment_variables: false
 
+      # PLAY_RELEASE_STATUS (completed, or draft while Play treats the app as a draft) and
+      # PLAY_CHANGES_NOT_SENT_FOR_REVIEW (true only while Play asks for it) are the environment's
+      # variables; docs/releasing.md says when to set them.
       - name: Upload both bundles to internal testing
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PLAY_RELEASE_STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          PLAY_CHANGES_NOT_SENT_FOR_REVIEW: ${{ vars.PLAY_CHANGES_NOT_SENT_FOR_REVIEW || 'false' }}
         run: python3 .github/scripts/release/upload_to_play.py --versions build/release/versions.json
