@@ -28,6 +28,8 @@ androidxWork = "2.12.0"
 kotlinxCoroutines = "1.11.0"
 kotlinxSerializationJson = "1.13.0"
 kotlinxDatetime = "0.8.0"
+# Moving to a release whose runtime takes the app's User-Agent (0.22.0 or later) retires :core:map's
+# MapHttpResources: see its KDoc.
 maplibreCompose = "0.20.0"
 okhttp = "5.5.1"
 protobuf = "4.36.2"
@@ -140,6 +142,7 @@ androidx-wear-protolayout = { group = "androidx.wear.protolayout", name = "proto
 androidx-wear-protolayout-expression = { group = "androidx.wear.protolayout", name = "protolayout-expression", version.ref = "wearProtolayout" }
 androidx-wear-protolayout-material3 = { group = "androidx.wear.protolayout", name = "protolayout-material3", version.ref = "wearProtolayout" }
 androidx-wear-tiles = { group = "androidx.wear.tiles", name = "tiles", version.ref = "wearTiles" }
+androidx-wear-tiles-renderer = { group = "androidx.wear.tiles", name = "tiles-renderer", version.ref = "wearTiles" }
 androidx-wear-tiles-testing = { group = "androidx.wear.tiles", name = "tiles-testing", version.ref = "wearTiles" }
 androidx-wear-tiles-tooling = { group = "androidx.wear.tiles", name = "tiles-tooling", version.ref = "wearTiles" }
 androidx-wear-tiles-tooling-preview = { group = "androidx.wear.tiles", name = "tiles-tooling-preview", version.ref = "wearTiles" }

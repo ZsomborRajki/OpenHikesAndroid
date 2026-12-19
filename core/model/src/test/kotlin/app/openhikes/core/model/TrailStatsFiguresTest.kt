@@ -93,6 +93,44 @@ class TrailStatsFiguresTest {
     }
 
     @Test
+    fun heightsThatStandForNoneAreLeftOutAsARouteWithNoHeightsLeavesThemOut() {
+        // Every fix of the route reported zero: its lowest, highest and the hiker's height are all 0 m.
+        val zeros = walkingTrail.copy(
+            elevationLowMeters = 0.0,
+            elevationHighMeters = 0.0,
+            elevationGainMeters = 0.0,
+            elevationLossMeters = 0.0,
+            elevationProfileMeters = List(8) { 0.0 },
+            liveFix = walkingTrail.liveFix?.copy(elevationMeters = 0.0),
+            walk = walk.copy(ascentLeftMeters = 0.0)
+        )
+
+        assertThat(TrailStatsFigures.trailGrid(zeros).map { it.kind }).containsExactly(
+            TrailWidgetMetricKind.ELAPSED,
+            TrailWidgetMetricKind.DISTANCE,
+            TrailWidgetMetricKind.LENGTH
+        ).inOrder()
+        assertThat(TrailStatsFigures.trailGrid(zeros.copy(liveFix = null, walk = null))).isEmpty()
+        assertThat(TrailStatsFigures.climbAndDescent(zeros)).isEmpty()
+        // A level line along the profile's floor would say nothing either.
+        assertThat(zeros.statsProfile).isNull()
+
+        // A coast walk's heights wander around the sea's: they are its own, and stated.
+        val coast = zeros.copy(
+            elevationLowMeters = -1.4,
+            elevationHighMeters = 2.3,
+            elevationProfileMeters = listOf(0.4, -1.4, 2.3, 0.8),
+            liveFix = walkingTrail.liveFix?.copy(elevationMeters = 0.0)
+        )
+        assertThat(TrailStatsFigures.trailGrid(coast.copy(liveFix = null, walk = null)).map { it.kind })
+            .containsExactly(TrailWidgetMetricKind.HIGH_POINT, TrailWidgetMetricKind.LOW_POINT)
+            .inOrder()
+        assertThat(TrailStatsFigures.trailGrid(coast).map { it.kind })
+            .containsAtLeast(TrailWidgetMetricKind.CURRENT_ELEVATION, TrailWidgetMetricKind.HIGH_POINT)
+        assertThat(coast.statsProfile).isNotNull()
+    }
+
+    @Test
     fun theGridKeepsToItsLimit() {
         assertThat(TrailStatsFigures.trailGrid(walkingTrail, limit = 2).map { it.kind })
             .containsExactly(TrailWidgetMetricKind.ASCENT_LEFT, TrailWidgetMetricKind.CURRENT_ELEVATION)

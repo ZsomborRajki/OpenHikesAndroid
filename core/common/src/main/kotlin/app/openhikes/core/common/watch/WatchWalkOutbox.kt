@@ -2,6 +2,7 @@ package app.openhikes.core.common.watch
 
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkRejection
+import app.openhikes.core.model.WatchWalkRetryCount
 import java.io.IOException
 
 /** A stopped walk the watch keeps until the phone has stored it. */
@@ -22,7 +23,7 @@ interface WatchWalkOutbox {
     /** Keeps [walk], whole or not at all. Keeping one already here changes nothing. */
     fun put(walk: WatchWalk)
 
-    /** Deletes the walk and what is remembered of it. */
+    /** Deletes the walk and what is remembered of it: its rejection and its count of attempts. */
     fun remove(walkId: String)
 
     /** What the watch remembers of the phone rejecting [walkId], or `null`. */
@@ -33,4 +34,13 @@ interface WatchWalkOutbox {
 
     /** Forgets that the phone rejected [walkId], so it is offered again. */
     fun clearRejection(walkId: String)
+
+    /**
+     * The background attempts spent on [walkId] ([app.openhikes.core.model.WatchWalkBackgroundRetry]),
+     * or `null` when none were written down.
+     */
+    fun retryCount(walkId: String): WatchWalkRetryCount?
+
+    /** Writes down, whole or not at all and across restarts, the attempts spent on [walkId]. */
+    fun markRetryCount(walkId: String, count: WatchWalkRetryCount)
 }

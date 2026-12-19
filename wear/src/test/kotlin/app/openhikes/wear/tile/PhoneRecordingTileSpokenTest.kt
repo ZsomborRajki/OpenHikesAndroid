@@ -1,0 +1,297 @@
+package app.openhikes.wear.tile
+
+import android.app.Application
+import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.wear.protolayout.DeviceParametersBuilders
+import androidx.wear.protolayout.LayoutElementBuilders
+import androidx.wear.protolayout.material3.materialScope
+import androidx.wear.protolayout.modifiers.clickable
+import androidx.wear.protolayout.modifiers.loadAction
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WatchCommandRefusal
+import app.openhikes.core.model.WatchCommandWait
+import app.openhikes.core.model.WatchPhoneLinkState
+import app.openhikes.core.model.WatchPhoneReach
+import app.openhikes.core.model.WatchPhoneRecording
+import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.model.WatchRecordingAction
+import app.openhikes.wear.R
+import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.record.WatchWalkClock
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import java.util.Locale
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * What TalkBack is given on the tile, read back from the layout the tile builds for every state it
+ * has, in every language the watch ships: one description on the main slot, beginning with what
+ * records (or the title), then the clock and the distance spelled out and the trail's whole name;
+ * nothing else in the main slot or the title described on its own; and the button described apart.
+ */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "w192dp-h192dp-round-watch")
+class PhoneRecordingTileSpokenTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /** The small watch at the largest font: the tile has no room to draw [LONG_NAME]. */
+    private val device = DeviceParametersBuilders.DeviceParameters.Builder()
+        .setScreenWidthDp(SMALL_WATCH_DP)
+        .setScreenHeightDp(SMALL_WATCH_DP)
+        .setScreenDensity(2f)
+        .setFontScale(LARGEST_FONT_SCALE)
+        .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
+        .build()
+
+    @Test
+    fun everyStateIsReadAsOneDescriptionInEveryLanguage() {
+        for (tag in SHIPPED_LOCALES) {
+            val locale = Locale.forLanguageTag(tag)
+            val resources = resources(locale)
+            for (state in TileState.entries) {
+                val content = state.content(resources)
+                val where = "${state.name} in $tag"
+                val layout = build(content)
+                val described = layout.tileNodes().filter { it.element.description != null }.toList()
+                val main = layout.describedAround(content.headline)
+                val spoken = main?.description
+
+                assertWithMessage("$where: the main slot's description").that(spoken).isEqualTo(content.spoken)
+                assertWithMessage("$where: “$spoken”").that(spoken).startsWith(resources.getString(state.spokenTitle))
+                assertWithMessage("$where: the title is read within it").that(layout.describedAround(content.title))
+                    .isNull()
+                content.detail?.let { detail ->
+                    val drawn = layout.drawnTexts().single { it.startsWith(detail) }
+                    assertWithMessage("$where: the detail line").that(layout.describedAround(drawn)?.description)
+                        .isEqualTo(content.spoken)
+                    assertWithMessage("$where: “$spoken” reads the figure drawn, “$detail”").that(spoken)
+                        .contains(detail.substringBefore('\u00A0'))
+                }
+                assertWithMessage("$where: what is described").that(described.map { it.element.description })
+                    .containsExactly(content.spoken, content.primaryDescription)
+                state.spokenFigures(locale).forEach { figure ->
+                    assertWithMessage("$where: “$spoken”").that(spoken).contains(figure)
+                }
+                if (state.hasClock) {
+                    assertWithMessage("$where: “$spoken” reads the clock, not its symbols").that(spoken)
+                        .doesNotContain(content.headline)
+                }
+                state.trail(resources)?.let { trail ->
+                    assertWithMessage("$where: “$spoken” ends with the trail").that(spoken).endsWith(trail)
+                    assertWithMessage("$where: the name is not drawn").that(layout.drawnTexts().joinToString())
+                        .doesNotContain(LONG_NAME)
+                }
+            }
+        }
+    }
+
+    /** The English and French a hiker hears, as the screenshot matrix shows those languages. */
+    @Test
+    fun theTileReadsInWordsInEnglishAndFrench() {
+        val english = TileState.entries.associateWith { it.content(resources(Locale.US)).spoken }
+        val french = TileState.entries.associateWith { it.content(resources(Locale.FRANCE)).spoken }
+
+        assertThat(english).containsExactlyEntriesIn(
+            mapOf(
+                TileState.PHONE_RECORDING to
+                    "Recording on your phone, 1 hour 2 minutes, 5.2 kilometers, $LONG_NAME",
+                TileState.PHONE_PAUSED to
+                    "Paused on your phone, 1 hour 2 minutes, 3.2 miles, Last on $LONG_NAME",
+                TileState.PHONE_PRESS_WAITING to
+                    "Recording on your phone, 1 hour 2 minutes, 5.2 kilometers, $LONG_NAME",
+                TileState.PHONE_REFUSED to
+                    "Recording on your phone, 1 hour 2 minutes, Finish this hike on your phone.",
+                TileState.PHONE_CHECKING to "OpenHikes, Checking your phone…",
+                TileState.PHONE_OUT_OF_REACH to "OpenHikes, Bring your phone closer to see its hike here.",
+                TileState.PHONE_NOT_RECORDING to
+                    "OpenHikes, Start recording in OpenHikes on your phone, and it’ll show up here.",
+                TileState.WATCH_RECORDING to
+                    "Recording on this watch, 1 hour 2 minutes, 3.2 miles, $LONG_NAME",
+                TileState.WATCH_PAUSED to "Paused on this watch, 1 hour 2 minutes, 3.2 miles, $LONG_NAME",
+                TileState.WATCH_INTERRUPTED to "OpenHikes, Hike interrupted, 5.2 kilometers",
+                TileState.WATCH_UNSAVED to "OpenHikes, Hike not saved, 5.2 kilometers",
+                TileState.WATCH_UNREADABLE to "OpenHikes, Hike interrupted"
+            )
+        )
+        assertThat(french[TileState.PHONE_RECORDING])
+            .isEqualTo("Enregistrement sur votre téléphone, 1\u00A0heure 2 minutes, 5,2\u00A0kilomètres, $LONG_NAME")
+        assertThat(french[TileState.WATCH_PAUSED])
+            .isEqualTo("En pause sur cette montre, 1\u00A0heure 2 minutes, 3,2\u00A0miles, $LONG_NAME")
+    }
+
+    /** A name is read as stored, but for what has to be flattened to be read: breaks and invisible marks. */
+    @Test
+    fun aNameIsReadWholeWithItsBreaksFlattened() {
+        val walk = TileState.watchWalk(isPaused = false).copy(trailName = "Kienberg\nRidge\u00AD\u200BTrail 🌲")
+
+        val content = PhoneRecordingTileContent.fromWatch(resources(Locale.US), walk, nowEpochMillis = NOW_EPOCH_MILLIS)
+
+        assertThat(content.spoken).endsWith(", Kienberg RidgeTrail 🌲")
+    }
+
+    private fun build(content: PhoneRecordingTileContent): LayoutElementBuilders.LayoutElement =
+        materialScope(context, device, allowDynamicTheme = false) {
+            phoneRecordingTileLayout(
+                content = content,
+                openApp = clickable(id = "open"),
+                primary = content.primaryAction?.let { clickable(action = loadAction(), id = "primary") }
+            )
+        }
+
+    private fun resources(locale: Locale): Resources {
+        val configuration = Configuration(context.resources.configuration).apply { setLocale(locale) }
+        return context.createConfigurationContext(configuration).resources
+    }
+
+    /** Every state the tile draws, and what TalkBack must hear in each. */
+    private enum class TileState(val spokenTitle: Int, val hasClock: Boolean = false, val hasTrail: Boolean = false) {
+        PHONE_RECORDING(R.string.ongoing_recording_title, hasClock = true, hasTrail = true),
+        PHONE_PAUSED(R.string.ongoing_paused_title, hasClock = true, hasTrail = true),
+        PHONE_PRESS_WAITING(R.string.ongoing_recording_title, hasClock = true, hasTrail = true),
+        PHONE_REFUSED(R.string.ongoing_recording_title, hasClock = true),
+        PHONE_CHECKING(R.string.app_name),
+        PHONE_OUT_OF_REACH(R.string.app_name),
+        PHONE_NOT_RECORDING(R.string.app_name),
+        WATCH_RECORDING(R.string.watch_recording_title, hasClock = true, hasTrail = true),
+        WATCH_PAUSED(R.string.watch_paused_title, hasClock = true, hasTrail = true),
+        WATCH_INTERRUPTED(R.string.app_name),
+        WATCH_UNSAVED(R.string.app_name),
+        WATCH_UNREADABLE(R.string.app_name);
+
+        fun content(resources: Resources): PhoneRecordingTileContent = when (this) {
+            PHONE_RECORDING -> phone(resources, phoneHike(WatchPhoneRecordingState.RECORDING))
+            // In the phone's miles: the unit drawn and read is the one the phone sends.
+            PHONE_PAUSED -> phone(
+                resources,
+                phoneHike(WatchPhoneRecordingState.PAUSED, stale = true, unit = DistanceUnit.IMPERIAL)
+            )
+            PHONE_PRESS_WAITING -> phoneHike(WatchPhoneRecordingState.RECORDING).let { state ->
+                val (wait, _) = checkNotNull(
+                    state.wait.press(WatchRecordingAction.PAUSE, id = "p", recordingToken = "s")
+                )
+                phone(resources, state.copy(wait = wait))
+            }
+            PHONE_REFUSED -> phone(
+                resources,
+                phoneHike(WatchPhoneRecordingState.RECORDING)
+                    .copy(wait = WatchCommandWait(refusal = WatchCommandRefusal.FINISH_ON_PHONE))
+            )
+            PHONE_CHECKING -> phone(resources, WatchPhoneLinkState().checking())
+            PHONE_OUT_OF_REACH -> phone(resources, WatchPhoneLinkState(reach = WatchPhoneReach.OUT_OF_REACH))
+            PHONE_NOT_RECORDING -> phone(resources, WatchPhoneLinkState().checking().silent())
+            WATCH_RECORDING -> PhoneRecordingTileContent.fromWatch(
+                resources,
+                watchWalk(isPaused = false),
+                NOW_EPOCH_MILLIS
+            )
+            WATCH_PAUSED -> PhoneRecordingTileContent.fromWatch(resources, watchWalk(isPaused = true), NOW_EPOCH_MILLIS)
+            WATCH_INTERRUPTED -> PhoneRecordingTileContent.waitingOnHiker(
+                resources,
+                WatchRecordingState.Interrupted(METERS, DistanceUnit.METRIC, stoppedAtEpochMillis = 0L)
+            )
+            WATCH_UNSAVED -> PhoneRecordingTileContent.waitingOnHiker(
+                resources,
+                WatchRecordingState.Unsaved(METERS, DistanceUnit.METRIC)
+            )
+            WATCH_UNREADABLE -> PhoneRecordingTileContent.waitingOnHiker(resources, WatchRecordingState.Unreadable())
+        }
+
+        /** The trail's name as TalkBack must read it, or `null` where the state shows none. */
+        fun trail(resources: Resources): String? = when {
+            !hasTrail -> null
+            this == PHONE_PAUSED -> resources.getString(R.string.trail_last_on, LONG_NAME)
+            else -> LONG_NAME
+        }
+
+        /**
+         * The figures this state reads, in ICU's own long units for [locale], built here apart from
+         * the formatter: an hour and two minutes, and 5.2 km or, on an imperial walk (the watch's,
+         * and the phone's paused one), 3.2 mi.
+         */
+        fun spokenFigures(locale: Locale): List<String> {
+            val wide = MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE)
+            val tenths = MeasureFormat.getInstance(
+                android.icu.util.ULocale.forLocale(locale),
+                MeasureFormat.FormatWidth.WIDE,
+                android.icu.text.NumberFormat.getInstance(locale).apply {
+                    minimumFractionDigits = 1
+                    maximumFractionDigits = 1
+                }
+            )
+            val clock = listOf(wide.format(Measure(1, MeasureUnit.HOUR)), wide.format(Measure(2, MeasureUnit.MINUTE)))
+            return when (this) {
+                PHONE_RECORDING, PHONE_PRESS_WAITING ->
+                    clock + tenths.format(Measure(KILOMETERS, MeasureUnit.KILOMETER))
+                PHONE_PAUSED -> clock + tenths.format(Measure(MILES, MeasureUnit.MILE))
+                PHONE_REFUSED -> clock
+                WATCH_RECORDING, WATCH_PAUSED -> clock + tenths.format(Measure(MILES, MeasureUnit.MILE))
+                WATCH_INTERRUPTED, WATCH_UNSAVED -> listOf(tenths.format(Measure(KILOMETERS, MeasureUnit.KILOMETER)))
+                PHONE_CHECKING, PHONE_OUT_OF_REACH, PHONE_NOT_RECORDING, WATCH_UNREADABLE -> emptyList()
+            }
+        }
+
+        companion object {
+            fun phone(resources: Resources, state: WatchPhoneLinkState) =
+                PhoneRecordingTileContent.from(resources, state, nowMonotonicMillis = 0L)
+
+            fun phoneHike(
+                state: WatchPhoneRecordingState,
+                stale: Boolean = false,
+                unit: DistanceUnit = DistanceUnit.METRIC
+            ): WatchPhoneLinkState = WatchPhoneLinkState().received(
+                WatchPhoneRecording(
+                    state = state,
+                    elapsedSeconds = ELAPSED_SECONDS,
+                    distanceMeters = METERS,
+                    distanceUnit = unit,
+                    trailName = LONG_NAME,
+                    isTrailNameStale = stale,
+                    updatedAtEpochMillis = 1L
+                ),
+                atMonotonicMillis = 0L
+            )
+
+            fun watchWalk(isPaused: Boolean) = WatchRecordingState.Active(
+                walkId = "walk-1",
+                clock = WatchWalkClock(
+                    activeMillisAtAnchor = (ELAPSED_SECONDS * MILLIS_PER_SECOND).toLong(),
+                    anchorEpochMillis = NOW_EPOCH_MILLIS,
+                    isRunning = !isPaused
+                ),
+                distanceMeters = METERS,
+                distanceUnit = DistanceUnit.IMPERIAL,
+                trailName = LONG_NAME,
+                hasFix = true
+            )
+        }
+    }
+
+    private companion object {
+        const val SMALL_WATCH_DP = 192
+        const val LARGEST_FONT_SCALE = 1.24f
+        const val NOW_EPOCH_MILLIS = 1_781_518_200_000L
+        const val ELAPSED_SECONDS = 3_754.0
+        const val MILLIS_PER_SECOND = 1000.0
+        const val METERS = 5_230.0
+        const val KILOMETERS = 5.2
+        const val MILES = 3.2
+
+        /** Longer than the detail line has room for on any watch: drawn nowhere, read everywhere. */
+        const val LONG_NAME = "Kienbergklamm and Ristfeuchthorn ridge via the Thumsee shore"
+
+        /** `app/src/main/res/xml/locales_config.xml`, the languages the watch's strings ship in. */
+        val SHIPPED_LOCALES = listOf(
+            "en-US", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt-BR",
+            "pt-PT"
+        )
+    }
+}

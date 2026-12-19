@@ -209,23 +209,21 @@ internal fun TrailStatsWidgetContent(
         return
     }
     val size = LocalSize.current
+    val weather = entry.weather
+    val temperature = weather?.let { TrailWidgetFormatter.temperatureNarrow(it, distanceUnit) }
     val layout = TrailStatsLayout.of(
         widthDp = size.width.value,
         heightDp = size.height.value,
         fontScale = context.resources.configuration.fontScale,
         presentation = subject.presentation,
-        measure = measure
+        measure = measure,
+        temperature = temperature
     )
-    val weather = entry.weather
     val spoken = subject.presentation.accessibilityDescription(
         showing = if (layout.isLarge) TrailStatsPresentation.Detail.GRID else TrailStatsPresentation.Detail.LINES,
         weatherSpoken = weather?.let { TrailWidgetFormatter.temperatureSpoken(it, distanceUnit) }
     )
-    val panel = StatsPanel(
-        subject = subject,
-        layout = layout,
-        temperature = weather?.let { TrailWidgetFormatter.temperatureNarrow(it, distanceUnit) }
-    )
+    val panel = StatsPanel(subject = subject, layout = layout, temperature = temperature)
     Box(modifier = rootModifier.semantics { contentDescription = spoken }) {
         if (layout.isLarge) {
             LargeStats(subject = subject, layout = layout, panel = panel)
@@ -543,7 +541,8 @@ private fun StatsPanelBox(panel: StatsPanel) {
         widthPx = widthPx,
         heightPx = heightPx,
         lineWidthPx = TrailStatsLayout.PANEL_LINE_WIDTH_DP * density,
-        insetPx = TrailStatsLayout.PANEL_INSET_DP * density
+        insetPx = TrailStatsLayout.PANEL_INSET_DP * density,
+        topPx = layout.panelLineTopDp * density
     )
     Box(modifier = GlanceModifier.width(layout.panelWidthDp.dp).fillMaxHeight()) {
         Image(
@@ -560,13 +559,14 @@ private fun StatsPanelBox(panel: StatsPanel) {
             modifier = GlanceModifier.fillMaxSize()
         )
         val temperature = panel.temperature
-        if (temperature != null) {
+        val weatherSp = layout.weatherSp
+        if (temperature != null && weatherSp != null) {
             Box(modifier = GlanceModifier.padding(TrailStatsLayout.WEATHER_INSET_DP.dp)) {
                 Text(
                     text = temperature,
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurface,
-                        fontSize = TrailStatsLayout.WEATHER_SP.sp,
+                        fontSize = weatherSp.sp,
                         fontWeight = FontWeight.Medium
                     ),
                     maxLines = 1,

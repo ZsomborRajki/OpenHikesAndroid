@@ -35,6 +35,51 @@ class WidgetSnapshotsTest {
     )
 
     @Test
+    fun aRouteWhoseEveryHeightIsZeroHasHeightsThatStandForNoneButACoastWalkKeepsItsOwn() {
+        // A source that wrote zero for "no altitude" at every fix: an emulator, a mock location app.
+        assertThat(trailSnapshot().copy(elevationLowMeters = 0.0, elevationHighMeters = 0.0).hasPlaceholderHeights)
+            .isTrue()
+        assertThat(trailSnapshot().copy(elevationLowMeters = -0.0, elevationHighMeters = 0.0).hasPlaceholderHeights)
+            .isTrue()
+        assertThat(trailSnapshot().copy(elevationLowMeters = null, elevationHighMeters = 0.0).hasPlaceholderHeights)
+            .isTrue()
+        // A walk along a real coast: GPS and barometer heights wander around zero, never all exactly on it.
+        assertThat(trailSnapshot().copy(elevationLowMeters = -1.4, elevationHighMeters = 2.3).hasPlaceholderHeights)
+            .isFalse()
+        assertThat(trailSnapshot().copy(elevationLowMeters = 0.0, elevationHighMeters = 0.6).hasPlaceholderHeights)
+            .isFalse()
+        // Below the sea to the shore, as by the Dead Sea or behind a dike.
+        assertThat(trailSnapshot().copy(elevationLowMeters = -4.0, elevationHighMeters = 0.0).hasPlaceholderHeights)
+            .isFalse()
+        // A route with no heights at all is told apart already: it carries none.
+        assertThat(trailSnapshot().copy(elevationLowMeters = null, elevationHighMeters = null).hasPlaceholderHeights)
+            .isFalse()
+        assertThat(trailSnapshot().hasPlaceholderHeights).isFalse()
+    }
+
+    @Test
+    fun aRouteBuiltFromFixesWithNoAltitudeCarriesNoHeightsAndOneOfZerosCarriesPlaceholders() {
+        fun hike(elevation: Double?) = Hike(
+            id = HikeId("coast"),
+            title = "Coast",
+            distanceMeters = 330.0,
+            dateEpochMillis = 0L,
+            route = List(4) { index ->
+                RouteCoordinate(latitude = 47.63 + index * 0.001, longitude = 12.86, elevationMeters = elevation)
+            }
+        )
+
+        val noAltitude = SharedTrailSnapshot.fromHike(hike(elevation = null), updatedAtEpochMillis = 0L)
+        assertThat(noAltitude.elevationHighMeters).isNull()
+        assertThat(noAltitude.elevationProfileMeters).isNull()
+        assertThat(noAltitude.hasPlaceholderHeights).isFalse()
+
+        val zeros = SharedTrailSnapshot.fromHike(hike(elevation = 0.0), updatedAtEpochMillis = 0L)
+        assertThat(zeros.elevationHighMeters).isEqualTo(0.0)
+        assertThat(zeros.hasPlaceholderHeights).isTrue()
+    }
+
+    @Test
     fun progressClampsWithinUnitRangeAndAvoidsZeroLengthNan() {
         val partial = trailSnapshot(total = 10_000.0, along = 2_500.0)
         assertThat(partial.fractionComplete).isWithin(1e-6).of(0.25)

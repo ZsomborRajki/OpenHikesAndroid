@@ -78,7 +78,13 @@ OpenHikes’s `OpenHikesUITests`:
 are pure value types in `:core:model` (Tier 1); its link, tile content and
 layout, ongoing activity, and screen run under Robolectric with
 `FakeWearableMessageLink` and a plain `Application` (Tier 2), so no test touches
-Play services or boots a watch image.
+Play services or boots a watch image. What TalkBack reads on the tile is checked
+twice: from the layout's semantics, read back from the built proto in every
+state and shipped language, and from the tile as a watch draws it, inflated by
+the tiles renderer (`tiles-renderer`) and read through its accessibility nodes.
+The renderer is a `debugImplementation` dependency, used by nothing in the app,
+because a test dependency's resources are not visible to an app module's unit
+tests and the renderer cannot inflate without them.
 
 Its screens and its tile have goldens in the same screenshot suite
 (`wear/src/screenshotTest`), which the gate's
@@ -151,6 +157,19 @@ run time, and only in that build. One journey therefore launches it.
   the widget's setup screen, and waits until the widget shows its title. Any
   crash the app logged on the way fails the journey, even one the next screen
   hid.
+- **Android's own error dialogs are dealt with at every wait.** A struggling
+  emulator's System UI or launcher can raise "isn't responding" over the app,
+  and UiAutomator then sees only that dialog's window. Before each look,
+  `OpenHikesDevice` checks for the system's error dialog by its resource ids
+  (`android:id/aerr_*`, never its words): another process's is dismissed with
+  Wait (or Close, for one that keeps stopping) and logged under the
+  `ReleaseJourney` tag, and a step that fails later counts the dismissals in its
+  message. The app's own dialog, told by its label in the title, fails the
+  journey at once, as does one whose title cannot be read or is cut short, and
+  two dialogs at once, whose buttons share their ids. The decision
+  (`ErrorDialogDecision`) is plain Kotlin in `releasetest/src/journeyRules`,
+  which `:core:map`'s unit tests compile, as `:releasetest` runs none of its
+  own, and `ErrorDialogDecisionTest` checks it there.
 - **It reads no server, but runs on the real clock.** The minified app keeps
   no test hooks, so nothing can point it at fakes: with no signal it runs its
   real no-signal path (its tile sources refuse to fetch, and MapLibre still

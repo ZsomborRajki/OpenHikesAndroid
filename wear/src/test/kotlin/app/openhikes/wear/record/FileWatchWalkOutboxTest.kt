@@ -2,6 +2,7 @@ package app.openhikes.wear.record
 
 import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.model.WatchWalkRejection
+import app.openhikes.core.model.WatchWalkRetryCount
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import org.junit.Rule
@@ -89,5 +90,23 @@ class FileWatchWalkOutboxTest {
         reopened.markRejected("a", rejection)
         reopened.remove("a")
         assertThat(directory.list().orEmpty().toList()).isEmpty()
+    }
+
+    @Test
+    fun aWalksCountOfAttemptsIsRememberedAcrossRestartsAndGoesWithItsWalk() {
+        outbox.put(WatchRecordingFixtures.walk(id = "a"))
+        val count = WatchWalkRetryCount("d".repeat(64), 3)
+
+        outbox.markRetryCount("a", count)
+        outbox.markRetryCount("absent", count)
+
+        val reopened = FileWatchWalkOutbox(directory)
+        assertThat(reopened.retryCount("a")).isEqualTo(count)
+        assertThat(reopened.retryCount("absent")).isNull()
+        assertThat(reopened.waiting().map { it.walkId }).containsExactly("a")
+
+        reopened.remove("a")
+        assertThat(reopened.retryCount("a")).isNull()
+        assertThat(directory.listFiles().orEmpty()).isEmpty()
     }
 }

@@ -37,18 +37,46 @@ class KeptTileSourceTest {
     }
 
     @Test
-    fun bothStadiaStylesShareOneHundredMegabytes() {
+    fun bothStadiaStylesShareOneQuota() {
         val usage = KeptTileUsage(
             bytesBySource = mapOf(
                 KeptTileSource.STADIA_OUTDOORS to 30_000_000L,
-                KeptTileSource.STAMEN_TERRAIN to 20_000_000L,
+                KeptTileSource.STAMEN_TERRAIN to 10_000_000L,
                 KeptTileSource.THUNDERFOREST_OUTDOORS to 500_000_000L
             )
         )
 
-        assertThat(KeptTileQuota.STADIA.byteLimit).isEqualTo(100_000_000L)
-        assertThat(usage.bytes(KeptTileQuota.STADIA)).isEqualTo(50_000_000L)
+        assertThat(KeptTileSource.STADIA_OUTDOORS.quota).isEqualTo(KeptTileQuota.STADIA)
+        assertThat(KeptTileSource.STAMEN_TERRAIN.quota).isEqualTo(KeptTileQuota.STADIA)
+        assertThat(usage.bytes(KeptTileQuota.STADIA)).isEqualTo(40_000_000L)
         assertThat(KeptTileSource.THUNDERFOREST_OUTDOORS.quota).isNull()
+    }
+
+    @Test
+    fun everyStadiaByteTheAppCanStoreStaysWithinTheHundredMegabytesADeviceStadiaAllows() {
+        val stadiaStyles = MapStyleCatalog.all.filter { KeptTileQuota.of(it) == KeptTileQuota.STADIA }
+        val everyKey = MapProviderKeys(stadiaApiKey = "stadia-test-key", thunderforestApiKey = "thunderforest-test-key")
+        val samplesOnDisk = stadiaStyles.filter { style ->
+            (TilePreviewSource.from(style, everyKey) as? TilePreviewSource.RasterTiles)?.cachedOnDisk != false
+        }
+        // Kept tiles are refused past byteLimit, MapLibre evicts past MAP_CACHE_BYTE_LIMIT, and Map Modes
+        // writes no Stadia sample to disk: each term is a limit the app enforces, none an estimate.
+        val stored = KeptTileQuota.STADIA.byteLimit + MAP_CACHE_BYTE_LIMIT
+
+        assertThat(stadiaStyles.map { it.id }).containsExactly(MapStyleId.STADIA_OUTDOORS, MapStyleId.STAMEN_TERRAIN)
+        assertThat(KeptTileSource.entries.filter { it.quota == KeptTileQuota.STADIA }.map { it.rasterStyleId })
+            .containsExactlyElementsIn(stadiaStyles.map { it.id })
+        assertThat(samplesOnDisk).isEmpty()
+        assertThat(KeptTileQuota.STADIA.deviceByteLimit).isEqualTo(100_000_000L)
+        assertThat(KeptTileQuota.STADIA.byteLimit).isEqualTo(45_000_000L)
+        assertThat(stored).isAtMost(KeptTileQuota.STADIA.deviceByteLimit)
+    }
+
+    @Test
+    fun onlyStylesWithACeilingOnTheirProvidersTilesHaveAQuota() {
+        assertThat(KeptTileQuota.of(MapStyleCatalog.thunderforestOutdoors)).isNull()
+        assertThat(KeptTileQuota.of(MapStyleCatalog.openStreetMapRaster)).isNull()
+        assertThat(KeptTileQuota.of(MapStyleCatalog.openHikes)).isNull()
     }
 
     @Test

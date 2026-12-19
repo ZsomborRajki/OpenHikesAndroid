@@ -232,13 +232,14 @@ object TrailWidgetPolicy {
 
     /**
      * Selects up to [limit] trail stat chips in priority order: ascent, length, current elevation.
-     * Missing values are omitted before cutting to [limit] so a flat/untimed trail promotes later chips.
+     * Missing values are omitted before cutting to [limit] so a flat/untimed trail promotes later chips,
+     * and so is a height that stands for none ([SharedTrailSnapshot.hasPlaceholderHeights]).
      */
     fun trailMetrics(snapshot: SharedTrailSnapshot, limit: Int): List<TrailWidgetMetricCandidate> = selectBand(
         candidates = listOf(
             positiveCandidate(TrailWidgetMetricKind.ASCENT, snapshot.elevationGainMeters),
             positiveCandidate(TrailWidgetMetricKind.LENGTH, snapshot.totalDistanceMeters),
-            finiteCandidate(TrailWidgetMetricKind.CURRENT_ELEVATION, snapshot.liveFix?.elevationMeters)
+            heightCandidate(snapshot, TrailWidgetMetricKind.CURRENT_ELEVATION, snapshot.liveFix?.elevationMeters)
         ),
         limit = limit
     )
@@ -291,6 +292,13 @@ object TrailWidgetPolicy {
         } else {
             null
         }
+
+    /** One of [snapshot]'s heights, unless they stand for none ([SharedTrailSnapshot.hasPlaceholderHeights]). */
+    internal fun heightCandidate(
+        snapshot: SharedTrailSnapshot,
+        kind: TrailWidgetMetricKind,
+        meters: Double?
+    ): TrailWidgetMetricCandidate? = if (snapshot.hasPlaceholderHeights) null else finiteCandidate(kind, meters)
 
     internal fun selectBand(
         candidates: List<TrailWidgetMetricCandidate?>,

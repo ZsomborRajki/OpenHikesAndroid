@@ -130,6 +130,9 @@ interface TrailWidgetWords {
     /** `Paused`: a walk on hold. */
     fun statsPaused(): String
 
+    /** `Hike Recording`: what a paused recording's heading says is paused, so the title need not. */
+    fun statsRecording(): String
+
     /** “{n} percent hiked” of a walk, or “{n} percent complete” of a trail followed without one. */
     fun statsPercent(wholePercent: String, isWalking: Boolean): String
 
@@ -230,6 +233,8 @@ class ResourceFormatterWords(private val context: Context) :
     override fun statsFinished(): String = context.getString(R.string.trail_stats_finished)
 
     override fun statsPaused(): String = context.getString(R.string.trail_stats_paused)
+
+    override fun statsRecording(): String = context.getString(R.string.trail_stats_recording)
 
     override fun statsPercent(wholePercent: String, isWalking: Boolean): String = context.getString(
         if (isWalking) R.string.trail_stats_percent_hiked else R.string.trail_stats_percent_complete,

@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
@@ -88,7 +89,7 @@ class HikeListReturnJourneyTest {
     @Test
     fun theLastHikeComesBackWhereTheListWasLeftAfterOneOfItsPhotosWasOpenedFullWindow() {
         ActivityScenario.launch<MainActivity>(launchIntent(photoCount = 1)).use {
-            val last = openLastHike()
+            val last = openLastHike(photoCount = 1)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
             composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.HIKE_PHOTO_STRIP), JOURNEY_WAIT_MILLIS)
             val photo = runBlocking { hikeRepository.observeHike(last.hikeId).filterNotNull().first().photos.first() }
@@ -104,10 +105,20 @@ class HikeListReturnJourneyTest {
         }
     }
 
-    /** Raises the sheet, scrolls My Hikes to its end and opens the last hike there. */
-    private fun openLastHike(): LastRow {
-        composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST), JOURNEY_WAIT_MILLIS)
-        val last = runBlocking { hikeRepository.hikes.first { it.size >= SEEDED_HIKES }.last() }
+    /**
+     * Raises the sheet, scrolls My Hikes to its end and opens the last hike there, once the list
+     * shows the whole library the launch asked for.
+     */
+    private fun openLastHike(photoCount: Int = 0): LastRow {
+        val library = launchLibrary(photoCount)
+        val last = library.last()
+        // The list can trail the repository: an imported file is listed on its own before the
+        // seeded hikes, written after it in one go, land above it and take the list back to its
+        // top. The newest of them heading the list is the whole library on screen.
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.hikeRow(library.first().id.value)),
+            JOURNEY_WAIT_MILLIS
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
         composeRule.waitForIdle()
 
@@ -122,6 +133,25 @@ class HikeListReturnJourneyTest {
         row.performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), JOURNEY_WAIT_MILLIS)
         return LastRow(last.id, rowTag, offset)
+    }
+
+    /**
+     * The library the launch asked for, once all of it is written: the seeded hikes and, with
+     * photos, the imported file, the library's oldest hike, holding them (they land after it).
+     * Asked for with the main looper running, as the launch writes them from the main thread.
+     */
+    private fun launchLibrary(photoCount: Int): List<HikeSummary> {
+        val hikeCount = if (photoCount > 0) SEEDED_HIKES + 1 else SEEDED_HIKES
+        var library = emptyList<HikeSummary>()
+        composeRule.waitUntilMainLooperShows {
+            library = runBlocking { hikeRepository.hikes.first() }
+            library.size == hikeCount && (photoCount == 0 || photoCountOf(library.last().id) == photoCount)
+        }
+        return library
+    }
+
+    private fun photoCountOf(hikeId: HikeId): Int? = runBlocking {
+        hikeRepository.observeHike(hikeId).first()?.photos?.size
     }
 
     private fun assertListCameBack(last: LastRow) {
