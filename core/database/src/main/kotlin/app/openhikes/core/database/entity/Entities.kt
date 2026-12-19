@@ -35,7 +35,13 @@ data class HikeEntity(
     @ColumnInfo(name = "surface_meters_json") val surfaceMetersJson: String? = null,
     @ColumnInfo(name = "difficulty_meters_json") val difficultyMetersJson: String? = null,
     @ColumnInfo(name = "imported_from_listing_id") val importedFromListingId: String? = null,
-    @ColumnInfo(name = "commons_photos_asked", defaultValue = "0") val commonsPhotosAsked: Boolean = false
+    @ColumnInfo(name = "commons_photos_asked", defaultValue = "0") val commonsPhotosAsked: Boolean = false,
+    /**
+     * Points in the hike's raw trace (`hike_raw_route_chunks`), `0` when it has none, so a backup can
+     * tell a missing trace from one never kept. `null` on rows written before version 10, which
+     * cannot tell the two apart.
+     */
+    @ColumnInfo(name = "raw_route_point_count") val rawRoutePointCount: Int? = null
 )
 
 @Entity(

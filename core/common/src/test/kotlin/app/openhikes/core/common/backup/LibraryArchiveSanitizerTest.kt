@@ -5,9 +5,7 @@ import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.RouteAssembly
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteBoundary
-import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteEdit
-import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteIndexRange
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailPlaceOsm
@@ -36,7 +34,7 @@ class LibraryArchiveSanitizerTest {
     }
 
     @Test
-    fun boundsTextDropsOffGlobePointsAndFallsBackOnBadStyle() {
+    fun boundsTextAndFiguresAndFallsBackOnBadStyle() {
         val longTitle = "🏔️".repeat(200)
         val hike = baseHike().copy(
             title = longTitle,
@@ -49,8 +47,6 @@ class LibraryArchiveSanitizerTest {
             surfaceMetersByCategory = mapOf("paved" to 10.0, "gravel" to Double.POSITIVE_INFINITY, "" to 3.0),
             route = listOf(
                 ArchivedRoutePoint(47.0, 8.0, elevationMeters = Double.NaN),
-                ArchivedRoutePoint(91.0, 8.0),
-                ArchivedRoutePoint(47.0, Double.NaN),
                 ArchivedRoutePoint(47.1, 8.1)
             )
         )
@@ -60,9 +56,7 @@ class LibraryArchiveSanitizerTest {
         assertThat(sanitized.title.codePointCount(0, sanitized.title.length)).isAtMost(512)
         assertThat(sanitized.title.toByteArray().size).isAtMost(512)
         assertThat(sanitized.customName).isNull()
-        val expectedLength = RouteGeometry.routeLengthMeters(sanitized.route.map(ArchivedRoutePoint::toRouteCoordinate))
-        assertThat(sanitized.distanceMeters).isWithin(1e-6).of(expectedLength)
-        assertThat(sanitize(baseHike().copy(distanceMeters = Double.NaN), limits)!!.distanceMeters).isEqualTo(0.0)
+        assertThat(sanitized.distanceMeters).isEqualTo(0.0)
         assertThat(sanitized.durationSeconds).isNull()
         assertThat(sanitized.style.tintHex).isEqualTo(RouteTint.DEFAULT_HEX)
         assertThat(sanitized.style.borderHex).isEqualTo(RouteBorder.NONE_HEX)
@@ -195,53 +189,30 @@ class LibraryArchiveSanitizerTest {
     }
 
     @Test
-    fun droppingOffGlobePausePointPreservesBreakAndKeepsDistanceAndEditIndicesCoherent() {
-        val damagedRoute = listOf(
+    fun refusesAHikeWhoseRouteLineHoldsAPointOffTheGlobe() {
+        val intact = listOf(
             ArchivedRoutePoint(0.0, 0.0),
             ArchivedRoutePoint(0.0001, 0.0),
-            ArchivedRoutePoint(91.0, 0.0, boundary = RouteBoundary.PAUSED),
+            ArchivedRoutePoint(0.0100, 0.0, boundary = RouteBoundary.PAUSED),
             ArchivedRoutePoint(0.0101, 0.0),
             ArchivedRoutePoint(0.0102, 0.0)
         )
-        val edit = RouteEdit(
-            original = RouteEdit.Original(distanceMeters = 33.36, dateEpochMillis = 0L),
-            assembly = RouteAssembly(
-                pieces = listOf(RouteAssembly.Piece.Kept(RouteIndexRange(0, 4))),
-                checks = listOf(
-                    RouteCheck(
-                        id = 1,
-                        kind = RouteCheck.Kind.SNAPPED,
-                        savedChoice = RouteCheck.Choice.Matched,
-                        savedRange = RouteIndexRange(0, 4),
-                        rawRange = RouteIndexRange(0, 4)
-                    )
-                )
-            )
-        )
-        val hike = baseHike().copy(
-            distanceMeters = 33.36,
-            route = damagedRoute,
-            originalRoute = damagedRoute,
-            rawRoute = damagedRoute,
-            routeEdit = LibraryArchiveCodec.encodeRouteEdit(edit)
-        )
+        val damaged = intact.mapIndexed { index, point -> if (index == 2) point.copy(latitude = 91.0) else point }
+        val hike = baseHike().copy(distanceMeters = 33.36, route = intact, originalRoute = intact, rawRoute = intact)
 
-        val sanitized = sanitize(hike, limits)!!
+        val kept = sanitize(hike, limits)!!
+        assertThat(kept.route.map { it.boundary }).containsExactly(null, null, RouteBoundary.PAUSED, null, null)
+            .inOrder()
+        assertThat(kept.distanceMeters).isEqualTo(33.36)
 
-        assertThat(sanitized.route.map { it.latitude }).containsExactly(0.0, 0.0001, 0.0101, 0.0102).inOrder()
-        assertThat(sanitized.route.map { it.boundary })
-            .containsExactly(null, null, RouteBoundary.PAUSED, null)
-            .inOrder()
-        assertThat(sanitized.originalRoute.map { it.boundary })
-            .containsExactly(null, null, RouteBoundary.PAUSED, null)
-            .inOrder()
-        assertThat(sanitized.rawRoute.map { it.boundary })
-            .containsExactly(null, null, RouteBoundary.PAUSED, null)
-            .inOrder()
-        val walkedMeters = RouteGeometry.routeLengthMeters(sanitized.route.map(ArchivedRoutePoint::toRouteCoordinate))
-        assertThat(walkedMeters).isLessThan(30.0)
-        assertThat(sanitized.distanceMeters).isWithin(1e-6).of(walkedMeters)
-        assertThat(sanitized.routeEdit).isNull()
+        // Dropping the paused point would turn the transfer into a walked leg (33.36 m → 1,134 m).
+        assertThat(sanitize(hike.copy(route = damaged), limits)).isNull()
+        assertThat(sanitize(hike.copy(originalRoute = damaged), limits)).isNull()
+        assertThat(sanitize(hike.copy(rawRoute = damaged), limits)).isNull()
+        val notANumber = intact.mapIndexed { index, point ->
+            if (index == 4) point.copy(longitude = Double.NaN) else point
+        }
+        assertThat(sanitize(hike.copy(route = notANumber), limits)).isNull()
     }
 
     @Test

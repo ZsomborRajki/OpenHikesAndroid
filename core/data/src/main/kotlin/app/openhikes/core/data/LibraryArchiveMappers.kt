@@ -59,18 +59,19 @@ internal class RestoredHikeRows(
     val localState: HikeLocalStateEntity
 )
 
-/**
- * The archive record for [this] snapshot, or `null` when any stored route line fails strict backup
- * decoding (corrupt bytes, missing/out-of-order chunks, unexpected point count, or incoherent edit
- * references). [photoFiles] names the archive path of each photo whose original is on this phone;
- * the photo-library asset id is device-bound and is never written.
- */
 private data class DecodedBackupRoutes(
     val current: List<RouteCoordinate>,
     val original: List<RouteCoordinate>,
     val raw: List<RouteCoordinate>
 )
 
+/**
+ * The archive record for [this] snapshot, or `null` when any stored route line fails strict backup
+ * decoding (corrupt bytes, missing/out-of-order chunks, unexpected point count, or incoherent edit
+ * references) or its stored edit no longer decodes. [photoFiles] names the archive path of each
+ * photo whose original is on this phone; the photo-library asset id is device-bound and is never
+ * written.
+ */
 internal fun LibraryHikeSnapshot.toArchivedHikeOrNull(photoFiles: Map<String, String>): ArchivedHike? {
     val routeEdit = decodeRouteEdit(hike.routeEditJson)
     val routes = decodeBackupRoutes(routeEdit) ?: return null
@@ -122,11 +123,21 @@ private fun LibraryHikeSnapshot.decodeBackupRoutes(routeEdit: RouteEdit?): Decod
         chunks = originalRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob },
         required = routeEdit?.original != null
     )
-    val raw = decodeAuxiliaryRouteForBackup(
-        chunks = rawRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob },
-        required = routeEdit?.assembly?.checks?.isNotEmpty() == true
-    )
-    val valid = current != null &&
+    val raw = when (val expectedRawPoints = hike.rawRoutePointCount) {
+        // Rows from before the count was kept: only an edit that reads the trace proves it existed.
+        null -> decodeAuxiliaryRouteForBackup(
+            chunks = rawRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob },
+            required = routeEdit?.assembly?.checks?.isNotEmpty() == true
+        )
+        else -> decodeCountedRouteForBackup(
+            expectedPointCount = expectedRawPoints,
+            chunks = rawRouteChunks.map { chunk -> chunk.chunkIndex to chunk.chunkBlob }
+        )
+    }
+    // A stored edit that no longer decodes is unreadable (as the route editor reads it), not absent.
+    val editReadable = hike.routeEditJson == null || routeEdit != null
+    val valid = editReadable &&
+        current != null &&
         original != null &&
         raw != null &&
         (routeEdit == null || isBackupRouteEditCoherent(routeEdit, current, original, raw))
@@ -136,11 +147,19 @@ private fun LibraryHikeSnapshot.decodeBackupRoutes(routeEdit: RouteEdit?): Decod
 private fun decodeCurrentRouteForBackup(
     expectedPointCount: Int,
     chunks: List<HikeRouteChunkEntity>
+): List<RouteCoordinate>? = decodeCountedRouteForBackup(
+    expectedPointCount = expectedPointCount,
+    chunks = chunks.map { it.chunkIndex to it.chunkBlob }
+)
+
+private fun decodeCountedRouteForBackup(
+    expectedPointCount: Int,
+    chunks: List<Pair<Int, ByteArray>>
 ): List<RouteCoordinate>? = when {
     expectedPointCount < 0 -> null
     chunks.isEmpty() -> if (expectedPointCount == 0) emptyList() else null
     else -> runCatching {
-        RouteBlobCodec.decodeIndexedChunksStrict(chunks.map { it.chunkIndex to it.chunkBlob })
+        RouteBlobCodec.decodeIndexedChunksStrict(chunks)
     }.getOrNull()?.takeIf { it.size == expectedPointCount }
 }
 
@@ -288,7 +307,8 @@ private fun ArchivedHike.toHikeEntity(routePointCount: Int): HikeEntity = HikeEn
     routeEditJson = routeEdit?.let(LibraryArchiveCodec::decodeRouteEdit)?.let(::encodeRouteEdit),
     surfaceMetersJson = encodeBreakdownMeters(surfaceMetersByCategory),
     difficultyMetersJson = encodeBreakdownMeters(difficultyMetersByGrade),
-    importedFromListingId = importedFromListingId
+    importedFromListingId = importedFromListingId,
+    rawRoutePointCount = rawRoute.size
 )
 
 private inline fun <T> encodeRoute(route: List<RouteCoordinate>, chunk: (Int, ByteArray) -> T): List<T> =

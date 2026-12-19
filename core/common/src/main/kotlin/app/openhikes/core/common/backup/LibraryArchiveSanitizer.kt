@@ -8,9 +8,7 @@ import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.PhotoMatchEvidence
 import app.openhikes.core.model.RouteAssembly
 import app.openhikes.core.model.RouteBorder
-import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteEdit
-import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.RouteTint
@@ -47,38 +45,28 @@ object LibraryArchiveSanitizer {
 
     /**
      * [hike] with every field brought within bounds, or `null` when the record cannot be restored:
-     * its id is unsafe, or it carries more route points, places, walks, or photos than [limits] allow.
-     * Route points and places off the globe are dropped, as GPX import drops them. A record without
-     * a title takes [words]' restored-hike title, in the language of the restore.
+     * its id is unsafe, it carries more route points, places, walks, or photos than [limits] allow,
+     * or any of its route lines holds a point off the globe. A route point cannot be dropped the way
+     * GPX import drops one: the hike's and its walks' distances, coverage, edit indices, and pause
+     * breaks were all measured along the line as saved, so a hole in it would make a transfer look
+     * walked. Places off the globe are dropped. A record without a title takes [words]'
+     * restored-hike title, in the language of the restore.
      */
     fun sanitize(hike: ArchivedHike, limits: LibraryArchiveLimits, words: HikeTitleWords): ArchivedHike? {
-        if (!isSafeId(hike.id) || !withinItemLimits(hike, limits)) return null
+        if (!isSafeId(hike.id) || !withinItemLimits(hike, limits) || !hike.hasEveryRoutePointOnGlobe()) return null
         val places = hike.places.mapNotNull(::sanitizePlace)
         val placeIds = places.mapTo(HashSet()) { it.id }
         val sanitizedRoute = sanitizeRoute(hike.route)
         val sanitizedOriginalRoute = sanitizeRoute(hike.originalRoute)
         val sanitizedRawRoute = sanitizeRoute(hike.rawRoute)
-        val routeDropped = sanitizedRoute.size != hike.route.size
-        val anyRouteDropped = routeDropped ||
-            sanitizedOriginalRoute.size != hike.originalRoute.size ||
-            sanitizedRawRoute.size != hike.rawRoute.size
-        val distanceMeters = if (routeDropped) {
-            RouteGeometry.routeLengthMeters(sanitizedRoute.map(ArchivedRoutePoint::toRouteCoordinate))
-        } else {
-            nonNegative(hike.distanceMeters) ?: 0.0
-        }
-        val routeEdit = if (anyRouteDropped) {
-            null
-        } else {
-            hike.routeEdit?.takeIf { raw ->
-                val decoded = LibraryArchiveCodec.decodeRouteEdit(raw) ?: return@takeIf false
-                isRouteEditCoherent(decoded, sanitizedRoute, sanitizedOriginalRoute, sanitizedRawRoute)
-            }
+        val routeEdit = hike.routeEdit?.takeIf { raw ->
+            val decoded = LibraryArchiveCodec.decodeRouteEdit(raw) ?: return@takeIf false
+            isRouteEditCoherent(decoded, sanitizedRoute, sanitizedOriginalRoute, sanitizedRawRoute)
         }
         return hike.copy(
             title = HikeTitle.bounded(hike.title) ?: words.restoredHike(),
             customName = HikeTitle.bounded(hike.customName),
-            distanceMeters = distanceMeters,
+            distanceMeters = nonNegative(hike.distanceMeters) ?: 0.0,
             durationSeconds = nonNegative(hike.durationSeconds),
             style = sanitizeStyle(hike.style),
             trackDescription = BoundedText.bounded(hike.trackDescription, TextBound.NOTES),
@@ -116,29 +104,8 @@ object LibraryArchiveSanitizer {
         }
     }
 
-    /**
-     * Drops off-globe points while carrying any [RouteBoundary.PAUSED] marker forward onto the next
-     * usable point so a dropped break never bridges a transfer into a walked leg.
-     */
-    private fun sanitizeRoute(points: List<ArchivedRoutePoint>): List<ArchivedRoutePoint> {
-        val result = ArrayList<ArchivedRoutePoint>(points.size)
-        var pendingBreak = false
-        for (point in points) {
-            if (isOnGlobe(point.latitude, point.longitude)) {
-                val boundary = if (pendingBreak) RouteBoundary.PAUSED else point.boundary
-                pendingBreak = false
-                result.add(
-                    point.copy(
-                        elevationMeters = point.elevationMeters?.takeIf { it.isFinite() },
-                        boundary = boundary
-                    )
-                )
-            } else if (result.isNotEmpty() && point.boundary == RouteBoundary.PAUSED) {
-                pendingBreak = true
-            }
-        }
-        return result
-    }
+    private fun sanitizeRoute(points: List<ArchivedRoutePoint>): List<ArchivedRoutePoint> =
+        points.map { point -> point.copy(elevationMeters = point.elevationMeters?.takeIf { it.isFinite() }) }
 
     private fun isRouteEditCoherent(
         edit: RouteEdit,
@@ -252,6 +219,10 @@ private fun sanitizeLicense(license: HikePhotoLicense): HikePhotoLicense? {
         null
     }
 }
+
+private fun ArchivedHike.hasEveryRoutePointOnGlobe(): Boolean = sequenceOf(route, originalRoute, rawRoute)
+    .flatMap { it.asSequence() }
+    .all { point -> isOnGlobe(point.latitude, point.longitude) }
 
 private fun isOnGlobe(latitude: Double, longitude: Double): Boolean = latitude.isFinite() &&
     longitude.isFinite() &&
