@@ -30,6 +30,8 @@ object RouteBlobCodec {
     private const val MAX_DECODED_POINT_COUNT = 2_000_000
     private const val BYTE_MASK = 0xFF
     private const val INITIAL_CHUNK_CAPACITY = 4096
+    private const val MAX_LATITUDE = 90.0
+    private const val MAX_LONGITUDE = 180.0
 
     fun encode(route: List<RouteCoordinate>): ByteArray {
         val buffer = ByteArrayOutputStream(HEADER_BYTES + route.size * ESTIMATED_BYTES_PER_POINT)
@@ -72,6 +74,46 @@ object RouteBlobCodec {
 
     fun decodeChunksOrEmpty(chunks: List<ByteArray>): List<RouteCoordinate> =
         runCatching { decodeChunks(chunks) }.getOrDefault(emptyList())
+
+    /**
+     * Strict decoder for backup export: verifies contiguous 0-based chunk indices, non-empty chunk
+     * payloads, valid binary framing with no trailing unread bytes, and on-Earth coordinates.
+     * Throws [IllegalArgumentException] on any structural or payload anomaly.
+     */
+    fun decodeIndexedChunksStrict(chunks: List<Pair<Int, ByteArray>>): List<RouteCoordinate> {
+        if (chunks.isEmpty()) return emptyList()
+        val sorted = chunks.sortedBy { it.first }
+        for (index in sorted.indices) {
+            val (chunkIndex, blob) = sorted[index]
+            require(chunkIndex == index) { "Missing or out-of-order route chunk at index $index (found $chunkIndex)" }
+            require(blob.isNotEmpty()) { "Empty route chunk at index $index" }
+        }
+        return try {
+            DataInputStream(ChunkedByteArrayInputStream(sorted.map { it.second })).use { input ->
+                val version = input.readUnsignedByte()
+                require(version == FORMAT_VERSION) { "Unsupported route blob version: $version" }
+                val count = input.readInt()
+                require(count in 0..MAX_DECODED_POINT_COUNT) { "Invalid route point count: $count" }
+                val points = ArrayList<RouteCoordinate>(count)
+                repeat(count) {
+                    val point = readPoint(input)
+                    require(isOnGlobe(point.latitude, point.longitude)) {
+                        "Invalid route coordinate: (${point.latitude}, ${point.longitude})"
+                    }
+                    points.add(point)
+                }
+                require(input.read() == -1) { "Trailing bytes in route blob" }
+                points
+            }
+        } catch (eof: EOFException) {
+            throw IllegalArgumentException("Truncated route blob", eof)
+        }
+    }
+
+    private fun isOnGlobe(latitude: Double, longitude: Double): Boolean = latitude.isFinite() &&
+        longitude.isFinite() &&
+        latitude in -MAX_LATITUDE..MAX_LATITUDE &&
+        longitude in -MAX_LONGITUDE..MAX_LONGITUDE
 
     private fun writeRoute(route: List<RouteCoordinate>, target: OutputStream) {
         DataOutputStream(target).use { out ->

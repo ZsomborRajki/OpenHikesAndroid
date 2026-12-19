@@ -120,6 +120,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Their hike details and photo places were still saved without those image files. Before replacing your old phone, save copies of any missing or unreadable photos from it — restoring again skips hikes already on this phone unless you delete them first.</string>
     <string name="settings_backup_error_write">Couldn’t save the backup. Make sure the place you picked has room, then try again.</string>
     <string name="settings_backup_error_too_large">Your library is too large to back up in one file. Save individual hikes from their pages or remove hikes you don’t need, then try again.</string>
+    <string name="settings_backup_error_unreadable_route">Couldn’t back up your library because one of your saved hikes has a damaged route. Your saved hikes were left untouched. Save working hikes from their pages or remove the damaged hike, then try again.</string>
     <string name="settings_restore_error_not_backup">This file isn’t an OpenHikes library backup.</string>
     <string name="settings_restore_error_newer">This backup comes from a newer version of OpenHikes. Update the app, then try again.</string>
     <string name="settings_restore_error_too_large">This backup is too large to restore. Free up some space, then try again.</string>

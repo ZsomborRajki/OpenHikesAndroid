@@ -135,6 +135,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Os detalhes das trilhas e os lugares das fotos foram salvos sem esses arquivos de imagem. Antes de trocar seu celular antigo, salve dele cópias das fotos que faltam ou não podem ser lidas — restaurar de novo ignora trilhas que já estão neste celular, a menos que você as apague antes.</string>
     <string name="settings_backup_error_write">Não foi possível salvar o backup. Verifique se o local escolhido tem espaço e tente de novo.</string>
     <string name="settings_backup_error_too_large">Sua biblioteca é grande demais para fazer backup em um único arquivo. Salve trilhas individuais pelas páginas delas ou remova trilhas que não precisa e tente de novo.</string>
+    <string name="settings_backup_error_unreadable_route">Não foi possível fazer backup da sua biblioteca porque uma das trilhas salvas tem uma rota danificada. Suas trilhas salvas não foram alteradas. Salve as trilhas intactas pelas páginas delas ou remova a trilha danificada e tente de novo.</string>
     <string name="settings_restore_error_not_backup">Este arquivo não é um backup da biblioteca do OpenHikes.</string>
     <string name="settings_restore_error_newer">Este backup vem de uma versão mais nova do OpenHikes. Atualize o app e tente de novo.</string>
     <string name="settings_restore_error_too_large">Este backup é grande demais para restaurar. Libere espaço e tente de novo.</string>

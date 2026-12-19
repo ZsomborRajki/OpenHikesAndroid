@@ -146,6 +146,7 @@
     <string name="settings_restore_photos_incomplete_guidance">Podrobnosti o túrách a místa fotek byly uloženy bez těchto obrazových souborů. Než vyměníte starý telefon, uložte si z něj kopie chybějících nebo nečitelných fotek — další obnovení přeskočí túry, které už v tomto telefonu jsou, dokud je nesmažete.</string>
     <string name="settings_backup_error_write">Zálohu se nepodařilo uložit. Ověřte, že ve vybraném umístění je místo, a zkuste to znovu.</string>
     <string name="settings_backup_error_too_large">Vaše knihovna je příliš velká pro zálohu v jednom souboru. Uložte jednotlivé túry z jejich stránek nebo odstraňte túry, které nepotřebujete, a zkuste to znovu.</string>
+    <string name="settings_backup_error_unreadable_route">Vaši knihovnu se nepodařilo zazálohovat, protože jedna z uložených túr má poškozenou trasu. Uložené túry zůstaly nedotčené. Uložte funkční túry z jejich stránek nebo poškozenou túru odstraňte a zkuste to znovu.</string>
     <string name="settings_restore_error_not_backup">Tento soubor není záloha knihovny OpenHikes.</string>
     <string name="settings_restore_error_newer">Tato záloha pochází z novější verze OpenHikes. Aktualizujte aplikaci a zkuste to znovu.</string>
     <string name="settings_restore_error_too_large">Tato záloha je pro obnovení příliš velká. Uvolněte místo a zkuste to znovu.</string>
