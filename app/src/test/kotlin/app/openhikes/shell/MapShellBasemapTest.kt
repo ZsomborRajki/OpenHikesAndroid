@@ -404,20 +404,136 @@ class MapShellBasemapTest {
         assertThat(shell.chromeUiState.value.overlayState.mapStyleId).isEqualTo(MapStyleId.OSM_RASTER)
         assertThat(settings.currentSettings.mapStyleId).isEqualTo(MapStyleId.OSM_RASTER)
 
-        // The connection flickering while it is refused neither repeats the notice nor takes it away.
-        network.allowsInteractiveMapRequests.value = false
-        settle()
-        network.allowsInteractiveMapRequests.value = true
-        settle()
-        advanceTimeBy(MapBasemapCoordinator.RETURN_HOLD_MILLIS + 1)
-        runCurrent()
-        assertThat(notices.filterNotNull()).hasSize(1)
-
-        // Its tiles come through: the notice goes by itself.
+        // Its tiles come through: the notice goes by itself, and does not come back while the map
+        // stays on screen, though its server refuses it again.
         refusals.serve(MapStyleId.OSM_RASTER)
         settle()
         assertThat(shell.basemapNotice.value).isNull()
+        refusals.refuse(MapStyleId.OSM_RASTER)
+        settle()
+        assertThat(shell.basemapNotice.value).isNull()
         assertThat(notices.filterNotNull()).hasSize(1)
+
+        // The hiker switches to another map and back: a new showing, judged afresh.
+        settings.setMapStyleId(MapStyleId.OPENFREEMAP)
+        settle()
+        settings.setMapStyleId(MapStyleId.OSM_RASTER)
+        settle()
+        assertThat(shell.basemapNotice.value).isEqualTo(MapBasemapNotice.TilesRefused(MapStyleId.OSM_RASTER))
+        assertThat(notices.filterNotNull()).hasSize(2)
+    }
+
+    @Test
+    fun aConnectionThatComesAndGoesNeverRepeatsTheRefusalNotice() = runTest {
+        val refusals = FakeMapTileRefusals()
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.OSM_RASTER))
+        val camera = MapCameraTracker()
+        val network = FakeMapNetworkPolicy()
+        val shell = shellViewModel(
+            settings,
+            camera = camera,
+            coordinator = basemapCoordinator(
+                settings,
+                FakeOfflineCountryRepository(),
+                network,
+                camera,
+                refusals = refusals
+            )
+        )
+        val notices = mutableListOf<MapBasemapNotice?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            shell.basemapNotice.collect { notices += it }
+        }
+        collectChrome(shell, FRANKFURT)
+        refusals.refuse(MapStyleId.OSM_RASTER)
+        settle()
+        assertThat(shell.basemapNotice.value).isEqualTo(MapBasemapNotice.TilesRefused(MapStyleId.OSM_RASTER))
+
+        // On a trail with patchy signal: each loss withdraws it, and no return tells it again,
+        // though the map, never drawn, is still refused each time it can ask.
+        repeat(3) {
+            network.allowsInteractiveMapRequests.value = false
+            settle()
+            assertThat(shell.basemapNotice.value).isNull()
+            network.allowsInteractiveMapRequests.value = true
+            settle()
+            advanceTimeBy(MapBasemapCoordinator.RETURN_HOLD_MILLIS + 1)
+            runCurrent()
+            refusals.refuse(MapStyleId.OSM_RASTER)
+            settle()
+            assertThat(shell.basemapNotice.value).isNull()
+        }
+        assertThat(notices.filterNotNull()).hasSize(1)
+        assertThat(settings.currentSettings.mapStyleId).isEqualTo(MapStyleId.OSM_RASTER)
+    }
+
+    @Test
+    fun aKeptMapDrawingOfflineNeverSaysItCannotLoad() = runTest {
+        val camera = MapCameraTracker()
+        val keptTiles = FakeKeptTileStore()
+        val ridge = KeptTileKey.containing(KeptTileSource.THUNDERFOREST_OUTDOORS, z = 12, coordinate = FRANKFURT)
+        keptTiles.keep(HikeId("taunus"), ridge, ByteArray(1_024))
+        val refusals = FakeMapTileRefusals()
+        val network = FakeMapNetworkPolicy()
+        val coordinator = basemapCoordinator(
+            FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.THUNDERFOREST_OUTDOORS)),
+            FakeOfflineCountryRepository(installedGermany),
+            network,
+            camera,
+            FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed()),
+            MapProviderKeys(thunderforestApiKey = "test-key"),
+            keptTiles,
+            refusals
+        )
+        coordinator.onKeptStylesChanged(setOf(MapStyleId.THUNDERFOREST_OUTDOORS))
+        val notices = mutableListOf<MapBasemapNotice?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            coordinator.decision.collect { notices += it.notice }
+        }
+        camera.update(MapCameraState(center = FRANKFURT, zoom = 12.0))
+        settle()
+
+        // Refused online, then the signal goes: the kept tiles draw, and nothing says they cannot.
+        refusals.refuse(MapStyleId.THUNDERFOREST_OUTDOORS)
+        settle()
+        assertThat(coordinator.decision.value.notice)
+            .isEqualTo(MapBasemapNotice.TilesRefused(MapStyleId.THUNDERFOREST_OUTDOORS))
+        network.allowsInteractiveMapRequests.value = false
+        settle()
+        assertThat(coordinator.decision.value.notice).isNull()
+        assertThat(coordinator.decision.value.displayedStyleId).isEqualTo(MapStyleId.THUNDERFOREST_OUTDOORS)
+
+        // Back online and still refused: told once already.
+        network.allowsInteractiveMapRequests.value = true
+        advanceTimeBy(MapBasemapCoordinator.RETURN_HOLD_MILLIS + 1)
+        settle()
+        assertThat(coordinator.decision.value.notice).isNull()
+        assertThat(notices.filterNotNull()).hasSize(1)
+    }
+
+    @Test
+    fun aMapFirstHeardRefusedOnceTheSignalIsBackIsToldThen() = runTest {
+        val refusals = FakeMapTileRefusals()
+        val settings = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.OSM_RASTER))
+        val camera = MapCameraTracker()
+        val network = FakeMapNetworkPolicy(allowsRequests = false)
+        val shell = shellViewModel(
+            settings,
+            network = network,
+            camera = camera,
+            coordinator = basemapCoordinator(settings, FakeOfflineCountryRepository(), network, camera, refusals = refusals)
+        )
+        collectChrome(shell, FRANKFURT)
+        assertThat(shell.basemapNotice.value).isNull()
+
+        // Offline nothing is asked; back online its server refuses it, and that is told.
+        network.allowsInteractiveMapRequests.value = true
+        refusals.refuse(MapStyleId.OSM_RASTER)
+        settle()
+        advanceTimeBy(MapBasemapCoordinator.RETURN_HOLD_MILLIS + 1)
+        settle()
+
+        assertThat(shell.basemapNotice.value).isEqualTo(MapBasemapNotice.TilesRefused(MapStyleId.OSM_RASTER))
     }
 
     @Test

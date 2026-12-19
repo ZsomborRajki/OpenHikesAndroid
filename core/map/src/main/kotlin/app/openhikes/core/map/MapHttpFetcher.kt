@@ -196,9 +196,11 @@ internal class MapHttpFetcher(
                     call.cancel()
                 }
             }
+            // Numbered as it goes out, so its answer is judged in the order the requests were sent.
+            val sentAs = refusalWatch?.onSent() ?: 0L
             try {
                 call.execute().use { response -> MapHttpResponse.of(response, now()) }
-                    .also { refusalWatch?.onAnswer(request, it.code) }
+                    .also { refusalWatch?.onAnswer(request, it.code, sentAs) }
             } catch (failure: IOException) {
                 // A call cancelled because MapLibre dropped it ends as a cancellation, not a failure.
                 currentCoroutineContext().ensureActive()

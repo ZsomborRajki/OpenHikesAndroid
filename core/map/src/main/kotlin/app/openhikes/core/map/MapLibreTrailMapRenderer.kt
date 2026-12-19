@@ -3,7 +3,6 @@ package app.openhikes.core.map
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -160,7 +159,6 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val basemapCoordinator: MapBasemapCoordinator,
     private val browsedTileKeeper: BrowsedTileKeeper,
     private val proEntitlementRepository: ProEntitlementRepository,
-    private val tileRefusals: MapTileRefusalWatch,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -245,13 +243,6 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             initialCameraState = cameraState
         )
         HikingRouteSignImagesEffect(mapState = mapState, provider = hikingRoutesTileProvider)
-        // A map put on screen is judged afresh by what its server answers now (the same one drawn
-        // again, as after a rotation, is not). Applied with the composition that puts it there, so
-        // before any answer to its tiles can come back from the server.
-        DisposableEffect(stylePlan.remoteStyleId) {
-            tileRefusals.onMapShown(stylePlan.remoteStyleId)
-            onDispose {}
-        }
         val stylePlanState = rememberUpdatedState(stylePlan)
         // Raster tiles join the empty base style without reloading it, so no style-loaded event
         // follows. Asking for them proves nothing: a raster style counts as drawn only once the map

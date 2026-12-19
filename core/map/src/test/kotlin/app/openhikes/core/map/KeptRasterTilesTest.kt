@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
@@ -53,7 +54,10 @@ class KeptRasterTilesTest {
     private val nearKey = KeptTileKey(KeptTileSource.THUNDERFOREST_OUTDOORS, z = 15, x = 17_000, y = 11_000)
     private val nearUrl = "https://tile.thunderforest.com/outdoors/15/17000/11000.png?apikey=demo-key"
     private val farUrl = "https://tile.thunderforest.com/outdoors/15/1/1.png?apikey=demo-key"
-    private val refusals = MapTileRefusalWatch(clock)
+    private val refusalScope = TestScope()
+    private val refusals = MapTileRefusalWatch(clock, refusalScope).apply {
+        onMapShown(MapStyleId.THUNDERFOREST_OUTDOORS, requestsAllowed = true)
+    }
 
     @Before
     fun startServer() {
@@ -305,6 +309,7 @@ class KeptRasterTilesTest {
     }
 
     @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun aKeptMapIsHeardAsRefusedOnlyWhenItsServerRefusesItNeverWhenOffline() = runTest {
         val keeper = FakeKeeper(claimable = setOf(nearKey), kept = mutableMapOf(nearKey to TILE_BYTES))
 
@@ -317,6 +322,8 @@ class KeptRasterTilesTest {
         repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { responses += MockResponse.Builder().code(403).build() }
         val online = tiles(keeper)
         repeat(MapTileRefusalWatch.REFUSALS_TO_TELL) { online.load(MapHttpRequest(nearUrl)) }
+        refusalScope.advanceTimeBy(MapTileRefusalWatch.TELL_HOLD_MILLIS)
+        refusalScope.runCurrent()
 
         assertThat(refusals.refusedStyleIds.value).containsExactly(MapStyleId.THUNDERFOREST_OUTDOORS)
     }
