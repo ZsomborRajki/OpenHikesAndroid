@@ -144,9 +144,10 @@ time, and only in that build. Two journeys therefore launch it.
   `ReleaseJourneyConventionPlugin` makes the anchor and the server certificate
   it signs (EC P-256, two years) in `build/release-journey/` whenever that
   folder is empty; the anchor's private key is dropped once it has signed, and
-  the server's key goes only into `:releasetest`'s APK, as an asset, whose
-  tasks are never cached. None of it is in the repository, the key reaches no
-  build cache, and nothing prints either. A shipping
+  the server's key goes only into `:releasetest`'s APK, as an asset; the tasks
+  that copy it, merge and compress the assets, and package the APK are never
+  cached. None of it is in the repository, the key reaches no build cache, and
+  nothing prints either. A shipping
   build can never take it: `:app`'s `GooglePlayRecordTest`, which every unit
   test run of `:app` runs, fails when `release`'s merged manifest names a
   network security config or allows cleartext traffic, as
@@ -187,7 +188,8 @@ time, and only in that build. Two journeys therefore launch it.
   tile server's manifest through its manifest client, decoded it
   (`VectorTileArchiveManifest`), adopted the archive it names, asked for tiles
   of that archive through its tile client, and handed them to MapLibre; the
-  badge proves the forecast came through the tile client and decoded
+  badge proves the forecast came through the tile client, gzip-encoded as
+  Open-Meteo sends it, was inflated by OkHttp's transparent gzip, and decoded
   (`OpenMeteoResponsePayload`). It clears the app again at the end, so the
   manifest it adopted never reaches the other journey. It takes about 10
   seconds on a local emulator. The other clients and sources share the same
@@ -195,7 +197,9 @@ time, and only in that build. Two journeys therefore launch it.
   engine's requests (`MapHttpFetcher`, raster and remote styles only), style
   previews, offline country downloads, the square archives the served manifest
   does not list (trails, routes, routing, places, elevation), Overpass,
-  Wikidata, Wikimedia Commons, NWS alerts and shared hike links.
+  Wikidata, Wikimedia Commons, NWS alerts and shared hike links. Nor are
+  HTTP/2 (the proxy speaks HTTP/1.1, the real hosts h2) or OkHttp's disk cache
+  (every answer is `no-store`).
 - **The closed network** (`ClosedNetwork`) is the app's only network during
   that journey. The device stays offline as in the first journey; a VPN of the
   test APK's (`ClosedNetworkVpn`, consent given by app op, so no dialog) is
@@ -205,8 +209,9 @@ time, and only in that build. Two journeys therefore launch it.
   The proxy opens no connection of its own: it ends a tunnel to a journey
   host itself, with TLS from the build's server certificate, answers what
   `ServedPlan` plans for (the manifest, any tile of the served archive, the
-  forecast) and refuses the rest with `404`, and refuses a tunnel to any other
-  host with `403`. Whatever the app sends around the proxy (a DNS query, a
+  forecast, sent only gzip-encoded) and refuses the rest with `404` (`406` for
+  a forecast request that does not accept gzip), and refuses a tunnel to any
+  other host with `403`. Whatever the app sends around the proxy (a DNS query, a
   socket that ignores it) is read off the VPN's interface and dropped. Each is
   logged (`ClosedNetworkLog`), and every failing step says what was served,
   refused, and dropped, so a failure points at the request path or the

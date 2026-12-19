@@ -38,14 +38,16 @@ class ClosedNetwork(private val instrumentation: Instrumentation) : AutoCloseabl
     val log = ClosedNetworkLog()
 
     private val context: Context = instrumentation.targetContext
+    private val device = UiDevice.getInstance(instrumentation)
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private var proxy: ClosedNetworkProxy? = null
     private var connection: ServiceConnection? = null
     private var control: ClosedNetworkVpn.Control? = null
+    private var consented = false
 
     fun start(app: String) {
-        val device = UiDevice.getInstance(instrumentation)
         // The consent a hiker gives a VPN app, given through app ops so no dialog asks for it.
+        consented = true
         device.executeShellCommand("appops set ${context.packageName} ACTIVATE_VPN allow")
         check(VpnService.prepare(context) == null) { "Android still asks for consent to the closed network's VPN" }
 
@@ -55,13 +57,19 @@ class ClosedNetwork(private val instrumentation: Instrumentation) : AutoCloseabl
         awaitVpnWithInternet { control.start(app, proxy, log) }
     }
 
+    /** Takes the VPN down, stops the proxy, and gives the consent back, whatever [start] got to. */
     override fun close() {
         runCatching { control?.stop() }
         connection?.let { runCatching { context.unbindService(it) } }
-        proxy?.close()
-        control = null
-        connection = null
-        proxy = null
+        try {
+            proxy?.close()
+        } finally {
+            if (consented) device.executeShellCommand("appops set ${context.packageName} ACTIVATE_VPN default")
+            consented = false
+            control = null
+            connection = null
+            proxy = null
+        }
     }
 
     private fun bindVpn(): ClosedNetworkVpn.Control {

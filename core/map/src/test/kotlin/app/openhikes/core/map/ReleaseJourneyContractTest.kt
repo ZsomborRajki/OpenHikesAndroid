@@ -15,6 +15,7 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.releasetest.AppMapLook
 import app.openhikes.releasetest.AppTestTags
 import app.openhikes.releasetest.EarthTile
+import app.openhikes.releasetest.ServedAnswer
 import app.openhikes.releasetest.ServedForecast
 import app.openhikes.releasetest.ServedHosts
 import app.openhikes.releasetest.ServedManifest
@@ -23,6 +24,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.lang.reflect.Modifier
 import java.net.URI
+import java.util.zip.GZIPInputStream
 import kotlinx.serialization.json.Json
 import org.junit.Test
 
@@ -127,15 +129,42 @@ class ReleaseJourneyContractTest {
         val bundledTilePath = "/${bundledManifest().basemaps.first().name}/14/8712/5741.mvt"
         val forecastQuery = "${ServedForecast.PATH}?latitude=47.7&longitude=12.8&current=temperature_2m"
 
-        fun get(host: String, target: String) = ServedPlan.answer("GET", host, target, now)
+        fun get(host: String, target: String) = ServedPlan.answer("GET", host, target, now, acceptsGzip = true)
 
         assertThat(get(ServedHosts.TILES, ServedManifest.PATH).label).isEqualTo(ServedPlan.MANIFEST)
         assertThat(get(ServedHosts.TILES, tilePath).label).isEqualTo(ServedPlan.TILE)
         assertThat(get(ServedHosts.FORECAST, forecastQuery).label).isEqualTo(ServedPlan.FORECAST)
         assertThat(get(ServedHosts.TILES, bundledTilePath).isPlanned).isFalse()
         assertThat(get(ServedHosts.FORECAST, ServedManifest.PATH).isPlanned).isFalse()
-        assertThat(ServedPlan.answer("POST", ServedHosts.TILES, ServedManifest.PATH, now).isPlanned).isFalse()
+        assertThat(ServedPlan.answer("POST", ServedHosts.TILES, ServedManifest.PATH, now, acceptsGzip = true).isPlanned)
+            .isFalse()
         assertThat(ServedPlan.servesHost("tile.openstreetmap.org")).isFalse()
+    }
+
+    @Test
+    fun theForecastIsServedGzipEncodedAndInflatesToTheForecastTheAppDecodes() {
+        val now = 1_797_000_000L
+        val forecastQuery = "${ServedForecast.PATH}?latitude=47.7&longitude=12.8&current=temperature_2m"
+
+        val served = ServedPlan.answer("GET", ServedHosts.FORECAST, forecastQuery, now, acceptsGzip = true)
+        val inflated = GZIPInputStream(served.body.inputStream()).use { it.readBytes() }.decodeToString()
+        val withoutGzip = ServedPlan.answer("GET", ServedHosts.FORECAST, forecastQuery, now, acceptsGzip = false)
+
+        assertThat(served.contentEncoding).isEqualTo("gzip")
+        assertThat(inflated).isEqualTo(ServedForecast.json(now))
+        assertThat(
+            OpenMeteoResponseDecoder.decode(inflated).temperatureCelsius
+        ).isEqualTo(ServedForecast.TEMPERATURE_CELSIUS)
+        assertThat(withoutGzip.isPlanned).isFalse()
+        assertThat(withoutGzip.status).isEqualTo(ServedAnswer.HTTP_NOT_ACCEPTABLE)
+    }
+
+    @Test
+    fun okHttpsAcceptEncodingAcceptsGzip() {
+        assertThat(ServedPlan.acceptsGzip("gzip")).isTrue()
+        assertThat(ServedPlan.acceptsGzip("br, GZIP;q=0.8")).isTrue()
+        assertThat(ServedPlan.acceptsGzip("identity")).isFalse()
+        assertThat(ServedPlan.acceptsGzip(null)).isFalse()
     }
 
     private fun bundledManifest(): VectorTileArchiveManifest {

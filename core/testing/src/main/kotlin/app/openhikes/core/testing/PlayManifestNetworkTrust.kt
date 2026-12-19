@@ -40,14 +40,24 @@ object PlayManifestNetworkTrust {
             .filterIsInstance<Element>()
             .firstOrNull { it.tagName == "application" }
         val config = application?.getAttributeNS(ANDROID_NAMESPACE, "networkSecurityConfig").orEmpty()
-        val cleartext = application?.getAttributeNS(ANDROID_NAMESPACE, "usesCleartextTraffic") == "true"
+        val cleartext = application?.getAttributeNS(ANDROID_NAMESPACE, "usesCleartextTraffic").orEmpty()
         return listOfNotNull(
             (
                 "The release manifest names the network security config $config, but the record says it has " +
                     "none: only benchmarkRelease, the release journey's build, may declare one"
                 ).takeIf { config.isNotEmpty() },
-            "The release manifest allows cleartext traffic, but the record says every request uses HTTPS"
-                .takeIf { cleartext }
+            cleartextDifference(cleartext)
         )
+    }
+
+    // aapt2 reads a boolean in any case ("True", "TRUE") and takes a resource reference, and the
+    // merged manifest keeps the value as written: only no value or a literal false keeps the word.
+    private fun cleartextDifference(value: String): String? = when {
+        value.isEmpty() || value.equals("false", ignoreCase = true) -> null
+        value.startsWith("@") || value.startsWith("?") ->
+            "The release manifest sets android:usesCleartextTraffic to the reference $value, which cannot be " +
+                "checked here: the record says every request uses HTTPS, so write no value, or false"
+        else ->
+            "The release manifest allows cleartext traffic ($value), but the record says every request uses HTTPS"
     }
 }

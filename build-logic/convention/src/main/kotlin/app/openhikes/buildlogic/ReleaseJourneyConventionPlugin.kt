@@ -103,12 +103,15 @@ internal fun Project.trustReleaseJourneyAnchor(variant: Variant) {
 /**
  * For `:releasetest`: the journey's server key and certificate chain, as assets of the test APK
  * (`release-journey/`), which is installed only on the managed device that runs the journey. The
- * key passes into the module's merged assets and APK, so none of the module's tasks is cached:
- * the key stays in this build's own folders, never in a build cache CI would save.
+ * key passes from the copying task into the variant's merged and compressed assets and its APK, so
+ * those tasks ([carriesServerKey]) are never cached: the key stays in this build's own folders,
+ * never in a build cache CI would save. The module's other tasks (compiling, lint) never see it and
+ * cache as before.
  */
 internal fun Project.carryReleaseJourneyServerKey(variant: Variant) {
+    val carrying = carriesServerKey(variant)
     tasks.configureEach {
-        outputs.doNotCacheIf("It may carry the release journey's throwaway server key") { true }
+        if (name in carrying) outputs.doNotCacheIf("It carries the release journey's throwaway server key") { true }
     }
     val certificates = releaseJourneyCertificates()
     val assets = tasks.register(
@@ -120,6 +123,20 @@ internal fun Project.carryReleaseJourneyServerKey(variant: Variant) {
     }
     checkNotNull(variant.sources.assets) { "${variant.name} has no assets" }
         .addGeneratedSourceDirectory(assets, CopyReleaseJourneyServerKeyTask::outputDirectory)
+}
+
+/**
+ * The names of [variant]'s tasks whose outputs hold the server key: the copy into generated assets,
+ * AGP's merging and compressing of the assets, and the packaging of the APK.
+ */
+internal fun carriesServerKey(variant: Variant): Set<String> {
+    val variantName = variant.name.replaceFirstChar(Char::uppercaseChar)
+    return setOf(
+        variant.taskName("releaseJourneyServerKey"),
+        "merge${variantName}Assets",
+        "compress${variantName}Assets",
+        "package$variantName"
+    )
 }
 
 private fun Variant.taskName(action: String): String = action + name.replaceFirstChar(Char::uppercaseChar)

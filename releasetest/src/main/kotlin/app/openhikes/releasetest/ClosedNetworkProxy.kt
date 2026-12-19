@@ -112,13 +112,14 @@ class ClosedNetworkProxy(private val tls: SSLContext, private val log: ClosedNet
             val head = RequestHead.read(input) ?: return
             input.skipFully(head.contentLength)
             val nowEpochSeconds = System.currentTimeMillis() / MILLIS_PER_SECOND
-            val answer = ServedPlan.answer(head.method, host, head.target, nowEpochSeconds)
+            val answer = ServedPlan.answer(head.method, host, head.target, nowEpochSeconds, head.acceptsGzip)
             log.answered(answer)
             output.writeHead(
                 status = answer.status,
                 reason = if (answer.isPlanned) "OK" else REASONS[answer.status].orEmpty(),
                 close = head.closes,
                 contentType = answer.contentType,
+                contentEncoding = answer.contentEncoding,
                 contentLength = answer.body.size
             )
             output.write(answer.body)
@@ -132,11 +133,13 @@ class ClosedNetworkProxy(private val tls: SSLContext, private val log: ClosedNet
         reason: String,
         close: Boolean,
         contentType: String? = null,
+        contentEncoding: String? = null,
         contentLength: Int = 0
     ) {
         val head = buildString {
             append("HTTP/1.1 $status $reason\r\n")
             contentType?.let { append("Content-Type: $it\r\n") }
+            contentEncoding?.let { append("Content-Encoding: $it\r\n") }
             append("Content-Length: $contentLength\r\n")
             // Nothing the journey serves may outlive it in a cache of the app's.
             append("Cache-Control: no-store\r\n")
@@ -165,7 +168,13 @@ class ClosedNetworkProxy(private val tls: SSLContext, private val log: ClosedNet
     }
 
     /** A request's first line and the headers the proxy acts on. */
-    private class RequestHead(val method: String, val target: String, val closes: Boolean, val contentLength: Long) {
+    private class RequestHead(
+        val method: String,
+        val target: String,
+        val closes: Boolean,
+        val contentLength: Long,
+        val acceptsGzip: Boolean
+    ) {
         companion object {
             /** Reads up to the blank line ending the head, one byte at a time; `null` at the end of the stream. */
             fun read(input: InputStream): RequestHead? {
@@ -194,7 +203,8 @@ class ClosedNetworkProxy(private val tls: SSLContext, private val log: ClosedNet
                     method = method,
                     target = target,
                     closes = headers["connection"].equals("close", ignoreCase = true),
-                    contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
+                    contentLength = headers["content-length"]?.toLongOrNull() ?: 0L,
+                    acceptsGzip = ServedPlan.acceptsGzip(headers["accept-encoding"])
                 )
             }
 
@@ -210,7 +220,8 @@ class ClosedNetworkProxy(private val tls: SSLContext, private val log: ClosedNet
         const val HTTP_FORBIDDEN = 403
         val REASONS = mapOf(
             ServedAnswer.HTTP_NOT_FOUND to "Not Found",
-            ServedAnswer.HTTP_BAD_METHOD to "Method Not Allowed"
+            ServedAnswer.HTTP_BAD_METHOD to "Method Not Allowed",
+            ServedAnswer.HTTP_NOT_ACCEPTABLE to "Not Acceptable"
         )
         const val MILLIS_PER_SECOND = 1_000L
 

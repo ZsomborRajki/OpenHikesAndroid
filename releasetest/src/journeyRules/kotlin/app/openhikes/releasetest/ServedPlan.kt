@@ -1,15 +1,27 @@
 package app.openhikes.releasetest
 
 import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPOutputStream
 
-/** The closed network's answer to one request: what it sends, and how its log names the request. */
-class ServedAnswer(val status: Int, val contentType: String, val body: ByteArray, val label: String) {
+/**
+ * The closed network's answer to one request: what it sends, and how its log names the request.
+ * [body] is sent as it is, already in [contentEncoding] when that is set.
+ */
+class ServedAnswer(
+    val status: Int,
+    val contentType: String,
+    val body: ByteArray,
+    val label: String,
+    val contentEncoding: String? = null
+) {
     val isPlanned: Boolean get() = status == HTTP_OK
 
     companion object {
         const val HTTP_OK = 200
         const val HTTP_NOT_FOUND = 404
         const val HTTP_BAD_METHOD = 405
+        const val HTTP_NOT_ACCEPTABLE = 406
+        const val GZIP = "gzip"
     }
 }
 
@@ -21,7 +33,10 @@ class ServedAnswer(val status: Int, val contentType: String, val body: ByteArray
  * - Any tile of that archive: one vector tile whose `earth` layer covers it whole ([EarthTile]),
  *   which the app's default style draws in its land color ([AppMapLook.DEFAULT_STYLE_LAND_RGB]). The
  *   app asks for it only once it has decoded the manifest, so the drawn land shows both.
- * - Open-Meteo's forecast ([ServedForecast]), whose temperature the weather badge shows.
+ * - Open-Meteo's forecast ([ServedForecast]), whose temperature the weather badge shows. It is
+ *   sent gzip-encoded, as Open-Meteo sends it to OkHttp, which asks for gzip on every request the
+ *   app makes and inflates the answer itself: so the badge also shows that OkHttp's transparent
+ *   gzip survives R8. A forecast request that does not accept gzip is refused (`406`).
  *
  * Anything else on those hosts is answered `404 Not Found` (the tiles of the manifest the app
  * carries among it), and any other host is never reached: the proxy refuses to tunnel to it
@@ -37,8 +52,17 @@ object ServedPlan {
 
     fun servesHost(host: String): Boolean = host in ServedHosts.ALL
 
-    /** The answer to [method] [target] (a path with its query) on [host], at [nowEpochSeconds]. */
-    fun answer(method: String, host: String, target: String, nowEpochSeconds: Long): ServedAnswer {
+    /**
+     * The answer to [method] [target] (a path with its query) on [host], at [nowEpochSeconds], to a
+     * request whose `Accept-Encoding` says whether it [acceptsGzip].
+     */
+    fun answer(
+        method: String,
+        host: String,
+        target: String,
+        nowEpochSeconds: Long,
+        acceptsGzip: Boolean
+    ): ServedAnswer {
         val path = target.substringBefore('?')
         val label = "$method https://$host$path"
         return when {
@@ -47,11 +71,26 @@ object ServedPlan {
                 ServedAnswer(ServedAnswer.HTTP_OK, JSON, ServedManifest.JSON.toByteArray(), MANIFEST)
             host == ServedHosts.TILES && TILE_PATH.matches(path) ->
                 ServedAnswer(ServedAnswer.HTTP_OK, MVT, EarthTile.BYTES, TILE)
-            host == ServedHosts.FORECAST && path == ServedForecast.PATH ->
-                ServedAnswer(ServedAnswer.HTTP_OK, JSON, ServedForecast.json(nowEpochSeconds).toByteArray(), FORECAST)
+            host == ServedHosts.FORECAST && path == ServedForecast.PATH && !acceptsGzip ->
+                ServedAnswer(ServedAnswer.HTTP_NOT_ACCEPTABLE, TEXT, NOT_PLANNED, "$label without gzip")
+            host == ServedHosts.FORECAST && path == ServedForecast.PATH -> ServedAnswer(
+                ServedAnswer.HTTP_OK,
+                JSON,
+                gzip(ServedForecast.json(nowEpochSeconds).toByteArray()),
+                FORECAST,
+                contentEncoding = ServedAnswer.GZIP
+            )
             else -> ServedAnswer(ServedAnswer.HTTP_NOT_FOUND, TEXT, NOT_PLANNED, label)
         }
     }
+
+    /** Whether an `Accept-Encoding` header's [value] lists gzip (its quality values aside). */
+    fun acceptsGzip(value: String?): Boolean = value.orEmpty().split(',').any { coding ->
+        coding.substringBefore(';').trim().equals(ServedAnswer.GZIP, ignoreCase = true)
+    }
+
+    private fun gzip(bytes: ByteArray): ByteArray =
+        ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(bytes) } }.toByteArray()
 
     private const val JSON = "application/json"
     private const val MVT = "application/vnd.mapbox-vector-tile"

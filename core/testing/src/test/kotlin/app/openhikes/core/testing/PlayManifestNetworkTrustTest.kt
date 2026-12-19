@@ -21,12 +21,37 @@ class PlayManifestNetworkTrustTest {
     }
 
     @Test
-    fun cleartextTrafficBreaksTheRecordsWord() {
-        val differences = PlayManifestNetworkTrust.differences(manifest("""android:usesCleartextTraffic="true""""))
+    fun aLiteralFalseInAnyCaseKeepsTheRecordsWord() {
+        listOf("False", "FALSE").forEach { value ->
+            assertThat(
+                PlayManifestNetworkTrust.differences(manifest("""android:usesCleartextTraffic="$value""""))
+            ).isEmpty()
+        }
+    }
 
-        assertThat(differences).containsExactly(
-            "The release manifest allows cleartext traffic, but the record says every request uses HTTPS"
-        )
+    @Test
+    fun cleartextTrafficInAnyCaseBreaksTheRecordsWord() {
+        listOf("true", "True", "TRUE").forEach { value ->
+            val differences = PlayManifestNetworkTrust.differences(
+                manifest("""android:usesCleartextTraffic="$value"""")
+            )
+
+            assertThat(differences).containsExactly(
+                "The release manifest allows cleartext traffic ($value), but the record says every request uses HTTPS"
+            )
+        }
+    }
+
+    @Test
+    fun aCleartextSettingByReferenceBreaksTheRecordsWordAsUncheckable() {
+        listOf("@bool/cleartext", "?attr/cleartext").forEach { value ->
+            val differences = PlayManifestNetworkTrust.differences(
+                manifest("""android:usesCleartextTraffic="$value"""")
+            )
+
+            assertThat(differences).hasSize(1)
+            assertThat(differences.single()).contains("the reference $value, which cannot be checked here")
+        }
     }
 
     private fun manifest(applicationAttributes: String): String = """
