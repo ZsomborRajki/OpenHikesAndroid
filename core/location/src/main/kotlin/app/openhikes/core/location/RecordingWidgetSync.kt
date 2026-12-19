@@ -79,7 +79,7 @@ class RecordingWidgetSync @Inject constructor(
     private var lastPublishedDistanceMeters: Double = 0.0
     private var lastPublishedLinePoints: Int = 0
     private var lastSnapshotAtMillis: Long? = null
-    private var reconciledColdSnapshot: Boolean = false
+    private var reconciledSettledIdle: Boolean = false
     private var latestInput: RecordingSyncInput? = null
 
     fun start() {
@@ -112,8 +112,8 @@ class RecordingWidgetSync @Inject constructor(
         if (state.phase == RecordingPhase.SAVING || state.phase == RecordingPhase.RECOVERING) {
             if (sessionId != null) {
                 lastSessionId = sessionId
-                reconciledColdSnapshot = true
             }
+            reconciledSettledIdle = false
             lastPhase = state.phase
             // The recording stopped capturing: a minute waiting on the lock has nothing to write.
             latestInput = null
@@ -128,7 +128,7 @@ class RecordingWidgetSync @Inject constructor(
             return@withLock
         }
 
-        reconciledColdSnapshot = true
+        reconciledSettledIdle = false
         latestInput = input
         val now = clock.nowEpochMillis()
         val pointCount = input.stats.pointCount
@@ -235,10 +235,12 @@ class RecordingWidgetSync @Inject constructor(
     }
 
     /**
-     * No recording under way. One this process wrote is cleared from the widgets. So is one an
-     * earlier process wrote and never cleared, once cold-start recovery settles to
-     * [RecordingPhase.IDLE] (including when a hike is kept unsaved). Before that, an earlier
-     * process's snapshot may yet be the recording a recovery brings back, and is left alone.
+     * No recording under way. One this process wrote is cleared from the widgets. So, once each
+     * time recovery or a recording settles to [RecordingPhase.IDLE] (a hike kept unsaved
+     * included), is whatever snapshot is still stored: one an earlier process wrote and never
+     * cleared, even when the session this process saw recovering was another. Before recovery
+     * settles, an earlier process's snapshot may yet be the recording a recovery brings back, and
+     * is left alone.
      */
     private suspend fun handleInactive(state: RecordingSessionState, phaseChanged: Boolean) {
         val previousSession = lastSessionId
@@ -249,15 +251,19 @@ class RecordingWidgetSync @Inject constructor(
         lastPublishedLinePoints = 0
         lastSnapshotAtMillis = null
         latestInput = null
-        val settledInactive = state.phase == RecordingPhase.IDLE &&
-            (state.recoverySettled || state.keptRecording != null)
+        val settledInactive = isSettledInactive(state)
+        if (!settledInactive) reconciledSettledIdle = false
+        var cleared = false
         if (previousSession != null) {
-            reconciledColdSnapshot = true
             snapshotStore.clearRecording(previousSession)
+            cleared = true
+        }
+        if (settledInactive && !reconciledSettledIdle && reconcileStoredSnapshot()) {
+            cleared = true
+        }
+        if (cleared) {
             updateDispatcher.requestTrailWidgetUpdate()
             updateDispatcher.requestQuickSettingsTileUpdate()
-        } else if (settledInactive && !reconciledColdSnapshot) {
-            reconcileColdStartSnapshot()
         } else if (phaseChanged) {
             updateDispatcher.requestQuickSettingsTileUpdate()
         }
@@ -268,23 +274,18 @@ class RecordingWidgetSync @Inject constructor(
         (state.recoverySettled || state.keptRecording != null)
 
     /**
-     * Clears a `recording.json` left behind by a prior process once recovery has settled to
-     * [RecordingPhase.IDLE] without an active session. Checks the live controller state before
-     * and after loading, clears only the specific stale session id so a newer session racing this
-     * cleanup is never removed, and runs at most once per process.
+     * Clears a `recording.json` still stored once recovery has settled to [RecordingPhase.IDLE]
+     * without an active session. Checks the live controller state before and after loading, and
+     * clears only the session id it read (compare-and-delete), so a newer session racing this
+     * cleanup is never removed. Runs once per settling, not on each idle update.
      */
-    private suspend fun reconcileColdStartSnapshot() {
-        if (!isSettledInactive(recordingController.state.value)) return
-        reconciledColdSnapshot = true
-        val stale = snapshotStore.loadRecording() ?: return
-        val liveAfter = recordingController.state.value
-        if (liveAfter.phase == RecordingPhase.IDLE &&
-            liveAfter.sessionId == null &&
+    private suspend fun reconcileStoredSnapshot(): Boolean {
+        if (!isSettledInactive(recordingController.state.value)) return false
+        reconciledSettledIdle = true
+        val stale = snapshotStore.loadRecording()
+        return stale != null &&
+            isSettledInactive(recordingController.state.value) &&
             snapshotStore.clearRecording(stale.sessionId)
-        ) {
-            updateDispatcher.requestTrailWidgetUpdate()
-            updateDispatcher.requestQuickSettingsTileUpdate()
-        }
     }
 
     internal data class RecordingSyncInput(

@@ -50,6 +50,13 @@ enum class HikeRecordingControlState {
 }
 
 /**
+ * What the Quick Settings tile drew: its [controlState] and the recording it drew it for
+ * ([sessionId], null when it drew none). A tap carries both, so a Stop drawn for one recording
+ * never ends another that started while the tap waited for an unlock or for recovery.
+ */
+data class HikeRecordingTilePresentation(val controlState: HikeRecordingControlState, val sessionId: String? = null)
+
+/**
  * Result of toggling hike recording from a Quick Settings tile or background shortcut.
  */
 sealed interface QuickSettingsToggleOutcome {
@@ -98,7 +105,8 @@ sealed interface QuickSettingsToggleOutcome {
 
     /**
      * A stop asked for one recording found another: the one it was meant for has ended. Only a
-     * caller that names the recording it means (a paired watch) is ever answered this.
+     * caller that names the recording it means (a paired watch, or a tile tap on the Stop it drew
+     * for one recording) is ever answered this.
      */
     data object RecordingChanged : QuickSettingsToggleOutcome
 

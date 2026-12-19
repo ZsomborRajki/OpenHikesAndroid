@@ -207,6 +207,50 @@ class RecordingAndWalkWidgetSyncTest {
     }
 
     @Test
+    fun staleRecordingAIsClearedWhenRecoveryOfAnotherEndedJournalSettlesKept() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val controller = ControllableSyncRecordingController()
+        val staleA = activeRecordingSnapshot(
+            coord = app.openhikes.core.model.GeoCoordinate(47.63, 12.86),
+            nowEpochMillis = clock.nowEpochMillis()
+        ).copy(sessionId = "rec-a")
+        store.saveRecording(staleA)
+        val sync = RecordingWidgetSync(
+            recordingController = controller,
+            snapshotStore = store,
+            updateDispatcher = dispatcher,
+            clock = clock,
+            minuteTicks = SyncMinuteTicks(),
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+
+        // The journal holds B, ended but unsaved, which no snapshot was ever written for.
+        sync.handleUpdate(recordingInput(controller.state.value))
+        controller.stateFlow.value = RecordingSessionState(phase = RecordingPhase.RECOVERING, sessionId = "rec-b")
+        sync.handleUpdate(recordingInput(controller.state.value))
+        assertThat(store.loadRecording()).isEqualTo(staleA)
+
+        controller.stateFlow.value = RecordingSessionState(
+            phase = RecordingPhase.IDLE,
+            keptRecording = KeptRecording(sessionId = "rec-b", waitsFor = KeptRecordingWait.LIBRARY),
+            recoverySettled = true
+        )
+        sync.handleUpdate(recordingInput(controller.state.value))
+
+        assertThat(store.loadRecording()).isNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(1)
+        assertThat(dispatcher.tileUpdates).isEqualTo(2) // RECOVERING + cleared
+
+        // Settled, later idle updates read nothing more.
+        val readsAfterSettle = store.loadRecordingCalls
+        sync.handleUpdate(recordingInput(controller.state.value))
+        assertThat(store.loadRecordingCalls).isEqualTo(readsAfterSettle)
+    }
+
+    @Test
     fun coldStartCleanupOfStaleRecordingANeverClearsNewerRecordingB() = runTest {
         val clock = TestClock(startInstant)
         val store = SyncWidgetStore()

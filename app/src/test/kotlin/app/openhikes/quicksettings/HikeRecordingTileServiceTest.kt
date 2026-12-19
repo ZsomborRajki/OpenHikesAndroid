@@ -48,7 +48,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
-import org.robolectric.shadows.ShadowTileService
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -149,12 +148,12 @@ class HikeRecordingTileServiceTest {
         assertThat(service.qsTile.state).isEqualTo(Tile.STATE_ACTIVE)
         assertThat(service.qsTile.label.toString()).isEqualTo("Stop Hike")
 
-        Shadows.shadowOf(service).setLocked(true)
+        Shadow.extract<LaunchCapturingShadowTileService>(service).locked = true
         assertThat(service.isLocked).isTrue()
 
         service.clickAndAwait()
 
-        // ShadowTileService.unlockAndRun clears isLocked before running the deferred callback.
+        // The unlock clears isLocked before running the deferred callback.
         assertThat(service.isLocked).isFalse()
         assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.IDLE)
         assertThat(service.qsTile.state).isEqualTo(Tile.STATE_INACTIVE)
@@ -282,6 +281,46 @@ class HikeRecordingTileServiceTest {
         service.onStopListening()
     }
 
+    @Test
+    fun lockedStaleStopTapKeepsItsStopWhenTileRedrawsStartDuringUnlock(): Unit = runBlocking {
+        widgetSnapshotStore.saveRecording(
+            SharedRecordingSnapshot(
+                sessionId = "rec-stale-a",
+                startedAtEpochMillis = clock.nowEpochMillis() - 60_000L,
+                distanceMeters = 500.0,
+                pointCount = 10,
+                polyline = listOf(GeoCoordinate(47.63, 12.86), GeoCoordinate(47.631, 12.861)),
+                isCapturingFixes = true,
+                updatedAtEpochMillis = clock.nowEpochMillis()
+            )
+        )
+        val service = Robolectric.buildService(HikeRecordingTileService::class.java).create().get()
+        val shadow = Shadow.extract<LaunchCapturingShadowTileService>(service)
+        service.refreshTileFromStore()
+        assertThat(service.qsTile.label.toString()).isEqualTo("Stop Hike")
+
+        // The hiker taps Stop Hike on the lock screen, and the keyguard holds the tap.
+        shadow.locked = true
+        shadow.holdsUnlock = true
+        service.onClick()
+        assertThat(service.lastClickJob).isNull()
+
+        // While they unlock, recovery settles with nothing to restore and the tile redraws Start.
+        recordingController.recoverOpenSession(automaticallyResume = false)
+        service.refreshTileFromStore()
+        assertThat(service.qsTile.label.toString()).isEqualTo("Start Hike")
+
+        shadow.finishUnlock()
+        val clickJob = checkNotNull(service.lastClickJob)
+        service.idleUntil { !clickJob.isActive }
+
+        // The tap was a Stop: it never hands off a Start.
+        assertThat(shadow.launchedPendingIntents).isEmpty()
+        assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(recordingController.state.value.sessionId).isNull()
+        assertThat(service.qsTile.label.toString()).isEqualTo("Start Hike")
+    }
+
     private suspend fun loadTrailWidgetData(pinnedHikeId: HikeId?) = TrailGlanceWidget.loadWidgetData(
         pinnedHikeId = pinnedHikeId,
         snapshotStore = widgetSnapshotStore,
@@ -325,12 +364,42 @@ class HikeRecordingTileServiceTest {
     )
 
     /**
-     * Records the tile's [PendingIntent] launches, which the framework [ShadowTileService] leaves to
-     * the real system binder that an unbound Robolectric tile does not have.
+     * Records the tile's [PendingIntent] launches, which the framework shadow leaves to the real
+     * system binder that an unbound Robolectric tile does not have. Unlike the framework shadow,
+     * whose unlock runs its callback at once, an unlock can be held ([holdsUnlock]) until the test
+     * finishes it ([finishUnlock]), as the keyguard holds it while the hiker unlocks.
      */
     @Implements(TileService::class)
-    class LaunchCapturingShadowTileService : ShadowTileService() {
+    class LaunchCapturingShadowTileService {
         val launchedPendingIntents = mutableListOf<PendingIntent>()
+        var locked = false
+        var holdsUnlock = false
+        private val pendingUnlocks = mutableListOf<Runnable>()
+        private val tile: Tile by lazy { Shadow.newInstanceOf(Tile::class.java) }
+
+        @Implementation
+        fun getQsTile(): Tile = tile
+
+        @Implementation
+        fun isLocked(): Boolean = locked
+
+        @Implementation
+        fun unlockAndRun(runnable: Runnable?) {
+            if (runnable == null) return
+            if (holdsUnlock) {
+                pendingUnlocks += runnable
+            } else {
+                locked = false
+                runnable.run()
+            }
+        }
+
+        fun finishUnlock() {
+            locked = false
+            val unlocked = pendingUnlocks.toList()
+            pendingUnlocks.clear()
+            unlocked.forEach(Runnable::run)
+        }
 
         @Implementation(minSdk = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
         fun startActivityAndCollapse(pendingIntent: PendingIntent) {

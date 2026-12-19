@@ -22,6 +22,7 @@ import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.TrailWalkPhase
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -351,6 +352,49 @@ class QuickSettingsRecordingCoordinatorTest {
     }
 
     @Test
+    fun staleStopForOneRecordingNeverEndsAnotherStartedWhileRecoveryWaits() = runTest {
+        val recording = TileRecordingFake().apply { nextStopStep = RecordingStopStep.ASK_NAME }
+        val restoreGate = CompletableDeferred<Unit>()
+        val store = SyncWidgetStore()
+        store.saveRecording(
+            SharedRecordingSnapshot(
+                sessionId = "rec-stale-a",
+                startedAtEpochMillis = 1_750_000_000_000L,
+                distanceMeters = 500.0,
+                pointCount = 10,
+                polyline = listOf(GeoCoordinate(47.63, 12.86)),
+                isCapturingFixes = true,
+                updatedAtEpochMillis = 1_750_000_100_000L
+            )
+        )
+        val coordinator = createCoordinator(
+            recording = recording,
+            walk = TileWalkFake(restoreGate = restoreGate),
+            launchConfig = LaunchConfig(),
+            snapshotStore = store
+        )
+        val presented = coordinator.currentPresentation(store.loadRecording())
+        assertThat(presented.controlState).isEqualTo(HikeRecordingControlState.RECORDING)
+        assertThat(presented.sessionId).isEqualTo("rec-stale-a")
+
+        val tap = async(start = CoroutineStart.UNDISPATCHED) {
+            coordinator.toggleRecording(
+                presentedControlState = presented.controlState,
+                presentedSessionId = presented.sessionId
+            )
+        }
+        assertThat(tap.isCompleted).isFalse()
+        // Recording B starts while the tap for A waits on the launch's restoration.
+        recording.start()
+        restoreGate.complete(Unit)
+
+        assertThat(tap.await()).isEqualTo(QuickSettingsToggleOutcome.RecordingChanged)
+        assertThat(recording.stopCount).isEqualTo(0)
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        assertThat(recording.state.value.sessionId).isEqualTo("rec-1")
+    }
+
+    @Test
     fun tapPresentedAsStopAfterRecoveryAlreadyClearedSnapshotNeverBecomesStart() = runTest {
         val recording = TileRecordingFake()
         recording.recoverOpenSession()
@@ -561,12 +605,14 @@ class QuickSettingsRecordingCoordinatorTest {
     @Suppress("TooManyFunctions")
     private class TileWalkFake(
         initial: TrailWalkSessionState = TrailWalkSessionState(),
-        private val restoredAtLaunch: TrailWalkSessionState? = null
+        private val restoredAtLaunch: TrailWalkSessionState? = null,
+        private val restoreGate: CompletableDeferred<Unit>? = null
     ) : TrailWalkController {
         override val sessionState = MutableStateFlow(initial)
         override val progressState: StateFlow<TrailWalkProgressState> = MutableStateFlow(TrailWalkProgressState())
         override fun activeSeconds(): Double = 0.0
         override suspend fun restoreAtLaunch() {
+            restoreGate?.await()
             restoredAtLaunch?.let { sessionState.value = it }
         }
         override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit

@@ -5,6 +5,7 @@ import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.HikeRecordingControlState
+import app.openhikes.core.model.HikeRecordingTilePresentation
 import app.openhikes.core.model.QuickSettingsToggleOutcome
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
@@ -39,32 +40,59 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
     private val snapshotStore: WidgetSnapshotStore,
     private val updateDispatcher: WidgetUpdateDispatcher
 ) {
-    fun currentControlState(storedSnapshot: SharedRecordingSnapshot?): HikeRecordingControlState {
+    fun currentControlState(storedSnapshot: SharedRecordingSnapshot?): HikeRecordingControlState =
+        currentPresentation(storedSnapshot).controlState
+
+    /**
+     * What the tile shows, and for which recording: the live session once this process knows it,
+     * or else the stored snapshot an earlier process left.
+     */
+    fun currentPresentation(storedSnapshot: SharedRecordingSnapshot?): HikeRecordingTilePresentation {
         val state = recordingController.state.value
         return if (state.phase != RecordingPhase.IDLE || state.sessionId != null || state.recoverySettled) {
-            HikeRecordingControlState.fromPhase(
-                phase = state.phase,
-                hasSession = state.sessionId != null,
-                canRetrySave = state.canRetrySave
+            HikeRecordingTilePresentation(
+                controlState = HikeRecordingControlState.fromPhase(
+                    phase = state.phase,
+                    hasSession = state.sessionId != null,
+                    canRetrySave = state.canRetrySave
+                ),
+                sessionId = state.sessionId
             )
         } else {
-            HikeRecordingControlState.fromSnapshot(storedSnapshot)
+            HikeRecordingTilePresentation(
+                controlState = HikeRecordingControlState.fromSnapshot(storedSnapshot),
+                sessionId = storedSnapshot?.sessionId
+            )
         }
     }
 
-    suspend fun toggleRecording(presentedControlState: HikeRecordingControlState? = null): QuickSettingsToggleOutcome {
+    /**
+     * A tap presented as Stop ends only the recording it was drawn for ([presentedSessionId], or
+     * else the stored snapshot it was drawn from): a recording that started while recovery was
+     * settling is answered [QuickSettingsToggleOutcome.RecordingChanged], never stopped.
+     */
+    suspend fun toggleRecording(
+        presentedControlState: HikeRecordingControlState? = null,
+        presentedSessionId: String? = null
+    ): QuickSettingsToggleOutcome {
         val storedBeforeRecovery = loadUnsettledStoredSnapshot()
-        val tapPresentedAsStop = presentedControlState?.offersStop == true ||
-            (storedBeforeRecovery != null && HikeRecordingControlState.fromSnapshot(storedBeforeRecovery).offersStop)
+        val storedPresentsStop = storedBeforeRecovery != null &&
+            HikeRecordingControlState.fromSnapshot(storedBeforeRecovery).offersStop
+        val tapPresentedAsStop = presentedControlState?.offersStop == true || storedPresentsStop
+        val stopTarget = when {
+            !tapPresentedAsStop -> null
+            presentedControlState?.offersStop == true && presentedSessionId != null -> presentedSessionId
+            else -> storedBeforeRecovery?.sessionId ?: presentedSessionId
+        }
 
         settleColdRecoveryIfNeeded()
         val state = recordingController.state.value
         return when (state.phase) {
-            RecordingPhase.IDLE -> handleInactiveToggle(tapPresentedAsStop, storedBeforeRecovery?.sessionId, state)
-            RecordingPhase.FAILED -> handleFailedToggle(tapPresentedAsStop, storedBeforeRecovery?.sessionId, state)
+            RecordingPhase.IDLE -> handleInactiveToggle(tapPresentedAsStop, stopTarget, state)
+            RecordingPhase.FAILED -> handleFailedToggle(tapPresentedAsStop, stopTarget, state)
             RecordingPhase.WAITING_FOR_FIX,
             RecordingPhase.RECORDING,
-            RecordingPhase.PAUSED -> stopActiveRecording()
+            RecordingPhase.PAUSED -> stopActiveRecording(expectedSessionId = stopTarget)
             RecordingPhase.SAVING,
             RecordingPhase.RECOVERING -> QuickSettingsToggleOutcome.BusyFinishing
         }
@@ -81,21 +109,23 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
 
     private suspend fun handleInactiveToggle(
         tapPresentedAsStop: Boolean,
-        staleSessionId: String?,
+        presentedSessionId: String?,
         state: RecordingSessionState
     ): QuickSettingsToggleOutcome = if (tapPresentedAsStop) {
-        reconcileStaleStopTap(staleSessionId, state)
+        reconcileStaleStopTap(presentedSessionId, state)
     } else {
         startFromTile()
     }
 
     private suspend fun handleFailedToggle(
         tapPresentedAsStop: Boolean,
-        staleSessionId: String?,
+        presentedSessionId: String?,
         state: RecordingSessionState
     ): QuickSettingsToggleOutcome {
         val sessionId = state.sessionId
         return when {
+            sessionId != null && presentedSessionId != null && sessionId != presentedSessionId ->
+                QuickSettingsToggleOutcome.RecordingChanged
             sessionId != null && state.failure is RecordingFailure.Discard -> {
                 // The hiker already discarded this recording; finish that, never save it.
                 if (recordingController.discardSession(sessionId)) {
@@ -106,18 +136,18 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
             }
             sessionId != null && !state.canRetrySave -> {
                 recordingController.dismissFailure()
-                stopActiveRecording()
+                stopActiveRecording(expectedSessionId = sessionId)
             }
-            sessionId == null -> handleInactiveToggle(tapPresentedAsStop, staleSessionId, state)
+            sessionId == null -> handleInactiveToggle(tapPresentedAsStop, presentedSessionId, state)
             else -> QuickSettingsToggleOutcome.NeedsSaveRetry
         }
     }
 
     private suspend fun reconcileStaleStopTap(
-        staleSessionId: String?,
+        presentedSessionId: String?,
         state: RecordingSessionState
     ): QuickSettingsToggleOutcome {
-        val candidateId = staleSessionId ?: snapshotStore.loadRecording()?.sessionId
+        val candidateId = presentedSessionId ?: snapshotStore.loadRecording()?.sessionId
         val live = recordingController.state.value
         val inactiveNow = live.sessionId == null &&
             (live.phase == RecordingPhase.IDLE || live.phase == RecordingPhase.FAILED)
