@@ -15,6 +15,7 @@ import app.openhikes.core.model.CuratedTrail
 import app.openhikes.core.model.CuratedTrailAssembler
 import app.openhikes.core.model.CuratedTrailBoundingBox
 import app.openhikes.core.model.CuratedTrailFacts
+import app.openhikes.core.model.CuratedTrailLookup
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailQuery
@@ -117,10 +118,12 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         is CellSearchResult.Fallback -> fallbackOrFail(area, boxes.allowsOverpass, limit, cellResult.outage)
     }
 
-    override suspend fun trail(relationId: Long): CuratedTrail? = if (relationId <= 0L) {
-        null
-    } else {
-        trailsById[relationId] ?: overpassSource.fetchTrail(relationId)?.also { trailsById[it.relationId] = it }
+    override suspend fun trail(relationId: Long): CuratedTrailLookup = when {
+        relationId <= 0L -> CuratedTrailLookup.NotFound
+        else -> trailsById[relationId]?.let(CuratedTrailLookup::Found)
+            ?: overpassSource.fetchTrail(relationId).also { lookup ->
+                lookup.trailOrNull?.let { trailsById[it.relationId] = it }
+            }
     }
 
     override suspend fun trailsMatching(
@@ -382,13 +385,15 @@ internal class LaunchAwareCuratedTrailSource @Inject constructor(
         }
     }
 
-    override suspend fun trail(relationId: Long): CuratedTrail? {
+    override suspend fun trail(relationId: Long): CuratedTrailLookup {
         val config = launchConfigHolder.current.value
         return when (config.communityScenarioName) {
             CommunityScenarios.CURATED, CommunityScenarios.COMMONS, CommunityScenarios.PARTIAL ->
                 SEEDED_TRAILS.firstOrNull { it.relationId == relationId }
-            null -> if (config.isUiTesting) null else liveSource.trail(relationId)
-            else -> null
+                    ?.let(CuratedTrailLookup::Found)
+                    ?: CuratedTrailLookup.NotFound
+            null -> if (config.isUiTesting) CuratedTrailLookup.NotFound else liveSource.trail(relationId)
+            else -> CuratedTrailLookup.NotFound
         }
     }
 

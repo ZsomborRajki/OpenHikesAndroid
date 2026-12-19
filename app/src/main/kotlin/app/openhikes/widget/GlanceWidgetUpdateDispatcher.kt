@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * In-process monotonic refresh signal observed inside active [TrailGlanceWidget] and
@@ -86,16 +87,19 @@ internal class GlanceWidgetUpdateDispatcher @Inject constructor(
     /** Only the Trail Stats widget leads with the clock, and only one on a home screen is redrawn. */
     override fun requestRecordingClockRedraw() {
         applicationScope.launch(ioDispatcher) {
-            val placed = runCatching {
-                AppWidgetManager.getInstance(context)
-                    .getAppWidgetIds(ComponentName(context, TrailStatsWidgetReceiver::class.java))
-                    .isNotEmpty()
-            }.getOrDefault(false)
-            if (!placed) return@launch
+            if (!isPlaced(TrailStatsWidgetReceiver::class.java)) return@launch
             refreshSignal.bump()
             runCatching { TrailStatsGlanceWidget().updateAll(context) }
         }
     }
+
+    override suspend fun isTrailWidgetPlaced(): Boolean = withContext(ioDispatcher) {
+        isPlaced(TrailStatsWidgetReceiver::class.java) || isPlaced(TrailGlanceWidgetReceiver::class.java)
+    }
+
+    private fun isPlaced(receiver: Class<*>): Boolean = runCatching {
+        AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, receiver)).isNotEmpty()
+    }.getOrDefault(false)
 
     override fun requestQuickSettingsTileUpdate() {
         runCatching {

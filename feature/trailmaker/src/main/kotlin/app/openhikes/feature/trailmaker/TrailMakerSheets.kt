@@ -1,18 +1,14 @@
 package app.openhikes.feature.trailmaker
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -40,6 +36,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -54,6 +52,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
+import app.openhikes.core.ui.components.QuestionWindow
 import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -68,7 +67,6 @@ private val RowVerticalPadding = 6.dp
 private val ActionSpacing = 8.dp
 private val ActionIconGap = 6.dp
 private val SearchOverlayMargin = 12.dp
-private const val SEARCH_SCRIM_ALPHA = 0.32f
 
 @Composable
 internal fun TrailStopSearchOverlay(state: TrailStopSearchUiState, onAction: (TrailMakerAction) -> Unit) {
@@ -79,22 +77,19 @@ internal fun TrailStopSearchOverlay(state: TrailStopSearchUiState, onAction: (Tr
     }
     val onClose = { onAction(TrailMakerAction.CloseStopSearch) }
 
-    BackHandler(onBack = onClose)
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = SEARCH_SCRIM_ALPHA))
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onClose
-            )
-            .padding(SearchOverlayMargin),
-        contentAlignment = Alignment.TopCenter
+    val queryFocus = remember { FocusRequester() }
+    // A window of its own, so keys and focus stay in the search while it is up (#393): see
+    // [QuestionWindow]. Back and a tap outside the card close it, as the scrim's tap did.
+    QuestionWindow(
+        onDismissRequest = onClose,
+        margin = PaddingValues(SearchOverlayMargin),
+        contentAlignment = Alignment.TopCenter,
+        focusOnOpen = queryFocus
     ) {
         TrailStopSearchCard(
             title = sheetTitle,
             state = state,
+            queryFocus = queryFocus,
             onClose = onClose,
             onAction = onAction
         )
@@ -105,6 +100,7 @@ internal fun TrailStopSearchOverlay(state: TrailStopSearchUiState, onAction: (Tr
 private fun TrailStopSearchCard(
     title: String,
     state: TrailStopSearchUiState,
+    queryFocus: FocusRequester,
     onClose: () -> Unit,
     onAction: (TrailMakerAction) -> Unit
 ) {
@@ -114,10 +110,6 @@ private fun TrailStopSearchCard(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() }
-            ) {}
             .testTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_SHEET)
     ) {
         Column(
@@ -135,6 +127,7 @@ private fun TrailStopSearchCard(
                 placeholder = { Text(text = stringResource(R.string.trail_search_placeholder)) },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(queryFocus)
                     .testTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_FIELD)
             )
             TrailStopSearchResultsList(

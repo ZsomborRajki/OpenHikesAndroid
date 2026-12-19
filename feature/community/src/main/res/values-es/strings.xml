@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Cargando ruta…</string>
     <string name="community_preview_failure_title">No se ha podido cargar este sendero</string>
     <string name="community_preview_failure_body">Comprueba tu conexión y vuelve a intentarlo.</string>
+    <string name="community_preview_rate_limited_body">Espera un momento y vuelve a intentarlo.</string>
     <string name="community_preview_elevation_credit">Altitud de %1$s.</string>
     <string name="community_preview_stats_distance">Distancia</string>
     <string name="community_preview_stats_gain">Desnivel positivo</string>

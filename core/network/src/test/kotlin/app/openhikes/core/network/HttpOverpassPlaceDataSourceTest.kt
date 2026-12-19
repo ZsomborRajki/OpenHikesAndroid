@@ -93,12 +93,15 @@ class HttpOverpassPlaceDataSourceTest {
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
                 TileNetworkPolicyEvaluator.evaluate(purpose, network)
         }
-        return HttpOverpassPlaceDataSource(
+        val client = OverpassClient(
             httpClient = OkHttpClient(),
             tileNetworkPolicy = policy,
             retryDeadline = OverpassRetryDeadline(clock),
+            endpointUrl = server.url("/api/interpreter").toString()
+        )
+        return HttpOverpassPlaceDataSource(
+            overpassClient = client,
             clock = clock,
-            endpointUrl = server.url("/api/interpreter").toString(),
             cacheDir = cacheDir,
             ioDispatcher = UnconfinedTestDispatcher(scheduler)
         )

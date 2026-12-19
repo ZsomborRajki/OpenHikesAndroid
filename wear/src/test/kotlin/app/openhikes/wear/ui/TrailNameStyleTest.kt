@@ -82,6 +82,7 @@ class TrailNameStyleTest {
                 trail = trail,
                 isFollowing = false,
                 needsPermission = false,
+                serviceRefused = false,
                 onFollow = {},
                 onOpenFollow = {},
                 onRemove = {}

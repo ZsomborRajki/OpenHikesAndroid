@@ -68,6 +68,7 @@
     <string name="follow_channel_description">Prikazuje rutu koju pratite dok niste u aplikaciji.</string>
     <string name="follow_permission_needed">Dopustite preciznu lokaciju kako biste pratili rutu sa satom.</string>
     <string name="follow_permission_allow">Dopusti</string>
+    <string name="follow_refusal_service">Ovaj sat nije mogao započeti praćenje ove rute. Pokušajte ponovno.</string>
 
     <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
     <string name="junction_cue_keep_left_at_fork">Na račvanju držite se lijevo</string>

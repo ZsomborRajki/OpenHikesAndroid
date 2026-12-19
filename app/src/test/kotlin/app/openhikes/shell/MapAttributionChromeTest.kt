@@ -53,14 +53,14 @@ class MapAttributionChromeTest {
     }
 
     @Test
-    fun providerStyleWithTheMostCreditsReachesEachOneInLandscape() {
-        assertEveryCreditIsReachable(MapAttribution.forStamenTerrain(showsHikingRoutes = true))
+    fun openFreeMapReachesEachCreditInLandscape() {
+        assertEveryCreditIsReachable(MapAttribution.forOpenFreeMap(showsHikingRoutes = true))
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w360dp-h400dp-port", fontScale = 2.0f)
-    fun providerStyleInANarrowSplitReachesEachCredit() {
-        assertEveryCreditIsReachable(MapAttribution.forStadiaOutdoors(showsHikingRoutes = true))
+    fun openFreeMapInANarrowSplitReachesEachCredit() {
+        assertEveryCreditIsReachable(MapAttribution.forOpenFreeMap(showsHikingRoutes = true))
     }
 
     @Test
@@ -78,7 +78,7 @@ class MapAttributionChromeTest {
     @Test
     fun closeStaysOnScreenAndDismissesAfterScrollingToTheLastCredit() {
         var dismissals = 0
-        showDialog(MapAttribution.forStamenTerrain(showsHikingRoutes = true), onDismiss = { dismissals++ })
+        showDialog(MapAttribution.forOpenHikesTerrain(showsHikingRoutes = true), onDismiss = { dismissals++ })
 
         composeRule.onAllNodesWithTag(OpenHikesTestTags.MAP_ATTRIBUTION_CREDIT).onLast().performScrollTo()
         assertTouchTarget(composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION_CLOSE).assertIsDisplayed())

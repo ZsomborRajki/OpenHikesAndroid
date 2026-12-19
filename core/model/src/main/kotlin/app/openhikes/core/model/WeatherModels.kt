@@ -367,6 +367,21 @@ sealed interface WeatherAlerts {
 }
 
 /**
+ * Where and when a [WeatherSnapshot]'s [WeatherSnapshot.alerts] were checked, so warnings carried
+ * across a failed check stay tied to the original check instead of inheriting a newer forecast's
+ * location or freshness.
+ */
+data class WeatherAlertOrigin(val coordinate: GeoCoordinate, val checkedAtEpochMillis: Long) {
+    /**
+     * Whether a warning check at [coordinate] still covers [target]. A materially different point
+     * (at or beyond [WeatherFocus.MOVEMENT_THRESHOLD_METERS]) is not covered even when both share
+     * a cache key.
+     */
+    fun covers(target: GeoCoordinate): Boolean =
+        RouteGeometry.distanceMeters(coordinate, target) < WeatherFocus.MOVEMENT_THRESHOLD_METERS
+}
+
+/**
  * Complete provider-agnostic weather reading driving both the map badge and the forecast sheet.
  */
 data class WeatherSnapshot(
@@ -380,7 +395,8 @@ data class WeatherSnapshot(
     val days: List<WeatherDaySummary> = emptyList(),
     val daylight: WeatherDaylight? = null,
     val alerts: WeatherAlerts? = null,
-    val forecastTimeZoneId: String? = null
+    val forecastTimeZoneId: String? = null,
+    val alertOrigin: WeatherAlertOrigin? = null
 ) {
     fun ageSeconds(asOfEpochMillis: Long): Long = max(0L, asOfEpochMillis - capturedAtEpochMillis) / MILLIS_PER_SECOND
 
@@ -391,20 +407,78 @@ data class WeatherSnapshot(
         max(0L, asOfEpochMillis - capturedAtEpochMillis) >= policy.stalenessMillis
 
     /**
+     * When [alerts] were checked, or `null` when this reading has no warning check result.
+     * Readings that do not carry an explicit [alertOrigin] (freshly fetched without carrying over,
+     * or loaded from an older persisted payload) use [capturedAtEpochMillis].
+     */
+    val alertsCheckedAtEpochMillis: Long?
+        get() = if (alerts == null) null else alertOrigin?.checkedAtEpochMillis ?: capturedAtEpochMillis
+
+    /**
+     * Whether the warning check behind [alerts] is stale (or absent) at [asOfEpochMillis].
+     * Warnings carried from an earlier check keep that check's age instead of appearing fresh when
+     * a new forecast arrives.
+     */
+    fun areAlertsStale(asOfEpochMillis: Long, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Boolean {
+        val checkedAt = alertsCheckedAtEpochMillis ?: return true
+        return max(0L, asOfEpochMillis - checkedAt) >= policy.stalenessMillis
+    }
+
+    /**
      * The warnings this reading holds that still stand at [asOfEpochMillis]: `null` when it was not
      * checked or every warning it held has ended since (see [WeatherAlerts.standingAt]).
      */
-    fun standingAlertsAt(asOfEpochMillis: Long): WeatherAlerts? =
-        alerts?.standingAt(asOfEpochMillis = asOfEpochMillis, capturedAtEpochMillis = capturedAtEpochMillis)
+    fun standingAlertsAt(asOfEpochMillis: Long): WeatherAlerts? {
+        val checkedAt = alertsCheckedAtEpochMillis ?: return null
+        return alerts?.standingAt(asOfEpochMillis = asOfEpochMillis, capturedAtEpochMillis = checkedAt)
+    }
 
     /**
-     * This reading, keeping the warnings [previous] knew about when the warning check behind this one
-     * failed ([alerts] `null`). Only warnings still standing at [asOfEpochMillis] are kept: an
-     * earlier all-clear or "not watched" is not repeated as if it had been checked again.
+     * This reading with any warning data cleared to "not checked".
      */
-    fun keepingStandingAlertsOf(previous: WeatherSnapshot?, asOfEpochMillis: Long): WeatherSnapshot {
-        val known = previous?.standingAlertsAt(asOfEpochMillis) as? WeatherAlerts.Active
-        return if (alerts == null && known != null) copy(alerts = known) else this
+    fun withoutAlerts(): WeatherSnapshot =
+        if (alerts == null && alertOrigin == null) this else copy(alerts = null, alertOrigin = null)
+
+    /**
+     * This reading with [alerts] tied to the [coordinate] and [checkedAtEpochMillis] they came from.
+     */
+    fun withCheckedAlerts(
+        alerts: WeatherAlerts,
+        coordinate: GeoCoordinate,
+        checkedAtEpochMillis: Long = capturedAtEpochMillis
+    ): WeatherSnapshot = copy(
+        alerts = alerts,
+        alertOrigin = WeatherAlertOrigin(
+            coordinate = coordinate,
+            checkedAtEpochMillis = checkedAtEpochMillis
+        )
+    )
+
+    /**
+     * Resolves warnings for this reading fetched at [coordinate]: a fresh answer here keeps its own
+     * check origin, whereas an unchecked reading ([alerts] `null`) keeps still-standing warnings
+     * from [previous] only when [previous]'s warning check still covers [coordinate]. Carried
+     * warnings retain their original [WeatherAlertOrigin] (location and check time); an earlier
+     * all-clear or "not watched" is never repeated as if checked again.
+     */
+    fun keepingStandingAlertsOf(
+        previous: StoredWeatherReading?,
+        coordinate: GeoCoordinate,
+        asOfEpochMillis: Long
+    ): WeatherSnapshot {
+        val origin = previous?.effectiveAlertOrigin?.takeIf { it.covers(coordinate) }
+        val known = origin?.let { previous.snapshot.standingAlertsAt(asOfEpochMillis) as? WeatherAlerts.Active }
+        return when {
+            alerts != null && alertOrigin != null -> this
+            alerts != null -> copy(
+                alertOrigin = WeatherAlertOrigin(
+                    coordinate = coordinate,
+                    checkedAtEpochMillis = capturedAtEpochMillis
+                )
+            )
+            origin != null && known != null -> copy(alerts = known, alertOrigin = origin)
+            else -> withoutAlerts()
+        }
     }
 
     companion object {

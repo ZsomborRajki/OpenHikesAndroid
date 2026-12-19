@@ -94,11 +94,15 @@ class OpenHikesDatabaseMigrationTest {
             *OpenHikesMigrations.portable.toTypedArray()
         )
 
-        val hikeQuery = "SELECT title, distance_meters FROM hikes WHERE id = '${FrozenLibraryRows.HIKE_ID}'"
+        val hikeQuery = "SELECT title, distance_meters, raw_route_point_count FROM hikes " +
+            "WHERE id = '${FrozenLibraryRows.HIKE_ID}'"
         migrated.query(hikeQuery).use { cursor ->
             assertThat(cursor.moveToFirst()).isTrue()
             assertThat(cursor.getString(0)).isEqualTo(FrozenLibraryRows.HIKE_TITLE)
             assertThat(cursor.getDouble(1)).isEqualTo(FrozenLibraryRows.HIKE_DISTANCE_METERS)
+            assertWithMessage("A row from before version 10 cannot say whether it kept a raw trace")
+                .that(cursor.isNull(2))
+                .isTrue()
         }
         migrated.query("SELECT COUNT(*) FROM hike_walks WHERE hike_id = '${FrozenLibraryRows.HIKE_ID}'").use { cursor ->
             assertThat(cursor.moveToFirst()).isTrue()
@@ -173,6 +177,9 @@ class OpenHikesDatabaseMigrationTest {
          * The identity of every portable schema in `schemas/`, as it was checked in. A version's
          * identity is added here when it is first exported and never changed afterwards.
          */
-        val EXPORTED_IDENTITIES = mapOf(9 to "8a6486396fcb65eda88fdc464c04a27f")
+        val EXPORTED_IDENTITIES = mapOf(
+            9 to "8a6486396fcb65eda88fdc464c04a27f",
+            10 to "edea433949b1efe8e0f802375ca454d3"
+        )
     }
 }

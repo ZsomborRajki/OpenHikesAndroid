@@ -43,7 +43,6 @@ import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -365,7 +364,6 @@ class SettingsScreenTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
-            proEntitlementRepository = FakeProEntitlementRepository(),
             motionSensorAccess = FakeMotionSensorAccess(),
             backgroundTrailTracking = FakeBackgroundTrailTracking(),
             keptTileStore = FakeKeptTileStore()
@@ -520,6 +518,18 @@ class SettingsScreenTest {
             .assertTextEquals(
                 "Your library is too large to back up in one file. " +
                     "Save individual hikes from their pages or remove hikes you don’t need, then try again."
+            )
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.UNREADABLE_ROUTE)
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals(
+                "Couldn’t back up your library because one of your saved hikes has a damaged route. " +
+                    "Your saved hikes were left untouched. Save working hikes from their pages or " +
+                    "remove the damaged hike, then try again."
             )
 
         uiState = uiState.copy(
