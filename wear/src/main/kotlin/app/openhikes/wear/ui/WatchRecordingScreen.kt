@@ -250,6 +250,9 @@ private fun ScalingLazyListScope.activeItems(
     if (state.serviceRefused) {
         item { RecordNote(stringResource(R.string.record_paused_service), tag = WatchTestTags.RECORD_SERVICE_NOTE) }
     }
+    if (state.locationUnavailable) {
+        item { RecordNote(stringResource(R.string.record_paused_location), tag = WatchTestTags.RECORD_LOCATION_NOTE) }
+    }
     if (!state.isPaused && !state.hasFix) item { RecordNote(stringResource(R.string.follow_finding)) }
     state.trailName?.let { trail ->
         item {
@@ -262,7 +265,9 @@ private fun ScalingLazyListScope.activeItems(
             )
         }
     }
-    if (state.isPaused && !state.serviceRefused) item { RecordNote(stringResource(R.string.paused_by_hand_note)) }
+    if (state.isPaused && !state.serviceRefused && !state.locationUnavailable) {
+        item { RecordNote(stringResource(R.string.paused_by_hand_note)) }
+    }
 }
 
 private fun ScalingLazyListScope.interruptedItems(

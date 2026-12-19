@@ -105,6 +105,7 @@
     <string name="record_refusal_storage">Az óra tárhelye megtelt. Szabadítson fel helyet, majd próbálja újra.</string>
     <string name="record_refusal_service">Az óra nem tudta elindítani a rögzítést. Próbálja újra.</string>
     <string name="record_paused_service">Szüneteltetve, mert az óra kikapcsolt kijelzővel nem tudta folytatni a rögzítést. A továbblépéshez folytassa a rögzítést.</string>
+    <string name="record_paused_location">Szüneteltetve, mert az óra nem tudta lekérni a helyzetét. Folytassa a rögzítést az újrapróbálkozáshoz.</string>
     <string name="record_storage_full">Az óra tárhelye megtelt, ezért az új pozíciók nem kerülnek mentésre.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d túra vár a telefonra</item>

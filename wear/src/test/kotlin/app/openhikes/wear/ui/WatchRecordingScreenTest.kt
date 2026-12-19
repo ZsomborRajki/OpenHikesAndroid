@@ -166,6 +166,21 @@ class WatchRecordingScreenTest {
     }
 
     @Test
+    fun aWalkPausedForEndedLocationSaysWhyAndOffersResumeAndStop() {
+        show(WatchRecordingFixtures.active(isPaused = true).copy(locationUnavailable = true))
+
+        composeRule.onNodeWithText("Paused on this watch").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Resume recording on this watch").performClick()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_LOCATION_NOTE))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_LOCATION_NOTE).assert(
+            hasTextEqualTo("Paused because this watch couldn’t get your location. Resume to try again.")
+        )
+        composeRule.onNodeWithText("Paused. The ground you cover now isn’t part of the hike.").assertDoesNotExist()
+
+        assertThat(calls).containsExactly("resume")
+    }
+
+    @Test
     fun aFullDiskMidWalkIsSaidOnTheRecordingScreen() {
         show(WatchRecordingFixtures.active().copy(storageFull = true))
 
