@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingPointFlags
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -20,6 +21,8 @@ sealed class TrackJournalException(message: String, cause: Throwable? = null) : 
 
 internal data class DecodedJournalHeader(val sessionUuid: UUID, val startedAtEpochMillis: Long)
 
+internal data class DecodedJournalRecord(val physicalIndex: Int, val point: RecordingPoint)
+
 /**
  * Little-endian binary codec for the `recording.otrk` fixed-width record journal (64-byte header
  * followed by 44-byte track point records).
@@ -36,6 +39,10 @@ internal object TrackJournalCodec {
     private const val UUID_OFFSET = 8
     private const val STARTED_AT_OFFSET = 24
     private const val UNSIGNED_SHORT_MASK = 0xFFFF
+    private const val MIN_LATITUDE = -90.0
+    private const val MAX_LATITUDE = 90.0
+    private const val MIN_LONGITUDE = -180.0
+    private const val MAX_LONGITUDE = 180.0
 
     fun sessionUuid(sessionId: String): UUID = runCatching { UUID.fromString(sessionId) }.getOrElse {
         UUID.nameUUIDFromBytes(sessionId.toByteArray(Charsets.UTF_8))
@@ -117,11 +124,20 @@ internal object TrackJournalCodec {
         return out
     }
 
-    fun decodeRecords(bytes: ByteArray): List<RecordingPoint> {
+    fun decodeRecords(bytes: ByteArray): List<RecordingPoint> = decodeIndexedRecords(bytes).map { it.point }
+
+    /**
+     * Decodes every readable record alongside its physical 0-based slot in [bytes]. Any unreadable
+     * record (non-finite or out-of-range coordinates or timestamp) is skipped, and the next
+     * surviving point after a prior valid point receives [RecordingPointFlags.RESUMED] while
+     * preserving its existing flags, since the lost record may have carried a pause break.
+     */
+    fun decodeIndexedRecords(bytes: ByteArray): List<DecodedJournalRecord> {
         val count = pointCount(bytes.size.toLong())
         if (count == 0) return emptyList()
         val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        val result = ArrayList<RecordingPoint>(count)
+        val result = ArrayList<DecodedJournalRecord>(count)
+        var lostSinceLast = false
         for (index in 0 until count) {
             buffer.position(HEADER_BYTE_COUNT + index * RECORD_BYTE_COUNT)
             val lat = buffer.getDouble()
@@ -132,20 +148,37 @@ internal object TrackJournalCodec {
             val course = buffer.getFloat().takeIf { it.isFinite() }?.toDouble()
             val speed = buffer.getFloat().takeIf { it.isFinite() }?.toDouble()
             val flags = buffer.getInt()
-            if (lat.isFinite() && lon.isFinite() && timestampSeconds.isFinite()) {
-                result.add(
-                    RecordingPoint(
+            val timestampMillisDouble = timestampSeconds * MILLIS_PER_SECOND
+            val isValid = lat.isFinite() &&
+                lon.isFinite() &&
+                lat in MIN_LATITUDE..MAX_LATITUDE &&
+                lon in MIN_LONGITUDE..MAX_LONGITUDE &&
+                timestampMillisDouble.isFinite()
+            if (!isValid) {
+                lostSinceLast = true
+                continue
+            }
+            val effectiveFlags = if (lostSinceLast && result.isNotEmpty()) {
+                flags or RecordingPointFlags.RESUMED
+            } else {
+                flags
+            }
+            lostSinceLast = false
+            result.add(
+                DecodedJournalRecord(
+                    physicalIndex = index,
+                    point = RecordingPoint(
                         latitude = lat,
                         longitude = lon,
-                        timestampEpochMillis = (timestampSeconds * MILLIS_PER_SECOND).roundToLong(),
+                        timestampEpochMillis = timestampMillisDouble.roundToLong(),
                         horizontalAccuracyMeters = accuracy,
                         elevationMeters = elevation,
                         courseDegrees = course,
                         speedMps = speed,
-                        flags = flags
+                        flags = effectiveFlags
                     )
                 )
-            }
+            )
         }
         return result
     }
