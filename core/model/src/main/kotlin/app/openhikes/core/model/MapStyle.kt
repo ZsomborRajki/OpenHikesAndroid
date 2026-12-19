@@ -268,7 +268,7 @@ object MapStyleCatalog {
      * not permitted on tile.openstreetmap.org." Only re-visits from the ordinary cache, honoring
      * its caching headers, are allowed. MapLibre's ambient cache does not read its
      * `stale-if-error`, so offline it can draw an older tile than that allows (see
-     * `useAmbientCache` in `:core:map`, and issue #376).
+     * `useAmbientCache` in `:core:map`).
      */
     val openStreetMapRaster = MapStyle(
         id = MapStyleId.OSM_RASTER,

@@ -74,10 +74,10 @@ class KeptRasterTilesTest {
         val keeper = FakeKeeper(claimable = setOf(nearKey))
         responses += tileResponse(etag = "\"v1\"", maxAgeSeconds = 3_600)
 
-        val load = tiles(keeper).load(RasterTileRequest(nearUrl))
+        val load = tiles(keeper).load(MapHttpRequest(nearUrl))
 
-        assertThat(load).isInstanceOf(RasterTileLoad.Bytes::class.java)
-        load as RasterTileLoad.Bytes
+        assertThat(load).isInstanceOf(MapHttpLoad.Bytes::class.java)
+        load as MapHttpLoad.Bytes
         assertThat(load.bytes).isEqualTo(TILE_BYTES)
         assertThat(load.etag).isEqualTo("\"v1\"")
         assertThat(load.expires).isEqualTo(now() + 3_600.seconds)
@@ -90,20 +90,20 @@ class KeptRasterTilesTest {
         val keeper = FakeKeeper(claimable = setOf(nearKey))
         responses += tileResponse()
 
-        val load = tiles(keeper).load(RasterTileRequest(farUrl))
+        val load = tiles(keeper).load(MapHttpRequest(farUrl))
 
-        assertThat(load).isInstanceOf(RasterTileLoad.Bytes::class.java)
+        assertThat(load).isInstanceOf(MapHttpLoad.Bytes::class.java)
         assertThat(keeper.keeps).isEmpty()
     }
 
     @Test
     fun aFreshCachedTileAsksNothingOfTheNetworkAndNothingOfMapLibresCache() = runTest {
         val keeper = FakeKeeper(claimable = setOf(nearKey))
-        val fresh = RasterTileRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() + 1.days)
+        val fresh = MapHttpRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() + 1.days)
 
         val load = tiles(keeper).load(fresh)
 
-        assertThat(load).isInstanceOf(RasterTileLoad.NotModified::class.java)
+        assertThat(load).isInstanceOf(MapHttpLoad.NotModified::class.java)
         assertThat(server.requestCount).isEqualTo(0)
         // MapLibre's cache is its own database: the tile is kept once MapLibre asks for it again.
         assertThat(keeper.keeps).isEmpty()
@@ -112,7 +112,7 @@ class KeptRasterTilesTest {
     @Test
     fun aFreshCachedTileAnotherHikeKeepsIsClaimedWithNoBytes() = runTest {
         val keeper = FakeKeeper(claimable = setOf(nearKey), kept = mutableMapOf(nearKey to TILE_BYTES))
-        val fresh = RasterTileRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() + 1.days)
+        val fresh = MapHttpRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() + 1.days)
 
         tiles(keeper).load(fresh)
 
@@ -125,11 +125,11 @@ class KeptRasterTilesTest {
     fun anExpiredTileNearTheHikeNotKeptYetComesBackWholeInTheOneRequest() = runTest {
         val keeper = FakeKeeper(claimable = setOf(nearKey))
         responses += tileResponse(etag = "\"v2\"")
-        val expired = RasterTileRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
+        val expired = MapHttpRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
 
         val load = tiles(keeper).load(expired)
 
-        assertThat((load as RasterTileLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
+        assertThat((load as MapHttpLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
         assertThat(server.requestCount).isEqualTo(1)
         assertThat(server.takeRequest().headers["If-None-Match"]).isNull()
         assertThat(keeper.keeps.single().bytes).isEqualTo(TILE_BYTES)
@@ -139,11 +139,11 @@ class KeptRasterTilesTest {
     fun anExpiredTileKeptAlreadyIsRevalidatedWithItsValidators() = runTest {
         val keeper = FakeKeeper(claimable = setOf(nearKey), kept = mutableMapOf(nearKey to TILE_BYTES))
         responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60").build()
-        val expired = RasterTileRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
+        val expired = MapHttpRequest(nearUrl, priorEtag = "\"v1\"", priorExpires = now() - 1.days)
 
         val load = tiles(keeper).load(expired)
 
-        assertThat(load).isInstanceOf(RasterTileLoad.NotModified::class.java)
+        assertThat(load).isInstanceOf(MapHttpLoad.NotModified::class.java)
         assertThat(server.takeRequest().headers["If-None-Match"]).isEqualTo("\"v1\"")
         assertThat(keeper.freshCopies).isEmpty()
     }
@@ -155,7 +155,7 @@ class KeptRasterTilesTest {
         val tiles = tiles(keeper)
 
         assertThat(tiles.accepts(nearUrl)).isTrue()
-        tiles.load(RasterTileRequest(nearUrl))
+        tiles.load(MapHttpRequest(nearUrl))
 
         assertThat(keeper.freshCopies.single().key).isEqualTo(nearKey)
         assertThat(keeper.freshCopies.single().bytes).isEqualTo(TILE_BYTES)
@@ -166,19 +166,19 @@ class KeptRasterTilesTest {
     fun withNoSignalAKeptTileAnswersAndNothingIsAsked() = runTest {
         val keeper = FakeKeeper(claimable = emptySet(), kept = mutableMapOf(nearKey to TILE_BYTES))
 
-        val load = tiles(keeper, online = false).load(RasterTileRequest(nearUrl))
+        val load = tiles(keeper, online = false).load(MapHttpRequest(nearUrl))
 
-        assertThat(load).isInstanceOf(RasterTileLoad.Bytes::class.java)
-        assertThat((load as RasterTileLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
+        assertThat(load).isInstanceOf(MapHttpLoad.Bytes::class.java)
+        assertThat((load as MapHttpLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
         assertThat(server.requestCount).isEqualTo(0)
     }
 
     @Test
     fun withNoSignalAndNothingKeptTheTileFails() = runTest {
-        val load = tiles(FakeKeeper(claimable = emptySet()), online = false).load(RasterTileRequest(nearUrl))
+        val load = tiles(FakeKeeper(claimable = emptySet()), online = false).load(MapHttpRequest(nearUrl))
 
-        assertThat(load).isInstanceOf(RasterTileLoad.Failed::class.java)
-        assertThat((load as RasterTileLoad.Failed).reason).isEqualTo(RasterTileLoad.Reason.CONNECTION)
+        assertThat(load).isInstanceOf(MapHttpLoad.Failed::class.java)
+        assertThat((load as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.CONNECTION)
         assertThat(server.requestCount).isEqualTo(0)
     }
 
@@ -187,9 +187,9 @@ class KeptRasterTilesTest {
         val keeper = FakeKeeper(claimable = emptySet(), kept = mutableMapOf(nearKey to TILE_BYTES))
         responses += MockResponse.Builder().code(503).build()
 
-        val load = tiles(keeper).load(RasterTileRequest(nearUrl))
+        val load = tiles(keeper).load(MapHttpRequest(nearUrl))
 
-        assertThat((load as RasterTileLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
+        assertThat((load as MapHttpLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
         assertThat(server.requestCount).isEqualTo(1)
     }
 
@@ -197,7 +197,7 @@ class KeptRasterTilesTest {
     fun aRevalidatedTileComesBackWithTheBytesMapLibreCouldNotDrawAndIsKept() = runTest {
         val keeper = FakeKeeper(claimable = setOf(nearKey))
         responses += MockResponse.Builder().code(304).addHeader("Cache-Control", "max-age=60").build()
-        val stale = RasterTileRequest(
+        val stale = MapHttpRequest(
             url = nearUrl,
             priorEtag = "\"v1\"",
             priorExpires = now() - 1.days,
@@ -206,7 +206,7 @@ class KeptRasterTilesTest {
 
         val load = tiles(keeper).load(stale)
 
-        assertThat((load as RasterTileLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
+        assertThat((load as MapHttpLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
         assertThat(load.expires).isEqualTo(now() + 60.seconds)
         assertThat(server.takeRequest().headers["If-None-Match"]).isEqualTo("\"v1\"")
         assertThat(keeper.keeps.single().bytes).isEqualTo(TILE_BYTES)
@@ -234,10 +234,10 @@ class KeptRasterTilesTest {
         assertThat(keeper.claimingHike(key)).isEqualTo(hike)
         responses += tileResponse()
 
-        val load = tiles(KeptRasterTileKeeper.of(keeper)).load(RasterTileRequest(url))
+        val load = tiles(KeptRasterTileKeeper.of(keeper)).load(MapHttpRequest(url))
         runCurrent()
 
-        assertThat((load as RasterTileLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
+        assertThat((load as MapHttpLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
         assertThat(store.usage.value.tileCount(hike)).isEqualTo(0)
 
         store.gate.complete(Unit)
@@ -268,9 +268,9 @@ class KeptRasterTilesTest {
         val locked = tiles(keeper, online = false, entitlement = { ProEntitlement.NOT_ENTITLED })
 
         assertThat(locked.accepts(nearUrl)).isFalse()
-        val load = locked.load(RasterTileRequest(nearUrl))
+        val load = locked.load(MapHttpRequest(nearUrl))
 
-        assertThat(load).isInstanceOf(RasterTileLoad.Failed::class.java)
+        assertThat(load).isInstanceOf(MapHttpLoad.Failed::class.java)
         assertThat(keeper.keeps).isEmpty()
         assertThat(server.requestCount).isEqualTo(0)
         // Nothing kept is deleted: the tiles stay for when Pro is back.
@@ -283,15 +283,15 @@ class KeptRasterTilesTest {
         val keeper = FakeKeeper(claimable = emptySet(), kept = mutableMapOf(nearKey to TILE_BYTES))
         val tiles = tiles(keeper, online = false, entitlement = { entitlement })
 
-        assertThat(tiles.load(RasterTileRequest(nearUrl))).isInstanceOf(RasterTileLoad.Bytes::class.java)
+        assertThat(tiles.load(MapHttpRequest(nearUrl))).isInstanceOf(MapHttpLoad.Bytes::class.java)
 
         entitlement = ProEntitlement.NOT_ENTITLED
         assertThat(tiles.accepts(nearUrl)).isFalse()
-        assertThat(tiles.load(RasterTileRequest(nearUrl))).isInstanceOf(RasterTileLoad.Failed::class.java)
+        assertThat(tiles.load(MapHttpRequest(nearUrl))).isInstanceOf(MapHttpLoad.Failed::class.java)
 
         entitlement = ProEntitlement.ENTITLED
-        val back = tiles.load(RasterTileRequest(nearUrl))
-        assertThat((back as RasterTileLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
+        val back = tiles.load(MapHttpRequest(nearUrl))
+        assertThat((back as MapHttpLoad.Bytes).bytes).isEqualTo(TILE_BYTES)
     }
 
     @Test
@@ -308,20 +308,22 @@ class KeptRasterTilesTest {
         entitlement: () -> ProEntitlement = { ProEntitlement.ENTITLED }
     ) = KeptRasterTiles(
         keeper = keeper,
-        httpClient = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                // Every provider host is answered by the local server; nothing leaves the machine.
-                val request = chain.request()
-                val local = server.url(request.url.encodedPath).newBuilder()
-                    .encodedQuery(request.url.encodedQuery)
-                    .build()
-                chain.proceed(request.newBuilder().url(local).build())
-            }
-            .build(),
+        fetcher = MapHttpFetcher(
+            tileClient = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    // Every provider host is answered by the local server; nothing leaves the machine.
+                    val request = chain.request()
+                    val local = server.url(request.url.encodedPath).newBuilder()
+                        .encodedQuery(request.url.encodedQuery)
+                        .build()
+                    chain.proceed(request.newBuilder().url(local).build())
+                }
+                .build(),
+            clock = clock,
+            ioDispatcher = StandardTestDispatcher(testScheduler)
+        ),
         tileNetworkPolicy = stubPolicy(online),
         mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key", thunderforestApiKey = "demo-key"),
-        clock = clock,
-        ioDispatcher = StandardTestDispatcher(testScheduler),
         entitlement = entitlement
     )
 
