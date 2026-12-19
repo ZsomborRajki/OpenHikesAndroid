@@ -66,11 +66,14 @@ dependencies {
     implementation(libs.androidx.wear.protolayout.expression)
     implementation(libs.androidx.wear.protolayout.material3)
     implementation(libs.androidx.wear.tiles)
+    // The bounded background retry of a walk the phone has not stored yet (WatchWalkBackgroundRetry).
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(projects.core.testing)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.robolectric)
     // The tile renderer a watch draws tiles with, for the unit test that inflates the tile and reads
     // back what TalkBack is given (PhoneRecordingTileTalkBackTest; unit tests run on debug only). A

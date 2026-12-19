@@ -1,0 +1,174 @@
+package app.openhikes.wear.ui
+
+import app.openhikes.core.common.watch.WatchLinkCodec
+import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WatchWalkSender
+import app.openhikes.core.common.watch.WatchWalkTransferCodec
+import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WatchPhoneRecording
+import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.model.WatchWalkAnswer
+import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
+import app.openhikes.core.testing.InMemoryWatchWalkOutbox
+import app.openhikes.core.testing.TestClock
+import app.openhikes.wear.follow.FollowServiceStarter
+import app.openhikes.wear.follow.TrailFollowController
+import app.openhikes.wear.link.PhoneRecordingRepository
+import app.openhikes.wear.record.FakeRecordingServiceStarter
+import app.openhikes.wear.record.FakeWatchLocationSource
+import app.openhikes.wear.record.InMemoryWatchJournalStore
+import app.openhikes.wear.record.WatchAndPhoneRecordingCheck
+import app.openhikes.wear.record.WatchRecorder
+import app.openhikes.wear.record.WatchRecordingFixtures
+import app.openhikes.wear.trail.InMemoryWatchTrailStore
+import app.openhikes.wear.trail.WatchTrailRepository
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+/**
+ * The home screen's model, against the real walk sender and recorder: its process starting sends
+ * nothing, and the home screen coming on screen offers the walks kept for the phone, once a
+ * showing.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TrailsViewModelTest {
+    private val clock = TestClock(WatchRecordingFixtures.START_MILLIS)
+    private val outbox = InMemoryWatchWalkOutbox()
+    private val phone = PhoneDouble()
+    private lateinit var sender: WatchWalkSender
+    private lateinit var mirror: PhoneRecordingRepository
+    private lateinit var recorder: WatchRecorder
+
+    /** The phone, in reach, storing every walk offered to it whole at once. */
+    private inner class PhoneDouble : WearableMessageLink {
+        val sent = mutableListOf<String>()
+
+        override val messages: Flow<WearableMessage> = emptyFlow()
+
+        override suspend fun nearbyPeers(capability: String): List<String> = listOf(PHONE)
+
+        override suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean {
+            sent += path
+            if (path == WatchLinkPaths.WALK_OFFER) {
+                WatchWalkTransferCodec.decodeOffer(payload)?.let { offer ->
+                    val answer = WatchWalkAnswer.Stored(offer.walkId, offer.digest)
+                    sender.receive(
+                        WearableMessage(PHONE, WatchLinkPaths.WALK_ANSWER, WatchWalkTransferCodec.encodeAnswer(answer))
+                    )
+                }
+            }
+            return true
+        }
+    }
+
+    /** A process of the watch's app as its start leaves it: the journal read, nothing asked for. */
+    private fun TestScope.process(): TrailsViewModel {
+        val io = UnconfinedTestDispatcher(testScheduler)
+        mirror = PhoneRecordingRepository(phone, clock, backgroundScope)
+        sender = WatchWalkSender(
+            phone,
+            outbox,
+            FakeWatchWalkRetryScheduler(),
+            WatchAndPhoneRecordingCheck({ recorder }, mirror),
+            1L,
+            io,
+            backgroundScope
+        )
+        val location = FakeWatchLocationSource()
+        val trails = WatchTrailRepository(phone, InMemoryWatchTrailStore(), clock, backgroundScope)
+        val follow = TrailFollowController(
+            trails = trails,
+            location = location,
+            tapper = {},
+            service = object : FollowServiceStarter {
+                override fun start() = Unit
+
+                override fun stop() = Unit
+            },
+            clock = clock,
+            scope = backgroundScope
+        )
+        recorder = WatchRecorder(
+            journal = InMemoryWatchJournalStore(),
+            outbox = outbox,
+            location = location,
+            service = FakeRecordingServiceStarter(),
+            phone = mirror,
+            follow = follow,
+            sender = sender,
+            units = { DistanceUnit.METRIC },
+            clock = clock,
+            ioDispatcher = io,
+            scope = backgroundScope
+        )
+        // What the app's start does with a walk kept for the phone: it reads the journal, no more.
+        recorder.load()
+        runCurrent()
+        return TrailsViewModel(trails, follow, location, mirror, recorder, sender)
+    }
+
+    @Test
+    fun theProcessStartingOffersNothingAndTheHomeScreenComingOnScreenOffersTheWalksOnce() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val viewModel = process()
+        advanceTimeBy(3_600_000L)
+        assertThat(phone.sent.filter { it.startsWith(WALK_PATHS) }).isEmpty()
+
+        viewModel.onShown()
+        runCurrent()
+
+        assertThat(phone.sent.count { it == WatchLinkPaths.WALK_OFFER }).isEqualTo(1)
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun eachShowingIsAnAskOfItsOwn() = runTest {
+        val viewModel = process()
+        viewModel.onShown()
+        runCurrent()
+
+        outbox.put(WatchRecordingFixtures.walk(id = "next"))
+        viewModel.onShown()
+        runCurrent()
+
+        assertThat(phone.sent.count { it == WatchLinkPaths.WALK_OFFER }).isEqualTo(1)
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun theHikerOpeningTheAppDuringAPhoneRecordingStillSendsAsBefore() = runTest {
+        outbox.put(WatchRecordingFixtures.walk())
+        val viewModel = process()
+        mirror.receive(
+            WearableMessage(
+                PHONE,
+                WatchLinkPaths.RECORDING,
+                WatchLinkCodec.encodeRecording(
+                    WatchPhoneRecording(state = WatchPhoneRecordingState.RECORDING, updatedAtEpochMillis = 1L)
+                )
+            )
+        )
+
+        viewModel.onShown()
+        runCurrent()
+
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    private companion object {
+        const val PHONE = "phone"
+
+        /** Every walk message's path begins so. */
+        val WALK_PATHS = WatchLinkPaths.WALK_OFFER.substringBeforeLast('/')
+    }
+}
