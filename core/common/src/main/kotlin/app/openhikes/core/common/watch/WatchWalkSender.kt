@@ -72,7 +72,8 @@ data class WaitingWalks(
  * app's process lives. The bounded retry that outlives the process ([WatchWalkRetryScheduler],
  * [WatchWalkBackgroundRetry]) is armed afresh by any round about to offer a walk with attempts left
  * to a phone in reach, just before its first message, except while an attempt runs, whose own
- * outcome carries the schedule on; a round that leaves no walk with attempts left lets it go. The
+ * outcome carries the schedule on (or which arms it as it ends, when that outcome was settled
+ * before the round's walks were read); a round that leaves no walk with attempts left lets it go. The
  * bound is the walks' own: each attempt counts against the versions it finds waiting, on the disk
  * beside them, and no ask, re-arming, or restart gives a version more.
  *
@@ -127,6 +128,9 @@ class WatchWalkSender @Inject constructor(
 
     /** Background attempts under way ([retryInBackground]); their own outcome ends the retry. Under [lock]. */
     private var backgroundAttempts = 0
+
+    /** A round left the arming to an attempt under way, which arms once it ends without going on. Under [lock]. */
+    private var armLeftToAttempt = false
 
     /** Rejections this run that could not be written down; under [lock]. */
     private val rejectedThisRun = mutableSetOf<String>()
@@ -209,27 +213,43 @@ class WatchWalkSender @Inject constructor(
      */
     suspend fun retryInBackground(): WatchWalkRetryOutcome {
         synchronized(lock) { backgroundAttempts += 1 }
-        return try {
-            val due = reload().filter { offers(it.walkId, asked = false) && hasAttemptsLeft(it.walkId) }
-            when {
-                due.isEmpty() -> WatchWalkRetryOutcome(WatchWalkRetrySituation.NOTHING_TO_OFFER)
-                !countAttempt(due) -> WatchWalkRetryOutcome(WatchWalkRetrySituation.UNCOUNTED)
-                link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).isEmpty() ->
-                    WatchWalkRetryOutcome(WatchWalkRetrySituation.PHONE_OUT_OF_REACH)
-                else -> {
-                    // Joins a round under way, and runs another after it, rather than racing it.
-                    startRound(asked = false).join()
-                    val left = reload().filter { isOffered(it.walkId) }
-                    val situation = when {
-                        left.isEmpty() -> WatchWalkRetrySituation.DELIVERED
-                        synchronized(lock) { lastRoundHeldForRecording } -> WatchWalkRetrySituation.RECORDING
-                        else -> WatchWalkRetrySituation.LEFT_UNSENT
-                    }
-                    WatchWalkRetryOutcome(situation, attemptsLeft = left.any { hasAttemptsLeft(it.walkId) })
-                }
-            }
+        val outcome = try {
+            attemptOnce()
         } finally {
             synchronized(lock) { backgroundAttempts -= 1 }
+        }
+        // A round that began while this attempt ran left the schedule to it. Should the attempt
+        // have settled its outcome before reading that round's walks (no phone, nothing due, or its
+        // count not written), it arms the schedule that round would have, rather than end the retry
+        // with that round's walk left unsent.
+        val armLeft = synchronized(lock) {
+            (armLeftToAttempt && backgroundAttempts == 0).also { if (it) armLeftToAttempt = false }
+        }
+        if (armLeft && !outcome.triesAgain && reload().any { isOffered(it.walkId) && hasAttemptsLeft(it.walkId) }) {
+            retryScheduler.arm()
+        }
+        return outcome
+    }
+
+    /** [retryInBackground]'s attempt itself, counted among those under way. */
+    private suspend fun attemptOnce(): WatchWalkRetryOutcome {
+        val due = reload().filter { offers(it.walkId, asked = false) && hasAttemptsLeft(it.walkId) }
+        return when {
+            due.isEmpty() -> WatchWalkRetryOutcome(WatchWalkRetrySituation.NOTHING_TO_OFFER)
+            !countAttempt(due) -> WatchWalkRetryOutcome(WatchWalkRetrySituation.UNCOUNTED)
+            link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).isEmpty() ->
+                WatchWalkRetryOutcome(WatchWalkRetrySituation.PHONE_OUT_OF_REACH)
+            else -> {
+                // Joins a round under way, and runs another after it, rather than racing it.
+                startRound(asked = false).join()
+                val left = reload().filter { isOffered(it.walkId) }
+                val situation = when {
+                    left.isEmpty() -> WatchWalkRetrySituation.DELIVERED
+                    synchronized(lock) { lastRoundHeldForRecording } -> WatchWalkRetrySituation.RECORDING
+                    else -> WatchWalkRetrySituation.LEFT_UNSENT
+                }
+                WatchWalkRetryOutcome(situation, attemptsLeft = left.any { hasAttemptsLeft(it.walkId) })
+            }
         }
     }
 
@@ -354,9 +374,13 @@ class WatchWalkSender @Inject constructor(
         // No phone in reach arms nothing: its coming back starts a round of its own.
         if (phone == null) return RoundOutcome(offered = false, allSent = pending.isEmpty())
         // Before the first message, so a process that ends mid-send is retried as well. An attempt
-        // under way carries the schedule on by its own outcome, which reads the walks again.
-        if (synchronized(lock) { backgroundAttempts == 0 } && pending.any { hasAttemptsLeft(it.walkId) }) {
-            retryScheduler.arm()
+        // under way carries the schedule on by its own outcome, which reads the walks again, or
+        // arms it as it ends when it settled that outcome without them.
+        if (pending.any { hasAttemptsLeft(it.walkId) }) {
+            val armNow = synchronized(lock) {
+                (backgroundAttempts == 0).also { armLeftToAttempt = !it }
+            }
+            if (armNow) retryScheduler.arm()
         }
         // Oldest first. A walk the phone cannot take now ends the round; the next round tries again.
         // The hold is asked again before each walk, since the recorder may set it meanwhile.

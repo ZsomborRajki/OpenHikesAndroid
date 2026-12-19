@@ -10,7 +10,8 @@ interface WatchWalkRetryScheduler {
     /**
      * Starts the retry's schedule over: its first attempt comes its first delay from now, whether or
      * not it was armed. Called just before a round offers a walk that has attempts left, never while
-     * an attempt runs, so a schedule replaced here has no attempt under way to lose. The bound is
+     * an attempt runs: a round that comes then leaves it to that attempt, which arms it only once
+     * its outcome is settled. So a schedule replaced here has no attempt under way to lose. The bound is
      * not the schedule's: it is the walks' own count of attempts, which arming never resets.
      */
     fun arm()

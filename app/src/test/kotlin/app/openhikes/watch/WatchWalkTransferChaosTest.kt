@@ -107,7 +107,7 @@ class WatchWalkTransferChaosTest {
     /** The device a recording runs on. */
     private enum class Recorder { PHONE, WATCH }
 
-    private inner class Run(seed: Long, private val phoneFolder: File) {
+    private inner class Run(private val seed: Long, private val phoneFolder: File) {
         private val random = Random(seed)
         private val walks = listOf(
             WatchWalkFixtures.walk(id = "first-$seed"),
@@ -375,7 +375,12 @@ class WatchWalkTransferChaosTest {
 
         /** Runs the chaos and checks it; how many recordings it saw. */
         fun go(): Int {
-            goAndCheck()
+            try {
+                goAndCheck()
+            } catch (failure: AssertionError) {
+                // The seed replays the run that failed.
+                throw AssertionError("Seed $seed: ${failure.message}", failure)
+            }
             return recordingsStarted
         }
 

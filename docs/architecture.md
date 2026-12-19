@@ -782,7 +782,9 @@ own crash-safe journal and hands it to the phone's library.
   from the end of each run, that Doze and the standby bucket stretch. While an
   attempt runs, a round started meanwhile leaves the schedule to it: the attempt
   reads the walks again after its round and goes on while any has attempts
-  left, at the schedule's next, longer, wait. A round that leaves no walk with
+  left, at the schedule's next, longer, wait; one that settled its outcome
+  before reading them (no phone, nothing due, its count not written) arms the
+  schedule as it ends instead. A round that leaves no walk with
   attempts left lets the work go, unless an attempt runs. Each attempt waits for
   the recorder to read its journal and checks, at run time and cheapest first:
   a walk with attempts left (the disk), a phone in reach (no message

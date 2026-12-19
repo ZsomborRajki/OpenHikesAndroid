@@ -81,7 +81,9 @@ data class WatchWalkRetryOutcome(val situation: WatchWalkRetrySituation, val att
  * These are minimums: WorkManager counts each wait from the end of the run before, and Doze and
  * the app's standby bucket stretch them. While an attempt runs, a round started meanwhile (an ask
  * among them) leaves the schedule to it: the attempt reads the waiting walks again once its round
- * is over, and goes on while any has attempts left, at the schedule's next, longer, wait. A round
+ * is over, and goes on while any has attempts left, at the schedule's next, longer, wait; one that
+ * settled its outcome before reading them (no phone, nothing due, its count not written) arms the
+ * schedule as it ends instead. A round
  * that leaves no walk with attempts left lets the schedule go. The first attempt comes after the
  * process's own retries at one and three minutes, each of which starts the schedule over, so a
  * process still running delivers first.

@@ -54,6 +54,7 @@ class WatchWalkSenderTest {
         var answers = true
         var verdict: ((WatchWalk) -> WatchWalkAnswer?)? = null
         var beforeOffer: () -> Unit = {}
+        var beforePeers: suspend () -> Unit = {}
         var afterStored: () -> Unit = {}
         val stored = mutableMapOf<String, WatchWalk>()
         val received = mutableMapOf<String, ByteArray>()
@@ -61,8 +62,10 @@ class WatchWalkSenderTest {
 
         override val messages: Flow<WearableMessage> = emptyFlow()
 
-        override suspend fun nearbyPeers(capability: String): List<String> =
-            if (nearby && capability == WatchLinkPaths.PHONE_CAPABILITY) listOf(PHONE) else emptyList()
+        override suspend fun nearbyPeers(capability: String): List<String> {
+            beforePeers()
+            return if (nearby && capability == WatchLinkPaths.PHONE_CAPABILITY) listOf(PHONE) else emptyList()
+        }
 
         override suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean {
             if (!nearby) return false
@@ -609,6 +612,37 @@ class WatchWalkSenderTest {
         advanceUntilDue()
         assertThat(retries.runAttemptFor(sender).situation).isEqualTo(WatchWalkRetrySituation.DELIVERED)
         assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun aRoundLeftToAnAttemptThatEndsTheRetryWithoutReadingItsWalkIsArmedAsTheAttemptEnds() = runTest {
+        outbox.put(WatchWalkFixtures.walk(id = "first"))
+        phone.verdict = { unavailable(it) }
+        val sender = started()
+        sender.send()
+        runCurrent()
+        advanceUntilDue()
+
+        // While the attempt asks whether the phone is in reach, Stop keeps a second walk and asks:
+        // its round finds the phone, leaves the schedule to the attempt, and fails. The phone is
+        // gone by the time the attempt hears back, so the attempt ends the retry without reading
+        // that round's walk; it arms the schedule the round left to it.
+        var stopped = false
+        phone.beforePeers = {
+            if (!stopped) {
+                stopped = true
+                outbox.put(WatchWalkFixtures.walk(id = "second", startedAt = WatchWalkFixtures.START_MILLIS + 60_000L))
+                sender.send()
+                runCurrent()
+                phone.nearby = false
+            }
+        }
+        val outcome = retries.runAttemptFor(sender)
+
+        assertThat(outcome.situation).isEqualTo(WatchWalkRetrySituation.PHONE_OUT_OF_REACH)
+        assertThat(phone.paths).contains(WatchLinkPaths.WALK_OFFER)
+        assertThat(retries.isArmed).isTrue()
+        assertThat(outbox.walkIds).containsExactly("first", "second").inOrder()
     }
 
     @Test
