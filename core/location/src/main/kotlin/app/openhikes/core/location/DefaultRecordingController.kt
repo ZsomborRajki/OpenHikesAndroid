@@ -134,6 +134,12 @@ internal class DefaultRecordingController @Inject constructor(
         scope = applicationScope,
         onReplayFix = { fix, receivedAt -> lifecycleSupport.acceptFix(fix, receivedAt) },
         onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
+        onApplyEnergyProfile = { isAutoPaused, pauseJournalOnFailure ->
+            lifecycleSupport.applyEnergyProfileChange(
+                isAutoPaused = isAutoPaused,
+                pauseJournalOnFailure = pauseJournalOnFailure
+            )
+        },
         onLiveRebuilt = { points -> liveTrailMatcher.rebuildFromNormalized(points) }
     )
     private val lifecycleSupport: RecordingLifecycleSupport = RecordingLifecycleSupport(
@@ -246,7 +252,11 @@ internal class DefaultRecordingController @Inject constructor(
                 engineMutex.withLock {
                     runtime.lastPowerState = power
                     if (runtime.stateFlow.value.isActive) {
-                        runtime.applyEnergyProfile(autoPauseSupport.isAutoPaused)
+                        val isAutoPaused = autoPauseSupport.isAutoPaused
+                        lifecycleSupport.applyEnergyProfileChange(
+                            isAutoPaused = isAutoPaused,
+                            pauseJournalOnFailure = !isAutoPaused
+                        )
                     }
                 }
             }

@@ -179,22 +179,19 @@ internal class RecordingSessionRuntime(
         return elapsedMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND
     }
 
-    fun applyEnergyProfile(isAutoPaused: Boolean): RecordingEnergyProfile {
-        val profile = RecordingEnergyPolicy.profile(
-            RecordingEnergyPolicy.Conditions(
-                isLowPowerModeEnabled = lastPowerState.isPowerSaveMode,
-                thermalSeverity = lastPowerState.thermalSeverity,
-                isStationary = accumulator.isStationary,
-                isAutoPaused = isAutoPaused
-            )
+    fun computeEnergyProfile(isAutoPaused: Boolean): RecordingEnergyProfile = RecordingEnergyPolicy.profile(
+        RecordingEnergyPolicy.Conditions(
+            isLowPowerModeEnabled = lastPowerState.isPowerSaveMode,
+            thermalSeverity = lastPowerState.thermalSeverity,
+            isStationary = accumulator.isStationary,
+            isAutoPaused = isAutoPaused
         )
+    )
+
+    fun publishEnergyProfile(profile: RecordingEnergyProfile) {
         if (stateFlow.value.energyProfile != profile) {
             stateFlow.value = stateFlow.value.copy(energyProfile = profile)
         }
-        if (stateFlow.value.isCapturingFixes || isAutoPaused) {
-            locationFeed.updateProfile(profile)
-        }
-        return profile
     }
 
     fun rebuildLiveState(points: List<RecordingPoint>) {

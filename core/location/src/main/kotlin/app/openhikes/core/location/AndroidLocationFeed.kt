@@ -7,14 +7,16 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.CancellationSignal
-import android.os.Looper
 import androidx.core.content.ContextCompat
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingEnergyReason
+import app.openhikes.core.model.RecordingFailure
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -27,16 +29,71 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
+ * Platform registration seam for [AndroidLocationFeed] so unit tests can drive missing providers,
+ * permission changes at registration, provider disappearance during replacement, and retries
+ * without real GPS hardware or OS permission revocation.
+ */
+internal interface LocationUpdateRegistrar {
+    fun resolveProvider(): String?
+
+    fun requestUpdates(provider: String, request: LocationRequest, listener: LocationListener)
+
+    fun removeUpdates(listener: LocationListener)
+}
+
+internal class PlatformLocationUpdateRegistrar(
+    private val locationManager: LocationManager?,
+    private val executor: Executor
+) : LocationUpdateRegistrar {
+    override fun resolveProvider(): String? {
+        val manager = locationManager ?: return null
+        val allProviders = runCatching { manager.allProviders }.getOrDefault(emptyList())
+        return when {
+            LocationManager.GPS_PROVIDER in allProviders &&
+                runCatching { manager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.GPS_PROVIDER
+            LocationManager.FUSED_PROVIDER in allProviders -> LocationManager.FUSED_PROVIDER
+            LocationManager.GPS_PROVIDER in allProviders -> LocationManager.GPS_PROVIDER
+            else -> null
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    override fun requestUpdates(provider: String, request: LocationRequest, listener: LocationListener) {
+        val manager = locationManager ?: throw IllegalArgumentException("LocationManager unavailable")
+        manager.requestLocationUpdates(provider, request, executor, listener)
+    }
+
+    override fun removeUpdates(listener: LocationListener) {
+        locationManager?.removeUpdates(listener)
+    }
+}
+
+/**
  * Production [LocationFeed] backed by Android's [LocationManager] using GPS/Fused providers
- * with explicit permission gating and full sensor teardown when paused or stopped.
+ * with explicit permission gating, atomic registration/replacement, and full sensor teardown
+ * when paused or stopped.
  */
 @Singleton
-internal class AndroidLocationFeed @Inject constructor(@ApplicationContext private val context: Context) :
-    LocationFeed {
-    private val locationManager: LocationManager? =
-        context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+internal class AndroidLocationFeed internal constructor(
+    private val context: Context,
+    private val registrar: LocationUpdateRegistrar,
+    private val permissionReader: () -> LocationPermissionStatus
+) : LocationFeed {
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(
+        context = context,
+        registrar = PlatformLocationUpdateRegistrar(
+            locationManager = context.getSystemService(LocationManager::class.java),
+            executor = context.mainExecutor
+        ),
+        permissionReader = { readPermissionStatus(context) }
+    )
 
-    private val permissionStatusState = MutableStateFlow(readPermissionStatus())
+    private val locationManager: LocationManager? =
+        context.getSystemService(LocationManager::class.java)
+
+    private val permissionStatusState = MutableStateFlow(permissionReader())
     private val fixesFlow = MutableSharedFlow<LocationFix>(extraBufferCapacity = FIX_BUFFER_CAPACITY)
     private val activeProfileState = MutableStateFlow<RecordingEnergyProfile?>(null)
     private var isListening = false
@@ -54,49 +111,53 @@ internal class AndroidLocationFeed @Inject constructor(@ApplicationContext priva
     override val activeProfile: StateFlow<RecordingEnergyProfile?> = activeProfileState.asStateFlow()
 
     override fun refreshPermissionStatus() {
-        permissionStatusState.value = readPermissionStatus()
+        permissionStatusState.value = permissionReader()
     }
 
-    @SuppressLint("MissingPermission")
-    override fun startUpdates(profile: RecordingEnergyProfile) {
+    override fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult {
         refreshPermissionStatus()
-        val manager = locationManager
-        val canRequest = permissionStatusState.value == LocationPermissionStatus.GRANTED_FINE && manager != null
-        val provider = if (canRequest) resolveProvider(manager) else null
-        if (provider != null && manager != null) {
-            stopUpdates()
-            activeProfileState.value = profile
-            val minDistanceMeters = if (
-                profile.reason == RecordingEnergyReason.AUTO_PAUSED ||
-                profile.reason == RecordingEnergyReason.PAUSED_WATCH
-            ) {
-                profile.distanceFilterMeters.toFloat()
-            } else {
-                ACTIVE_MIN_DISTANCE_METERS
-            }
-            manager.requestLocationUpdates(
-                provider,
-                profile.updateIntervalMillis,
-                minDistanceMeters,
-                listener,
-                Looper.getMainLooper()
-            )
-            isListening = true
+        val status = permissionStatusState.value
+        val provider = if (status == LocationPermissionStatus.GRANTED_FINE) registrar.resolveProvider() else null
+        stopUpdates()
+        return when {
+            status != LocationPermissionStatus.GRANTED_FINE -> LocationRegistrationResult.PermissionDenied(status)
+            provider == null -> LocationRegistrationResult.ProviderUnavailable("No usable location provider available")
+            else -> requestUpdatesWithRegistrar(provider, profile)
         }
     }
 
-    override fun updateProfile(profile: RecordingEnergyProfile) {
-        if (activeProfileState.value == profile && isListening) return
-        if (isListening) {
-            startUpdates(profile)
-        } else {
+    private fun requestUpdatesWithRegistrar(
+        provider: String,
+        profile: RecordingEnergyProfile
+    ): LocationRegistrationResult {
+        val request = buildLocationRequest(profile)
+        return try {
+            registrar.requestUpdates(provider, request, listener)
+            isListening = true
             activeProfileState.value = profile
+            LocationRegistrationResult.Registered
+        } catch (_: SecurityException) {
+            isListening = false
+            activeProfileState.value = null
+            refreshPermissionStatus()
+            LocationRegistrationResult.PermissionDenied(permissionStatusState.value)
+        } catch (error: IllegalArgumentException) {
+            isListening = false
+            activeProfileState.value = null
+            LocationRegistrationResult.ProviderUnavailable(error.message)
         }
     }
+
+    override fun updateProfile(profile: RecordingEnergyProfile): LocationRegistrationResult =
+        if (activeProfileState.value == profile && isListening) {
+            LocationRegistrationResult.Registered
+        } else {
+            startUpdates(profile)
+        }
 
     override fun stopUpdates() {
         if (isListening) {
-            runCatching { locationManager?.removeUpdates(listener) }
+            runCatching { registrar.removeUpdates(listener) }
             isListening = false
         }
         activeProfileState.value = null
@@ -166,31 +227,50 @@ internal class AndroidLocationFeed @Inject constructor(@ApplicationContext priva
             }
         }
 
-    private fun readPermissionStatus(): LocationPermissionStatus {
-        val hasFine = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasFine) return LocationPermissionStatus.GRANTED_FINE
-
-        val hasCoarse = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        return if (hasCoarse) LocationPermissionStatus.GRANTED_COARSE else LocationPermissionStatus.DENIED
-    }
-
-    private fun resolveProvider(manager: LocationManager): String? = when {
-        manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-        manager.allProviders.contains(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-        manager.allProviders.contains(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-        else -> null
+    private fun buildLocationRequest(profile: RecordingEnergyProfile): LocationRequest {
+        val minDistanceMeters = if (
+            profile.reason == RecordingEnergyReason.AUTO_PAUSED ||
+            profile.reason == RecordingEnergyReason.PAUSED_WATCH
+        ) {
+            profile.distanceFilterMeters.toFloat()
+        } else {
+            ACTIVE_MIN_DISTANCE_METERS
+        }
+        return LocationRequest.Builder(profile.updateIntervalMillis)
+            .setMinUpdateIntervalMillis(profile.updateIntervalMillis)
+            .setMinUpdateDistanceMeters(minDistanceMeters)
+            .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+            .build()
     }
 
     private companion object {
         const val FIX_BUFFER_CAPACITY = 64
         const val ACTIVE_MIN_DISTANCE_METERS = 0f
+
+        fun readPermissionStatus(context: Context): LocationPermissionStatus {
+            val hasFine = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasFine) return LocationPermissionStatus.GRANTED_FINE
+
+            val hasCoarse = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+            return if (hasCoarse) LocationPermissionStatus.GRANTED_COARSE else LocationPermissionStatus.DENIED
+        }
     }
+}
+
+internal fun LocationRegistrationResult.toRecordingFailure(): RecordingFailure? = when (this) {
+    LocationRegistrationResult.Registered -> null
+    is LocationRegistrationResult.PermissionDenied -> when (status) {
+        LocationPermissionStatus.GRANTED_COARSE -> RecordingFailure.PreciseLocationRequired
+        LocationPermissionStatus.DENIED,
+        LocationPermissionStatus.GRANTED_FINE -> RecordingFailure.LocationDenied
+    }
+    is LocationRegistrationResult.ProviderUnavailable -> RecordingFailure.LocationUnavailable
 }
 
 /** The platform [Location] as a [LocationFix]; a missing accuracy reads as unknown, never as exact. */
