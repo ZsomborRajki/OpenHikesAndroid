@@ -32,7 +32,10 @@ data class PlayManifestInventory(
         const val FOREGROUND_SERVICE = "Foreground service"
         const val EXPORTED = "Exported"
 
-        /** Set on an application module's unit-test tasks by build-logic's `configureGooglePlayRecordTests`. */
+        /**
+         * Set on an application module's `testGooglePlayRecord` task by build-logic's
+         * `configureGooglePlayRecordTests`.
+         */
         const val RELEASE_MANIFEST_PROPERTY = "openhikes.releaseMergedManifest"
         const val RECORD_PROPERTY = "openhikes.googlePlayRecord"
 
