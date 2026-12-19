@@ -220,24 +220,11 @@ internal class HttpElevationSquareDataSource @Inject constructor(
     private suspend fun fetchSquareCoalesced(square: ElevationSquare, archive: ElevationArchiveSource): SquareAnswer {
         if (!canIssueNetworkRequest()) return SquareAnswer.Error
         val key = SquareFetchKey(archiveName = archive.archiveName, square = square)
-        val existing = inFlight[key]
-        val active = if (existing != null) {
-            existing
-        } else {
-            val created = applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
+        return inFlight.joinOrStartSharedFetch(key) {
+            applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
                 fetchAndKeepSquare(square, archive)
             }
-            val winner = inFlight.putIfAbsent(key, created)
-            if (winner != null) {
-                created.cancel()
-                winner
-            } else {
-                created.invokeOnCompletion { inFlight.remove(key, created) }
-                created.start()
-                created
-            }
-        }
-        return active.await()
+        }.await()
     }
 
     /**
@@ -373,7 +360,21 @@ internal class HttpElevationSquareDataSource @Inject constructor(
     }
 }
 
-private class ElevationSquareDiskCache(private val cacheDir: File, private val clock: OpenHikesClock) {
+/**
+ * The data source's disk cache of squares, one `<square>.ohel` file each (empty for sea), kept for
+ * [CACHE_LIFETIME_MILLIS] and trimmed to the newest [HttpElevationSquareDataSource.MAX_CACHED_FILES].
+ *
+ * A square is written to a temporary file of its own and renamed into place, so a reader never
+ * opens half a square and two writers of one square (two fetches under different archive names,
+ * or two caches over one directory) never write into each other's file: the last rename wins
+ * whole. [beforeMoveIntoPlace] runs with a written temporary file just before its rename; only
+ * tests pass it, to put a second writer exactly there.
+ */
+internal class ElevationSquareDiskCache(
+    private val cacheDir: File,
+    private val clock: OpenHikesClock,
+    private val beforeMoveIntoPlace: (File) -> Unit = {}
+) {
     fun readSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquareFile?> {
         val found = LinkedHashMap<ElevationSquare, ElevationSquareFile?>()
         for (square in squares) {
@@ -421,6 +422,7 @@ private class ElevationSquareDiskCache(private val cacheDir: File, private val c
                 out.flush()
             }
             uniqueTmp.setLastModified(clock.nowEpochMillis())
+            beforeMoveIntoPlace(uniqueTmp)
             try {
                 Files.move(
                     uniqueTmp.toPath(),

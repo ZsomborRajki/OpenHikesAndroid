@@ -325,53 +325,29 @@ class HttpElevationSquareDataSourceTest {
     }
 
     @Test
-    fun overlappingWritersUseSeparateTempFilesWithoutCorruptingLandCacheToSea() = runBlocking {
-        val sharedSquare = ElevationSquare(row = 338, column = 1_542)
-        val payload = buildValidSquareBytes(sharedSquare, constantHeight = 910)
-        val extraSquares = List(12) { idx -> ElevationSquare(row = 338, column = 1_700 + idx) }
-        val extraPayloads = extraSquares.associateWith { sq -> buildValidSquareBytes(sq, constantHeight = 620) }
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                val target = request.target
-                return when {
-                    target == "/elevation-20261126-20/12/1542/338.bin" ->
-                        MockResponse.Builder().code(200).body(Buffer().write(payload)).build()
-                    else -> {
-                        val col = target.substringAfter("/12/").substringBefore("/").toIntOrNull()
-                        val sq = extraSquares.firstOrNull { it.column == col }
-                        val bytes = sq?.let { extraPayloads[it] }
-                        if (bytes != null) {
-                            MockResponse.Builder().code(200).body(Buffer().write(bytes)).build()
-                        } else {
-                            MockResponse.Builder().code(404).build()
-                        }
-                    }
-                }
-            }
-        }
+    fun overlappingWritersUseSeparateTempFilesWithoutCorruptingLandCacheToSea() {
+        val square = ElevationSquare(row = 338, column = 1_542)
+        val name = ElevationSquareGrid.recordName(square)
+        val cacheDir = File(tempDir, "concurrent_writers")
+        val clock = TestClock(1_780_000_000_000L)
+        val landTempFiles = mutableListOf<File>()
+        val seaTempFiles = mutableListOf<File>()
+        // A second writer of the same square: a sea answer from a fetch under another archive name,
+        // or another cache over the same directory.
+        val seaWriter = ElevationSquareDiskCache(cacheDir, clock, beforeMoveIntoPlace = { seaTempFiles += it })
+        val landWriter = ElevationSquareDiskCache(cacheDir, clock, beforeMoveIntoPlace = { landTemp ->
+            landTempFiles += landTemp
+            // The sea writer writes and renames its square while the land writer's is still in
+            // its temporary file.
+            seaWriter.writeAndTrim(name, ByteArray(0))
+        })
 
-        Executors.newFixedThreadPool(12).asCoroutineDispatcher().use { pool ->
-            val cacheSubdir = "concurrent_writers"
-            val harness = createDataSource(allowsNetwork = true, ioDispatcher = pool, cacheSubdir = cacheSubdir)
-            val batches = extraSquares.map { extra ->
-                async(pool) { harness.dataSource.readSquares(listOf(sharedSquare, extra)) }
-            }.awaitAll()
-            for (batch in batches) {
-                val loaded = batch as ElevationSquaresBatchAnswer.Loaded
-                assertThat(loaded.squares[sharedSquare]?.heightAt(0)).isEqualTo(910.0)
-            }
+        landWriter.writeAndTrim(name, buildValidSquareBytes(square, constantHeight = 910))
 
-            // Re-reading from disk cache must never observe a 0-byte (sea-level) file or leftover temp files.
-            val cacheDir = File(tempDir, cacheSubdir)
-            assertThat(cacheDir.listFiles { f -> f.name.endsWith(".tmp") }.orEmpty()).isEmpty()
-            val offlineHarness = createDataSource(allowsNetwork = false, ioDispatcher = pool, cacheSubdir = cacheSubdir)
-            offlineHarness.clock.advanceBy(Duration.ofSeconds(65L))
-            val fromDisk = offlineHarness.dataSource.readSquares(listOf(sharedSquare))
-                as ElevationSquaresBatchAnswer.Loaded
-            assertThat(fromDisk.squares[sharedSquare]?.heightAt(0)).isEqualTo(910.0)
-            harness.scope.cancel()
-            offlineHarness.scope.cancel()
-        }
+        assertThat(seaTempFiles.single()).isNotEqualTo(landTempFiles.single())
+        // The land writer renamed last, so its whole square is the one kept, never the sea's.
+        assertThat(landWriter.readSquares(listOf(square))[square]?.heightAt(0)).isEqualTo(910.0)
+        assertThat(cacheDir.listFiles { f -> f.name.endsWith(".tmp") }.orEmpty()).isEmpty()
     }
 
     @Test
