@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.wear.compose.foundation.LocalAmbientModeManager
+import androidx.wear.compose.foundation.rememberAmbientModeManager
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.SwipeToDismissBox
 import app.openhikes.core.model.WatchTrail
@@ -45,9 +48,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) openRequest = screenRequested(intent)
         setContent {
-            OpenHikesWatchTheme {
-                AppScaffold {
-                    WatchApp(openRequest = openRequest, onOpenHandled = { openRequest = null })
+            val ambientModeManager = rememberAmbientModeManager()
+            CompositionLocalProvider(LocalAmbientModeManager provides ambientModeManager) {
+                OpenHikesWatchTheme {
+                    AppScaffold {
+                        WatchApp(openRequest = openRequest, onOpenHandled = { openRequest = null })
+                    }
                 }
             }
         }

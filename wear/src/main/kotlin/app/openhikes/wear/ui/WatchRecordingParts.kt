@@ -4,11 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -27,10 +24,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TextButton
 import app.openhikes.wear.R
-import app.openhikes.wear.format.WatchFigureFormatter
-import app.openhikes.wear.format.figureLocale
 import app.openhikes.wear.record.WatchWalkClock
-import kotlinx.coroutines.delay
 
 /** A line of small text on the watch's recording screen; [live] lets TalkBack read it as it changes. */
 @Composable
@@ -64,21 +58,11 @@ internal fun RecordDismissibleNote(textRes: Int, onDismiss: () -> Unit) {
  */
 @Composable
 internal fun WalkClock(clock: WatchWalkClock, nowEpochMillis: () -> Long) {
-    val activeMillis by produceState(initialValue = clock.activeMillisAt(nowEpochMillis()), clock) {
-        value = clock.activeMillisAt(nowEpochMillis())
-        while (clock.isRunning) {
-            delay(WALK_CLOCK_TICK_MILLIS)
-            value = clock.activeMillisAt(nowEpochMillis())
-        }
-    }
-    val label = stringResource(R.string.time_hiking)
-    val reading = WatchFigureFormatter.clock(activeMillis / MILLIS_PER_SECOND, LocalResources.current.figureLocale)
-    Text(
-        text = reading,
-        style = MaterialTheme.typography.numeralSmall,
-        modifier = Modifier
-            .testTag(WatchTestTags.RECORD_CLOCK)
-            .semantics { contentDescription = "$label $reading" }
+    RecordingClock(
+        anchorKey = clock,
+        isRunning = clock.isRunning,
+        elapsedSecondsNow = { clock.activeMillisAt(nowEpochMillis()) / MILLIS_PER_SECOND },
+        testTag = WatchTestTags.RECORD_CLOCK
     )
 }
 
@@ -133,5 +117,4 @@ internal fun RecordConfirmDialog(
     )
 }
 
-private const val WALK_CLOCK_TICK_MILLIS = 1_000L
 private const val MILLIS_PER_SECOND = 1000.0

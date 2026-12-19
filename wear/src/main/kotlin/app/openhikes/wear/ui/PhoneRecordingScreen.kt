@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,8 +40,6 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
-import app.openhikes.wear.format.figureLocale
-import kotlinx.coroutines.delay
 
 /**
  * The phone's hike on the wrist. Stateless: [state] in, presses out.
@@ -250,21 +246,12 @@ private fun PhoneRecordingClock(
     nowMonotonicMillis: () -> Long,
     modifier: Modifier = Modifier
 ) {
-    val elapsedSeconds by produceState(initialValue = held.elapsedSecondsAt(nowMonotonicMillis()), held) {
-        value = held.elapsedSecondsAt(nowMonotonicMillis())
-        while (held.clockAnchorMonotonicMillis != null) {
-            delay(CLOCK_TICK_MILLIS)
-            value = held.elapsedSecondsAt(nowMonotonicMillis())
-        }
-    }
-    val label = stringResource(R.string.time_hiking)
-    val reading = WatchFigureFormatter.clock(elapsedSeconds, LocalResources.current.figureLocale)
-    Text(
-        text = reading,
-        style = MaterialTheme.typography.numeralSmall,
+    RecordingClock(
+        anchorKey = held,
+        isRunning = held.clockAnchorMonotonicMillis != null,
+        elapsedSecondsNow = { held.elapsedSecondsAt(nowMonotonicMillis()) },
+        testTag = WatchTestTags.CLOCK,
         modifier = modifier
-            .testTag(WatchTestTags.CLOCK)
-            .semantics { contentDescription = "$label $reading" }
     )
 }
 
@@ -366,5 +353,3 @@ private fun StopConfirmation(visible: Boolean, onConfirm: () -> Unit, onDismiss:
         text = { Text(stringResource(R.string.stop_confirm_body)) }
     )
 }
-
-private const val CLOCK_TICK_MILLIS = 1_000L
