@@ -29,6 +29,14 @@ import kotlin.math.roundToInt
  * then rows of its grid. The same numbers lay out the Compose preview card, so the screenshots
  * show what the widget drops.
  *
+ * **The temperature and the trail's line never meet.** The panel is a plain field with no map, so
+ * a temperature over the line would hide part of it. The temperature stands in the panel's top
+ * corner, the start one in either layout direction, and the line is fitted, with its usual inset,
+ * to the panel under the band the temperature takes across the panel's whole width
+ * ([panelLineTopDp]). The band is measured as the rest of the text is, at the reader's text size,
+ * and the temperature is set as large as it fits the panel's width, down to [LEAST_TEXT_SCALE];
+ * where it fits at no size it is left out of the panel, and TalkBack still hears it.
+ *
  * Every size is in dp, and every text size in sp, which [of]'s `fontScale` turns into dp.
  */
 internal data class TrailStatsLayout(
@@ -51,7 +59,14 @@ internal data class TrailStatsLayout(
     val gridCount: Int,
     val gridColumns: Int,
     /** The profile's height, or `0` where it is not drawn. */
-    val profileHeightDp: Float
+    val profileHeightDp: Float,
+    /** The temperature's size on the panel, or `null` where none is drawn there. */
+    val weatherSp: Float? = null,
+    /**
+     * How far down the panel the box the trail's line is fitted to begins: under the temperature's
+     * band, or `0` with no temperature on the panel.
+     */
+    val panelLineTopDp: Float = 0f
 ) {
     /** How wide the figures beside the panel are, and so how wide the bar under them is drawn. */
     fun figuresWidthDp(widthDp: Float): Float = max(0f, widthDp - panelWidthDp - MARGIN_DP - PANEL_GAP_DP)
@@ -125,12 +140,15 @@ internal data class TrailStatsLayout(
         /** Text sizes are tried in steps of this, from the largest down. */
         private const val SIZE_STEP_SP = 0.5f
 
+        /** [temperature] is what the panel's corner says, or `null` for no reading. */
+        @Suppress("LongParameterList")
         fun of(
             widthDp: Float,
             heightDp: Float,
             fontScale: Float,
             presentation: TrailStatsPresentation,
-            measure: TrailStatsTextMeasure
+            measure: TrailStatsTextMeasure,
+            temperature: String? = null
         ): TrailStatsLayout {
             val scale = if (fontScale.isFinite() && fontScale > 0f) fontScale else 1f
             val isLarge = widthDp >= TrailWidgetSizeClass.MEDIUM_MIN_WIDTH_DP &&
@@ -147,12 +165,21 @@ internal data class TrailStatsLayout(
                 detailSp = fit.detail(presentation, figuresWidth),
                 lines = fit.lines(presentation.lines, figuresWidth)
             )
-            return if (isLarge) {
+            val layout = if (isLarge) {
                 large(widthDp, heightDp, fit, panelWidth, text, presentation)
             } else {
                 medium(heightDp, fit, panelWidth, text, presentation)
             }
+            val weatherSp = temperature?.let { fit.weather(it, panelWidth) }
+            return layout.copy(
+                weatherSp = weatherSp,
+                panelLineTopDp = weatherSp?.let { weatherBandHeight(fit, it) } ?: 0f
+            )
         }
+
+        /** How far down the panel the temperature reaches: its inset, its line and its padding. */
+        private fun weatherBandHeight(fit: Fit, weatherSp: Float): Float =
+            WEATHER_INSET_DP + fit.lineHeight(weatherSp) + 2 * WEATHER_PADDING_V_DP
 
         private fun medium(
             heightDp: Float,
@@ -354,6 +381,15 @@ internal data class TrailStatsLayout(
                         labels.all { width(it, size, Weight.NORMAL) <= column }
                     } ?: (labelSp * LEAST_TEXT_SCALE)
                 )
+            }
+
+            /**
+             * The temperature, as large as it fits across a panel [panelWidthDp] wide inside its
+             * padding, with the corner's inset kept on both sides; `null` where it fits at no size.
+             */
+            fun weather(temperature: String, panelWidthDp: Float): Float? {
+                val room = (panelWidthDp - 2 * (WEATHER_INSET_DP + WEATHER_PADDING_H_DP)) * ROOM_SHARE
+                return largest(WEATHER_SP, LEAST_TEXT_SCALE) { width(temperature, it, Weight.MEDIUM) <= room }
             }
 
             fun width(text: String, sizeSp: Float, weight: Weight): Float =

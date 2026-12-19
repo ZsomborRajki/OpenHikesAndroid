@@ -200,6 +200,10 @@ object TrailWidgetFormatter {
      * redrawn as the minutes turn only while the recording captures fixes, so a clock heading would
      * stand still through a pause and read as stopped; the word stays true however long the pause
      * lasts, and the start under it says how long the clock has run.
+     *
+     * **Paused is said once**, in the heading, the line a glance reads first. The title over it
+     * names what is paused ("Hike Recording") rather than the Trail widget's "Recording Paused",
+     * and TalkBack, which reads the title and then the heading, hears the word once too.
      */
     @Suppress("LongParameterList")
     fun recordingStats(
@@ -237,7 +241,7 @@ object TrailWidgetFormatter {
             )
         }
         return TrailStatsPresentation(
-            title = recordingTitle(snapshot, words),
+            title = if (snapshot.isCapturingFixes) recordingTitle(snapshot, words) else words.statsRecording(),
             stateGlyph = if (snapshot.isCapturingFixes) {
                 TrailStatsPresentation.StateGlyph.RECORDING
             } else {
