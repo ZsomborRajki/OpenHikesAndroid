@@ -92,7 +92,10 @@ class TrailFollowService : Service() {
         if (!enterForeground(state)) {
             controller.onServiceRefused(sessionId)
             stopSelf(startId)
-        } else if (state == null) {
+            return START_NOT_STICKY
+        }
+        controller.onServicePromoted(sessionId)
+        if (state == null) {
             stopFollowService()
         } else if (notificationJob?.isActive != true) {
             notificationJob = serviceScope?.launch { keepNotificationCurrent() }

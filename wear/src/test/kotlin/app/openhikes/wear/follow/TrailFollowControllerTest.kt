@@ -17,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -46,9 +47,11 @@ class TrailFollowControllerTest {
         var running = false
         var refuses = false
         var lastSessionId: Long? = null
+        var duringStart: (() -> Unit)? = null
 
         override fun start(sessionId: Long): Boolean {
             lastSessionId = sessionId
+            duringStart?.invoke()
             if (refuses) return false
             running = true
             return true
@@ -267,6 +270,60 @@ class TrailFollowControllerTest {
 
         assertThat(controller.state.value).isNull()
         assertThat(controller.serviceRefusedHikeId.value).isEqualTo("hike-2")
+        assertThat(trails.followingHikeId).isNull()
+        assertThat(service.running).isFalse()
+        assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
+    }
+
+    @Test
+    fun aLateRefusalIsReportedEvenAfterTheFixesEndedTheFollow() = runTest {
+        val trails = keptTrails()
+        val controller = controller(trails)
+        location.hasProvider = false
+
+        assertThat(controller.start("hike-1")).isTrue()
+        val sessionId = checkNotNull(service.lastSessionId)
+        runCurrent()
+        assertThat(controller.state.value).isNull()
+
+        controller.onServiceRefused(sessionId)
+
+        assertThat(controller.serviceRefusedHikeId.value).isEqualTo("hike-1")
+        assertThat(trails.followingHikeId).isNull()
+        assertThat(service.running).isFalse()
+    }
+
+    @Test
+    fun aRefusalAfterTheServiceEnteredTheForegroundIsNotReportedOnceTheFollowEnded() = runTest {
+        val controller = controller(keptTrails())
+        location.hasProvider = false
+
+        assertThat(controller.start("hike-1")).isTrue()
+        val sessionId = checkNotNull(service.lastSessionId)
+        controller.onServicePromoted(sessionId)
+        runCurrent()
+
+        controller.onServiceRefused(sessionId)
+
+        assertThat(controller.serviceRefusedHikeId.value).isNull()
+    }
+
+    @Test
+    fun aTrailRemovedWhileTheServiceStartsIsNeitherFollowedNorPinned() = runTest {
+        val trails = keptTrails()
+        val controller = controller(trails)
+        service.duringStart = {
+            backgroundScope.launch { trails.remove("hike-1") }
+            runCurrent()
+        }
+
+        assertThat(controller.start("hike-1")).isFalse()
+        service.duringStart = null
+        runCurrent()
+
+        assertThat(trails.shelf.value?.trail("hike-1")).isNull()
+        assertThat(controller.state.value).isNull()
+        assertThat(controller.serviceRefusedHikeId.value).isNull()
         assertThat(trails.followingHikeId).isNull()
         assertThat(service.running).isFalse()
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)

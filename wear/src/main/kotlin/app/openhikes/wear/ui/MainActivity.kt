@@ -222,7 +222,11 @@ internal fun TrailRoute(
         onFollow = {
             when {
                 !hasPreciseLocation() -> permissions.launch(LOCATION_PERMISSIONS)
-                onFollow() -> onFollowing()
+                else -> {
+                    // Allowed meanwhile in Settings: the earlier prompt no longer applies.
+                    needsPermission = false
+                    if (onFollow()) onFollowing()
+                }
             }
         },
         onOpenFollow = onFollowing,
