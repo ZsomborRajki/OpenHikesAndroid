@@ -56,7 +56,17 @@
     <string name="recording_failure_storage_unavailable">Storage isn’t available on this device right now.</string>
     <string name="recording_library_unavailable_notice">OpenHikes couldn’t open its saved hikes. This recording stays on this device and is added to them when OpenHikes can open them again. Photos and places can’t be added to it until then.</string>
     <string name="recording_kept_title">Hike kept on this device</string>
-    <string name="recording_kept_body">OpenHikes couldn’t open its saved hikes, so this hike waits on this device and is added to them when OpenHikes can open them again. You can record another hike then.</string>
+    <string name="recording_kept_body">OpenHikes couldn’t open its saved hikes, so this hike waits on this device. It’s added to them by itself the next time OpenHikes can open them. Until then no other hike can be recorded, because it would replace this one.</string>
+    <string name="recording_kept_retry_body">OpenHikes couldn’t add this hike to your saved hikes yet, so it waits on this device. OpenHikes tries again each time it opens and before a new recording starts, or when you tap Try again. Until then no other hike can be recorded, because it would replace this one.</string>
+    <string name="recording_kept_unreadable_body">OpenHikes couldn’t read the hike waiting on this device. It’s left as it is, and OpenHikes tries again each time it opens, or when you tap Try again. Until then no other hike can be recorded, because it would replace this one. Discard it to record a new hike.</string>
+    <string name="recording_kept_actions_hint">Share it as a GPX file to keep a copy now; it stays here. Discard it to record a new hike instead.</string>
+    <string name="recording_kept_share_gpx">Share GPX File</string>
+    <string name="recording_kept_share_failed">Couldn’t prepare this hike to share. Please try again.</string>
+    <string name="recording_kept_discard_title">Discard this hike?</string>
+    <string name="recording_kept_discard_body">“%1$s” will be removed from this device and won’t be added to your saved hikes. This can’t be undone.</string>
+    <string name="recording_kept_discard_body_unreadable">The hike waiting on this device will be removed and won’t be added to your saved hikes. This can’t be undone.</string>
+    <string name="recording_kept_discard_confirm">Discard hike</string>
+    <string name="recording_kept_discard_cancel">Cancel</string>
     <string name="recording_failure_save_generic">Couldn’t save this hike yet. Your trail is safe in the local journal — retry when ready.</string>
     <string name="recording_failure_discard">Couldn’t finish discarding this recording. Try again to remove it from this device.</string>
 

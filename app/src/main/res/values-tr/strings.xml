@@ -41,7 +41,7 @@
     <string name="photo_alert_dismiss">Tamam</string>
     <string name="library_storage_temporary_title">Kayıtlı Yürüyüşler Kullanılamıyor</string>
     <string name="library_storage_temporary_body">OpenHikes kayıtlı yürüyüşlerini açamadı. Bu açılış geçici saklama alanı kullanıyor, bu yüzden değişiklikler yeniden açılışta korunmaz. Mevcut verilere dokunulmadı.</string>
-    <string name="library_storage_temporary_recording">Kaydettiğiniz yürüyüşler bu aygıtta kalır ve OpenHikes kayıtlı yürüyüşleri yeniden açabildiğinde onlara eklenir.</string>
+    <string name="library_storage_temporary_recording">Bir istisna var: şimdi kaydettiğiniz bir yürüyüş bu aygıtta kalır ve OpenHikes kayıtlı yürüyüşleri yeniden açabildiğinde kendiliğinden onlara eklenir. Bu şekilde yalnızca bir yürüyüş bekleyebilir; o kaydedilene ya da siz onu silene kadar başka bir yürüyüş kaydedilemez.</string>
     <string name="library_storage_temporary_dismiss">Tamam</string>
     <string name="map_search_area_label">Bu Bölgede Ara</string>
     <string name="map_search_area_searching">Aranıyor…</string>

@@ -12,7 +12,6 @@ import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.di.DatabaseModule
-import app.openhikes.core.location.KeptRecording
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrackJournal
@@ -111,7 +110,7 @@ class HikeRecordingTileServiceTemporaryLibraryTest {
         service.clickAndAwait()
 
         assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.IDLE)
-        assertThat(recordingController.state.value.keptRecording).isEqualTo(KeptRecording(sessionId))
+        assertThat(recordingController.state.value.keptRecording?.sessionId).isEqualTo(sessionId)
         assertThat(launches.map { it.launchedCommand() }).containsExactly(QuickSettingsCommand.SHOW_KEPT_RECORDING)
         assertThat(service.qsTile.state).isEqualTo(Tile.STATE_INACTIVE)
         assertThat(hikeRepository.hikes.first()).isEmpty()

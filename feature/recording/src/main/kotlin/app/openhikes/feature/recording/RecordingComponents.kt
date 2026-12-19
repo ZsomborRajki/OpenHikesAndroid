@@ -325,10 +325,16 @@ internal fun RecordingConditionsNotice(session: RecordingSessionState) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun RecordingControlsBar(session: RecordingSessionState, onAction: (RecordingAction) -> Unit) {
+internal fun RecordingControlsBar(
+    session: RecordingSessionState,
+    keptCard: KeptRecordingCardState,
+    distanceUnit: DistanceUnit,
+    onAction: (RecordingAction) -> Unit
+) {
+    val kept = session.keptRecording
     when (session.phase) {
-        RecordingPhase.IDLE -> if (session.keptRecording != null) {
-            RecordingKeptCard()
+        RecordingPhase.IDLE -> if (kept != null) {
+            RecordingKeptCard(kept = kept, cardState = keptCard, distanceUnit = distanceUnit, onAction = onAction)
         } else {
             RecordingStartButton(onAction = onAction)
         }

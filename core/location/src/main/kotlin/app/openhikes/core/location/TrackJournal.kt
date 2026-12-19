@@ -210,6 +210,40 @@ class TrackJournal(
         withContext(ioDispatcher) { journalFile.exists() && metadataFile.exists() }
     }
 
+    /**
+     * Whether the journal holds a session that is not yet in the hike library: one under way, one
+     * stopped and waiting to be saved, or one that can no longer be read, which counts as unsaved.
+     * Only a session marked saved ([markSaved]) is not: it is a leftover whose deletion failed.
+     */
+    suspend fun holdsUnsavedSession(): Boolean = mutex.withLock {
+        withContext(ioDispatcher) {
+            journalFile.exists() &&
+                metadataFile.exists() &&
+                runCatching {
+                    json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
+                }.getOrNull()?.savedAtEpochMillis == null
+        }
+    }
+
+    /**
+     * Marks the session [sessionId] on disk as saved into the hike library, atomically, before the
+     * journal is deleted: if the deletion then fails, the next launch lets go of the journal rather
+     * than save it again over whatever the hiker did to the hike since (a deletion above all).
+     */
+    suspend fun markSaved(sessionId: String) = mutex.withLock {
+        withContext(ioDispatcher) {
+            runIo {
+                val onDisk = json.decodeFromString(TrackJournalMetadata.serializer(), metadataFile.readText())
+                if (onDisk.sessionId != sessionId) {
+                    throw TrackJournalException.Io("The journal holds another session")
+                }
+                val updated = onDisk.copy(savedAtEpochMillis = clock.now().toEpochMilli())
+                if (metadata?.sessionId == sessionId) metadata = updated
+                writeMetadata(updated)
+            }
+        }
+    }
+
     suspend fun loadSession(): TrackJournalSession? = mutex.withLock {
         withContext(ioDispatcher) {
             runIo {

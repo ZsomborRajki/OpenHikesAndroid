@@ -1,28 +1,18 @@
 package app.openhikes.core.location
 
-import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.common.LaunchConfig
-import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.storage.LibraryStorage
-import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingStopStep
-import app.openhikes.core.testing.EnglishRecordingTitleWords
 import app.openhikes.core.testing.FakeRecordingStartTownSource
-import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -40,8 +30,8 @@ import org.robolectric.annotation.Config
  * stand-in. The first launch whose library is durable saves it, as the hike a Stop on that launch
  * would have saved; no launch in between changes it, and no new recording replaces it.
  *
- * Each [launch] is a process: its own engine and journal over the same journal folder, ended by
- * cancelling its scope, which is what a crash, the system or a flat battery does to it.
+ * Each [launchRecordingEngine] is a process: its own engine and journal over the same journal
+ * folder, ended by cancelling its scope, which is what a crash, the system or a flat battery does.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -70,9 +60,9 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val journalDir = tempFolder.newFolder()
         val clock = TestClock()
-        val recorded = launch(dispatcher, journalDir, TEMPORARY, clock)
+        val recorded = launchRecordingEngine(dispatcher, journalDir, TEMPORARY_LIBRARY, clock)
         val sessionId = try {
-            walkWithAPause(recorded)
+            recorded.walkWithAPause()
             recorded.controller.stop(customName = "Kept Ridge", offeredTitle = "Morning Hike")
                 .exceptionOrNull()
                 .let { it as RecordingKeptException }
@@ -84,7 +74,7 @@ class DefaultRecordingControllerTemporaryLibraryTest {
 
         repeat(TEMPORARY_RELAUNCHES) { relaunch ->
             clock.advanceBy(Duration.ofHours(1))
-            val temporary = launch(dispatcher, journalDir, TEMPORARY, clock)
+            val temporary = launchRecordingEngine(dispatcher, journalDir, TEMPORARY_LIBRARY, clock)
             try {
                 temporary.controller.recoverOpenSession(automaticallyResume = true)
                 temporary.controller.start()
@@ -92,7 +82,10 @@ class DefaultRecordingControllerTemporaryLibraryTest {
 
                 val state = temporary.controller.state.value
                 assertWithMessage("relaunch $relaunch").that(state.phase).isEqualTo(RecordingPhase.IDLE)
-                assertWithMessage("relaunch $relaunch").that(state.keptRecording).isEqualTo(KeptRecording(sessionId))
+                assertWithMessage("relaunch $relaunch").that(state.keptRecording?.sessionId).isEqualTo(sessionId)
+                assertWithMessage("relaunch $relaunch").that(state.keptRecording?.waitsFor)
+                    .isEqualTo(KeptRecordingWait.LIBRARY)
+                assertWithMessage("relaunch $relaunch").that(state.keptRecording?.summary?.name).isEqualTo("Kept Ridge")
                 assertWithMessage("relaunch $relaunch").that(state.libraryUnavailable).isTrue()
                 assertThat(temporary.serviceBridge.ensureStartedCount).isEqualTo(0)
                 assertThat(temporary.hikeRepository.hikes.first()).isEmpty()
@@ -103,7 +96,7 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         }
 
         val library = LocalFakeHikeRepository()
-        val durable = launch(dispatcher, journalDir, LibraryStorage.Durable, clock, library)
+        val durable = launchRecordingEngine(dispatcher, journalDir, LibraryStorage.Durable, clock, library)
         try {
             durable.controller.recoverOpenSession(automaticallyResume = true)
 
@@ -131,7 +124,7 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         val journalDir = tempFolder.newFolder()
         val clock = TestClock()
         val library = LocalFakeHikeRepository()
-        val first = launch(dispatcher, journalDir, LibraryStorage.Durable, clock, library)
+        val first = launchRecordingEngine(dispatcher, journalDir, LibraryStorage.Durable, clock, library)
         val sessionId = try {
             first.controller.start()
             first.emitFix(47.71842)
@@ -145,13 +138,17 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         assertThat(library.getHike(HikeId(sessionId))?.isRecording).isTrue()
 
         clock.advanceBy(Duration.ofMinutes(1))
-        val temporary = launch(dispatcher, journalDir, TEMPORARY, clock)
+        val temporary = launchRecordingEngine(dispatcher, journalDir, TEMPORARY_LIBRARY, clock)
         try {
             temporary.controller.recoverOpenSession(automaticallyResume = true)
             val resumed = temporary.controller.state.value
             assertThat(resumed.sessionId).isEqualTo(sessionId)
             assertThat(resumed.recoveryState).isEqualTo(RecordingRecoveryState.Resumed)
             assertThat(resumed.libraryUnavailable).isTrue()
+            // It goes on in the background as any recording does: in its foreground service, under
+            // its ongoing notification.
+            assertThat(temporary.serviceBridge.ensureStartedCount).isAtLeast(1)
+            assertThat(temporary.notificationPoster.posted).isNotEmpty()
 
             temporary.emitFix(47.72000)
             clock.advanceBy(Duration.ofSeconds(10))
@@ -165,7 +162,7 @@ class DefaultRecordingControllerTemporaryLibraryTest {
             temporary.end()
         }
 
-        val durable = launch(dispatcher, journalDir, LibraryStorage.Durable, clock, library)
+        val durable = launchRecordingEngine(dispatcher, journalDir, LibraryStorage.Durable, clock, library)
         try {
             durable.controller.recoverOpenSession(automaticallyResume = true)
 
@@ -192,7 +189,7 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         for ((step, files) in steps) {
             val expected = StepContents.of(step)
             clock.advanceBy(Duration.ofMinutes(1))
-            val temporary = launch(dispatcher, files.copyTo(step), TEMPORARY, clock)
+            val temporary = launchRecordingEngine(dispatcher, files.copyTo(step), TEMPORARY_LIBRARY, clock)
             try {
                 temporary.controller.recoverOpenSession(automaticallyResume = false)
                 val state = temporary.controller.state.value
@@ -209,7 +206,13 @@ class DefaultRecordingControllerTemporaryLibraryTest {
             }
 
             val library = LocalFakeHikeRepository()
-            val durable = launch(dispatcher, files.copyTo("$step-durable"), LibraryStorage.Durable, clock, library)
+            val durable = launchRecordingEngine(
+                dispatcher,
+                files.copyTo("$step-durable"),
+                LibraryStorage.Durable,
+                clock,
+                library
+            )
             try {
                 durable.controller.recoverOpenSession(automaticallyResume = false)
                 if (!expected.stopped) {
@@ -239,7 +242,7 @@ class DefaultRecordingControllerTemporaryLibraryTest {
     ): List<Pair<String, File>> {
         val journalDir = tempFolder.newFolder()
         val steps = mutableListOf<Pair<String, File>>()
-        val recorded = launch(dispatcher, journalDir, TEMPORARY, clock)
+        val recorded = launchRecordingEngine(dispatcher, journalDir, TEMPORARY_LIBRARY, clock)
         try {
             recorded.controller.start()
             steps += "started" to snapshot(journalDir)
@@ -266,39 +269,10 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         return steps
     }
 
-    /** A durable launch that dies after saving a kept recording but before deleting its journal. */
-    @Test
-    fun aKeptRecordingSavedTwiceIsStillOneHike() = runTest {
-        val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        val journalDir = tempFolder.newFolder()
-        val clock = TestClock()
-        val temporary = launch(dispatcher, journalDir, TEMPORARY, clock)
-        try {
-            walkWithAPause(temporary)
-            temporary.controller.stop(customName = "Ridge Loop", offeredTitle = "Morning Hike")
-        } finally {
-            temporary.end()
-        }
-        val kept = snapshot(journalDir)
-        val library = LocalFakeHikeRepository()
-
-        repeat(2) {
-            kept.copyRecursively(journalDir, overwrite = true)
-            val durable = launch(dispatcher, journalDir, LibraryStorage.Durable, clock, library)
-            try {
-                durable.controller.recoverOpenSession(automaticallyResume = true)
-            } finally {
-                durable.end()
-            }
-        }
-
-        assertThat(library.hikes.first().map { it.displayTitle }).containsExactly("Ridge Loop")
-    }
-
     @Test
     fun aRecordingStartedOnATemporaryLaunchMakesNoDraftAndEndsEmptyWithoutAsking() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
-        val temporary = launch(dispatcher, tempFolder.newFolder(), TEMPORARY, TestClock())
+        val temporary = launchRecordingEngine(dispatcher, tempFolder.newFolder(), TEMPORARY_LIBRARY, TestClock())
         try {
             temporary.controller.start()
 
@@ -321,14 +295,14 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val journalDir = tempFolder.newFolder()
         val clock = TestClock()
-        val first = launch(dispatcher, journalDir, LibraryStorage.Durable, clock)
+        val first = launchRecordingEngine(dispatcher, journalDir, LibraryStorage.Durable, clock)
         try {
             first.controller.start()
         } finally {
             first.end()
         }
 
-        val temporary = launch(dispatcher, journalDir, TEMPORARY, clock)
+        val temporary = launchRecordingEngine(dispatcher, journalDir, TEMPORARY_LIBRARY, clock)
         try {
             temporary.controller.recoverOpenSession(automaticallyResume = true)
 
@@ -349,17 +323,17 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val journalDir = tempFolder.newFolder()
         val clock = TestClock()
-        val temporary = launch(dispatcher, journalDir, TEMPORARY, clock)
+        val temporary = launchRecordingEngine(dispatcher, journalDir, TEMPORARY_LIBRARY, clock)
         val keptId = try {
-            walkWithAPause(temporary)
+            temporary.walkWithAPause()
             temporary.controller.stop(customName = null, offeredTitle = "Morning Hike")
-            checkNotNull(temporary.controller.state.value.keptRecording).sessionId
+            checkNotNull(temporary.controller.state.value.keptRecording?.sessionId)
         } finally {
             temporary.end()
         }
 
         val library = LocalFakeHikeRepository()
-        val durable = launch(dispatcher, journalDir, LibraryStorage.Durable, clock, library)
+        val durable = launchRecordingEngine(dispatcher, journalDir, LibraryStorage.Durable, clock, library)
         try {
             durable.controller.start()
 
@@ -376,7 +350,7 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
 
         val referenceLibrary = LocalFakeHikeRepository()
-        val reference = launch(
+        val reference = launchRecordingEngine(
             dispatcher,
             tempFolder.newFolder(),
             LibraryStorage.Durable,
@@ -385,7 +359,7 @@ class DefaultRecordingControllerTemporaryLibraryTest {
             FakeRecordingStartTownSource(town = TOWN)
         )
         val normalStop = try {
-            walkWithAPause(reference)
+            reference.walkWithAPause()
             reference.controller.stop(customName = customName, offeredTitle = offeredTitle).getOrThrow()
         } finally {
             reference.end()
@@ -393,13 +367,19 @@ class DefaultRecordingControllerTemporaryLibraryTest {
 
         val journalDir = tempFolder.newFolder()
         val clock = TestClock()
-        val temporary = launch(dispatcher, journalDir, TEMPORARY, clock, town = FakeRecordingStartTownSource(TOWN))
+        val temporary = launchRecordingEngine(
+            dispatcher,
+            journalDir,
+            TEMPORARY_LIBRARY,
+            clock,
+            town = FakeRecordingStartTownSource(TOWN)
+        )
         val sessionId = try {
-            walkWithAPause(temporary)
+            temporary.walkWithAPause()
             val stop = temporary.controller.stop(customName = customName, offeredTitle = offeredTitle)
             val kept = stop.exceptionOrNull() as RecordingKeptException
             assertThat(temporary.controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
-            assertThat(temporary.controller.state.value.keptRecording).isEqualTo(KeptRecording(kept.sessionId))
+            assertThat(temporary.controller.state.value.keptRecording?.sessionId).isEqualTo(kept.sessionId)
             assertThat(temporary.controller.completedSave.value).isNull()
             assertThat(temporary.hikeRepository.hikes.first()).isEmpty()
             kept.sessionId
@@ -410,7 +390,7 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         clock.advanceBy(Duration.ofDays(1))
         val library = LocalFakeHikeRepository()
         val silentTown = FakeRecordingStartTownSource(TOWN).apply { holdAnswers = true }
-        val durable = launch(dispatcher, journalDir, LibraryStorage.Durable, clock, library, silentTown)
+        val durable = launchRecordingEngine(dispatcher, journalDir, LibraryStorage.Durable, clock, library, silentTown)
         try {
             durable.controller.recoverOpenSession(automaticallyResume = true)
         } finally {
@@ -424,25 +404,6 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         assertThat(library.lastFinalizedPrepared).isEqualTo(referenceLibrary.lastFinalizedPrepared)
         assertThat(library.lastFinalizedEndedAtEpochMillis).isEqualTo(referenceLibrary.lastFinalizedEndedAtEpochMillis)
         assertThat(library.hikes.first()).hasSize(1)
-    }
-
-    /** Start, two legs either side of a pause, and the clock moved on past the last point. */
-    private suspend fun walkWithAPause(launch: Launch) {
-        launch.controller.start()
-        launch.emitFix(47.71842)
-        launch.clock.advanceBy(Duration.ofSeconds(10))
-        launch.emitFix(47.71900)
-        launch.clock.advanceBy(Duration.ofSeconds(10))
-        launch.emitFix(47.71960)
-        launch.controller.pause()
-        launch.clock.advanceBy(Duration.ofMinutes(3))
-        launch.controller.resume()
-        launch.emitFix(47.72100)
-        launch.clock.advanceBy(Duration.ofSeconds(10))
-        launch.emitFix(47.72160)
-        launch.clock.advanceBy(Duration.ofSeconds(10))
-        launch.emitFix(47.72220)
-        launch.clock.advanceBy(Duration.ofSeconds(10))
     }
 
     /** A copy of the journal folder as the process would leave it now. */
@@ -461,80 +422,6 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         .associate { it.relativeTo(directory).path to it.readBytes().toList() }
         .also { files -> assertThat(files).containsKey(TrackJournal.JOURNAL_FILE_NAME) }
 
-    @Suppress("LongParameterList")
-    private fun launch(
-        dispatcher: CoroutineDispatcher,
-        journalDir: File,
-        libraryStorage: LibraryStorage,
-        clock: TestClock,
-        hikeRepository: LocalFakeHikeRepository = LocalFakeHikeRepository(),
-        town: FakeRecordingStartTownSource = FakeRecordingStartTownSource()
-    ): Launch {
-        val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val userSettingsRepository = LocalFakeUserSettingsRepository()
-        val serviceBridge = LocalFakeServiceBridge()
-        val locationFeed = LocalFakeLocationFeed()
-        val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
-        val controller = DefaultRecordingController(
-            clock = clock,
-            locationFeed = locationFeed,
-            motionFeed = LocalFakeMotionFeed(),
-            barometerFeed = LocalFakeBarometerFeed(),
-            distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
-            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
-            powerMonitor = LocalFakeDevicePowerMonitor(),
-            userSettingsRepository = userSettingsRepository,
-            hikeRepository = hikeRepository,
-            journal = journal,
-            notificationController = LiveUpdateNotificationController(
-                builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
-                poster = LocalFakeNotificationPoster(),
-                clock = clock
-            ),
-            serviceBridge = serviceBridge,
-            hikeReminderController = DefaultHikeReminderController(
-                notifier = LocalFakeHikeReminderNotifier(),
-                userSettingsRepository = userSettingsRepository,
-                clock = clock,
-                applicationScope = scope
-            ),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            titleWords = EnglishRecordingTitleWords,
-            startTownSource = town,
-            defaultDispatcher = dispatcher,
-            applicationScope = scope,
-            libraryStorage = libraryStorage
-        )
-        return Launch(scope, clock, journal, hikeRepository, serviceBridge, locationFeed, controller)
-    }
-
-    private class Launch(
-        val scope: CoroutineScope,
-        val clock: TestClock,
-        val journal: TrackJournal,
-        val hikeRepository: LocalFakeHikeRepository,
-        val serviceBridge: LocalFakeServiceBridge,
-        val locationFeed: LocalFakeLocationFeed,
-        val controller: DefaultRecordingController
-    ) {
-        suspend fun emitFix(latitude: Double) {
-            locationFeed.emitFix(
-                LocationFix(
-                    latitude = latitude,
-                    longitude = 12.83177,
-                    timestampEpochMillis = clock.now().toEpochMilli(),
-                    horizontalAccuracyMeters = 4.0,
-                    elevationMeters = 540.0,
-                    verticalAccuracyMeters = 3.0,
-                    speedMps = 1.4
-                )
-            )
-        }
-
-        /** The process ends here, whatever it was doing. */
-        fun end() = scope.cancel()
-    }
-
     /** What the journal held at each step of the walk in [theProcessEndingAtAnyStepLosesNothingTheJournalHeld]. */
     private data class StepContents(val points: Int, val stopped: Boolean) {
         companion object {
@@ -548,7 +435,6 @@ class DefaultRecordingControllerTemporaryLibraryTest {
     }
 
     private companion object {
-        val TEMPORARY = LibraryStorage { LibraryStorageState.TEMPORARY }
         const val TOWN = "Zermatt"
         const val TEMPORARY_RELAUNCHES = 3
     }

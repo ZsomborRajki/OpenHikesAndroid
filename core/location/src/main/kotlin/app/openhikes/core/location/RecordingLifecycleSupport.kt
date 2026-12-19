@@ -54,7 +54,8 @@ internal class RecordingLifecycleSupport(
     private val serviceBridge: RecordingServiceBridge,
     private val hikeReminderController: HikeReminderController,
     private val defaultDispatcher: CoroutineDispatcher,
-    private val libraryStorage: LibraryStorage
+    private val libraryStorage: LibraryStorage,
+    private val keepUntilLibraryOpens: suspend (PendingPreparedSave) -> Result<Hike>
 ) {
     suspend fun activateSessionIfPossible() {
         val current = runtime.stateFlow.value
@@ -415,6 +416,31 @@ internal class RecordingLifecycleSupport(
     }
 
     suspend fun finishPreparedSession(session: TrackJournalSession, customName: String?): Result<Hike> {
+        val pending = prepareSave(session, customName, offeredTitle = runtime.lastOfferedTitle)
+        if (pending == null) {
+            runtime.fail(RecordingFailure.TooShort, endLocationUpdates = false)
+            return Result.failure(IllegalStateException("Recording has fewer than two points."))
+        }
+        runtime.dominantTrailName = pending.prepared.matchedTrailName ?: runtime.dominantTrailName
+        return if (libraryStorage.isDurable()) {
+            runtime.pendingPreparedSave = pending
+            persistPreparedSave(pending)
+        } else {
+            keepUntilLibraryOpens(pending)
+        }
+    }
+
+    /**
+     * Prepares [session] as its save does, or `null` for a recording too short to save. The name is
+     * [offeredTitle], the one the stop sheet showed, even when the start's town or a trail the save
+     * matched would say more by now. Only a Stop that showed no name, from the Quick Settings tile
+     * or the watch, takes whatever has arrived.
+     */
+    suspend fun prepareSave(
+        session: TrackJournalSession,
+        customName: String?,
+        offeredTitle: String?
+    ): PendingPreparedSave? {
         val startedAt = session.metadata.startedAtEpochMillis
         val normalized = RecordingPreparation.normalizedPoints(session.points)
         val graph = liveTrailMatcher.loadGraphForSave(normalized)
@@ -427,55 +453,21 @@ internal class RecordingLifecycleSupport(
                 gapDistances = gapDistances
             )
         }
-        if (prepResult !is RecordingPreparationResult.Success) {
-            runtime.fail(RecordingFailure.TooShort, endLocationUpdates = false)
-            return Result.failure(IllegalStateException("Recording has fewer than two points."))
-        }
+        if (prepResult !is RecordingPreparationResult.Success) return null
         val prepared = prepResult.prepared
-        runtime.dominantTrailName = prepared.matchedTrailName ?: runtime.dominantTrailName
-        // The name the stop sheet showed is the name saved, even when the start's town or a trail
-        // the save matched would say more by now. Only a Stop that showed no name, from the Quick
-        // Settings tile or the watch, takes whatever has arrived.
-        val title = runtime.lastOfferedTitle?.takeIf(String::isNotBlank)
+        val title = offeredTitle?.takeIf(String::isNotBlank)
             ?: liveTrailMatcher.suggestedTitleForSave(
                 prepared,
                 town = startTownNamer.town(session.metadata.sessionId)
             )
             ?: session.metadata.title
             ?: RecordingTitle.defaultTitle(startedAt, titleWords)
-        val pending = PendingPreparedSave(
+        return PendingPreparedSave(
             session = session,
             prepared = prepared,
             title = title,
             customName = customName
         )
-        return if (libraryStorage.isDurable()) {
-            runtime.pendingPreparedSave = pending
-            persistPreparedSave(pending)
-        } else {
-            keepUntilLibraryOpens(pending)
-        }
-    }
-
-    /**
-     * Ends a recording this launch cannot save: its journal, already finished with the end, the
-     * pauses and the name the Stop showed or the hiker typed, stays on disk for the first launch
-     * that can open the library. The name worked out now (the start's town, a trail matched) goes
-     * into it too, so that launch saves the hike under the name this Stop would have; if that write
-     * fails, it works the name out again, as it does for a Stop the process died during.
-     */
-    private suspend fun keepUntilLibraryOpens(pending: PendingPreparedSave): Result<Hike> {
-        val sessionId = pending.session.metadata.sessionId
-        try {
-            journal.retitle(pending.title)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: TrackJournalException) {
-            // The journal still holds the Stop's end, pauses and name.
-        }
-        runtime.keptRecording = KeptRecording(sessionId)
-        runtime.resetSession()
-        return Result.failure(RecordingKeptException(sessionId))
     }
 
     private suspend fun startAndClaimDraft(activationId: String, claimsDraft: Boolean) {
@@ -486,6 +478,11 @@ internal class RecordingLifecycleSupport(
         // default name and clock count from there.
         val startedAtMillis = seed?.startedAtEpochMillis ?: activatedAtMillis
         val draftTitle = RecordingTitle.defaultTitle(startedAtMillis, titleWords)
+        // A start is let through only once no unsaved hike waits in the journal (the engine settles
+        // it first), so this never replaces one; should one be there all the same, the start fails.
+        if (journal.holdsUnsavedSession()) {
+            throw TrackJournalException.Io("An unsaved recording waits in the journal")
+        }
         // The carried points go into the journal in the same call that opens it, so a crash a moment
         // later recovers a recording that has them: there is no second write to lose.
         journal.start(
@@ -561,6 +558,9 @@ internal class RecordingLifecycleSupport(
         )
         return result.fold(
             onSuccess = { saved ->
+                // Marked saved first: a journal whose deletion then fails is let go of at the next
+                // launch, never saved again over a rename, an edit or a deletion made since.
+                runCatching { journal.markSaved(sessionId) }
                 runCatching { journal.discard() }
                 runtime.resetSession(preserveCompletedSave = true)
                 runtime.completedSaveFlow.value = CompletedRecordingSave(

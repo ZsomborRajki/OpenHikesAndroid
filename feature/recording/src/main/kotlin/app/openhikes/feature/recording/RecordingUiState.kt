@@ -45,7 +45,9 @@ data class RecordingUiState(
     val pendingOpenPlaceId: String? = null,
     val photos: List<HikePhoto> = emptyList(),
     val pendingOpenPhotoId: String? = null,
-    val showAddPlaceTip: Boolean = false
+    val showAddPlaceTip: Boolean = false,
+    /** The kept hike's card ([RecordingSessionState.keptRecording]): its share and discard. */
+    val keptCard: KeptRecordingCardState = KeptRecordingCardState()
 ) {
     val activeHikeId: HikeId?
         get() = session.sessionId?.takeIf { session.isActive }?.let(::HikeId)
@@ -95,6 +97,20 @@ sealed interface RecordingAction {
 
     /** The hiker answered Android's prompt. */
     data object MotionAccessAnswered : RecordingAction
+
+    /** *Share GPX File* on the kept hike's card: the hike stays kept. */
+    data object ShareKeptRecording : RecordingAction
+
+    /** *Discard* on the kept hike's card: asks first. */
+    data object RequestDiscardKeptRecording : RecordingAction
+
+    /** The hiker confirmed deleting the kept hike from this device. */
+    data object ConfirmDiscardKeptRecording : RecordingAction
+
+    data object DismissDiscardKeptRecording : RecordingAction
+
+    /** *Try again* on the card of a kept hike whose save failed: the save runs again. */
+    data object TryAgainKeptRecording : RecordingAction
 }
 
 /**

@@ -188,13 +188,28 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   the name asked for or the one the save would take) and then keeps it rather
   than saving: `stop` answers `RecordingKeptException`, the state carries
   `KeptRecording`, the recording screen, the map's Stop, the Quick Settings
-  tile and the watch each say the hike is kept, and no new recording starts
-  over the journal that holds it. Every later temporary launch leaves the
-  journal byte for byte as it is. The first launch whose library opens saves
-  it in the interrupted-recording recovery that runs at launch (and before any
-  start), exactly as it saves a Stop the process died during: the same hike,
-  recorded walk, History entry and Health Connect filing, silently and without
-  the rating prompt. SQLite's corruption report later in a launch
+  tile and the watch each say the hike is kept. A hike can still be recorded,
+  one at a time: Stop keeps it on the device rather than saving it, no new
+  recording starts until it is saved or the hiker discards it, and the first
+  launch that opens the library saves it once, as the Stop that kept it would
+  have, before anything can start a recording and without the rating prompt.
+  That save is the interrupted-recording recovery that runs at launch and
+  before every start, exactly as it saves a Stop the process died during: the
+  same hike, recorded walk, History entry and Health Connect filing. A stopped
+  hike's journal is left byte for byte as it is by every later temporary
+  launch (a recording still under way is resumed and appended to, as on any
+  launch), and by every recovery that cannot save it (a draft that cannot be
+  written, a journal that cannot be read): that keeps it as `KeptRecording`
+  waiting for `SAVE_RETRY`, tried again at the next launch, the next start and
+  the hiker's *Try again*. Nothing but its save or the hiker's *Discard*
+  overwrites or deletes it, and `TrackJournal.start` refuses to. The kept
+  hike's card on the recording screen shows its name, date, distance and time,
+  shares it with *Share GPX File* (the file its save will make, built from the
+  journal by `RecordedHike.gpx` and written by `prepareGpxShareFile` into the
+  share cache, the library untouched) and deletes it with *Discard* behind a
+  question that names it. A save marks the journal saved (`markSaved`) before
+  deleting it, so a journal whose deletion fails is let go of at the next
+  launch, never saved again over the hiker's rename or deletion. SQLite's corruption report later in a launch
   that opened the files on disk closes the file and fails that launch's
   database work like any other error; nothing deletes it. The full list lives
   in `LibraryStorage`'s KDoc.

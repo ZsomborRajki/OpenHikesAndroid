@@ -132,12 +132,6 @@ internal class RecordingSessionRuntime(
      */
     var hasUnreadableDraft: Boolean = false
 
-    /**
-     * Whether this process has looked at the journal it found at launch: a start before then
-     * recovers it first, rather than replace a recording no launch has settled.
-     */
-    var journalSettled: Boolean = false
-
     /** The seed the start under way begins with, until the session that takes it is made. */
     @Volatile
     var carriedSeed: RecordingSeed? = null

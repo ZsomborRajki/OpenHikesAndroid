@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.withStateAtLeast
+import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.FirstRunTip
@@ -46,6 +47,7 @@ import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RouteSegment
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
+import app.openhikes.core.ui.share.HikeFileShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +79,10 @@ fun RecordingRoute(
         onOpenPlace = onOpenPlace,
         onConsumeOpenPhoto = viewModel::consumePendingOpenPhoto,
         onOpenPhoto = onOpenPhoto
+    )
+    RecordingKeptShareEffect(
+        pendingShare = uiState.keptCard.pendingShare,
+        onShareSheetOpened = viewModel::onKeptShareOpened
     )
     RecordingMotionAccessEffect(
         requestMotionAccess = uiState.requestMotionAccess,
@@ -144,6 +150,25 @@ private fun RecordingRouteEffects(
     DisposableEffect(view, uiState.keepScreenAwake, uiState.session.isActive) {
         view.keepScreenOn = uiState.keepScreenAwake && uiState.session.isActive
         onDispose { view.keepScreenOn = false }
+    }
+}
+
+/** Hands the kept hike's GPX file, once written, to Android's share sheet. */
+@Composable
+private fun RecordingKeptShareEffect(pendingShare: PreparedShareFile?, onShareSheetOpened: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val title = stringResource(R.string.recording_kept_share_gpx)
+    LaunchedEffect(pendingShare) {
+        val prepared = pendingShare ?: return@LaunchedEffect
+        onShareSheetOpened(
+            HikeFileShareSheet.open(
+                context = context,
+                file = prepared.file,
+                displayName = prepared.displayName,
+                mimeType = prepared.mimeType,
+                title = title
+            )
+        )
     }
 }
 
@@ -296,7 +321,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
         item(key = "library_unavailable") { RecordingLibraryUnavailableNotice() }
     }
     item(key = "conditions") { RecordingConditionsNotice(session = uiState.session) }
-    item(key = "controls") { RecordingControlsBar(session = uiState.session, onAction = onAction) }
+    item(key = "controls") {
+        RecordingControlsBar(
+            session = uiState.session,
+            keptCard = uiState.keptCard,
+            distanceUnit = uiState.distanceUnit,
+            onAction = onAction
+        )
+    }
     if (uiState.showAddPlaceTip) {
         item(key = "add_place_tip") {
             FirstRunTipCard(

@@ -326,6 +326,14 @@ interface HikeRepository {
      */
     suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile>
 
+    /**
+     * Writes [exported], a GPX file made without the library, into the share cache as
+     * [prepareShareFile] writes a hike's: a recording kept unsaved on a launch that could not open
+     * the library is shared this way ([RecordedHike.gpx]). Reads and writes nothing of the library.
+     */
+    suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
+        Result.failure(UnsupportedOperationException("Unused"))
+
     suspend fun measurePhotoStorageBytes(): Long
 
     suspend fun reclaimOrphanedPhotos(): Result<Int>

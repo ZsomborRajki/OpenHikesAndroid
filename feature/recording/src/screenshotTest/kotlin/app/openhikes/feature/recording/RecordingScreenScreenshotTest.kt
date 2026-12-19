@@ -7,6 +7,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.tooling.preview.Preview
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.KeptRecording
+import app.openhikes.core.location.KeptRecordingSummary
+import app.openhikes.core.location.KeptRecordingWait
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingFailure
@@ -155,9 +157,12 @@ fun RecordingWithoutLibraryLightPreview() {
     )
 }
 
-/** The hike that launch stopped, kept on the device in place of Start until it can be saved. */
+/**
+ * The hike that launch stopped, kept on the device in place of Start until it can be saved: which
+ * hike, why nothing else can be recorded, and its way out.
+ */
 @PreviewTest
-@Preview(name = "Recording Kept Dark", showBackground = true, widthDp = 411, heightDp = 700)
+@Preview(name = "Recording Kept Dark", showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun RecordingKeptDarkPreview() {
     RecordingPreviewHost(
@@ -165,12 +170,39 @@ fun RecordingKeptDarkPreview() {
         uiState = RecordingUiState(
             session = RecordingSessionState(
                 libraryUnavailable = true,
-                keptRecording = KeptRecording("shot-kept")
+                keptRecording = KeptRecording(sessionId = "shot-kept", summary = KEPT_SUMMARY)
             )
         ),
         stats = RecordingStatsSnapshot()
     )
 }
+
+/** A kept hike whose save failed on a launch that opened the library, with Try again above its way out. */
+@PreviewTest
+@Preview(name = "Recording Kept Save Retry Light", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun RecordingKeptSaveRetryLightPreview() {
+    RecordingPreviewHost(
+        darkTheme = false,
+        uiState = RecordingUiState(
+            session = RecordingSessionState(
+                keptRecording = KeptRecording(
+                    sessionId = "shot-kept",
+                    summary = KEPT_SUMMARY,
+                    waitsFor = KeptRecordingWait.SAVE_RETRY
+                )
+            )
+        ),
+        stats = RecordingStatsSnapshot()
+    )
+}
+
+private val KEPT_SUMMARY = KeptRecordingSummary(
+    name = "Rinnkendlsteig and Grünstein",
+    startedAtEpochMillis = 1_781_510_400_000L,
+    distanceMeters = 8_412.0,
+    recordedSeconds = 9_840.0
+)
 
 @Composable
 private fun RecordingPreviewHost(

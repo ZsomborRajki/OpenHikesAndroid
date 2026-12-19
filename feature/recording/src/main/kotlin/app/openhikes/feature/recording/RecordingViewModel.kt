@@ -88,6 +88,7 @@ class RecordingViewModel @Inject constructor(
     private val motionSensorAccess: MotionSensorAccess
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
+    private val keptActions = KeptRecordingActions(recordingController, hikeRepository, viewModelScope)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
     private var pendingSaveSessionId: String? = null
@@ -151,7 +152,7 @@ class RecordingViewModel @Inject constructor(
             if (exception is IOException) emit(UserSettings()) else throw exception
         },
         launchConfigHolder.current,
-        dialogState,
+        combine(dialogState, keptActions.state, ::Pair),
         combine(
             activeDraftFlow,
             pendingOpenPlaceIdState,
@@ -167,7 +168,7 @@ class RecordingViewModel @Inject constructor(
                 motionAccessGranted = motionAccessGranted
             )
         }
-    ) { session, settings, launchConfig, dialog, extras ->
+    ) { session, settings, launchConfig, (dialog, keptCard), extras ->
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
@@ -194,7 +195,8 @@ class RecordingViewModel @Inject constructor(
             pendingOpenPlaceId = extras.pendingOpenPlaceId,
             photos = extras.draft.photos,
             pendingOpenPhotoId = extras.pendingOpenPhotoId,
-            showAddPlaceTip = session.offersAddPlace() && extras.isAddPlaceTipDue
+            showAddPlaceTip = session.offersAddPlace() && extras.isAddPlaceTipDue,
+            keptCard = keptCard
         )
     }.stateIn(
         scope = viewModelScope,
@@ -283,6 +285,9 @@ class RecordingViewModel @Inject constructor(
 
     fun currentElapsedSeconds(): Double = recordingController.elapsedSeconds()
 
+    /** The kept hike's GPX file went to the share sheet ([opened]), or nothing could take it. */
+    fun onKeptShareOpened(opened: Boolean) = keptActions.onShareSheetOpened(opened)
+
     fun consumeNavigation() {
         dialogState.update { it.copy(savedHikeId = null, discardCompleted = false, discardedHikeId = null) }
     }
@@ -334,6 +339,11 @@ class RecordingViewModel @Inject constructor(
             RecordingAction.DismissMotionAccess -> dialogState.update { it.copy(showMotionAccessDisclosure = false) }
             RecordingAction.MotionAccessPromptShown -> dialogState.update { it.copy(requestMotionAccess = false) }
             RecordingAction.MotionAccessAnswered -> motionSensorAccess.refresh()
+            RecordingAction.ShareKeptRecording -> keptActions.share()
+            RecordingAction.RequestDiscardKeptRecording -> keptActions.requestDiscard()
+            RecordingAction.ConfirmDiscardKeptRecording -> keptActions.confirmDiscard()
+            RecordingAction.DismissDiscardKeptRecording -> keptActions.dismissDiscard()
+            RecordingAction.TryAgainKeptRecording -> keptActions.tryAgain()
         }
     }
 

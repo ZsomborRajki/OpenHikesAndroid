@@ -41,7 +41,7 @@
     <string name="photo_alert_dismiss">Aceptar</string>
     <string name="library_storage_temporary_title">Excursiones guardadas no disponibles</string>
     <string name="library_storage_temporary_body">OpenHikes no ha podido abrir sus excursiones guardadas. Esta sesión usa almacenamiento temporal, así que los cambios se perderán al volver a abrir la app. Los datos existentes no se han modificado.</string>
-    <string name="library_storage_temporary_recording">Las excursiones que grabes se quedan en este dispositivo y se añadirán a tus excursiones guardadas cuando OpenHikes pueda volver a abrirlas.</string>
+    <string name="library_storage_temporary_recording">Una excepción: una excursión que grabes ahora se queda en este dispositivo y se añadirá por sí sola a tus excursiones guardadas cuando OpenHikes pueda volver a abrirlas. Solo una excursión puede esperar así, de modo que no se puede grabar otra hasta que se guarde o la descartes.</string>
     <string name="library_storage_temporary_dismiss">Aceptar</string>
     <string name="map_search_area_label">Buscar en esta zona</string>
     <string name="map_search_area_searching">Buscando…</string>

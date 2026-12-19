@@ -107,18 +107,34 @@ object WatchLinkCodec {
         }
     }
 
-    fun encodeOutcome(outcome: WatchCommandOutcome): ByteArray = encode(
-        OutcomeWire(
-            schemaVersion = WatchCommandOutcome.SCHEMA_VERSION,
-            commandId = outcome.commandId,
-            refusal = outcome.refusal?.wireKey,
-            recording = outcome.recording.toWire()
+    /**
+     * A kept Stop ([WatchCommandRefusal.KEPT_UNSAVED]) goes as [WatchCommandRefusal.RECORDING_CHANGED]
+     * with `keptUnsaved` set: a watch from before that refusal ignores the field it does not know
+     * and says the hike has ended on the phone, which is true, rather than throw the whole answer
+     * away and say the phone could not be reached. A watch that knows it reads the kept refusal.
+     */
+    fun encodeOutcome(outcome: WatchCommandOutcome): ByteArray {
+        val kept = outcome.refusal == WatchCommandRefusal.KEPT_UNSAVED
+        return encode(
+            OutcomeWire(
+                schemaVersion = WatchCommandOutcome.SCHEMA_VERSION,
+                commandId = outcome.commandId,
+                refusal = if (kept) WatchCommandRefusal.RECORDING_CHANGED.wireKey else outcome.refusal?.wireKey,
+                recording = outcome.recording.toWire(),
+                keptUnsaved = kept
+            )
         )
-    )
+    }
 
     fun decodeOutcome(payload: ByteArray): WatchCommandOutcome? = decode<OutcomeWire>(payload)?.let { wire ->
         val recording = wire.recording.toModel()
-        val refusal = wire.refusal?.let(WatchCommandRefusal::fromWireKey)
+        val refusal = wire.refusal?.let(WatchCommandRefusal::fromWireKey)?.let { sent ->
+            if (wire.keptUnsaved && sent == WatchCommandRefusal.RECORDING_CHANGED) {
+                WatchCommandRefusal.KEPT_UNSAVED
+            } else {
+                sent
+            }
+        }
         val valid = wire.schemaVersion == WatchCommandOutcome.SCHEMA_VERSION &&
             wire.commandId.isNotBlank() &&
             (wire.refusal == null || refusal != null)
@@ -270,7 +286,9 @@ private data class OutcomeWire(
     val schemaVersion: Int,
     val commandId: String,
     val refusal: String? = null,
-    val recording: RecordingWire
+    val recording: RecordingWire,
+    /** Read with [refusal] `recordingChanged` as the kept refusal; see [WatchLinkCodec.encodeOutcome]. */
+    val keptUnsaved: Boolean = false
 )
 
 @Serializable

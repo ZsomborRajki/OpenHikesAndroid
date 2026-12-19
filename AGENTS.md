@@ -346,9 +346,11 @@ contracts across every slice:
   Each such consumer asks `LibraryStorage.isDurable()` first; a new one joins
   the list in `LibraryStorage`’s KDoc. Nor is anything added to the stand-in
   that would look saved and be gone at the next launch: imports and saves are
-  refused. A hike can still be recorded; Stop says it is kept rather than
-  saved, and the next launch that opens the library saves it once, as that
-  launch’s own Stop would have.
+  refused. A hike can still be recorded, one at a time: Stop keeps it on the
+  device rather than saving it, no new recording starts until it is saved or
+  the hiker discards it, and the first launch that opens the library saves it
+  once, as the Stop that kept it would have, before anything can start a
+  recording and without the rating prompt.
 - **Recording outranks trail following** on notifications, Live Updates,
   widgets, and launcher shortcuts.
 - **Health Connect is opt-in and write-only:** nothing is written until the

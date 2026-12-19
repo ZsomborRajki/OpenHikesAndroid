@@ -147,7 +147,12 @@ data class TrackJournalMetadata(
     val lastUpdatedAtEpochMillis: Long,
     val pausedIntervals: List<RecordingPauseInterval> = emptyList(),
     val title: String? = null,
-    val customName: String? = null
+    val customName: String? = null,
+    /**
+     * When the session was saved into the hike library, written just before the journal is
+     * deleted: a journal that outlives its deletion is then let go of, never saved a second time.
+     */
+    val savedAtEpochMillis: Long? = null
 )
 
 /**

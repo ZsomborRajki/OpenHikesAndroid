@@ -1,0 +1,131 @@
+package app.openhikes.core.location
+
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
+import app.openhikes.core.model.LocationFix
+import app.openhikes.core.testing.EnglishRecordingTitleWords
+import app.openhikes.core.testing.FakeRecordingStartTownSource
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.TestClock
+import java.io.File
+import java.time.Duration
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+
+/** A launch that could not open the hike library ([LibraryStorage]). */
+internal val TEMPORARY_LIBRARY = LibraryStorage { LibraryStorageState.TEMPORARY }
+
+/**
+ * One process of the app as far as recording goes: its own engine and journal over [journalDir],
+ * ended by [RecordingEngineLaunch.end], which is what a crash, the system or a flat battery does
+ * to it. Two launches over the same folder are two processes, one after the other.
+ */
+@Suppress("LongParameterList")
+internal fun launchRecordingEngine(
+    dispatcher: CoroutineDispatcher,
+    journalDir: File,
+    libraryStorage: LibraryStorage,
+    clock: TestClock,
+    hikeRepository: LocalFakeHikeRepository = LocalFakeHikeRepository(),
+    town: FakeRecordingStartTownSource = FakeRecordingStartTownSource()
+): RecordingEngineLaunch {
+    val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    val userSettingsRepository = LocalFakeUserSettingsRepository()
+    val serviceBridge = LocalFakeServiceBridge()
+    val locationFeed = LocalFakeLocationFeed()
+    val notificationPoster = LocalFakeNotificationPoster()
+    val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
+    val controller = DefaultRecordingController(
+        clock = clock,
+        locationFeed = locationFeed,
+        motionFeed = LocalFakeMotionFeed(),
+        barometerFeed = LocalFakeBarometerFeed(),
+        distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
+        trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+        powerMonitor = LocalFakeDevicePowerMonitor(),
+        userSettingsRepository = userSettingsRepository,
+        hikeRepository = hikeRepository,
+        journal = journal,
+        notificationController = LiveUpdateNotificationController(
+            builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
+            poster = notificationPoster,
+            clock = clock
+        ),
+        serviceBridge = serviceBridge,
+        hikeReminderController = DefaultHikeReminderController(
+            notifier = LocalFakeHikeReminderNotifier(),
+            userSettingsRepository = userSettingsRepository,
+            clock = clock,
+            applicationScope = scope
+        ),
+        launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+        titleWords = EnglishRecordingTitleWords,
+        startTownSource = town,
+        defaultDispatcher = dispatcher,
+        applicationScope = scope,
+        libraryStorage = libraryStorage
+    )
+    return RecordingEngineLaunch(
+        scope = scope,
+        clock = clock,
+        journal = journal,
+        hikeRepository = hikeRepository,
+        serviceBridge = serviceBridge,
+        notificationPoster = notificationPoster,
+        locationFeed = locationFeed,
+        controller = controller
+    )
+}
+
+@Suppress("LongParameterList")
+internal class RecordingEngineLaunch(
+    val scope: CoroutineScope,
+    val clock: TestClock,
+    val journal: TrackJournal,
+    val hikeRepository: LocalFakeHikeRepository,
+    val serviceBridge: LocalFakeServiceBridge,
+    val notificationPoster: LocalFakeNotificationPoster,
+    val locationFeed: LocalFakeLocationFeed,
+    val controller: DefaultRecordingController
+) {
+    suspend fun emitFix(latitude: Double) {
+        locationFeed.emitFix(
+            LocationFix(
+                latitude = latitude,
+                longitude = 12.83177,
+                timestampEpochMillis = clock.now().toEpochMilli(),
+                horizontalAccuracyMeters = 4.0,
+                elevationMeters = 540.0,
+                verticalAccuracyMeters = 3.0,
+                speedMps = 1.4
+            )
+        )
+    }
+
+    /** Start, two legs either side of a pause, and the clock moved on past the last point. */
+    suspend fun walkWithAPause() {
+        controller.start()
+        emitFix(47.71842)
+        clock.advanceBy(Duration.ofSeconds(10))
+        emitFix(47.71900)
+        clock.advanceBy(Duration.ofSeconds(10))
+        emitFix(47.71960)
+        controller.pause()
+        clock.advanceBy(Duration.ofMinutes(3))
+        controller.resume()
+        emitFix(47.72100)
+        clock.advanceBy(Duration.ofSeconds(10))
+        emitFix(47.72160)
+        clock.advanceBy(Duration.ofSeconds(10))
+        emitFix(47.72220)
+        clock.advanceBy(Duration.ofSeconds(10))
+    }
+
+    /** The process ends here, whatever it was doing. */
+    fun end() = scope.cancel()
+}
