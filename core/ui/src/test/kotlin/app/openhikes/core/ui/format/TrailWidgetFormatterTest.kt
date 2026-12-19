@@ -389,7 +389,7 @@ class TrailWidgetFormatterTest {
     }
 
     @Test
-    fun aPausedRecordingSaysSoInPlaceOfAClockThatWouldStandStill() {
+    fun aPausedRecordingSaysSoOnceInPlaceOfAClockThatWouldStandStill() {
         val stats = TrailWidgetFormatter.recordingStats(
             snapshot = recording.copy(isCapturingFixes = false),
             nowEpochMillis = now,
@@ -399,12 +399,86 @@ class TrailWidgetFormatterTest {
             zoneId = utc
         )
 
-        assertThat(stats.title).isEqualTo("Recording Paused")
+        // The heading says it, the line a glance reads first; the title only names what is paused.
+        assertThat(stats.title).isEqualTo("Hike Recording")
         assertThat(stats.stateGlyph).isEqualTo(TrailStatsPresentation.StateGlyph.PAUSED)
         // The widget is not redrawn as the minutes of a pause turn, so no clock is shown to stop.
         assertThat(stats.heading).isEqualTo("Paused")
         assertThat(stats.detail?.plainSpaces()).isEqualTo("Started 2:32 PM")
         assertThat(stats.spokenLead.first()).isEqualTo("Paused")
+        // TalkBack reads the title, then the heading: the word once, at either size.
+        for (detail in TrailStatsPresentation.Detail.entries) {
+            val spoken = stats.accessibilityDescription(detail, weatherSpoken = "11 degrees Celsius").plainSpaces()
+            assertThat(spoken).startsWith("Hike Recording, Paused, Started 2:32 PM, ")
+            assertThat(Regex("paused", RegexOption.IGNORE_CASE).findAll(spoken).count()).isEqualTo(1)
+        }
+        // A recording that runs keeps the title the Trail widget gives it, with its clock under it.
+        assertThat(
+            TrailWidgetFormatter.recordingStats(recording, now, DistanceUnit.METRIC, words, Locale.US, utc).title
+        ).isEqualTo("Recording Hike")
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun aPausedRecordingSaysSoOnceInEveryLanguageItsTitleNamesTheRecording() {
+        val german = ResourceFormatterWords(RuntimeEnvironment.getApplication())
+        val stats = TrailWidgetFormatter.recordingStats(
+            snapshot = recording.copy(isCapturingFixes = false),
+            nowEpochMillis = now,
+            unit = DistanceUnit.METRIC,
+            words = german,
+            locale = Locale.GERMANY,
+            zoneId = utc
+        )
+
+        assertThat(stats.title).isEqualTo("Wanderaufzeichnung")
+        assertThat(stats.heading).isEqualTo("Pausiert")
+        assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken = null))
+            .startsWith("Wanderaufzeichnung, Pausiert, ")
+    }
+
+    @Test
+    fun aRouteWhoseHeightsStandForNoneStatesNoHeightsLikeOneWithNone() {
+        // Every fix reported zero for "no altitude": its lowest, highest and profile are all 0 m.
+        val zeros = walkingTrail.copy(
+            elevationLowMeters = 0.0,
+            elevationHighMeters = 0.0,
+            elevationGainMeters = 0.0,
+            elevationLossMeters = 0.0,
+            elevationProfileMeters = List(4) { 0.0 },
+            liveFix = walkingTrail.liveFix?.copy(elevationMeters = 0.0),
+            walk = walkingTrail.walk?.copy(ascentLeftMeters = 0.0)
+        )
+        val idle = zeros.copy(liveFix = null, walk = null)
+        val none = idle.copy(
+            elevationLowMeters = null,
+            elevationHighMeters = null,
+            elevationGainMeters = null,
+            elevationLossMeters = null,
+            elevationProfileMeters = null
+        )
+
+        for (snapshot in listOf(idle, none)) {
+            val stats = TrailWidgetFormatter.trailStats(snapshot, now, DistanceUnit.METRIC, words, Locale.US, utc)
+            assertThat(stats.lines).isEmpty()
+            assertThat(stats.chips).isEmpty()
+            assertThat(stats.grid).isEmpty()
+            assertThat(stats.profile).isNull()
+            assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken = null))
+                .isEqualTo("Pine Ridge Loop, 8.4 kilometers long")
+        }
+        val walking = TrailWidgetFormatter.trailStats(zeros, now, DistanceUnit.METRIC, words, Locale.US, utc)
+        assertThat(walking.lines).isEmpty()
+        assertThat(walking.grid.map { it.spokenLabel }).containsNoneOf("Elevation", "Highest point", "Lowest point")
+        assertThat(walking.profile).isNull()
+
+        // A walk along a real coast keeps its heights, a zero among them too.
+        val coast = idle.copy(elevationLowMeters = 0.0, elevationHighMeters = 2.3)
+        assertThat(
+            TrailWidgetFormatter.trailStats(coast, now, DistanceUnit.METRIC, words, Locale.US, utc).lines.map {
+                it.text
+            }
+        ).containsExactly("Lowest 0 m · top 2 m")
     }
 
     @Test

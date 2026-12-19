@@ -9,10 +9,12 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.R
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.SharedTrailSnapshot
+import app.openhikes.core.model.SharedWeatherReading
 import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.core.model.TrailWidgetPolicy
 import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.format.TrailStatsPresentation
+import app.openhikes.core.ui.format.TrailWidgetFormatter
 import app.openhikes.widget.TrailStatsTextMeasure.Weight
 import com.google.common.truth.Truth.assertWithMessage
 import java.time.ZoneOffset
@@ -49,6 +51,8 @@ class TrailStatsLayoutLocalesTest {
                 val locale = Locale.forLanguageTag(tag)
                 Locale.setDefault(locale)
                 val words = ResourceFormatterWords(localized(locale))
+                // A cold morning: the widest reading, with its minus sign as the language writes it.
+                val temperature = TrailWidgetFormatter.temperatureNarrow(COLD, DistanceUnit.METRIC, locale)
                 for ((subject, entry) in subjects()) {
                     val presentation = checkNotNull(
                         TrailStatsSubject.of(entry, DistanceUnit.METRIC, words, ZoneOffset.UTC)
@@ -60,9 +64,10 @@ class TrailStatsLayoutLocalesTest {
                                 size.height.value,
                                 fontScale,
                                 presentation,
-                                PaintTextMeasure
+                                PaintTextMeasure,
+                                temperature
                             )
-                            cutsIn(presentation, layout, size, fontScale).forEach { cut ->
+                            cutsIn(presentation, layout, size, fontScale, temperature).forEach { cut ->
                                 add("$tag, $subject, ${size.width.value}x${size.height.value}, x$fontScale: $cut")
                             }
                         }
@@ -107,11 +112,21 @@ class TrailStatsLayoutLocalesTest {
         presentation: TrailStatsPresentation,
         layout: TrailStatsLayout,
         size: DpSize,
-        fontScale: Float
+        fontScale: Float,
+        temperature: String
     ): List<String> = buildList {
         fun width(text: String, sizeSp: Float, weight: Weight) =
             PaintTextMeasure.widthDp(text, sizeSp * fontScale, weight)
         val figures = layout.figuresWidthDp(size.width.value)
+
+        val weatherSp = layout.weatherSp
+        val weatherRoom = layout.panelWidthDp -
+            2 * (TrailStatsLayout.WEATHER_INSET_DP + TrailStatsLayout.WEATHER_PADDING_H_DP)
+        if (weatherSp == null) {
+            add("temperature \"$temperature\" left off the panel")
+        } else if (width(temperature, weatherSp, Weight.MEDIUM) > weatherRoom) {
+            add("temperature \"$temperature\" at $weatherSp sp")
+        }
 
         val headingLines = wrap(presentation.heading, figures) { width(it, layout.headingSp, Weight.BOLD) }
         if (headingLines == null || headingLines > layout.headingLines) {
@@ -213,6 +228,8 @@ class TrailStatsLayoutLocalesTest {
 
     private companion object {
         const val ANDROID_NAMESPACE = "http://schemas.android.com/apk/res/android"
+
+        val COLD = checkNotNull(SharedWeatherReading.create(-12.0, 0L, SharedWeatherReading.Subject.Hiker))
 
         /** Ten hours and fifty-nine minutes: two figures of hours, the widest a heading's time gets. */
         const val LONG_SECONDS = 39_540.0

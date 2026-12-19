@@ -215,6 +215,7 @@
     <string name="trail_stats_length">Μήκος %1$s</string>
     <string name="trail_stats_finished">Ολοκληρώθηκε</string>
     <string name="trail_stats_paused">Σε παύση</string>
+    <string name="trail_stats_recording">Εγγραφή πεζοπορίας</string>
     <string name="trail_stats_percent_hiked">Διανύθηκε το %1$s τοις εκατό</string>
     <string name="trail_stats_percent_complete">Ολοκληρώθηκε κατά %1$s τοις εκατό</string>
     <string name="trail_stats_started">Ξεκίνησε στις %1$s</string>

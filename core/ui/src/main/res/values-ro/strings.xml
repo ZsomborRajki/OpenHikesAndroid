@@ -216,6 +216,7 @@
     <string name="trail_stats_length">Lungime: %1$s</string>
     <string name="trail_stats_finished">Încheiată</string>
     <string name="trail_stats_paused">În pauză</string>
+    <string name="trail_stats_recording">Înregistrarea drumeției</string>
     <string name="trail_stats_percent_hiked">%1$s la sută parcurs</string>
     <string name="trail_stats_percent_complete">%1$s la sută finalizat</string>
     <string name="trail_stats_started">Început la %1$s</string>

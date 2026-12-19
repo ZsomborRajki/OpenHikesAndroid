@@ -155,6 +155,19 @@ class TrailWidgetPolicyTest {
     }
 
     @Test
+    fun theElevationChipIsLeftOutWhereTheRoutesHeightsStandForNone() {
+        val zeros = trail(gain = 0.0, liveElevation = 0.0).copy(elevationLowMeters = 0.0, elevationHighMeters = 0.0)
+        assertThat(TrailWidgetPolicy.trailMetrics(zeros, limit = 3).map { it.kind })
+            .containsExactly(TrailWidgetMetricKind.LENGTH)
+
+        // A hiker at the shore of a route that has its own heights is at 0 m, and the chip says so.
+        val shore = zeros.copy(elevationLowMeters = -1.4, elevationHighMeters = 2.3)
+        assertThat(TrailWidgetPolicy.trailMetrics(shore, limit = 3).map { it.kind })
+            .containsExactly(TrailWidgetMetricKind.LENGTH, TrailWidgetMetricKind.CURRENT_ELEVATION)
+            .inOrder()
+    }
+
+    @Test
     fun nextRefreshPullsEarlierForWeatherExpiryOnlyAndUsesRecordingCadenceOnlyWhileCapturing() {
         val safetyNet = TrailWidgetPolicy.nextRefreshAt(now, isCapturingRecording = false)
         assertThat(safetyNet).isEqualTo(now + TrailWidgetPolicy.SAFETY_NET_REFRESH_MILLIS)

@@ -167,6 +167,43 @@ class TrailStatsLayoutTest {
         assertThat(layout.lineCount).isEqualTo(1)
     }
 
+    @Test
+    fun theLineStartsUnderTheBandTheTemperatureTakesAcrossThePanel() {
+        val none = TrailStatsLayout.of(300f, 155f, 1f, walk, measure)
+        val mild = TrailStatsLayout.of(300f, 155f, 1f, walk, measure, temperature = "14°")
+
+        assertThat(none.weatherSp).isNull()
+        assertThat(none.panelLineTopDp).isEqualTo(0f)
+        assertThat(mild.weatherSp).isEqualTo(TrailStatsLayout.WEATHER_SP)
+        // Its inset, a line of 12 sp text and its padding above and below.
+        assertThat(mild.panelLineTopDp).isWithin(1e-3f).of(8f + 12f * 1.35f + 4f)
+        // The rest of the layout is the one without a temperature.
+        assertThat(mild.copy(weatherSp = null, panelLineTopDp = 0f)).isEqualTo(none)
+    }
+
+    @Test
+    fun theTemperatureShrinksToTheNarrowestPanelAtTheLargestTextAndALineStillFitsUnderIt() {
+        // The narrowest and shortest the widget resizes to, at twice the text size.
+        val layout = TrailStatsLayout.of(250f, 110f, 2f, walk, measure, temperature = "−12°")
+
+        val weatherSp = checkNotNull(layout.weatherSp)
+        assertThat(weatherSp).isLessThan(TrailStatsLayout.WEATHER_SP)
+        assertThat(weatherSp).isAtLeast(TrailStatsLayout.WEATHER_SP * TrailStatsLayout.LEAST_TEXT_SCALE)
+        // Four characters at twice its size, half as wide as tall, inside the inset and padding on both sides.
+        val room = layout.panelWidthDp - 2 * (TrailStatsLayout.WEATHER_INSET_DP + TrailStatsLayout.WEATHER_PADDING_H_DP)
+        assertThat(4 * weatherSp * 2f * HALF).isAtMost(room)
+        assertThat(layout.panelLineTopDp).isWithin(1e-3f).of(8f + weatherSp * 2f * 1.35f + 4f)
+        assertThat(110f - layout.panelLineTopDp - 2 * TrailStatsLayout.PANEL_INSET_DP).isGreaterThan(30f)
+    }
+
+    @Test
+    fun aTemperatureThatFitsThePanelAtNoSizeIsLeftOffItAndTheLineHasThePanel() {
+        val layout = TrailStatsLayout.of(250f, 110f, 2f, walk, measure, temperature = "x".repeat(12))
+
+        assertThat(layout.weatherSp).isNull()
+        assertThat(layout.panelLineTopDp).isEqualTo(0f)
+    }
+
     private companion object {
         const val HALF = 0.5f
     }

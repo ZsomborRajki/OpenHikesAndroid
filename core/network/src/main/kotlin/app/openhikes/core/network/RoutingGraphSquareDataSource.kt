@@ -12,11 +12,7 @@ import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.VectorTileSource
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -65,13 +61,14 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
     private val archivesManager: VectorTileArchivesManager,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
-    @RoutingSquaresDir private val cacheDir: File,
+    @RoutingSquaresDir cacheDir: File,
     private val downloadedSquares: DownloadedTrailGraphSquares,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : RoutingGraphSquareDataSource {
     private val inFlight = ConcurrentHashMap<TrailGraphRegion, Deferred<RoutingSquareReadResult>>()
     private val rateLimitedUntilEpochMillis = AtomicLong(0L)
+    private val directory = CacheDirectory(cacheDir, FILE_EXTENSION, clock)
 
     override suspend fun readRegion(region: TrailGraphRegion, purpose: TileNetworkPurpose): RoutingSquareReadResult {
         if (region.zoom != TrailGraphSquareGrid.REGION_ZOOM) {
@@ -91,23 +88,9 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
     private fun joinOrStartFetch(
         region: TrailGraphRegion,
         purpose: TileNetworkPurpose
-    ): Deferred<RoutingSquareReadResult> {
-        val existing = inFlight[region]
-        return if (existing != null) {
-            existing
-        } else {
-            val created = applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
-                loadOrFetch(region, purpose)
-            }
-            val winner = inFlight.putIfAbsent(region, created)
-            if (winner != null) {
-                created.cancel()
-                winner
-            } else {
-                created.invokeOnCompletion { inFlight.remove(region, created) }
-                created.start()
-                created
-            }
+    ): Deferred<RoutingSquareReadResult> = inFlight.joinOrStartSharedFetch(region) {
+        applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
+            loadOrFetch(region, purpose)
         }
     }
 
@@ -217,6 +200,7 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
     }
 
     private fun readCachedGraph(squareName: String, region: TrailGraphRegion): TrailGraph? {
+        directory.open()
         val file = safeSquareFile(squareName)?.takeIf { it.isFile }
         val ageMillis = file?.let { clock.nowEpochMillis() - it.lastModified() }
         val freshFile = if (file != null && ageMillis != null && ageMillis in 0L..CACHE_LIFETIME_MILLIS) {
@@ -229,40 +213,14 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
     }
 
     private fun writeCachedFile(squareName: String, bytes: ByteArray) {
-        val target = safeSquareFile(squareName) ?: return
-        runCatching {
-            if (!cacheDir.exists()) cacheDir.mkdirs()
-            val tmp = File(cacheDir, "${target.name}.tmp")
-            FileOutputStream(tmp).use { out ->
-                out.write(bytes)
-                out.flush()
-            }
-            try {
-                Files.move(
-                    tmp.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-            target.setLastModified(clock.nowEpochMillis())
-            trimCacheLocked()
-        }
-    }
-
-    private fun trimCacheLocked() {
-        val files = cacheDir.listFiles { file -> file.isFile && file.name.endsWith(FILE_EXTENSION) } ?: return
-        if (files.size <= MAX_CACHED_FILES) return
-        files.sortedBy { it.lastModified() }
-            .take(files.size - MAX_CACHED_FILES)
-            .forEach { it.delete() }
+        if (safeSquareFile(squareName) == null) return
+        directory.write(squareName, bytes)
+        directory.trim(MAX_CACHED_FILES)
     }
 
     private fun safeSquareFile(squareName: String): File? {
         if (TrailGraphSquareGrid.regionFromSquareName(squareName) == null) return null
-        return File(cacheDir, "$squareName$FILE_EXTENSION")
+        return directory.file(squareName)
     }
 
     private sealed interface SquareHttpAnswer {

@@ -221,6 +221,22 @@ class HttpHikingRouteSquareDataSourceTest {
         assertThat(server.requestCount).isEqualTo(0)
     }
 
+    @Test
+    fun aTemporaryFileAKilledProcessLeftIsGoneOnceTheCacheIsRead() = runTest {
+        val harness = newHarness()
+        val leftover = leftoverTemporaryFile(
+            File(tempDir, "squares"),
+            "${RouteSquareGrid.recordName(detail)}.ohrs",
+            harness.clock
+        )
+
+        assertThat(harness.source.squares(listOf(detail), allowNetwork = false))
+            .isEqualTo(HikingRouteSquaresAnswer.Unavailable)
+
+        assertThat(leftover.exists()).isFalse()
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
     private class Harness(val source: HttpHikingRouteSquareDataSource, val clock: TestClock)
 
     private suspend fun TestScope.newHarness(

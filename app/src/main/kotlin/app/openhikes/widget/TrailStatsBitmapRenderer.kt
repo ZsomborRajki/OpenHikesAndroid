@@ -11,6 +11,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailStatsProfile
+import kotlin.math.ceil
 import kotlin.math.max
 
 /**
@@ -46,8 +47,10 @@ internal object TrailStatsBitmapRenderer {
     }
 
     /**
-     * The trail's line on the panel, its paused stretches and the hiker's fix, fitted to the panel
-     * on nothing. The field under it is a plain tone, so the line needs no casing to stand out.
+     * The trail's line on the panel, its paused stretches and the hiker's fix, fitted on nothing to
+     * the panel under its top [topPx], [insetPx] in from every side of that box: the panel's
+     * temperature stands in the band above it ([TrailStatsLayout.panelLineTopDp]). The field under
+     * it is a plain tone, so the line needs no casing to stand out.
      */
     @Suppress("LongParameterList")
     fun renderPanelLine(
@@ -58,20 +61,25 @@ internal object TrailStatsBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         lineWidthPx: Float,
-        insetPx: Float
+        insetPx: Float,
+        topPx: Float = 0f
     ): Bitmap {
         val width = widthPx.coerceAtLeast(MIN_BITMAP_PX)
         val height = heightPx.coerceAtLeast(MIN_BITMAP_PX)
         val bitmap = createBitmap(width, height)
+        // Whole rows, so the line's box starts on a pixel's edge.
+        val top = ceil(topPx.coerceAtLeast(0f)).toInt().coerceAtMost(height)
+        val canvas = Canvas(bitmap)
+        canvas.translate(0f, top.toFloat())
         TrailWidgetBitmapRenderer.drawLine(
-            canvas = Canvas(bitmap),
+            canvas = canvas,
             polyline = polyline,
             pauseIndices = pauseIndices,
             liveFix = liveFix,
             tintColorArgb = tintColorArgb,
             lineWidthPx = lineWidthPx,
             widthPx = width,
-            heightPx = height,
+            heightPx = height - top,
             insetPx = insetPx,
             casingArgb = null
         )

@@ -157,16 +157,38 @@ class TrailStatsGlanceWidgetTest {
     }
 
     @Test
-    fun aPausedRecordingIsTitledSoOnTheMediumSize() = runGlanceAppWidgetUnitTest {
+    fun aPausedRecordingSaysSoOnceInItsHeadingOnTheMediumSize() = runGlanceAppWidgetUnitTest {
         setContext(context)
         setAppWidgetSize(TrailStatsGlanceWidget.MEDIUM_SIZE)
         provideComposable { StatsContent(TrailWidgetPreviewData.pausedRecordingEntry()) }
 
-        onNode(hasText("Recording Paused")).assertExists()
-        // The heading says so too, in place of a clock that would stand still through the pause.
-        onAllNodes(hasText("Paused")).assertCountEquals(2)
+        // The heading says it, in place of a clock that would stand still through the pause; the
+        // title over it names what is paused, and says it no second time.
+        onNode(hasText("Hike Recording")).assertExists()
+        onNode(hasText("Recording Paused")).assertDoesNotExist()
+        onAllNodes(hasText("Paused", ignoreCase = true)).assertCountEquals(1)
         onNode(hasText("34m")).assertDoesNotExist()
         onNode(hasText("3.4 km · 4.9 km/h")).assertExists()
+        onNode(hasContentDescription("Hike Recording, Paused, Started ", ignoreCase = false)).assertExists()
+    }
+
+    @Test
+    fun aRouteWithHeightsThatStandForNoneDrawsNoLineOfThem() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        setAppWidgetSize(TrailStatsGlanceWidget.MEDIUM_SIZE)
+        val idle = TrailWidgetPreviewData.idleTrailEntry()
+        val zeros = checkNotNull(idle.trail).copy(
+            elevationLowMeters = 0.0,
+            elevationHighMeters = 0.0,
+            elevationGainMeters = 0.0,
+            elevationLossMeters = 0.0,
+            elevationProfileMeters = List(8) { 0.0 }
+        )
+        provideComposable { StatsContent(idle.copy(trail = zeros)) }
+
+        onNode(hasText("8.4 km")).assertExists()
+        onNode(hasText("Lowest")).assertDoesNotExist()
+        onNode(hasText("0 m")).assertDoesNotExist()
     }
 
     @Test
@@ -254,7 +276,53 @@ class TrailStatsGlanceWidgetTest {
         }
     }
 
-    /** Runs a medium Trail Stats widget's live session on [store], drawn once before [block]. */
+    @Test
+    fun twoMediumWidgetsSideBySideEachKeepTheHikeItIsPinnedTo() = runTest {
+        val store = FakeWidgetSnapshotStore()
+        val ridge = TrailWidgetPreviewData.followedTrailSnapshot.copy(liveFix = null, walk = null)
+        val summit = ridge.copy(hikeId = HikeId("summit"), title = "Summit Circuit", totalDistanceMeters = 12_600.0)
+        val lake = ridge.copy(hikeId = HikeId("lake"), title = "Lake Walk", totalDistanceMeters = 3_100.0)
+        // The trail open in the app is a third hike, which neither pinned widget falls back to.
+        store.saveSelectedTrail(lake)
+        store.savePinnedTrail(ridge)
+        store.savePinnedTrail(summit)
+        // Each placed widget has a Glance state of its own, keyed by its app widget ID.
+        val left = mutableStateOf(preferencesOf(TrailGlanceWidget.PINNED_HIKE_ID_KEY to ridge.hikeId.value))
+        val right = mutableStateOf(preferencesOf(TrailGlanceWidget.PINNED_HIKE_ID_KEY to summit.hikeId.value))
+
+        withLiveSession(store, left, scheduleRedraw = {}) { leftRoot, pumpLeft ->
+            withLiveSession(store, right, scheduleRedraw = {}) { rightRoot, pumpRight ->
+                val pumpBoth = {
+                    pumpLeft()
+                    pumpRight()
+                }
+                assertThat(texts(leftRoot)).containsAtLeast("Pine Ridge Loop", "8.4 km")
+                assertThat(texts(rightRoot)).containsAtLeast("Summit Circuit", "12.6 km")
+                assertThat(deepLinks(leftRoot)).containsExactly(TrailWidgetDeepLink.hikeUri(ridge.hikeId))
+                assertThat(deepLinks(rightRoot)).containsExactly(TrailWidgetDeepLink.hikeUri(summit.hikeId))
+
+                // One hike's route changes: its widget draws the change, and the other keeps its own.
+                store.savePinnedTrail(summit.copy(title = "Summit Circuit North"))
+                pumpBoth()
+                assertThat(texts(leftRoot)).contains("Pine Ridge Loop")
+                assertThat(texts(rightRoot)).contains("Summit Circuit North")
+
+                // One widget is set to another hike; the one beside it is not.
+                right.value = preferencesOf(TrailGlanceWidget.PINNED_HIKE_ID_KEY to lake.hikeId.value)
+                store.savePinnedTrail(lake)
+                pumpBoth()
+                assertThat(texts(rightRoot)).containsAtLeast("Lake Walk", "3.1 km")
+                assertThat(texts(leftRoot)).contains("Pine Ridge Loop")
+                assertThat(texts(leftRoot)).doesNotContain("Lake Walk")
+                assertThat(deepLinks(leftRoot)).containsExactly(TrailWidgetDeepLink.hikeUri(ridge.hikeId))
+            }
+        }
+    }
+
+    /**
+     * Runs a medium Trail Stats widget's live session on [store], pinned as [prefsState] says, drawn
+     * once before [block].
+     */
     private suspend fun TestScope.withLiveSession(
         store: FakeWidgetSnapshotStore,
         prefsState: MutableState<Preferences>,
@@ -264,8 +332,9 @@ class TrailStatsGlanceWidgetTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = TestClock(Instant.ofEpochMilli(TrailWidgetPreviewData.PREVIEW_EPOCH_MILLIS))
         val settings = FakeUserSettingsRepository()
-        val initialLoaded = TrailGlanceWidget.loadWidgetData(null, store, settings, clock, dispatcher)
-        val initialKey = TrailGlanceWidget.WidgetLoadKey(null, store.snapshotVersion.value, 0L)
+        val pin = prefsState.value[TrailGlanceWidget.PINNED_HIKE_ID_KEY]?.let(::HikeId)
+        val initialLoaded = TrailGlanceWidget.loadWidgetData(pin, store, settings, clock, dispatcher)
+        val initialKey = TrailGlanceWidget.WidgetLoadKey(pin, store.snapshotVersion.value, 0L)
         val frameClock = BroadcastFrameClock()
         val recomposer = Recomposer(dispatcher + frameClock)
         val root = RemoteViewsRoot(maxDepth = 50)
