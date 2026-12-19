@@ -337,4 +337,14 @@
     <string name="shared_hike_already_saved">Вы уже добавили этот поход.</string>
     <string name="shared_hike_notes_heading">Заметки</string>
     <string name="shared_hike_adding">Добавление в мои походы…</string>
+    <string name="hike_detail_offline_tiles">Офлайн-тайлы</string>
+    <string name="hike_detail_delete_offline_tiles">Удалить офлайн-тайлы этого похода</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Не удалось удалить офлайн-тайлы этого похода. Повторите попытку.</string>
+    <string name="hike_detail_auto_saving_tiles">Автосохранение тайлов рядом с тропой, пока вы просматриваете карту (уже %1$s).</string>
+    <plurals name="hike_detail_auto_saved_tiles_at_cap">
+        <item quantity="one">Автоматически сохранен %1$s тайл рядом с тропой — достигнут лимит хранилища.</item>
+        <item quantity="few">Автоматически сохранено %1$s тайла рядом с тропой — достигнут лимит хранилища.</item>
+        <item quantity="many">Автоматически сохранено %1$s тайлов рядом с тропой — достигнут лимит хранилища.</item>
+        <item quantity="other">Автоматически сохранено %1$s тайла рядом с тропой — достигнут лимит хранилища.</item>
+    </plurals>
 </resources>

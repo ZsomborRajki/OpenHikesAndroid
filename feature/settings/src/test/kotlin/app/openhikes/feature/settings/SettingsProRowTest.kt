@@ -21,6 +21,7 @@ import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -116,7 +117,8 @@ class SettingsProRowTest {
             healthConnectGateway = FakeHealthConnectGateway(),
             motionSensorAccess = FakeMotionSensorAccess(),
             proEntitlementRepository = repository,
-            backgroundTrailTracking = FakeBackgroundTrailTracking()
+            backgroundTrailTracking = FakeBackgroundTrailTracking(),
+            keptTileStore = FakeKeptTileStore()
         )
         composeRule.setContent {
             CompositionLocalProvider(LocalUriHandler provides uriHandler) {

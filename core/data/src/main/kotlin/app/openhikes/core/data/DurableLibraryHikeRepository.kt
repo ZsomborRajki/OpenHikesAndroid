@@ -19,8 +19,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The [HikeRepository] every screen and service uses: [HealthConnectAwareHikeRepository], except that
- * on a launch whose library could not be opened ([LibraryStorage]) no hike is added to it.
+ * The [HikeRepository] every screen and service uses: [KeptTileAwareHikeRepository] (and through it
+ * [HealthConnectAwareHikeRepository]), except that on a launch whose library could not be opened
+ * ([LibraryStorage]) no hike is added to it.
  *
  * A hike imported from a GPX file or a hike archive, kept from a shared link, added from the
  * community trails, drawn in Trail Maker, or recorded on a paired watch would go into the temporary
@@ -36,7 +37,7 @@ internal class DurableLibraryHikeRepository(
     private val libraryStorage: LibraryStorage
 ) : HikeRepository by library {
     @Inject
-    constructor(library: HealthConnectAwareHikeRepository, libraryStorage: LibraryStorage) :
+    constructor(library: KeptTileAwareHikeRepository, libraryStorage: LibraryStorage) :
         this(library as HikeRepository, libraryStorage)
 
     override suspend fun importGpxBytes(
