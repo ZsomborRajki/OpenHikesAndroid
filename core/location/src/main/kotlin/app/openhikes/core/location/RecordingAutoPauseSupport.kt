@@ -224,6 +224,12 @@ internal class RecordingAutoPauseSupport(
             phase = RecordingPhase.PAUSED,
             isAutoPaused = true
         )
+        // Register the auto-paused profile before truncating: a refusal keeps every accepted fix
+        // and writes a plain pause instead, so the live route and the journal stay alike.
+        if (!onApplyEnergyProfile(true, true)) {
+            needsLiveRebuild = false
+            return
+        }
         journalQueue.enqueue {
             try {
                 journal.pauseDiscardingPointsAfter(
@@ -236,10 +242,6 @@ internal class RecordingAutoPauseSupport(
                 needsLiveRebuild = false
                 runtime.fail(RecordingFailure.Storage(error.message ?: "Auto-pause journal write failed"))
             }
-        }
-        if (!onApplyEnergyProfile(true, false)) {
-            needsLiveRebuild = false
-            return
         }
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
         hikeReminderController.recordingDidAutoPause(stoppedAtMillis)

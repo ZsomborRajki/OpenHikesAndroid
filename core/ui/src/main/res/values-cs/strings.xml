@@ -133,6 +133,7 @@
     <string name="activity_walk_permission_denied_body">Povolte přístup k poloze, abyste mohli dál jít po této trase.</string>
     <string name="activity_walk_permission_precise_title">Je potřeba přesná poloha</string>
     <string name="activity_walk_permission_precise_body">Povolte přístup k přesné poloze, abyste mohli tuto trasu přesně sledovat.</string>
+    <string name="activity_walk_location_unavailable_body">Poloha GPS teď v tomto zařízení není k dispozici. Zapněte polohu a zkuste to znovu.</string>
     <string name="first_run_tip_close_description">Zavřít</string>
     <string name="first_run_tip_record_hike_title">Zaznamenat túru</string>
     <string name="first_run_tip_record_hike_message">Zaznamenávejte túru pomocí GPS. Záznam pokračuje i při zamčeném telefonu.</string>

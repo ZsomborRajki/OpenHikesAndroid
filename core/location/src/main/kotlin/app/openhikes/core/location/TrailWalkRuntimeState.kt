@@ -262,12 +262,7 @@ internal class TrailWalkRuntimeState(
     }
 
     fun recordPermissionIssueFrom(result: LocationRegistrationResult?) {
-        if (result !is LocationRegistrationResult.PermissionDenied) return
-        permissionIssue = if (result.status == LocationPermissionStatus.GRANTED_COARSE) {
-            TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED
-        } else {
-            TrailWalkPermissionIssue.LOCATION_DENIED
-        }
+        result?.trailWalkIssue()?.let { permissionIssue = it }
     }
 
     fun stopServiceIfUnused() {

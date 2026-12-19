@@ -133,6 +133,7 @@
     <string name="activity_walk_permission_denied_body">Engedélyezze a helyhozzáférést, hogy tovább követhesse ezt az útvonalat.</string>
     <string name="activity_walk_permission_precise_title">Pontos hely szükséges</string>
     <string name="activity_walk_permission_precise_body">Engedélyezze a pontos helyhez való hozzáférést, hogy pontosan követhesse ezt az útvonalat.</string>
+    <string name="activity_walk_location_unavailable_body">A GPS-helymeghatározás most nem érhető el ezen a készüléken. Kapcsolja be a helymeghatározást, majd próbálja újra.</string>
     <string name="first_run_tip_close_description">Bezárás</string>
     <string name="first_run_tip_record_hike_title">Túra rögzítése</string>
     <string name="first_run_tip_record_hike_message">Kövesse nyomon a túráját GPS-szel. A rögzítés lezárt telefon mellett is folytatódik.</string>

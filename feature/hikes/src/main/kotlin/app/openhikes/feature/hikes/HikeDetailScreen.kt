@@ -675,6 +675,8 @@ private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Uni
             stringResource(R.string.walk_error_location_denied)
         permissionIssue == TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED ->
             stringResource(R.string.walk_error_precise_location_required)
+        permissionIssue == TrailWalkPermissionIssue.LOCATION_UNAVAILABLE ->
+            stringResource(R.string.walk_error_location_unavailable)
         else -> null
     }
     if (errorMessage != null) {

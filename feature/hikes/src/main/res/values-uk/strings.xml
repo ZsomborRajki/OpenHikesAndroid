@@ -195,6 +195,7 @@
     <string name="walk_reason_ended">Зупинено</string>
     <string name="walk_error_location_denied">Дозвольте доступ до геопозиції, щоб іти стежкою.</string>
     <string name="walk_error_precise_location_required">Дозвольте доступ до точної геопозиції, щоб точно йти стежкою.</string>
+    <string name="walk_error_location_unavailable">GPS-геопозиція на цьому пристрої зараз недоступна. Увімкніть геолокацію та спробуйте ще раз.</string>
     <string name="hikes_open_gpx_failed_title">Не вдалося імпортувати файл GPX</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
     <string name="hikes_track_choice_title">Імпорт треків</string>

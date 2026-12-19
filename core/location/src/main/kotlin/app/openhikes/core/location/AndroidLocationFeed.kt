@@ -45,15 +45,19 @@ internal class PlatformLocationUpdateRegistrar(
     private val locationManager: LocationManager?,
     private val executor: Executor
 ) : LocationUpdateRegistrar {
+    /**
+     * Only an enabled provider counts: with system Location off, the platform can accept a request
+     * for a present but disabled provider and never deliver a fix, which would look like a receiver
+     * waiting for signal.
+     */
     override fun resolveProvider(): String? {
         val manager = locationManager ?: return null
         val allProviders = runCatching { manager.allProviders }.getOrDefault(emptyList())
+        fun usable(provider: String) = provider in allProviders &&
+            runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
         return when {
-            LocationManager.GPS_PROVIDER in allProviders &&
-                runCatching { manager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) ->
-                LocationManager.GPS_PROVIDER
-            LocationManager.FUSED_PROVIDER in allProviders -> LocationManager.FUSED_PROVIDER
-            LocationManager.GPS_PROVIDER in allProviders -> LocationManager.GPS_PROVIDER
+            usable(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            usable(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
             else -> null
         }
     }

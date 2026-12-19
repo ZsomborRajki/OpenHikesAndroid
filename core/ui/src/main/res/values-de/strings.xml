@@ -133,6 +133,7 @@
     <string name="activity_walk_permission_denied_body">Erlaube den Standortzugriff, um diesem Weg weiter zu folgen.</string>
     <string name="activity_walk_permission_precise_title">Genauer Standort erforderlich</string>
     <string name="activity_walk_permission_precise_body">Erlaube den Zugriff auf den genauen Standort, um diesem Weg exakt zu folgen.</string>
+    <string name="activity_walk_location_unavailable_body">GPS-Standort ist auf diesem Gerät gerade nicht verfügbar. Schalte den Standort ein und versuche es erneut.</string>
     <string name="first_run_tip_close_description">Schließen</string>
     <string name="first_run_tip_record_hike_title">Wanderung aufzeichnen</string>
     <string name="first_run_tip_record_hike_message">Zeichne deine Wanderung per GPS auf. Die Aufzeichnung läuft weiter, während dein Smartphone gesperrt ist.</string>

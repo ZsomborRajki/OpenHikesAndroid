@@ -84,7 +84,8 @@ class TrailWalkLocationRegistrationFailureTest {
 
         assertThat(controller.startByHand(hike.id)).isFalse()
         assertThat(controller.sessionState.value.phase).isNull()
-        assertThat(controller.sessionState.value.permissionIssue).isNull()
+        assertThat(controller.sessionState.value.permissionIssue)
+            .isEqualTo(TrailWalkPermissionIssue.LOCATION_UNAVAILABLE)
         assertThat(locationFeed.activeProfile.value).isNull()
         assertThat(serviceBridge.stopServiceCount).isAtLeast(1)
 
@@ -92,6 +93,7 @@ class TrailWalkLocationRegistrationFailureTest {
         locationFeed.startRegistrationResult = { LocationRegistrationResult.Registered }
         assertThat(controller.startByHand(hike.id)).isTrue()
         assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(controller.sessionState.value.permissionIssue).isNull()
         assertThat(locationFeed.activeProfile.value).isNotNull()
 
         // Pause, fail registration on resume, verify walk stays paused and service stops.
@@ -107,14 +109,24 @@ class TrailWalkLocationRegistrationFailureTest {
         }
         assertThat(controller.resume()).isFalse()
         assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+        assertThat(controller.sessionState.value.permissionIssue)
+            .isEqualTo(TrailWalkPermissionIssue.LOCATION_UNAVAILABLE)
         assertThat(locationFeed.activeProfile.value).isNull()
         assertThat(serviceBridge.stopServiceCount).isGreaterThan(stopsBeforeResume)
+
+        // The map controls' keyed resume reports the same retryable explanation.
+        val walkKey = controller.sessionState.value.activeWalkKey!!
+        assertThat(controller.resume(walkKey)).isEqualTo(TrailWalkPhaseChange.PERMISSION_DENIED)
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+        assertThat(controller.sessionState.value.permissionIssue)
+            .isEqualTo(TrailWalkPermissionIssue.LOCATION_UNAVAILABLE)
 
         // Retry resume succeeds.
         locationFeed.startRegistrationResult = { LocationRegistrationResult.Registered }
         locationFeed.updateRegistrationResult = { LocationRegistrationResult.Registered }
         assertThat(controller.resume()).isTrue()
         assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(controller.sessionState.value.permissionIssue).isNull()
         assertThat(locationFeed.activeProfile.value).isNotNull()
     }
 

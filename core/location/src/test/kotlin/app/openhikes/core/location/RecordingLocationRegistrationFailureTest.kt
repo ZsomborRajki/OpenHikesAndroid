@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingEnergyReason
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPointFlags
@@ -287,7 +288,74 @@ class RecordingLocationRegistrationFailureTest {
         }
     }
 
-    private fun createHarness(dispatcher: CoroutineDispatcher, journalDir: File = tempFolder.newFolder()): TestHarness {
+    @Test
+    fun autoPauseRefusalKeepsAcceptedFixesAndLiveRouteMatchesJournalThroughRetry() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val harness = createHarness(
+            dispatcher,
+            launchConfig = LaunchConfig(isUiTesting = true, autoPauseSecondsOverride = 5.0)
+        )
+        try {
+            harness.locationFeed.updateRegistrationResult = { profile ->
+                if (profile.reason == RecordingEnergyReason.AUTO_PAUSED) {
+                    LocationRegistrationResult.ProviderUnavailable("Provider disappeared")
+                } else {
+                    LocationRegistrationResult.Registered
+                }
+            }
+            harness.controller.start()
+            testScheduler.runCurrent()
+            harness.emitFix(47.71842, 12.83100, stepMillis = 1_000L)
+            harness.emitFix(47.71880, 12.83100, stepMillis = 10_000L)
+            testScheduler.runCurrent()
+            // A kept fix inside the stop radius after the hiker came to rest, which a truncating
+            // auto-pause would discard.
+            harness.emitFix(47.71887, 12.83100, stepMillis = 2_000L)
+            testScheduler.runCurrent()
+            assertThat(harness.controller.trace.value.points).hasSize(3)
+            // Still for longer than the auto-pause threshold.
+            harness.emitFix(47.71888, 12.83100, stepMillis = 4_000L)
+            testScheduler.runCurrent()
+
+            val failed = harness.controller.state.value
+            assertThat(failed.phase).isEqualTo(RecordingPhase.FAILED)
+            assertThat(failed.failure).isEqualTo(RecordingFailure.LocationUnavailable)
+            assertThat(harness.locationFeed.activeProfile.value).isNull()
+            val livePoints = harness.controller.trace.value.points
+            val pausedJournal = harness.journal.loadSession()!!
+            assertThat(livePoints).hasSize(3)
+            assertThat(pausedJournal.points.map { it.timestampEpochMillis })
+                .containsExactlyElementsIn(livePoints.map { it.timestampEpochMillis })
+                .inOrder()
+            assertThat(pausedJournal.metadata.pausedIntervals.last().endedAtEpochMillis).isNull()
+            val distanceBeforeRetry = harness.controller.stats.value.distanceMeters
+
+            harness.locationFeed.updateRegistrationResult = { LocationRegistrationResult.Registered }
+            harness.controller.dismissFailure()
+            harness.controller.resume()
+            testScheduler.runCurrent()
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+
+            harness.emitFix(47.72030, 12.83100, stepMillis = 10_000L)
+            testScheduler.runCurrent()
+
+            val retriedPoints = harness.controller.trace.value.points
+            val retriedJournal = harness.journal.loadSession()!!
+            assertThat(retriedPoints).hasSize(4)
+            assertThat(retriedJournal.points.map { it.timestampEpochMillis })
+                .containsExactlyElementsIn(retriedPoints.map { it.timestampEpochMillis })
+                .inOrder()
+            assertThat(harness.controller.stats.value.distanceMeters).isWithin(0.01).of(distanceBeforeRetry)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    private fun createHarness(
+        dispatcher: CoroutineDispatcher,
+        journalDir: File = tempFolder.newFolder(),
+        launchConfig: LaunchConfig = LaunchConfig.Production
+    ): TestHarness {
         val clock = TestClock()
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val locationFeed = LocalFakeLocationFeed()
@@ -321,7 +389,7 @@ class RecordingLocationRegistrationFailureTest {
                 clock = clock,
                 applicationScope = scope
             ),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            launchConfigHolder = LaunchConfigHolder(launchConfig),
             titleWords = EnglishRecordingTitleWords,
             startTownSource = FakeRecordingStartTownSource(),
             defaultDispatcher = dispatcher,

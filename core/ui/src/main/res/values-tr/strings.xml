@@ -133,6 +133,7 @@
     <string name="activity_walk_permission_denied_body">Bu parkuru takip etmeye devam etmek için konum erişimine izin verin.</string>
     <string name="activity_walk_permission_precise_title">Hassas konum gerekli</string>
     <string name="activity_walk_permission_precise_body">Bu parkuru doğru biçimde takip etmek için hassas konum erişimine izin verin.</string>
+    <string name="activity_walk_location_unavailable_body">Bu aygıtta GPS konumu şu anda kullanılamıyor. Konum’u açın ve yeniden deneyin.</string>
     <string name="first_run_tip_close_description">Kapat</string>
     <string name="first_run_tip_record_hike_title">Yürüyüşü Kayda Al</string>
     <string name="first_run_tip_record_hike_message">Yürüyüşünüzü GPS ile izleyin. Telefonunuz kilitliyken de kayda devam eder.</string>

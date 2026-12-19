@@ -44,7 +44,7 @@
     <string name="recording_notice_stationary">Még az útvonalon – ritkább GPS-frissítés az akkumulátor kímélése érdekében.</string>
     <string name="recording_notice_auto_paused">Megálláskor automatikusan szüneteltetve. A rögzítés automatikusan folytatódik, amikor továbbindul.</string>
     <string name="recording_failure_location_denied">Túra rögzítéséhez helyengedély szükséges.</string>
-    <string name="recording_failure_location_unavailable">A GPS-helymeghatározás most nem érhető el ezen a készüléken. Kapcsold be a helymeghatározást, majd próbáld újra.</string>
+    <string name="recording_failure_location_unavailable">A GPS-helymeghatározás most nem érhető el ezen a készüléken. Kapcsolja be a helymeghatározást, majd próbálja újra.</string>
     <string name="recording_failure_precise_required">Pontos útvonalak rögzítéséhez pontos helyhozzáférés szükséges.</string>
     <string name="recording_failure_too_short">Túra mentése előtt rögzítsen legalább két GPS-pontot.</string>
     <string name="recording_failure_storage_unavailable">A tárhely most nem érhető el ezen a készüléken.</string>

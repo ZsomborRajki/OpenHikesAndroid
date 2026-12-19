@@ -191,6 +191,7 @@
     <string name="walk_reason_ended">Terminada</string>
     <string name="walk_error_location_denied">Permita o acesso à localização para seguir um trilho.</string>
     <string name="walk_error_precise_location_required">Permita o acesso à localização exata para seguir um trilho com precisão.</string>
+    <string name="walk_error_location_unavailable">A localização GPS não está disponível neste dispositivo neste momento. Ative a localização e tente novamente.</string>
     <string name="hikes_open_gpx_failed_title">Não foi possível importar o ficheiro GPX</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
     <string name="hikes_track_choice_title">Importar trilhos</string>

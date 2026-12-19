@@ -83,6 +83,32 @@ class AndroidLocationFeedTest {
     }
 
     @Test
+    fun presentButDisabledProvidersAreUnavailableWhileAnEnabledOneRegistersAndWaitsForAFix() = runTest {
+        shadowLocationManager.setProviderEnabled(LocationManager.GPS_PROVIDER, false)
+        shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, false)
+        val collected = mutableListOf<LocationFix>()
+        val collectJob = feed.fixes
+            .onEach { collected.add(it) }
+            .launchIn(CoroutineScope(UnconfinedTestDispatcher(testScheduler)))
+
+        try {
+            assertThat(feed.startUpdates(RecordingEnergyProfile.Precise))
+                .isInstanceOf(LocationRegistrationResult.ProviderUnavailable::class.java)
+            assertThat(feed.activeProfile.value).isNull()
+
+            shadowLocationManager.setProviderEnabled(LocationManager.FUSED_PROVIDER, true)
+            assertThat(feed.startUpdates(RecordingEnergyProfile.Precise))
+                .isEqualTo(LocationRegistrationResult.Registered)
+            assertThat(feed.activeProfile.value).isEqualTo(RecordingEnergyProfile.Precise)
+            ShadowLooper.idleMainLooper()
+            assertThat(collected).isEmpty()
+        } finally {
+            feed.stopUpdates()
+            collectJob.cancel()
+        }
+    }
+
+    @Test
     fun missingProviderReturnsUnavailableWithoutPublishingProfileOrGhostListener() {
         val registrar = FakeLocationUpdateRegistrar(provider = null)
         val seamFeed = AndroidLocationFeed(
