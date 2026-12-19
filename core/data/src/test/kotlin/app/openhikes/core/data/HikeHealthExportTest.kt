@@ -9,6 +9,8 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.database.dao.HealthConnectExportDao
+import app.openhikes.core.database.entity.HealthConnectExportEntity
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HealthConnectDataType
@@ -28,12 +30,14 @@ import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
@@ -506,6 +510,161 @@ class HikeHealthExportTest {
         assertThat(exportDao().getByHikeId(drawn.id.value)).isNull()
     }
 
+    @Test
+    fun aCancelledEditDuringLookupDoesNotBlockSubsequentDeletion() = runTest {
+        val dao = SuspendingHealthConnectExportDao(exportDao())
+        val (repository, export) = createRepository(exportDao = dao)
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+
+        val entered = CompletableDeferred<Unit>()
+        dao.onGetByHikeId = {
+            entered.complete(Unit)
+            CompletableDeferred<Unit>().await()
+        }
+        val cancelledEdit = launch { repository.applyRouteEdit(HIKE, route, trimmedEdit(route)) }
+        entered.await()
+        cancelledEdit.cancelAndJoin()
+        awaitHealthConnect()
+
+        assertThat(repository.observeHike(HIKE).first()!!.route).isEqualTo(route)
+
+        repository.deleteHike(HIKE).getOrThrow()
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+    }
+
+    @Test
+    fun aCancelledEditBeforeFilingCommitsDoesNotBlockSubsequentEditOrDeletion() = runTest {
+        val dao = SuspendingHealthConnectExportDao(exportDao())
+        val (repository, export) = createRepository(exportDao = dao)
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+
+        val edited = trimmedEdit(route)
+        val entered = CompletableDeferred<Unit>()
+        dao.beforeFileOwed = {
+            entered.complete(Unit)
+            CompletableDeferred<Unit>().await()
+        }
+        val cancelledEdit = launch { repository.applyRouteEdit(HIKE, route, edited) }
+        entered.await()
+        cancelledEdit.cancelAndJoin()
+        awaitHealthConnect()
+
+        assertThat(repository.observeHike(HIKE).first()!!.route).isEqualTo(route)
+
+        clock.advanceBy(Duration.ofMinutes(5))
+        assertThat(repository.applyRouteEdit(HIKE, route, edited)).isEqualTo(RouteEditOutcome.Saved(edited.route))
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        val settled = exportDao().getByHikeId(HIKE.value)!!
+        val stored = gateway.sessions.value.getValue(HIKE)
+        assertThat(settled.isOwed).isFalse()
+        assertThat(stored.version).isEqualTo(settled.version)
+        assertThat(stored.session.route.map { it.epochMillis }).isEqualTo(edited.route.map { it.timestampEpochMillis })
+
+        repository.deleteHike(HIKE).getOrThrow()
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+    }
+
+    @Test
+    fun aFilingThatCommittedBeforeCancellationIsSettledAndDoesNotBlockSubsequentEdit() = runTest {
+        val dao = SuspendingHealthConnectExportDao(exportDao())
+        val (repository, export) = createRepository(exportDao = dao)
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+
+        val edited = trimmedEdit(route)
+        val lostReplyVersion = CompletableDeferred<Long>()
+        dao.afterFileOwed = { _, version ->
+            lostReplyVersion.complete(version)
+            CompletableDeferred<Unit>().await()
+        }
+        val cancelledEdit = launch { repository.applyRouteEdit(HIKE, route, edited) }
+        val committedVersion = lostReplyVersion.await()
+        cancelledEdit.cancelAndJoin()
+        awaitHealthConnect()
+
+        assertThat(repository.observeHike(HIKE).first()!!.route).isEqualTo(route)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()
+
+        clock.advanceBy(Duration.ofMinutes(5))
+        assertThat(repository.applyRouteEdit(HIKE, route, edited)).isEqualTo(RouteEditOutcome.Saved(edited.route))
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        val newest = exportDao().getByHikeId(HIKE.value)!!
+        val stored = gateway.sessions.value.getValue(HIKE)
+        assertThat(newest.version).isGreaterThan(committedVersion)
+        assertThat(newest.isOwed).isFalse()
+        assertThat(stored.version).isEqualTo(newest.version)
+        assertThat(stored.session.route.map { it.epochMillis }).isEqualTo(edited.route.map { it.timestampEpochMillis })
+    }
+
+    @Test
+    fun aCancelledSetupDuringAnOverlappingChangeDoesNotSettleThatChangeEarly() = runTest {
+        val dao = SuspendingHealthConnectExportDao(exportDao())
+        val (repository, export, library) = createRepository(exportDao = dao)
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE)
+        awaitHealthConnect()
+
+        val edited = trimmedEdit(route)
+        val realChangeEntered = CompletableDeferred<Unit>()
+        val allowRealChange = CompletableDeferred<Unit>()
+        val realEdit = launch {
+            export.fileChange<RouteEditOutcome>(
+                hikeId = HIKE,
+                change = {
+                    realChangeEntered.complete(Unit)
+                    allowRealChange.await()
+                    library.applyRouteEdit(HIKE, route, edited)
+                },
+                committed = { it is RouteEditOutcome.Saved }
+            )
+        }
+        realChangeEntered.await()
+
+        val cancelledVersion = CompletableDeferred<Long>()
+        dao.afterFileOwed = { _, version ->
+            cancelledVersion.complete(version)
+            CompletableDeferred<Unit>().await()
+        }
+        val cancelledEdit = launch { repository.applyRouteEdit(HIKE, route, edited) }
+        val newestVersion = cancelledVersion.await()
+        cancelledEdit.cancelAndJoin()
+
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        assertThat(gateway.writeCount).isEqualTo(1)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+
+        allowRealChange.complete(Unit)
+        realEdit.join()
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        val settled = exportDao().getByHikeId(HIKE.value)!!
+        val stored = gateway.sessions.value.getValue(HIKE)
+        assertThat(settled.version).isEqualTo(newestVersion)
+        assertThat(settled.isOwed).isFalse()
+        assertThat(stored.version).isEqualTo(newestVersion)
+        assertThat(stored.session.route.map { it.epochMillis }).isEqualTo(edited.route.map { it.timestampEpochMillis })
+    }
+
     private suspend fun switchOn(grant: Set<HealthConnectDataType>) {
         settings.setSavesHikesToHealthConnect(true)
         gateway.grantedTypes = grant
@@ -522,92 +681,22 @@ class HikeHealthExportTest {
 
     private fun exportDao() = localDb.healthConnectExportDao()
 
-    /**
-     * Records a walk with two pauses: a ten-minute stop in the middle of the line, and the minute
-     * between the last fix and Stop.
-     */
     private suspend fun recordHike(
         repository: HikeRepository,
         hikeId: HikeId,
         withHeights: Boolean = true
-    ): List<RouteCoordinate> {
-        val startMillis = clock.nowEpochMillis()
-        val route = List(8) { index ->
-            RouteCoordinate(
-                latitude = 47.71842 + index * 0.0009,
-                longitude = 12.83177,
-                elevationMeters = HEIGHTS[index].takeIf { withHeights },
-                timestampEpochMillis = startMillis + index * 60_000L + if (index >= 4) 600_000L else 0L,
-                boundary = if (index == 4) RouteBoundary.PAUSED else null
-            )
-        }
-        val length = RouteGeometry.routeLengthMeters(route)
-        repository.createOrClaimRecordingDraft(hikeId, startMillis, "Morning hike").getOrThrow()
-        repository.finalizeRecordingDraft(
-            hikeId = hikeId,
-            title = "Morning hike",
-            customName = null,
-            startedAtEpochMillis = startMillis,
-            endedAtEpochMillis = route.last().timestampEpochMillis!! + STOP_AFTER_MILLIS,
-            prepared = PreparedRecording(
-                route = route,
-                distanceMeters = length,
-                routeLengthMeters = length,
-                recordedSeconds = RouteTrim.recordedSeconds(route),
-                elevationGainMeters = CLIMB_METERS.takeIf { withHeights },
-                elevationLossMeters = 0.0.takeIf { withHeights },
-                startedAtEpochMillis = startMillis
-            )
-        ).getOrThrow()
-        return route
-    }
-
-    /** Map heights for every point of a recorded [route], as the hike's screen asks for them. */
-    private fun heightsFor(route: List<RouteCoordinate>) = RouteHeightSamples(
-        routePointCount = route.size,
-        indexes = route.indices.toList(),
-        coordinates = route,
-        heights = HEIGHTS,
-        routeRevision = TrailWalkRecord.routeRevision(route)
-    )
+    ): List<RouteCoordinate> = recordTestHike(repository, hikeId, clock.nowEpochMillis(), withHeights)
 
     private fun TestScope.createRepository(
         applicationJob: CompletableJob = this@HikeHealthExportTest.applicationJob,
-        libraryStorage: LibraryStorage = LibraryStorage.Durable
+        libraryStorage: LibraryStorage = LibraryStorage.Durable,
+        exportDao: HealthConnectExportDao = exportDao()
     ): Wiring {
         val dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val (_, photoStore) = createTestPhotoStore(dispatcher, context)
-        val library = OfflineFirstHikeRepository(
-            context = context,
-            database = portableDb,
-            hikeDao = portableDb.hikeDao(),
-            trailPointDao = portableDb.trailPointDao(),
-            hikePhotoDao = portableDb.hikePhotoDao(),
-            hikeWalkDao = portableDb.hikeWalkDao(),
-            hikeLocalStateDao = localDb.hikeLocalStateDao(),
-            photoStore = photoStore,
-            photoLibraryMirror = TestPhotoLibraryMirror(),
-            photoFileIo = TestPhotoFileIo(),
-            commonsPhotoSource = FakeCommonsPhotoSource(),
-            communityStagingManager = createTestStagingManager(dispatcher),
-            gpxFileSource = object : GpxFileSource {
-                override suspend fun read(uriString: String): GpxFilePayload? = null
-            },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
-            },
-            bundledGpxFixtureSource = object : BundledGpxFixtureSource {
-                override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
-            },
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
-            clock = clock,
-            ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher
-        )
+        val library = createTestLibrary(portableDb, localDb, clock, dispatcher)
         val export = HealthConnectHikeExport(
             gateway = gateway,
-            exportDao = exportDao(),
+            exportDao = exportDao,
             hikes = library,
             userSettingsRepository = settings,
             clock = clock,
@@ -617,19 +706,141 @@ class HikeHealthExportTest {
         )
         return Wiring(HealthConnectAwareHikeRepository(library, export), export, library)
     }
+}
 
-    /** The repository screens use, the export it files with, and the library underneath both. */
-    private data class Wiring(
-        val repository: HikeRepository,
-        val export: HealthConnectHikeExport,
-        val library: OfflineFirstHikeRepository
+private val HIKE = HikeId("recorded-hike")
+private val OTHER_HIKE = HikeId("other-recorded-hike")
+private const val CLIMB_METERS = 70.0
+private val HEIGHTS = List(8) { index -> 500.0 + index * 10.0 }
+private const val STOP_AFTER_MILLIS = 60_000L
+
+/**
+ * Records a walk with two pauses: a ten-minute stop in the middle of the line, and the minute
+ * between the last fix and Stop.
+ */
+private suspend fun recordTestHike(
+    repository: HikeRepository,
+    hikeId: HikeId,
+    startMillis: Long,
+    withHeights: Boolean = true
+): List<RouteCoordinate> {
+    val route = List(8) { index ->
+        RouteCoordinate(
+            latitude = 47.71842 + index * 0.0009,
+            longitude = 12.83177,
+            elevationMeters = HEIGHTS[index].takeIf { withHeights },
+            timestampEpochMillis = startMillis + index * 60_000L + if (index >= 4) 600_000L else 0L,
+            boundary = if (index == 4) RouteBoundary.PAUSED else null
+        )
+    }
+    val length = RouteGeometry.routeLengthMeters(route)
+    repository.createOrClaimRecordingDraft(hikeId, startMillis, "Morning hike").getOrThrow()
+    repository.finalizeRecordingDraft(
+        hikeId = hikeId,
+        title = "Morning hike",
+        customName = null,
+        startedAtEpochMillis = startMillis,
+        endedAtEpochMillis = route.last().timestampEpochMillis!! + STOP_AFTER_MILLIS,
+        prepared = PreparedRecording(
+            route = route,
+            distanceMeters = length,
+            routeLengthMeters = length,
+            recordedSeconds = RouteTrim.recordedSeconds(route),
+            elevationGainMeters = CLIMB_METERS.takeIf { withHeights },
+            elevationLossMeters = 0.0.takeIf { withHeights },
+            startedAtEpochMillis = startMillis
+        )
+    ).getOrThrow()
+    return route
+}
+
+/** Map heights for every point of a recorded [route], as the hike's screen asks for them. */
+private fun heightsFor(route: List<RouteCoordinate>) = RouteHeightSamples(
+    routePointCount = route.size,
+    indexes = route.indices.toList(),
+    coordinates = route,
+    heights = HEIGHTS,
+    routeRevision = TrailWalkRecord.routeRevision(route)
+)
+
+private fun trimmedEdit(route: List<RouteCoordinate>): EditedLine {
+    val distances = RouteTrim.distances(route)
+    return EditedLine.build(
+        whole = route,
+        distances = distances,
+        cuts = EditedLine.Cuts(range = 0.0..distances[3]),
+        replacing = route
+    )!!
+}
+
+private fun createTestLibrary(
+    portableDb: OpenHikesDatabase,
+    localDb: OpenHikesLocalDatabase,
+    clock: TestClock,
+    dispatcher: CoroutineDispatcher
+): OfflineFirstHikeRepository {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val (_, photoStore) = createTestPhotoStore(dispatcher, context)
+    return OfflineFirstHikeRepository(
+        context = context,
+        database = portableDb,
+        hikeDao = portableDb.hikeDao(),
+        trailPointDao = portableDb.trailPointDao(),
+        hikePhotoDao = portableDb.hikePhotoDao(),
+        hikeWalkDao = portableDb.hikeWalkDao(),
+        hikeLocalStateDao = localDb.hikeLocalStateDao(),
+        photoStore = photoStore,
+        photoLibraryMirror = TestPhotoLibraryMirror(),
+        photoFileIo = TestPhotoFileIo(),
+        commonsPhotoSource = FakeCommonsPhotoSource(),
+        communityStagingManager = createTestStagingManager(dispatcher),
+        gpxFileSource = object : GpxFileSource {
+            override suspend fun read(uriString: String): GpxFilePayload? = null
+        },
+        gpxFileSink = object : GpxFileSink {
+            override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
+        },
+        bundledGpxFixtureSource = object : BundledGpxFixtureSource {
+            override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
+        },
+        launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
+        clock = clock,
+        ioDispatcher = dispatcher,
+        defaultDispatcher = dispatcher
     )
+}
 
-    private companion object {
-        val HIKE = HikeId("recorded-hike")
-        val OTHER_HIKE = HikeId("other-recorded-hike")
-        const val CLIMB_METERS = 70.0
-        val HEIGHTS = List(8) { index -> 500.0 + index * 10.0 }
-        const val STOP_AFTER_MILLIS = 60_000L
+private class SuspendingHealthConnectExportDao(private val delegate: HealthConnectExportDao) :
+    HealthConnectExportDao by delegate {
+    var onGetByHikeId: (suspend (String) -> Unit)? = null
+    var beforeFileOwed: (suspend (String) -> Unit)? = null
+    var afterFileOwed: (suspend (String, Long) -> Unit)? = null
+
+    override suspend fun getByHikeId(hikeId: String): HealthConnectExportEntity? {
+        onGetByHikeId?.let { hook ->
+            onGetByHikeId = null
+            hook(hikeId)
+        }
+        return delegate.getByHikeId(hikeId)
+    }
+
+    override suspend fun fileOwed(hikeId: String, nowEpochMillis: Long): Long {
+        beforeFileOwed?.let { hook ->
+            beforeFileOwed = null
+            hook(hikeId)
+        }
+        val version = delegate.fileOwed(hikeId, nowEpochMillis)
+        afterFileOwed?.let { hook ->
+            afterFileOwed = null
+            hook(hikeId, version)
+        }
+        return version
     }
 }
+
+/** The repository screens use, the export it files with, and the library underneath both. */
+private data class Wiring(
+    val repository: HikeRepository,
+    val export: HealthConnectHikeExport,
+    val library: OfflineFirstHikeRepository
+)

@@ -132,29 +132,40 @@ internal class HealthConnectHikeExport @Inject constructor(
         committed: (T) -> Boolean,
         unchanged: (T) -> Boolean = { false }
     ): T {
-        val settledVersion = changingLock.withLock {
-            changing[hikeId.value] = (changing[hikeId.value] ?: 0) + 1
-            storage {
-                val before = exportDao.getByHikeId(hikeId.value) ?: return@storage null
-                val version = exportDao.fileOwed(hikeId.value, clock.nowEpochMillis())
-                version.takeUnless { before.isOwed }
-            }
-        }
+        var registered = false
+        var mayHaveChanged = false
+        var settledVersion: Long? = null
         var returned = false
         var turnPutOff = false
         val result = try {
+            settledVersion = changingLock.withLock {
+                changing[hikeId.value] = (changing[hikeId.value] ?: 0) + 1
+                registered = true
+                storage {
+                    val before = exportDao.getByHikeId(hikeId.value) ?: return@storage null
+                    mayHaveChanged = true
+                    val version = exportDao.fileOwed(hikeId.value, clock.nowEpochMillis())
+                    version.takeUnless { before.isOwed }
+                }
+            }
+            mayHaveChanged = true
             change().also { returned = true }
         } finally {
-            turnPutOff = withContext(NonCancellable) { finishChanging(hikeId) }
-            if (!returned) settleLater(hikeId)
+            if (registered) {
+                turnPutOff = withContext(NonCancellable) { finishChanging(hikeId) }
+                if (!returned && (turnPutOff || mayHaveChanged)) settleLater(hikeId)
+            }
         }
         if (committed(result)) {
             settleLater(hikeId)
         } else {
-            if (settledVersion != null && unchanged(result)) {
-                storage { exportDao.settle(hikeId.value, settledVersion) }
+            try {
+                if (settledVersion != null && unchanged(result)) {
+                    storage { exportDao.settle(hikeId.value, settledVersion) }
+                }
+            } finally {
+                if (turnPutOff) settleLater(hikeId)
             }
-            if (turnPutOff) settleLater(hikeId)
         }
         return result
     }
