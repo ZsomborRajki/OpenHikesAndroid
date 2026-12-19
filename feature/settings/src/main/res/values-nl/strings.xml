@@ -145,8 +145,4 @@
     <string name="settings_delete_saved_tiles_confirm">Verwijder alle</string>
     <string name="settings_delete_saved_tiles_cancel">Annuleer</string>
     <string name="settings_delete_saved_tiles_failed">Sommige bewaarde tegels konden niet worden verwijderd. ‘Kaarten van wandelingen’ toont wat er over is.</string>
-    <string name="settings_section_subscription">Abonnement</string>
-    <string name="settings_pro_subscribed">Geabonneerd</string>
-    <string name="settings_pro_paywall_hint">Opent het abonnementsscherm, waar aankopen ook kunnen worden hersteld.</string>
-    <string name="settings_pro_manage_hint">Opent de abonnementsinstellingen in Google Play.</string>
 </resources>

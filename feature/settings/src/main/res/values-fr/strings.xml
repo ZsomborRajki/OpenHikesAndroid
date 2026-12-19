@@ -157,8 +157,4 @@
     <string name="settings_delete_saved_tiles_confirm">Tout supprimer</string>
     <string name="settings_delete_saved_tiles_cancel">Annuler</string>
     <string name="settings_delete_saved_tiles_failed">Certaines tuiles enregistrées n’ont pas pu être supprimées. « Cartes des randonnées » indique ce qui reste.</string>
-    <string name="settings_section_subscription">Abonnement</string>
-    <string name="settings_pro_subscribed">Abonnement actif</string>
-    <string name="settings_pro_paywall_hint">Ouvre l’écran d’abonnement, où les achats peuvent aussi être restaurés.</string>
-    <string name="settings_pro_manage_hint">Ouvre les réglages d’abonnement de Google Play.</string>
 </resources>

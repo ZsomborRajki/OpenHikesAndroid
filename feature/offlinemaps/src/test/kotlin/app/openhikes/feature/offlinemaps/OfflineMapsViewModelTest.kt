@@ -11,7 +11,6 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.InstalledCountryRecord
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountryExtra
@@ -24,7 +23,6 @@ import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
@@ -472,8 +470,6 @@ class OfflineMapsViewModelTest {
         userSettingsRepository = settingsRepo,
         firstRunTipsRepository = tipsRepo,
         mapClaimCoordinator = coordinator,
-        mapProviderKeys = MapProviderKeys.Empty,
-        proEntitlementRepository = FakeProEntitlementRepository(),
         locationFeed = locationFeed,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher,

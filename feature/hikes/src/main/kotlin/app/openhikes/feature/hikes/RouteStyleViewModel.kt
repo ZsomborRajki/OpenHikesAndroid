@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.data.HikeRepository
-import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
@@ -12,7 +11,6 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.MapChrome
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteColoring
@@ -33,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -67,9 +66,7 @@ class RouteStyleViewModel @AssistedInject constructor(
     @Assisted rawHikeId: String,
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
-    private val mapClaimCoordinator: MapClaimCoordinator,
-    mapProviderKeys: MapProviderKeys,
-    proEntitlementRepository: ProEntitlementRepository
+    private val mapClaimCoordinator: MapClaimCoordinator
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -83,23 +80,21 @@ class RouteStyleViewModel @AssistedInject constructor(
     private val observedStyle = AtomicReference<RouteStyleUpdate?>(null)
     private val styleMutex = Mutex()
 
-    // The map the line is drawn on is the one the gate lets through: a lapsed Pro style is drawn
-    // as the free map, so the swatches stand on the free map's ground.
-    private val sharedSettingsFlow = combine(
-        userSettingsRepository.userSettings.catch { exception ->
+    private val sharedSettingsFlow = userSettingsRepository.userSettings
+        .catch { exception ->
             if (exception is IOException) {
                 emit(UserSettings())
             } else {
                 throw exception
             }
-        },
-        proEntitlementRepository.entitlement
-    ) { settings, entitlement ->
-        SharedStyleSettings(
-            routeColoring = settings.routeColoring,
-            mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).chrome
-        )
-    }.distinctUntilChanged()
+        }
+        .map { settings ->
+            SharedStyleSettings(
+                routeColoring = settings.routeColoring,
+                mapChrome = MapStyleCatalog.style(settings.mapStyleId).chrome
+            )
+        }
+        .distinctUntilChanged()
 
     val uiState: StateFlow<RouteStyleUiState> = combine(
         hikeRepository.observeHike(hikeId).onEach { hike ->

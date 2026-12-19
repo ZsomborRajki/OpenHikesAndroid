@@ -43,7 +43,6 @@ import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -365,7 +364,6 @@ class SettingsScreenTest {
             mapCacheRepository = FakeMapCacheRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
             healthConnectGateway = FakeHealthConnectGateway(),
-            proEntitlementRepository = FakeProEntitlementRepository(),
             motionSensorAccess = FakeMotionSensorAccess(),
             backgroundTrailTracking = FakeBackgroundTrailTracking(),
             keptTileStore = FakeKeptTileStore()

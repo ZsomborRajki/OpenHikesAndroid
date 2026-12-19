@@ -169,8 +169,4 @@
     <string name="settings_delete_saved_tiles_confirm">Usuń wszystkie</string>
     <string name="settings_delete_saved_tiles_cancel">Anuluj</string>
     <string name="settings_delete_saved_tiles_failed">Nie udało się usunąć części zapisanych kafelków. „Mapy wędrówek” pokazują, co zostało.</string>
-    <string name="settings_section_subscription">Subskrypcja</string>
-    <string name="settings_pro_subscribed">Subskrypcja aktywna</string>
-    <string name="settings_pro_paywall_hint">Otwiera ekran subskrypcji, na którym można też przywrócić zakupy.</string>
-    <string name="settings_pro_manage_hint">Otwiera ustawienia subskrypcji w Google Play.</string>
 </resources>

@@ -8,7 +8,6 @@ import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.InstalledCountryRecord
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineCountriesState
@@ -17,11 +16,9 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
-import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
-import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -44,18 +41,15 @@ class MapModesViewModelTest {
         .readableCountries
 
     @Test
-    fun selectsUsableStylesTogglesHikingRoutesAndIgnoresKeylessCommercialStyles() = runTest {
+    fun offersSixMapsSelectsEachAndTogglesHikingRoutes() = runTest {
         val settingsRepo = FakeUserSettingsRepository()
         val previewProvider = FakeMapStylePreviewProvider()
         val viewModel = MapModesViewModel(
             userSettingsRepository = settingsRepo,
             offlineCountryRepository = FakeOfflineCountryRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = previewProvider,
             basemapCoordinator = idleBasemapCoordinator(),
-            // This hiker subscribes, so every style this build can draw can be chosen.
-            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed()),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -64,13 +58,13 @@ class MapModesViewModelTest {
             val initial = expectMostRecentItem()
             assertThat(initial.selectedStyle).isEqualTo(MapStyleCatalog.openHikes)
             assertThat(initial.showsHikingRoutes).isTrue()
-            assertThat(initial.hasMissingApiKeyStyles).isTrue()
-            assertThat(initial.styles.first { it.style.id == MapStyleId.STADIA_OUTDOORS }.isUsable).isFalse()
+            assertThat(initial.styles.map { it.style }).isEqualTo(MapStyleCatalog.all)
+            assertThat(initial.styles).hasSize(6)
             assertThat(previewProvider.requests.map { it.first }).containsExactly(MapStyleId.OSM_RASTER)
             assertThat(viewModel.previewFrame).isEqualTo(TilePreviewFrame.around(TilePreviewFrame.FALLBACK_COORDINATE))
 
-            // Attempting to select an unusable key-gated style is ignored.
-            viewModel.onSelectStyle(MapStyleId.STADIA_OUTDOORS)
+            // An id no card offers is ignored.
+            viewModel.onSelectStyle("stadia_outdoors")
             advanceUntilIdle()
             assertThat(settingsRepo.currentSettings.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
 
@@ -105,7 +99,7 @@ class MapModesViewModelTest {
     }
 
     @Test
-    fun fallsBackToOpenHikesForUnusableStoredStyleAndFormatsInstalledCountries() = runTest {
+    fun fallsBackToOpenHikesForAStoredStyleNoLongerOfferedAndFormatsInstalledCountries() = runTest {
         val austria = seededCountries.first { it.id == "AT" }
         val germany = seededCountries.first { it.id == "DE" }
         val installedMap = mapOf(
@@ -113,7 +107,7 @@ class MapModesViewModelTest {
             "AT" to InstalledCountryRecord(country = austria, installedAtEpochMillis = 2L, hasDetail = true)
         )
         val settingsRepo = FakeUserSettingsRepository(
-            initialSettings = UserSettings(mapStyleId = MapStyleId.STADIA_OUTDOORS)
+            initialSettings = UserSettings(mapStyleId = "stadia_outdoors")
         )
         val viewModel = MapModesViewModel(
             userSettingsRepository = settingsRepo,
@@ -121,10 +115,8 @@ class MapModesViewModelTest {
                 OfflineCountriesState(isPrepared = true, installed = installedMap)
             ),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = FakeMapStylePreviewProvider(),
             basemapCoordinator = idleBasemapCoordinator(),
-            proEntitlementRepository = FakeProEntitlementRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -132,8 +124,8 @@ class MapModesViewModelTest {
             advanceUntilIdle()
             val state = expectMostRecentItem()
             assertThat(state.selectedStyle).isEqualTo(MapStyleCatalog.openHikes)
-            // Stored preference is never silently overwritten when a key is absent.
-            assertThat(settingsRepo.currentSettings.mapStyleId).isEqualTo(MapStyleId.STADIA_OUTDOORS)
+            // Opening Map Modes writes nothing: the stored id stays until the hiker picks a map.
+            assertThat(settingsRepo.currentSettings.mapStyleId).isEqualTo("stadia_outdoors")
             assertThat(state.installedCountryNames).containsExactly("Austria", "Germany").inOrder()
             assertThat(state.installedByteCount).isEqualTo(
                 installedMap.values.sumOf { it.byteCount }
@@ -147,37 +139,23 @@ class MapModesViewModelTest {
     }
 
     @Test
-    fun keysUnlockCommercialStylesAndWriteFailureSurfacesDismissibleBanner() = runTest {
+    fun writeFailureSurfacesDismissibleBanner() = runTest {
         val settingsRepo = FakeUserSettingsRepository()
         val previewProvider = FakeMapStylePreviewProvider()
-        val keys = MapProviderKeys(stadiaApiKey = "s-key", thunderforestApiKey = "t-key")
         val viewModel = MapModesViewModel(
             userSettingsRepository = settingsRepo,
             offlineCountryRepository = FakeOfflineCountryRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            mapProviderKeys = keys,
             previewProvider = previewProvider,
             basemapCoordinator = idleBasemapCoordinator(),
-            // This hiker subscribes, so every style this build can draw can be chosen.
-            proEntitlementRepository = FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed()),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
         viewModel.uiState.test {
             advanceUntilIdle()
             val initial = expectMostRecentItem()
-            assertThat(initial.hasMissingApiKeyStyles).isFalse()
-            assertThat(initial.styles.all { it.isUsable }).isTrue()
-            assertThat(previewProvider.requests.map { it.first }).containsExactly(
-                MapStyleId.OSM_RASTER,
-                MapStyleId.STADIA_OUTDOORS,
-                MapStyleId.STAMEN_TERRAIN,
-                MapStyleId.THUNDERFOREST_OUTDOORS
-            )
-
-            viewModel.onSelectStyle(MapStyleId.STADIA_OUTDOORS)
-            advanceUntilIdle()
-            assertThat(expectMostRecentItem().selectedStyle).isEqualTo(MapStyleCatalog.stadiaOutdoors)
+            assertThat(initial.saveError).isFalse()
+            assertThat(previewProvider.requests.map { it.first }).containsExactly(MapStyleId.OSM_RASTER)
 
             settingsRepo.nextWriteFailure = IOException("Disk full")
             viewModel.onSetShowsHikingRoutes(false)
@@ -199,10 +177,8 @@ class MapModesViewModelTest {
             userSettingsRepository = FakeUserSettingsRepository(),
             offlineCountryRepository = FakeOfflineCountryRepository(),
             firstRunTipsRepository = tipsRepo,
-            mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = FakeMapStylePreviewProvider(),
             basemapCoordinator = idleBasemapCoordinator(),
-            proEntitlementRepository = FakeProEntitlementRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -238,9 +214,6 @@ class MapModesViewModelTest {
             offlineCountryRepository = offlineRepo,
             mapNetworkPolicy = network,
             mapCameraTracker = camera,
-            keptTiles = FakeKeptTileStore(),
-            mapProviderKeys = MapProviderKeys.Empty,
-            proEntitlementRepository = FakeProEntitlementRepository(),
             scope = backgroundScope,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
@@ -248,10 +221,8 @@ class MapModesViewModelTest {
             userSettingsRepository = settingsRepo,
             offlineCountryRepository = offlineRepo,
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = FakeMapStylePreviewProvider(),
             basemapCoordinator = basemap,
-            proEntitlementRepository = FakeProEntitlementRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -292,9 +263,6 @@ class MapModesViewModelTest {
         offlineCountryRepository = FakeOfflineCountryRepository(),
         mapNetworkPolicy = FakeMapNetworkPolicy(),
         mapCameraTracker = MapCameraTracker(),
-        keptTiles = FakeKeptTileStore(),
-        mapProviderKeys = MapProviderKeys.Empty,
-        proEntitlementRepository = FakeProEntitlementRepository(),
         scope = backgroundScope,
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )

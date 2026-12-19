@@ -156,9 +156,4 @@
     <string name="settings_delete_saved_tiles_confirm">Delete All</string>
     <string name="settings_delete_saved_tiles_cancel">Cancel</string>
     <string name="settings_delete_saved_tiles_failed">Some saved tiles couldn’t be deleted. Maps Saved with Hikes shows what’s left.</string>
-    <string name="settings_section_subscription">Subscription</string>
-    <string name="settings_pro_title" translatable="false">OpenHikes Pro</string>
-    <string name="settings_pro_subscribed">Subscribed</string>
-    <string name="settings_pro_paywall_hint">Opens the subscription screen, where purchases can also be restored.</string>
-    <string name="settings_pro_manage_hint">Opens the Google Play subscription settings.</string>
 </resources>
