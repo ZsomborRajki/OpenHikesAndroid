@@ -269,7 +269,7 @@ jobs:
           HAS_THUNDERFOREST_API_KEY: ${{ secrets.THUNDERFOREST_API_KEY != '' }}
           HAS_UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 != '' }}
           HAS_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD != '' }}
-          HAS_UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS != '' }}
+          HAS_UPLOAD_KEY_ALIAS: ${{ vars.UPLOAD_KEY_ALIAS != '' }}
           HAS_UPLOAD_CERTIFICATE_SHA256: ${{ vars.UPLOAD_CERTIFICATE_SHA256 != '' }}
           HAS_PLAY_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER != '' }}
           HAS_PLAY_SERVICE_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT != '' }}
@@ -298,7 +298,7 @@ jobs:
           THUNDERFOREST_API_KEY: ${{ secrets.THUNDERFOREST_API_KEY }}
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
           UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
-          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_ALIAS: ${{ vars.UPLOAD_KEY_ALIAS }}
           UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
         run: .github/scripts/release/build-bundle.sh app --stacktrace
 
@@ -306,7 +306,7 @@ jobs:
         env:
           UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
           UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
-          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_ALIAS: ${{ vars.UPLOAD_KEY_ALIAS }}
           UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
         run: .github/scripts/release/build-bundle.sh wear --stacktrace
 

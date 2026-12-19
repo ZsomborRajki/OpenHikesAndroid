@@ -7,8 +7,9 @@
 # own, as the map keys require (app/build.gradle.kts), and the watch's never sees them.
 #
 # - RELEASE_TAG and RELEASE_RUN_NUMBER name the version (build-logic's ReleaseVersions).
-# - The upload key comes from UPLOAD_KEYSTORE_BASE64 (the keystore file, base64), UPLOAD_KEYSTORE_PASSWORD,
-#   UPLOAD_KEY_ALIAS and the optional UPLOAD_KEY_PASSWORD, the release's GitHub secrets: the keystore is
+# - The upload key comes from the release's GitHub secrets UPLOAD_KEYSTORE_BASE64 (the keystore file, base64),
+#   UPLOAD_KEYSTORE_PASSWORD and the optional UPLOAD_KEY_PASSWORD, and the variable UPLOAD_KEY_ALIAS (an
+#   alias is no secret, and a secret's value is masked wherever it appears in the log): the keystore is
 #   written to a temporary file that is deleted when this script ends. Without UPLOAD_KEYSTORE_BASE64, the
 #   OPENHIKES_UPLOAD_* variables must already be set, as make-throwaway-upload-key.sh sets them for a dry run.
 # - The phone's bundle also needs STADIA_API_KEY and THUNDERFOREST_API_KEY in the environment.
