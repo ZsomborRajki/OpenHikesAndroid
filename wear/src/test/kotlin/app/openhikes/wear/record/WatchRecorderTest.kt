@@ -55,8 +55,8 @@ class WatchRecorderTest {
 
     private fun TestScope.recorder(load: Boolean = true, walkLink: WearableMessageLink = link): WatchRecorder {
         val io = UnconfinedTestDispatcher(testScheduler)
-        sender = WatchWalkSender(walkLink, outbox, FakeWatchWalkRetryScheduler(), 1L, io, backgroundScope)
         phone = PhoneRecordingRepository(link, clock, backgroundScope)
+        sender = WatchWalkSender(walkLink, outbox, FakeWatchWalkRetryScheduler(), { false }, 1L, io, backgroundScope)
         trails = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, backgroundScope)
         follow = TrailFollowController(
             trails = trails,

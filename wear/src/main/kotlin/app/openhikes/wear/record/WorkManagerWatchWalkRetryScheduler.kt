@@ -19,11 +19,15 @@ import javax.inject.Singleton
  * ending, the watch restarting, and the app being updated: one unique work whose attempts are
  * [WatchWalkRetryWorker]'s runs.
  *
- * - **Armed once:** [ExistingWorkPolicy.KEEP], so an ask while the retry is waiting or running
- *   changes nothing and its count of attempts stands. Once it has ended, the next ask arms another.
+ * - **Armed afresh:** [ExistingWorkPolicy.REPLACE], so each round that arms it starts the schedule
+ *   over from its first delay. The sender never arms it while an attempt runs, so what is replaced
+ *   is a wait, or a run that has not begun its attempt yet or has already settled its outcome.
+ *   Starting over gives no walk more attempts: each walk's count is its own, beside it on the disk
+ *   ([WatchWalkBackgroundRetry]).
  * - **Spaced as [WatchWalkBackgroundRetry] says:** its first delay as the work's initial delay, the
  *   rest as exponential back-off from [WatchWalkBackgroundRetry.BACKOFF_MILLIS], which WorkManager
- *   doubles after each run that asks for another.
+ *   doubles after each run that asks for another, up to its ceiling of five hours. Each wait is a
+ *   minimum, counted from the end of the run before: Doze and the app's standby bucket stretch it.
  * - **A battery that is not low:** nothing about a walk that waits safely on the watch is worth
  *   draining one. A low battery holds the attempt back without spending it.
  * - **No network constraint:** the link to the phone is Play services' Bluetooth or Wi-Fi
@@ -37,7 +41,7 @@ import javax.inject.Singleton
 class WorkManagerWatchWalkRetryScheduler @Inject constructor(@ApplicationContext private val context: Context) :
     WatchWalkRetryScheduler {
     override fun arm() {
-        workManager()?.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, buildWorkRequest())
+        workManager()?.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, buildWorkRequest())
     }
 
     override fun disarm() {

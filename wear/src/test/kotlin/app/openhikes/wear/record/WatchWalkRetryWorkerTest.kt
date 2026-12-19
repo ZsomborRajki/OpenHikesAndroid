@@ -45,9 +45,15 @@ class WatchWalkRetryWorkerTest {
     /** Each attempt run: its number, and the minute it ran. */
     private val attempts = mutableListOf<Pair<Int, Long>>()
 
-    /** Whether attempt n asks for another: by default, as one whose walk never gets through. */
+    /**
+     * Whether attempt n (counted across every schedule) asks for another: by default, as one whose
+     * walk never gets through and has had four attempts by the fourth.
+     */
     private var triesAgain: (Int) -> Boolean = {
-        WatchWalkBackgroundRetry.triesAgain(it, WatchWalkRetrySituation.LEFT_UNSENT)
+        WatchWalkBackgroundRetry.triesAgain(
+            WatchWalkRetrySituation.LEFT_UNSENT,
+            attemptsLeft = it < WatchWalkBackgroundRetry.MAX_ATTEMPTS
+        )
     }
 
     @Before
@@ -66,7 +72,8 @@ class WatchWalkRetryWorkerTest {
                         workerParameters: WorkerParameters
                     ): ListenableWorker? = if (workerClassName == WatchWalkRetryWorker::class.java.name) {
                         WatchWalkRetryWorker(appContext, workerParameters) {
-                            WatchWalkRetryAttempt { number ->
+                            WatchWalkRetryAttempt {
+                                val number = attempts.size + 1
                                 attempts += number to time.now / MINUTE
                                 triesAgain(number)
                             }
@@ -115,21 +122,27 @@ class WatchWalkRetryWorkerTest {
     }
 
     @Test
-    fun anAskWhileTheRetryIsArmedChangesNothingAndOneAfterItEndedArmsAnother() {
+    fun armingAgainStartsTheScheduleOverWhetherItWaitsOrHasEnded() {
         scheduler.arm()
         runFor(minutes = 3)
         scheduler.arm()
         runFor(minutes = 10)
-        assertThat(attempts).containsExactly(1 to 5L)
+        assertThat(attempts).containsExactly(1 to 8L)
+
+        // Waiting for its second attempt, due at minute 18: armed again, it comes at 5 minutes.
+        runFor(minutes = 2)
+        scheduler.arm()
+        runFor(minutes = 10)
+        assertThat(attempts).containsExactly(1 to 8L, 2 to 20L).inOrder()
 
         triesAgain = { false }
         runFor(minutes = 60)
-        assertThat(attempts).containsExactly(1 to 5L, 2 to 15L).inOrder()
+        assertThat(attempts).containsExactly(1 to 8L, 2 to 20L, 3 to 30L).inOrder()
         assertThat(state()).isEqualTo(WorkInfo.State.SUCCEEDED)
 
         scheduler.arm()
         runFor(minutes = 10)
-        assertThat(attempts.last()).isEqualTo(1 to 78L)
+        assertThat(attempts.last()).isEqualTo(4 to 90L)
     }
 
     @Test

@@ -12,7 +12,7 @@ import dagger.hilt.components.SingletonComponent
  * Runs one attempt of the watch's background retry when WorkManager says it is due, with the app's
  * process started for it if need be ([WorkManagerWatchWalkRetryScheduler]), and tells WorkManager
  * whether another follows ([Result.retry], whose back-off spaces them) or the retry is over
- * ([Result.success]: delivered, nothing left to offer, no phone in reach, or the attempts spent).
+ * ([Result.success]: delivered, no phone in reach, or no walk waiting with attempts left).
  * Either way the walks the phone has not stored stay on the watch.
  *
  * WorkManager makes it with its default factory, by the class name that queued work stores, so it
@@ -30,8 +30,7 @@ class WatchWalkRetryWorker internal constructor(
         { EntryPointAccessors.fromApplication(context, WatchWalkRetryEntryPoint::class.java).retryAttempt() }
     )
 
-    override suspend fun doWork(): Result =
-        if (retry().attempt(number = runAttemptCount + 1)) Result.retry() else Result.success()
+    override suspend fun doWork(): Result = if (retry().attempt()) Result.retry() else Result.success()
 }
 
 /** How [WatchWalkRetryWorker] reaches the app's graph. */

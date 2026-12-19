@@ -10,6 +10,7 @@ import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.SystemOpenHikesClock
 import app.openhikes.core.common.watch.WatchWalkOutbox
+import app.openhikes.core.common.watch.WatchWalkRecordingCheck
 import app.openhikes.core.common.watch.WatchWalkRetryScheduler
 import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.common.watch.WearableLinkReceiver
@@ -25,6 +26,7 @@ import app.openhikes.wear.record.FileWatchWalkOutbox
 import app.openhikes.wear.record.PhoneDistanceUnitSource
 import app.openhikes.wear.record.RecordingServiceStarter
 import app.openhikes.wear.record.SystemRecordingServiceStarter
+import app.openhikes.wear.record.WatchAndPhoneRecordingCheck
 import app.openhikes.wear.record.WatchDistanceUnitSource
 import app.openhikes.wear.record.WatchJournalStore
 import app.openhikes.wear.record.WatchWalkBackgroundRetrier
@@ -142,8 +144,9 @@ interface WatchFollowModule {
 }
 
 /**
- * Recording a hike on the watch alone: its journal, the walks kept for the phone and their
- * background retry, the unit its figures are shown in, and the foreground service.
+ * Recording a hike on the watch alone: its journal, the walks kept for the phone, their background
+ * retry and the recording check their unasked sends wait on, the unit its figures are shown in, and
+ * the foreground service.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -159,6 +162,9 @@ interface WatchRecordModule {
 
     @Binds
     fun bindWalkRetryAttempt(impl: WatchWalkBackgroundRetrier): WatchWalkRetryAttempt
+
+    @Binds
+    fun bindWalkRecordingCheck(impl: WatchAndPhoneRecordingCheck): WatchWalkRecordingCheck
 
     @Binds
     fun bindDistanceUnitSource(impl: PhoneDistanceUnitSource): WatchDistanceUnitSource

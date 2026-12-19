@@ -34,8 +34,9 @@ class OpenHikesWatchApplication :
         super.onCreate()
         surfacesSync.start()
         // A journal left by a process that died mid-walk is read now, so every surface shows the
-        // interrupted walk. The process starting is not an ask to send the walks kept for the phone:
-        // the app on screen, the phone in reach or asking, and the background retry ask for that.
+        // interrupted walk. The process starting is not a reason to send the walks kept for the
+        // phone: the app on screen, the phone asking or coming back in reach, and the background
+        // retry start those rounds (OpenHikesWatchApplicationTest).
         recorder.load()
     }
 }

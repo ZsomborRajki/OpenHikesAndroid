@@ -5,21 +5,25 @@ import app.openhikes.core.model.WatchWalkBackgroundRetry
 
 /**
  * [WatchWalkRetryScheduler] in memory, kept as WorkManager keeps the watch's unique work: arming
- * while armed changes nothing, so the retry under way keeps its count, and each attempt comes due
- * [WatchWalkBackgroundRetry.delayBeforeMillis] after the ask that armed it or the attempt before,
- * by [nowMillis] (a test's virtual time). A test runs the due attempts itself and says how each
- * ended ([attempted]). Like WorkManager, it outlives the processes a test kills.
+ * replaces the schedule, whose next attempt comes due [WatchWalkBackgroundRetry.delayBeforeMillis]
+ * after the round that armed it or the attempt before, by [nowMillis] (a test's virtual time). A
+ * test runs the due attempts itself ([runAttempt]). Like WorkManager, it outlives the processes a
+ * test kills, and ignores the outcome of a run whose schedule was replaced or let go meanwhile.
  */
 class FakeWatchWalkRetryScheduler(private val nowMillis: () -> Long = { 0L }) : WatchWalkRetryScheduler {
     /** Whether a retry is armed and has an attempt to come. */
     var isArmed: Boolean = false
         private set
 
-    /** Attempts the armed (or last) retry has run. */
+    /** Attempts the armed (or last) schedule has run. */
     var attemptsRun: Int = 0
         private set
 
-    /** Retries armed afresh: each is one ask's bounded attempts. */
+    /** Attempts run in all, whatever schedule they belonged to. */
+    var totalAttempts: Int = 0
+        private set
+
+    /** Schedules armed afresh. */
     var timesArmed: Int = 0
         private set
 
@@ -28,6 +32,7 @@ class FakeWatchWalkRetryScheduler(private val nowMillis: () -> Long = { 0L }) : 
         private set
 
     private var dueAtMillis: Long = Long.MAX_VALUE
+    private var schedule: Int = 0
 
     /** Whether the armed retry's next attempt is due. */
     val isDue: Boolean
@@ -35,10 +40,10 @@ class FakeWatchWalkRetryScheduler(private val nowMillis: () -> Long = { 0L }) : 
 
     override fun arm() {
         synchronized(this) {
-            if (isArmed) return
             isArmed = true
             attemptsRun = 0
             timesArmed += 1
+            schedule += 1
             dueAtMillis = nowMillis() + WatchWalkBackgroundRetry.delayBeforeMillis(1)
         }
     }
@@ -47,15 +52,30 @@ class FakeWatchWalkRetryScheduler(private val nowMillis: () -> Long = { 0L }) : 
         synchronized(this) {
             isArmed = false
             disarms += 1
+            schedule += 1
         }
     }
 
-    /** The armed retry ran an attempt: another comes due only when [triesAgain]. */
-    fun attempted(triesAgain: Boolean) {
+    /** The schedule an attempt that begins now belongs to; pass it to [attempted]. */
+    fun begin(): Int = synchronized(this) { schedule }
+
+    /**
+     * The attempt that began in schedule [began] ended: another comes due only when [triesAgain],
+     * and only if that schedule is still the armed one.
+     */
+    fun attempted(began: Int, triesAgain: Boolean) {
         synchronized(this) {
+            totalAttempts += 1
+            if (began != schedule) return
             attemptsRun += 1
             isArmed = isArmed && triesAgain
             dueAtMillis = nowMillis() + WatchWalkBackgroundRetry.delayBeforeMillis(attemptsRun + 1)
         }
+    }
+
+    /** Runs one attempt, as WorkManager's worker would: [attempt] answers whether another follows. */
+    suspend fun runAttempt(attempt: suspend () -> Boolean): Boolean {
+        val began = begin()
+        return attempt().also { attempted(began, it) }
     }
 }

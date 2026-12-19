@@ -11,6 +11,7 @@ import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.model.WatchWalkBackgroundRetry
+import app.openhikes.core.model.WatchWalkRetryPolicy
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
 import app.openhikes.core.testing.TestClock
@@ -32,9 +33,9 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 /**
- * One attempt of the background retry, in a process of the watch's app that WorkManager started
- * for it (nothing read, nothing heard) or one already running, against the real sender, recorder,
- * and mirror of the phone's recording.
+ * One attempt of the background retry, and the sends nobody asked for around it, in a process of
+ * the watch's app that WorkManager started for it (nothing read, nothing heard) or one already
+ * running, against the real sender, recorder, and mirror of the phone's recording.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WatchWalkBackgroundRetrierTest {
@@ -96,8 +97,9 @@ class WatchWalkBackgroundRetrierTest {
      */
     private fun TestScope.process(): WatchWalkBackgroundRetrier {
         val io = UnconfinedTestDispatcher(testScheduler)
-        sender = WatchWalkSender(phone, outbox, FakeWatchWalkRetryScheduler(), 1L, io, backgroundScope)
         mirror = PhoneRecordingRepository(phone, clock, backgroundScope)
+        val recordingCheck = WatchAndPhoneRecordingCheck({ recorder }, mirror)
+        sender = WatchWalkSender(phone, outbox, FakeWatchWalkRetryScheduler(), recordingCheck, 1L, io, backgroundScope)
         val follow = TrailFollowController(
             trails = WatchTrailRepository(phone, InMemoryWatchTrailStore(), clock, backgroundScope),
             location = location,
@@ -124,7 +126,7 @@ class WatchWalkBackgroundRetrierTest {
             scope = backgroundScope
         )
         recorder.load()
-        return WatchWalkBackgroundRetrier(sender, recorder, mirror)
+        return WatchWalkBackgroundRetrier(sender, recorder)
     }
 
     @Test
@@ -132,7 +134,7 @@ class WatchWalkBackgroundRetrierTest {
         outbox.put(WatchRecordingFixtures.walk())
         val retrier = process()
 
-        val again = retrier.attempt(1)
+        val again = retrier.attempt()
 
         assertThat(again).isFalse()
         assertThat(outbox.walkIds).isEmpty()
@@ -142,19 +144,15 @@ class WatchWalkBackgroundRetrierTest {
     }
 
     @Test
-    fun aRecordingOnTheWatchSendsNothingAndTriesAgainUntilTheAttemptsAreSpent() = runTest {
+    fun aRecordingOnTheWatchSendsNothingAndTriesAgainUntilTheWalksAttemptsAreSpent() = runTest {
         val retrier = process()
-        recorder.start()
-        // The phone stays silent, so the Start goes ahead.
-        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1L)
-        runCurrent()
-        assertThat(recorder.state.value).isInstanceOf(WatchRecordingState.Active::class.java)
+        startWatchRecording()
         outbox.put(WatchRecordingFixtures.walk(id = "earlier", startedAt = START_MILLIS - 86_400_000L))
         phone.sent.clear()
 
-        assertThat(retrier.attempt(1)).isTrue()
-        assertThat(retrier.attempt(WatchWalkBackgroundRetry.MAX_ATTEMPTS)).isFalse()
+        val again = (1..WatchWalkBackgroundRetry.MAX_ATTEMPTS).map { retrier.attempt() }
 
+        assertThat(again).containsExactly(true, true, true, false).inOrder()
         assertThat(phone.sent).isEmpty()
         assertThat(outbox.walkIds).containsExactly("earlier")
     }
@@ -166,7 +164,7 @@ class WatchWalkBackgroundRetrierTest {
         runCurrent()
         mirror.receive(reading(WatchPhoneRecordingState.RECORDING))
 
-        assertThat(retrier.attempt(1)).isTrue()
+        assertThat(retrier.attempt()).isTrue()
 
         assertThat(phone.sent).isEmpty()
         assertThat(outbox.walkIds).containsExactly("walk-1")
@@ -178,7 +176,7 @@ class WatchWalkBackgroundRetrierTest {
         phone.recording = WatchPhoneRecordingState.PAUSED
         val retrier = process()
 
-        assertThat(retrier.attempt(2)).isTrue()
+        assertThat(retrier.attempt()).isTrue()
 
         assertThat(phone.sent).containsExactly(WatchLinkPaths.RECORDING_REQUEST)
         assertThat(outbox.walkIds).containsExactly("walk-1")
@@ -190,19 +188,19 @@ class WatchWalkBackgroundRetrierTest {
         phone.nearby = false
         val retrier = process()
 
-        assertThat(retrier.attempt(1)).isFalse()
+        assertThat(retrier.attempt()).isFalse()
 
         assertThat(phone.sent).isEmpty()
         assertThat(outbox.walkIds).containsExactly("walk-1")
     }
 
     @Test
-    fun aPhoneThatCannotStoreNowIsTriedAgainUntilTheLastAttemptAndTheWalkStays() = runTest {
+    fun aPhoneThatCannotStoreNowIsTriedFourTimesAndTheWalkStays() = runTest {
         outbox.put(WatchRecordingFixtures.walk())
         phone.canStore = false
         val retrier = process()
 
-        val again = (1..WatchWalkBackgroundRetry.MAX_ATTEMPTS).map { retrier.attempt(it) }
+        val again = (1..WatchWalkBackgroundRetry.MAX_ATTEMPTS).map { retrier.attempt() }
 
         assertThat(again).containsExactly(true, true, true, false).inOrder()
         val offers = phone.sent.count { it == WatchLinkPaths.WALK_OFFER }
@@ -211,17 +209,88 @@ class WatchWalkBackgroundRetrierTest {
     }
 
     @Test
-    fun anAttemptPastTheLastNeverRuns() = runTest {
+    fun aWalkThatHasHadItsAttemptsStartsNoMoreEvenInAFreshProcess() = runTest {
         outbox.put(WatchRecordingFixtures.walk())
-        val retrier = process()
+        phone.canStore = false
+        repeat(WatchWalkBackgroundRetry.MAX_ATTEMPTS) { process().attempt() }
+        phone.sent.clear()
 
-        assertThat(retrier.attempt(WatchWalkBackgroundRetry.MAX_ATTEMPTS + 1)).isFalse()
+        assertThat(process().attempt()).isFalse()
 
         assertThat(phone.sent).isEmpty()
         assertThat(outbox.walkIds).containsExactly("walk-1")
     }
 
+    @Test
+    fun aPhoneRecordingThatStartsAfterAFailedAttemptHoldsBackEveryUnaskedSendUntilItEnds() = runTest {
+        holdsBackEveryUnaskedSendUntilTheRecordingEnds(
+            start = { mirror.receive(reading(WatchPhoneRecordingState.RECORDING)) },
+            end = { mirror.receive(reading(WatchPhoneRecordingState.IDLE)) }
+        )
+    }
+
+    @Test
+    fun aWatchRecordingThatStartsAfterAFailedAttemptHoldsBackEveryUnaskedSendUntilItEnds() = runTest {
+        holdsBackEveryUnaskedSendUntilTheRecordingEnds(
+            start = { startWatchRecording() },
+            // Stop on a walk too short to keep: it keeps nothing, and asks for no send.
+            end = {
+                recorder.stop()
+                runCurrent()
+                assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Stopped(WatchStopOutcome.TooShort))
+            }
+        )
+    }
+
+    /**
+     * An attempt's send fails, and a recording starts. Then each send nobody asked for comes: the
+     * process's own retry the attempt left, the phone coming back in reach, and the next attempt.
+     * The phone could store the walk now, but none of them sends it. The recording ends, and the
+     * process's next retry delivers it without the hiker doing anything.
+     */
+    private suspend fun TestScope.holdsBackEveryUnaskedSendUntilTheRecordingEnds(
+        start: suspend TestScope.() -> Unit,
+        end: suspend TestScope.() -> Unit
+    ) {
+        outbox.put(WatchRecordingFixtures.walk())
+        phone.canStore = false
+        val retrier = process()
+        assertThat(retrier.attempt()).isTrue()
+        val offers = phone.offers()
+        assertThat(offers).isEqualTo(1)
+
+        start()
+        phone.canStore = true
+
+        advanceTimeBy(WatchWalkRetryPolicy.delayMillis(1) + ROUND_MILLIS)
+        assertThat(phone.offers()).isEqualTo(offers)
+        sender.peerReachabilityChanged(WatchLinkPaths.PHONE_CAPABILITY, isNearbyReachable = true)
+        advanceTimeBy(ROUND_MILLIS)
+        assertThat(phone.offers()).isEqualTo(offers)
+        assertThat(retrier.attempt()).isTrue()
+        assertThat(phone.offers()).isEqualTo(offers)
+        assertThat(outbox.walkIds).containsExactly("walk-1")
+
+        end()
+        advanceTimeBy(WatchWalkRetryPolicy.MAX_DELAY_MILLIS + ROUND_MILLIS)
+        assertThat(phone.stored).containsExactly("walk-1")
+        assertThat(outbox.walkIds).isEmpty()
+    }
+
+    /** Starts a recording on the watch; the phone stays silent, so the Start goes ahead. */
+    private fun TestScope.startWatchRecording() {
+        recorder.start()
+        advanceTimeBy(PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 1L)
+        runCurrent()
+        assertThat(recorder.state.value).isInstanceOf(WatchRecordingState.Active::class.java)
+    }
+
+    private fun PhoneDouble.offers(): Int = sent.count { it == WatchLinkPaths.WALK_OFFER }
+
     private companion object {
         const val PHONE = "phone"
+
+        /** Long enough for a round to ask the phone whether it records and hear its silence. */
+        const val ROUND_MILLIS = PhoneRecordingRepository.SILENCE_TIMEOUT_MILLIS + 2_000L
     }
 }

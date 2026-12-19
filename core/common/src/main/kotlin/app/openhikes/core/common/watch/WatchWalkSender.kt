@@ -9,6 +9,7 @@ import app.openhikes.core.model.WatchWalkBackgroundRetry
 import app.openhikes.core.model.WatchWalkChunk
 import app.openhikes.core.model.WatchWalkOffer
 import app.openhikes.core.model.WatchWalkRejection
+import app.openhikes.core.model.WatchWalkRetryOutcome
 import app.openhikes.core.model.WatchWalkRetryPolicy
 import app.openhikes.core.model.WatchWalkRetrySituation
 import app.openhikes.core.model.WatchWalkTransfer
@@ -47,19 +48,33 @@ data class WaitingWalks(
  *
  * ## When a round runs
  *
- * A round of sending runs when something asks for one ([send]): the app on screen, a walk saved,
- * the phone coming back in reach, the phone asking ([WatchLinkPaths.WALK_REQUEST], which it does as
- * its app starts), and the hiker's Try again. One round runs at a time, and an ask during one runs
- * another after it. The app's process starting is not by itself an ask: the system also starts it
- * for the tile, for a push from the phone, and for the background retry, and none of those sends.
+ * A round of sending runs when the hiker or the phone asks for one ([send]): the app on screen, a
+ * walk saved, the phone asking ([WatchLinkPaths.WALK_REQUEST], which it does as its app starts), and
+ * the hiker's Try again. It also runs when nobody asked: when the phone comes back in reach
+ * ([peerReachabilityChanged]), as the process's own retry, and as an attempt of the background
+ * retry ([retryInBackground]). One round runs at a time, and an ask during one runs another after
+ * it. The app's process starting is not by itself a reason for a round: the system also starts it
+ * for the tile, for a push from the phone, and for the background retry.
  *
- * A round that leaves a walk unsent (no phone in reach, no answer, or a phone that cannot store
- * now) tries again after [WatchWalkRetryPolicy]'s wait, for as long as the app's process lives. A
- * round that an ask started also arms the bounded retry that outlives the process
- * ([WatchWalkRetryScheduler], [WatchWalkBackgroundRetry]) just before it offers its first walk to a
- * phone in reach, and a round that ends with nothing left to offer lets it go. Its attempts run
- * through [retryInBackground]; neither they nor the process's own retries arm it again, so each ask
- * buys a bounded number of attempts, after which the walk waits for the next ask.
+ * ## Never in the middle of a recording, unless asked
+ *
+ * A round nobody asked for asks [WatchWalkRecordingCheck] before each of its messages, the first
+ * among them, whether a recording is under way on the watch or the phone, and sends nothing more
+ * once one is: it ends as a round that left its walks unsent, so the process's retry and the
+ * background retry try again later. A round the hiker or the phone asked for does not ask: storing
+ * a walk changes no recording on the phone, and the hiker who opens the app, stops a walk, or taps
+ * Try again during a recording gets the send asked for, as before.
+ *
+ * ## Trying again
+ *
+ * A round that leaves a walk unsent (no phone in reach, no answer, a phone that cannot store now,
+ * or a recording under way) tries again after [WatchWalkRetryPolicy]'s wait, for as long as the
+ * app's process lives. The bounded retry that outlives the process ([WatchWalkRetryScheduler],
+ * [WatchWalkBackgroundRetry]) is armed afresh by any round about to offer a walk with attempts left
+ * to a phone in reach, just before its first message, except while an attempt runs, whose own
+ * outcome carries the schedule on; a round that leaves no walk with attempts left lets it go. The
+ * bound is the walks' own: each attempt counts against the versions it finds waiting, on the disk
+ * beside them, and no ask, re-arming, or restart gives a version more.
  *
  * A walk the phone rejects ([WatchWalkAnswer.Rejected]) is kept and shown, and the rejection is
  * remembered across restarts ([WatchWalkRejection]): those bytes are not sent again, whole, on every
@@ -69,7 +84,7 @@ data class WaitingWalks(
  * Nothing goes that the watch's recorder may still replace ([WatchQueueHold]): no walk at all until
  * the recorder has read the journal the last process left, and never the walk it records or waits
  * on the hiker about. The recorder sets the [hold]; one that lets go of a walk a round had to leave
- * behind runs that round again.
+ * behind runs that round again, asked for if that round was.
  */
 @Singleton
 @Suppress("TooManyFunctions") // One entry per ask, answer, and hiker's action; the round's steps.
@@ -77,6 +92,7 @@ class WatchWalkSender @Inject constructor(
     private val link: WearableMessageLink,
     private val outbox: WatchWalkOutbox,
     private val retryScheduler: WatchWalkRetryScheduler,
+    private val recordingCheck: WatchWalkRecordingCheck,
     @AppVersionCode private val appVersion: Long,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val scope: CoroutineScope
@@ -89,7 +105,7 @@ class WatchWalkSender @Inject constructor(
     private var round: Job? = null
     private var roundAgain = false
 
-    /** Something asked for a round since the last one began, so the next one arms the retry; under [lock]. */
+    /** Something asked for a round since the last one began, so the next one is asked for; under [lock]. */
     private var askedSinceRound = false
     private var retry: Job? = null
     private var failedRounds = 0
@@ -100,6 +116,15 @@ class WatchWalkSender @Inject constructor(
     /** The last round left a walk behind because the recorder held it; under [lock]. */
     private var heldBack = false
 
+    /** That round was asked for, so the round the hold's letting go runs is too; under [lock]. */
+    private var heldBackAsked = false
+
+    /** The last round ended because a recording was under way; under [lock]. */
+    private var lastRoundHeldForRecording = false
+
+    /** The digest of each waiting walk read so far: a walk's bytes never change while it waits; under [lock]. */
+    private val digests = mutableMapOf<String, String>()
+
     /** Background attempts under way ([retryInBackground]); their own outcome ends the retry. Under [lock]. */
     private var backgroundAttempts = 0
 
@@ -108,7 +133,10 @@ class WatchWalkSender @Inject constructor(
 
     val waiting: StateFlow<WaitingWalks> = mutableWaiting.asStateFlow()
 
-    /** Asks for a round of sending, or another after the one under way. */
+    /**
+     * The hiker or the phone asks for a round of sending, or another after the one under way: it
+     * sends during a recording too.
+     */
     fun send() {
         startRound(asked = true)
     }
@@ -118,12 +146,12 @@ class WatchWalkSender @Inject constructor(
      * to leave behind runs that round again: a phone that stayed in reach sends no change that would.
      */
     fun hold(next: WatchQueueHold) {
-        val runAgain = synchronized(lock) {
+        val (runAgain, asked) = synchronized(lock) {
             val previous = currentHold
             currentHold = next
-            previous.releases(next) && heldBack
+            (previous.releases(next) && heldBack) to heldBackAsked
         }
-        if (runAgain) send()
+        if (runAgain) startRound(asked)
     }
 
     override fun receive(message: WearableMessage) {
@@ -165,34 +193,39 @@ class WatchWalkSender @Inject constructor(
         reload()
     }
 
+    /** The phone came back in reach: a round nobody asked for, so none during a recording. */
     override fun peerReachabilityChanged(capability: String, isNearbyReachable: Boolean) {
-        if (capability == WatchLinkPaths.PHONE_CAPABILITY && isNearbyReachable) send()
+        if (capability == WatchLinkPaths.PHONE_CAPABILITY && isNearbyReachable) startRound(asked = false)
     }
 
     /**
      * One attempt of the bounded background retry ([WatchWalkBackgroundRetry]), as the watch's
-     * worker runs it, with the app's process perhaps started for it: what it found, and, when
-     * nothing stood in the way, how its round ended. Each check is made now, not when the retry was
-     * armed, and the cheap ones first: whether anything waits (the disk), whether a phone is in
-     * reach (Play services' record, on the watch), and only then [isRecording], which may ask the
-     * phone. A recording under way on either device sends nothing.
+     * worker runs it, with the app's process perhaps started for it: what it found, and whether a
+     * walk it left has attempts left. Each check is made now, not when the retry was armed, and
+     * the cheap ones first: whether anything waits that has attempts left (the disk), then, with
+     * the attempt written down against each such walk, whether a phone is in reach (Play services'
+     * record, on the watch). Its round is one nobody asked for, so a recording under way on either
+     * device sends nothing ([WatchWalkRecordingCheck]).
      */
-    suspend fun retryInBackground(isRecording: suspend () -> Boolean): WatchWalkRetrySituation {
+    suspend fun retryInBackground(): WatchWalkRetryOutcome {
         synchronized(lock) { backgroundAttempts += 1 }
         return try {
+            val due = reload().filter { offers(it.walkId, asked = false) && hasAttemptsLeft(it.walkId) }
             when {
-                reload().none { offers(it.walkId) } -> WatchWalkRetrySituation.NOTHING_TO_OFFER
+                due.isEmpty() -> WatchWalkRetryOutcome(WatchWalkRetrySituation.NOTHING_TO_OFFER)
+                !countAttempt(due) -> WatchWalkRetryOutcome(WatchWalkRetrySituation.UNCOUNTED)
                 link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).isEmpty() ->
-                    WatchWalkRetrySituation.PHONE_OUT_OF_REACH
-                isRecording() -> WatchWalkRetrySituation.RECORDING
+                    WatchWalkRetryOutcome(WatchWalkRetrySituation.PHONE_OUT_OF_REACH)
                 else -> {
                     // Joins a round under way, and runs another after it, rather than racing it.
                     startRound(asked = false).join()
-                    if (reload().any { isOffered(it.walkId) }) {
-                        WatchWalkRetrySituation.LEFT_UNSENT
-                    } else {
-                        WatchWalkRetrySituation.DELIVERED
+                    val left = reload().filter { isOffered(it.walkId) }
+                    val situation = when {
+                        left.isEmpty() -> WatchWalkRetrySituation.DELIVERED
+                        synchronized(lock) { lastRoundHeldForRecording } -> WatchWalkRetrySituation.RECORDING
+                        else -> WatchWalkRetrySituation.LEFT_UNSENT
                     }
+                    WatchWalkRetryOutcome(situation, attemptsLeft = left.any { hasAttemptsLeft(it.walkId) })
                 }
             }
         } finally {
@@ -200,9 +233,32 @@ class WatchWalkSender @Inject constructor(
         }
     }
 
+    /** Whether the version of [walkId] on the watch has background attempts left. */
+    private suspend fun hasAttemptsLeft(walkId: String): Boolean = withContext(ioDispatcher) {
+        val digest = digestOf(walkId) ?: return@withContext false
+        val count = runCatching { outbox.retryCount(walkId) }.getOrNull()
+        WatchWalkBackgroundRetry.hasAttemptsLeft(count, digest)
+    }
+
+    /** Writes one attempt down against each of [walks]: `false` when one could not be. */
+    private suspend fun countAttempt(walks: List<WaitingWalk>): Boolean = withContext(ioDispatcher) {
+        walks.all { walk ->
+            val digest = digestOf(walk.walkId) ?: return@all true
+            runCatching {
+                val count = outbox.retryCount(walk.walkId)
+                outbox.markRetryCount(walk.walkId, WatchWalkBackgroundRetry.counted(count, digest))
+            }.isSuccess
+        }
+    }
+
+    /** The digest of [walkId]'s bytes, as the phone keys it; `null` when it is not here. Blocking. */
+    private fun digestOf(walkId: String): String? = synchronized(lock) { digests[walkId] }
+        ?: outbox.readOrNull(walkId)?.let(WatchWalkCodec::digest)?.also { synchronized(lock) { digests[walkId] = it } }
+
     /**
      * Runs a round, or another after the one under way, and answers the job that ends with the
-     * last of them. [asked] when something asked for it, rather than a retry.
+     * last of them. [asked] when the hiker or the phone asked for it: the next round is asked for
+     * if any ask came since the last one began.
      */
     private fun startRound(asked: Boolean): Job = synchronized(lock) {
         if (asked) askedSinceRound = true
@@ -221,7 +277,6 @@ class WatchWalkSender @Inject constructor(
     }
 
     private suspend fun runRounds() {
-        var offered = false
         var ended = false
         try {
             while (!ended) {
@@ -230,10 +285,10 @@ class WatchWalkSender @Inject constructor(
                     askedSinceRound.also { askedSinceRound = false }
                 }
                 val outcome = sendWaiting(asked)
-                offered = offered || outcome.offered
                 // Whether to run again, and what to leave behind, is settled under the lock that an
                 // ask takes, so an ask either joins these rounds or starts the next.
                 ended = synchronized(lock) {
+                    lastRoundHeldForRecording = outcome.heldForRecording
                     if (outcome.allSent) failedRounds = 0 else failedRounds += 1
                     if (!roundAgain) {
                         round = null
@@ -241,15 +296,20 @@ class WatchWalkSender @Inject constructor(
                     }
                     !roundAgain
                 }
-                // A background attempt under way ends the retry by its own outcome.
-                val everythingSent = offered && outcome.allSent
-                if (ended && everythingSent && synchronized(lock) { backgroundAttempts == 0 }) {
-                    retryScheduler.disarm()
-                }
+                if (ended && outcome.offered) letRetryGoIfSpent()
             }
         } finally {
             if (!ended) synchronized(lock) { round = null }
         }
+    }
+
+    /**
+     * After rounds that reached the phone: one that left nothing with attempts left lets the retry
+     * go, unless an attempt runs, whose own outcome ends it.
+     */
+    private suspend fun letRetryGoIfSpent() {
+        if (synchronized(lock) { backgroundAttempts > 0 }) return
+        if (reload().none { isOffered(it.walkId) && hasAttemptsLeft(it.walkId) }) retryScheduler.disarm()
     }
 
     /** After rounds that left a walk unsent, the process's own next try; under [lock]. */
@@ -263,24 +323,50 @@ class WatchWalkSender @Inject constructor(
         }
     }
 
-    private class RoundOutcome(val offered: Boolean, val allSent: Boolean)
-
     /**
-     * One round. [RoundOutcome.offered] when a walk was offered to a phone in reach, and
-     * [RoundOutcome.allSent] when nothing is left that the phone has not stored or rejected.
+     * What one round did. [offered] when it reached a phone in reach with a walk to offer,
+     * [allSent] when nothing is left that the phone has not stored or rejected, and
+     * [heldForRecording] when it stopped because a recording was under way.
      */
+    private class RoundOutcome(val offered: Boolean, val allSent: Boolean, val heldForRecording: Boolean = false)
+
+    /** One round's messages: one nobody [asked] for asks before each whether a recording is under way. */
+    private inner class Messages(private val asked: Boolean) {
+        var heldForRecording = false
+            private set
+
+        /** Whether the round may send its next message. */
+        suspend fun mayGoOn(): Boolean {
+            if (asked || heldForRecording) return !heldForRecording
+            heldForRecording = recordingCheck.isRecording()
+            return !heldForRecording
+        }
+    }
+
+    /** One round, asked for by the hiker or the phone when [asked]. */
     private suspend fun sendWaiting(asked: Boolean): RoundOutcome {
-        synchronized(lock) { heldBack = false }
-        val pending = reload().filter { offers(it.walkId) }
+        synchronized(lock) {
+            heldBack = false
+            heldBackAsked = false
+        }
+        val pending = reload().filter { offers(it.walkId, asked) }
         val phone = if (pending.isEmpty()) null else link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).firstOrNull()
-        // No phone in reach arms nothing: its coming back is an ask of its own.
+        // No phone in reach arms nothing: its coming back starts a round of its own.
         if (phone == null) return RoundOutcome(offered = false, allSent = pending.isEmpty())
-        // Before the first message, so a process that ends mid-send is retried as well.
-        if (asked) retryScheduler.arm()
+        // Before the first message, so a process that ends mid-send is retried as well. An attempt
+        // under way carries the schedule on by its own outcome, which reads the walks again.
+        if (synchronized(lock) { backgroundAttempts == 0 } && pending.any { hasAttemptsLeft(it.walkId) }) {
+            retryScheduler.arm()
+        }
         // Oldest first. A walk the phone cannot take now ends the round; the next round tries again.
         // The hold is asked again before each walk, since the recorder may set it meanwhile.
-        val delivered = pending.all { !offers(it.walkId) || deliver(phone, it.walkId) }
-        return RoundOutcome(offered = true, allSent = delivered && reload().none { isOffered(it.walkId) })
+        val messages = Messages(asked)
+        val delivered = pending.all { !offers(it.walkId, asked) || deliver(phone, it.walkId, messages) }
+        return RoundOutcome(
+            offered = true,
+            allSent = delivered && reload().none { isOffered(it.walkId) },
+            heldForRecording = messages.heldForRecording
+        )
     }
 
     /** Whether a round offers [walkId]: neither rejected this run nor held back by the recorder. */
@@ -290,20 +376,24 @@ class WatchWalkSender @Inject constructor(
 
     /**
      * [isOffered], for a round deciding: a walk the recorder holds is noted, so the hold that lets
-     * it go runs the round again.
+     * it go runs the round again, asked for if this one was.
      */
-    private fun offers(walkId: String): Boolean = synchronized(lock) {
+    private fun offers(walkId: String, asked: Boolean): Boolean = synchronized(lock) {
         val held = currentHold.holds(walkId)
-        if (held) heldBack = true
+        if (held) {
+            heldBack = true
+            heldBackAsked = heldBackAsked || asked
+        }
         walkId !in mutableWaiting.value.rejectedIds && !held
     }
 
     /** Sends one walk: `false` when the round should stop and try later. */
-    private suspend fun deliver(phone: String, walkId: String): Boolean {
+    private suspend fun deliver(phone: String, walkId: String, messages: Messages): Boolean {
         val bytes = withContext(ioDispatcher) { outbox.readOrNull(walkId) } ?: return true
-        return when (val answer = transfer(phone, walkId, bytes)) {
+        return when (val answer = transfer(phone, walkId, bytes, messages)) {
             is WatchWalkAnswer.Stored -> {
                 withContext(ioDispatcher) { outbox.remove(walkId) }
+                synchronized(lock) { digests.remove(walkId) }
                 reload()
                 true
             }
@@ -324,11 +414,16 @@ class WatchWalkSender @Inject constructor(
      * Offers one walk and sends the chunks the phone asks for until it says it stored or rejected
      * the walk; `null` or [WatchWalkAnswer.Unavailable] when the round should stop and try later.
      */
-    private suspend fun transfer(phone: String, walkId: String, bytes: ByteArray): WatchWalkAnswer? {
+    private suspend fun transfer(
+        phone: String,
+        walkId: String,
+        bytes: ByteArray,
+        messages: Messages
+    ): WatchWalkAnswer? {
         val digest = WatchWalkCodec.digest(bytes)
         val offer = WatchWalkOffer(walkId, digest, bytes.size, WatchWalkTransfer.chunkCount(bytes.size))
         if (!offer.isConsistent) return null
-        var answer = ask(phone, offer, WatchLinkPaths.WALK_OFFER, WatchWalkTransferCodec.encodeOffer(offer))
+        var answer = ask(phone, offer, WatchLinkPaths.WALK_OFFER, WatchWalkTransferCodec.encodeOffer(offer), messages)
         // Every chunk, and as many again for chunks lost or repeated on the way: a phone that keeps
         // asking past that is not getting anywhere this round.
         var budget = offer.chunkCount * 2 + 2
@@ -342,13 +437,23 @@ class WatchWalkSender @Inject constructor(
                 index = answer.index,
                 bytes = bytes.copyOfRange(start, start + WatchWalkTransfer.chunkSize(bytes.size, answer.index))
             )
-            answer = ask(phone, offer, WatchLinkPaths.WALK_CHUNK, WatchWalkTransferCodec.encodeChunk(chunk))
+            answer = ask(phone, offer, WatchLinkPaths.WALK_CHUNK, WatchWalkTransferCodec.encodeChunk(chunk), messages)
         }
         return answer
     }
 
-    /** Sends one message to [phone], if it is still nearby, and waits for the phone's answer. */
-    private suspend fun ask(phone: String, offer: WatchWalkOffer, path: String, payload: ByteArray): WatchWalkAnswer? {
+    /**
+     * Sends one message to [phone], if it is still nearby and the round [messages] may go on, and
+     * waits for the phone's answer.
+     */
+    private suspend fun ask(
+        phone: String,
+        offer: WatchWalkOffer,
+        path: String,
+        payload: ByteArray,
+        messages: Messages
+    ): WatchWalkAnswer? {
+        if (!messages.mayGoOn()) return null
         latestAnswer.value = null
         val sent = phone in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY) && link.send(phone, path, payload)
         return if (sent) {

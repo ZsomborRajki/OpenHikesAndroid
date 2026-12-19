@@ -92,7 +92,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val phone by viewModel.phone.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onShown() }
+    OnEachShowing(viewModel::onShown)
     NotificationPermissionRequest()
     LaunchedEffect(openRequest) {
         if (openRequest != null) {

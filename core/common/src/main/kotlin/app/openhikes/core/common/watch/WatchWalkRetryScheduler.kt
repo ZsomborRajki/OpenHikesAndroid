@@ -8,11 +8,13 @@ package app.openhikes.core.common.watch
  */
 interface WatchWalkRetryScheduler {
     /**
-     * Arms the retry, unless it is armed already: one under way keeps its count of attempts, so
-     * asks that come while it runs never stretch it. Called just before a round offers a walk.
+     * Starts the retry's schedule over: its first attempt comes its first delay from now, whether or
+     * not it was armed. Called just before a round offers a walk that has attempts left, never while
+     * an attempt runs, so a schedule replaced here has no attempt under way to lose. The bound is
+     * not the schedule's: it is the walks' own count of attempts, which arming never resets.
      */
     fun arm()
 
-    /** Lets the retry go: nothing is left on the watch that it would offer. */
+    /** Lets the retry go: nothing is left on the watch with attempts left that it would offer. */
     fun disarm()
 }

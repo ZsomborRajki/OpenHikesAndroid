@@ -5,6 +5,7 @@ import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.common.watch.WatchWalkOutbox
 import app.openhikes.core.model.WatchWalk
 import app.openhikes.core.model.WatchWalkRejection
+import app.openhikes.core.model.WatchWalkRetryCount
 import java.io.IOException
 
 /** [WatchWalkOutbox] in memory, oldest first. */
@@ -32,6 +33,7 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
         synchronized(walks) {
             walks.remove(walkId)
             rejections.remove(walkId)
+            retryCounts.remove(walkId)
         }
     }
 
@@ -46,5 +48,14 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
 
     override fun clearRejection(walkId: String) {
         synchronized(walks) { rejections.remove(walkId) }
+    }
+
+    private val retryCounts = mutableMapOf<String, WatchWalkRetryCount>()
+
+    override fun retryCount(walkId: String): WatchWalkRetryCount? = synchronized(walks) { retryCounts[walkId] }
+
+    override fun markRetryCount(walkId: String, count: WatchWalkRetryCount) {
+        if (failWrites) throw IOException("full")
+        synchronized(walks) { if (walkId in walks) retryCounts[walkId] = count }
     }
 }

@@ -38,8 +38,9 @@ class TrailsViewModel @Inject constructor(
     val waiting: StateFlow<WaitingWalks> = sender.waiting
 
     /**
-     * The app came to the front: read the kept trails, ask the phone whether they are current, and
-     * offer it the walks kept for it.
+     * The app came on screen, once a showing ([OnEachShowing]): read the kept trails, ask the phone
+     * whether they are current, and offer it the walks kept for it. The hiker opening the app is an
+     * ask for a round, so it sends during a recording too; the process starting is not one.
      */
     fun onShown() {
         trails.load()
