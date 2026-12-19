@@ -106,7 +106,74 @@ class OpenHikesDevice(
     fun recordUntil(points: Int) {
         tapTag(AppTestTags.RECORD_BUTTON)
         awaitTag(AppTestTags.RECORDING_SCREEN)
+        awaitTag(AppTestTags.RECORDING_PAUSE_BUTTON)
         await("$points recorded points", RECORDING_TIMEOUT_MILLIS) { recordedPoints() >= points }
+    }
+
+    /** Sends the app to the background via Home and waits until it leaves the foreground. */
+    fun backgroundApp() {
+        device.pressHome()
+        await("the app to move to the background") { !device.hasObject(By.pkg(packageName)) }
+    }
+
+    /**
+     * Checks that the recording foreground service holds an active ongoing notification appropriate
+     * for [apiLevel]: ordinary ongoing without promotion on API 35, and ongoing without requiring
+     * Android to grant promotion on API 36+.
+     */
+    fun awaitRecordingNotification(apiLevel: Int) {
+        var lastReason = "not checked"
+        val valid = errorDialogs.waitFor(STEP_TIMEOUT_MILLIS) {
+            val dump = device.executeShellCommand("dumpsys notification --noredact")
+            when (
+                val verdict = OngoingNotificationDecision.check(
+                    dumpsysOutput = dump,
+                    packageName = packageName,
+                    notificationId = AppRecordingNotification.NOTIFICATION_ID,
+                    channelId = AppRecordingNotification.CHANNEL_ID,
+                    apiLevel = apiLevel
+                )
+            ) {
+                OngoingNotificationVerdict.Valid -> true
+                is OngoingNotificationVerdict.Invalid -> {
+                    lastReason = verdict.reason
+                    false
+                }
+            }
+        }
+        check(valid) {
+            "Timed out waiting for a valid recording notification on API $apiLevel: $lastReason$failureNotes"
+        }
+    }
+
+    /** Brings the backgrounded recording task back to the foreground without clearing it. */
+    fun returnToRecordingFromBackground() {
+        val context = instrumentation.targetContext
+        val intent = checkNotNull(context.packageManager.getLaunchIntentForPackage(packageName)) {
+            "$packageName has no launcher activity"
+        }
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        awaitTag(AppTestTags.RECORDING_SCREEN)
+        awaitTag(AppTestTags.RECORDING_PAUSE_BUTTON)
+    }
+
+    /**
+     * Pauses the active recording, verifies the paused controls appear, resumes it, and waits until
+     * at least one new GPS point is recorded after resuming.
+     */
+    fun pauseAndResumeRecording() {
+        val pointsBeforePause = recordedPoints()
+        tapTag(AppTestTags.RECORDING_PAUSE_BUTTON)
+        awaitTag(AppTestTags.RECORDING_RESUME_BUTTON)
+        awaitTag(AppTestTags.RECORDING_DISCARD_BUTTON)
+        await("Pause button to disappear while paused") {
+            !device.hasObject(By.res(AppTestTags.RECORDING_PAUSE_BUTTON))
+        }
+        tapTag(AppTestTags.RECORDING_RESUME_BUTTON)
+        awaitTag(AppTestTags.RECORDING_PAUSE_BUTTON)
+        await("recording to collect a point after resuming", RECORDING_TIMEOUT_MILLIS) {
+            recordedPoints() > pointsBeforePause
+        }
     }
 
     /** Stops the recording and saves it as [title], leaving the hike's details on screen. */
@@ -149,6 +216,16 @@ class OpenHikesDevice(
         if (!device.hasObject(By.res(AppTestTags.HIKE_LIST))) tapTag(AppTestTags.SHEET_DRAG_HANDLE)
         awaitTag(AppTestTags.HIKE_LIST)
         awaitObject(By.text(title))
+    }
+
+    /** Opens [title] from My Hikes and verifies its details screen loads with that title. */
+    fun openHikeFromMyHikes(title: String) {
+        awaitHikeInMyHikes(title)
+        awaitObject(By.text(title)).click()
+        awaitTag(AppTestTags.HIKE_DETAIL_SCREEN)
+        await("hike detail title to show $title") {
+            device.findObject(By.res(AppTestTags.HIKE_DETAIL_TITLE))?.text?.contains(title) == true
+        }
     }
 
     /** Picks [title] on the widget's setup screen, which then closes. */

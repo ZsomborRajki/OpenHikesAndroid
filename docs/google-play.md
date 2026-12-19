@@ -152,8 +152,12 @@ IDs, keys, tester addresses, or personal contact details.
    contact email, and the screenshots captured on devices.
 8. **Wear OS** (section 8): the form factor and its track are set up in step 4; Google asks for a
    closed-testing release of the watch before its review.
-9. **Closed testing.** **Owner:** the tester list (12 or more for a new personal account, for 14
-    days).
+9. **Closed testing.** Before opening the beta, run
+   `gh workflow run release-boundary-check.yml` (API 35, 36, and 37 minified
+   release journeys) and a `release.yml` dry run (16 KB ELF and `arm64-v8a` APK
+   split alignment checks), as [`docs/releasing.md`](releasing.md#cutting-a-release)
+   describes. **Owner:** the tester list (12 or more for a new personal account,
+   for 14 days).
 10. **Production.** Countries, then a staged rollout.
 
 ## 3. Manifest inventory

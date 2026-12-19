@@ -18,6 +18,11 @@ For each bundle (app/ and wear/build/outputs/bundle/release/) it checks:
 - the upload signature: jarsigner verifies every entry, both bundles carry the same signer, and,
   given --signer-sha256, that it is the upload key Play knows;
 - the R8 mapping: the bundle carries it for Play, and it matches the mapping.txt uploaded beside it;
+- 16 KB page-size alignment (for any bundle carrying native libraries; native-free bundles are
+  explicitly skipped): AAB `BundleConfig` alignment (`PAGE_ALIGNMENT_16K`), 64-bit ELF `PT_LOAD`
+  segment alignment (`>= 2**14`, pointing to the exact ABI and library on regression), and
+  `zipalign -c -P 16 -v 4` on locally generated installable APK splits (including `arm64-v8a`),
+  kept in a private temporary directory;
 - given --map-key (the dry run's placeholder map keys, never a real key: a real one would reach this
   step only to be searched for), that the phone's code carries each and the watch's none, as
   AGENTS.md's rule on the map keys says.
@@ -32,8 +37,12 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import shutil
+import struct
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ElementTree
 import zipfile
 from pathlib import Path
@@ -41,6 +50,15 @@ from pathlib import Path
 PACKAGE = "app.openhikes"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 MAPPING_IN_BUNDLE = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map"
+
+# 16 KB page-size alignment constants (https://developer.android.com/guide/practices/page-sizes#elf-alignment)
+MIN_PAGE_ALIGNMENT = 1 << 14  # 16384 bytes (2**14)
+SIXTY_FOUR_BIT_ABIS = frozenset({"arm64-v8a", "x86_64", "riscv64"})
+ELF_MAGIC = b"\x7fELF"
+ELFCLASS64 = 2
+ELFDATA2LSB = 1
+ELFDATA2MSB = 2
+PT_LOAD = 1
 
 # Google Play's target API level floor for new apps and updates from August 31, 2026: Android 16
 # for phones, Android 15 for Wear OS. Raise these when Play raises its floor.
@@ -186,7 +204,204 @@ def check_map_keys(report, archive, form_factor, map_keys):
         report.check(not found, "its code carries no map key", f"{len(found)} found: only the phone's may")
 
 
-def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map_keys=()):
+def native_libraries_in_bundle(archive):
+    """Returns a sorted list of (abi, library_name, archive_member) for every .so in the AAB."""
+    libraries = []
+    for name in archive.namelist():
+        parts = name.split("/")
+        if len(parts) >= 4 and parts[1] == "lib" and parts[-1].endswith(".so"):
+            libraries.append((parts[2], parts[-1], name))
+    return sorted(libraries)
+
+
+def elf64_load_alignments(data):
+    """Returns p_align for every PT_LOAD segment in an ELF64 shared library, or raises ValueError."""
+    if len(data) < 64 or data[:4] != ELF_MAGIC:
+        raise ValueError("not an ELF binary")
+    ei_class = data[4]
+    if ei_class != ELFCLASS64:
+        raise ValueError(f"expected 64-bit ELF (class 2), got class {ei_class}")
+    ei_data = data[5]
+    if ei_data == ELFDATA2LSB:
+        endian = "<"
+    elif ei_data == ELFDATA2MSB:
+        endian = ">"
+    else:
+        raise ValueError(f"unknown ELF endianness {ei_data}")
+
+    (e_phoff,) = struct.unpack_from(f"{endian}Q", data, 32)
+    e_phentsize, e_phnum = struct.unpack_from(f"{endian}HH", data, 54)
+    if e_phentsize < 56 or e_phoff + e_phentsize * e_phnum > len(data):
+        raise ValueError("truncated ELF64 program header table")
+
+    alignments = []
+    for index in range(e_phnum):
+        offset = e_phoff + index * e_phentsize
+        (p_type,) = struct.unpack_from(f"{endian}I", data, offset)
+        if p_type == PT_LOAD:
+            (p_align,) = struct.unpack_from(f"{endian}Q", data, offset + 48)
+            alignments.append(p_align)
+    if not alignments:
+        raise ValueError("ELF64 has no PT_LOAD segments")
+    return alignments
+
+
+def check_aab_alignment_config(report, config):
+    """Checks BundleConfig.pb requests uncompressed 16 KB-aligned native libraries."""
+    uncompress = config.get("optimizations", {}).get("uncompressNativeLibraries", {})
+    enabled = uncompress.get("enabled", False)
+    alignment = uncompress.get("alignment", "PAGE_ALIGNMENT_UNSPECIFIED")
+    report.check(
+        enabled is True and alignment == "PAGE_ALIGNMENT_16K",
+        "AAB alignment config is PAGE_ALIGNMENT_16K (uncompressed native libraries)",
+        f"uncompressNativeLibraries has enabled={enabled!r}, alignment={alignment!r}",
+    )
+
+
+def check_elf_alignment_in_bundle(report, archive, libraries):
+    """Checks every 64-bit .so in the AAB has PT_LOAD segments aligned to at least 2**14 (16 KB)."""
+    by_abi = {}
+    problems = []
+    for abi, lib_name, member in libraries:
+        if abi not in SIXTY_FOUR_BIT_ABIS:
+            continue
+        by_abi.setdefault(abi, []).append(lib_name)
+        try:
+            alignments = elf64_load_alignments(archive.read(member))
+        except ValueError as error:
+            problems.append(f"{abi}/{lib_name}: {error}")
+            continue
+        for seg_index, align in enumerate(alignments):
+            is_power_of_two = align > 0 and (align & (align - 1)) == 0
+            if align < MIN_PAGE_ALIGNMENT or not is_power_of_two:
+                problems.append(
+                    f"{abi}/{lib_name}: PT_LOAD[{seg_index}] p_align={align} (needs power of 2 >= {MIN_PAGE_ALIGNMENT})"
+                )
+
+    if not by_abi:
+        report.lines.append("- 64-bit ELF alignment: skipped (no 64-bit ABIs in bundle)")
+        return []
+
+    abi_summary = ", ".join(f"{abi}: {len(libs)} lib(s)" for abi, libs in sorted(by_abi.items()))
+    report.check(
+        not problems,
+        f"64-bit ELF PT_LOAD alignment >= 16 KB ({abi_summary})",
+        "; ".join(problems),
+    )
+    return sorted(by_abi.keys())
+
+
+def find_zipalign(explicit_path=None):
+    """Locates zipalign from an explicit path, PATH, or the newest Android SDK build-tools."""
+    if explicit_path:
+        return str(explicit_path)
+    candidates = []
+    for env_var in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        sdk_root = os.environ.get(env_var)
+        if not sdk_root:
+            continue
+        build_tools = Path(sdk_root) / "build-tools"
+        if not build_tools.is_dir():
+            continue
+        for version_dir in build_tools.iterdir():
+            binary = version_dir / "zipalign"
+            if binary.is_file() and os.access(binary, os.X_OK):
+                version_key = tuple(int(part) for part in re.findall(r"\d+", version_dir.name))
+                candidates.append((version_key, str(binary)))
+    if candidates:
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        return candidates[0][1]
+    return shutil.which("zipalign")
+
+
+def check_apk_splits_zipalign(report, bundletool, bundle, abis, zipalign_bin=None):
+    """Generates local installable APK splits in a private temp dir and runs zipalign -c -P 16 -v 4."""
+    zipalign = find_zipalign(zipalign_bin)
+    if not report.check(zipalign is not None, "zipalign available for 16 KB APK split check", "zipalign not found"):
+        return
+
+    with tempfile.TemporaryDirectory(prefix="openhikes-16kb-splits-") as tmp_dir:
+        apks_archive = Path(tmp_dir) / "splits.apks"
+        build = run(
+            [
+                "java",
+                "-jar",
+                str(bundletool),
+                "build-apks",
+                "--bundle",
+                str(bundle),
+                "--output",
+                str(apks_archive),
+                "--mode=default",
+            ]
+        )
+        if not report.check(
+            build.returncode == 0 and apks_archive.is_file(),
+            "bundletool builds local installable APK splits",
+            (build.stderr or build.stdout).strip()[-500:] or "bundletool build-apks failed",
+        ):
+            return
+
+        apk_paths = []
+        with zipfile.ZipFile(apks_archive) as apks_zip:
+            for member in sorted(apks_zip.namelist()):
+                if member.endswith(".apk"):
+                    target = Path(tmp_dir) / Path(member).name
+                    target.write_bytes(apks_zip.read(member))
+                    apk_paths.append(target)
+
+        split_names = [path.name for path in apk_paths]
+        missing_abi_splits = [
+            abi
+            for abi in abis
+            if not any(abi.replace("-", "_") in name for name in split_names)
+        ]
+        report.check(
+            bool(apk_paths) and not missing_abi_splits,
+            f"generated {len(apk_paths)} installable APK split(s) covering {', '.join(abis)}",
+            f"missing split APK(s) for ABI(s): {', '.join(missing_abi_splits)}" if missing_abi_splits else "no APKs",
+        )
+
+        failed_splits = []
+        for apk_path in apk_paths:
+            result = run([zipalign, "-c", "-P", "16", "-v", "4", str(apk_path)])
+            if result.returncode != 0:
+                bad_lines = [
+                    line.strip()
+                    for line in (result.stdout + "\n" + result.stderr).splitlines()
+                    if "BAD" in line or "FAILED" in line
+                ]
+                detail = "; ".join(bad_lines[:3]) or f"exit {result.returncode}"
+                failed_splits.append(f"{apk_path.name} ({detail})")
+
+        report.check(
+            not failed_splits,
+            f"zipalign -c -P 16 -v 4 passes on all {len(apk_paths)} APK split(s)",
+            "; ".join(failed_splits),
+        )
+
+
+def check_16kb_page_alignment(report, bundletool, bundle, archive, zipalign_bin=None):
+    """Verifies 16 KB page-size alignment for bundles with native code; explicitly skips native-free ones."""
+    libraries = native_libraries_in_bundle(archive)
+    if not libraries:
+        report.lines.append("- 16 KB page alignment: skipped (bundle carries no native libraries)")
+        return
+
+    config_result = run(["java", "-jar", str(bundletool), "dump", "config", "--bundle", str(bundle)])
+    if report.check(
+        config_result.returncode == 0,
+        "bundletool reads BundleConfig",
+        (config_result.stderr or config_result.stdout).strip()[-500:] or "bundletool dump config failed",
+    ):
+        check_aab_alignment_config(report, json.loads(config_result.stdout))
+
+    checked_abis = check_elf_alignment_in_bundle(report, archive, libraries)
+    if checked_abis:
+        check_apk_splits_zipalign(report, bundletool, bundle, checked_abis, zipalign_bin=zipalign_bin)
+
+
+def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map_keys=(), zipalign_bin=None):
     report.lines += ["", f"### The {form_factor}'s bundle (`{bundle}`)", ""]
     if not report.check(bundle.is_file(), "bundle built", "no file"):
         return None, []
@@ -254,6 +469,7 @@ def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map
         else:
             report.check(mapping.is_file(), f"`{mapping}` exists", "no file")
         check_map_keys(report, archive, form_factor, map_keys)
+        check_16kb_page_alignment(report, bundletool, bundle, archive, zipalign_bin=zipalign_bin)
 
     verification = run(["jarsigner", "-verify", str(bundle)])
     output = verification.stdout + verification.stderr
@@ -272,6 +488,7 @@ def main():
     parser.add_argument("--bundletool", required=True)
     parser.add_argument("--versions", required=True, type=Path)
     parser.add_argument("--signer-sha256", default="")
+    parser.add_argument("--zipalign", default=None, help="path to zipalign (default: auto-discover from SDK/PATH)")
     parser.add_argument("--map-key", action="append", default=[], help="a placeholder map key the phone's build was given")
     parser.add_argument("--phone-bundle", type=Path, default=Path("app/build/outputs/bundle/release/app-release.aab"))
     parser.add_argument("--phone-mapping", type=Path, default=Path("app/build/outputs/mapping/release/mapping.txt"))
@@ -290,6 +507,7 @@ def main():
         arguments.phone_mapping,
         {"name": versions["versionName"], "code": versions["phoneVersionCode"]},
         arguments.map_key,
+        zipalign_bin=arguments.zipalign,
     )
     watch_signer, watch_permissions = check_bundle(
         report,
@@ -299,6 +517,7 @@ def main():
         arguments.watch_mapping,
         {"name": versions["versionName"], "code": versions["watchVersionCode"]},
         arguments.map_key,
+        zipalign_bin=arguments.zipalign,
     )
 
     report.lines += ["", "### Both", ""]
