@@ -28,14 +28,12 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The tile's detail line, laid out by the platform's own line breaker: wherever [TileDetailLine]
- * keeps a trail's name, the whole line fits its two lines, broken only between words, on every
- * watch of the screenshot matrix and in every language the app ships. The estimate it decides on
- * is never narrower than the text it estimates.
+ * keeps a trail's name, the whole line fits its two lines, broken only between words, in each of
+ * [TileReferenceFaces]' six faces, on every watch of the screenshot matrix and in every language
+ * the app ships. Its estimate is never narrower than any of them draws a word.
  *
- * The measure is Body Small as ProtoLayout draws it (12 sp, weight 500, tracking 0.4 sp) in the
- * Roboto these tests have, drawn 3.5% wider for Roboto Flex at width 110, which the tile asks for
- * and runs that much wider (measured once from the screenshot renderer's font), in the main slot's
- * width: the screen less the primary layout's 7.1% side margins.
+ * The text is Body Small as ProtoLayout asks for it (12 sp, tracking 0.4 sp; the weight is the
+ * face's), in the main slot's width: the screen less the primary layout's side margins.
  */
 // Native graphics measures real glyphs and breaks lines as the watch does.
 @RunWith(AndroidJUnit4::class)
@@ -46,34 +44,58 @@ class PhoneRecordingTileDetailFitTest {
 
     @Test
     fun everyLineTheTileKeepsANameInFitsWhole() {
-        val misfits = SHIPPED_LOCALES.flatMap { tag ->
+        val kept = SHIPPED_LOCALES.flatMap { tag ->
             SCREENS.flatMap { screen ->
                 val resources = configured(Locale.forLanguageTag(tag), screen.fontScale).resources
                 NAMES.flatMap { name -> lines(resources, name) }
                     .map { (detail, trail) -> TileDetailLine.text(detail, trail, screen) }
                     .filter { it.contains(TileDetailLine.SEPARATOR) }
-                    .filterNot { fitsWhole(it, screen) }
-                    .map { "“$it” in $tag on $screen" }
+                    .distinct()
+                    .map { Triple(it, tag, screen) }
             }
         }
+        val misfits = TileReferenceFaces.all.flatMap { (face, typeface) ->
+            kept.filterNot { (line, _, screen) -> fitsWhole(line, screen, typeface) }
+                .map { (line, tag, screen) -> "“$line” in $tag on $screen in $face" }
+        }
 
+        // The estimate still keeps most names where there is room.
+        assertThat(kept.size).isGreaterThan(MIN_KEPT_LINES)
         assertThat(misfits).isEmpty()
     }
 
     @Test
-    fun theEstimateIsNeverNarrowerThanTheText() {
-        val words = NAMES.flatMap { it.split(' ') } +
+    fun theEstimateIsNeverNarrowerThanAnyFaceDrawsAWord() {
+        val words = NAMES.flatMap { TileDetailLine.shownName(it).split(' ') } +
             SHIPPED_LOCALES.flatMap { tag ->
                 lines(configured(Locale.forLanguageTag(tag), 1f).resources, "x")
                     .flatMap { (detail, trail) -> (detail + TileDetailLine.SEPARATOR + trail).split(' ') }
             }
-        val narrower = SCREENS.flatMap { screen ->
-            words.distinct()
-                .filter { TileDetailLine.widthDp(it, screen) < measuredDp(it, screen) }
-                .map { "“$it” on $screen: ${TileDetailLine.widthDp(it, screen)} < ${measuredDp(it, screen)} dp" }
+        val narrower = TileReferenceFaces.all.flatMap { (face, typeface) ->
+            SCREENS.flatMap { screen ->
+                words.distinct().mapNotNull { word ->
+                    val estimated = TileDetailLine.widthDp(word, screen)
+                    val measured = measuredDp(word, screen, typeface)
+                    "“$word” on $screen in $face: $estimated < $measured dp".takeIf { estimated < measured }
+                }
+            }
         }
 
         assertThat(narrower).isEmpty()
+    }
+
+    /**
+     * The price of an estimate that allows for wider faces: the name the "just does not fit" golden
+     * leaves out would have fitted two lines in every one of the six.
+     */
+    @Test
+    fun theNameTheEstimateJustLeavesOutWouldStillHaveFittedEveryFace() {
+        val line = "5.2\u00A0km" + TileDetailLine.SEPARATOR + JUST_DOES_NOT_FIT
+
+        assertThat(TileDetailLine.text("5.2\u00A0km", JUST_DOES_NOT_FIT, SMALL)).doesNotContain(JUST_DOES_NOT_FIT)
+        for ((face, typeface) in TileReferenceFaces.all) {
+            assertWithMessage(face).that(fitsWhole(line, SMALL, typeface)).isTrue()
+        }
     }
 
     /** What the goldens show: the fixtures' trail on the matrix's watches, in English and French. */
@@ -128,9 +150,10 @@ class PhoneRecordingTileDetailFitTest {
         return (phone + watch).map { checkNotNull(it.detail) to checkNotNull(it.trail) }
     }
 
-    /** Whether [line] lays out in the tile's lines, every break between words or after a dash. */
-    private fun fitsWhole(line: String, screen: TileScreen): Boolean {
-        val layout = StaticLayout.Builder.obtain(line, 0, line.length, paint(screen), px(slotDp(screen)).toInt())
+    /** Whether [line] lays out in the tile's lines in [typeface], every break between words or after a dash. */
+    private fun fitsWhole(line: String, screen: TileScreen, typeface: Typeface): Boolean {
+        val width = px(TileDetailLine.roomDp(screen)).toInt()
+        val layout = StaticLayout.Builder.obtain(line, 0, line.length, paint(screen, typeface), width)
             .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
             .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
             .setIncludePad(false)
@@ -149,16 +172,14 @@ class PhoneRecordingTileDetailFitTest {
     private fun isWrittenWithoutSpaces(char: Char): Boolean =
         Character.UnicodeScript.of(char.code) in UNSPACED_SCRIPTS || char == PROLONGED_SOUND_MARK
 
-    private fun measuredDp(text: String, screen: TileScreen): Float = paint(screen).measureText(text) / px(1f)
+    private fun measuredDp(text: String, screen: TileScreen, typeface: Typeface): Float =
+        paint(screen, typeface).measureText(text) / px(1f)
 
-    private fun paint(screen: TileScreen) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.DEFAULT, BODY_SMALL_WEIGHT, false)
-        textSize = px(BODY_SMALL_SP * screen.fontScale)
-        letterSpacing = BODY_SMALL_TRACKING_SP / BODY_SMALL_SP
-        textScaleX = ROBOTO_FLEX_WIDTH_110
+    private fun paint(screen: TileScreen, typeface: Typeface) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.typeface = typeface
+        textSize = px(TileDetailLine.BODY_SMALL_SIZE_SP * screen.fontScale)
+        letterSpacing = TileDetailLine.BODY_SMALL_TRACKING_SP / TileDetailLine.BODY_SMALL_SIZE_SP
     }
-
-    private fun slotDp(screen: TileScreen) = screen.widthDp * (1f - 2 * PRIMARY_LAYOUT_SIDE_MARGIN)
 
     private fun px(dp: Float): Float = dp * context.resources.displayMetrics.density
 
@@ -172,17 +193,15 @@ class PhoneRecordingTileDetailFitTest {
 
     private companion object {
         const val LARGEST_FONT_SCALE = 1.24f
-        const val BODY_SMALL_SP = 12f
-        const val BODY_SMALL_TRACKING_SP = 0.4f
-        const val BODY_SMALL_WEIGHT = 500
-        const val PRIMARY_LAYOUT_SIDE_MARGIN = 0.071f
+        val SMALL = TileScreen(192f, 1f)
 
-        /** How much wider Roboto Flex at width 110 sets the corpus than the Roboto these tests have. */
-        const val ROBOTO_FLEX_WIDTH_110 = 1.035f
-
-        /** `WatchScreenshotFixtures`' walk. */
+        /** `WatchScreenshotFixtures`' walk, and the name one letter too long for the small watch's tile. */
         const val FIXTURE_NAME = "Kienbergklamm to Thumsee"
         const val FIXTURE_METERS = 5_230.0
+        const val JUST_DOES_NOT_FIT = "Kienbergklamm and Ristfeuchthorn huts"
+
+        /** Of the 6,324 lines, 17 languages × 4 screens × 31 names × 3 lines, 3,971 keep their name today. */
+        const val MIN_KEPT_LINES = 3_500
 
         /** Where the line breaker may end a line without cutting a word. */
         val BREAKS = setOf(' ', '-', '–', '—', '/')
@@ -210,13 +229,26 @@ class PhoneRecordingTileDetailFitTest {
             "pt-PT"
         )
 
-        /** Trail names short and long, with capitals, compounds, dashes, and the scripts of those languages. */
+        /**
+         * Trail names short and long, with capitals, compounds, dashes and slashes, the scripts of
+         * those languages and their neighbors', and the line breaks, tabs and decomposed accents an
+         * imported track's name can carry.
+         */
         val NAMES = listOf(
             FIXTURE_NAME,
             "Thumsee Loop",
             "Rinnkendlsteig",
+            "Kienbergklamm and Ristfeuchthorn hut",
+            JUST_DOES_NOT_FIT,
             "Kienbergklamm and Ristfeuchthorn ridge",
-            "Kienbergklamm and Ristfeuchthorn ridges",
+            "Kienberg\nRidge\nTrail",
+            "Kienberg\r\nRidge\u2028Trail\u2029Loop",
+            "Thumsee\tLoop\u0085Kienberg",
+            "Ho\u0308llental\u200Bweg",
+            "Thumsee/Kienberg/Ristfeucht/Loop",
+            "Пут на Љуботен и Њивице",
+            "Đường lên Fansipan",
+            "Thumsee 🌲 Loop",
             "Thumsee and Höllenbachalm loop",
             "Hans-Ertl-Weg",
             "Wanderweg zum Großen Arber",

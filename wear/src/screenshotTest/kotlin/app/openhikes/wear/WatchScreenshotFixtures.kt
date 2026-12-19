@@ -66,8 +66,11 @@ object WatchScreenshotFixtures {
 
     val loopTrail: WatchTrail = trail(hikeId = "thumsee-loop", title = "Thumsee Loop", lengthMeters = 4_830.0)
 
-    /** A long trail name, the longest the tile shows beside 5.2 km on a small watch. */
+    /** A long trail name. */
     const val RIDGE_NAME = "Kienbergklamm and Ristfeuchthorn ridge"
+
+    /** The longest name the tile's estimate shows beside 5.2 km on a small watch at the default font size. */
+    const val LONGEST_TILE_NAME = "Kienbergklamm and Ristfeuchthorn hut"
 
     val ridgeTrail: WatchTrail = trail(hikeId = "kienberg-ridge", title = RIDGE_NAME, lengthMeters = 11_400.0)
 

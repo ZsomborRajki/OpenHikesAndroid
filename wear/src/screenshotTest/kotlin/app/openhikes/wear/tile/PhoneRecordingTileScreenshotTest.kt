@@ -52,15 +52,21 @@ fun watchRecordingTilePausedPreview(context: Context): TilePreviewData =
  */
 @PreviewTest
 @TilePreview(name = "Small Round", device = WearDevices.SMALL_ROUND)
-fun watchRecordingTileNameJustFitsPreview(context: Context): TilePreviewData =
-    watchRecordingTilePreview(context, WatchScreenshotFixtures.watchWalk(trailName = WatchScreenshotFixtures.RIDGE_NAME))
+fun watchRecordingTileNameJustFitsPreview(context: Context): TilePreviewData = watchRecordingTilePreview(
+    context,
+    WatchScreenshotFixtures.watchWalk(trailName = WatchScreenshotFixtures.LONGEST_TILE_NAME)
+)
 
-/** One letter more, and the tile shows the distance alone rather than a name it would cut. */
+/**
+ * One letter more, and the tile shows the distance alone. The renderer would still have fitted the
+ * name in two lines, here and in every face the estimate was measured in, with room to spare: the
+ * estimate leaves it out because it allows for a watch's font wider than these.
+ */
 @PreviewTest
 @TilePreview(name = "Small Round", device = WearDevices.SMALL_ROUND)
 fun watchRecordingTileNameJustDoesNotFitPreview(context: Context): TilePreviewData = watchRecordingTilePreview(
     context,
-    WatchScreenshotFixtures.watchWalk(trailName = WatchScreenshotFixtures.RIDGE_NAME + "s")
+    WatchScreenshotFixtures.watchWalk(trailName = WatchScreenshotFixtures.LONGEST_TILE_NAME + "s")
 )
 
 @PreviewTest

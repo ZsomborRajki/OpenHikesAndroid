@@ -44,7 +44,7 @@ class TileDetailLineTest {
     fun aWordWiderThanALineLeavesTheNameOutWhateverRoomTwoLinesWouldHave() {
         val word = "Wanderparkplatzzufahrtsstraße"
 
-        assertThat(TileDetailLine.widthDp(word, SMALL)).isLessThan(2 * SMALL.widthDp * 0.858f)
+        assertThat(TileDetailLine.widthDp(word, SMALL)).isLessThan(2 * TileDetailLine.roomDp(SMALL))
         assertThat(TileDetailLine.fits(word, SMALL)).isFalse()
         assertThat(TileDetailLine.text(DISTANCE, word, SMALL)).isEqualTo(DISTANCE)
     }
@@ -60,12 +60,47 @@ class TileDetailLineTest {
     }
 
     @Test
-    fun aScriptTheClassesWereNotMeasuredOnCountsAFullEmALetter() {
-        // Hebrew: the Israel National Trail, nine letters and a space.
-        val name = "שביל ישראל"
+    fun aCharacterTheClassesDoNotNameLeavesTheNameOut() {
+        // Hebrew, the Israel National Trail; Tamil, a hill path; a horn on a letter with no composed form.
+        for (name in listOf("שביל ישראל", "மலைப் பாதை", "Px\u031B")) {
+            assertThat(TileDetailLine.widthDp(name, LARGE)).isPositiveInfinity()
+            assertThat(TileDetailLine.text(DISTANCE, name, LARGE)).isEqualTo(DISTANCE)
+        }
+    }
 
-        assertThat(TileDetailLine.widthDp(name, SMALL)).isAtLeast(9 * BODY_SMALL_SP)
+    @Test
+    fun aCjkCharacterCountsAFullEmAndAnEmojiMore() {
         assertThat(TileDetailLine.widthDp("富士山", SMALL)).isAtLeast(3 * BODY_SMALL_SP)
+        assertThat(TileDetailLine.widthDp("🌲", SMALL)).isGreaterThan(BODY_SMALL_SP)
+        assertThat(TileDetailLine.text(DISTANCE, "Thumsee 🌲", LARGE)).isEqualTo("5.2\u00A0km · Thumsee 🌲")
+    }
+
+    /** The first review's name: a forced break would have spent a line the estimate never counted. */
+    @Test
+    fun aLineBreakInsideANameIsASpaceOnTheTile() {
+        assertThat(TileDetailLine.text(DISTANCE, "Kienberg\nRidge\nTrail", LARGE))
+            .isEqualTo("5.2\u00A0km · Kienberg Ridge Trail")
+        assertThat(TileDetailLine.text(DISTANCE, "Kienberg\nRidge\nTrail", SMALL_LARGEST))
+            .isEqualTo("5.2\u00A0km · Kienberg Ridge Trail")
+    }
+
+    @Test
+    fun everyRunOfSpacesBreaksAndControlsInANameIsOneSpace() {
+        val name = "\tKienberg\r\n\u2028Ridge\u0085 \u3000Trail\u2029\u000B\u000CLoop\u2003 "
+
+        assertThat(TileDetailLine.shownName(name)).isEqualTo("Kienberg Ridge Trail Loop")
+    }
+
+    @Test
+    fun aSoftHyphenOrZeroWidthSpaceIsTakenOutAndANoBreakSpaceStays() {
+        assertThat(TileDetailLine.shownName("Kienberg\u00ADklamm\u200B\u2060Weg\uFEFF")).isEqualTo("KienbergklammWeg")
+        assertThat(TileDetailLine.shownName("Thumsee\u00A0Loop")).isEqualTo("Thumsee\u00A0Loop")
+    }
+
+    @Test
+    fun aDecomposedAccentShowsComposed() {
+        assertThat(TileDetailLine.shownName("Ho\u0308llental")).isEqualTo("Höllental")
+        assertThat(TileDetailLine.text(DISTANCE, " \n ", LARGE)).isEqualTo(DISTANCE)
     }
 
     @Test
@@ -100,8 +135,8 @@ class TileDetailLineTest {
     private companion object {
         const val DISTANCE = "5.2\u00A0km"
         const val BODY_SMALL_SP = 12f
-        const val JUST_FITS = "Kienbergklamm and Ristfeuchthorn ridge"
-        const val JUST_DOES_NOT_FIT = "Kienbergklamm and Ristfeuchthorn ridges"
+        const val JUST_FITS = "Kienbergklamm and Ristfeuchthorn hut"
+        const val JUST_DOES_NOT_FIT = "Kienbergklamm and Ristfeuchthorn huts"
 
         val SMALL = TileScreen(widthDp = 192f, fontScale = 1f)
         val LARGE = TileScreen(widthDp = 227f, fontScale = 1f)
