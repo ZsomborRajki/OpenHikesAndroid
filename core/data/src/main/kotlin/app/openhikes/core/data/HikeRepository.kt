@@ -219,6 +219,21 @@ interface HikeRepository {
      */
     suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?>
 
+    /**
+     * Keeps a hike recorded on a paired watch as [hikeId], the id the watch gave it, with the walk
+     * the watch recorded, written in one transaction as a phone recording is finalized. Answers
+     * `null`, with nothing written, when [hikeId] is already in the library, so a walk the watch
+     * sends again is one hike. Starts, stops, or changes no recording, and is not filed for Health
+     * Connect, which holds only hikes recorded on this device.
+     */
+    suspend fun saveWatchWalk(
+        hikeId: HikeId,
+        title: String,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording
+    ): Result<Hike?>
+
     suspend fun importCommunityTrail(
         listing: CommunityListing,
         route: List<RouteCoordinate>,

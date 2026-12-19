@@ -10,6 +10,10 @@ import app.openhikes.core.model.WatchJunctionAhead
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.wear.R
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.max
 
@@ -38,6 +42,7 @@ val Configuration.figureLocale: Locale
  * configuration, and a figure formatted any other way sits in a sentence of another language
  * (`5.2 km` in French).
  */
+@Suppress("TooManyFunctions") // One formatter for every figure the watch shows.
 object WatchFigureFormatter {
     private const val METERS_PER_KILOMETER = 1000.0
     private const val METERS_PER_MILE = 1609.344
@@ -81,6 +86,21 @@ object WatchFigureFormatter {
         } else {
             String.format(locale, "%d:%02d", minutes, seconds)
         }
+    }
+
+    /**
+     * When something happened: its time of day in [zone], with its date as well when that was not
+     * the day [nowEpochMillis] falls on.
+     */
+    fun timeOfDay(epochMillis: Long, nowEpochMillis: Long, zone: ZoneId, locale: Locale): String {
+        val at = Instant.ofEpochMilli(epochMillis).atZone(zone)
+        val today = Instant.ofEpochMilli(nowEpochMillis).atZone(zone).toLocalDate()
+        val formatter = if (at.toLocalDate() == today) {
+            DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+        } else {
+            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+        }
+        return formatter.withLocale(locale).format(at)
     }
 
     /** A reading that stays true for a minute, for surfaces that cannot tick every second. */

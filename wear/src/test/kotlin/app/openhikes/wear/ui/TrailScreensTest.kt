@@ -25,6 +25,8 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchTrail
 import app.openhikes.wear.follow.ShownJunctionCue
 import app.openhikes.wear.follow.TrailFollowState
+import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.record.WatchWalkClock
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -72,9 +74,12 @@ class TrailScreensTest {
     fun withNoTrailsTheHomeSaysHowToSendOne() {
         content {
             WatchHomeScreen(
+                watch = WatchRecordingState.Idle(),
+                waitingCount = 0,
                 phone = WatchPhoneRecordingDisplay.NotRecording,
                 trails = emptyList(),
                 following = null,
+                onOpenRecord = {},
                 onOpenPhone = {},
                 onOpenFollow = {},
                 onOpenTrail = {}
@@ -90,9 +95,12 @@ class TrailScreensTest {
         val opened = mutableListOf<String>()
         content {
             WatchHomeScreen(
+                watch = WatchRecordingState.Idle(),
+                waitingCount = 0,
                 phone = WatchPhoneRecordingDisplay.NotRecording,
                 trails = listOf(trail),
                 following = null,
+                onOpenRecord = {},
                 onOpenPhone = {},
                 onOpenFollow = {},
                 onOpenTrail = { opened += it }
@@ -103,6 +111,57 @@ class TrailScreensTest {
         composeRule.onNodeWithText("3.0\u00A0mi").assertExists()
         composeRule.onNodeWithTag(WatchTestTags.trailRow("hike-1")).performClick()
         assertThat(opened).containsExactly("hike-1")
+    }
+
+    @Test
+    fun theWatchsOwnHikeComesFirstAndOpensItsScreen() {
+        var opened = 0
+        content {
+            WatchHomeScreen(
+                watch = WatchRecordingState.Active(
+                    walkId = "walk-1",
+                    clock = WatchWalkClock(0L, 0L, isRunning = true),
+                    distanceMeters = 2_414.0,
+                    distanceUnit = DistanceUnit.IMPERIAL,
+                    trailName = null,
+                    hasFix = true
+                ),
+                waitingCount = 0,
+                phone = WatchPhoneRecordingDisplay.NotRecording,
+                trails = listOf(trail),
+                following = null,
+                onOpenRecord = { opened++ },
+                onOpenPhone = {},
+                onOpenFollow = {},
+                onOpenTrail = {}
+            )
+        }
+
+        composeRule.onNodeWithText("Recording on this watch").assertIsDisplayed()
+        composeRule.onNodeWithText("1.5\u00A0mi").assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_HIKE).performClick()
+        assertThat(opened).isEqualTo(1)
+    }
+
+    @Test
+    fun withNothingRecordingTheHomeOffersToRecordAndCountsWalksWaiting() {
+        content {
+            WatchHomeScreen(
+                watch = WatchRecordingState.Idle(),
+                waitingCount = 1,
+                phone = WatchPhoneRecordingDisplay.NotRecording,
+                trails = emptyList(),
+                following = null,
+                onOpenRecord = {},
+                onOpenPhone = {},
+                onOpenFollow = {},
+                onOpenTrail = {}
+            )
+        }
+
+        composeRule.onNodeWithText("Record a hike").assertIsDisplayed()
+        composeRule.onNodeWithText("1 hike waiting for your phone").assertIsDisplayed()
+        composeRule.onNodeWithText("Hike on your phone").assertExists()
     }
 
     @Test

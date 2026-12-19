@@ -132,6 +132,43 @@ internal class RecordingDraftStore(
         }
     }
 
+    /**
+     * Keeps a walk recorded on a paired watch as [hikeId], built as [finalizeRecordingDraft] builds
+     * a phone recording (the hike, its route, and its recorded walk), but only when the library has
+     * no hike under [hikeId]: the check and the writes share one transaction, so two deliveries of
+     * one walk racing each other still write it once. `null` when it was already there.
+     */
+    suspend fun saveWatchWalk(
+        hikeId: HikeId,
+        title: String,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording
+    ): Result<Hike?> = withContext(ioDispatcher) {
+        runStorageCatching {
+            if (hikeDao.getHikeById(hikeId.value) != null) return@runStorageCatching Result.success(null)
+            val entity = buildFinalizedEntity(hikeId, title, null, startedAtEpochMillis, prepared, existing = null)
+            val (chunks, rawChunks) = withContext(defaultDispatcher) {
+                encodeFinalizedChunks(hikeId.value, prepared)
+            }
+            val walk = buildRecordedWalkEntity(hikeId.value, startedAtEpochMillis, endedAtEpochMillis, prepared)
+            val written = database.withTransaction {
+                if (hikeDao.getHikeById(hikeId.value) != null) {
+                    false
+                } else {
+                    hikeDao.replaceHikeWithRoute(entity, chunks)
+                    hikeDao.replaceRawRouteChunks(hikeId.value, rawChunks)
+                    hikeWalkDao.insert(walk)
+                    true
+                }
+            }
+            if (!written) return@runStorageCatching Result.success(null)
+            upsertFinalizedLocalState(hikeId.value, prepared)
+            val points = trailPointDao.getByHikeId(hikeId.value)
+            Result.success(entity.toDomain(chunks, points, emptyList()))
+        }
+    }
+
     private fun encodeFinalizedChunks(
         hikeId: String,
         prepared: PreparedRecording

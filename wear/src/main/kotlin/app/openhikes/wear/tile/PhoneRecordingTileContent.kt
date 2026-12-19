@@ -6,17 +6,21 @@ import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.wear.R
 import app.openhikes.wear.format.WatchFigureFormatter
+import app.openhikes.wear.record.WatchRecordingState
 
 /**
  * The words on the tile, decided apart from how ProtoLayout draws them.
  *
- * The tile offers Pause or Resume and nothing more. Stop asks a question the hiker answers in the
- * app, so the tile's other way in is to open it.
+ * The tile shows the hike this watch records, if it records one: the watch is the only place to
+ * stop it, so it outranks the phone's there. Otherwise it shows the phone's while that records, and
+ * else a walk of the watch's that waits on the hiker ([needsHiker]: interrupted when the app died,
+ * not readable, or not saved), whose button opens the app on it, one tap from Continue and Save.
+ * It offers Pause or Resume and nothing more. Stop asks a question the hiker answers in the app,
+ * so the tile's other way in is to open it.
  *
- * The [title] is one line, so it holds a word that fits a small watch in every language: the
- * hike's state, or the app's name above a sentence that says why there is no hike to show. The
- * tile is the "Hike on your phone" tile and its button says what it does on the phone, so no title
- * repeats "on your phone".
+ * The [title] is one line, so it holds a few words that fit a small watch in every language: which
+ * device records and whether it is paused, or the app's name above a sentence that says why there
+ * is no hike to show. [watchWalkId] names the watch's own walk when the button acts on it.
  */
 data class PhoneRecordingTileContent(
     val title: String,
@@ -25,9 +29,87 @@ data class PhoneRecordingTileContent(
     val primaryAction: WatchRecordingAction?,
     val primaryLabel: String,
     val primaryDescription: String,
-    val isClockRunning: Boolean
+    val isClockRunning: Boolean,
+    val watchWalkId: String? = null,
+    val opensWatchWalk: Boolean = watchWalkId != null
 ) {
     companion object {
+        /** The watch's own walk when it records one, else the phone's hike. */
+        fun from(
+            resources: Resources,
+            watch: WatchRecordingState,
+            state: WatchPhoneLinkState,
+            nowMonotonicMillis: Long,
+            nowEpochMillis: Long
+        ): PhoneRecordingTileContent = when {
+            watch is WatchRecordingState.Active -> fromWatch(resources, watch, nowEpochMillis)
+            // A phone recording outranks a walk of the watch's that waits.
+            state.display is WatchPhoneRecordingDisplay.Active -> from(resources, state, nowMonotonicMillis)
+            watch.needsHiker -> waitingOnHiker(resources, watch)
+            else -> from(resources, state, nowMonotonicMillis)
+        }
+
+        /** Whether [this] is a walk of the watch's that waits for the hiker to carry it on or end it. */
+        val WatchRecordingState.needsHiker: Boolean
+            get() = this is WatchRecordingState.Interrupted ||
+                this is WatchRecordingState.Unreadable ||
+                this is WatchRecordingState.Unsaved
+
+        /** A walk of the watch's [watch] that waits on the hiker, opening the app on it. */
+        fun waitingOnHiker(resources: Resources, watch: WatchRecordingState): PhoneRecordingTileContent {
+            val openLabel = resources.getString(R.string.tile_open)
+            val (headline, distance) = when (watch) {
+                is WatchRecordingState.Interrupted ->
+                    R.string.record_interrupted_title to
+                        WatchFigureFormatter.distance(resources, watch.distanceMeters, watch.distanceUnit)
+                is WatchRecordingState.Unsaved ->
+                    R.string.record_unsaved_title to
+                        WatchFigureFormatter.distance(resources, watch.distanceMeters, watch.distanceUnit)
+                else -> R.string.record_interrupted_title to null
+            }
+            return PhoneRecordingTileContent(
+                title = resources.getString(R.string.app_name),
+                headline = resources.getString(headline),
+                detail = distance,
+                primaryAction = null,
+                primaryLabel = openLabel,
+                primaryDescription = openLabel,
+                isClockRunning = false,
+                opensWatchWalk = true
+            )
+        }
+
+        fun fromWatch(
+            resources: Resources,
+            active: WatchRecordingState.Active,
+            nowEpochMillis: Long
+        ): PhoneRecordingTileContent {
+            val distance = WatchFigureFormatter.distance(resources, active.distanceMeters, active.distanceUnit)
+            return PhoneRecordingTileContent(
+                title = resources.getString(
+                    if (active.isPaused) R.string.tile_watch_paused_title else R.string.tile_watch_recording_title
+                ),
+                headline = WatchFigureFormatter.minutes(
+                    resources,
+                    active.clock.activeMillisAt(nowEpochMillis) / MILLIS_PER_SECOND
+                ),
+                detail = listOfNotNull(distance, active.trailName).joinToString(separator = " · "),
+                primaryAction = if (active.isPaused) WatchRecordingAction.RESUME else WatchRecordingAction.PAUSE,
+                primaryLabel = resources.getString(
+                    if (active.isPaused) R.string.action_resume else R.string.action_pause
+                ),
+                primaryDescription = resources.getString(
+                    if (active.isPaused) {
+                        R.string.watch_action_resume_description
+                    } else {
+                        R.string.watch_action_pause_description
+                    }
+                ),
+                isClockRunning = !active.isPaused,
+                watchWalkId = active.walkId
+            )
+        }
+
         fun from(
             resources: Resources,
             state: WatchPhoneLinkState,
@@ -99,3 +181,5 @@ data class PhoneRecordingTileContent(
         }
     }
 }
+
+private const val MILLIS_PER_SECOND = 1000.0
