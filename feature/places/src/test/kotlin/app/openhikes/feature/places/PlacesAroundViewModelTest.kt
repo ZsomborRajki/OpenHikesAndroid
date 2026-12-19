@@ -12,11 +12,13 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceReach
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WikidataFetchResult
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.FakeWikidataPlaceSource
 import app.openhikes.core.testing.MainDispatcherRule
@@ -28,6 +30,7 @@ import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -334,6 +337,171 @@ class PlacesAroundViewModelTest {
         }
     }
 
+    @Test
+    fun keepsSelectedPlaceArticleAndPhotoWhenEarlierLookupResolvesOrFailsLate() = runTest {
+        val hikeId = HikeId("h-thumsee")
+        val p1 = heldOsmPlace(hikeId, id = "p-1", name = "First Peak", wikidata = "Q101")
+        val p2 = heldOsmPlace(hikeId, id = "p-2", name = "Second Peak", wikidata = "Q202")
+        val source = DeferredWikidataPlaceSource()
+        val viewModel = createViewModel(
+            pointSource = FakeTrailPointSource(placesList = emptyList()),
+            wikidataPlaceLookup = WikidataPlaceLookup(source),
+            initialPlaces = listOf(p1, p2)
+        )
+        val q1Place = completeWikidataPlace("Q101", "First Peak", "Alice")
+        val q2Place = completeWikidataPlace("Q202", "Second Peak", "Bob")
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            // Reverse-order completion: Q1 finishes after Q2, even if Q1 ignores cancellation.
+            val q1Reply = source.enqueue("Q101", ignoreCancellation = true)
+            val q2Reply = source.enqueue("Q202")
+            viewModel.onSelectPlace(p1.id)
+            runCurrent()
+            viewModel.onSelectPlace(p2.id)
+            q2Reply.complete(WikidataFetchResult.Found(q2Place))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(q2Place)
+
+            q1Reply.complete(WikidataFetchResult.Found(q1Place))
+            advanceUntilIdle()
+            val afterLateQ1 = viewModel.uiState.value.selectedCard
+            assertThat(afterLateQ1?.row?.id).isEqualTo(p2.id)
+            assertThat(afterLateQ1?.wikidataPlace).isEqualTo(q2Place)
+            assertThat(afterLateQ1?.wikidataPlace?.photo?.credit?.author).isEqualTo("Bob")
+            assertThat(afterLateQ1?.wikidataPlace?.photo?.credit?.license?.name).isEqualTo("CC BY-SA 4.0")
+
+            // Late failure from an earlier selection also leaves the active card populated.
+            val p3 = heldOsmPlace(hikeId, id = "p-3", name = "Third Peak", wikidata = "Q303")
+            val q3Fail = source.enqueue("Q303", ignoreCancellation = true)
+            val failureViewModel = createViewModel(
+                pointSource = FakeTrailPointSource(placesList = emptyList()),
+                wikidataPlaceLookup = WikidataPlaceLookup(source),
+                initialPlaces = listOf(p3, p2)
+            )
+            failureViewModel.uiState.test {
+                awaitItem()
+                advanceUntilIdle()
+                val q2Fresh = source.enqueue("Q202")
+                failureViewModel.onSelectPlace(p3.id)
+                runCurrent()
+                failureViewModel.onSelectPlace(p2.id)
+                q2Fresh.complete(WikidataFetchResult.Found(q2Place))
+                advanceUntilIdle()
+                assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(q2Place)
+
+                q3Fail.complete(WikidataFetchResult.Failed("timeout"))
+                advanceUntilIdle()
+                assertThat(failureViewModel.uiState.value.selectedCard?.row?.id).isEqualTo(p2.id)
+                assertThat(failureViewModel.uiState.value.selectedCard?.wikidataPlace).isEqualTo(q2Place)
+                cancelAndIgnoreRemainingEvents()
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun closingCardInvalidatesPendingLookupAndReopeningShowsCacheAndRetriesIncomplete() = runTest {
+        val hikeId = HikeId("h-thumsee")
+        val p1 = heldOsmPlace(hikeId, id = "p-1", name = "First Peak", wikidata = "Q101")
+        val source = DeferredWikidataPlaceSource()
+        val viewModel = createViewModel(
+            pointSource = FakeTrailPointSource(placesList = emptyList()),
+            wikidataPlaceLookup = WikidataPlaceLookup(source),
+            initialPlaces = listOf(p1)
+        )
+        val partialQ1 = incompleteWikidataPlace("Q101", "First Peak")
+        val completeQ1 = completeWikidataPlace("Q101", "First Peak", "Alice")
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            // Closing the card invalidates an in-flight lookup.
+            val abandoned = source.enqueue("Q101", ignoreCancellation = true)
+            viewModel.onSelectPlace(p1.id)
+            runCurrent()
+            viewModel.onCloseCard()
+            abandoned.complete(WikidataFetchResult.Failed("cancelled"))
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.selectedCard).isNull()
+
+            // Reselecting loads an incomplete answer; reopening shows cached prose immediately and retries.
+            val partialReply = source.enqueue("Q101")
+            viewModel.onSelectPlace(p1.id)
+            partialReply.complete(WikidataFetchResult.Found(partialQ1))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(partialQ1)
+
+            viewModel.onCloseCard()
+            advanceUntilIdle()
+            val retryReply = source.enqueue("Q101")
+            viewModel.onSelectPlace(p1.id)
+            runCurrent()
+            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(partialQ1)
+
+            retryReply.complete(WikidataFetchResult.Found(completeQ1))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(completeQ1)
+
+            // Reopening a complete cached place displays immediately with no extra source call.
+            val callsBeforeCachedReopen = source.callsFor("Q101")
+            viewModel.onCloseCard()
+            advanceUntilIdle()
+            viewModel.onSelectPlace(p1.id)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(completeQ1)
+            assertThat(source.callsFor("Q101")).isEqualTo(callsBeforeCachedReopen)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun switchingToPlaceWithoutWikidataInvalidatesPendingLookup() = runTest {
+        val hikeId = HikeId("h-thumsee")
+        val p2 = heldOsmPlace(hikeId, id = "p-2", name = "Second Peak", wikidata = "Q202")
+        val plain = TrailPoint(
+            id = "p-plain",
+            hikeId = hikeId,
+            coordinate = GeoCoordinate(47.7185, 12.8318),
+            name = "Trailhead"
+        )
+        val source = DeferredWikidataPlaceSource()
+        val viewModel = createViewModel(
+            pointSource = FakeTrailPointSource(placesList = emptyList()),
+            wikidataPlaceLookup = WikidataPlaceLookup(source),
+            initialPlaces = listOf(p2, plain)
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            val lateQ2 = source.enqueue("Q202", ignoreCancellation = true)
+            viewModel.onSelectPlace(p2.id)
+            runCurrent()
+            viewModel.onSelectPlace(plain.id)
+            lateQ2.complete(WikidataFetchResult.Found(completeWikidataPlace("Q202", "Second Peak", "Bob")))
+            advanceUntilIdle()
+
+            val plainCard = viewModel.uiState.value.selectedCard
+            assertThat(plainCard?.row?.id).isEqualTo(plain.id)
+            assertThat(plainCard?.wikidataPlace).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun heldOsmPlace(hikeId: HikeId, id: String, name: String, wikidata: String) = TrailPoint(
+        id = id,
+        hikeId = hikeId,
+        coordinate = GeoCoordinate(47.7185, 12.8318),
+        name = name,
+        symbol = TrailPlaceSymbol.SUMMIT.rawValue,
+        osm = TrailPlaceOsm(elementType = "node", elementId = id.hashCode().toLong(), wikidata = wikidata)
+    )
+
     private fun listedIds(state: PlacesAroundUiState): List<String> =
         (state.listing.onTrail + state.listing.nearby).map { it.id }
 
@@ -346,6 +514,7 @@ class PlacesAroundViewModelTest {
     private fun createViewModel(
         pointSource: FakeTrailPointSource,
         settingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
+        wikidataPlaceLookup: WikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
         cameraTracker: MapCameraTracker = MapCameraTracker(),
         overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState(),
         initialPlaces: List<TrailPoint> = emptyList(),
@@ -364,7 +533,7 @@ class PlacesAroundViewModelTest {
             hikeRepository = FakeHikeRepository(listOf(hike)),
             userSettingsRepository = settingsRepository,
             trailPointSource = pointSource,
-            wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
+            wikidataPlaceLookup = wikidataPlaceLookup,
             mapClaimCoordinator = MapClaimCoordinator(),
             mapCameraTracker = cameraTracker,
             trailPlacesOverlayState = overlayState,
