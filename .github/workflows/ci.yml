@@ -63,6 +63,10 @@ jobs:
       - name: Build the minified release apps
         run: ./gradlew :app:assembleRelease :wear:assembleRelease --stacktrace
 
+      # This job holds no upload key, so both came out unsigned: only release.yml signs.
+      - name: Check the release apps built with no upload key are unsigned
+        run: .github/scripts/release/check-unsigned-release.sh
+
       # This step takes five to seven minutes. :core:data's tests have hung in it
       # on this runner and never on a developer's machine, so past 15 minutes the
       # wrapper prints every test JVM's threads and ends them.
