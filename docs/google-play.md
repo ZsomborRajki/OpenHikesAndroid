@@ -189,7 +189,7 @@ Console form, if any, asks about it. `GooglePlayRecordTest` reads only the rows 
 | Permission | `android.permission.FOREGROUND_SERVICE_LOCATION` | Its `location` type. Foreground service declaration. |
 | Permission | `android.permission.POST_NOTIFICATIONS` | The recording and following notification, hike reminders, weather warnings. No form. |
 | Permission | `android.permission.POST_PROMOTED_NOTIFICATIONS` | Live Updates on Android 16 and later. None of the permission pages read lists a form for it. |
-| Permission | `android.permission.ACTIVITY_RECOGNITION` | *Motion Sensors* for Auto-Pause: the step counter. Health apps declaration (section 5.10). |
+| Permission | `android.permission.ACTIVITY_RECOGNITION` | *Motion Sensors* while recording: the step counter, for Auto-Pause and for telling which of two paths a recording took across a GPS gap. Health apps declaration (section 5.10). |
 | Permission | `android.permission.WAKE_LOCK` | Added by WorkManager. No form. |
 | Permission | `com.android.vending.BILLING` | Added by the Play Billing Library for OpenHikes Pro (section 6). No form. |
 | Permission | `app.openhikes.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX Core’s own signature permission, which keeps runtime receivers private. No form. |
@@ -513,9 +513,13 @@ leaves *data shared*.
 
 **Not declared, and why**
 
-- **Step counts** (*Motion Sensors*) never leave the phone (§15). Data processed only on the device
-  is out of scope, and “ephemeral” applies only to collected data, so they are not declared as
-  ephemeral either.
+- **Step counts** (*Motion Sensors*) never leave the phone (§15): they stay in memory until the
+  recording ends, for Auto-Pause and for telling which of two mapped paths a recording took where
+  GPS dropped out. Google says data “only processed locally on the user’s device and not sent off
+  device does not need to be disclosed”. *Processed ephemerally* is an answer about data that is
+  collected, which Google defines as “transmitting data from your app off a user’s device”, so it
+  does not apply, and how long the counts stay in memory changes nothing: nothing is declared,
+  which is also the conservative answer.
 - **Photos.** *Find Photos of This Hike* matches photos on the phone, and nothing is uploaded (§7).
   Photos the hiker shares, exports or backs up go only where the hiker sends them, by a
   user-initiated action (§8, §11).
@@ -556,14 +560,20 @@ Health Connect access is declared here.
 - **Health features:**
   - recording hikes, on the phone or on a Wear OS watch, with time, distance and elevation;
   - following trails, on the phone or on the watch;
-  - Auto-Pause, which can use the phone’s step counter;
+  - Auto-Pause, and telling which of two paths a recording took across a GPS gap, which can use
+    the phone’s step counter;
   - saving hikes recorded on the phone to Health Connect.
 - **Health-related permissions:**
   - `ACTIVITY_RECOGNITION`. The prominent disclosure before Android’s prompt is the *Motion
     Sensors* dialog (`motion_sensors_disclosure_title` and `_body` in `:core:ui`): “Use Motion
-    Sensors for Auto-Pause?” It explains that step counts stay on the phone and are never saved
-    or sent, and it offers **Continue** or **Not Now**. It appears only after the hiker taps
-    **Motion Sensors** on a recording or in Settings (§15).
+    Sensors While Recording?” It names both uses, “to tell a rest from a walk where GPS can’t […]
+    and to tell which of two paths you took where GPS dropped out”, says step counts “stay on this
+    phone: they’re kept only until the recording ends, never saved with a hike, and never sent
+    anywhere”, and offers **Continue** or **Not Now**. It appears only after the hiker taps
+    **Motion Sensors** on a recording with Auto-Pause on or in Settings (§15). Justification, if
+    the form asks for one:
+
+    > OpenHikes reads the phone’s step counter only while the user records a hike with Auto-Pause on. Auto-Pause uses it to tell a rest from a walk where GPS can’t, such as indoors or in a gorge, and when the user stops the recording, OpenHikes uses the steps counted across a stretch where GPS dropped out to tell which of two mapped paths they took. The permission is asked for only after the user taps Motion Sensors on a recording or in Settings, and after an in-app explanation of both uses, never at launch. Step counts stay in memory on the phone only until the recording ends: they are never saved, added to a hike, written to Health Connect, or sent anywhere. The saved route is made only of GPS positions and mapped paths.
   - The location permissions, on the phone and on the watch, declared in section 5.12.
 - **Health Connect: write only.** Use: fitness, wellness and coaching. Nothing is read, sold, or
   used for ads. Health Connect’s permission screen links to the same privacy policy as the store
@@ -936,21 +946,8 @@ large round Wear OS emulator, with no device mask:
 
 ## 11. Changes waiting in open pull requests
 
-This record describes `main`. Open pull requests that will change parts of it when they merge:
-
-- **#351, step counts as distance evidence.** It widens what the step counter is used for and
-  rewords the Motion Sensors disclosure. When it merges, these sentences change:
-  - in section 3.1, the `ACTIVITY_RECOGNITION` row’s “*Motion Sensors* for Auto-Pause: the step
-    counter” becomes “*Motion Sensors* while recording: the step counter, for Auto-Pause and for
-    telling which of two paths a recording took across a GPS gap”;
-  - in section 5.10, the quoted dialog title “Use Motion Sensors for Auto-Pause?” becomes “Use
-    Motion Sensors While Recording?”;
-  - in section 5.10, the health-features bullet “Auto-Pause, which can use the phone’s step
-    counter;” becomes “Auto-Pause, and telling which of two paths a recording took across a GPS gap,
-    which can use the phone’s step counter;”;
-  - this entry is deleted.
-
-  The Data safety answers do not change, because step counts still never leave the phone.
+This record describes `main`. The one sentence that waits on an open change is section 4’s on the
+map engine’s `User-Agent`, which goes when #376 lands.
 
 ## 12. Google pages read
 
