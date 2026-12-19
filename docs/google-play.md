@@ -111,7 +111,8 @@ library’s default one.
    the forecast only where a licensed source exists) changes section 4’s Open-Meteo row and may
    change the precise location answer in section 5.7: a first-party proxy makes the forecast a
    first-party request. Stadia Maps’ free plan forbids commercial use too, so a build that sells
-   Stadia Outdoors and Stamen Terrain in Pro needs a Stadia Maps plan that covers them (section 6).
+   Stadia Outdoors and Stamen Terrain in Pro needs a Stadia Maps plan that covers them; section 6 also keeps #373’s open questions on
+   Stadia Maps’ caching terms.
 10. **Reviewer access to Pro** (section 5.2). Recommendation: a subscription promo code if the
     Console offers one, kept only in the Console.
 11. **Listing name, texts, category and screenshots** (sections 9 and 10). Recommendation: as
@@ -747,6 +748,15 @@ and what the paywall sells is `ProOfferSelection`’s KDoc. The Console needs:
 - **Owner: the map providers’ plans.** Stadia Maps’ free plan forbids commercial use, so the key
   in a build that sells Stadia Outdoors and Stamen Terrain needs a paid plan that covers them;
   check Thunderforest’s plan the same way. Open-Meteo is #368.
+- **Owner: Stadia Maps’ caching terms.** What the app keeps of each map is privacy policy §2’s
+  (*Auto-Save Tiles*): Stadia Outdoors and Stamen Terrain “together up to 45 MB, so that with the
+  map cache they stay within the 100 MB a device Stadia Maps’ terms allow”. Pull request #373
+  built that on the strictest reading and left four questions for the owner, kept here unanswered:
+  whether Stadia’s “100MB cached at a time per device” counts the map engine’s ordinary cache or
+  only tiles kept for offline use; whether its item 5 (“not retained for longer than the HTTP
+  caching headers, or 7 days”) applies to the map cache keeping an expired tile until it is
+  evicted; what cache headers Stadia Maps and Thunderforest send on a keyed tile (no one has
+  looked); and which Stadia Maps plan the Play key runs on.
 
 ## 7. Find Photos of This Hike and the photo permissions policy
 
