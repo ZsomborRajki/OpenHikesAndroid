@@ -120,7 +120,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     } else {
         null
     }
-    private var latestShownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet()
+    private var latestShownSymbols: Set<TrailPlaceSymbol>? = null
     private var latestHeldPlaces: List<TrailPoint> = emptyList()
     private var searchJob: Job? = null
 
@@ -210,7 +210,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             shownSymbols = emptySet(),
             canSearchArea = false
         )
-        startInitialSearch()
+        frameOpeningArea()
         observeSymbolWidening()
     }
 
@@ -234,12 +234,15 @@ class PlacesNearbyViewModel @AssistedInject constructor(
 
     fun onRetry() {
         val area = lastAreaAsked ?: mapCameraTracker.currentSearchableArea() ?: return
-        askArea(area, latestShownSymbols)
+        val symbols = latestShownSymbols ?: return
+        askArea(area, symbols)
     }
 
     fun onSearchVisibleArea() {
         val area = mapCameraTracker.currentSearchableArea() ?: return
-        askArea(area, latestShownSymbols)
+        lastAreaAsked = area
+        val symbols = latestShownSymbols ?: return
+        askArea(area, symbols)
     }
 
     fun onAddPlace(placeId: String) {
@@ -307,7 +310,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         pendingLongPressState.value = null
     }
 
-    private fun startInitialSearch() {
+    private fun frameOpeningArea() {
         val traceCoords = recordingController.trace.value.points.map { it.coordinate }
         val position = originCoordinate ?: traceCoords.lastOrNull()
         val region = PlacesNearbyFrame.region(line = traceCoords, position = position)
@@ -320,12 +323,12 @@ class PlacesNearbyViewModel @AssistedInject constructor(
                     bounds = region
                 )
             )
-            askArea(PlacesNearbyFrame.areaOf(region), latestShownSymbols)
+            lastAreaAsked = PlacesNearbyFrame.areaOf(region)
         } else {
             val fallback = mapCameraTracker.currentSearchableArea()
             if (fallback != null) {
                 if (originCoordinate == null) originCoordinate = fallback.center
-                askArea(fallback, latestShownSymbols)
+                lastAreaAsked = fallback
             }
         }
     }

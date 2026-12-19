@@ -2,6 +2,7 @@ package app.openhikes.feature.places
 
 import app.cash.turbine.test
 import app.openhikes.core.data.WikidataPlaceLookup
+import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
@@ -129,42 +130,29 @@ class PlacesNearbyViewModelTest {
 
     @Test
     fun aRefusedSearchStandsInWithTheShownKindsAndTheListAndMapAgreeAsFiltersWiden() = runTest {
-        val hikeId = HikeId("rec-3")
         val here = GeoCoordinate(47.62, 12.97)
-        val cameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 14.0)) }
         val overlayState = TrailPlacesOverlayState()
-        val settings = FakeUserSettingsRepository()
-        TrailPointQuery.searchableSymbols.filter { it != TrailPlaceSymbol.SUMMIT }.forEach { symbol ->
-            settings.setPlaceSymbolVisible(symbol, visible = false)
-        }
-        val pointSource = FakeTrailPointSource(
-            placesList = emptyList(),
-            cachedList = FakeTrailPointSource.crowdedValley(center = here, summitNorthMeters = 800.0),
-            nextOutage = PlaceSearchOutage.OFFLINE
+        val settings = FakeUserSettingsRepository(
+            initialSettings = UserSettings(
+                hiddenPlaceSymbols = TrailPointQuery.searchableSymbols.filter { it != TrailPlaceSymbol.SUMMIT }.toSet()
+            )
         )
-        val viewModel = PlacesNearbyViewModel(
-            rawHikeId = hikeId.value,
-            initialLatitude = here.latitude,
-            initialLongitude = here.longitude,
-            hikeRepository = FakeHikeRepository(
-                listOf(Hike(id = hikeId, title = "Morning Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
-            ),
-            userSettingsRepository = settings,
-            recordingController = FakeRecordingController(),
-            trailPointSource = pointSource,
-            wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            mapCameraTracker = cameraTracker,
-            trailPlacesOverlayState = overlayState,
-            photoCaptureController = PhotoCaptureController()
+        val pointSource = offlineCrowdedValleySource(here)
+        val viewModel = nearbyViewModel(
+            hikeId = HikeId("rec-3"),
+            here = here,
+            settings = settings,
+            pointSource = pointSource,
+            overlayState = overlayState
         )
 
         viewModel.uiState.test {
             awaitItem()
             advanceUntilIdle()
-            viewModel.onSearchVisibleArea()
-            advanceUntilIdle()
             val summitsOnly = expectMostRecentItem()
+            assertThat(pointSource.searchCount).isEqualTo(1)
+            assertThat(pointSource.cachedReadCount).isEqualTo(1)
+            assertThat(pointSource.lastRequestedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
             assertThat(pointSource.lastCachedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
             assertThat(summitsOnly.entries.map { it.entry.row.place.name })
                 .containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
@@ -172,11 +160,13 @@ class PlacesNearbyViewModelTest {
             assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(summitsOnly.entries.map { it.id })
 
             // Switching car parks on asks again for both kinds; the summit found before stays.
-            val readsBefore = pointSource.cachedReadCount
             settings.setPlaceSymbolVisible(TrailPlaceSymbol.PARKING, visible = true)
             advanceUntilIdle()
             val widened = expectMostRecentItem()
-            assertThat(pointSource.cachedReadCount).isEqualTo(readsBefore + 1)
+            assertThat(pointSource.searchCount).isEqualTo(2)
+            assertThat(pointSource.cachedReadCount).isEqualTo(2)
+            assertThat(pointSource.lastRequestedSymbols)
+                .containsExactly(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.PARKING)
             assertThat(pointSource.lastCachedSymbols)
                 .containsExactly(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.PARKING)
             assertThat(widened.entries.map { it.entry.row.place.name })
@@ -184,9 +174,153 @@ class PlacesNearbyViewModelTest {
             assertThat(widened.entries.size).isGreaterThan(TrailPointQuery.MAXIMUM_STORED_RESULTS)
             assertThat(widened.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
             assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(widened.entries.map { it.id })
+
+            // Narrowing back to summits alone filters locally without another lookup.
+            settings.setPlaceSymbolVisible(TrailPlaceSymbol.PARKING, visible = false)
+            advanceUntilIdle()
+            val narrowed = expectMostRecentItem()
+            assertThat(pointSource.searchCount).isEqualTo(2)
+            assertThat(pointSource.cachedReadCount).isEqualTo(2)
+            assertThat(narrowed.entries.map { it.entry.row.place.name })
+                .containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(narrowed.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+            assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(narrowed.entries.map { it.id })
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun delayedSettingsWaitForSavedKindsBeforeFirstLookupWhileFramingMapOnceAndKeepingLongPress() = runTest {
+        val hikeId = HikeId("rec-delayed")
+        val here = GeoCoordinate(47.62, 12.97)
+        val heldSettings = MutableSharedFlow<UserSettings>(replay = 1)
+        val overlayState = TrailPlacesOverlayState()
+        val mapClaimCoordinator = MapClaimCoordinator()
+        val pointSource = offlineCrowdedValleySource(here)
+        val viewModel = nearbyViewModel(
+            hikeId = hikeId,
+            here = here,
+            settings = FakeUserSettingsRepository(settingsFlowOverride = heldSettings),
+            pointSource = pointSource,
+            overlayState = overlayState,
+            mapClaimCoordinator = mapClaimCoordinator
+        )
+        val routeKey = PlacesNearbyRoute(hikeId, here.latitude, here.longitude)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            val openingCommand = mapClaimCoordinator.pendingCameraCommand.value
+            assertThat(openingCommand).isInstanceOf(MapCameraCommand.FitBounds::class.java)
+            assertThat(checkNotNull(overlayState.claimFor(routeKey)).overlay.allowLongPressDrop).isTrue()
+            assertThat(pointSource.searchCount).isEqualTo(0)
+            assertThat(pointSource.cachedReadCount).isEqualTo(0)
+
+            mapClaimCoordinator.consumeCameraCommand(checkNotNull(openingCommand).id)
+            heldSettings.emit(
+                UserSettings(
+                    hiddenPlaceSymbols = TrailPointQuery.searchableSymbols
+                        .filter { it != TrailPlaceSymbol.SUMMIT }
+                        .toSet()
+                )
+            )
+            advanceUntilIdle()
+
+            val loaded = expectMostRecentItem()
+            assertThat(mapClaimCoordinator.pendingCameraCommand.value).isNull()
+            assertThat(pointSource.searchCount).isEqualTo(1)
+            assertThat(pointSource.cachedReadCount).isEqualTo(1)
+            assertThat(pointSource.lastRequestedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(pointSource.lastCachedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(loaded.entries.map { it.entry.row.place.name })
+                .containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(loaded.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+            assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(loaded.entries.map { it.id })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun allKindsOffMakesNoRequestOnOpenAndRemembersOpeningAreaWhenFirstKindIsEnabled() = runTest {
+        val here = GeoCoordinate(47.62, 12.97)
+        val overlayState = TrailPlacesOverlayState()
+        val mapClaimCoordinator = MapClaimCoordinator()
+        val settings = FakeUserSettingsRepository(
+            initialSettings = UserSettings(hiddenPlaceSymbols = TrailPointQuery.searchableSymbols.toSet())
+        )
+        val pointSource = offlineCrowdedValleySource(here)
+        // Zoomed-out camera tracker returns no searchable area, proving the opening area is remembered.
+        val viewModel = nearbyViewModel(
+            hikeId = HikeId("rec-all-off"),
+            here = here,
+            settings = settings,
+            pointSource = pointSource,
+            overlayState = overlayState,
+            mapClaimCoordinator = mapClaimCoordinator,
+            zoom = 8.0
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            val openingCommand = mapClaimCoordinator.pendingCameraCommand.value
+            assertThat(openingCommand).isInstanceOf(MapCameraCommand.FitBounds::class.java)
+            assertThat(pointSource.searchCount).isEqualTo(0)
+            assertThat(pointSource.cachedReadCount).isEqualTo(0)
+            assertThat(expectMostRecentItem().entries).isEmpty()
+            assertThat(candidatePinIds(overlayState)).isEmpty()
+
+            mapClaimCoordinator.consumeCameraCommand(checkNotNull(openingCommand).id)
+            settings.setPlaceSymbolVisible(TrailPlaceSymbol.SUMMIT, visible = true)
+            advanceUntilIdle()
+
+            val enabled = expectMostRecentItem()
+            assertThat(mapClaimCoordinator.pendingCameraCommand.value).isNull()
+            assertThat(pointSource.searchCount).isEqualTo(1)
+            assertThat(pointSource.cachedReadCount).isEqualTo(1)
+            assertThat(pointSource.lastRequestedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(pointSource.lastCachedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(enabled.entries.map { it.entry.row.place.name })
+                .containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(enabled.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+            assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(enabled.entries.map { it.id })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun offlineCrowdedValleySource(center: GeoCoordinate): FakeTrailPointSource = FakeTrailPointSource(
+        placesList = emptyList(),
+        cachedList = FakeTrailPointSource.crowdedValley(center = center, summitNorthMeters = 800.0),
+        nextOutage = PlaceSearchOutage.OFFLINE
+    )
+
+    @Suppress("LongParameterList")
+    private fun nearbyViewModel(
+        hikeId: HikeId,
+        here: GeoCoordinate,
+        settings: FakeUserSettingsRepository,
+        pointSource: FakeTrailPointSource,
+        overlayState: TrailPlacesOverlayState,
+        mapClaimCoordinator: MapClaimCoordinator = MapClaimCoordinator(),
+        zoom: Double = 14.0
+    ): PlacesNearbyViewModel = PlacesNearbyViewModel(
+        rawHikeId = hikeId.value,
+        initialLatitude = here.latitude,
+        initialLongitude = here.longitude,
+        hikeRepository = FakeHikeRepository(
+            listOf(Hike(id = hikeId, title = "Morning Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
+        ),
+        userSettingsRepository = settings,
+        recordingController = FakeRecordingController(),
+        trailPointSource = pointSource,
+        wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
+        mapClaimCoordinator = mapClaimCoordinator,
+        mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = zoom)) },
+        trailPlacesOverlayState = overlayState,
+        photoCaptureController = PhotoCaptureController()
+    )
 
     private fun candidatePinIds(overlayState: TrailPlacesOverlayState): List<String> =
         overlayState.claims.value.values.single().overlay.candidates.map { it.id }
