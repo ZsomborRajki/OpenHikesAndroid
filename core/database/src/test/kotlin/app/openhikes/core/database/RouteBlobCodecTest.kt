@@ -79,4 +79,50 @@ class RouteBlobCodecTest {
         }
         assertThat(RouteBlobCodec.decodeOrEmpty(wrongVersion)).isEmpty()
     }
+
+    @Test
+    fun strictIndexedDecodeRejectsMissingChunksTrailingBytesEmptyChunksAndOffGlobePoints() {
+        val route = List(10) { idx ->
+            RouteCoordinate(
+                latitude = 47.0 + idx * 0.0001,
+                longitude = 12.8,
+                boundary = if (idx == 5) RouteBoundary.PAUSED else null
+            )
+        }
+        val chunks = RouteBlobCodec.encodeChunked(route, maxChunkBytes = 40)
+        assertThat(chunks.size).isAtLeast(3)
+        val indexed = chunks.mapIndexed { index, bytes -> index to bytes }
+
+        assertThat(RouteBlobCodec.decodeIndexedChunksStrict(indexed)).isEqualTo(route)
+        assertThat(RouteBlobCodec.decodeIndexedChunksStrict(indexed.reversed())).isEqualTo(route)
+        assertThat(RouteBlobCodec.decodeIndexedChunksStrict(emptyList())).isEmpty()
+
+        // Missing first, middle, and last chunks.
+        assertThrows(IllegalArgumentException::class.java) {
+            RouteBlobCodec.decodeIndexedChunksStrict(indexed.drop(1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RouteBlobCodec.decodeIndexedChunksStrict(indexed.filterNot { it.first == 1 })
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RouteBlobCodec.decodeIndexedChunksStrict(indexed.dropLast(1))
+        }
+
+        // Trailing bytes and empty chunk payload.
+        val withTrailing = indexed.dropLast(1) + (indexed.last().first to (indexed.last().second + byteArrayOf(0)))
+        assertThrows(IllegalArgumentException::class.java) {
+            RouteBlobCodec.decodeIndexedChunksStrict(withTrailing)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RouteBlobCodec.decodeIndexedChunksStrict(listOf(0 to ByteArray(0)))
+        }
+
+        // Off-globe coordinate inside a structurally intact blob.
+        val offGlobe = RouteBlobCodec.encode(listOf(RouteCoordinate(latitude = 91.0, longitude = 0.0)))
+        assertThrows(IllegalArgumentException::class.java) {
+            RouteBlobCodec.decodeIndexedChunksStrict(listOf(0 to offGlobe))
+        }
+        // Tolerant display reads stay unchanged.
+        assertThat(RouteBlobCodec.decodeChunksOrEmpty(listOf(offGlobe))).hasSize(1)
+    }
 }

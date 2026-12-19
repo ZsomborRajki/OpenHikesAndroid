@@ -167,7 +167,8 @@ internal class CommunityImportStore(
             author = null,
             keywords = null,
             routePointCount = route.size,
-            importedFromListingId = listing.id
+            importedFromListingId = listing.id,
+            rawRoutePointCount = 0
         )
         return PreparedCommunityImport(
             entity = entity,
