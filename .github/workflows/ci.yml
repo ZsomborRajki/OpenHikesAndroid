@@ -134,17 +134,22 @@ jobs:
               sys.exit(1)
           EOF
 
-      # Before main saves the Gradle cache, setup-gradle deletes every file
-      # the job's builds did not read. The proto tasks resolve protoc only
-      # when they run, so on a main run that takes them from the build cache
-      # protoc is deleted, and the next pull request whose proto tasks must
-      # run (a .proto change, or anything else in their cache key) downloads
-      # it from Maven Central, which has answered 429. Running one of them
-      # keeps protoc in. It runs last, so if that download fails here it
-      # cannot skip the tests above.
-      - name: Keep protoc in the Gradle cache main saves
+      # Only this job, on main, saves the Gradle cache that every job
+      # restores, and before saving it setup-gradle deletes every file the
+      # job's builds did not read. A pull request then downloads from Maven
+      # Central, which has answered 429, whatever main's run did not read:
+      # - protoc, which the proto tasks resolve only when they run, so a main
+      #   run that takes them from the build cache drops it;
+      # - the release journey's tested-app dependencies, which only the
+      #   instrumented phone job's device task resolves, and verify never.
+      # Reading both here keeps them in. It runs last, so if a download
+      # fails here it cannot skip the tests above.
+      - name: Keep what other jobs resolve in the Gradle cache main saves
         if: github.ref == 'refs/heads/main'
-        run: ./gradlew :core:datastore:generateDebugProto --rerun --stacktrace
+        run: >-
+          ./gradlew :core:datastore:generateDebugProto --rerun
+          :releasetest:dependencies --configuration benchmarkReleaseTestedApks
+          --stacktrace
 
       - name: Upload verification reports on failure
         if: failure()
