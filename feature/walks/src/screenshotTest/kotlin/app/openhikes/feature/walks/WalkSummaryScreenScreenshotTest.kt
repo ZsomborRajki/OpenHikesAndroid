@@ -75,11 +75,7 @@ fun WalkSummaryLargeFontPreview() {
 }
 
 @Composable
-private fun WalkSummaryPreviewHost(
-    darkTheme: Boolean,
-    uiState: WalkSummaryUiState,
-    scrubFraction: Double? = null
-) {
+private fun WalkSummaryPreviewHost(darkTheme: Boolean, uiState: WalkSummaryUiState, scrubFraction: Double? = null) {
     val walk = checkNotNull(uiState.walk)
     val scrubMeters = scrubFraction?.let { it * walk.routeDistanceMeters } ?: walk.furthestDistanceMeters
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {

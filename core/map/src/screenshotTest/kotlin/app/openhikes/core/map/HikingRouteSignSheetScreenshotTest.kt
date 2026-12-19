@@ -103,9 +103,13 @@ private val typicalSigns: List<WaymarkSign> = listOf(
     "lwn" to "black:black::7:yellow",
     "rwn" to "blue:white:blue_bar:שביל:black",
     "lwn" to "purple:white:purple_rectangle_line"
-).map { (network, tag) -> WaymarkSign.from(mapOf("network" to network, "osmc:symbol" to tag))!! } + listOf(
-    WaymarkSign.from(mapOf("network" to "iwn", "ref" to "E4"))!!,
-    WaymarkSign.from(mapOf("network" to "rwn", "ref" to "SL-LP 101"))!!,
-    WaymarkSign.from(mapOf("network" to "lwn", "ref" to "412"))!!,
-    WaymarkSign.from(mapOf("network" to "nwn", "name" to "Maximiliansweg"))!!
+).map { (network, tag) -> sign("network" to network, "osmc:symbol" to tag) } + listOf(
+    sign("network" to "iwn", "ref" to "E4"),
+    sign("network" to "rwn", "ref" to "SL-LP 101"),
+    sign("network" to "lwn", "ref" to "412"),
+    sign("network" to "nwn", "name" to "Maximiliansweg")
 )
+
+/** The sign a route with these tags carries; every sample on the sheet has one. */
+private fun sign(vararg tags: Pair<String, String>): WaymarkSign =
+    checkNotNull(WaymarkSign.from(tags.toMap())) { "No sign for ${tags.toList()}" }
