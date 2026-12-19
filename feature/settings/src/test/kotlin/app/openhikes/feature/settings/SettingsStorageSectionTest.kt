@@ -1,13 +1,16 @@
 package app.openhikes.feature.settings
 
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
@@ -124,13 +127,78 @@ class SettingsStorageSectionTest {
             .assertIsNotEnabled()
     }
 
+    @Test
+    fun countsTheMapsKeptWithHikesAndTurnsAutoSaveTilesOn() {
+        val switches = mutableListOf<Boolean>()
+        showSettings(
+            uiState = loadedState(
+                offlineBytes = 2_000_000_000L,
+                photoBytes = 400_000_000L,
+                cacheBytes = 100_000_000L,
+                keptBytes = 500_000_000L
+            ),
+            onClearMapCache = {},
+            onAutoSaveTilesChange = { switches += it }
+        )
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_STORAGE_TOTAL)
+            .performScrollTo()
+            .assert(hasText("3.00 GB"))
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HIKE_MAPS_ROW)
+            .performScrollTo()
+            .assert(hasText("Maps Saved with Hikes") and hasText("500 MB"))
+        composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_SAVE_TILES_TOGGLE)
+            .performScrollTo()
+            .assertIsOff()
+            .performClick()
+        assertThat(switches).containsExactly(true)
+    }
+
+    @Test
+    fun deleteAllSavedTilesAsksFirstAndCancelKeepsThem() {
+        var deletes = 0
+        showSettings(
+            uiState = loadedState(offlineBytes = 0L, photoBytes = 0L, cacheBytes = 0L, keptBytes = 64_000L),
+            onClearMapCache = {},
+            onDeleteAllKeptTiles = { deletes += 1 }
+        )
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES)
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.onNodeWithText("Delete every saved map tile?").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES_DIALOG).assertDoesNotExist()
+        assertThat(deletes).isEqualTo(0)
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES_CONFIRM).performClick()
+        assertThat(deletes).isEqualTo(1)
+    }
+
+    @Test
+    fun offersNoDeleteAllWhenNothingIsKeptOrCached() {
+        showSettings(
+            uiState = loadedState(offlineBytes = 0L, photoBytes = 0L, cacheBytes = 0L, keptBytes = 0L),
+            onClearMapCache = {}
+        )
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_DELETE_SAVED_TILES)
+            .performScrollTo()
+            .assertIsNotEnabled()
+    }
+
     private fun loadedState(
         offlineBytes: Long,
         photoBytes: Long?,
         cacheBytes: Long?,
-        canClear: Boolean = (cacheBytes ?: 0L) > 0L
+        canClear: Boolean = (cacheBytes ?: 0L) > 0L,
+        keptBytes: Long? = 0L,
+        autoSavesTiles: Boolean = false
     ) = SettingsUiState(
-        settings = UserSettings(),
+        settings = UserSettings(autoSaveTilesEnabled = autoSavesTiles),
+        keptTileBytes = keptBytes,
         appVersion = "0.1.0 (1)",
         offlineInstalledBytes = offlineBytes,
         photoStorageBytes = photoBytes,
@@ -142,7 +210,9 @@ class SettingsStorageSectionTest {
     private fun showSettings(
         uiState: SettingsUiState,
         onClearMapCache: () -> Unit,
-        onOpenOfflineMaps: () -> Unit = {}
+        onOpenOfflineMaps: () -> Unit = {},
+        onAutoSaveTilesChange: (Boolean) -> Unit = {},
+        onDeleteAllKeptTiles: () -> Unit = {}
     ) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -157,7 +227,9 @@ class SettingsStorageSectionTest {
                     onSavePhotosToLibraryChange = {},
                     onOpenUrl = {},
                     onOpenOfflineMaps = onOpenOfflineMaps,
-                    onClearMapCache = onClearMapCache
+                    onClearMapCache = onClearMapCache,
+                    onAutoSaveTilesChange = onAutoSaveTilesChange,
+                    onDeleteAllKeptTiles = onDeleteAllKeptTiles
                 )
             }
         }

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.data.HealthConnectGateway
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.MapCacheRepository
 import app.openhikes.core.data.MapCacheUsage
@@ -39,7 +40,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Coordinates Settings screen state, persists user preference changes via [UserSettingsRepository],
- * and measures and clears the map cache via [MapCacheRepository].
+ * measures and clears the map cache via [MapCacheRepository], and measures and deletes the tiles
+ * *Auto-Save Tiles* kept via [KeptTileStore].
  */
 @HiltViewModel
 @Suppress("LongParameterList", "TooManyFunctions")
@@ -51,6 +53,7 @@ class SettingsViewModel @Inject constructor(
     private val mapCacheRepository: MapCacheRepository,
     appBuildInfo: AppBuildInfo,
     private val healthConnectGateway: HealthConnectGateway,
+    private val keptTileStore: KeptTileStore,
     private val motionSensorAccess: MotionSensorAccess,
     proEntitlementRepository: ProEntitlementRepository,
     private val backgroundTrailTracking: BackgroundTrailTracking
@@ -70,6 +73,8 @@ class SettingsViewModel @Inject constructor(
     val healthConnectPermissionContract: ActivityResultContract<Unit, Boolean>
         get() = healthConnectGateway.permissionRequestContract
     private val mapCacheState = MutableStateFlow<MapCacheUsage?>(null)
+    private val deletingKeptTilesState = MutableStateFlow(false)
+    private val keptTilesDeleteFailedState = MutableStateFlow(false)
 
     init {
         viewModelScope.launch {
@@ -81,6 +86,9 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             mapCacheState.value = mapCacheRepository.measure()
         }
+        viewModelScope.launch {
+            keptTileStore.load()
+        }
         refreshHealthConnect()
     }
 
@@ -88,7 +96,17 @@ class SettingsViewModel @Inject constructor(
         backup to hasHikes
     }
 
-    private val measuredStorage = combine(photoStorageBytesState, mapCacheState, ::MeasuredStorage)
+    private val keptTileBytes = combine(keptTileStore.usage, deletingKeptTilesState) { usage, deleting ->
+        usage.totalBytes.takeIf { usage.isMeasured && !deleting }
+    }
+
+    private val measuredStorage = combine(
+        photoStorageBytesState,
+        mapCacheState,
+        keptTileBytes,
+        keptTilesDeleteFailedState,
+        ::MeasuredStorage
+    )
 
     private val backgroundTrackingState = combine(
         backgroundTrailTracking.arming,
@@ -144,6 +162,8 @@ class SettingsViewModel @Inject constructor(
             photoStorageBytes = storage.photoBytes,
             mapCacheBytes = storage.mapCache?.bytes,
             canClearMapCache = storage.mapCache?.hasClearableEntries == true,
+            keptTileBytes = storage.keptTileBytes,
+            keptTilesDeleteFailed = storage.keptTilesDeleteFailed,
             isLoaded = true,
             saveError = saveError,
             libraryBackup = libraryBackup,
@@ -191,6 +211,12 @@ class SettingsViewModel @Inject constructor(
     fun onKeepScreenAwakeChange(enabled: Boolean) {
         persistPreference(SettingsPreference.KEEP_SCREEN_AWAKE) {
             userSettingsRepository.setKeepScreenAwake(enabled)
+        }
+    }
+
+    fun onAutoSaveTilesChange(enabled: Boolean) {
+        persistPreference(SettingsPreference.AUTO_SAVE_TILES) {
+            userSettingsRepository.setAutoSaveTilesEnabled(enabled)
         }
     }
 
@@ -352,6 +378,27 @@ class SettingsViewModel @Inject constructor(
         mapCacheState.value = null
         viewModelScope.launch {
             mapCacheState.value = mapCacheRepository.clear()
+        }
+    }
+
+    /**
+     * *Delete All Saved Tiles*: every hike's kept tiles, and the map cache with them, as on iPhone,
+     * so nothing of a map viewed stays behind. Both figures read as measuring until it is done,
+     * which also keeps a second delete from starting. A delete that left tiles behind says so, and
+     * the amount then shows what is left.
+     */
+    fun onDeleteAllKeptTiles() {
+        if (deletingKeptTilesState.value) return
+        deletingKeptTilesState.value = true
+        keptTilesDeleteFailedState.value = false
+        mapCacheState.value = null
+        viewModelScope.launch {
+            try {
+                keptTilesDeleteFailedState.value = keptTileStore.clear().isFailure
+                mapCacheState.value = mapCacheRepository.clear()
+            } finally {
+                deletingKeptTilesState.value = false
+            }
         }
     }
 
@@ -521,7 +568,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private data class MeasuredStorage(val photoBytes: Long?, val mapCache: MapCacheUsage?)
+    private data class MeasuredStorage(
+        val photoBytes: Long?,
+        val mapCache: MapCacheUsage?,
+        val keptTileBytes: Long?,
+        val keptTilesDeleteFailed: Boolean
+    )
 
     private data class SettingsExtras(
         val healthConnect: HealthConnectSetting,

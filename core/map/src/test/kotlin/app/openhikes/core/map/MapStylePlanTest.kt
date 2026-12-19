@@ -135,6 +135,68 @@ class MapStylePlanTest {
     }
 
     @Test
+    fun aRasterStyleWithKeptTilesKeepsItsTilesOnAColdLaunchWithNoSignal() {
+        val keys = MapProviderKeys(thunderforestApiKey = "demo-key")
+        val overlay = MapOverlayState(mapStyleId = MapStyleId.THUNDERFOREST_OUTDOORS)
+
+        val nothingKept = resolveMapStylePlan(
+            overlayState = overlay,
+            allowRemoteRequests = false,
+            loadedRemoteStyleIds = emptySet(),
+            entitlement = ProEntitlement.ENTITLED,
+            mapProviderKeys = keys
+        )
+        val kept = resolveMapStylePlan(
+            overlayState = overlay,
+            allowRemoteRequests = false,
+            loadedRemoteStyleIds = emptySet(),
+            entitlement = ProEntitlement.ENTITLED,
+            mapProviderKeys = keys,
+            keptStyleIds = setOf(MapStyleId.THUNDERFOREST_OUTDOORS)
+        )
+
+        assertThat(nothingKept.baseRasterTileUrl).isNull()
+        assertThat(kept.baseRasterTileUrl)
+            .isEqualTo("https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey=demo-key")
+        assertThat(kept.baseRasterMaxZoom).isEqualTo(22)
+    }
+
+    @Test
+    fun keptTilesNeverOpenAMapWhoseTermsForbidKeeping() {
+        val osmOffline = resolveMapStylePlan(
+            overlayState = MapOverlayState(mapStyleId = MapStyleId.OSM_RASTER),
+            allowRemoteRequests = false,
+            loadedRemoteStyleIds = emptySet(),
+            entitlement = ProEntitlement.ENTITLED,
+            keptStyleIds = setOf(MapStyleId.OSM_RASTER)
+        )
+
+        assertThat(osmOffline.baseRasterTileUrl).isNull()
+    }
+
+    @Test
+    fun tilesKeptForAProStyleNeverDrawWhileProIsLapsedAndDrawAgainWithIt() {
+        val keys = MapProviderKeys(thunderforestApiKey = "demo-key")
+        val overlay = MapOverlayState(mapStyleId = MapStyleId.THUNDERFOREST_OUTDOORS)
+        fun offlinePlan(entitlement: ProEntitlement) = resolveMapStylePlan(
+            overlayState = overlay,
+            allowRemoteRequests = false,
+            loadedRemoteStyleIds = emptySet(),
+            entitlement = entitlement,
+            mapProviderKeys = keys,
+            keptStyleIds = setOf(MapStyleId.THUNDERFOREST_OUTDOORS)
+        )
+
+        val lapsed = offlinePlan(ProEntitlement.NOT_ENTITLED)
+        val renewed = offlinePlan(ProEntitlement.ENTITLED)
+
+        assertThat(lapsed.baseRasterTileUrl).isNull()
+        assertThat(lapsed.usesOpenHikesVector).isTrue()
+        assertThat(renewed.baseRasterTileUrl)
+            .isEqualTo("https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey=demo-key")
+    }
+
+    @Test
     fun aKeyedProStyleWithKeysButNoProAsksForNoKeyedTile() {
         val keys = MapProviderKeys(stadiaApiKey = "stadia-secret", thunderforestApiKey = "thunder-secret")
         for (styleId in keyedProStyleIds) {
