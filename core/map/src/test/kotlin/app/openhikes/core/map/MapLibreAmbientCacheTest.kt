@@ -1,13 +1,17 @@
 package app.openhikes.core.map
 
+import app.openhikes.core.model.MAP_CACHE_BYTE_LIMIT
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.files.Path
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.maplibre.compose.map.MapRuntimeOptions
+import org.maplibre.compose.util.ExperimentalMaplibreComposeApi
 
 class MapLibreAmbientCacheTest {
     @get:Rule
@@ -90,5 +94,18 @@ class MapLibreAmbientCacheTest {
 
         assertThat(failure).isInstanceOf(CancellationException::class.java)
         assertThat(failure).isNotInstanceOf(IOException::class.java)
+    }
+
+    @OptIn(ExperimentalMaplibreComposeApi::class)
+    @Test
+    fun mapLibreGetsTheFileSettingsMeasuresAtTheSizeStadiasQuotaCounts() {
+        val database = File(tempFolder.root, "maplibre-cache.db")
+
+        val options = MapRuntimeOptions(MapRuntimeOptions.Standard) { useAmbientCache(database) }
+
+        assertThat(options.cacheFile).isEqualTo(Path(database.absolutePath))
+        assertThat(options.maximumCacheSizeBytes).isEqualTo(MAP_CACHE_BYTE_LIMIT)
+        // MapLibre's own default, so naming the size changes nothing the map did before.
+        assertThat(MapRuntimeOptions.Standard.maximumCacheSizeBytes).isEqualTo(MAP_CACHE_BYTE_LIMIT)
     }
 }
