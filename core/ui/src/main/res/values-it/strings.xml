@@ -130,6 +130,7 @@
     <string name="activity_walk_permission_denied_body">Consenti l’accesso alla posizione per continuare a seguire questo sentiero.</string>
     <string name="activity_walk_permission_precise_title">Posizione esatta necessaria</string>
     <string name="activity_walk_permission_precise_body">Consenti l’accesso alla posizione esatta per seguire questo sentiero con precisione.</string>
+    <string name="activity_walk_location_unavailable_body">La posizione GPS non è disponibile su questo dispositivo in questo momento. Attiva la posizione e riprova.</string>
     <string name="first_run_tip_close_description">Chiudi</string>
     <string name="first_run_tip_record_hike_title">Registra un’escursione</string>
     <string name="first_run_tip_record_hike_message">Traccia la tua escursione con il GPS. La registrazione continua anche con il telefono bloccato.</string>

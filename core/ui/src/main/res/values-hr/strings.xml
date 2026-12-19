@@ -130,6 +130,7 @@
     <string name="activity_walk_permission_denied_body">Dopustite pristup lokaciji kako biste nastavili pratiti ovu stazu.</string>
     <string name="activity_walk_permission_precise_title">Potrebna je precizna lokacija</string>
     <string name="activity_walk_permission_precise_body">Dopustite pristup preciznoj lokaciji kako biste točno pratili ovu stazu.</string>
+    <string name="activity_walk_location_unavailable_body">GPS lokacija trenutačno nije dostupna na ovom uređaju. Uključite lokaciju i pokušajte ponovno.</string>
     <string name="first_run_tip_close_description">Zatvori</string>
     <string name="first_run_tip_record_hike_title">Snimi turu</string>
     <string name="first_run_tip_record_hike_message">Pratite svoju turu putem GPS-a. Snimanje se nastavlja dok je telefon zaključan.</string>

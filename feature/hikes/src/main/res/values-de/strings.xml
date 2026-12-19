@@ -187,6 +187,7 @@
     <string name="walk_reason_ended">Beendet</string>
     <string name="walk_error_location_denied">Erlaube den Standortzugriff, um einem Weg zu folgen.</string>
     <string name="walk_error_precise_location_required">Erlaube den Zugriff auf den genauen Standort, um einem Weg exakt zu folgen.</string>
+    <string name="walk_error_location_unavailable">GPS-Standort ist auf diesem Gerät gerade nicht verfügbar. Schalte den Standort ein und versuche es erneut.</string>
     <string name="hikes_open_gpx_failed_title">GPX-Datei konnte nicht importiert werden</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
     <string name="hikes_track_choice_title">Tracks importieren</string>

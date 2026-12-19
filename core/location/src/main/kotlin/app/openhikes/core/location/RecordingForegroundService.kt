@@ -50,6 +50,9 @@ class RecordingForegroundService : Service() {
     lateinit var titleWords: RecordingTitleWords
 
     @Inject
+    lateinit var promotionGate: RecordingServicePromotionGate
+
+    @Inject
     @MainDispatcher
     lateinit var mainDispatcher: CoroutineDispatcher
 
@@ -141,6 +144,10 @@ class RecordingForegroundService : Service() {
             notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         )
+        if (promotionGate.promoted()) {
+            stopForegroundService()
+            return
+        }
         observeSessionCompletion()
     }
 

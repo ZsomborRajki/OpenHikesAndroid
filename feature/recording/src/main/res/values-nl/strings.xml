@@ -44,6 +44,7 @@
     <string name="recording_notice_stationary">Nog op het pad – GPS minder vaak om batterij te sparen.</string>
     <string name="recording_notice_auto_paused">Automatisch gepauzeerd tijdens stilstand. De opname gaat vanzelf verder als je weer gaat lopen.</string>
     <string name="recording_failure_location_denied">Locatietoestemming is nodig om een wandeling op te nemen.</string>
+    <string name="recording_failure_location_unavailable">GPS-locatie is nu niet beschikbaar op dit apparaat. Schakel Locatie in en probeer het opnieuw.</string>
     <string name="recording_failure_precise_required">Toegang tot je exacte locatie is nodig om nauwkeurige paden vast te leggen.</string>
     <string name="recording_failure_too_short">Neem minstens twee GPS-punten op voordat je een wandeling bewaart.</string>
     <string name="recording_failure_storage_unavailable">Opslag is nu niet beschikbaar op dit apparaat.</string>

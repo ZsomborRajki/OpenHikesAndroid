@@ -130,6 +130,7 @@
     <string name="activity_walk_permission_denied_body">Разрешите доступ к геопозиции, чтобы продолжить идти по этой тропе.</string>
     <string name="activity_walk_permission_precise_title">Нужна точная геопозиция</string>
     <string name="activity_walk_permission_precise_body">Разрешите доступ к точной геопозиции, чтобы точно следовать этой тропе.</string>
+    <string name="activity_walk_location_unavailable_body">GPS-геопозиция на этом устройстве сейчас недоступна. Включите геолокацию и попробуйте снова.</string>
     <string name="first_run_tip_close_description">Закрыть</string>
     <string name="first_run_tip_record_hike_title">Записать поход</string>
     <string name="first_run_tip_record_hike_message">Записывайте поход по GPS. Запись продолжается, даже когда телефон заблокирован.</string>

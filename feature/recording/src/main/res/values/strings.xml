@@ -52,6 +52,7 @@
 
     <string name="recording_failure_location_denied">Location permission is required to record a hike.</string>
     <string name="recording_failure_precise_required">Precise location access is needed to trace accurate trails.</string>
+    <string name="recording_failure_location_unavailable">GPS location isn’t available on this device right now. Turn on Location and try again.</string>
     <string name="recording_failure_too_short">Record at least two GPS points before saving a hike.</string>
     <string name="recording_failure_storage_unavailable">Storage isn’t available on this device right now.</string>
     <string name="recording_library_unavailable_notice">OpenHikes couldn’t open its saved hikes. This recording stays on this device and is added to them when OpenHikes can open them again. Photos and places can’t be added to it until then.</string>

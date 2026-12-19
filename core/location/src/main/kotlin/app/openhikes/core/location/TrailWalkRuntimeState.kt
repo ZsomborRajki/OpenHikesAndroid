@@ -232,23 +232,42 @@ internal class TrailWalkRuntimeState(
         return WalkTimeLeft.climbAhead(measured, position, record.coverage)?.gainMeters ?: 0.0
     }
 
-    fun syncLocationFeed() {
-        if (isRecordingActive()) {
-            ownsLocationUpdates = false
-            return
-        }
-        val desiredProfile = desiredLocationProfile()
-        if (desiredProfile != null) {
-            val currentProfile = locationFeed.activeProfile.value
-            if (!ownsLocationUpdates || currentProfile == null) {
-                locationFeed.startUpdates(desiredProfile)
-            } else if (currentProfile != desiredProfile) {
-                locationFeed.updateProfile(desiredProfile)
+    fun syncLocationFeed(): LocationRegistrationResult? {
+        val desiredProfile = if (isRecordingActive()) null else desiredLocationProfile()
+        return when {
+            isRecordingActive() -> {
+                ownsLocationUpdates = false
+                null
             }
-            ownsLocationUpdates = true
-        } else if (ownsLocationUpdates) {
-            locationFeed.stopUpdates()
-            ownsLocationUpdates = false
+            desiredProfile != null -> {
+                val currentProfile = locationFeed.activeProfile.value
+                val result = if (!ownsLocationUpdates || currentProfile == null) {
+                    locationFeed.startUpdates(desiredProfile)
+                } else if (currentProfile != desiredProfile) {
+                    locationFeed.updateProfile(desiredProfile)
+                } else {
+                    LocationRegistrationResult.Registered
+                }
+                ownsLocationUpdates = result is LocationRegistrationResult.Registered
+                result
+            }
+            else -> {
+                if (ownsLocationUpdates) {
+                    locationFeed.stopUpdates()
+                    ownsLocationUpdates = false
+                }
+                null
+            }
+        }
+    }
+
+    fun recordPermissionIssueFrom(result: LocationRegistrationResult?) {
+        result?.trailWalkIssue()?.let { permissionIssue = it }
+    }
+
+    fun stopServiceIfUnused() {
+        if (!isRecordingActive()) {
+            serviceBridge.stopService()
         }
     }
 

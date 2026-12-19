@@ -189,6 +189,40 @@ class RecordingScreenTest {
         composeRule.onNodeWithText("Journal flush failed", substring = true).assertDoesNotExist()
     }
 
+    @Test
+    fun locationUnavailableFailureShowsRetryableBanner() {
+        var retried = false
+        val uiState = RecordingUiState(
+            session = RecordingSessionState(
+                sessionId = "s-gps",
+                phase = RecordingPhase.FAILED,
+                failure = RecordingFailure.LocationUnavailable
+            )
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RecordingScreen(
+                    uiState = uiState,
+                    statsFlow = MutableStateFlow(RecordingStatsSnapshot()),
+                    elapsedSecondsProvider = { 0.0 },
+                    onBack = {},
+                    onAction = { action ->
+                        if (action == RecordingAction.TryAgain) {
+                            retried = true
+                        }
+                    }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            "GPS location isn’t available on this device right now. Turn on Location and try again."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Try again").performClick()
+        assertThat(retried).isTrue()
+    }
+
     /**
      * A launch that could not open the saved hikes records into the journal alone: the screen says
      * the recording is kept on the device and offers no photo or place, which would have no hike to

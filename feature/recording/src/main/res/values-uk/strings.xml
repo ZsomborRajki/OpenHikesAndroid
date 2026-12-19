@@ -48,6 +48,7 @@
     <string name="recording_notice_stationary">Ви досі на стежці — GPS опитується рідше, щоб заощадити заряд.</string>
     <string name="recording_notice_auto_paused">Автопауза під час зупинки. Запис поновиться автоматично, коли ви підете далі.</string>
     <string name="recording_failure_location_denied">Для запису походу потрібен дозвіл на доступ до геопозиції.</string>
+    <string name="recording_failure_location_unavailable">GPS-геопозиція на цьому пристрої зараз недоступна. Увімкніть геолокацію та спробуйте ще раз.</string>
     <string name="recording_failure_precise_required">Для точного запису стежок потрібен доступ до точної геопозиції.</string>
     <string name="recording_failure_too_short">Запишіть принаймні дві точки GPS, перш ніж зберігати похід.</string>
     <string name="recording_failure_storage_unavailable">Сховище на цьому пристрої зараз недоступне.</string>
