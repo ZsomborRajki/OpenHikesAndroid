@@ -13,22 +13,23 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.nio.file.Files
 import java.time.Duration
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -145,8 +146,11 @@ class HttpElevationSquareDataSourceTest {
         val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
         assertThat(harness.dataSource.readSquares(listOf(cachedSquare)))
             .isInstanceOf(ElevationSquaresBatchAnswer.Loaded::class.java)
+        assertThat(keptFile(cachedSquare).isFile).isTrue()
         assertThat(harness.dataSource.readSquares(listOf(wrongDimsSquare)))
             .isEqualTo(ElevationSquaresBatchAnswer.Unreachable)
+        // A square of the wrong size is never kept.
+        assertThat(keptFile(wrongDimsSquare).exists()).isFalse()
         assertThat(harness.dataSource.readSquares(listOf(limitedSquare)))
             .isEqualTo(ElevationSquaresBatchAnswer.Unreachable)
         val countAfter429 = server.requestCount
@@ -178,34 +182,109 @@ class HttpElevationSquareDataSourceTest {
     }
 
     @Test
-    fun cancellingFirstReaderKeepsCoalescedFetchAliveForSecondReader() = runBlocking {
+    fun cancellingFirstReaderKeepsCoalescedFetchAliveForSecondReader() {
+        val square = ElevationSquare(row = 338, column = 1_542)
+        serveSquare(square, constantHeight = 777)
+        val io = Lane()
+        val firstLane = Lane()
+        val secondLane = Lane()
+        val harness = createDataSourceOn(io)
+
+        val first = harness.readOn(firstLane, square)
+        val second = harness.readOn(secondLane, square)
+        firstLane.run()
+        secondLane.run()
+        io.run() // Both readers miss the disk.
+        firstLane.run() // The first reader starts the shared fetch and waits on it.
+        secondLane.run() // The second reader joins it before it has asked the server.
+        assertThat(server.requestCount).isEqualTo(0)
+
+        first.cancel()
+        firstLane.run()
+        assertThat(first.isCancelled).isTrue()
+        io.run() // The shared fetch asks the server, keeps the square, and ends.
+        settle(io, secondLane)
+
+        assertThat(heightOf(second, square)).isEqualTo(777.0)
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(keptFile(square).isFile).isTrue()
+        harness.scope.cancel()
+    }
+
+    @Test
+    fun secondReaderAfterTheCancelledFirstReadersFetchEndedReadsTheSquareFromDisk() {
+        val square = ElevationSquare(row = 338, column = 1_542)
+        serveSquare(square, constantHeight = 777)
+        val io = Lane()
+        val firstLane = Lane()
+        val secondLane = Lane()
+        val harness = createDataSourceOn(io)
+
+        val first = harness.readOn(firstLane, square)
+        firstLane.run()
+        io.run() // The first reader misses the disk,
+        firstLane.run() // starts the shared fetch, and waits on it.
+        first.cancel()
+        firstLane.run()
+        io.run() // With no reader left waiting, the shared fetch asks the server, keeps the square, and ends.
+        assertThat(server.requestCount).isEqualTo(1)
+
+        val second = harness.readOn(secondLane, square)
+        settle(io, secondLane)
+
+        assertThat(heightOf(second, square)).isEqualTo(777.0)
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(keptFile(square).isFile).isTrue()
+        harness.scope.cancel()
+    }
+
+    @Test
+    fun secondReaderThatMissedTheDiskBeforeTheWriteAndTheFetchAfterItEndedAsksTheServerNoMore() {
+        val square = ElevationSquare(row = 338, column = 1_542)
+        serveSquare(square, constantHeight = 777)
+        val io = Lane()
+        val firstLane = Lane()
+        val secondLane = Lane()
+        val harness = createDataSourceOn(io)
+
+        val first = harness.readOn(firstLane, square)
+        val second = harness.readOn(secondLane, square)
+        firstLane.run()
+        secondLane.run()
+        io.run() // Both readers miss the disk.
+        firstLane.run() // The first reader starts the shared fetch and waits on it.
+        first.cancel()
+        firstLane.run()
+        io.run() // The shared fetch keeps the square and ends before the second reader looks for it.
+        assertThat(server.requestCount).isEqualTo(1)
+
+        settle(io, secondLane) // The second reader finds no fetch in flight and starts one.
+
+        assertThat(heightOf(second, square)).isEqualTo(777.0)
+        assertThat(server.requestCount).isEqualTo(1)
+        harness.scope.cancel()
+    }
+
+    @Test
+    fun sharedFetchWhoseScopeEndsDuringItsRequestKeepsNothingOnDisk() {
         val square = ElevationSquare(row = 338, column = 1_542)
         val payload = buildValidSquareBytes(square, constantHeight = 777)
-        val requestStarted = CountDownLatch(1)
-        val allowResponse = CountDownLatch(1)
+        val io = Lane()
+        val readerLane = Lane()
+        val harness = createDataSourceOn(io)
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                requestStarted.countDown()
-                allowResponse.await(5, TimeUnit.SECONDS)
+                harness.scope.cancel()
                 return MockResponse.Builder().code(200).body(Buffer().write(payload)).build()
             }
         }
 
-        Executors.newFixedThreadPool(4).asCoroutineDispatcher().use { pool ->
-            val harness = createDataSource(allowsNetwork = true, ioDispatcher = pool)
-            val firstReader = launch(pool) { harness.dataSource.readSquares(listOf(square)) }
-            assertThat(requestStarted.await(5, TimeUnit.SECONDS)).isTrue()
+        val reader = harness.readOn(readerLane, square)
+        settle(io, readerLane)
 
-            val secondReader = async(pool) { harness.dataSource.readSquares(listOf(square)) }
-            firstReader.cancelAndJoin()
-            allowResponse.countDown()
-
-            val result = secondReader.await()
-            assertThat(result).isInstanceOf(ElevationSquaresBatchAnswer.Loaded::class.java)
-            assertThat((result as ElevationSquaresBatchAnswer.Loaded).squares[square]?.heightAt(0)).isEqualTo(777.0)
-            assertThat(server.requestCount).isEqualTo(1)
-            harness.scope.cancel()
-        }
+        assertThat(reader.isCompleted).isTrue()
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(File(tempDir, "elevation_squares").listFiles().orEmpty()).isEmpty()
     }
 
     @Test
@@ -355,16 +434,73 @@ class HttpElevationSquareDataSourceTest {
             )
         )
 
+    private fun serveSquare(square: ElevationSquare, constantHeight: Short) {
+        val payload = buildValidSquareBytes(square, constantHeight)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse.Builder().code(200).body(Buffer().write(payload)).build()
+        }
+    }
+
+    private fun keptFile(square: ElevationSquare, cacheSubdir: String = "elevation_squares"): File =
+        File(File(tempDir, cacheSubdir), "${ElevationSquareGrid.recordName(square)}.ohel")
+
+    private fun heightOf(read: Deferred<ElevationSquaresBatchAnswer>, square: ElevationSquare): Double? {
+        assertThat(read.isCompleted).isTrue()
+        val answer = read.getCompleted()
+        assertThat(answer).isInstanceOf(ElevationSquaresBatchAnswer.Loaded::class.java)
+        return (answer as ElevationSquaresBatchAnswer.Loaded).squares[square]?.heightAt(0)
+    }
+
+    /** A read of [square] that runs only as far as the test runs [lane]. */
+    private fun Harness.readOn(lane: Lane, square: ElevationSquare): Deferred<ElevationSquaresBatchAnswer> =
+        CoroutineScope(lane).async { dataSource.readSquares(listOf(square)) }
+
+    /** Runs [lanes] in turn until none has anything left to run. */
+    private fun settle(vararg lanes: Lane) {
+        while (lanes.any { !it.isIdle }) lanes.forEach(Lane::run)
+    }
+
+    /**
+     * A dispatcher that runs nothing until the test runs it, on the test's own thread, so the test
+     * decides how readers and the shared fetch interleave instead of leaving it to thread timing.
+     */
+    private class Lane : CoroutineDispatcher() {
+        private val queue = ConcurrentLinkedQueue<Runnable>()
+
+        val isIdle: Boolean get() = queue.isEmpty()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            queue.add(block)
+        }
+
+        /** Runs what is queued here, and whatever that queues here, until nothing is. */
+        fun run() {
+            while (true) {
+                val next = queue.poll() ?: return
+                next.run()
+            }
+        }
+    }
+
     private data class Harness(
         val dataSource: HttpElevationSquareDataSource,
         val clock: TestClock,
         val scope: CoroutineScope
     )
 
+    /**
+     * A data source whose disk reads and shared fetches run on [io], with the archives manager on
+     * a dispatcher of its own so setting it up needs nothing from [io].
+     */
+    private fun createDataSourceOn(io: Lane): Harness =
+        createDataSource(allowsNetwork = true, ioDispatcher = io, archivesDispatcher = UnconfinedTestDispatcher())
+
     private fun createDataSource(
         allowsNetwork: Boolean,
         ioDispatcher: CoroutineDispatcher,
         cacheSubdir: String = "elevation_squares",
+        archivesDispatcher: CoroutineDispatcher = ioDispatcher,
         manifestProvider: suspend () -> VectorTileArchiveManifest = {
             manifestWithElevation("elevation-20261126-20", revision = 20)
         }
@@ -386,7 +522,7 @@ class HttpElevationSquareDataSourceTest {
             clock = clock,
             serverBaseUrl = baseUrl,
             stateFile = File(tempDir, "archives_$cacheSubdir.json"),
-            ioDispatcher = ioDispatcher
+            ioDispatcher = archivesDispatcher
         )
         if (allowsNetwork) {
             runBlocking { manager.refresh() }
