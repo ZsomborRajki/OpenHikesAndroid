@@ -136,11 +136,13 @@ class PhoneRecordingRepository @Inject constructor(
             commandJob?.cancel()
             scope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    launch {
-                        delay((deadline - clock.monotonicMillis()).coerceAtLeast(0L))
-                        endUndelivered(command.id)
+                    coroutineScope {
+                        launch {
+                            delay((deadline - clock.monotonicMillis()).coerceAtLeast(0L))
+                            endUndelivered(command.id)
+                        }
+                        deliver(command, deadline)
                     }
-                    deliver(command, deadline)
                 } finally {
                     clearCommandJob(command.id)
                 }
