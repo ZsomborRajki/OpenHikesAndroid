@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -88,9 +87,10 @@ internal data class LibraryHistoryPinnedHike(
  * of its trail a walk covered. A walk's row opens its summary and any other row the hike.
  *
  * Lazy, with every month and row keyed by what it is rather than where it stands, so a read that
- * adds a walk keeps the list where the hiker left it. Rows offer nothing on a long press: a walk's
- * row is one time a trail was hiked, and deleting the trail from it would take every other walk
- * along it too.
+ * adds a walk keeps the list where the hiker left it, and so does a restore of the screen's state,
+ * even before the read that brings its rows back ([LibraryHistoryListPosition]). Rows offer nothing
+ * on a long press: a walk's row is one time a trail was hiked, and deleting the trail from it would
+ * take every other walk along it too.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -104,7 +104,7 @@ internal fun LibraryHistoryList(
     modifier: Modifier = Modifier,
     lines: HikeLineLookup<HikeId> = HikeLineLookup.None
 ) {
-    val listState = rememberLazyListState()
+    val listState = rememberLibraryHistoryListState(content = content, pinned = pinned)
     val configuration = LocalConfiguration.current
     val locale = remember(configuration) { configuration.locales.get(0) ?: Locale.getDefault() }
     // Built once for the language, so rows scrolling in build no date formats.
@@ -118,7 +118,7 @@ internal fun LibraryHistoryList(
         verticalArrangement = Arrangement.spacedBy(HistoryRowGap)
     ) {
         pinned?.let { active ->
-            item(key = "pinned:${active.hike.id.value}", contentType = "pinned") {
+            item(key = historyPinnedItemKey(active), contentType = "pinned") {
                 HikeRow(
                     hike = active.hike,
                     distanceUnit = distanceUnit,
@@ -132,14 +132,14 @@ internal fun LibraryHistoryList(
             }
         }
         when (content) {
-            LibraryHistoryContent.Loading -> item(key = "loading", contentType = "notice") {
+            LibraryHistoryContent.Loading -> item(key = HISTORY_LOADING_ITEM_KEY, contentType = "notice") {
                 HistoryLoading()
             }
-            LibraryHistoryContent.Failed -> item(key = "failed", contentType = "notice") {
+            LibraryHistoryContent.Failed -> item(key = HISTORY_FAILED_ITEM_KEY, contentType = "notice") {
                 HistoryFailedCard(onRetry = onRetry)
             }
             is LibraryHistoryContent.Read -> if (content.months.isEmpty()) {
-                item(key = "empty", contentType = "notice") { HistoryEmptyCard() }
+                item(key = HISTORY_EMPTY_ITEM_KEY, contentType = "notice") { HistoryEmptyCard() }
             } else {
                 historyMonths(
                     months = content.months,
@@ -318,3 +318,12 @@ private fun HistoryNoticeCard(
 }
 
 private const val PERCENT_SCALE = 100.0
+
+private const val HISTORY_LOADING_ITEM_KEY = "loading"
+private const val HISTORY_FAILED_ITEM_KEY = "failed"
+
+/** The list's key for the notice of a library with nothing hiked yet. */
+internal const val HISTORY_EMPTY_ITEM_KEY = "empty"
+
+/** The list's key for the hike under way, pinned above the months. */
+internal fun historyPinnedItemKey(pinned: LibraryHistoryPinnedHike): String = "pinned:${pinned.hike.id.value}"
