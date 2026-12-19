@@ -14,6 +14,8 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 configureKotlinAndroid(this)
                 defaultConfig.targetSdk = libs.findVersion("targetSdk").get().requiredVersion.toInt()
                 configureGradleManagedDevices(this)
+                configureReleaseVersion(this, FormFactor.PHONE)
+                configureUploadSigning(this)
             }
             configureGooglePlayRecordTests()
         }
