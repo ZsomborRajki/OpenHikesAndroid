@@ -40,20 +40,29 @@ internal class MirroredCameraPhotoLinker(
         null
     }
 
-    private suspend fun saveToGalleryBestEffort(photo: HikePhoto, bytes: ByteArray): String? = try {
-        photoLibraryMirror.saveCameraPhoto(
-            jpegBytes = bytes,
-            capturedAtEpochMillis = photo.capturedAtEpochMillis,
-            coordinate = photo.coordinate
-        ).getOrNull()?.takeIf { it.isNotBlank() }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: IOException) {
-        null
-    } catch (_: SecurityException) {
-        null
-    } catch (_: IllegalStateException) {
-        null
+    private suspend fun saveToGalleryBestEffort(photo: HikePhoto, bytes: ByteArray): String? {
+        val saved = try {
+            photoLibraryMirror.saveCameraPhoto(
+                jpegBytes = bytes,
+                capturedAtEpochMillis = photo.capturedAtEpochMillis,
+                coordinate = photo.coordinate
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: IOException) {
+            Result.failure(error)
+        } catch (error: SecurityException) {
+            Result.failure(error)
+        } catch (error: IllegalStateException) {
+            Result.failure(error)
+        } catch (error: IllegalArgumentException) {
+            Result.failure(error)
+        } catch (error: SQLException) {
+            // A provider failure such as SQLiteFullException from MediaStore's insert.
+            Result.failure(error)
+        }
+        (saved.exceptionOrNull() as? CancellationException)?.let { throw it }
+        return saved.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     private suspend fun linkMirroredAssetBestEffort(photo: HikePhoto, mirroredAssetId: String): HikePhoto? = try {
@@ -78,9 +87,25 @@ internal class MirroredCameraPhotoLinker(
         null
     }
 
+    /**
+     * Runs the transaction and the release of a removed duplicate's files as one non-cancellable
+     * step, so a cancellation arriving while Room hands back a committed result never leaves the
+     * deleted row's files behind; the caller's cancellation is still honored right after.
+     */
     private suspend fun linkOrDeduplicateMirroredAsset(photo: HikePhoto, mirroredAssetId: String): HikePhoto? {
+        currentCoroutineContext().ensureActive()
+        val linked = withContext(NonCancellable) {
+            val outcome = commitMirroredAssetLink(photo, mirroredAssetId) ?: return@withContext null
+            outcome.removedDuplicate?.let { photoStore.deleteFiles(it) }
+            outcome.linkedPhoto
+        }
+        currentCoroutineContext().ensureActive()
+        return linked
+    }
+
+    private suspend fun commitMirroredAssetLink(photo: HikePhoto, mirroredAssetId: String): MirroredAssetLinkOutcome? {
         val hikeIdValue = photo.hikeId.value
-        val outcome = database.withTransaction {
+        return database.withTransaction {
             val currentCapture = hikePhotoDao.getById(photo.id)
                 ?.takeIf { it.hikeId == hikeIdValue }
                 ?: return@withTransaction null
@@ -113,15 +138,7 @@ internal class MirroredCameraPhotoLinker(
             }
 
             MirroredAssetLinkOutcome(linkedPhoto = merged.toDomain(), removedDuplicate = removedDuplicate)
-        } ?: return null
-
-        if (outcome.removedDuplicate != null) {
-            withContext(NonCancellable) {
-                photoStore.deleteFiles(outcome.removedDuplicate)
-            }
-            currentCoroutineContext().ensureActive()
         }
-        return outcome.linkedPhoto
     }
 
     private suspend fun mergeMirroredMetadata(

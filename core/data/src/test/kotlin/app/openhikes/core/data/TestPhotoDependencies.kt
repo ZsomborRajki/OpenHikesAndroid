@@ -18,6 +18,7 @@ import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.dao.HikePhotoDao
+import app.openhikes.core.database.entity.HikePhotoEntity
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeExportFormat
@@ -45,6 +46,7 @@ internal class TestPhotoLibraryMirror : PhotoLibraryMirror {
     val savedCalls = mutableListOf<Pair<Long, GeoCoordinate?>>()
     var nextAssetId: String = "mirrored-asset-1"
     var nextFailure: Throwable? = null
+    var nextThrown: Throwable? = null
 
     override suspend fun saveCameraPhoto(
         jpegBytes: ByteArray,
@@ -52,6 +54,10 @@ internal class TestPhotoLibraryMirror : PhotoLibraryMirror {
         coordinate: GeoCoordinate?
     ): Result<String> {
         savedCalls.add(capturedAtEpochMillis to coordinate)
+        nextThrown?.let {
+            nextThrown = null
+            throw it
+        }
         val failure = nextFailure?.also { nextFailure = null }
         return if (failure != null) Result.failure(failure) else Result.success(nextAssetId)
     }
@@ -83,6 +89,57 @@ internal class ZeroRowLinkHikePhotoDao(private val delegate: HikePhotoDao) : Hik
         matchEvidenceId: String?,
         sentToCommunityAtEpochMillis: Long?
     ): Int = 0
+}
+
+/** Runs [beforeLink] just before the mirrored-asset link statement, inside the link transaction. */
+internal class BeforeLinkHikePhotoDao(private val delegate: HikePhotoDao, private val beforeLink: () -> Unit) :
+    HikePhotoDao by delegate {
+    @Suppress("LongParameterList")
+    override suspend fun linkMirroredAsset(
+        hikeId: String,
+        photoId: String,
+        assetLocalIdentifier: String,
+        placeId: String?,
+        latitude: Double?,
+        longitude: Double?,
+        matchEvidenceId: String?,
+        sentToCommunityAtEpochMillis: Long?
+    ): Int {
+        beforeLink()
+        return delegate.linkMirroredAsset(
+            hikeId,
+            photoId,
+            assetLocalIdentifier,
+            placeId,
+            latitude,
+            longitude,
+            matchEvidenceId,
+            sentToCommunityAtEpochMillis
+        )
+    }
+}
+
+/**
+ * Once [armed], holds the first asset lookup made outside any transaction after it has read its
+ * row, until [resume] completes: the window in which another writer can change who owns the asset.
+ */
+internal class PausingAssetLookupHikePhotoDao(
+    private val delegate: HikePhotoDao,
+    private val database: OpenHikesDatabase
+) : HikePhotoDao by delegate {
+    var armed = false
+    val paused = CompletableDeferred<Unit>()
+    val resume = CompletableDeferred<Unit>()
+
+    override suspend fun findByHikeAndAssetId(hikeId: String, assetLocalIdentifier: String): HikePhotoEntity? {
+        val found = delegate.findByHikeAndAssetId(hikeId, assetLocalIdentifier)
+        if (armed && !database.inTransaction()) {
+            armed = false
+            paused.complete(Unit)
+            resume.await()
+        }
+        return found
+    }
 }
 
 @Suppress("LongParameterList")

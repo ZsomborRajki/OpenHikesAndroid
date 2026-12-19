@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import android.database.SQLException
+import androidx.room.withTransaction
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.photos.HikeArchiveLimits
@@ -44,7 +45,7 @@ import kotlinx.coroutines.withContext
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 internal class HikePhotoImportStore(
-    database: OpenHikesDatabase,
+    private val database: OpenHikesDatabase,
     private val hikeDao: HikeDao,
     private val trailPointDao: TrailPointDao,
     private val hikeWalkDao: HikeWalkDao,
@@ -553,19 +554,24 @@ internal class HikePhotoImportStore(
         Result.failure(error)
     }
 
+    /**
+     * Resolves the photo that currently owns [assetLocalIdentifier] and refiles it under a still
+     * valid [requestedPlaceId] in one transaction, so a camera capture taking over the asset in the
+     * meantime is the one refiled and returned, never a row that is already gone.
+     */
     private suspend fun findExistingByAsset(
         hikeId: HikeId,
         assetLocalIdentifier: String?,
         requestedPlaceId: String?
     ): HikePhoto? {
-        val assetId = assetLocalIdentifier?.takeIf { it.isNotBlank() }
-        val existing = assetId?.let { hikePhotoDao.findByHikeAndAssetId(hikeId.value, it) }
-        return if (existing == null) {
-            null
-        } else {
+        val assetId = assetLocalIdentifier?.takeIf { it.isNotBlank() } ?: return null
+        return database.withTransaction {
+            val existing = hikePhotoDao.findByHikeAndAssetId(hikeId.value, assetId)
+                ?: return@withTransaction null
             val targetPlaceId = resolveExistingPlaceId(hikeId, requestedPlaceId)
             if (targetPlaceId != null && existing.placeId != targetPlaceId) {
-                hikePhotoDao.updatePlaceId(hikeId.value, existing.id, targetPlaceId)
+                val updatedRows = hikePhotoDao.updatePlaceId(hikeId.value, existing.id, targetPlaceId)
+                check(updatedRows == 1) { "Failed to refile photo ${existing.id}: updated $updatedRows rows" }
                 existing.copy(placeId = targetPlaceId).toDomain()
             } else {
                 existing.toDomain()
