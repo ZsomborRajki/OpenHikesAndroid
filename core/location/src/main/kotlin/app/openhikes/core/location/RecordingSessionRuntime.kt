@@ -115,7 +115,8 @@ internal class RecordingSessionRuntime(
     var currentTrail: RecordingTrailContext? = null
     var isCurrentTrailStale: Boolean = false
     var dominantTrailName: String? = null
-    var displayedRouteProvider: (() -> List<RouteCoordinate>)? = null
+    var displayedTraceProvider: ((HikeId?, String) -> RecordingTraceSnapshot)? = null
+    private var rawTraceDirty: Boolean = true
     var onReset: (() -> Unit)? = null
     var onRecordingEnded: (() -> Unit)? = null
     var hasParkedPausedSensors: Boolean = false
@@ -197,6 +198,16 @@ internal class RecordingSessionRuntime(
         return profile
     }
 
+    fun appendTracePoint(coordinate: RouteCoordinate) {
+        tracePoints.add(coordinate)
+        rawTraceDirty = true
+    }
+
+    fun clearTracePoints() {
+        tracePoints.clear()
+        rawTraceDirty = true
+    }
+
     fun rebuildLiveState(points: List<RecordingPoint>) {
         accumulator = RecordingDistanceAccumulator()
         tracePoints.clear()
@@ -206,6 +217,7 @@ internal class RecordingSessionRuntime(
             tracePoints.add(point.toRouteCoordinate())
             recordRecentPoint(point)
         }
+        rawTraceDirty = true
         lastAcceptedPoint = points.lastOrNull()
         latestHorizontalAccuracyMeters = lastAcceptedPoint?.horizontalAccuracyMeters
         publishSnapshots()
@@ -222,11 +234,21 @@ internal class RecordingSessionRuntime(
             dominantTrailName = dominantTrailName
         )
         statsFlow.value = statsSnapshot
-        traceFlow.value = RecordingTraceSnapshot(
-            hikeId = currentState.sessionId?.let(::HikeId),
-            points = displayedRouteProvider?.invoke() ?: tracePoints.toList(),
-            tintHex = RouteTint.DEFAULT_HEX
-        )
+        val hikeId = currentState.sessionId?.let(::HikeId)
+        val provider = displayedTraceProvider
+        if (provider != null) {
+            traceFlow.value = provider(hikeId, RouteTint.DEFAULT_HEX)
+        } else {
+            val currentTrace = traceFlow.value
+            if (rawTraceDirty || currentTrace.hikeId != hikeId || currentTrace.tintHex != RouteTint.DEFAULT_HEX) {
+                rawTraceDirty = false
+                traceFlow.value = RecordingTraceSnapshot(
+                    hikeId = hikeId,
+                    points = tracePoints.toList(),
+                    tintHex = RouteTint.DEFAULT_HEX
+                )
+            }
+        }
         publishLiveUpdate(currentState, statsSnapshot)
     }
 
@@ -303,6 +325,7 @@ internal class RecordingSessionRuntime(
         latestHorizontalAccuracyMeters = null
         accumulator = RecordingDistanceAccumulator()
         tracePoints.clear()
+        rawTraceDirty = false
         synchronized(recentAcceptedPoints) { recentAcceptedPoints.clear() }
         pendingPreparedSave = null
         lastOfferedTitle = null

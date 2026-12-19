@@ -4,12 +4,16 @@ import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.model.GapDistanceEvidence
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingTraceBuilder
+import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RecordingTrailNames
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteShape
+import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphCorridor
 import app.openhikes.core.model.TrailGraphProvider
@@ -17,7 +21,6 @@ import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailMatchResult
 import app.openhikes.core.model.TrailMatcher
-import app.openhikes.core.model.appendJoiningRoute
 import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -45,8 +48,7 @@ internal class RecordingLiveTrailMatcher(
     private val titleWords: RecordingTitleWords
 ) {
     private val liveMatchWindow = ArrayList<RecordingPoint>()
-    private val committedCoordinates = ArrayList<RouteCoordinate>()
-    private var provisionalCoordinates: List<RouteCoordinate> = emptyList()
+    private val traceBuilder = RecordingTraceBuilder()
     private val trailNames = RecordingTrailNames()
     private val prefetchTracker = RecordingPrefetchTracker(
         runtime = runtime,
@@ -66,8 +68,7 @@ internal class RecordingLiveTrailMatcher(
     fun reset() {
         cancelLiveMatching(clearWindow = true)
         prefetchTracker.reset()
-        committedCoordinates.clear()
-        provisionalCoordinates = emptyList()
+        traceBuilder.reset()
         trailNames.clear()
         traceGeneration += 1L
         runtime.currentTrail = null
@@ -91,19 +92,19 @@ internal class RecordingLiveTrailMatcher(
     fun rebuildFromNormalized(points: List<RecordingPoint>) {
         cancelLiveMatching(clearWindow = true)
         traceGeneration += 1L
-        committedCoordinates.clear()
-        provisionalCoordinates = emptyList()
-        if (points.isEmpty()) return
+        if (points.isEmpty()) {
+            traceBuilder.reset()
+            return
+        }
 
         if (isEnabled) {
             val windowStart = max(0, points.size - LIVE_MATCHING_MAX_POINTS)
-            for (i in 0 until windowStart) {
-                committedCoordinates.add(points[i].toRouteCoordinate())
-            }
+            val committed = List(windowStart) { i -> points[i].toRouteCoordinate() }
             liveMatchWindow.addAll(points.subList(windowStart, points.size))
-            provisionalCoordinates = liveMatchWindow.map { it.toRouteCoordinate() }
+            val provisional = liveMatchWindow.map { it.toRouteCoordinate() }
+            traceBuilder.rebuild(committed = committed, provisional = provisional)
         } else {
-            for (point in points) committedCoordinates.add(point.toRouteCoordinate())
+            traceBuilder.rebuild(committed = points.map { it.toRouteCoordinate() })
         }
     }
 
@@ -114,23 +115,16 @@ internal class RecordingLiveTrailMatcher(
         }
         if (isEnabled) {
             liveMatchWindow.add(point)
-            provisionalCoordinates = provisionalCoordinates + point.toRouteCoordinate()
+            traceBuilder.appendProvisional(point.toRouteCoordinate())
             prefetchTracker.prefetchAroundIfNeeded(point.coordinate)
             scheduleLiveMatching()
         } else {
-            committedCoordinates.add(point.toRouteCoordinate())
+            traceBuilder.appendCommitted(point.toRouteCoordinate())
         }
     }
 
-    fun displayedRoute(rawFallback: List<RouteCoordinate>): List<RouteCoordinate> = when {
-        !isEnabled -> rawFallback.toList()
-        committedCoordinates.isEmpty() -> provisionalCoordinates.toList()
-        provisionalCoordinates.isEmpty() -> committedCoordinates.toList()
-        else -> ArrayList<RouteCoordinate>(committedCoordinates.size + provisionalCoordinates.size).apply {
-            addAll(committedCoordinates)
-            appendJoiningRoute(provisionalCoordinates)
-        }
-    }
+    fun displayedTraceSnapshot(hikeId: HikeId?, tintHex: String = RouteTint.DEFAULT_HEX): RecordingTraceSnapshot =
+        traceBuilder.snapshot(hikeId = hikeId, tintHex = tintHex)
 
     /**
      * What the name offered at Stop is made of, copied under the engine lock so the shape can be
@@ -299,8 +293,8 @@ internal class RecordingLiveTrailMatcher(
             provisionalPoints = match.points
         }
 
-        committedCoordinates.appendJoiningRoute(stablePoints.map { it.toRouteCoordinate() })
-        provisionalCoordinates = (provisionalPoints + newerPoints).map { it.toRouteCoordinate() }
+        traceBuilder.appendCommittedJoining(stablePoints.map { it.toRouteCoordinate() })
+        traceBuilder.setProvisional((provisionalPoints + newerPoints).map { it.toRouteCoordinate() })
         liveMatchWindow.clear()
         liveMatchWindow.addAll(retainedPoints)
         liveMatchWindow.addAll(newerPoints)

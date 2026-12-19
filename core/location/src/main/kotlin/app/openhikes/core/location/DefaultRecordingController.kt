@@ -192,7 +192,9 @@ internal class DefaultRecordingController @Inject constructor(
     override val completedSave: StateFlow<CompletedRecordingSave?> = runtime.completedSaveFlow.asStateFlow()
 
     init {
-        runtime.displayedRouteProvider = { liveTrailMatcher.displayedRoute(runtime.tracePoints) }
+        runtime.displayedTraceProvider = { hikeId, tintHex ->
+            liveTrailMatcher.displayedTraceSnapshot(hikeId = hikeId, tintHex = tintHex)
+        }
         runtime.onReset = {
             liveTrailMatcher.reset()
             startTownNamer.forget()

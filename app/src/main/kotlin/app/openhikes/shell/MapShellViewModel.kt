@@ -74,7 +74,6 @@ import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.HikeTrailAnalysis
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineHitTest
@@ -88,11 +87,9 @@ import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingTraceSnapshot
-import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationRevision
-import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteShadeStretch
 import app.openhikes.core.model.RouteSteepness
 import app.openhikes.core.model.TrailGraphProvider
@@ -103,7 +100,6 @@ import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
-import app.openhikes.core.model.toTrailRuns
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
@@ -611,7 +607,7 @@ class MapShellViewModel internal constructor(
         }
         viewModelScope.launch {
             recordingController.trace
-                .map { it.points.lastOrNull()?.coordinate }
+                .map { it.lastCoordinate }
                 .distinctUntilChanged()
                 .collect { coord ->
                     val session = recordingController.state.value
@@ -1025,7 +1021,7 @@ class MapShellViewModel internal constructor(
         }
     }
 
-    fun latestRecordingCoordinate(): GeoCoordinate? = recordingController.trace.value.points.lastOrNull()?.coordinate
+    fun latestRecordingCoordinate(): GeoCoordinate? = recordingController.trace.value.lastCoordinate
 
     internal val mapOverlays: ShellMapOverlays by lazy {
         ShellMapOverlays(
@@ -1433,25 +1429,8 @@ class MapShellViewModel internal constructor(
     }
 
     private fun RecordingTraceSnapshot.toLiveOverlayOrNull(): MapRouteOverlay? {
-        val id = hikeId
-        if (id == null || points.size < MINIMUM_OVERLAY_POINTS) return null
-        val runs = points.toTrailRuns()
-        val walked = runs.walkedRuns.map { range ->
-            points.subList(range.first, range.last + 1).map { it.coordinate }
-        }
-        val paused = runs.pausedStretches.map { range ->
-            points.subList(range.first, range.last + 1).map { it.coordinate }
-        }
-        return MapRouteOverlay(
-            hikeId = id,
-            walkedSegments = walked,
-            pausedSegments = paused,
-            tintHex = tintHex,
-            borderHex = RouteBorder.NONE_HEX,
-            widthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP.toFloat(),
-            linePattern = RouteLinePattern.Default,
-            isSelected = true
-        )
+        if (hikeId == null || pointCount < MINIMUM_OVERLAY_POINTS) return null
+        return MapRouteOverlay.fromLiveTrace(this)
     }
 
     private companion object {

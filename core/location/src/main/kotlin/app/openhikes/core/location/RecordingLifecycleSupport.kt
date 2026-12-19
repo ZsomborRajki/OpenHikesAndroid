@@ -592,7 +592,7 @@ internal class RecordingLifecycleSupport(
         runtime.fixWindow = RecordingFixWindow(activatedAtMillis)
         runtime.sessionMonotonicBaseMillis = clock.monotonicMillis() - (activatedAtMillis - startedAtMillis)
         runtime.accumulator = RecordingDistanceAccumulator()
-        runtime.tracePoints.clear()
+        runtime.clearTracePoints()
         synchronized(runtime.recentAcceptedPoints) { runtime.recentAcceptedPoints.clear() }
         // A start carrying a walk's ground is drawing from its first second, so it is published as
         // recording at once: passing through waiting for a fix would read as a first fix it never had.
@@ -684,7 +684,7 @@ internal class RecordingLifecycleSupport(
         runtime.lastAcceptedPoint = point
         runtime.recordRecentPoint(point)
         runtime.latestHorizontalAccuracyMeters = point.horizontalAccuracyMeters
-        runtime.tracePoints.add(point.toRouteCoordinate())
+        runtime.appendTracePoint(point.toRouteCoordinate())
         val currentState = runtime.stateFlow.value
         // Asks once per recording; a walk that carried points in has asked about its first already.
         currentState.sessionId?.let { sessionId -> startTownNamer.nameStart(sessionId, point.coordinate) }
