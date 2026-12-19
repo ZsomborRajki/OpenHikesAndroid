@@ -5,10 +5,12 @@ name: Release
 # docs/releasing.md is the owner's checklist: the one-time Play Console and Google Cloud setup, the
 # `google-play` environment's secrets and variables, and how to cut a release.
 #
-# - A `v*` tag starts a release. The `version` job works out the version name (from the tag) and
-#   codes (from this workflow's run number, build-logic's ReleaseVersions), failing on a malformed
-#   tag before anything builds; then the `release` job, in the `google-play` environment, waits for
-#   the owner's approval, builds, checks, and uploads.
+# - A `v*` tag starts a release. The `version` job fails unless the tag's commit is on `main`, and
+#   works out the version name (from the tag) and codes (from this workflow's run number,
+#   build-logic's ReleaseVersions), failing on a malformed tag before anything builds. Its summary
+#   shows the commit, its subject and date and how far behind `main` it is, and the numbers: what
+#   the approval ships. Then the `release` job, in the `google-play` environment, waits for the
+#   owner's approval, builds that same commit, checks, and uploads.
 # - Run by hand (`gh workflow run release.yml`, optionally `-f tag=v1.2.3`), or on a pull request
 #   that touches the release path, it is a dry run (the `dry-run` job): the same scripts with a
 #   throwaway upload key made in the job and placeholder map keys, no secret, and no upload. Its
@@ -128,8 +130,8 @@ jobs:
       - name: Check a release built with no upload key stays unsigned
         run: .github/scripts/release/check-unsigned-release.sh --stacktrace
 
-  # Before the release job asks for approval: a malformed tag fails here, with no secret in reach,
-  # and the summary shows the numbers the approval would ship.
+  # Before the release job asks for approval: a tag on a commit that is not on main, or a malformed
+  # tag, fails here with no secret in reach, and the summary shows the approver what they approve.
   version:
     name: Check the tag and work out the version numbers
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -137,15 +139,54 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
     env:
       RELEASE_TAG: ${{ github.ref_name }}
       RELEASE_RUN_NUMBER: ${{ github.run_number }}
 
     steps:
+      # Every commit, without file contents beyond the tag's own, to compare the tag with main.
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      # An annotated or a plain tag; on main's tip or on an older commit of main. A commit on any
+      # other branch fails before the approval is asked for.
+      - name: Check the tag's commit is on main and show what it releases
+        id: commit
+        run: |
+          commit=$(git rev-parse 'HEAD^{commit}')
+          tagged=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
+          if [[ "$commit" != "$tagged" ]]; then
+            echo "::error::$RELEASE_TAG now names $tagged, not $commit, which this run checked out: the tag moved after the run started. Approve the run for its new commit, not this one."
+            exit 1
+          fi
+          main=$(git rev-parse refs/remotes/origin/main)
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$commit"
+          on_main=false
+          if git merge-base --is-ancestor "$commit" "$main"; then on_main=true; fi
+          {
+            echo "### Releasing $RELEASE_TAG"
+            echo
+            echo "- Commit: [\`$commit\`]($url)"
+            echo "- Subject: $(git log -1 --format=%s "$commit" | sed 's/[<>|]/ /g')"
+            echo "- Committed: $(git log -1 --format=%cI "$commit")"
+            if [[ "$on_main" == true ]]; then
+              echo "- On \`main\`: yes, $(git rev-list --count "$commit..$main") commits behind its tip (\`${main:0:12}\`)"
+            else
+              echo "- On \`main\`: **no**. Nothing is released; tag a commit of main."
+            fi
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$on_main" != true ]]; then
+            echo "::error::$RELEASE_TAG names $commit, which is not on main. Delete the tag (git push origin :refs/tags/$RELEASE_TAG) and tag a commit of main."
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -191,6 +232,17 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # What was approved is the commit the version job showed.
+      - name: Check this is the commit the approval was for
+        env:
+          APPROVED_COMMIT: ${{ needs.version.outputs.commit }}
+        run: |
+          commit=$(git rev-parse 'HEAD^{commit}')
+          if [[ -z "$APPROVED_COMMIT" || "$commit" != "$APPROVED_COMMIT" ]]; then
+            echo "::error::This job checked out $commit, not the commit the version job showed ($APPROVED_COMMIT)."
+            exit 1
+          fi
 
       # No Gradle cache: nothing from a job that holds the release's secrets is saved for another.
       - name: Set up JDK 21
