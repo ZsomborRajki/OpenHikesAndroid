@@ -10,10 +10,8 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -26,11 +24,12 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 internal fun rememberWatchIs24HourClock(): Boolean {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    var is24Hour by remember(context, configuration) {
+    val is24Hour = remember(context, configuration) {
         mutableStateOf(DateFormat.is24HourFormat(context))
     }
-    LifecycleStartEffect(context) {
-        val refresh = { is24Hour = DateFormat.is24HourFormat(context) }
+    // Keyed to the state it writes, so a configuration change never leaves callbacks on a stale one.
+    LifecycleStartEffect(context, is24Hour) {
+        val refresh = { is24Hour.value = DateFormat.is24HourFormat(context) }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 refresh()
@@ -59,5 +58,5 @@ internal fun rememberWatchIs24HourClock(): Boolean {
             runCatching { context.contentResolver.unregisterContentObserver(observer) }
         }
     }
-    return is24Hour
+    return is24Hour.value
 }

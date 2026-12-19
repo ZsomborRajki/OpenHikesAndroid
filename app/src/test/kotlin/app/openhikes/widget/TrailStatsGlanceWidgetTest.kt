@@ -2,6 +2,7 @@ package app.openhikes.widget
 
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composition
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,6 +49,7 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
+import java.util.TimeZone
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -319,6 +321,65 @@ class TrailStatsGlanceWidgetTest {
         }
     }
 
+    @Test
+    fun aPausedRecordingsStartTimeFollowsAndroidsClockSettingAtTheNextRedraw() = runTest {
+        val originalZone = TimeZone.getDefault()
+        val original1224 = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        try {
+            Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
+            val store = FakeWidgetSnapshotStore()
+            // Paused, so no minute redraw would come: only the refresh the clock setting asks for.
+            store.saveRecording(TrailWidgetPreviewData.pausedRecordingSnapshot)
+            val refreshSignal = WidgetRefreshSignal()
+            val prefsState = mutableStateOf<Preferences>(emptyPreferences())
+
+            withLiveSession(store, prefsState, scheduleRedraw = {}, refreshSignal = refreshSignal) { root, pump ->
+                // The recording's clock started 2,040 s before 2026-06-15 08:00 UTC: 07:26.
+                assertThat(startedLine(root)).isEqualTo("Started 7:26 AM")
+
+                Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
+                refreshSignal.bump()
+                pump()
+                assertThat(startedLine(root)).isEqualTo("Started 07:26")
+            }
+        } finally {
+            Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, original1224)
+            TimeZone.setDefault(originalZone)
+        }
+    }
+
+    @Test
+    fun theStartTimeTalkBackHearsIsOnTheClockTheWidgetIsDrawnWith() = runGlanceAppWidgetUnitTest {
+        val originalZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        try {
+            setContext(context)
+            setAppWidgetSize(TrailStatsGlanceWidget.MEDIUM_SIZE)
+            provideComposable { StatsContent(TrailWidgetPreviewData.pausedRecordingEntry(), is24Hour = true) }
+
+            onNode(hasContentDescription("Hike Recording, Paused, Started 07:26", ignoreCase = false)).assertExists()
+            onNode(hasContentDescription("AM", ignoreCase = false)).assertDoesNotExist()
+        } finally {
+            TimeZone.setDefault(originalZone)
+        }
+    }
+
+    @Test
+    fun androidsClockSettingBroadcastReachesTheTrailStatsWidget() {
+        val receivers = context.packageManager.queryBroadcastReceivers(
+            Intent(Intent.ACTION_TIME_CHANGED).setPackage(context.packageName),
+            0
+        )
+
+        assertThat(receivers.map { it.activityInfo.name }).contains(TrailStatsWidgetReceiver::class.java.name)
+    }
+
+    /** The recording's start line as drawn, with the narrow spaces some clocks use made plain. */
+    private fun startedLine(root: Emittable): String? = texts(root)
+        .map { it.replace('\u202F', ' ').replace('\u00A0', ' ') }
+        .firstOrNull { it.startsWith("Started ") }
+
     /**
      * Runs a medium Trail Stats widget's live session on [store], pinned as [prefsState] says, drawn
      * once before [block].
@@ -327,6 +388,7 @@ class TrailStatsGlanceWidgetTest {
         store: FakeWidgetSnapshotStore,
         prefsState: MutableState<Preferences>,
         scheduleRedraw: (Long) -> Unit,
+        refreshSignal: WidgetRefreshSignal = WidgetRefreshSignal(),
         block: suspend (root: RemoteViewsRoot, pump: () -> Unit) -> Unit
     ) {
         val dispatcher = StandardTestDispatcher(testScheduler)
@@ -361,14 +423,12 @@ class TrailStatsGlanceWidgetTest {
                         initialKey = initialKey,
                         initialLoaded = initialLoaded,
                         snapshotStore = store,
-                        refreshSignal = WidgetRefreshSignal(),
+                        refreshSignal = refreshSignal,
                         settingsRepository = settings,
                         clock = clock,
                         ioDispatcher = dispatcher,
                         scheduleRedraw = scheduleRedraw,
-                        content = { entry, unit, _ ->
-                            TrailStatsWidgetContent(entry = entry, distanceUnit = unit)
-                        }
+                        content = TrailStatsDrawing
                     )
                 }
             }
@@ -382,9 +442,9 @@ class TrailStatsGlanceWidgetTest {
     }
 
     @androidx.compose.runtime.Composable
-    private fun StatsContent(entry: TrailWidgetEntry) {
+    private fun StatsContent(entry: TrailWidgetEntry, is24Hour: Boolean = false) {
         GlanceTheme {
-            TrailStatsWidgetContent(entry = entry, distanceUnit = DistanceUnit.METRIC)
+            TrailStatsWidgetContent(entry = entry, distanceUnit = DistanceUnit.METRIC, is24Hour = is24Hour)
         }
     }
 

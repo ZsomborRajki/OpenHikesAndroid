@@ -1,6 +1,13 @@
 package app.openhikes.core.ui.format
 
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Looper
 import android.provider.Settings
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -15,15 +22,20 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
 import org.junit.After
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ClockFormatTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
     private val context = RuntimeEnvironment.getApplication()
     private val words = ResourceFormatterWords(context)
     private val originalTime1224 = Settings.System.getString(context.contentResolver, Settings.System.TIME_12_24)
@@ -261,6 +273,33 @@ class ClockFormatTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun theObservedClockFollowsTheSettingAfterAnInPlaceConfigurationChange() {
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
+        val configuration = mutableStateOf(Configuration(context.resources.configuration))
+        var observed: Boolean? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalConfiguration provides configuration.value) {
+                observed = rememberIs24HourClock()
+            }
+        }
+        composeRule.runOnIdle { assertThat(observed).isFalse() }
+
+        // The screen stays, with the same context and lifecycle, and only its configuration changes.
+        composeRule.runOnIdle {
+            configuration.value = Configuration(configuration.value).apply { fontScale = 1.5f }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
+            context.sendBroadcast(Intent(Intent.ACTION_TIME_CHANGED))
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { assertThat(observed).isTrue() }
     }
 
     private fun normalizeSpaces(value: String): String = value.replace('\u202F', ' ').replace('\u00A0', ' ')

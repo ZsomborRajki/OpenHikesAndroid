@@ -10,10 +10,11 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -41,11 +42,12 @@ fun Context.is24HourClock(): Boolean = DateFormat.is24HourFormat(this)
 fun rememberIs24HourClock(): Boolean {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    var is24Hour by remember(context, configuration) {
+    val is24Hour = remember(context, configuration) {
         mutableStateOf(context.is24HourClock())
     }
-    LifecycleStartEffect(context) {
-        val refresh = { is24Hour = context.is24HourClock() }
+    // Keyed to the state it writes, so a configuration change never leaves callbacks on a stale one.
+    LifecycleStartEffect(context, is24Hour) {
+        val refresh = { is24Hour.value = context.is24HourClock() }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 refresh()
@@ -74,7 +76,18 @@ fun rememberIs24HourClock(): Boolean {
             runCatching { context.contentResolver.unregisterContentObserver(observer) }
         }
     }
-    return is24Hour
+    return is24Hour.value
+}
+
+/**
+ * Reports [rememberIs24HourClock] to [onChange] on first composition and whenever it changes, for
+ * ViewModels that build clock-time labels outside composition (map pin announcements).
+ */
+@Composable
+fun ClockPreferenceEffect(onChange: (Boolean) -> Unit) {
+    val is24Hour = rememberIs24HourClock()
+    val latestOnChange by rememberUpdatedState(onChange)
+    LaunchedEffect(is24Hour) { latestOnChange(is24Hour) }
 }
 
 /**

@@ -61,6 +61,7 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
+import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.location.RecordingWidgetSync
 import app.openhikes.core.model.DistanceUnit
@@ -76,6 +77,7 @@ import app.openhikes.core.model.TrailWidgetSizeClass
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.format.TrailWidgetFormatter
+import app.openhikes.core.ui.format.is24HourClock
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -105,7 +107,7 @@ class TrailGlanceWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideTrailWidgetSession(context, id) { entry, distanceUnit, isDarkTheme ->
+        provideTrailWidgetSession(context, id) { entry, distanceUnit, isDarkTheme, _ ->
             TrailGlanceWidgetContent(entry = entry, distanceUnit = distanceUnit, isDarkTheme = isDarkTheme)
         }
     }
@@ -121,6 +123,8 @@ class TrailGlanceWidget : GlanceAppWidget() {
         fun snapshotCoordinator(): TrailWidgetSnapshotCoordinator
         fun widgetRefreshSignal(): WidgetRefreshSignal
         fun widgetRedrawScheduler(): TrailWidgetRedrawScheduler
+        fun widgetUpdateDispatcher(): WidgetUpdateDispatcher
+        fun trailStatsWidgetPreviews(): TrailStatsWidgetPreviews
         fun recordingWidgetSync(): RecordingWidgetSync
         fun userSettingsRepository(): UserSettingsRepository
         fun clock(): OpenHikesClock
@@ -166,12 +170,14 @@ class TrailGlanceWidget : GlanceAppWidget() {
 
 /**
  * What a trail widget draws for one entry: the entry the shared policy resolved, the hiker's
- * distance unit, and whether the launcher is in a dark theme.
+ * distance unit, whether the launcher is in a dark theme, and whether Android shows clock times on
+ * a 24-hour clock, read again at every redraw.
  */
 internal typealias TrailWidgetDrawing = @Composable (
     entry: TrailWidgetEntry,
     distanceUnit: DistanceUnit,
-    isDarkTheme: Boolean
+    isDarkTheme: Boolean,
+    is24Hour: Boolean
 ) -> Unit
 
 /**
@@ -248,7 +254,7 @@ internal fun TrailGlanceLiveSession(
     clock: OpenHikesClock,
     ioDispatcher: CoroutineDispatcher,
     scheduleRedraw: (atEpochMillis: Long) -> Unit = {},
-    content: TrailWidgetDrawing = { entry, distanceUnit, isDarkTheme ->
+    content: TrailWidgetDrawing = { entry, distanceUnit, isDarkTheme, _ ->
         TrailGlanceWidgetContent(entry = entry, distanceUnit = distanceUnit, isDarkTheme = isDarkTheme)
     }
 ) {
@@ -290,9 +296,11 @@ internal fun TrailGlanceLiveSession(
     }
 
     val isDarkTheme = LocalContext.current.isNightMode()
+    // Read on every redraw the refresh signal asks for, so the 12/24-hour switch is drawn at once.
+    val is24Hour = LocalContext.current.is24HourClock()
 
     GlanceTheme {
-        content(loaded.entry, distanceUnit, isDarkTheme)
+        content(loaded.entry, distanceUnit, isDarkTheme, is24Hour)
     }
 }
 
