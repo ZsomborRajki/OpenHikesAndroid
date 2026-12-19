@@ -21,6 +21,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -122,9 +124,10 @@ internal class HealthConnectHikeExport @Inject constructor(
      * settled before is settled again, so a change that turned out to be nothing writes nothing.
      * Its version stays spent: the next filing is newer still.
      *
-     * A [change] that throws, cancelled once its commit was made for one, may have landed, so a
-     * turn is queued for it as for one that committed. So is a turn another change queued while
-     * this one was under way: it found the hike changing and left it.
+     * A caller cancelled before [change] starts never runs it. A [change] that throws, cancelled
+     * once its commit was made for one, may have landed, so a turn is queued for it as for one
+     * that committed. So is a turn another change queued while this one was under way: it found
+     * the hike changing and left it.
      */
     suspend fun <T> fileChange(
         hikeId: HikeId,
@@ -149,6 +152,7 @@ internal class HealthConnectHikeExport @Inject constructor(
                 }
             }
             mayHaveChanged = true
+            currentCoroutineContext().ensureActive()
             change().also { returned = true }
         } finally {
             if (registered) {
