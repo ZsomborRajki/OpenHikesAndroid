@@ -12,7 +12,10 @@ class OpenHikesLineLabelStyleTest {
         val keys = OpenHikesLineLabelCategory.entries.map { it.key }
         for (group in listOf(
             OpenHikesLineLabelStyle.ROAD_INK,
+            OpenHikesLineLabelStyle.WATERWAYS,
+            OpenHikesLineLabelStyle.ROAD_INK + OpenHikesLineLabelStyle.WATERWAYS,
             OpenHikesLineLabelStyle.NUMBERS,
+            OpenHikesLineLabelStyle.ITALIC,
             OpenHikesLineLabelStyle.BESIDE,
             listOf(OpenHikesLineLabelCategory.MAJOR_ROAD.key)
         )) {

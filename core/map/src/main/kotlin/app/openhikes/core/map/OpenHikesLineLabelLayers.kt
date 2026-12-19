@@ -62,9 +62,17 @@ internal object OpenHikesLineLabelStyle {
         OpenHikesLineLabelCategory.TERTIARY_ROAD,
         OpenHikesLineLabelCategory.MINOR_ROAD
     )
+    val WATERWAYS = keys(
+        OpenHikesLineLabelCategory.RIVER,
+        OpenHikesLineLabelCategory.CANAL,
+        OpenHikesLineLabelCategory.STREAM
+    )
     val NUMBERS = keys(OpenHikesLineLabelCategory.MINOR_ROAD_NUMBER, OpenHikesLineLabelCategory.TRACK_NUMBER)
 
-    /** The names and numbers written in the roads' ink; a path's name takes its own. */
+    /** The names and numbers written in italic face: road/track numbers and waterway names. */
+    val ITALIC = NUMBERS + WATERWAYS
+
+    /** The names and numbers written in the roads' ink; waterways and paths take their own. */
     val ROAD_INK = ROADS + NUMBERS
 
     /** The names written beside their line rather than over it, so a thin path's dashes still show. */
@@ -160,7 +168,7 @@ private fun LineNameLayer(source: CustomVectorTileSource, palette: OpenHikesVect
         textField = feature[OpenHikesLineLabelComposer.PROP_LABEL].asString(),
         textFont = switch(
             input = category,
-            case(label = OpenHikesLineLabelStyle.NUMBERS, output = faces(OpenHikesGlyphFace.ITALIC)),
+            case(label = OpenHikesLineLabelStyle.ITALIC, output = faces(OpenHikesGlyphFace.ITALIC)),
             fallback = faces(OpenHikesGlyphFace.REGULAR)
         ),
         textSize = sizes { pick ->
@@ -176,6 +184,7 @@ private fun LineNameLayer(source: CustomVectorTileSource, palette: OpenHikesVect
         textColor = switch(
             input = category,
             case(label = OpenHikesLineLabelStyle.ROAD_INK, output = const(palette.labelRoad)),
+            case(label = OpenHikesLineLabelStyle.WATERWAYS, output = const(palette.labelWater)),
             fallback = const(palette.labelPath)
         ),
         textHaloColor = const(palette.labelHalo),

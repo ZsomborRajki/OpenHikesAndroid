@@ -1,0 +1,153 @@
+package app.openhikes.core.common.vectortile
+
+import app.openhikes.core.model.TileAddress
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+class OpenHikesAddressLabelComposerTest {
+    private fun point(x: Int, y: Int, vararg properties: Pair<String, Any>): MvtFeature = MvtFeature(
+        type = MvtGeometryType.POINT,
+        properties = properties.associate { (key, value) ->
+            key to when (value) {
+                is String -> MvtValue.Text(value)
+                is Int -> MvtValue.IntNum(value.toLong())
+                is Double -> MvtValue.DoubleNum(value)
+                else -> error("Unsupported $value")
+            }
+        },
+        geometry = intArrayOf(9, (x shl 1) xor (x shr 31), (y shl 1) xor (y shr 31))
+    )
+
+    private fun tile(vararg layers: Pair<String, List<MvtFeature>>): ByteArray = MapboxVectorTile.encode(
+        MapboxVectorTile(layers.associate { (name, features) -> name to MvtLayer(name = name, features = features) })
+    )
+
+    @Test
+    fun extractsHouseNumbersFromBuildingAddressPointsAndShortensLongRanges() {
+        val buildings = MvtLayer(
+            name = "buildings",
+            features = listOf(
+                point(100, 200, "kind" to "address", "addr_housenumber" to "42A"),
+                point(300, 400, "kind" to "address", "addr_housenumber" to "1, 2, 3, 4, 5"),
+                point(500, 600, "kind" to "address", "addr_housenumber" to "10;12;14;16"),
+                point(700, 800, "kind" to "address", "addr_housenumber" to "1,2;3,4,5,6"),
+                point(900, 1000, "kind" to "address", "addr_housenumber" to " "),
+                point(1100, 1200, "kind" to "building", "addr_housenumber" to "99"),
+                point(-20, 200, "kind" to "address", "addr_housenumber" to "7")
+            )
+        )
+
+        val layer = OpenHikesAddressLabelComposer.houseNumbersLayer(buildings, targetExtent = 4096)!!
+        val labels = layer.features.map { it.string(OpenHikesAddressLabelComposer.PROP_LABEL) }
+
+        assertThat(layer.name).isEqualTo(OpenHikesAddressLabelComposer.OUTPUT_HOUSE_NUMBERS)
+        assertThat(labels).containsExactly("42A", "1…\u20605", "10…\u206016", "1,2;3,4,5,6")
+    }
+
+    @Test
+    fun computesBuildingNameZoomFromAreaAndDeduplicatesNearbyPointLabels() {
+        val extras = MvtLayer(
+            name = "building_names",
+            features = listOf(
+                // Large landmark: area * 4^14 > 3000 -> min_zoom = 14
+                point(500, 500, "name" to "Kunsthaus", "name:en" to "Art Museum", "area" to 0.00002),
+                // Small building: min_zoom = 17
+                point(1000, 1000, "name" to "Bakery", "area" to 0.00000005),
+                // Same-named point label within 48px -> suppressed
+                point(2000, 2000, "name" to "Grand Hotel", "area" to 0.000005),
+                // Same-named point label farther than 48px -> kept
+                point(3000, 3000, "name" to "Grand Hotel", "area" to 0.000005)
+            )
+        )
+        val existing = mapOf(
+            // At (2020, 2010), distance from (2000, 2000) in style-px is ~2.8px (< 48px).
+            "Grand Hotel" to listOf(2020 to 2010)
+        )
+
+        val layer = OpenHikesAddressLabelComposer.buildingNamesLayer(
+            buildingNames = extras,
+            language = "en",
+            targetExtent = 4096,
+            extrasTile = null,
+            targetTile = null,
+            existingNamesByText = existing
+        )!!
+        val written = layer.features.associate { feature ->
+            feature.string(OpenHikesAddressLabelComposer.PROP_LABEL)!! to
+                (feature.properties.getValue(OpenHikesAddressLabelComposer.PROP_MIN_ZOOM) as MvtValue.IntNum).value
+        }
+
+        assertThat(layer.name).isEqualTo(OpenHikesAddressLabelComposer.OUTPUT_BUILDING_NAMES)
+        assertThat(written).containsExactly(
+            "Art Museum",
+            14L,
+            "Bakery",
+            17L,
+            "Grand Hotel",
+            15L
+        )
+    }
+
+    @Test
+    fun scalesAncestorExtrasBuildingNamesIntoDeeperTargetTile() {
+        val extras = MvtLayer(
+            name = "building_names",
+            features = listOf(
+                point(1024, 1024, "name" to "Inside Hall", "area" to 0.00002),
+                point(3072, 3072, "name" to "Outside Hall", "area" to 0.00002)
+            )
+        )
+
+        val layer = OpenHikesAddressLabelComposer.buildingNamesLayer(
+            buildingNames = extras,
+            language = "en",
+            targetExtent = 4096,
+            extrasTile = TileAddress(z = 14, x = 0, y = 0),
+            targetTile = TileAddress(z = 15, x = 0, y = 0),
+            existingNamesByText = emptyMap()
+        )!!
+        val feature = layer.features.single()
+
+        assertThat(feature.string(OpenHikesAddressLabelComposer.PROP_LABEL)).isEqualTo("Inside Hall")
+        assertThat(feature.geometry.toList()).containsExactly(9, 2048 shl 1, 2048 shl 1).inOrder()
+    }
+
+    @Test
+    fun labelTileCarriesBuildingNamesAndHouseNumbersAlongsidePointLabels() {
+        val basemap = tile(
+            "buildings" to listOf(point(400, 400, "kind" to "address", "addr_housenumber" to "12B")),
+            "pois" to listOf(point(2000, 2000, "kind" to "hotel", "name" to "Hotel Krone"))
+        )
+        val extras = tile(
+            "building_names" to listOf(
+                point(1000, 1000, "name" to "Town Hall", "area" to 0.00001),
+                point(2010, 2005, "name" to "Hotel Krone", "area" to 0.00001)
+            )
+        )
+
+        val bytes = OpenHikesLabelTileComposer.compose(
+            basemapBytes = basemap,
+            extrasBytes = extras,
+            language = "en",
+            heightText = { "" }
+        )
+        val layers = MapboxVectorTile.decode(bytes).layers
+
+        assertThat(layers.keys).containsAtLeast(
+            OpenHikesLabelTileComposer.OUTPUT_LAYER,
+            OpenHikesAddressLabelComposer.OUTPUT_BUILDING_NAMES,
+            OpenHikesAddressLabelComposer.OUTPUT_HOUSE_NUMBERS
+        )
+        assertThat(
+            layers.getValue(OpenHikesAddressLabelComposer.OUTPUT_HOUSE_NUMBERS)
+                .features
+                .map { it.string(OpenHikesAddressLabelComposer.PROP_LABEL) }
+        ).containsExactly("12B")
+        // Hotel Krone is already named as a POI at the same spot, so only Town Hall stays in building_names.
+        assertThat(
+            layers.getValue(OpenHikesAddressLabelComposer.OUTPUT_BUILDING_NAMES)
+                .features
+                .map { it.string(OpenHikesAddressLabelComposer.PROP_LABEL) }
+        ).containsExactly("Town Hall")
+    }
+}

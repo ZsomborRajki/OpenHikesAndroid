@@ -175,6 +175,34 @@ class OpenHikesLineLabelComposerTest {
     }
 
     @Test
+    fun namesWaterwaysAlongLinesInTheAppLanguageAndIgnoresWaterPolygons() {
+        val water = MvtLayer(
+            name = "water",
+            features = listOf(
+                way("kind" to "river", "name" to "Aare", "name:fr" to "Aar"),
+                way("kind" to "canal", "name" to "Nidau-Büren-Kanal"),
+                way("kind" to "stream", "name" to "Lütschine"),
+                way("kind" to "river", "name" to " "),
+                MvtFeature(
+                    type = MvtGeometryType.POLYGON,
+                    properties = mapOf("kind" to MvtValue.Text("lake"), "name" to MvtValue.Text("Thunersee")),
+                    geometry = MvtGeometryCodec.encodePolygons(
+                        listOf(MvtPolygon(listOf(MvtPoint(0, 0), MvtPoint(100, 0), MvtPoint(100, 100))))
+                    )
+                )
+            )
+        )
+
+        val layers = OpenHikesLineLabelComposer.layers(roads = null, water = water, language = "fr")
+
+        assertThat(names(layers)).containsExactly(
+            Written("Aar", "river", 13, 6),
+            Written("Nidau-Büren-Kanal", "canal", 14, 7),
+            Written("Lütschine", "stream", 15, 8)
+        )
+    }
+
+    @Test
     fun theLabelTileCarriesTheLineNamesBesideThePlaceNames() {
         val basemap = MapboxVectorTile.encode(
             MapboxVectorTile(
