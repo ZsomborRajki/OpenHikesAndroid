@@ -143,26 +143,22 @@ IDs, keys, tester addresses, or personal contact details.
    non-trader “may result in global removal”.
 3. **Owner — payments profile.** A merchant payments profile is needed before the subscription can
    be sold (section 6).
-4. **Owner — create the app.** Package name `app.openhikes`, default language English (United
-   States), type *App*, *Free* (Pro is sold inside it), and accept the declarations.
-5. **Owner — first upload, by hand,** to **Internal testing**, enrolled in Play App Signing. Signing,
-   version codes and later uploads belong to the release workflow of
-   [#296](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/296), which pull request #361
-   documents in `docs/releasing.md`.
-6. **Owner — internal testers.** Create the tester list in the Console. Internal testing takes up
-   to 100 testers and can start before the rest of the setup is done.
-7. **Monetize — the subscription** (section 6). It can be created once a bundle that holds the
+4. **Owner — create the app, the upload key, and the first internal-testing releases of both
+   bundles,** as [`docs/releasing.md`](releasing.md#one-time-setup) (*One-time setup*) says; it
+   owns signing, version codes, the Wear OS form factor and every upload. What this record adds:
+   choose English (United States) as the default language and *App* as the type, and remember that
+   an internal test takes up to 100 testers.
+5. **Monetize — the subscription** (section 6). It can be created once a bundle that holds the
    billing permission is uploaded. Before a release that sells it, settle #368 (owner decision 9).
-8. **App content — the forms in section 5**, in the order the Console lists them. **Owner:** record
+6. **App content — the forms in section 5**, in the order the Console lists them. **Owner:** record
    the declaration videos (sections 5.12.2 and 5.12.4) and put them on YouTube, unlisted.
-9. **Store presence — main store listing and store settings** (sections 9 and 10). **Owner:** the
+7. **Store presence — main store listing and store settings** (sections 9 and 10). **Owner:** the
    contact email, and the screenshots captured on devices.
-10. **Wear OS form factor** (section 8). Under *Test and release → Advanced settings → Form factors*,
-    add Wear OS. Upload the watch bundle to its own Wear OS track. Google asks for a closed-testing
-    release first.
-11. **Closed testing.** **Owner:** the tester list (12 or more for a new personal account, for 14
+8. **Wear OS** (section 8): the form factor and its track are set up in step 4; Google asks for a
+   closed-testing release of the watch before its review.
+9. **Closed testing.** **Owner:** the tester list (12 or more for a new personal account, for 14
     days).
-12. **Production.** Countries, then a staged rollout.
+10. **Production.** Countries, then a staged rollout.
 
 ## 3. Manifest inventory
 
@@ -782,14 +778,11 @@ the feature.
 
 ## 8. Wear OS
 
-- **Packaging:** the watch app ships under the same package, `app.openhikes`, and the same signing
-  key as the phone app (WO-G7). With `com.google.android.wearable.standalone` set to `false`, Play
-  lists it as needing the phone app, even though the watch records a hike without the phone
-  nearby. The phone and watch bundles need distinct version codes, which belong to the release
-  workflow ([#296](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/296)).
-- **Opting in:** add the Wear OS form factor under *Test and release → Advanced settings → Form
-  factors*, then release the watch bundle on its Wear OS track. Google asks for a closed-testing
-  release before review.
+- **Packaging:** the watch app ships under the same package, `app.openhikes`, as the phone app
+  (WO-G7). With `com.google.android.wearable.standalone` set to `false`, Play lists it as needing
+  the phone app, even though the watch records a hike without the phone nearby. Its signing,
+  version codes, form factor and track are [`docs/releasing.md`](releasing.md)’s.
+- **Review:** Google asks for a closed-testing release of the watch before it reviews it.
 - **Listing (WO-G2):**
   - list the watch’s main features (recording a hike by itself, showing and controlling the
     phone’s recording, following a trail) and mention the tile;
@@ -958,8 +951,6 @@ This record describes `main`. Open pull requests that will change parts of it wh
   - this entry is deleted.
 
   The Data safety answers do not change, because step counts still never leave the phone.
-- **#361, the release workflow.** It adds `docs/releasing.md`, which owns signing, version codes
-  and uploads; section 2.2’s step 5 and section 8 already point to it.
 
 ## 12. Google pages read
 
