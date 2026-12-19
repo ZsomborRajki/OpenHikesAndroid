@@ -126,6 +126,7 @@ class ProPaywallInstrumentedTest {
         val OFFER_TAGS = listOf(
             OpenHikesTestTags.PRO_PAYWALL_PRICE,
             OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE,
             OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
         )
     }

@@ -88,15 +88,19 @@ class ProPaywallBodyTest {
     }
 
     @Test
-    fun inALandscapePhonesSidePanelTheOfferStaysPinned() {
+    fun inALandscapePhonesSidePanelTheWholeOfferLeadsOnScreen() {
         setPaywall(LANDSCAPE_PANEL)
 
-        assertOfferPinned()
+        // With everything Google Play asks for beside the price, pinning would leave a dp less
+        // than a feature row of list: the offer leads, all of it on screen.
+        assertOfferLeads()
+        OFFER.forEach(::assertWhollyOnScreen)
     }
 
     @Test
     fun aPinnedOfferLeavesAWholeFeatureRowOfListAboveIt() {
-        setPaywall(LANDSCAPE_PANEL)
+        // The tightest window that still pins.
+        setPaywall(PHONE_360_SHEET, fontScale = LARGE_FONT_SCALE)
 
         val strip = bounds(OpenHikesTestTags.PRO_PAYWALL_LIST).height()
         scrollListTo(OpenHikesTestTags.proPaywallFeature(MapStyleCatalog.proStyles(keys).first().id))
@@ -114,6 +118,7 @@ class ProPaywallBodyTest {
         listOf(
             OpenHikesTestTags.PRO_PAYWALL_PRICE,
             OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE,
             OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
         ).forEach(::assertWhollyOnScreen)
         scrollBodyTo(OpenHikesTestTags.PRO_PAYWALL_PRIVACY)
@@ -182,6 +187,7 @@ class ProPaywallBodyTest {
         listOf(
             OpenHikesTestTags.PRO_PAYWALL_PRICE,
             OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE,
             OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
         ).forEach(::assertWhollyOnScreen)
     }
@@ -194,6 +200,7 @@ class ProPaywallBodyTest {
         val offer = listOf(
             OpenHikesTestTags.PRO_PAYWALL_PRICE,
             OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE,
             OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
         )
         assertThat(readingOrder(offer)).containsExactlyElementsIn(offer).inOrder()
@@ -232,6 +239,7 @@ class ProPaywallBodyTest {
             OpenHikesTestTags.PRO_PAYWALL_PRIVACY,
             OpenHikesTestTags.PRO_PAYWALL_PRICE,
             OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE,
             OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
         )
         assertThat(readingOrder(order)).containsExactlyElementsIn(order).inOrder()
@@ -338,6 +346,7 @@ class ProPaywallBodyTest {
         val pinned = listOf(
             OpenHikesTestTags.PRO_PAYWALL_PRICE,
             OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE,
             OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
         )
         pinned.forEach(::assertWhollyOnScreen)
@@ -496,6 +505,14 @@ class ProPaywallBodyTest {
 
     private companion object {
         const val HOST_TAG = "paywall-host"
+
+        /** The price and everything Google Play asks to be said beside it, and the action. */
+        val OFFER = listOf(
+            OpenHikesTestTags.PRO_PAYWALL_PRICE,
+            OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE,
+            OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
+        )
         const val LARGE_FONT_SCALE = 2f
         const val TRAVERSAL_BEFORE_EXTRA = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL"
         const val MAX_TRAVERSAL_STEPS = 200

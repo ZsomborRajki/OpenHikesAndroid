@@ -282,7 +282,9 @@ Play to pixels:
   nothing at launch. The paywall lists `MapStyleCatalog.proStyles(keys)`
   with each style's Map Modes name and summary, so it sells exactly what the
   gate locks and nothing a build without keys cannot draw. Its price, renewal
-  terms and Subscribe, with any message about buying, stay pinned under that
+  terms, the line that everything else stays free (Google Play asks for
+  whether a subscription is required, with no action needed to read it) and
+  Subscribe, with any message about buying, stay pinned under that
   scrolling list in the sheet and the side panel; where pinning them would
   leave less than a whole feature row of list, they lead the screen and the
   list follows. The choice is made in one measure pass from the offer as it is

@@ -116,7 +116,9 @@ class ProPaywallFoldJourneyTest {
     @Config(application = JourneyApplication_Application::class, qualifiers = "w800dp-h400dp-land")
     fun aLandscapePhoneShowsThePriceAndSubscribeInTheSidePanel() = launchPaywall {
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).assertIsDisplayed()
-        assertOfferOnScreen(Arrangement.PINNED)
+        // Without Robolectric's missing bars the panel is too short to pin and the offer leads
+        // (ProPaywallOfferPlacementTest's 800×400 panel): only what holds on both is asserted.
+        assertOfferOnScreen(arrangement = null)
         subscribe()
     }
 
@@ -124,9 +126,9 @@ class ProPaywallFoldJourneyTest {
     @Config(application = JourneyApplication_Application::class, qualifiers = "w780dp-h360dp-land")
     fun theShortestLandscapePhoneShowsThePriceAndSubscribe() = launchPaywall {
         // Robolectric's window has no status or gesture bar, so its panel is 48dp taller than a
-        // phone's and keeps a feature row of list over the offer. On a phone, with the bars, the
-        // offer leads there instead (ProPaywallOfferPlacementTest's 780×360 panel).
-        assertOfferOnScreen(Arrangement.PINNED)
+        // phone's and pins the offer, where on a phone, with the bars, the offer leads
+        // (ProPaywallOfferPlacementTest's 780×360 panel). Only what holds on both is asserted.
+        assertOfferOnScreen(arrangement = null)
         subscribe()
     }
 
@@ -174,11 +176,14 @@ class ProPaywallFoldJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)).performClick()
     }
 
-    /** The price, its terms and Subscribe lie wholly on screen, placed as [arrangement] says, before any scroll. */
-    private fun assertOfferOnScreen(arrangement: Arrangement) {
+    /**
+     * The price, its terms and Subscribe lie wholly on screen before any scroll, placed as
+     * [arrangement] says where it is given.
+     */
+    private fun assertOfferOnScreen(arrangement: Arrangement?) {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_PRICE), JOURNEY_WAIT_MILLIS)
         OFFER_TAGS.forEach(::assertWhollyOnScreen)
-        assertArrangement(arrangement)
+        arrangement?.let(::assertArrangement)
     }
 
     private fun assertArrangement(arrangement: Arrangement) {
@@ -254,6 +259,7 @@ class ProPaywallFoldJourneyTest {
         val OFFER_TAGS = listOf(
             OpenHikesTestTags.PRO_PAYWALL_PRICE,
             OpenHikesTestTags.PRO_PAYWALL_RENEWAL,
+            OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE,
             OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE
         )
     }

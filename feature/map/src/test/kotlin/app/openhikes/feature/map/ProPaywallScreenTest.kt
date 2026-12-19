@@ -65,6 +65,10 @@ class ProPaywallScreenTest {
         // The offer is pinned under the list: no scroll reaches it.
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_PRICE).assertTextEquals("$4.99 a month")
         composeRule.onNodeWithText("Renews automatically", substring = true).assertIsDisplayed()
+        // Google Play: whether the app needs a subscription is said with the price, not a scroll away.
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE)
+            .assertIsDisplayed()
+            .assertTextEquals("Everything else in OpenHikes stays free.")
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
             .assertIsEnabled()
             .assertTextEquals("Subscribe")
@@ -117,6 +121,8 @@ class ProPaywallScreenTest {
                 "Google Play isn’t available on this device, so OpenHikes Pro can’t be bought here. " +
                     "Everything else in OpenHikes stays free."
             )
+        // The message says the rest stays free; the offer does not say it again.
+        composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertIsNotEnabled()
         scrollTo(OpenHikesTestTags.PRO_PAYWALL_RESTORE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_RESTORE).assertIsNotEnabled()

@@ -59,9 +59,9 @@ private val OfferBottomPadding = 12.dp
  * sheet is from it ([LocalRoomToExpand]). So the arrangement is a function of the window and the
  * paywall's state alone. A message that arrives or goes re-decides it in the frame it is laid out,
  * and the sheet being dragged or settling never flips it, nor recomposes anything here. With the
- * Google Play build's list (five maps and *Keeps OpenStreetMap Free*) at 1x, a 360×780dp phone and
- * an 800×400dp landscape phone pin the offer; a 780×360dp landscape phone, half a split screen and
- * any landscape panel at 200% text lead with it.
+ * Google Play build's list (five maps and *Keeps OpenStreetMap Free*) at 1x, a 360×780dp phone
+ * pins the offer; an 800×400dp or 780×360dp landscape phone, half a split screen and any landscape
+ * panel at 200% text lead with it.
  *
  * Whenever the offer changes after the paywall opens (a price arriving, a purchase failing or
  * waiting, a restore failing), it is brought back into view, so a hiker who had scrolled down into
@@ -77,6 +77,10 @@ internal fun PaywallBody(
     val listScroll = rememberScrollState()
     val offerInView = remember { BringIntoViewRequester() }
     BringChangedOfferIntoView(offerKey, offerInView)
+    val roomToExpand = LocalRoomToExpand.current
+    val minListHeight = minListHeight()
+    // Kept across recompositions: a new policy would re-measure the body for nothing.
+    val measurePolicy = remember(roomToExpand, minListHeight) { offerPlacement(roomToExpand, minListHeight) }
     Layout(
         contents = listOf(
             {
@@ -106,7 +110,7 @@ internal fun PaywallBody(
             .testTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN)
             .fillMaxHeight()
             .verticalScroll(rememberScrollState()),
-        measurePolicy = offerPlacement(roomToExpand = LocalRoomToExpand.current, minListHeight = minListHeight())
+        measurePolicy = measurePolicy
     )
 }
 

@@ -316,7 +316,8 @@ private fun PaywallMessageCard(
  * and the button that buys exactly that. Laid flat on the sheet rather than in a card of its own: it
  * is pinned under the list, and a card's margins would cost a landscape phone its list. Every fact
  * Google Play asks to be shown with a price is here (the price and period, a trial's length and
- * what follows it, automatic renewal, where to cancel), so wherever the offer is, they are with it.
+ * what follows it, automatic renewal, where to cancel, and that the rest of OpenHikes needs no
+ * subscription), so wherever the offer is, they are with it.
  */
 @Composable
 private fun PaywallOffer(
@@ -365,6 +366,18 @@ private fun PaywallOffer(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
+            )
+        }
+        // Google Play asks for whether a subscription is required to use the app beside the price,
+        // with no action needed to read it; scrolling the list to its subheader would be one.
+        // Without Google Play the message already says it.
+        if (uiState.message != ProPaywallMessage.NO_GOOGLE_PLAY) {
+            Text(
+                text = stringResource(R.string.pro_paywall_stays_free),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag(OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE)
             )
         }
         if (uiState.showsSubscribe) {

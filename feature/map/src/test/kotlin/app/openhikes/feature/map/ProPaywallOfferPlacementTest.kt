@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
@@ -53,7 +55,9 @@ import org.robolectric.annotation.GraphicsMode
  * current state alone, never on the path taken.
  *
  * Every state is opened fresh first, as the reference. Then one walk through a de Bruijn sequence
- * changes the state in place through every sequence of three states, without reopening.
+ * changes the state in place through every sequence of three states, without reopening, and
+ * before each change to what the offer shows it scrolls to the paywall's end, as a hiker reading
+ * the features would be.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -84,12 +88,18 @@ class ProPaywallOfferPlacementTest(
         val walk = deBruijn(PaywallState.entries, WALK_ORDER)
         assertThat(walk).hasSize(PaywallState.entries.size * PaywallState.entries.size * PaywallState.entries.size + 2)
         assertThat(walk.windowed(WALK_ORDER).toSet()).hasSize(walk.size - 2)
+        var previous = PaywallState.entries.last()
         walk.forEachIndexed { index, state ->
             val step = "step $index of the walk (…${walk.subList(maxOf(0, index - 2), index + 1)})"
+            // A hiker reading the features when the offer changes: it has to come back into view.
+            if (state.offerShown() != previous.offerShown()) scrollToTheEnd()
+            previous = state
             val placement = show(state, step)
+            // The divider over a pinned offer goes once the hiker has scrolled the list to its end,
+            // so after a scroll only the offer itself is compared.
             assertWithMessage("$windowName at ${fontScale}x, $step: placed as when opened in $state")
-                .that(placement)
-                .isEqualTo(opened.getValue(state))
+                .that(placement - MORE_BELOW)
+                .isEqualTo(opened.getValue(state) - MORE_BELOW)
         }
     }
 
@@ -131,6 +141,21 @@ class ProPaywallOfferPlacementTest(
         return bounds.toMap() + (MORE_BELOW to moreBelow())
     }
 
+    /**
+     * Scrolls the paywall to its last line: the list, which scrolls where the offer is pinned, and
+     * the body, which scrolls where the offer leads.
+     */
+    private fun scrollToTheEnd() {
+        for (tag in listOf(OpenHikesTestTags.PRO_PAYWALL_LIST, OpenHikesTestTags.PRO_PAYWALL_SCREEN)) {
+            composeRule.onNode(hasTestTag(tag))
+                .performSemanticsAction(SemanticsActions.ScrollBy) { scrollBy -> scrollBy(0f, Float.MAX_VALUE) }
+            composeRule.waitForIdle()
+        }
+        assertWithMessage("$windowName at ${fontScale}x: scrolled to the paywall's end")
+            .that(node(PRIVACY).isDisplayed())
+            .isTrue()
+    }
+
     private fun moreBelow(): DpRect {
         val nodes = composeRule.onAllNodes(hasTestTag(OpenHikesTestTags.PRO_PAYWALL_MORE_BELOW))
         return if (nodes.fetchSemanticsNodes().isEmpty()) NONE else nodes[0].getUnclippedBoundsInRoot()
@@ -162,15 +187,18 @@ class ProPaywallOfferPlacementTest(
 
     /** The states the paywall can be in, and what of the offer each must keep on screen. */
     enum class PaywallState(val status: ProStatus, val required: List<String>, val restoreFailed: Boolean = false) {
-        LOADING(forSale.copy(offer = null, offerState = ProOfferState.LOADING), listOf(CHECKING, SUBSCRIBE)),
-        PRICED(forSale, listOf(PRICE, RENEWAL, SUBSCRIBE)),
+        LOADING(
+            forSale.copy(offer = null, offerState = ProOfferState.LOADING),
+            listOf(CHECKING, STAYS_FREE, SUBSCRIBE)
+        ),
+        PRICED(forSale, listOf(PRICE, RENEWAL, STAYS_FREE, SUBSCRIBE)),
         FREE_TRIAL(
             forSale.copy(offer = forSale.offer?.copy(freeTrial = ProBillingPeriod(1, ProBillingPeriod.Unit.WEEK))),
-            listOf(PRICE, RENEWAL, SUBSCRIBE)
+            listOf(PRICE, RENEWAL, STAYS_FREE, SUBSCRIBE)
         ),
         PRICE_UNAVAILABLE(
             forSale.copy(offer = null, offerState = ProOfferState.FAILED),
-            listOf(MESSAGE, TRY_AGAIN, SUBSCRIBE)
+            listOf(MESSAGE, TRY_AGAIN, STAYS_FREE, SUBSCRIBE)
         ),
         NO_GOOGLE_PLAY(
             ProStatus(
@@ -180,14 +208,21 @@ class ProPaywallOfferPlacementTest(
             ),
             listOf(MESSAGE, SUBSCRIBE)
         ),
-        PURCHASE_PENDING(forSale.copy(isPending = true), listOf(MESSAGE, PRICE, RENEWAL, SUBSCRIBE)),
+        PURCHASE_PENDING(forSale.copy(isPending = true), listOf(MESSAGE, PRICE, RENEWAL, STAYS_FREE, SUBSCRIBE)),
         PURCHASE_FAILED(
             forSale.copy(purchase = ProPurchaseState.FAILED),
-            listOf(MESSAGE, TRY_AGAIN, PRICE, RENEWAL, SUBSCRIBE)
+            listOf(MESSAGE, TRY_AGAIN, PRICE, RENEWAL, STAYS_FREE, SUBSCRIBE)
         ),
-        RESTORE_FAILED(forSale, listOf(MESSAGE, TRY_AGAIN, PRICE, RENEWAL, SUBSCRIBE), restoreFailed = true),
-        ON_HOLD(forSale.copy(isOnHold = true), listOf(MESSAGE, MANAGE_IN_MESSAGE, PRICE, RENEWAL)),
-        SUBSCRIBED(FakeProEntitlementRepository.subscribed(), listOf(PRICE, RENEWAL, SUBSCRIBE));
+        RESTORE_FAILED(
+            forSale,
+            listOf(MESSAGE, TRY_AGAIN, PRICE, RENEWAL, STAYS_FREE, SUBSCRIBE),
+            restoreFailed = true
+        ),
+        ON_HOLD(forSale.copy(isOnHold = true), listOf(MESSAGE, MANAGE_IN_MESSAGE, PRICE, RENEWAL, STAYS_FREE)),
+        SUBSCRIBED(FakeProEntitlementRepository.subscribed(), listOf(PRICE, RENEWAL, STAYS_FREE, SUBSCRIBE));
+
+        /** What the offer shows, which the paywall brings back into view when it changes. */
+        fun offerShown(): List<Any?> = uiState().run { listOf(message, offer, isLoadingOffer, showsSubscribe) }
 
         fun uiState() = ProPaywallUiState(
             proStyles = MapStyleCatalog.proStyles(KEYS),
@@ -208,16 +243,20 @@ class ProPaywallOfferPlacementTest(
 
         private const val PRICE = "price"
         private const val RENEWAL = "renewal"
+        private const val STAYS_FREE = "stays free"
         private const val SUBSCRIBE = "subscribe"
         private const val MESSAGE = "message"
         private const val CHECKING = "checking"
         private const val TRY_AGAIN = "try again"
         private const val MANAGE_IN_MESSAGE = "manage beside the message"
         private const val MORE_BELOW = "more below"
+        private const val PRIVACY = "privacy"
 
         private val MATCHERS: Map<String, SemanticsMatcher> = mapOf(
             PRICE to hasTestTag(OpenHikesTestTags.PRO_PAYWALL_PRICE),
             RENEWAL to hasTestTag(OpenHikesTestTags.PRO_PAYWALL_RENEWAL),
+            STAYS_FREE to hasTestTag(OpenHikesTestTags.PRO_PAYWALL_STAYS_FREE),
+            PRIVACY to hasTestTag(OpenHikesTestTags.PRO_PAYWALL_PRIVACY),
             SUBSCRIBE to hasTestTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE),
             MESSAGE to hasTestTag(OpenHikesTestTags.PRO_PAYWALL_MESSAGE),
             CHECKING to hasText("Checking your subscription."),
