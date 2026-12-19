@@ -739,7 +739,10 @@ own crash-safe journal and hands it to the phone's library.
 - **Surfaces:** the recording's ongoing activity is a plain local-only ongoing notification
   (no foreground service: mirroring holds no sensor) whose stopwatch runs from
   the reading's `elapsedRealtime` anchor. The tile shows minute-precision time,
-  distance, and trail, and offers Pause or Resume through one-use clickable ids
+  distance, and trail, the trail only when the whole line fits the screen and
+  font size the request names (`TileDetailLine`, an estimate that errs toward
+  the distance alone, since ProtoLayout cannot measure text), and offers Pause
+  or Resume through one-use clickable ids
   (`TileClickTokens`); Stop asks for confirmation in the app. Its title says
   which device records, and the watch's own walk, when there is one, is the one
   it shows. With neither recording, a walk of the watch's that waits on the

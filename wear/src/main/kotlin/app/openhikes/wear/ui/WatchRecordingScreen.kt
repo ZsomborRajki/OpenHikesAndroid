@@ -255,7 +255,7 @@ private fun ScalingLazyListScope.activeItems(
         item {
             Text(
                 text = trail,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.forTrailName(),
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 modifier = Modifier.watchListTextPadding()
