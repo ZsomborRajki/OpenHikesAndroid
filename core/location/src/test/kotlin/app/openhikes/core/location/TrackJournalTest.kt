@@ -176,6 +176,38 @@ class TrackJournalTest {
     }
 
     @Test
+    fun theTornTailBreakSurvivesASecondRecoveryBeforeTheFirstFix() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val journal = newJournal(dispatcher)
+        journal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = clock.now().toEpochMilli())
+        journal.append(pointAt(offsetSeconds = 1L))
+        journal.flush()
+        journal.close()
+        journal.journalFile.appendBytes(byteArrayOf(1, 2, 3))
+
+        val firstRecovery = TrackJournal(journal.directory, clock, dispatcher)
+        firstRecovery.reopenForAppending()
+        firstRecovery.close()
+        val metadataBeforeFirstFix = firstRecovery.metadataFile.readText()
+
+        val secondRecovery = TrackJournal(journal.directory, clock, dispatcher)
+        secondRecovery.reopenForAppending()
+        secondRecovery.append(pointAt(offsetSeconds = 30L))
+        secondRecovery.flush()
+        secondRecovery.close()
+        // The point reached disk before the metadata update.
+        secondRecovery.metadataFile.writeText(metadataBeforeFirstFix)
+
+        val thirdRecovery = TrackJournal(journal.directory, clock, dispatcher)
+        thirdRecovery.reopenForAppending()
+        thirdRecovery.append(pointAt(offsetSeconds = 40L))
+        val session = checkNotNull(thirdRecovery.loadSession())
+        assertThat(session.points.map { it.flags })
+            .containsExactly(RecordingPointFlags.NONE, RecordingPointFlags.RESUMED, RecordingPointFlags.NONE)
+            .inOrder()
+    }
+
+    @Test
     fun pauseDiscardingPointsAfterTrimsBackdatedTailAndRecordsPauseInterval() = runTest {
         val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
         val startMillis = clock.now().toEpochMilli()

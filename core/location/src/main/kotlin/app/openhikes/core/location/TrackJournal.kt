@@ -336,16 +336,22 @@ class TrackJournal(
                     val fileSize = handle.seekToEnd()
                     val completeSize = TrackJournalCodec.HEADER_BYTE_COUNT +
                         TrackJournalCodec.pointCount(fileSize).toLong() * TrackJournalCodec.RECORD_BYTE_COUNT
-                    val truncatedTornTail = fileSize != completeSize
-                    if (truncatedTornTail) {
-                        handle.truncate(completeSize)
+                    val tornTail = fileSize != completeSize
+                    val recoveredMeta = if (
+                        tornTail && TrackJournalCodec.decodeIndexedRecords(journalBytes).isNotEmpty()
+                    ) {
+                        // Remember the gap before erasing the bytes that prove it existed.
+                        reopenedMeta.copy(tornTailBreakOffset = completeSize).also(::writeMetadata)
+                    } else {
+                        reopenedMeta
                     }
-                    committedByteCount = handle.seekToEnd()
+                    if (tornTail) handle.truncate(completeSize)
+                    committedByteCount = completeSize
                     hasTornTail = false
-                    pendingBreakOnNextAppend = truncatedTornTail &&
-                        TrackJournalCodec.decodeIndexedRecords(journalBytes).isNotEmpty()
+                    // If the first point was already synced, its break flag is already on disk.
+                    pendingBreakOnNextAppend = recoveredMeta.tornTailBreakOffset == committedByteCount
                     fileHandle = handle
-                    metadata = reopenedMeta
+                    metadata = recoveredMeta
                     sessionGeneration += 1
                     consecutiveFlushFailures = 0
                     lastFlushAtMonotonicMillis = clock.monotonicMillis()
@@ -421,7 +427,7 @@ class TrackJournal(
         val nowMillis = clock.now().toEpochMilli()
         lastFlushAtMonotonicMillis = clock.monotonicMillis()
         metadata?.let { current ->
-            val updated = current.copy(lastUpdatedAtEpochMillis = nowMillis)
+            val updated = current.copy(lastUpdatedAtEpochMillis = nowMillis, tornTailBreakOffset = null)
             metadata = updated
             writeMetadata(updated)
         }
