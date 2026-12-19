@@ -43,7 +43,8 @@
     <string name="map_modes_pro_note">Kaarten met een slotje vereisen OpenHikes Pro.</string>
     <string name="map_modes_pro_choice_note">%1$s vereist OpenHikes Pro, dus de kaart toont de gratis OpenHikes-kaart tot je een abonnement neemt.</string>
     <string name="pro_paywall_header">Lees de ondergrond waarop je wandelt</string>
-    <string name="pro_paywall_subheader">Eén abonnement ontgrendelt elke kaart hieronder. Al het andere in OpenHikes blijft gratis.</string>
+    <string name="pro_paywall_subheader">Eén abonnement ontgrendelt elke kaart hieronder.</string>
+    <string name="pro_paywall_stays_free">Al het andere in OpenHikes blijft gratis.</string>
     <string name="pro_paywall_keeps_osm_free_title">Houdt OpenStreetMap gratis</string>
     <string name="pro_paywall_keeps_osm_free_body">Voor de commerciële kaarten wordt per weergave betaald. Je abonnement dekt ze, zodat OpenStreetMap gratis blijft.</string>
     <string name="pro_paywall_price">%1$s per maand</string>
