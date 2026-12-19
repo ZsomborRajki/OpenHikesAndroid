@@ -1,15 +1,10 @@
 package app.openhikes.core.ui.components
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -29,10 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.TrailWalkPhase
@@ -46,11 +42,14 @@ private val StopDialogOuterHorizontalPadding = 24.dp
 private val StopDialogOuterVerticalPadding = 12.dp
 private val StopDialogInnerHorizontalPadding = 24.dp
 private val StopDialogInnerVerticalPadding = 16.dp
-private const val SCRIM_ALPHA = 0.32f
 
 /**
- * Shared Material 3 in-tree naming overlay shown when stopping a recording with a saveable route,
- * reused by both the Recording screen and the Map Activity Capsule.
+ * The name question asked when a recording with a saveable route is stopped, from the Recording
+ * screen, the Map Activity Capsule, the Quick Settings tile's prompt or an `ask-stop` link alike.
+ *
+ * It is shown in a [QuestionWindow], a dialog window of its own (see there why, #393): the name
+ * field has focus as it opens and again after its clear button, and no key or focus move reaches
+ * the screen behind. Back and a tap outside the card keep recording ([onKeepRecording]).
  */
 @Composable
 fun RecordingStopSaveDialog(
@@ -61,38 +60,27 @@ fun RecordingStopSaveDialog(
     onKeepRecording: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler(onBack = onKeepRecording)
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA))
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onKeepRecording
-            )
-            .padding(
-                horizontal = StopDialogOuterHorizontalPadding,
-                vertical = StopDialogOuterVerticalPadding
-            ),
-        contentAlignment = Alignment.Center
+    val nameFocus = remember { FocusRequester() }
+    QuestionWindow(
+        onDismissRequest = onKeepRecording,
+        margin = PaddingValues(
+            horizontal = StopDialogOuterHorizontalPadding,
+            vertical = StopDialogOuterVerticalPadding
+        ),
+        focusOnOpen = nameFocus
     ) {
         Surface(
             shape = AlertDialogDefaults.shape,
             color = AlertDialogDefaults.containerColor,
             tonalElevation = AlertDialogDefaults.TonalElevation,
-            modifier = Modifier
+            modifier = modifier
                 .widthIn(min = StopDialogMinWidth, max = StopDialogMaxWidth)
                 .fillMaxWidth()
-                .semantics(mergeDescendants = false) {}
-                .clickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() }
-                ) {}
                 .testTag(OpenHikesTestTags.RECORDING_STOP_DIALOG)
         ) {
             StopSaveDialogContent(
                 nameDraft = nameDraft,
+                nameFocus = nameFocus,
                 onNameDraftChange = onNameDraftChange,
                 onSave = onSave,
                 onDiscard = onDiscard,
@@ -105,6 +93,7 @@ fun RecordingStopSaveDialog(
 @Composable
 private fun StopSaveDialogContent(
     nameDraft: String,
+    nameFocus: FocusRequester,
     onNameDraftChange: (String) -> Unit,
     onSave: () -> Unit,
     onDiscard: () -> Unit,
@@ -137,7 +126,11 @@ private fun StopSaveDialogContent(
                 trailingIcon = if (nameDraft.isNotEmpty()) {
                     {
                         IconButton(
-                            onClick = { onNameDraftChange("") },
+                            onClick = {
+                                onNameDraftChange("")
+                                // The button leaves with the text, so the field takes what is typed next.
+                                nameFocus.requestFocus()
+                            },
                             modifier = Modifier.defaultMinSize(
                                 minWidth = DialogButtonMinHeight,
                                 minHeight = DialogButtonMinHeight
@@ -154,6 +147,7 @@ private fun StopSaveDialogContent(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(nameFocus)
                     .testTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD)
             )
         }
