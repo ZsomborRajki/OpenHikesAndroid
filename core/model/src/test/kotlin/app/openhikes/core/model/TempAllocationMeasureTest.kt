@@ -3,11 +3,18 @@ package app.openhikes.core.model
 import com.sun.management.ThreadMXBean
 import java.lang.management.ManagementFactory
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
+/**
+ * Opt-in allocation measurement behind [HikePhotoSearchPlan] reuse across a photo selection, never
+ * part of the gate: it runs only with `OPENHIKES_MEASURE_PHOTO_PLAN=1` in the environment and
+ * prints its numbers. The deterministic build-count tests in `:core:data` guard the behavior.
+ */
 class TempAllocationMeasureTest {
     @Test
     fun measureAllocations() {
+        assumeTrue(System.getenv("OPENHIKES_MEASURE_PHOTO_PLAN") == "1")
         val route = List(50_000) { i ->
             RouteCoordinate(
                 latitude = 47.0 + i * 0.00001,
