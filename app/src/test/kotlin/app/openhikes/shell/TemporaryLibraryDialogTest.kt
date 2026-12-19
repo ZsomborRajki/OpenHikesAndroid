@@ -20,7 +20,8 @@ import org.robolectric.annotation.Config
 
 /**
  * The notice a launch on temporary storage opens with: it says what happened and what it means,
- * readable at 200% text, and goes away with its one button.
+ * that a hike recorded meanwhile is still kept, readable at 200% text, and goes away with its one
+ * button.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w411dp-h891dp-port", fontScale = 2.0f)
@@ -41,6 +42,8 @@ class TemporaryLibraryDialogTest {
 
         composeRule.onNodeWithText(context.getString(R.string.library_storage_temporary_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.library_storage_temporary_body)).assertIsDisplayed()
+        // A hike recorded on this launch is kept, so the notice does not put the hiker off recording.
+        composeRule.onNodeWithText(context.getString(R.string.library_storage_temporary_recording)).assertIsDisplayed()
         composeRule.onNodeWithTag(LibraryStorageTestTags.TEMPORARY_LIBRARY_DISMISS)
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)

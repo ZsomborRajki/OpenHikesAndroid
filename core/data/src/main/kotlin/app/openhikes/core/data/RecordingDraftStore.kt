@@ -2,7 +2,6 @@ package app.openhikes.core.data
 
 import android.database.SQLException
 import androidx.room.withTransaction
-import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
@@ -66,7 +65,7 @@ internal class RecordingDraftStore(
                 }
 
                 val tintIndex = hikeDao.getHikeCount()
-                val boundedTitle = HikeTitle.bounded(title).orEmpty().ifBlank { DEFAULT_DRAFT_TITLE }
+                val boundedTitle = RecordedHike.boundedTitle(title)
                 val entity = HikeEntity(
                     id = hikeId.value,
                     title = boundedTitle,
@@ -226,8 +225,8 @@ internal class RecordingDraftStore(
         prepared: PreparedRecording,
         existing: HikeEntity?
     ): HikeEntity {
-        val boundedTitle = HikeTitle.bounded(title).orEmpty().ifBlank { DEFAULT_DRAFT_TITLE }
-        val boundedCustomName = HikeTitle.bounded(customName)
+        val boundedTitle = RecordedHike.boundedTitle(title)
+        val boundedCustomName = RecordedHike.boundedCustomName(customName)
         val tintHex = existing?.tintHex ?: RouteTint.forIndex(hikeDao.getHikeCount())
         val initialEdit = RouteEdit(
             assembly = prepared.assembly,
@@ -331,9 +330,5 @@ internal class RecordingDraftStore(
             autoSavedTileKeysJson = "[]"
         )
         hikeLocalStateDao.upsert(updated)
-    }
-
-    private companion object {
-        const val DEFAULT_DRAFT_TITLE = "Hike"
     }
 }

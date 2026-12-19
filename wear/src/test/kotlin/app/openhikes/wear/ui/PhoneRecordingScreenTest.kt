@@ -136,6 +136,25 @@ class PhoneRecordingScreenTest {
     }
 
     /**
+     * A Stop a phone launch that could not open its saved hikes kept rather than saved: the hike
+     * has ended on the phone, and the note says it was kept, not saved, until dismissed.
+     */
+    @Test
+    fun aStopThePhoneKeptToSaveLaterSaysSoUnderTheEndedHike() {
+        show(
+            held(WatchPhoneRecordingState.IDLE)
+                .copy(wait = WatchCommandWait(refusal = WatchCommandRefusal.KEPT_UNSAVED))
+        )
+
+        composeRule.onNodeWithText("No hike on your phone").assertIsDisplayed()
+        scrollTo(hasTestTag(WatchTestTags.REFUSAL))
+        composeRule.onNodeWithTag(WatchTestTags.REFUSAL)
+            .assert(hasTextEqualTo("Your phone couldn’t open its saved hikes, so it kept this hike to save later."))
+        composeRule.onNodeWithText("Dismiss").performClick()
+        assertThat(acknowledged).isEqualTo(1)
+    }
+
+    /**
      * A glance at the wrist, with no scroll, on the smallest round watch at the largest font: the
      * clock and the distance, and Pause and Stop whole inside the round screen.
      */

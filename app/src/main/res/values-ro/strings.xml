@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">Drumețiile salvate nu sunt disponibile</string>
     <string name="library_storage_temporary_body">OpenHikes nu a putut deschide drumețiile salvate. Această lansare folosește stocare temporară, deci modificările se vor pierde la următoarea lansare. Datele existente au rămas neatinse.</string>
+    <string name="library_storage_temporary_recording">O excepție: o drumeție pe care o înregistrați acum rămâne pe acest dispozitiv și va fi adăugată automat la drumețiile salvate când OpenHikes le va putea deschide din nou. Doar o drumeție poate aștepta astfel, deci nu puteți înregistra alta până nu este salvată sau o abandonați.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Căutați în această zonă</string>
     <string name="map_search_area_searching">Se caută…</string>

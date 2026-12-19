@@ -3,6 +3,8 @@ package app.openhikes.core.location
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.common.RecordingTitleWords
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -18,6 +20,19 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Restores interrupted recording sessions from disk [TrackJournal] across app restarts and process death.
+ *
+ * A journal holding a session that is not yet in the hike library is never let go of here,
+ * whatever failed: it is saved, brought back as the recording it was, or kept as it is on disk
+ * ([KeptRecording]) to be tried again, by the next launch, the next attempt to start a recording,
+ * or the hiker. Only its save or the hiker's own Discard deletes it.
+ *
+ * On a launch that could not open the hike library ([LibraryStorage]) the journal is all there is:
+ * a recording under way comes back from it as on any launch, but claims no draft (the stand-in's
+ * would be gone at the next launch) and sweeps none (the library's cannot be read). A stopped one
+ * is left exactly as it is on disk and published as kept, for the first launch that can open the
+ * library, which saves it here as it saves a Stop the process died during. A stopped one too short
+ * to save comes back as a Stop on any launch leaves it: too short, for the hiker to discard or
+ * carry on with, never kept for a save that would refuse it.
  */
 @Suppress("LongParameterList")
 internal class RecordingRecoverySupport(
@@ -33,67 +48,114 @@ internal class RecordingRecoverySupport(
     private val journal: TrackJournal,
     private val serviceBridge: RecordingServiceBridge,
     private val hikeReminderController: HikeReminderController,
+    private val libraryStorage: LibraryStorage,
     private val onParkPausedSensors: () -> Unit,
-    private val finalizeSession: suspend (TrackJournalSession, String?) -> Result<Hike>
+    private val finalizeSession: suspend (TrackJournalSession, String?) -> Result<Hike>,
+    private val summarize: suspend (TrackJournalSession, String?) -> KeptRecordingSummary
 ) {
     suspend fun recoverOpenSession(automaticallyResume: Boolean) {
         val current = runtime.stateFlow.value
         val canRecover = current.phase == RecordingPhase.IDLE || current.phase == RecordingPhase.RECOVERING
-        if (canRecover) {
-            runtime.stateFlow.value = current.copy(phase = RecordingPhase.RECOVERING)
-            val loadedSession = runCatching { journal.loadSession() }.getOrElse { error ->
-                runtime.fail(
-                    RecordingFailure.Storage(error.message ?: "Recovery failed"),
-                    endLocationUpdates = false
-                )
-                return
-            }
-            if (loadedSession == null) {
-                runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = null) }
+        if (!canRecover) return
+        runtime.stateFlow.value = current.copy(phase = RecordingPhase.RECOVERING)
+        val loadedSession = try {
+            journal.loadSession()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: TrackJournalException) {
+            // Unreadable now is not unreadable for good (a version this one cannot read, a storage
+            // error): it is kept, for the hiker to discard, never replaced by the next start.
+            keep(KeptRecording(sessionId = null, waitsFor = KeptRecordingWait.SAVE_RETRY))
+            return
+        }
+        val libraryDurable = libraryStorage.isDurable()
+        // Whatever the journal holds now says whether a hike is kept, nothing before it.
+        runtime.keptRecording = null
+        val normalized = loadedSession?.let { RecordingPreparation.normalizedPoints(it.points) }
+        when {
+            loadedSession == null || normalized == null -> {
+                if (libraryDurable) {
+                    runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = null) }
+                }
                 runtime.resetSession()
-            } else if (prepareRecoveredRuntime(loadedSession)) {
-                val normalized = RecordingPreparation.normalizedPoints(loadedSession.points)
-                liveTrailMatcher.rebuildFromNormalized(normalized)
-                runtime.rebuildLiveState(normalized)
-                // The answer was held only by the launch that asked, so this one asks again about
-                // the same first point. A walk already stopped is saved below, likely before the
-                // answer is back, and is then named as one the lookup found nothing for.
-                normalized.firstOrNull()?.let { first ->
-                    startTownNamer.nameStart(loadedSession.metadata.sessionId, first.coordinate)
-                }
-                if (loadedSession.metadata.endedAtEpochMillis != null) {
-                    // Stop wrote the name its sheet showed into the journal; a stop that showed none
-                    // wrote the draft's own time-of-day name, which the save may still improve on.
-                    runtime.lastOfferedTitle = loadedSession.metadata.title?.takeUnless { title ->
-                        title == RecordingTitle.defaultTitle(loadedSession.metadata.startedAtEpochMillis, titleWords)
-                    }
-                    finalizeSession(
-                        loadedSession.copy(points = normalized),
-                        loadedSession.metadata.customName
-                    )
-                } else {
-                    finishActiveRecovery(loadedSession, normalized, automaticallyResume)
-                }
             }
+            loadedSession.metadata.savedAtEpochMillis != null -> {
+                // Saved already, and only its deletion failed: let go of it, never save it again.
+                runCatching { journal.discard() }
+                runtime.resetSession()
+            }
+            loadedSession.metadata.endedAtEpochMillis != null &&
+                !libraryDurable &&
+                RecordingPreparation.hasDrawableLeg(normalized) -> keep(
+                KeptRecording(
+                    sessionId = loadedSession.metadata.sessionId,
+                    summary = summarize(loadedSession, loadedSession.metadata.title),
+                    waitsFor = KeptRecordingWait.LIBRARY
+                )
+            )
+            !prepareRecoveredRuntime(loadedSession, libraryDurable) -> keep(
+                KeptRecording(
+                    sessionId = loadedSession.metadata.sessionId,
+                    summary = summarize(loadedSession, loadedSession.metadata.title),
+                    waitsFor = KeptRecordingWait.SAVE_RETRY
+                )
+            )
+            else -> restore(loadedSession, normalized, automaticallyResume)
         }
     }
 
-    private suspend fun prepareRecoveredRuntime(session: TrackJournalSession): Boolean {
+    private fun keep(kept: KeptRecording) {
+        runtime.keptRecording = kept
+        runtime.resetSession()
+    }
+
+    private suspend fun restore(
+        loadedSession: TrackJournalSession,
+        normalized: List<RecordingPoint>,
+        automaticallyResume: Boolean
+    ) {
+        liveTrailMatcher.rebuildFromNormalized(normalized)
+        runtime.rebuildLiveState(normalized)
+        // The answer was held only by the launch that asked, so this one asks again about
+        // the same first point. A walk already stopped is saved below, likely before the
+        // answer is back, and is then named as one the lookup found nothing for.
+        normalized.firstOrNull()?.let { first ->
+            startTownNamer.nameStart(loadedSession.metadata.sessionId, first.coordinate)
+        }
+        if (loadedSession.metadata.endedAtEpochMillis != null) {
+            // Stop wrote the name its sheet showed into the journal; a stop that showed none
+            // wrote the draft's own time-of-day name, which the save may still improve on.
+            runtime.lastOfferedTitle = loadedSession.metadata.title?.takeUnless { title ->
+                title == RecordingTitle.defaultTitle(loadedSession.metadata.startedAtEpochMillis, titleWords)
+            }
+            finalizeSession(
+                loadedSession.copy(points = normalized),
+                loadedSession.metadata.customName
+            )
+        } else {
+            finishActiveRecovery(loadedSession, normalized, automaticallyResume)
+        }
+    }
+
+    /**
+     * Makes the session's draft on a launch that can open the library, as its start would have (a
+     * recording kept on a launch that could not has none yet). `false` when that fails, which
+     * changes nothing: the journal is kept for the next try.
+     */
+    private suspend fun prepareRecoveredRuntime(session: TrackJournalSession, libraryDurable: Boolean): Boolean {
         val sessionId = session.metadata.sessionId
-        runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = HikeId(sessionId)) }
         val draftTitle = session.metadata.title
             ?: RecordingTitle.defaultTitle(session.metadata.startedAtEpochMillis, titleWords)
-        val draftClaim = hikeRepository.createOrClaimRecordingDraft(
-            hikeId = HikeId(sessionId),
-            startedAtEpochMillis = session.metadata.startedAtEpochMillis,
-            title = draftTitle
-        )
-        if (draftClaim.isFailure) {
-            runtime.fail(
-                RecordingFailure.Save(draftClaim.exceptionOrNull()?.message ?: "Draft recovery failed"),
-                endLocationUpdates = false
+        if (libraryDurable) {
+            runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = HikeId(sessionId)) }
+            val draftClaim = hikeRepository.createOrClaimRecordingDraft(
+                hikeId = HikeId(sessionId),
+                startedAtEpochMillis = session.metadata.startedAtEpochMillis,
+                title = draftTitle
             )
-            return false
+            if (draftClaim.isFailure) return false
+        } else {
+            runtime.hasUnreadableDraft = true
         }
         runtime.fixWindow = RecordingFixWindow(
             session.metadata.pausedIntervals.lastOrNull()?.endedAtEpochMillis

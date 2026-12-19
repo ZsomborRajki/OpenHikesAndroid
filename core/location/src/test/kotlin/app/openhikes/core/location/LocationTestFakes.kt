@@ -357,8 +357,14 @@ internal class LocalFakeHikeRepository : HikeRepository {
     var nextFinalizeFailure: Throwable? = null
     var nextDeleteRecordingDraftFailure: Throwable? = null
     var createDraftGate: CompletableDeferred<Unit>? = null
+
+    /** Number of upcoming draft claims that fail as a full phone's database write would. */
+    var failingDraftClaims: Int = 0
     var finalizeGate: CompletableDeferred<Unit>? = null
     var lastFinalizedPrepared: PreparedRecording? = null
+    var lastFinalizedEndedAtEpochMillis: Long? = null
+    var finalizeCount: Int = 0
+        private set
 
     /** Number of upcoming [observeHike] reads that fail as an unreadable database would. */
     var failingHikeLookups: Int = 0
@@ -544,12 +550,32 @@ internal class LocalFakeHikeRepository : HikeRepository {
 
     fun getHike(hikeId: HikeId): Hike? = hikesState.value.firstOrNull { it.id == hikeId }
 
+    /** Changes a saved hike as the hiker's rename or deletion would, between two launches. */
+    fun replaceHikeForTest(hikeId: HikeId, transform: (Hike) -> Hike?) {
+        hikesState.update { hikes -> hikes.mapNotNull { if (it.id == hikeId) transform(it) else it } }
+    }
+
     override suspend fun createOrClaimRecordingDraft(
         hikeId: HikeId,
         startedAtEpochMillis: Long,
         title: String
     ): Result<Hike> {
         createDraftGate?.await()
+        val failsThisClaim = failingDraftClaims > 0
+        if (failsThisClaim) failingDraftClaims -= 1
+        // As the library does: a hike already there is answered as it is, and only a draft is claimed.
+        val existing = getHike(hikeId)
+        if (existing?.isRecording == true && !failsThisClaim) {
+            localStateMap.update { it + (hikeId to HikeLocalState(hikeId = hikeId, ownsRecordingDraft = true)) }
+        }
+        return when {
+            failsThisClaim -> Result.failure(java.io.IOException("database or disk is full"))
+            existing != null -> Result.success(existing)
+            else -> createDraft(hikeId, startedAtEpochMillis, title)
+        }
+    }
+
+    private fun createDraft(hikeId: HikeId, startedAtEpochMillis: Long, title: String): Result<Hike> {
         val draft = Hike(
             id = hikeId,
             title = HikeTitle.bounded(title).orEmpty().ifBlank { "Hike" },
@@ -574,6 +600,10 @@ internal class LocalFakeHikeRepository : HikeRepository {
         finalizeGate?.await()
         var lastPrepared: PreparedRecording? = null
         val failure = nextFinalizeFailure?.also { nextFinalizeFailure = null }
+        // As the library does: a hike saved already is answered as it is, never saved over.
+        getHike(hikeId)?.takeIf { failure == null && !it.isRecording }?.let { saved ->
+            return Result.success(saved)
+        }
         val initialEdit = app.openhikes.core.model.RouteEdit(
             assembly = prepared.assembly,
             notOnFoot = prepared.notOnFoot
@@ -597,6 +627,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
         } else {
             lastPrepared = prepared
             lastFinalizedPrepared = lastPrepared
+            lastFinalizedEndedAtEpochMillis = endedAtEpochMillis
+            finalizeCount += 1
             hikesState.update { it.filterNot { h -> h.id == hikeId } + finalized }
             localStateMap.update { it + (hikeId to HikeLocalState(hikeId = hikeId, ownsRecordingDraft = false)) }
             Result.success(finalized)

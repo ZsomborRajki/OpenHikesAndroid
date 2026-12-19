@@ -222,6 +222,99 @@ class TrackJournalTest {
         }
     }
 
+    @Test
+    fun retitlingAFinishedSessionChangesItsTitleAloneAndSurvivesAReopen() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val directory = tempFolder.newFolder()
+        val journal = TrackJournal(directory = directory, clock = clock, ioDispatcher = dispatcher)
+        val startedAt = clock.now().toEpochMilli()
+        journal.start(sessionId = "kept", startedAtEpochMillis = startedAt, title = "Hike")
+        journal.append(pointAt(offsetSeconds = 0L))
+        journal.pause(startedAt + 5_000L)
+        journal.resume(startedAt + 65_000L)
+        journal.append(pointAt(offsetSeconds = 70L))
+        journal.finish(atEpochMillis = startedAt + 80_000L, title = "Morning Hike", customName = "Ridge Loop")
+        val finished = checkNotNull(journal.loadSession())
+
+        journal.retitle("Morning Hike near Zermatt")
+
+        val reopened = checkNotNull(
+            TrackJournal(directory = directory, clock = clock, ioDispatcher = dispatcher).loadSession()
+        )
+        assertThat(reopened.metadata).isEqualTo(finished.metadata.copy(title = "Morning Hike near Zermatt"))
+        assertThat(reopened.points).isEqualTo(finished.points)
+    }
+
+    /**
+     * A session counts as unsaved from its start until it is marked saved, a mark that changes
+     * nothing else and is refused for another session; unreadable metadata counts as unsaved.
+     */
+    @Test
+    fun aSessionIsUnsavedUntilMarkedSavedAndTheMarkKeepsEverythingElse() = runTest {
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        val sessionId = UUID.randomUUID().toString()
+        assertThat(journal.holdsUnsavedSession()).isFalse()
+
+        journal.start(sessionId = sessionId, startedAtEpochMillis = clock.now().toEpochMilli(), title = "Ridge")
+        journal.append(pointAt(offsetSeconds = 1L))
+        journal.finish(atEpochMillis = clock.now().toEpochMilli() + 60_000L, customName = "Ridge Loop")
+        assertThat(journal.holdsUnsavedSession()).isTrue()
+        val before = checkNotNull(journal.loadSession())
+
+        assertThrows(TrackJournalException::class.java) {
+            kotlinx.coroutines.runBlocking { journal.markSaved(UUID.randomUUID().toString()) }
+        }
+        assertThat(journal.holdsUnsavedSession()).isTrue()
+
+        clock.advanceBy(Duration.ofSeconds(5))
+        journal.markSaved(sessionId)
+
+        assertThat(journal.holdsUnsavedSession()).isFalse()
+        val after = checkNotNull(journal.loadSession())
+        assertThat(after.metadata.savedAtEpochMillis).isEqualTo(clock.now().toEpochMilli())
+        assertThat(after.metadata.copy(savedAtEpochMillis = null)).isEqualTo(before.metadata)
+        assertThat(after.points).isEqualTo(before.points)
+
+        journal.metadataFile.writeText("{ not json")
+        assertThat(journal.holdsUnsavedSession()).isTrue()
+    }
+
+    /**
+     * A new session never replaces one not yet in the library, readable or not, and leaves its files
+     * byte for byte; once that one is marked saved, or discarded, a new one starts.
+     */
+    @Test
+    fun startRefusesToReplaceAnUnsavedSessionUntilItIsMarkedSaved() = runTest {
+        val journal = newJournal(UnconfinedTestDispatcher(testScheduler))
+        val keptId = UUID.randomUUID().toString()
+        journal.start(sessionId = keptId, startedAtEpochMillis = clock.now().toEpochMilli(), title = "Ridge")
+        journal.append(pointAt(offsetSeconds = 1L))
+        journal.finish(atEpochMillis = clock.now().toEpochMilli() + 60_000L)
+        val keptPoints = journal.journalFile.readBytes()
+        val keptMetadata = journal.metadataFile.readBytes()
+
+        assertThrows(TrackJournalException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                journal.start(sessionId = "next", startedAtEpochMillis = clock.now().toEpochMilli())
+            }
+        }
+        assertThat(journal.journalFile.readBytes()).isEqualTo(keptPoints)
+        assertThat(journal.metadataFile.readBytes()).isEqualTo(keptMetadata)
+
+        journal.metadataFile.writeText("{ not json")
+        assertThrows(TrackJournalException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                journal.start(sessionId = "next", startedAtEpochMillis = clock.now().toEpochMilli())
+            }
+        }
+        assertThat(journal.journalFile.readBytes()).isEqualTo(keptPoints)
+
+        journal.metadataFile.writeBytes(keptMetadata)
+        journal.markSaved(keptId)
+        journal.start(sessionId = "next", startedAtEpochMillis = clock.now().toEpochMilli())
+        assertThat(checkNotNull(journal.loadSession()).metadata.sessionId).isEqualTo("next")
+    }
+
     private fun newJournal(dispatcher: kotlinx.coroutines.CoroutineDispatcher): TrackJournal = TrackJournal(
         directory = tempFolder.newFolder(),
         clock = clock,

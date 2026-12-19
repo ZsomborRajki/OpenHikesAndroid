@@ -15,6 +15,7 @@ import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
+import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
@@ -228,12 +229,7 @@ internal class HikePhotoImportStore(
 
     /** Writes [hike] as [format] into the share cache for Android's share sheet. */
     suspend fun prepareShareFile(hike: Hike, format: HikeExportFormat): Result<PreparedShareFile> = when (format) {
-        HikeExportFormat.GPX -> {
-            val exported = withContext(defaultDispatcher) { GpxExporter.export(hike) }
-            shareFiles.write(exported.fileName, format.mimeType) { output ->
-                output.write(exported.xml.toByteArray(Charsets.UTF_8))
-            }
-        }
+        HikeExportFormat.GPX -> prepareGpxShareFile(withContext(defaultDispatcher) { GpxExporter.export(hike) })
 
         HikeExportFormat.PHOTO_ARCHIVE -> withContext(ioDispatcher) {
             runPhotoCatching {
@@ -242,6 +238,12 @@ internal class HikePhotoImportStore(
             }
         }
     }
+
+    /** Writes [exported] into the share cache under its file name, as a hike's GPX share is written. */
+    suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
+        shareFiles.write(exported.fileName, HikeExportFormat.GPX.mimeType) { output ->
+            output.write(exported.xml.toByteArray(Charsets.UTF_8))
+        }
 
     private suspend fun prepareArchiveExport(hike: Hike, requirePhotos: Boolean = false): PreparedArchiveExport {
         val filesById = collectArchiveFiles(hike)

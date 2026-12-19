@@ -120,6 +120,26 @@ class RecordingViewModelReviewPromptTest {
         assertThat(reviewPrompt.asked).isEmpty()
     }
 
+    /**
+     * On a launch that could not open the hike library the Save keeps the recording for a later
+     * launch to save, and that launch saves it silently: nothing asks here or then.
+     */
+    @Test
+    fun aSaveThatKeepsTheRecordingForALaterLaunchAsksNothing() = runTest {
+        controller.keepsStopsUnsaved = true
+        val viewModel = openScreen()
+        startRecordingWithALine(viewModel)
+        viewModel.onAction(RecordingAction.Stop)
+        advanceUntilIdle()
+
+        viewModel.onAction(RecordingAction.ConfirmStopSave)
+        advanceUntilIdle()
+
+        assertThat(controller.state.value.keptRecording).isNotNull()
+        assertThat(viewModel.uiState.value.savedHikeId).isNull()
+        assertThat(reviewPrompt.asked).isEmpty()
+    }
+
     @Test
     fun aSaveFromTheQuestionAnExportedLinkPutUpAsksOnceTheHikerSaves() = runTest {
         val viewModel = openScreen()

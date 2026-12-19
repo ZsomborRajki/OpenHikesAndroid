@@ -3,6 +3,7 @@ package app.openhikes.shell
 import app.openhikes.core.common.AppReviewPrompt
 import app.openhikes.core.common.walkWasEndedAndSaved
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingKeptException
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.location.TrailWalkPermissionIssue
@@ -85,6 +86,10 @@ internal class MapActivityCapsuleCoordinator(
                 recordingController.consumeCompletedSave(saved.id)
                 emitEnding(ActivityEnding.RecordingSaved(saved.id))
                 appReviewPrompt.ask(AppReviewMoment.RECORDING_NAMED)
+            }.onFailure { error ->
+                // Kept for a launch that can open the library: no hike to open, and no rating asked
+                // after a Save that saved nothing yet.
+                if (error is RecordingKeptException) emitEnding(ActivityEnding.RecordingKept)
             }
         }
     }

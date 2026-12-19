@@ -35,6 +35,7 @@
     <string name="refusal_finish_on_phone">Ολοκληρώστε αυτή την πεζοπορία στο τηλέφωνο.</string>
     <string name="refusal_phone_unreachable">Δεν ήταν δυνατή η σύνδεση με το τηλέφωνο. Δοκιμάστε ξανά.</string>
     <string name="refusal_recording_changed">Αυτή η πεζοπορία έχει τελειώσει στο τηλέφωνο.</string>
+    <string name="refusal_kept_unsaved">Το τηλέφωνο δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες, οπότε κράτησε αυτή την πεζοπορία για να την αποθηκεύσει αργότερα.</string>
     <string name="refusal_stale_button">Αυτό το κουμπί δεν ήταν ενημερωμένο. Ελέγξτε την πεζοπορία και δοκιμάστε ξανά.</string>
     <string name="refusal_dismiss">Παράβλεψη</string>
     <string name="ongoing_channel_name">Πεζοπορία στο τηλέφωνο</string>

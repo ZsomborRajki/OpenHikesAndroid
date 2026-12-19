@@ -244,6 +244,32 @@ class WatchRecordingMirrorTest {
         assertThat(pushes().last().state).isEqualTo(WatchPhoneRecordingState.IDLE)
     }
 
+    /**
+     * A phone launch that could not open its hike library keeps the stopped hike to save later:
+     * the recording ends, and the watch is told it was kept rather than saved.
+     */
+    @Test
+    fun stopFromTheWatchOnAPhoneThatCannotOpenItsLibraryIsToldTheHikeIsKept() = runTest {
+        startMirror()
+        recording.keepsStopsUnsaved = true
+        recording.start()
+        recording.emitTrace(
+            RecordingTraceSnapshot(points = listOf(RouteCoordinate(47.0, 11.0), RouteCoordinate(47.001, 11.001)))
+        )
+        walk(150.0)
+        runCurrent()
+
+        press(WatchRecordingAction.STOP, id = "s1")
+        runCurrent()
+
+        assertThat(recording.stopCount).isEqualTo(1)
+        assertThat(recording.state.value.keptRecording).isNotNull()
+        val kept = outcomes().single()
+        assertThat(kept.refusal).isEqualTo(WatchCommandRefusal.KEPT_UNSAVED)
+        assertThat(kept.recording.state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        assertThat(pushes().last().state).isEqualTo(WatchPhoneRecordingState.IDLE)
+    }
+
     @Test
     fun stopFromTheWatchNeverDiscardsAShortHikeWithKeepsakes() = runTest {
         startMirror()

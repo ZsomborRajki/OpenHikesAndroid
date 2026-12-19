@@ -35,6 +35,7 @@
     <string name="refusal_finish_on_phone">Dokończ tę wędrówkę na telefonie.</string>
     <string name="refusal_phone_unreachable">Nie można połączyć się z telefonem. Spróbuj ponownie.</string>
     <string name="refusal_recording_changed">Ta wędrówka zakończyła się na telefonie.</string>
+    <string name="refusal_kept_unsaved">Telefon nie mógł otworzyć zapisanych wędrówek, więc zachował tę wędrówkę, by zapisać ją później.</string>
     <string name="refusal_stale_button">Ten przycisk był nieaktualny. Sprawdź wędrówkę i spróbuj ponownie.</string>
     <string name="refusal_dismiss">Zamknij</string>
     <string name="ongoing_channel_name">Wędrówka na telefonie</string>

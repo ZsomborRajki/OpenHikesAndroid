@@ -35,6 +35,7 @@
     <string name="refusal_finish_on_phone">Termine esta caminhada no telemóvel.</string>
     <string name="refusal_phone_unreachable">Não foi possível contactar o telemóvel. Tente novamente.</string>
     <string name="refusal_recording_changed">Essa caminhada terminou no telemóvel.</string>
+    <string name="refusal_kept_unsaved">O telemóvel não conseguiu abrir as caminhadas guardadas, por isso manteve esta caminhada para a guardar mais tarde.</string>
     <string name="refusal_stale_button">Esse botão estava desatualizado. Verifique a caminhada e tente novamente.</string>
     <string name="refusal_dismiss">Ignorar</string>
     <string name="ongoing_channel_name">Caminhada no telemóvel</string>

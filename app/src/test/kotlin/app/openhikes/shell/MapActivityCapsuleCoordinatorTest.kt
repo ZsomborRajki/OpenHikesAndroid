@@ -83,6 +83,31 @@ class MapActivityCapsuleCoordinatorTest {
         assertThat(coordinator.endingEvent.value?.ending).isEqualTo(ActivityEnding.RecordingSaved(draftId))
     }
 
+    /**
+     * A launch that could not open the hike library keeps the stopped recording to save later: the
+     * capsule's Stop ends it as kept, not saved, and the save it is not asks for no rating.
+     */
+    @Test
+    fun aStopOnALaunchThatCannotOpenTheLibraryEndsTheRecordingKept() = runTest {
+        val recorder = FakeRecordingController().apply { keepsStopsUnsaved = true }
+        val reviewPrompt = FakeAppReviewPrompt()
+        val coordinator = MapActivityCapsuleCoordinator(recorder, FakeTrailWalkController(), this, reviewPrompt)
+        val draftId = startDrawableRecording(recorder)
+
+        coordinator.onStopRequested(recordingControls(recorder))
+        advanceUntilIdle()
+        coordinator.onRecordingNameDraftChanged("Summit Day")
+        coordinator.onRecordingSaveConfirmed()
+        advanceUntilIdle()
+
+        assertThat(recorder.lastCustomName).isEqualTo("Summit Day")
+        assertThat(recorder.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        assertThat(recorder.state.value.keptRecording?.sessionId).isEqualTo(draftId.value)
+        assertThat(coordinator.recordingPrompt.value.isShowingAnyDialog).isFalse()
+        assertThat(coordinator.endingEvent.value?.ending).isEqualTo(ActivityEnding.RecordingKept)
+        assertThat(reviewPrompt.asked).isEmpty()
+    }
+
     @Test
     fun discardFromNameDialogAsksOnceMoreAndDiscardsOnlyWhenConfirmed() = runTest {
         val recorder = FakeRecordingController()

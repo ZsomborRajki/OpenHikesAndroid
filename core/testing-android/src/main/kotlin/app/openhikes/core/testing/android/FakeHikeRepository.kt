@@ -1520,6 +1520,26 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         }
     }
 
+    /** The GPX files [prepareGpxShareFile] was handed, oldest first. */
+    val sharedGpxFiles: MutableList<ExportedGpx> = mutableListOf()
+
+    /** Names the file the real repository would write, without writing anything or reading the library. */
+    override suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> {
+        shareGate?.await()
+        nextShareFailure?.let { failure ->
+            nextShareFailure = null
+            return Result.failure(failure)
+        }
+        sharedGpxFiles += exported
+        val prepared = PreparedShareFile(
+            file = File(File("shared_hikes", UUID.randomUUID().toString()), exported.fileName),
+            displayName = exported.fileName,
+            mimeType = HikeExportFormat.GPX.mimeType
+        )
+        preparedShares += prepared
+        return Result.success(prepared)
+    }
+
     private fun buildFakeHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive> {
         val failure = nextExportFailure?.also { nextExportFailure = null }
         val hike = if (failure == null) hikesState.value.firstOrNull { it.id == hikeId } else null

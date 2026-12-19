@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">Uložené túry nejsou k dispozici</string>
     <string name="library_storage_temporary_body">Uložené túry se nepodařilo otevřít. Toto spuštění používá dočasné úložiště, takže změny po dalším spuštění nezůstanou. Stávající data zůstala nedotčená.</string>
+    <string name="library_storage_temporary_recording">Jedna výjimka: túra, kterou teď zaznamenáte, zůstane v tomto zařízení a sama se přidá k uloženým túrám, až je OpenHikes znovu otevře. Takto může čekat jen jedna túra, takže další nelze zaznamenat, dokud nebude uložena nebo ji nezahodíte.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Hledat v této oblasti</string>
     <string name="map_search_area_searching">Hledání…</string>

@@ -45,7 +45,9 @@ data class RecordingUiState(
     val pendingOpenPlaceId: String? = null,
     val photos: List<HikePhoto> = emptyList(),
     val pendingOpenPhotoId: String? = null,
-    val showAddPlaceTip: Boolean = false
+    val showAddPlaceTip: Boolean = false,
+    /** The kept hike's card ([RecordingSessionState.keptRecording]): its share and discard. */
+    val keptCard: KeptRecordingCardState = KeptRecordingCardState()
 ) {
     val activeHikeId: HikeId?
         get() = session.sessionId?.takeIf { session.isActive }?.let(::HikeId)
@@ -95,19 +97,35 @@ sealed interface RecordingAction {
 
     /** The hiker answered Android's prompt. */
     data object MotionAccessAnswered : RecordingAction
+
+    /** *Share GPX File* on the kept hike's card: the hike stays kept. */
+    data object ShareKeptRecording : RecordingAction
+
+    /** *Discard* on the kept hike's card: asks first. */
+    data object RequestDiscardKeptRecording : RecordingAction
+
+    /** The hiker confirmed deleting the kept hike from this device. */
+    data object ConfirmDiscardKeptRecording : RecordingAction
+
+    data object DismissDiscardKeptRecording : RecordingAction
+
+    /** *Try again* on the card of a kept hike whose save failed: the save runs again. */
+    data object TryAgainKeptRecording : RecordingAction
 }
 
 /**
  * Chip-row actions for the recording sheet, offered only while a hike is actually being recorded
- * so photos and places always have a hike to attach to.
+ * so photos and places always have a hike to attach to. A recording on a launch that could not open
+ * the hike library has none until a later launch saves it, so it offers neither.
  */
 internal fun RecordingUiState.sheetContextActions(onAction: (RecordingAction) -> Unit): SheetContextActions {
     val isRecordingHike = activeHikeId != null
+    val takesKeepsakes = isRecordingHike && !session.libraryUnavailable
     return SheetContextActions(
-        showPhotoActions = isRecordingHike,
+        showPhotoActions = takesKeepsakes,
         onTakePhoto = { onAction(RecordingAction.TakePhoto) },
         onAddPhotosFromLibrary = { onAction(RecordingAction.AddPhotosFromLibrary) },
-        showAddPlace = isRecordingHike,
+        showAddPlace = takesKeepsakes,
         onAddPlace = { onAction(RecordingAction.AddPlace) },
         showMotionSensors = isRecordingHike && offerMotionAccess,
         onMotionSensors = { onAction(RecordingAction.OpenMotionAccess) }

@@ -29,7 +29,8 @@ import javax.inject.Singleton
  * refused before anything is read or written, and the screen that asked says it did not happen: a
  * GPX import fails with [GpxImportFailure.LIBRARY_UNAVAILABLE], the others with
  * [LibraryUnavailableException]; a watch walk stays on the watch, which offers it again later. A
- * recording is refused by the recording engine itself, and a library restore by its own repository.
+ * recording never reaches this repository on such a launch: the recording engine keeps it in its
+ * journal until a launch that can save it. A library restore is refused by its own repository.
  */
 @Singleton
 internal class DurableLibraryHikeRepository(

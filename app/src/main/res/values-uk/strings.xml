@@ -41,6 +41,7 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="library_storage_temporary_title">Збережені походи недоступні</string>
     <string name="library_storage_temporary_body">Не вдалося відкрити збережені походи. Під час цього запуску OpenHikes використовує тимчасове сховище, тому зміни не збережуться після перезапуску. Наявні дані не змінено.</string>
+    <string name="library_storage_temporary_recording">Один виняток: похід, який ви запишете зараз, залишиться на цьому пристрої й сам буде доданий до збережених походів, коли OpenHikes знову зможе їх відкрити. Так може чекати лише один похід, тому інший не можна записати, доки цей не збережеться або ви його не видалите.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Шукати тут</string>
     <string name="map_search_area_searching">Пошук…</string>
