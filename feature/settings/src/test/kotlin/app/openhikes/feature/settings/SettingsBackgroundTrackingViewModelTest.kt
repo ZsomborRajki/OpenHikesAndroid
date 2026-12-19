@@ -14,6 +14,7 @@ import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeKeptTileStore
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -191,7 +192,8 @@ class SettingsBackgroundTrackingViewModelTest {
             healthConnectGateway = FakeHealthConnectGateway(),
             motionSensorAccess = FakeMotionSensorAccess(),
             proEntitlementRepository = FakeProEntitlementRepository(),
-            backgroundTrailTracking = tracking
+            backgroundTrailTracking = tracking,
+            keptTileStore = FakeKeptTileStore()
         )
         backgroundScope.launch { viewModel.uiState.collect {} }
         advanceUntilIdle()

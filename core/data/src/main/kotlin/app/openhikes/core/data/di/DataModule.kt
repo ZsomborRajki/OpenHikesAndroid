@@ -33,6 +33,7 @@ import app.openhikes.core.data.DefaultWeatherRepository
 import app.openhikes.core.data.DownloadedElevationSquares
 import app.openhikes.core.data.DownloadedTrailCells
 import app.openhikes.core.data.DurableLibraryHikeRepository
+import app.openhikes.core.data.FileKeptTileStore
 import app.openhikes.core.data.FileWeatherReadingStore
 import app.openhikes.core.data.FileWidgetSnapshotStore
 import app.openhikes.core.data.FirstRunTipsRepository
@@ -43,6 +44,7 @@ import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.LaunchAwareCommonsPhotoRefetchSource
 import app.openhikes.core.data.LaunchAwareCommonsPhotoSource
 import app.openhikes.core.data.LaunchAwareCuratedTrailSource
@@ -328,6 +330,26 @@ object OfflineStoreProvidesModule {
             File(context.noBackupFilesDir, OfflineCountryStore.DIRECTORY_NAME)
         }
         return OfflineCountryStore(directory)
+    }
+
+    /**
+     * The tiles *Auto-Save Tiles* keeps, in `noBackupFilesDir`. A UI test with an in-memory library
+     * gets a folder of its own, as its photos do, so no run sees another's tiles.
+     */
+    @Provides
+    @Singleton
+    fun provideKeptTileStore(
+        @ApplicationContext context: Context,
+        launchConfigHolder: LaunchConfigHolder,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ): KeptTileStore {
+        val config = launchConfigHolder.current.value
+        val directory = if (config.isUiTesting && config.useInMemoryDatabase) {
+            File(context.cacheDir, "ui_test_kept_tiles_${UUID.randomUUID()}")
+        } else {
+            File(context.noBackupFilesDir, FileKeptTileStore.DIRECTORY_NAME)
+        }
+        return FileKeptTileStore(root = directory, ioDispatcher = ioDispatcher)
     }
 
     @Provides

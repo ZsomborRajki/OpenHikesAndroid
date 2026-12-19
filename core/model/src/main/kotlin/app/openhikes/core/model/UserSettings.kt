@@ -5,9 +5,9 @@ import kotlinx.serialization.Serializable
 /**
  * User-configurable preferences persisted locally via Proto DataStore.
  *
- * @property autoSaveTilesEnabled Reserved for keeping the tiles browsed along the selected hike, as
- *   iOS Auto-Save Tiles does. Nothing on Android keeps those tiles yet, so Settings offers no switch
- *   for it and no map code reads it.
+ * @property autoSaveTilesEnabled *Auto-Save Tiles*: keep the map tiles fetched within reach of the
+ *   selected hike, so its map draws with no signal (`BrowsedTileKeeper` in `:core:map`). Off by
+ *   default, as on iPhone; turning it off keeps what is already kept.
  */
 @Serializable
 data class UserSettings(
