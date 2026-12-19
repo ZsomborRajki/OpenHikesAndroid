@@ -146,16 +146,34 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   or failed write leaves the map drawing from the network as before, and a
   delete that fails says so and leaves the amount showing what is left. A new
   tile Stadia's allowance has no room for is remembered for the hike it was
-  kept for, in `refused/<hex hike id>.refused` (one `<source> <z> <x> <y>
-  <bytes>` line per tile, no more than the hike's tile cap leaves room for),
-  until that hike keeps it, lets go of it as above, or *Delete All Saved
-  Tiles* runs; a fresh copy too large for the allowance is not, as the older
-  copy still draws. `KeptTileUsage` carries each hike's refused tiles and the
-  allowances that are full: some tile is still missing and none of the
-  missing tiles would fit now. The hike's *On the Map* row says part of the map
-  around it is not saved (`KeptTileShortfall`), with either "full, deleting
-  another hike's tiles frees room" or "there is room again", and Settings'
-  *Maps Saved with Hikes* says the allowance is full; both say it only while a
+  kept for, with its size, in `refused/<hex hike id>.refused`: a log whose
+  `R <source> <z> <x> <y> <bytes>` records note a refusal (again, at a new
+  size) and `S <source> <z> <x> <y>` records the hike keeping the tile, each
+  ending in a CRC-32 of the rest, so a record a crash cut short is dropped and
+  never merges with the next, which starts on a line of its own. A note goes
+  when the hike keeps the tile (its `S` record, or the file when it was the
+  last), when the hike's tiles are deleted, when a route edit moves the line
+  away from it (the file is then written whole), and on *Delete All Saved
+  Tiles*. `load()` replays the log, drops what the hike keeps now, and writes
+  the file whole again whenever that differs from what is on disk; a file
+  that cannot be brought up to date is deleted, as a forgotten note only says
+  less. No more notes than the hike's tile cap leaves room for, and none for
+  a fresh copy too large for the allowance, as the older copy still draws.
+  `KeptTileUsage` carries, per hike and allowance, a `KeptTileRefusal`: how
+  many tiles are missing, how much of them the room left now holds (none,
+  some, all: a tile another hike keeps costs nothing, any other fits at the
+  size it was refused), the maps whose missing tiles fit, and whether the
+  allowance holds any tile this hike does not keep. The hike's
+  *On the Map* row (`KeptTileShortfall`) says part of the map around it is not
+  saved and either that there is no room for it (deleting other hikes' tiles
+  frees room, or only this hike's own tiles are in it) or that there is room
+  for all or some of it, saved the next time the map downloads it from the
+  maps named while the hike is open and *Auto-Save Tiles* is on. Nothing is
+  fetched for it: a tile MapLibre holds fresh in its ambient cache is not
+  downloaded, so not kept, until that copy expires. "Auto-saving tiles…"
+  stays beside the notice unless the map shown keeps under the allowance
+  that has no room. Settings' *Maps Saved with Hikes* says the allowance has
+  no room exactly while some hike's row says so. Both speak only while a
   style sharing the allowance can be drawn (`KeptTileQuota.isDrawable`), so a
   lapsed Pro or a keyless build shows nothing, and a hike that kept all its
   tiles before the allowance filled shows nothing either. The

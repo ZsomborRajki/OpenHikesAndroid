@@ -54,6 +54,8 @@ import app.openhikes.core.model.HikePhotoSearchPlan
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeTrailAnalysis
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.KeptTileQuota
+import app.openhikes.core.model.KeptTileUsage
 import app.openhikes.core.model.LiveTrailAnchor
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
@@ -465,15 +467,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             isReadingElevation = transient.isReadingElevation,
             isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos,
             mapChrome = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).chrome,
-            keptTiles = HikeKeptTilesState(
-                tileCount = keptTileUsage.tileCount(hikeId),
-                bytes = keptTileUsage.bytes(hikeId),
-                isSaving = settings.autoSaveTilesEnabled &&
-                    MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement).keepsBrowsedTiles,
-                isAtCap = keptTileUsage.isAtCap(hikeId),
-                // Only for a map the hiker can use now: a lapsed Pro's tiles are neither kept nor missed.
-                shortfall = keptTileUsage.shortfall(hikeId) { it.isDrawable(mapProviderKeys, entitlement) }
-            )
+            keptTiles = keptTilesState(hikeId, keptTileUsage, settings, mapProviderKeys, entitlement)
         )
     }.stateIn(
         scope = viewModelScope,
@@ -1415,5 +1409,28 @@ private fun buildOfflineCoverageState(
         includesDetail = repoState.includesDetail,
         includesElevation = repoState.includesElevation,
         showDialog = showDialog
+    )
+}
+
+/**
+ * What the hike's kept-tiles row shows: the shortfall only for a map the hiker can use now, as a
+ * lapsed Pro's tiles are neither kept nor missed, and under which allowance the map shown keeps tiles.
+ */
+private fun keptTilesState(
+    hikeId: HikeId,
+    keptTileUsage: KeptTileUsage,
+    settings: UserSettings,
+    mapProviderKeys: MapProviderKeys,
+    entitlement: ProEntitlement
+): HikeKeptTilesState {
+    val shownStyle = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys, entitlement)
+    val isSaving = settings.autoSaveTilesEnabled && shownStyle.keepsBrowsedTiles
+    return HikeKeptTilesState(
+        tileCount = keptTileUsage.tileCount(hikeId),
+        bytes = keptTileUsage.bytes(hikeId),
+        isSaving = isSaving,
+        isAtCap = keptTileUsage.isAtCap(hikeId),
+        shortfall = keptTileUsage.shortfall(hikeId) { it.isDrawable(mapProviderKeys, entitlement) },
+        savingQuota = KeptTileQuota.of(shownStyle).takeIf { isSaving }
     )
 }

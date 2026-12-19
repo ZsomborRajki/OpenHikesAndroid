@@ -135,6 +135,30 @@ class SettingsKeptTilesViewModelTest {
     }
 
     @Test
+    fun theNoteShowsWhileSomeHikeHasNoRoomForAnyOfWhatItMisses() = runTest {
+        val keptTiles = FakeKeptTileStore(quotaLimit = { 8L })
+        val smallFiller = HikeId("small-filler")
+        keptTiles.keep(smallFiller, stadia(x = 1), ByteArray(3))
+        keptTiles.keep(FILLER, stadia(x = 2), ByteArray(5))
+        keptTiles.keep(HikeId("ridge"), stadia(x = 3), ByteArray(6))
+        keptTiles.keep(HikeId("col"), stadia(x = 4), ByteArray(2))
+        val viewModel = createViewModel(keptTiles = keptTiles, keys = STADIA_KEYS, pro = entitled())
+
+        viewModel.uiState.test {
+            awaitState { it.fullKeptTileQuotas == setOf(KeptTileQuota.STADIA) }
+
+            // Three bytes free: room for the col's tile, still none for the ridge's.
+            keptTiles.releaseHike(smallFiller)
+            assertThat(awaitState { it.keptTileBytes == 5L }.fullKeptTileQuotas).containsExactly(KeptTileQuota.STADIA)
+
+            // Room for every hike's missing tiles: nothing is out of room, whatever is still missing.
+            keptTiles.releaseHike(FILLER)
+            assertThat(awaitState { it.keptTileBytes == 0L }.fullKeptTileQuotas).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun aFullAllowanceForAMapTheHikerCannotUseNowIsNotSaid() = runTest {
         val pro = FakeProEntitlementRepository()
         val lapsed = createViewModel(keptTiles = fullStadiaAllowance(), keys = STADIA_KEYS, pro = pro)

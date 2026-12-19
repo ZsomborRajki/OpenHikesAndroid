@@ -157,7 +157,7 @@
     <string name="settings_delete_saved_tiles_confirm">Apagar Tudo</string>
     <string name="settings_delete_saved_tiles_cancel">Cancelar</string>
     <string name="settings_delete_saved_tiles_failed">Não foi possível apagar alguns blocos salvos. Mapas Salvos com Trilhas mostra o que restou.</string>
-    <string name="settings_stadia_tiles_allowance_full">O Stadia Outdoors e o Stamen Terrain compartilham %1$s para blocos salvos neste dispositivo, e esse espaço está cheio, então parte do mapa ao redor de algumas trilhas não está salva. Apagar os blocos salvos de uma trilha em No Mapa libera espaço.</string>
+    <string name="settings_stadia_tiles_allowance_full">O Stadia Outdoors e o Stamen Terrain compartilham %1$s para blocos salvos neste dispositivo, e não há mais espaço para parte do mapa ao redor de pelo menos uma trilha. Apagar blocos salvos de trilhas em No Mapa libera espaço.</string>
     <string name="settings_section_subscription">Assinatura</string>
     <string name="settings_pro_subscribed">Assinatura Ativa</string>
     <string name="settings_pro_paywall_hint">Abre a tela de assinatura, onde também é possível restaurar compras.</string>

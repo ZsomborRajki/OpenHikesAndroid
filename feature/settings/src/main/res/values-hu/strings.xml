@@ -145,7 +145,7 @@
     <string name="settings_delete_saved_tiles_confirm">Összes törlése</string>
     <string name="settings_delete_saved_tiles_cancel">Mégsem</string>
     <string name="settings_delete_saved_tiles_failed">Néhány mentett csempét nem sikerült törölni. A Túrákkal mentett térképek mutatja, mi maradt.</string>
-    <string name="settings_stadia_tiles_allowance_full">A Stadia Outdoors és a Stamen Terrain mentett csempéi ezen az eszközön közösen legfeljebb %1$s helyet foglalhatnak, és ez megtelt, így néhány túra körüli térkép egy része nincs mentve. Ha egy túra A térképen szakaszában törli a mentett csempéket, hely szabadul fel.</string>
+    <string name="settings_stadia_tiles_allowance_full">A Stadia Outdoors és a Stamen Terrain mentett csempéi ezen az eszközön közösen legfeljebb %1$s helyet foglalhatnak, és ebben már nincs hely legalább egy túra körüli térkép egy részének. Ha túrák „A térképen” szakaszában törli a mentett csempéket, hely szabadul fel.</string>
     <string name="settings_section_subscription">Előfizetés</string>
     <string name="settings_pro_subscribed">Előfizetve</string>
     <string name="settings_pro_paywall_hint">Megnyitja az előfizetési képernyőt, ahol a vásárlások vissza is állíthatók.</string>

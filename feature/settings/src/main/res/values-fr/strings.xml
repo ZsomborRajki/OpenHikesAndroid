@@ -157,7 +157,7 @@
     <string name="settings_delete_saved_tiles_confirm">Tout supprimer</string>
     <string name="settings_delete_saved_tiles_cancel">Annuler</string>
     <string name="settings_delete_saved_tiles_failed">Certaines tuiles enregistrées n’ont pas pu être supprimées. « Cartes des randonnées » indique ce qui reste.</string>
-    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors et Stamen Terrain se partagent %1$s pour les tuiles enregistrées sur cet appareil, et cet espace est plein : une partie de la carte autour de certaines randonnées n’est donc pas enregistrée. Supprimer les tuiles enregistrées d’une randonnée sous « Sur la carte » libère de la place.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors et Stamen Terrain se partagent %1$s pour les tuiles enregistrées sur cet appareil, et il n’y a plus de place pour une partie de la carte autour d’au moins une randonnée. Supprimer des tuiles enregistrées de randonnées sous « Sur la carte » libère de la place.</string>
     <string name="settings_section_subscription">Abonnement</string>
     <string name="settings_pro_subscribed">Abonnement actif</string>
     <string name="settings_pro_paywall_hint">Ouvre l’écran d’abonnement, où les achats peuvent aussi être restaurés.</string>

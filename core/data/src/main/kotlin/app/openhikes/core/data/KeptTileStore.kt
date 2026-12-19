@@ -21,9 +21,10 @@ import kotlinx.coroutines.flow.StateFlow
  * as it was: the tile is simply not kept.
  *
  * A new tile its map's allowance has no room for ([KeepTileOutcome.REFUSED_BY_QUOTA]) is remembered
- * for the hike that was refused it, across launches, until that hike keeps it after all or lets go
- * of it ([KeptTileUsage.refusedByHike]): so the hike can say that part of the map around it is not
- * saved, and a hike whose tiles were all kept says nothing. A larger fresh copy the allowance
+ * for the hike that was refused it, at the size it was last refused, across launches, until that
+ * hike keeps it after all or lets go of it ([KeptTileUsage.refusedByHike]): so the hike can say that
+ * part of the map around it is not saved and whether there is room for it now, and a hike whose
+ * tiles were all kept says nothing. A larger fresh copy the allowance
  * refuses is not remembered, as the older copy stays and nothing is missing.
  *
  * A hike that let go of its tiles takes no new claims for the rest of the launch, whatever was

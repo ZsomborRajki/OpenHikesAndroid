@@ -22,8 +22,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.KeptTileQuota
+import app.openhikes.core.model.KeptTileRoom
 import app.openhikes.core.model.KeptTileShortfall
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.mapStyleDisplayName
 import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -41,8 +43,17 @@ private val KeptTilesTouchTarget = 48.dp
  *
  * When a map's allowance had no room for part of the map around this hike ([KeptTileShortfall]),
  * the amount's element says so, read once with it: that part is not saved, and either the allowance
- * is full and deleting another hike's tiles frees room, or there is room again and viewing the map
- * near the trail saves it. That outranks "Auto-saving tiles…", which it would contradict.
+ * has no room for any of it (deleting other hikes' tiles frees room, or, when no other hike holds
+ * any, only this hike's own tiles are in it), or it has room for all or some of it, which can be
+ * saved the next time the map downloads it from the maps named while the hike is open. Nothing is
+ * promised sooner: a tile MapLibre still holds fresh in its own cache is not downloaded again
+ * until that copy expires, and no tile is ever asked for to fill the gap. The room notice lasts as
+ * long as it is true: it goes once the hike keeps those tiles, turns into the no-room one when
+ * other tiles take the room (or the provider's copy grew), and goes with the hike's refusals when
+ * its tiles are deleted, its line is edited away from them, or every saved tile is deleted.
+ *
+ * "Auto-saving tiles…" stays alongside while it is true: it goes only while the map shown keeps its
+ * tiles under the allowance that has no room for any of what this hike misses.
  */
 @Composable
 internal fun HikeKeptTilesRow(keptTiles: HikeKeptTilesState, onDelete: () -> Unit) {
@@ -131,13 +142,35 @@ private fun DeleteKeptTilesButton(onDelete: () -> Unit) {
     }
 }
 
-/** What is missing and why, naming the maps sharing the allowance and its size as Storage writes it. */
+/**
+ * What is missing and why: with no room, the maps sharing the allowance and its size as Storage
+ * writes it, and what would free room; with room, the maps whose missing tiles fit.
+ */
 @Composable
 private fun shortfallNote(shortfall: KeptTileShortfall): String = when (shortfall.quota) {
-    KeptTileQuota.STADIA -> if (shortfall.isFull) {
-        stringResource(R.string.hike_detail_stadia_tiles_allowance_full, storageSizeText(shortfall.quota.byteLimit))
-    } else {
-        stringResource(R.string.hike_detail_stadia_tiles_room_again)
+    KeptTileQuota.STADIA -> when (shortfall.room) {
+        KeptTileRoom.NONE -> stringResource(
+            if (shortfall.othersHoldTiles) {
+                R.string.hike_detail_stadia_tiles_allowance_full
+            } else {
+                R.string.hike_detail_stadia_tiles_allowance_full_this_hike
+            },
+            storageSizeText(shortfall.quota.byteLimit)
+        )
+
+        KeptTileRoom.SOME -> stringResource(R.string.hike_detail_stadia_tiles_room_for_some, mapNames(shortfall))
+        KeptTileRoom.ALL -> stringResource(R.string.hike_detail_stadia_tiles_room_again, mapNames(shortfall))
+    }
+}
+
+/** The catalog names of the maps whose missing tiles fit now, in catalog order: "A" or "A or B". */
+@Composable
+private fun mapNames(shortfall: KeptTileShortfall): String {
+    val names = shortfall.quota.styles
+        .filter { style -> shortfall.roomSources.any { it.rasterStyleId == style.id } }
+        .map { mapStyleDisplayName(it.id) }
+    return names.drop(1).fold(names.firstOrNull().orEmpty()) { joined, name ->
+        stringResource(R.string.hike_detail_kept_tiles_either_map, joined, name)
     }
 }
 
@@ -151,8 +184,8 @@ private fun keptTilesNote(keptTiles: HikeKeptTilesState): String? = when {
         HikeMetricsFormatter.formatCount(keptTiles.tileCount)
     )
 
-    // The shortfall above says what is saved and what is not; "auto-saving" here would contradict it.
-    keptTiles.shortfall != null -> null
+    // The map shown keeps nothing more of what this hike misses until room is freed.
+    keptTiles.shortfall?.let { it.room == KeptTileRoom.NONE && it.quota == keptTiles.savingQuota } == true -> null
 
     else -> stringResource(
         R.string.hike_detail_auto_saving_tiles,

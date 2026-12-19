@@ -157,7 +157,7 @@
     <string name="settings_delete_saved_tiles_confirm">Elimina tutto</string>
     <string name="settings_delete_saved_tiles_cancel">Annulla</string>
     <string name="settings_delete_saved_tiles_failed">Non è stato possibile eliminare alcuni tasselli salvati. «Mappe delle escursioni» mostra cosa resta.</string>
-    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors e Stamen Terrain condividono %1$s per i tasselli salvati su questo dispositivo, e lo spazio è pieno, quindi parte della mappa intorno ad alcune escursioni non è salvata. Eliminare i tasselli salvati di un’escursione in «Sulla mappa» libera spazio.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors e Stamen Terrain condividono %1$s per i tasselli salvati su questo dispositivo, e non c’è più spazio per parte della mappa intorno ad almeno un’escursione. Eliminare i tasselli salvati delle escursioni in «Sulla mappa» libera spazio.</string>
     <string name="settings_section_subscription">Abbonamento</string>
     <string name="settings_pro_subscribed">Abbonamento attivo</string>
     <string name="settings_pro_paywall_hint">Apre la schermata dell’abbonamento, dove puoi anche ripristinare gli acquisti.</string>

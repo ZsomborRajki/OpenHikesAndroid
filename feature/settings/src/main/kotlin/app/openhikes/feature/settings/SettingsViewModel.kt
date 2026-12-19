@@ -106,9 +106,10 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * The allowances with no room left for what they refused, among those whose maps the hiker can
-     * use now: a lapsed Pro's tiles are neither kept nor missed, so nothing is said of them. Locked
-     * until Google Play's remembered answer is read, as the map itself is.
+     * The allowances with no room left for any of what they refused some hike, among those whose
+     * maps the hiker can use now: exactly those a hike's *On the Map* row says have no room. A lapsed
+     * Pro's tiles are neither kept nor missed, so nothing is said of them. Locked until Google Play's
+     * remembered answer is read, as the map itself is.
      */
     private val fullKeptTileQuotas = combine(
         keptTileStore.usage,
@@ -118,7 +119,7 @@ class SettingsViewModel @Inject constructor(
         if (!usage.isMeasured || deleting) {
             emptySet()
         } else {
-            usage.fullQuotas.filterTo(LinkedHashSet()) { it.isDrawable(mapProviderKeys, entitlement) }
+            usage.quotasWithNoRoom { it.isDrawable(mapProviderKeys, entitlement) }
         }
     }.distinctUntilChanged()
 

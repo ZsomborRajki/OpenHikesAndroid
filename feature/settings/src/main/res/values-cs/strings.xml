@@ -169,7 +169,7 @@
     <string name="settings_delete_saved_tiles_confirm">Smazat vše</string>
     <string name="settings_delete_saved_tiles_cancel">Zrušit</string>
     <string name="settings_delete_saved_tiles_failed">Některé uložené dlaždice se nepodařilo smazat. Co zbylo, ukazují Mapy uložené s túrami.</string>
-    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors a Stamen Terrain mají v tomto zařízení společně %1$s pro uložené dlaždice a to místo je plné, takže část mapy kolem některých túr není uložená. Smazáním uložených dlaždic túry v sekci Na mapě uvolníte místo.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors a Stamen Terrain mají v tomto zařízení společně %1$s pro uložené dlaždice a už tam není místo pro část mapy kolem alespoň jedné túry. Smazáním uložených dlaždic túr v sekci Na mapě uvolníte místo.</string>
     <string name="settings_section_subscription">Předplatné</string>
     <string name="settings_pro_subscribed">Předplaceno</string>
     <string name="settings_pro_paywall_hint">Otevře obrazovku předplatného, kde lze také obnovit nákupy.</string>

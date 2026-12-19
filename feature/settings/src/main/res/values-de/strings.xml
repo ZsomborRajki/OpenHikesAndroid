@@ -145,7 +145,7 @@
     <string name="settings_delete_saved_tiles_confirm">Alle löschen</string>
     <string name="settings_delete_saved_tiles_cancel">Abbrechen</string>
     <string name="settings_delete_saved_tiles_failed">Einige gespeicherte Kacheln konnten nicht gelöscht werden. „Karten der Wanderungen“ zeigt, was übrig ist.</string>
-    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors und Stamen Terrain teilen sich %1$s für gespeicherte Kacheln auf diesem Gerät, und dieser Platz ist voll, daher ist ein Teil der Karte rund um einige Wanderungen nicht gespeichert. Wenn du die gespeicherten Kacheln einer Wanderung unter „Auf der Karte“ löschst, wird Platz frei.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors und Stamen Terrain teilen sich %1$s für gespeicherte Kacheln auf diesem Gerät, und darin ist kein Platz mehr für einen Teil der Karte rund um mindestens eine Wanderung. Wenn du gespeicherte Kacheln von Wanderungen unter „Auf der Karte“ löschst, wird Platz frei.</string>
     <string name="settings_section_subscription">Abo</string>
     <string name="settings_pro_subscribed">Abonniert</string>
     <string name="settings_pro_paywall_hint">Öffnet die Abo-Seite, auf der auch Käufe wiederhergestellt werden können.</string>

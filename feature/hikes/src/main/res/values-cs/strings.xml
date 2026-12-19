@@ -347,6 +347,9 @@
         <item quantity="many">Automaticky uloženo %1$s dlaždice poblíž trasy – bylo dosaženo limitu úložiště.</item>
         <item quantity="other">Automaticky uloženo %1$s dlaždic poblíž trasy – bylo dosaženo limitu úložiště.</item>
     </plurals>
-    <string name="hike_detail_stadia_tiles_allowance_full">Část mapy kolem této túry není uložená: Stadia Outdoors a Stamen Terrain mají v tomto zařízení společně %1$s pro uložené dlaždice a to místo je plné. Smazáním uložených dlaždic jiné túry uvolníte místo.</string>
-    <string name="hike_detail_stadia_tiles_room_again">Část mapy kolem této túry ještě není uložená. Místo pro ni je zase volné: prohlédněte si mapu poblíž trasy ve stylu Stadia Outdoors nebo Stamen Terrain se zapnutým automatickým ukládáním dlaždic a uloží se.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full">Část mapy kolem této túry není uložená: Stadia Outdoors a Stamen Terrain mají v tomto zařízení společně %1$s pro uložené dlaždice a pro ni už tam není místo. Smazáním uložených dlaždic jiných túr uvolníte místo.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">Část mapy kolem této túry není uložená: Stadia Outdoors a Stamen Terrain mají v tomto zařízení společně %1$s pro uložené dlaždice a pro ni už tam není místo. To místo zabírají jen uložené dlaždice této túry.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Část mapy kolem této túry ještě není uložená. Teď je pro ni místo: může se uložit, až ji mapa příště stáhne ve stylu %1$s, zatímco je tato túra otevřená a automatické ukládání dlaždic je zapnuté.</string>
+    <string name="hike_detail_stadia_tiles_room_for_some">Část mapy kolem této túry ještě není uložená. Teď je místo pro kus z ní: ten se může uložit, až ho mapa příště stáhne ve stylu %1$s, zatímco je tato túra otevřená a automatické ukládání dlaždic je zapnuté.</string>
+    <string name="hike_detail_kept_tiles_either_map">%1$s nebo %2$s</string>
 </resources>

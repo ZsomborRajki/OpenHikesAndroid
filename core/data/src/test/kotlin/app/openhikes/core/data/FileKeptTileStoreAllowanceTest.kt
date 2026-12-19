@@ -1,18 +1,12 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.KeptTileCorridor
 import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.KeptTileQuota
+import app.openhikes.core.model.KeptTileRoom
 import app.openhikes.core.model.KeptTileSource
-import app.openhikes.core.model.RouteCoordinate
 import com.google.common.truth.Truth.assertThat
 import java.io.File
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.floor
-import kotlin.math.ln
-import kotlin.math.tan
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -22,8 +16,10 @@ import org.junit.rules.TemporaryFolder
 
 /**
  * What the store remembers when a map's allowance for kept tiles has no room: which hike was refused
- * which tiles, until the hike keeps them or lets go of them, and whether the allowance is full. The
- * allowance is a few bytes here, so "full" takes two tiles.
+ * which tiles, until the hike keeps them or lets go of them, and, for each hike, how much of what it
+ * misses the room left now would hold and whether other hikes hold tiles that deleting would free.
+ * The allowance is a few bytes here, so "full" takes two tiles. What happens on disk across a
+ * relaunch is [FileKeptTileStoreRefusalFileTest]'s.
  */
 class FileKeptTileStoreAllowanceTest {
     @get:Rule
@@ -46,7 +42,8 @@ class FileKeptTileStoreAllowanceTest {
         val usage = store.usage.value
         assertThat(usage.refusedTileCount(later, KeptTileQuota.STADIA)).isEqualTo(2)
         assertThat(usage.refusedTileCount(earlier, KeptTileQuota.STADIA)).isEqualTo(0)
-        assertThat(usage.isFull(KeptTileQuota.STADIA)).isTrue()
+        assertThat(usage.shortfall(later) { true }?.room).isEqualTo(KeptTileRoom.NONE)
+        assertThat(usage.quotasWithNoRoom { true }).containsExactly(KeptTileQuota.STADIA)
         assertThat(usage.tileCount(earlier)).isEqualTo(2)
     }
 
@@ -57,7 +54,7 @@ class FileKeptTileStoreAllowanceTest {
         store.keep(earlier, stadia(x = 2), TILE_BYTES)
 
         assertThat(store.usage.value.bytes(KeptTileQuota.STADIA)).isEqualTo(QUOTA_BYTES)
-        assertThat(store.usage.value.fullQuotas).isEmpty()
+        assertThat(store.usage.value.quotasWithNoRoom { true }).isEmpty()
         assertThat(store.usage.value.refusedByHike).isEmpty()
     }
 
@@ -73,7 +70,7 @@ class FileKeptTileStoreAllowanceTest {
         reopened.load()
 
         assertThat(reopened.usage.value.refusedTileCount(later, KeptTileQuota.STADIA)).isEqualTo(1)
-        assertThat(reopened.usage.value.isFull(KeptTileQuota.STADIA)).isTrue()
+        assertThat(reopened.usage.value.shortfall(later) { true }?.room).isEqualTo(KeptTileRoom.NONE)
     }
 
     @Test
@@ -87,7 +84,7 @@ class FileKeptTileStoreAllowanceTest {
 
         store.releaseHike(earlier)
 
-        assertThat(store.usage.value.isFull(KeptTileQuota.STADIA)).isFalse()
+        assertThat(store.usage.value.shortfall(later) { true }?.room).isEqualTo(KeptTileRoom.ALL)
         assertThat(store.usage.value.refusedTileCount(later, KeptTileQuota.STADIA)).isEqualTo(1)
 
         assertThat(store.keep(later, refused, TILE_BYTES)).isEqualTo(KeepTileOutcome.KEPT)
@@ -112,7 +109,7 @@ class FileKeptTileStoreAllowanceTest {
 
         // The allowance is full again, but the tile the later hike misses is on the device already.
         assertThat(store.usage.value.bytes(KeptTileQuota.STADIA)).isEqualTo(TILE_BYTES.size.toLong())
-        assertThat(store.usage.value.isFull(KeptTileQuota.STADIA)).isFalse()
+        assertThat(store.usage.value.shortfall(later) { true }?.room).isEqualTo(KeptTileRoom.ALL)
 
         assertThat(store.keep(later, second, bytes = null)).isEqualTo(KeepTileOutcome.KEPT)
         assertThat(store.usage.value.refusedByHike).isEmpty()
@@ -127,7 +124,7 @@ class FileKeptTileStoreAllowanceTest {
         assertThat(store.keep(later, thunderforest, TILE_BYTES)).isEqualTo(KeepTileOutcome.KEPT)
         assertThat(store.keep(later, openHikes, TILE_BYTES)).isEqualTo(KeepTileOutcome.KEPT)
         assertThat(store.usage.value.refusedByHike).isEmpty()
-        assertThat(store.usage.value.fullQuotas).isEmpty()
+        assertThat(store.usage.value.quotasWithNoRoom { true }).isEmpty()
     }
 
     @Test
@@ -141,7 +138,7 @@ class FileKeptTileStoreAllowanceTest {
 
         assertThat(store.read(key)).isEqualTo(TILE_BYTES)
         assertThat(store.usage.value.refusedByHike).isEmpty()
-        assertThat(store.usage.value.fullQuotas).isEmpty()
+        assertThat(store.usage.value.quotasWithNoRoom { true }).isEmpty()
     }
 
     @Test
@@ -158,25 +155,6 @@ class FileKeptTileStoreAllowanceTest {
         assertThat(store.usage.value.refusedTileCount(later, KeptTileQuota.STADIA)).isEqualTo(1)
         assertThat(store.keep(earlier, stadia(x = 3), TILE_BYTES)).isEqualTo(KeepTileOutcome.REFUSED_AT_CAP)
         assertThat(store.usage.value.refusedTileCount(earlier, KeptTileQuota.STADIA)).isEqualTo(0)
-    }
-
-    @Test
-    fun anEditedLineForgetsWhatWasRefusedAwayFromIt() = runTest {
-        val root = tempFolder.newFolder("kept")
-        val store = store(root)
-        store.keep(earlier, stadiaAt(46.0, 10.0), TILE_BYTES)
-        store.keep(earlier, stadiaAt(46.5, 10.0), TILE_BYTES)
-        store.keep(later, stadiaAt(47.0, 11.0), TILE_BYTES)
-        store.keep(later, stadiaAt(47.3, 11.0), TILE_BYTES)
-        assertThat(store.usage.value.refusedTileCount(later, KeptTileQuota.STADIA)).isEqualTo(2)
-
-        val editedLine = listOf(RouteCoordinate(47.0, 11.0), RouteCoordinate(47.01, 11.0))
-        assertThat(store.releaseOutside(later, KeptTileCorridor.around(editedLine)).isSuccess).isTrue()
-
-        assertThat(store.usage.value.refusedTileCount(later, KeptTileQuota.STADIA)).isEqualTo(1)
-        val reopened = store(root)
-        reopened.load()
-        assertThat(reopened.usage.value.refusedTileCount(later, KeptTileQuota.STADIA)).isEqualTo(1)
     }
 
     @Test
@@ -199,26 +177,92 @@ class FileKeptTileStoreAllowanceTest {
         assertThat(store.clear().isSuccess).isTrue()
 
         assertThat(store.usage.value.refusedByHike).isEmpty()
-        assertThat(store.usage.value.fullQuotas).isEmpty()
+        assertThat(store.usage.value.quotasWithNoRoom { true }).isEmpty()
         assertThat(root.walk().filter { it.isFile }.toList()).isEmpty()
     }
 
     @Test
-    fun loadSkipsARefusalLineACrashCutShort() = runTest {
+    fun roomIsWorkedOutForEachHikeFromItsOwnMissingTiles() = runTest {
+        val store = store(tempFolder.newFolder("kept"), quotaBytes = 8L)
+        val first = HikeId("first-hike")
+        val third = HikeId("third-hike")
+        store.keep(first, stadia(x = 1), bytes(3))
+        store.keep(earlier, stadia(x = 2), bytes(5))
+        store.keep(later, stadia(x = 3), bytes(6))
+        store.keep(third, stadia(x = 4), bytes(2))
+
+        assertThat(store.releaseHike(first).isSuccess).isTrue()
+
+        // Three bytes are free: room for the third hike's two-byte tile, none for the later one's six.
+        assertThat(store.usage.value.shortfall(third) { true }?.room).isEqualTo(KeptTileRoom.ALL)
+        assertThat(store.usage.value.shortfall(later) { true }?.room).isEqualTo(KeptTileRoom.NONE)
+        assertThat(store.usage.value.quotasWithNoRoom { true }).containsExactly(KeptTileQuota.STADIA)
+
+        assertThat(store.keep(later, stadia(x = 3), bytes(6))).isEqualTo(KeepTileOutcome.REFUSED_BY_QUOTA)
+
+        assertThat(store.usage.value.shortfall(later) { true }?.room).isEqualTo(KeptTileRoom.NONE)
+    }
+
+    @Test
+    fun aHikeWithRoomForOnlyPartOfWhatItMissesSaysSoAndNamesThatMap() = runTest {
+        val store = store(tempFolder.newFolder("kept"), quotaBytes = 8L)
+        store.keep(earlier, stadia(x = 1), bytes(4))
+        store.keep(earlier, stadia(x = 2), bytes(4))
+        store.keep(later, stadia(x = 3), bytes(6))
+        store.keep(later, terrain(x = 4), bytes(2))
+        store.releaseHike(earlier)
+        assertThat(store.usage.value.shortfall(later) { true }?.room).isEqualTo(KeptTileRoom.ALL)
+
+        store.keep(HikeId("third-hike"), stadia(x = 5), bytes(4))
+
+        // Four bytes are free: the two-byte Stamen Terrain tile fits, the six-byte Stadia Outdoors one does not.
+        val shortfall = store.usage.value.shortfall(later) { true }
+        assertThat(shortfall?.room).isEqualTo(KeptTileRoom.SOME)
+        assertThat(shortfall?.roomSources).containsExactly(KeptTileSource.STAMEN_TERRAIN)
+        assertThat(shortfall?.tileCount).isEqualTo(2)
+    }
+
+    @Test
+    fun aTileRefusedAgainAtAnotherSizeIsWorkedOutAtThatSize() = runTest {
         val root = tempFolder.newFolder("kept")
-        val store = store(root)
-        store.keep(earlier, stadia(x = 1), TILE_BYTES)
-        store.keep(earlier, stadia(x = 2), TILE_BYTES)
+        val store = store(root, quotaBytes = 8L)
+        val refused = stadia(x = 3)
+        store.keep(earlier, stadia(x = 1), bytes(4))
+        store.keep(earlier, stadia(x = 2), bytes(4))
+        store.keep(later, refused, bytes(3))
+        store.releaseHike(earlier)
+        store.keep(HikeId("third-hike"), stadia(x = 1), bytes(4))
+        assertThat(store.usage.value.shortfall(later) { true }?.room).isEqualTo(KeptTileRoom.ALL)
+
+        // The provider's copy grew: what was room for it is not any more, and the hike must not say there is.
+        assertThat(store.keep(later, refused, bytes(5))).isEqualTo(KeepTileOutcome.REFUSED_BY_QUOTA)
+
+        assertThat(store.usage.value.shortfall(later) { true }?.room).isEqualTo(KeptTileRoom.NONE)
+        assertThat(store(root, quotaBytes = 8L).apply { load() }.usage.value.shortfall(later) { true }?.room)
+            .isEqualTo(KeptTileRoom.NONE)
+    }
+
+    @Test
+    fun aHikeKnowsWhetherOtherHikesHoldTilesUnderTheAllowance() = runTest {
+        val store = store(tempFolder.newFolder("kept"))
+        val shared = stadia(x = 1)
+        val third = HikeId("third-hike")
+        store.keep(later, shared, TILE_BYTES)
+        store.keep(later, stadia(x = 2), TILE_BYTES)
+        // Tiles of a map with no allowance free no room in it.
+        store.keep(earlier, KeptTileKey(KeptTileSource.OPENHIKES_BASEMAP, z = 14, x = 1, y = 1), TILE_BYTES)
         store.keep(later, stadia(x = 3), TILE_BYTES)
-        val refusals = root.resolve("refused").listFiles().orEmpty().single()
-        refusals.appendText("stadia-outdoors 15 4 1 4\nstadia-outd")
-        File(root, "refused/not-a-hike.tmp").writeText("stadia-outdoors 15 5 1 4\n")
 
-        val reopened = store(root)
-        reopened.load()
+        // The later hike fills the allowance alone: deleting another hike's tiles would free nothing.
+        assertThat(store.usage.value.shortfall(later) { true }?.othersHoldTiles).isFalse()
 
-        assertThat(reopened.usage.value.refusedTileCount(later, KeptTileQuota.STADIA)).isEqualTo(2)
-        assertThat(File(root, "refused/not-a-hike.tmp").exists()).isFalse()
+        // A tile it shares with another hike stays when that hike's tiles go, so it frees nothing either.
+        store.keep(earlier, shared, bytes = null)
+        assertThat(store.usage.value.shortfall(later) { true }?.othersHoldTiles).isFalse()
+
+        // For a hike that keeps none of them, deleting the others' tiles is what frees room.
+        assertThat(store.keep(third, stadia(x = 3), TILE_BYTES)).isEqualTo(KeepTileOutcome.REFUSED_BY_QUOTA)
+        assertThat(store.usage.value.shortfall(third) { true }?.othersHoldTiles).isTrue()
     }
 
     private fun TestScope.store(root: File, tileCap: Int = 3_000, quotaBytes: Long = QUOTA_BYTES) = FileKeptTileStore(
@@ -231,15 +275,9 @@ class FileKeptTileStoreAllowanceTest {
 
     private fun stadia(x: Int) = KeptTileKey(KeptTileSource.STADIA_OUTDOORS, z = 15, x = x, y = 1)
 
-    private fun terrain(x: Int) = KeptTileKey(KeptTileSource.STAMEN_TERRAIN, z = 15, x = x, y = 1)
+    private fun bytes(size: Int) = ByteArray(size) { 5 }
 
-    private fun stadiaAt(latitude: Double, longitude: Double, z: Int = 14): KeptTileKey {
-        val n = (1 shl z).toDouble()
-        val x = floor((longitude + 180.0) / 360.0 * n).toInt()
-        val radians = latitude * PI / 180.0
-        val y = floor((1.0 - ln(tan(radians) + 1.0 / cos(radians)) / PI) / 2.0 * n).toInt()
-        return KeptTileKey(KeptTileSource.STADIA_OUTDOORS, z, x, y)
-    }
+    private fun terrain(x: Int) = KeptTileKey(KeptTileSource.STAMEN_TERRAIN, z = 15, x = x, y = 1)
 
     private companion object {
         val TILE_BYTES = byteArrayOf(1, 2, 3, 4)

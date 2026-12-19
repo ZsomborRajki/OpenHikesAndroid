@@ -6,6 +6,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileCorridor
 import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.KeptTileQuota
+import app.openhikes.core.model.KeptTileRefusal
 import app.openhikes.core.model.KeptTileUsage
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,11 +131,18 @@ class FakeKeptTileStore(
     private fun bytesUnder(quota: KeptTileQuota): Long =
         tiles.entries.filter { it.key.source.quota == quota }.sumOf { it.value.size.toLong() }
 
-    /** As the real store: every tile still missing under [quota] would be refused again now. */
-    private fun isFull(quota: KeptTileQuota): Boolean {
-        val room = quotaLimit(quota) - bytesUnder(quota)
-        val missing = refused.values.flatMap { it.entries }.filter { it.key.source.quota == quota }
-        return missing.isNotEmpty() && missing.none { it.key in tiles || it.value <= room }
+    /** As the real store sums up what [hikeId] misses under [quota] against the room left now. */
+    private fun refusalOf(hikeId: HikeId, quota: KeptTileQuota, missing: Map<KeptTileKey, Long>): KeptTileRefusal {
+        val used = bytesUnder(quota)
+        val own = claims[hikeId].orEmpty()
+            .filter { it.source.quota == quota }
+            .sumOf { tiles[it]?.size?.toLong() ?: 0L }
+        return KeptTileRefusal.of(
+            missing = missing,
+            roomBytes = quotaLimit(quota) - used,
+            isOnDevice = tiles::containsKey,
+            othersHoldTiles = used > own
+        )
     }
 
     private fun dropUnclaimed() {
@@ -154,9 +162,12 @@ class FakeKeptTileStore(
             },
             isMeasured = true,
             refusedByHike = refused
-                .mapValues { (_, held) -> held.keys.mapNotNull { it.source.quota }.groupingBy { it }.eachCount() }
-                .filterValues { it.isNotEmpty() },
-            fullQuotas = KeptTileQuota.entries.filterTo(LinkedHashSet(), ::isFull)
+                .mapValues { (hikeId, held) ->
+                    KeptTileQuota.entries.associateWith { quota -> held.filterKeys { it.source.quota == quota } }
+                        .filterValues { it.isNotEmpty() }
+                        .mapValues { (quota, missing) -> refusalOf(hikeId, quota, missing) }
+                }
+                .filterValues { it.isNotEmpty() }
         )
     }
 }

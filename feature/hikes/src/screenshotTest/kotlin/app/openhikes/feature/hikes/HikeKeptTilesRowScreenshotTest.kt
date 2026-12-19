@@ -11,7 +11,9 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileQuota
+import app.openhikes.core.model.KeptTileRoom
 import app.openhikes.core.model.KeptTileShortfall
+import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.MapChrome
 import com.android.tools.screenshot.PreviewTest
 
@@ -61,7 +63,8 @@ fun HikeKeptTilesAllowanceFullPreview() {
             tileCount = 412,
             bytes = 18_400_000L,
             isSaving = true,
-            shortfall = KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 37, isFull = true)
+            shortfall = KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 37, room = KeptTileRoom.NONE),
+            savingQuota = KeptTileQuota.STADIA
         )
     )
 }
@@ -75,7 +78,12 @@ fun HikeKeptTilesRoomAgainDarkPreview() {
         keptTiles = HikeKeptTilesState(
             tileCount = 12,
             bytes = 640_000L,
-            shortfall = KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 37, isFull = false)
+            shortfall = KeptTileShortfall(
+                quota = KeptTileQuota.STADIA,
+                tileCount = 37,
+                room = KeptTileRoom.ALL,
+                roomSources = setOf(KeptTileSource.STADIA_OUTDOORS, KeptTileSource.STAMEN_TERRAIN)
+            )
         )
     )
 }
@@ -92,7 +100,7 @@ fun HikeKeptTilesAllowanceFullLargeFontPreview() {
     HikeKeptTilesPreviewSurface(
         darkTheme = false,
         keptTiles = HikeKeptTilesState(
-            shortfall = KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 37, isFull = true)
+            shortfall = KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 37, room = KeptTileRoom.NONE)
         )
     )
 }

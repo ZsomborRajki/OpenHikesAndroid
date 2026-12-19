@@ -78,8 +78,8 @@ internal class SettingsStorageActions(
  * figures and a placeholder would be a number the rows under it do not add up to.
  *
  * Under *Maps Saved with Hikes*, read with it, a line for each allowance in [fullKeptTileQuotas]:
- * which maps share it and how much, that it is full so part of the map around some hikes is not
- * saved, and that deleting a hike's saved tiles frees room.
+ * which maps share it and how much, that it has no room left for part of the map around at least
+ * one hike, and that deleting hikes' saved tiles frees room.
  */
 @Composable
 internal fun SettingsStorageSection(
@@ -381,7 +381,10 @@ private fun StorageAmountRow(
     }
 }
 
-/** Which maps share [quota] and how much (written as Storage writes sizes), that it is full, and what frees room. */
+/**
+ * Which maps share [quota] and how much (written as Storage writes sizes), that it has no room left,
+ * and what frees room.
+ */
 @Composable
 private fun allowanceFullNote(quota: KeptTileQuota): String = when (quota) {
     KeptTileQuota.STADIA -> stringResource(

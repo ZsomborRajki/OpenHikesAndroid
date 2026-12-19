@@ -169,7 +169,7 @@
     <string name="settings_delete_saved_tiles_confirm">Удалить все</string>
     <string name="settings_delete_saved_tiles_cancel">Отменить</string>
     <string name="settings_delete_saved_tiles_failed">Не удалось удалить некоторые сохраненные тайлы. Оставшиеся видны в разделе «Карты походов».</string>
-    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors и Stamen Terrain делят между собой %1$s для сохраненных тайлов на этом устройстве, и это место заполнено, поэтому часть карты вокруг некоторых походов не сохранена. Удалите сохраненные тайлы похода в разделе «На карте», чтобы освободить место.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors и Stamen Terrain делят между собой %1$s для сохраненных тайлов на этом устройстве, и больше нет места для части карты вокруг хотя бы одного похода. Удалите сохраненные тайлы походов в разделе «На карте», чтобы освободить место.</string>
     <string name="settings_section_subscription">Подписка</string>
     <string name="settings_pro_subscribed">Подписка активна</string>
     <string name="settings_pro_paywall_hint">Открывает экран подписки, где также можно восстановить покупки.</string>

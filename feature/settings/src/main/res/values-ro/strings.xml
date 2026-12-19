@@ -157,7 +157,7 @@
     <string name="settings_delete_saved_tiles_confirm">Ștergeți tot</string>
     <string name="settings_delete_saved_tiles_cancel">Anulați</string>
     <string name="settings_delete_saved_tiles_failed">Unele dale salvate nu au putut fi șterse. „Hărțile drumețiilor” arată ce a rămas.</string>
-    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors și Stamen Terrain împart %1$s pentru dalele salvate pe acest dispozitiv, iar spațiul este plin, așa că o parte din harta din jurul unor drumeții nu este salvată. Ștergerea dalelor salvate ale unei drumeții din „Pe hartă” eliberează spațiu.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors și Stamen Terrain împart %1$s pentru dalele salvate pe acest dispozitiv și nu mai este loc pentru o parte din harta din jurul a cel puțin unei drumeții. Ștergerea dalelor salvate ale drumețiilor din „Pe hartă” eliberează spațiu.</string>
     <string name="settings_section_subscription">Abonament</string>
     <string name="settings_pro_subscribed">Abonament activ</string>
     <string name="settings_pro_paywall_hint">Deschide ecranul abonamentului, unde pot fi restaurate și achizițiile.</string>

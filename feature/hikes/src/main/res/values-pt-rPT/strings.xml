@@ -328,6 +328,9 @@
         <item quantity="many">%1$s blocos guardados automaticamente perto do trilho — limite de armazenamento atingido.</item>
         <item quantity="other">%1$s blocos guardados automaticamente perto do trilho — limite de armazenamento atingido.</item>
     </plurals>
-    <string name="hike_detail_stadia_tiles_allowance_full">Parte do mapa à volta desta caminhada não está guardada: o Stadia Outdoors e o Stamen Terrain partilham %1$s para blocos guardados neste dispositivo, e esse espaço está cheio. Apagar os blocos guardados de outra caminhada liberta espaço.</string>
-    <string name="hike_detail_stadia_tiles_room_again">Parte do mapa à volta desta caminhada ainda não está guardada. Volta a haver espaço: veja o mapa perto do trilho no Stadia Outdoors ou no Stamen Terrain com Guardar blocos automaticamente ativado para a guardar.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full">Parte do mapa à volta desta caminhada não está guardada: o Stadia Outdoors e o Stamen Terrain partilham %1$s para blocos guardados neste dispositivo, e já não há espaço para ela. Apagar os blocos guardados de outras caminhadas liberta espaço.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">Parte do mapa à volta desta caminhada não está guardada: o Stadia Outdoors e o Stamen Terrain partilham %1$s para blocos guardados neste dispositivo, e já não há espaço para ela. Só os blocos guardados desta caminhada ocupam esse espaço.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Parte do mapa à volta desta caminhada ainda não está guardada. Agora há espaço para ela: pode ser guardada da próxima vez que o mapa a transferir do %1$s enquanto esta caminhada estiver aberta e Guardar blocos automaticamente estiver ativado.</string>
+    <string name="hike_detail_stadia_tiles_room_for_some">Parte do mapa à volta desta caminhada ainda não está guardada. Agora há espaço para uma parte dela: essa parte pode ser guardada da próxima vez que o mapa a transferir do %1$s enquanto esta caminhada estiver aberta e Guardar blocos automaticamente estiver ativado.</string>
+    <string name="hike_detail_kept_tiles_either_map">%1$s ou %2$s</string>
 </resources>

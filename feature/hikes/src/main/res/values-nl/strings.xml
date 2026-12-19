@@ -309,6 +309,9 @@
         <item quantity="one">%1$s tegel bij het pad automatisch bewaard – opslaglimiet bereikt.</item>
         <item quantity="other">%1$s tegels bij het pad automatisch bewaard – opslaglimiet bereikt.</item>
     </plurals>
-    <string name="hike_detail_stadia_tiles_allowance_full">Een deel van de kaart rond deze wandeling is niet bewaard: Stadia Outdoors en Stamen Terrain delen %1$s voor bewaarde tegels op dit apparaat, en die ruimte is vol. Als je de bewaarde tegels van een andere wandeling verwijdert, komt er ruimte vrij.</string>
-    <string name="hike_detail_stadia_tiles_room_again">Een deel van de kaart rond deze wandeling is nog niet bewaard. Er is weer ruimte voor: bekijk de kaart bij het pad in Stadia Outdoors of Stamen Terrain met ‘Bewaar tegels automatisch’ aan om het te bewaren.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full">Een deel van de kaart rond deze wandeling is niet bewaard: Stadia Outdoors en Stamen Terrain delen %1$s voor bewaarde tegels op dit apparaat, en daarin is geen ruimte meer voor dat deel. Als je de bewaarde tegels van andere wandelingen verwijdert, komt er ruimte vrij.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">Een deel van de kaart rond deze wandeling is niet bewaard: Stadia Outdoors en Stamen Terrain delen %1$s voor bewaarde tegels op dit apparaat, en daarin is geen ruimte meer voor dat deel. Alleen de bewaarde tegels van deze wandeling gebruiken die ruimte.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Een deel van de kaart rond deze wandeling is nog niet bewaard. Er is nu ruimte voor: het kan worden bewaard de volgende keer dat de kaart het downloadt van %1$s terwijl deze wandeling open is en ‘Bewaar tegels automatisch’ aan staat.</string>
+    <string name="hike_detail_stadia_tiles_room_for_some">Een deel van de kaart rond deze wandeling is nog niet bewaard. Er is nu ruimte voor een deel ervan: dat kan worden bewaard de volgende keer dat de kaart het downloadt van %1$s terwijl deze wandeling open is en ‘Bewaar tegels automatisch’ aan staat.</string>
+    <string name="hike_detail_kept_tiles_either_map">%1$s of %2$s</string>
 </resources>

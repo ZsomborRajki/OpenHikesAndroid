@@ -309,6 +309,9 @@
         <item quantity="one">Automatikusan mentve %1$s csempe az útvonal közelében – a tárhelykorlát betelt.</item>
         <item quantity="other">Automatikusan mentve %1$s csempe az útvonal közelében – a tárhelykorlát betelt.</item>
     </plurals>
-    <string name="hike_detail_stadia_tiles_allowance_full">A túra körüli térkép egy része nincs mentve: a Stadia Outdoors és a Stamen Terrain mentett csempéi ezen az eszközön közösen legfeljebb %1$s helyet foglalhatnak, és ez megtelt. Egy másik túra mentett csempéinek törlésével hely szabadul fel.</string>
-    <string name="hike_detail_stadia_tiles_room_again">A túra körüli térkép egy része még nincs mentve. Újra van hely: a mentéshez bekapcsolt Csempék automatikus mentése mellett nézze meg a térképet az útvonal közelében a Stadia Outdoors vagy a Stamen Terrain térképen.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full">A túra körüli térkép egy része nincs mentve: a Stadia Outdoors és a Stamen Terrain mentett csempéi ezen az eszközön közösen legfeljebb %1$s helyet foglalhatnak, és ebben már nincs hely számára. Más túrák mentett csempéinek törlésével hely szabadul fel.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">A túra körüli térkép egy része nincs mentve: a Stadia Outdoors és a Stamen Terrain mentett csempéi ezen az eszközön közösen legfeljebb %1$s helyet foglalhatnak, és ebben már nincs hely számára. Ezt a helyet csak ennek a túrának a mentett csempéi foglalják.</string>
+    <string name="hike_detail_stadia_tiles_room_again">A túra körüli térkép egy része még nincs mentve. Most van hely számára: akkor menthető, amikor a térkép legközelebb letölti a %1$s térképről, miközben ez a túra meg van nyitva, és a Csempék automatikus mentése be van kapcsolva.</string>
+    <string name="hike_detail_stadia_tiles_room_for_some">A túra körüli térkép egy része még nincs mentve. Most egy részének van hely: ez a rész akkor menthető, amikor a térkép legközelebb letölti a %1$s térképről, miközben ez a túra meg van nyitva, és a Csempék automatikus mentése be van kapcsolva.</string>
+    <string name="hike_detail_kept_tiles_either_map">%1$s vagy a %2$s</string>
 </resources>

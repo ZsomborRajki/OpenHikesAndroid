@@ -269,7 +269,7 @@ class SettingsStorageSectionTest {
 
     private companion object {
         const val STADIA_FULL = "Stadia Outdoors and Stamen Terrain share 45.0 MB for saved tiles on this " +
-            "device, and it’s full, so part of the map around some hikes isn’t saved. Deleting a hike’s saved " +
-            "tiles under On the Map frees room."
+            "device, and there’s no room left in it for part of the map around at least one hike. Deleting " +
+            "hikes’ saved tiles under On the Map frees room."
     }
 }

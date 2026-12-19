@@ -107,8 +107,8 @@ data class SettingsUiState(
     /** The last *Delete All Saved Tiles* left some tiles behind; [keptTileBytes] is what is left. */
     val keptTilesDeleteFailed: Boolean = false,
     /**
-     * The allowances for kept tiles that had no room for part of the map around some hikes and have
-     * none now, among those whose maps the hiker can use; empty while the tiles are being deleted.
+     * The allowances for kept tiles that have no room now for any of what they refused at least one
+     * hike, among those whose maps the hiker can use; empty while the tiles are being deleted.
      */
     val fullKeptTileQuotas: Set<KeptTileQuota> = emptySet(),
     val isLoaded: Boolean = false,

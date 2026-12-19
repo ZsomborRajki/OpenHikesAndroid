@@ -145,7 +145,7 @@
     <string name="settings_delete_saved_tiles_confirm">Verwijder alle</string>
     <string name="settings_delete_saved_tiles_cancel">Annuleer</string>
     <string name="settings_delete_saved_tiles_failed">Sommige bewaarde tegels konden niet worden verwijderd. ‘Kaarten van wandelingen’ toont wat er over is.</string>
-    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors en Stamen Terrain delen %1$s voor bewaarde tegels op dit apparaat, en die ruimte is vol, dus een deel van de kaart rond sommige wandelingen is niet bewaard. Als je de bewaarde tegels van een wandeling verwijdert onder ‘Op de kaart’, komt er ruimte vrij.</string>
+    <string name="settings_stadia_tiles_allowance_full">Stadia Outdoors en Stamen Terrain delen %1$s voor bewaarde tegels op dit apparaat, en daarin is geen ruimte meer voor een deel van de kaart rond minstens één wandeling. Als je bewaarde tegels van wandelingen verwijdert onder ‘Op de kaart’, komt er ruimte vrij.</string>
     <string name="settings_section_subscription">Abonnement</string>
     <string name="settings_pro_subscribed">Geabonneerd</string>
     <string name="settings_pro_paywall_hint">Opent het abonnementsscherm, waar aankopen ook kunnen worden hersteld.</string>

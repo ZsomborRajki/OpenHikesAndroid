@@ -184,12 +184,11 @@ data class KeptTileKey(val source: KeptTileSource, val z: Int, val x: Int, val y
  * A tile two hikes share is one file, so it counts once in [totalBytes] and once for each hike in
  * [bytesByHike]. [isMeasured] is false until the store has read what is on disk.
  *
- * [refusedByHike] counts, per hike and allowance, the tiles the map drew near the hike that were
+ * [refusedByHike] holds, per hike and allowance, the tiles the map drew near the hike that were
  * not kept because the allowance had no room for them, and that the hike has not kept since: the
- * part of the map around it that is missing for that reason alone. A hike whose tiles were all kept
- * before the allowance filled has none. [fullQuotas] are the allowances that would refuse every one
- * of those tiles still now; an allowance near its limit that has refused nothing is not in it, as
- * nothing is missing yet.
+ * part of the map around it that is missing for that reason alone, and how much of it the room
+ * there is now would hold ([KeptTileRefusal]). A hike whose tiles were all kept before the allowance
+ * filled has none.
  */
 data class KeptTileUsage(
     val totalBytes: Long = 0L,
@@ -197,8 +196,7 @@ data class KeptTileUsage(
     val bytesByHike: Map<HikeId, Long> = emptyMap(),
     val bytesBySource: Map<KeptTileSource, Long> = emptyMap(),
     val isMeasured: Boolean = false,
-    val refusedByHike: Map<HikeId, Map<KeptTileQuota, Int>> = emptyMap(),
-    val fullQuotas: Set<KeptTileQuota> = emptySet()
+    val refusedByHike: Map<HikeId, Map<KeptTileQuota, KeptTileRefusal>> = emptyMap()
 ) {
     fun tileCount(hikeId: HikeId): Int = tilesByHike[hikeId] ?: 0
 
@@ -212,24 +210,107 @@ data class KeptTileUsage(
     fun bytes(quota: KeptTileQuota): Long = bytesBySource.entries.filter { it.key.quota == quota }.sumOf { it.value }
 
     /** The tiles near [hikeId] that [quota] refused and the hike has not kept since. */
-    fun refusedTileCount(hikeId: HikeId, quota: KeptTileQuota): Int = refusedByHike[hikeId]?.get(quota) ?: 0
-
-    fun isFull(quota: KeptTileQuota): Boolean = quota in fullQuotas
+    fun refusedTileCount(hikeId: HikeId, quota: KeptTileQuota): Int = refusedByHike[hikeId]?.get(quota)?.tileCount ?: 0
 
     /**
      * What is missing around [hikeId] because an allowance [isDrawable] lets the hiker use had no
      * room, or `null` when nothing is. A hike at [KeptTileRules.TILE_CAP_PER_HIKE] has nothing
      * missing for that reason: whatever more it was refused, the cap would refuse too.
      */
-    fun shortfall(hikeId: HikeId, isDrawable: (KeptTileQuota) -> Boolean): KeptTileShortfall? = KeptTileQuota.entries
-        .firstOrNull { !isAtCap(hikeId) && refusedTileCount(hikeId, it) > 0 && isDrawable(it) }
-        ?.let { KeptTileShortfall(quota = it, tileCount = refusedTileCount(hikeId, it), isFull = isFull(it)) }
+    fun shortfall(hikeId: HikeId, isDrawable: (KeptTileQuota) -> Boolean): KeptTileShortfall? {
+        val refusals = refusedByHike[hikeId].orEmpty().takeUnless { isAtCap(hikeId) }.orEmpty()
+        val quota = KeptTileQuota.entries.firstOrNull { (refusals[it]?.tileCount ?: 0) > 0 && isDrawable(it) }
+        val refusal = quota?.let(refusals::get) ?: return null
+        return KeptTileShortfall(
+            quota = quota,
+            tileCount = refusal.tileCount,
+            room = refusal.room,
+            roomSources = refusal.roomSources,
+            othersHoldTiles = refusal.othersHoldTiles
+        )
+    }
+
+    /**
+     * The allowances [isDrawable] lets the hiker use that have no room for any of what they refused
+     * some hike: exactly those for which at least one hike's [shortfall] says [KeptTileRoom.NONE].
+     */
+    fun quotasWithNoRoom(isDrawable: (KeptTileQuota) -> Boolean): Set<KeptTileQuota> = refusedByHike.keys
+        .mapNotNullTo(LinkedHashSet()) { hikeId ->
+            shortfall(hikeId, isDrawable)?.takeIf { it.room == KeptTileRoom.NONE }?.quota
+        }
+}
+
+/** How much of what an allowance refused a hike the room the allowance has now would hold. */
+enum class KeptTileRoom {
+    /** None of it: room has to be freed first. */
+    NONE,
+
+    /** Some of it, but not all of it together. */
+    SOME,
+
+    /** All of it together. */
+    ALL
+}
+
+/**
+ * The [tileCount] tiles one allowance refused one hike and the hike has not kept since, and how
+ * much of them the allowance has room for now ([room]).
+ *
+ * A missing tile fits when another hike keeps it already (the hike then claims it, which costs no
+ * room) or when its size, as it was refused, is no more than what is left of the allowance. [room]
+ * is [KeptTileRoom.ALL] when every missing tile fits together, [KeptTileRoom.SOME] when at least one
+ * fits but not all together, [KeptTileRoom.NONE] when none does. [roomSources] are the maps whose
+ * missing tiles fit, empty with [KeptTileRoom.NONE]. [othersHoldTiles] says whether the allowance
+ * holds any tile this hike does not keep, which deleting other hikes' tiles would free; when it does
+ * not, only this hike's own tiles are in it.
+ */
+data class KeptTileRefusal(
+    val tileCount: Int,
+    val room: KeptTileRoom,
+    val roomSources: Set<KeptTileSource>,
+    val othersHoldTiles: Boolean
+) {
+    companion object {
+        /**
+         * Sums up [missing], each tile with the size it had when refused, against [roomBytes] left
+         * in its allowance; [isOnDevice] says whether some hike keeps a tile already.
+         */
+        fun of(
+            missing: Map<KeptTileKey, Long>,
+            roomBytes: Long,
+            isOnDevice: (KeptTileKey) -> Boolean,
+            othersHoldTiles: Boolean
+        ): KeptTileRefusal {
+            val fitting = missing.filter { (key, size) -> isOnDevice(key) || size <= roomBytes }
+            val toWrite = missing.filterKeys { !isOnDevice(it) }.values.sum()
+            val room = when {
+                fitting.isEmpty() -> KeptTileRoom.NONE
+                fitting.size == missing.size && (toWrite == 0L || toWrite <= roomBytes) -> KeptTileRoom.ALL
+                else -> KeptTileRoom.SOME
+            }
+            return KeptTileRefusal(
+                tileCount = missing.size,
+                room = room,
+                roomSources = fitting.keys.mapTo(LinkedHashSet()) { it.source },
+                othersHoldTiles = othersHoldTiles
+            )
+        }
+    }
 }
 
 /**
  * Part of the map around a hike that is not saved because [quota] had no room for it: [tileCount]
- * tiles the hike has not kept since. While [isFull] none of them would fit even now, so room has to
- * be freed first (deleting another hike's tiles); once it is not, there is room again and they are
- * kept as the hiker views them.
+ * tiles the hike has not kept since, as [KeptTileRefusal] sums them up. With [KeptTileRoom.NONE]
+ * room has to be freed first: by deleting other hikes' tiles while [othersHoldTiles], and otherwise
+ * only this hike's own tiles fill it. Otherwise the tiles that fit, of the maps in [roomSources],
+ * can be kept the next time the map downloads them for this hike with *Auto-Save Tiles* on. Nothing
+ * is fetched to fill the gap, and a tile MapLibre still holds fresh in its own cache is not
+ * downloaded again until that copy expires, so this may take a while and is never promised sooner.
  */
-data class KeptTileShortfall(val quota: KeptTileQuota, val tileCount: Int, val isFull: Boolean)
+data class KeptTileShortfall(
+    val quota: KeptTileQuota,
+    val tileCount: Int,
+    val room: KeptTileRoom,
+    val roomSources: Set<KeptTileSource> = emptySet(),
+    val othersHoldTiles: Boolean = true
+)

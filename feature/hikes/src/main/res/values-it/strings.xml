@@ -328,6 +328,9 @@
         <item quantity="many">Salvati automaticamente %1$s tasselli vicino al sentiero: limite di spazio raggiunto.</item>
         <item quantity="other">Salvati automaticamente %1$s tasselli vicino al sentiero: limite di spazio raggiunto.</item>
     </plurals>
-    <string name="hike_detail_stadia_tiles_allowance_full">Parte della mappa intorno a questa escursione non è salvata: Stadia Outdoors e Stamen Terrain condividono %1$s per i tasselli salvati su questo dispositivo, e lo spazio è pieno. Eliminare i tasselli salvati di un’altra escursione libera spazio.</string>
-    <string name="hike_detail_stadia_tiles_room_again">Parte della mappa intorno a questa escursione non è ancora salvata. C’è di nuovo spazio: esplora la mappa vicino al sentiero su Stadia Outdoors o Stamen Terrain con il salvataggio automatico dei tasselli attivo per salvarla.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full">Parte della mappa intorno a questa escursione non è salvata: Stadia Outdoors e Stamen Terrain condividono %1$s per i tasselli salvati su questo dispositivo, e non c’è più spazio per essa. Eliminare i tasselli salvati di altre escursioni libera spazio.</string>
+    <string name="hike_detail_stadia_tiles_allowance_full_this_hike">Parte della mappa intorno a questa escursione non è salvata: Stadia Outdoors e Stamen Terrain condividono %1$s per i tasselli salvati su questo dispositivo, e non c’è più spazio per essa. Solo i tasselli salvati di questa escursione occupano quello spazio.</string>
+    <string name="hike_detail_stadia_tiles_room_again">Parte della mappa intorno a questa escursione non è ancora salvata. Ora c’è spazio per essa: potrà essere salvata la prossima volta che la mappa la scaricherà da %1$s mentre questa escursione è aperta e il salvataggio automatico dei tasselli è attivo.</string>
+    <string name="hike_detail_stadia_tiles_room_for_some">Parte della mappa intorno a questa escursione non è ancora salvata. Ora c’è spazio per una parte: quella parte potrà essere salvata la prossima volta che la mappa la scaricherà da %1$s mentre questa escursione è aperta e il salvataggio automatico dei tasselli è attivo.</string>
+    <string name="hike_detail_kept_tiles_either_map">%1$s o %2$s</string>
 </resources>

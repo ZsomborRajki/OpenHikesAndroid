@@ -13,6 +13,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.KeptTileQuota
+import app.openhikes.core.model.KeptTileRoom
 import app.openhikes.core.model.KeptTileShortfall
 import app.openhikes.core.model.KeptTileSource
 import app.openhikes.core.model.MapProviderKeys
@@ -164,8 +165,20 @@ class HikeDetailKeptTilesViewModelTest {
         refused.uiState.test {
             advanceUntilIdle()
             val kept = expectMostRecentItem().keptTiles
-            assertThat(kept.shortfall).isEqualTo(KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 1, isFull = true))
+            assertThat(kept.shortfall).isEqualTo(
+                KeptTileShortfall(KeptTileQuota.STADIA, tileCount = 1, room = KeptTileRoom.NONE)
+            )
+            // The map shown is Stadia's, so what this hike misses is not being saved.
+            assertThat(kept.savingQuota).isEqualTo(KeptTileQuota.STADIA)
             assertThat(kept.isShown).isTrue()
+
+            // On the OpenHikes map, tiles go on being saved under no allowance while Stadia's has no room.
+            settings.setMapStyleId(MapStyleId.OPENHIKES)
+            advanceUntilIdle()
+            val onOpenHikes = expectMostRecentItem().keptTiles
+            assertThat(onOpenHikes.isSaving).isTrue()
+            assertThat(onOpenHikes.savingQuota).isNull()
+            assertThat(onOpenHikes.shortfall?.room).isEqualTo(KeptTileRoom.NONE)
             cancelAndIgnoreRemainingEvents()
         }
         complete.uiState.test {
@@ -184,11 +197,13 @@ class HikeDetailKeptTilesViewModelTest {
 
         viewModel.uiState.test {
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().keptTiles.shortfall?.isFull).isTrue()
+            assertThat(expectMostRecentItem().keptTiles.shortfall?.room).isEqualTo(KeptTileRoom.NONE)
 
             store.releaseHike(HikeId("other"))
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().keptTiles.shortfall?.isFull).isFalse()
+            val roomAgain = expectMostRecentItem().keptTiles.shortfall
+            assertThat(roomAgain?.room).isEqualTo(KeptTileRoom.ALL)
+            assertThat(roomAgain?.roomSources).containsExactly(KeptTileSource.STADIA_OUTDOORS)
 
             store.keep(hike.id, stadia(x = 2), ByteArray(TILE_BYTES))
             advanceUntilIdle()
