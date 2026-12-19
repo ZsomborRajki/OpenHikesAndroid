@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -56,8 +54,6 @@ import app.openhikes.core.ui.format.mapStyleDisplayName
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.util.Locale
 
-private val ScreenPadding = 16.dp
-private val SectionSpacing = 20.dp
 private val FeatureSpacing = 14.dp
 private val FeatureGlyphSide = 44.dp
 private val FeatureGlyphCorner = 10.dp
@@ -106,6 +102,10 @@ fun ProPaywallRoute(
  * Google Play's subscription policy asks for next to the button: the price and period from Play,
  * a free trial's length and what follows it, automatic renewal, and where to cancel. Close and
  * predictive back leave it at any point, and everything else in OpenHikes stays free.
+ *
+ * The offer, with those terms and any message about buying, stays pinned under the scrolling list
+ * of what Pro gives, so a short window never puts the only action below the fold; see
+ * [PaywallBody]. Restore, Manage and the legal links end the list.
  */
 @Composable
 fun ProPaywallScreen(
@@ -119,6 +119,7 @@ fun ProPaywallScreen(
     onTryAgain: () -> Unit = {},
     onDismissRestoreOutcome: () -> Unit = {}
 ) {
+    val onManage = { onOpenUrl(manageSubscriptionUrl) }
     Column(modifier = modifier.fillMaxSize()) {
         SheetHeader(
             title = stringResource(R.string.pro_paywall_title),
@@ -126,37 +127,38 @@ fun ProPaywallScreen(
             onNavigate = onClose,
             navigationTestTag = OpenHikesTestTags.PRO_PAYWALL_CLOSE
         )
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .testTag(OpenHikesTestTags.PRO_PAYWALL_SCREEN),
-            contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = SectionSpacing),
-            verticalArrangement = Arrangement.spacedBy(SectionSpacing)
-        ) {
-            item(key = "header") { PaywallHeader() }
-            item(key = "features") {
-                PaywallFeatures(styles = uiState.proStyles, showsKeepsOsmFree = uiState.showsKeepsOpenStreetMapFree)
-            }
-            uiState.message?.let { message ->
-                item(key = "message") {
-                    PaywallMessageCard(
-                        message = message,
-                        onTryAgain = onTryAgain,
-                        onManage = { onOpenUrl(manageSubscriptionUrl) }
+        PaywallBody(
+            modifier = Modifier.weight(1f),
+            leadingItems = {
+                item(key = "header") { PaywallHeader() }
+                item(key = "features") {
+                    PaywallFeatures(
+                        styles = uiState.proStyles,
+                        showsKeepsOsmFree = uiState.showsKeepsOpenStreetMapFree
                     )
                 }
-            }
-            item(key = "offer") { PaywallOffer(uiState = uiState, onSubscribe = onSubscribe) }
-            item(key = "restore") {
-                PaywallRestoreRow(
-                    canRestore = uiState.canRestore,
-                    showsManage = uiState.status.store != ProStoreAvailability.UNAVAILABLE,
-                    onRestore = onRestore,
-                    onManage = { onOpenUrl(manageSubscriptionUrl) }
+            },
+            trailingItems = {
+                item(key = "restore") {
+                    PaywallRestoreRow(
+                        canRestore = uiState.canRestore,
+                        showsManage = uiState.status.store != ProStoreAvailability.UNAVAILABLE,
+                        onRestore = onRestore,
+                        onManage = onManage
+                    )
+                }
+                item(key = "legal") { PaywallLegalLinks(onOpenUrl = onOpenUrl) }
+            },
+            offer = { offerModifier ->
+                PaywallOffer(
+                    uiState = uiState,
+                    onSubscribe = onSubscribe,
+                    onTryAgain = onTryAgain,
+                    onManage = onManage,
+                    modifier = offerModifier
                 )
             }
-            item(key = "legal") { PaywallLegalLinks(onOpenUrl = onOpenUrl) }
-        }
+        )
     }
     if (uiState.restoreOutcome == ProRestoreOutcome.NOTHING_TO_RESTORE) {
         NothingToRestoreDialog(onDismiss = onDismissRestoreOutcome)
@@ -253,7 +255,12 @@ private fun PaywallFeatureRow(title: String, detail: String, testTag: String, gl
 }
 
 @Composable
-private fun PaywallMessageCard(message: ProPaywallMessage, onTryAgain: () -> Unit, onManage: () -> Unit) {
+private fun PaywallMessageCard(
+    message: ProPaywallMessage,
+    onTryAgain: () -> Unit,
+    onManage: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val text = stringResource(
         when (message) {
             ProPaywallMessage.NO_GOOGLE_PLAY -> R.string.pro_paywall_no_google_play
@@ -270,7 +277,7 @@ private fun PaywallMessageCard(message: ProPaywallMessage, onTryAgain: () -> Uni
         color = if (isProblem) colors.errorContainer else colors.secondaryContainer,
         contentColor = if (isProblem) colors.onErrorContainer else colors.onSecondaryContainer,
         shape = RoundedCornerShape(CardCornerRadius),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(CardPadding), verticalArrangement = Arrangement.spacedBy(TextSpacing)) {
             Text(
@@ -297,59 +304,70 @@ private fun PaywallMessageCard(message: ProPaywallMessage, onTryAgain: () -> Uni
 }
 
 /**
- * The price Google Play quotes, what happens after it, and the button that buys exactly that.
+ * Anything the screen has to say about buying, the price Google Play quotes, what happens after it,
+ * and the button that buys exactly that. Laid flat on the sheet rather than in a card of its own: it
+ * is pinned under the list, and a card's margins would cost a landscape phone its list.
  */
 @Composable
-private fun PaywallOffer(uiState: ProPaywallUiState, onSubscribe: () -> Unit) {
+private fun PaywallOffer(
+    uiState: ProPaywallUiState,
+    onSubscribe: () -> Unit,
+    onTryAgain: () -> Unit,
+    onManage: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val offer = uiState.offer
     val hasTrial = offer?.freeTrial != null
     val renewalRes = if (hasTrial) R.string.pro_paywall_trial_renewal else R.string.pro_paywall_renewal
     val subscribeRes = if (hasTrial) R.string.pro_paywall_start_trial else R.string.pro_paywall_subscribe
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(CardCornerRadius),
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(TextSpacing),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier.padding(CardPadding),
-            verticalArrangement = Arrangement.spacedBy(TextSpacing),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            if (offer != null) {
-                Text(
-                    text = offerPriceText(offer),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag(OpenHikesTestTags.PRO_PAYWALL_PRICE)
-                )
-                Text(
-                    text = stringResource(renewalRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            } else if (uiState.isLoadingOffer) {
-                Text(
-                    text = stringResource(R.string.map_modes_pro_checking),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
-            if (uiState.showsSubscribe) {
-                Button(
-                    onClick = onSubscribe,
-                    enabled = uiState.canSubscribe,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = TextSpacing)
-                        .defaultMinSize(minHeight = TouchTarget)
-                        .testTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
-                ) {
-                    Text(text = stringResource(subscribeRes), textAlign = TextAlign.Center)
-                }
+        uiState.message?.let { message ->
+            PaywallMessageCard(
+                message = message,
+                onTryAgain = onTryAgain,
+                onManage = onManage,
+                modifier = Modifier.padding(bottom = TextSpacing)
+            )
+        }
+        if (offer != null) {
+            Text(
+                text = offerPriceText(offer),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag(OpenHikesTestTags.PRO_PAYWALL_PRICE)
+            )
+            Text(
+                text = stringResource(renewalRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag(OpenHikesTestTags.PRO_PAYWALL_RENEWAL)
+            )
+        } else if (uiState.isLoadingOffer) {
+            Text(
+                text = stringResource(R.string.map_modes_pro_checking),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+        if (uiState.showsSubscribe) {
+            Button(
+                onClick = onSubscribe,
+                enabled = uiState.canSubscribe,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = TextSpacing)
+                    .defaultMinSize(minHeight = TouchTarget)
+                    .testTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
+            ) {
+                Text(text = stringResource(subscribeRes), textAlign = TextAlign.Center)
             }
         }
     }

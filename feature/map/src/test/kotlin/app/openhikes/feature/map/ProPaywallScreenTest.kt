@@ -58,7 +58,7 @@ class ProPaywallScreenTest {
         scrollTo(OpenHikesTestTags.PRO_PAYWALL_KEEPS_OSM_FREE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_KEEPS_OSM_FREE).assertIsDisplayed()
 
-        scrollTo(OpenHikesTestTags.PRO_PAYWALL_PRICE)
+        // The offer is pinned under the list: no scroll reaches it.
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_PRICE).assertTextEquals("$4.99 a month")
         composeRule.onNodeWithText("Renews automatically", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
@@ -89,7 +89,6 @@ class ProPaywallScreenTest {
             )
         )
 
-        scrollTo(OpenHikesTestTags.PRO_PAYWALL_PRICE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_PRICE)
             .assertTextEquals("Free for 1 week, then $4.99 a month")
         composeRule.onNodeWithText("before the free trial ends", substring = true).assertIsDisplayed()
@@ -109,13 +108,11 @@ class ProPaywallScreenTest {
             )
         )
 
-        scrollTo(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
             .assertTextEquals(
                 "Google Play isn’t available on this device, so OpenHikes Pro can’t be bought here. " +
                     "Everything else in OpenHikes stays free."
             )
-        scrollTo(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertIsNotEnabled()
         scrollTo(OpenHikesTestTags.PRO_PAYWALL_RESTORE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_RESTORE).assertIsNotEnabled()
@@ -131,10 +128,8 @@ class ProPaywallScreenTest {
             )
         )
 
-        scrollTo(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
             .assertTextEquals("Your payment is pending. Pro unlocks as soon as Google Play confirms it.")
-        scrollTo(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertIsNotEnabled()
     }
 
@@ -149,7 +144,6 @@ class ProPaywallScreenTest {
             onOpenUrl = { opened += it }
         )
 
-        scrollTo(OpenHikesTestTags.PRO_PAYWALL_MESSAGE)
         composeRule.onNodeWithText("Your subscription is on hold", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE).assertDoesNotExist()
         composeRule.onAllNodesWithText("Manage in Google Play")[0].performClick()

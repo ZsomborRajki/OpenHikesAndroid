@@ -45,6 +45,8 @@ object OpenHikesTestTags {
     const val PRO_PAYWALL_SCREEN = "map-paywall"
     const val PRO_PAYWALL_CLOSE = "map-paywall-close"
     const val PRO_PAYWALL_PRICE = "paywall-price"
+    const val PRO_PAYWALL_RENEWAL = "paywall-renewal"
+    const val PRO_PAYWALL_MORE_BELOW = "paywall-more-below"
     const val PRO_PAYWALL_SUBSCRIBE = "paywall-subscribe-button"
     const val PRO_PAYWALL_RESTORE = "paywall-restore-button"
     const val PRO_PAYWALL_MANAGE = "paywall-manage-button"

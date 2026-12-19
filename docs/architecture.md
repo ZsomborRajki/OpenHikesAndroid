@@ -281,7 +281,10 @@ Play to pixels:
   stored choice. Nothing else tells them: no dialog, no banner over the map,
   nothing at launch. The paywall lists `MapStyleCatalog.proStyles(keys)`
   with each style's Map Modes name and summary, so it sells exactly what the
-  gate locks and nothing a build without keys cannot draw. Settings' OpenHikes
+  gate locks and nothing a build without keys cannot draw. Its price, renewal
+  terms and Subscribe, with any message about buying, stay pinned under that
+  scrolling list in the sheet and the side panel, and scroll with it only
+  where the window is too short to keep both (`PaywallBody`). Settings' OpenHikes
   Pro row always shows: it opens the paywall, or Google Play's subscription page
   (`ProSubscription.manageUrl`) for a subscriber.
 
