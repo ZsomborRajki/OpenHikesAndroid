@@ -79,6 +79,7 @@ class RecordingWidgetSync @Inject constructor(
     private var lastPublishedDistanceMeters: Double = 0.0
     private var lastPublishedLinePoints: Int = 0
     private var lastSnapshotAtMillis: Long? = null
+    private var reconciledSettledIdle: Boolean = false
     private var latestInput: RecordingSyncInput? = null
 
     fun start() {
@@ -108,13 +109,11 @@ class RecordingWidgetSync @Inject constructor(
         val sessionId = state.sessionId
         val phaseChanged = state.phase != lastPhase || sessionId != lastSessionId
 
-        if (state.phase == RecordingPhase.IDLE || sessionId == null) {
-            handleInactive(phaseChanged, hikeKept = state.phase == RecordingPhase.IDLE && state.keptRecording != null)
-            return@withLock
-        }
-
         if (state.phase == RecordingPhase.SAVING || state.phase == RecordingPhase.RECOVERING) {
-            lastSessionId = sessionId
+            if (sessionId != null) {
+                lastSessionId = sessionId
+            }
+            reconciledSettledIdle = false
             lastPhase = state.phase
             // The recording stopped capturing: a minute waiting on the lock has nothing to write.
             latestInput = null
@@ -124,6 +123,12 @@ class RecordingWidgetSync @Inject constructor(
             return@withLock
         }
 
+        if (state.phase == RecordingPhase.IDLE || sessionId == null) {
+            handleInactive(state = state, phaseChanged = phaseChanged)
+            return@withLock
+        }
+
+        reconciledSettledIdle = false
         latestInput = input
         val now = clock.nowEpochMillis()
         val pointCount = input.stats.pointCount
@@ -230,32 +235,57 @@ class RecordingWidgetSync @Inject constructor(
     }
 
     /**
-     * No recording under way. One this process wrote is cleared from the widgets. So is one an
-     * earlier process wrote and never cleared, once a hike is kept unsaved ([hikeKept]): a launch
-     * whose recovery keeps the recording that process died in shows it neither as under way nor
-     * as saved. Before that, an earlier process's snapshot may yet be the recording a recovery
-     * brings back, and is left alone.
+     * No recording under way. One this process wrote is cleared from the widgets. So, once each
+     * time recovery or a recording settles to [RecordingPhase.IDLE] (a hike kept unsaved
+     * included), is whatever snapshot is still stored: one an earlier process wrote and never
+     * cleared, even when the session this process saw recovering was another. Before recovery
+     * settles, an earlier process's snapshot may yet be the recording a recovery brings back, and
+     * is left alone.
      */
-    private suspend fun handleInactive(phaseChanged: Boolean, hikeKept: Boolean) {
+    private suspend fun handleInactive(state: RecordingSessionState, phaseChanged: Boolean) {
         val previousSession = lastSessionId
         lastSessionId = null
-        lastPhase = RecordingPhase.IDLE
+        lastPhase = state.phase
         lastPublishedPointCount = 0
         lastPublishedDistanceMeters = 0.0
         lastPublishedLinePoints = 0
         lastSnapshotAtMillis = null
         latestInput = null
+        val settledInactive = isSettledInactive(state)
+        if (!settledInactive) reconciledSettledIdle = false
+        var cleared = false
         if (previousSession != null) {
             snapshotStore.clearRecording(previousSession)
-            updateDispatcher.requestTrailWidgetUpdate()
-            updateDispatcher.requestQuickSettingsTileUpdate()
-        } else if (hikeKept && snapshotStore.loadRecording() != null) {
-            snapshotStore.clearRecording(sessionId = null)
+            cleared = true
+        }
+        if (settledInactive && !reconciledSettledIdle && reconcileStoredSnapshot()) {
+            cleared = true
+        }
+        if (cleared) {
             updateDispatcher.requestTrailWidgetUpdate()
             updateDispatcher.requestQuickSettingsTileUpdate()
         } else if (phaseChanged) {
             updateDispatcher.requestQuickSettingsTileUpdate()
         }
+    }
+
+    private fun isSettledInactive(state: RecordingSessionState): Boolean = state.phase == RecordingPhase.IDLE &&
+        state.sessionId == null &&
+        (state.recoverySettled || state.keptRecording != null)
+
+    /**
+     * Clears a `recording.json` still stored once recovery has settled to [RecordingPhase.IDLE]
+     * without an active session. Checks the live controller state before and after loading, and
+     * clears only the session id it read (compare-and-delete), so a newer session racing this
+     * cleanup is never removed. Runs once per settling, not on each idle update.
+     */
+    private suspend fun reconcileStoredSnapshot(): Boolean {
+        if (!isSettledInactive(recordingController.state.value)) return false
+        reconciledSettledIdle = true
+        val stale = snapshotStore.loadRecording()
+        return stale != null &&
+            isSettledInactive(recordingController.state.value) &&
+            snapshotStore.clearRecording(stale.sessionId)
     }
 
     internal data class RecordingSyncInput(

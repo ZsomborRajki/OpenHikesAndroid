@@ -19,6 +19,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -88,6 +89,197 @@ class RecordingAndWalkWidgetSyncTest {
         assertThat(store.loadRecording()).isNull()
         assertThat(dispatcher.trailUpdates).isEqualTo(5)
         assertThat(dispatcher.tileUpdates).isEqualTo(3)
+    }
+
+    @Test
+    fun coldStartRetainsStoredRecordingUntilRecoverySettlesThenClearsOnceWithoutPolling() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val controller = ControllableSyncRecordingController()
+        val staleA = activeRecordingSnapshot(
+            coord = app.openhikes.core.model.GeoCoordinate(47.63, 12.86),
+            nowEpochMillis = clock.nowEpochMillis()
+        ).copy(sessionId = "rec-a")
+        store.saveRecording(staleA)
+        val sync = RecordingWidgetSync(
+            recordingController = controller,
+            snapshotStore = store,
+            updateDispatcher = dispatcher,
+            clock = clock,
+            minuteTicks = SyncMinuteTicks(),
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+
+        // Initial cold IDLE (truth unknown) and RECOVERING must never clear stored recording A.
+        sync.handleUpdate(recordingInput(controller.state.value))
+        assertThat(store.loadRecording()).isEqualTo(staleA)
+        assertThat(dispatcher.trailUpdates).isEqualTo(0)
+
+        controller.stateFlow.value = RecordingSessionState(phase = RecordingPhase.RECOVERING)
+        sync.handleUpdate(recordingInput(controller.state.value))
+        assertThat(store.loadRecording()).isEqualTo(staleA)
+        assertThat(dispatcher.trailUpdates).isEqualTo(0)
+
+        // Once recovery settles to IDLE, stale A is cleared and both widgets + tile are refreshed.
+        val readsBeforeSettle = store.loadRecordingCalls
+        controller.stateFlow.value = RecordingSessionState(phase = RecordingPhase.IDLE, recoverySettled = true)
+        sync.handleUpdate(recordingInput(controller.state.value))
+        assertThat(store.loadRecording()).isNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(1)
+        assertThat(dispatcher.tileUpdates).isEqualTo(2) // RECOVERING + cleared
+        assertThat(store.loadRecordingCalls - readsBeforeSettle).isEqualTo(2) // 1 in reconcile + 1 in assert above
+
+        // Subsequent IDLE emissions must not poll loadRecording again.
+        val readsAfterSettle = store.loadRecordingCalls
+        sync.handleUpdate(recordingInput(RecordingSessionState(phase = RecordingPhase.IDLE, recoverySettled = true)))
+        sync.handleUpdate(recordingInput(RecordingSessionState(phase = RecordingPhase.IDLE, recoverySettled = true)))
+        assertThat(store.loadRecordingCalls).isEqualTo(readsAfterSettle)
+    }
+
+    @Test
+    fun coldStartWithRecoverableSessionKeepsStoredSnapshotWithoutClearing() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val controller = ControllableSyncRecordingController()
+        val storedA = activeRecordingSnapshot(
+            coord = app.openhikes.core.model.GeoCoordinate(47.63, 12.86),
+            nowEpochMillis = clock.nowEpochMillis()
+        ).copy(sessionId = "rec-a")
+        store.saveRecording(storedA)
+        val sync = RecordingWidgetSync(
+            recordingController = controller,
+            snapshotStore = store,
+            updateDispatcher = dispatcher,
+            clock = clock,
+            minuteTicks = SyncMinuteTicks(),
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+
+        sync.handleUpdate(recordingInput(controller.state.value))
+        controller.stateFlow.value = RecordingSessionState(phase = RecordingPhase.RECOVERING)
+        sync.handleUpdate(recordingInput(controller.state.value))
+        controller.stateFlow.value = RecordingSessionState(
+            phase = RecordingPhase.PAUSED,
+            sessionId = "rec-a",
+            sessionStartedAtEpochMillis = clock.nowEpochMillis(),
+            recoverySettled = true
+        )
+        sync.handleUpdate(recordingInput(controller.state.value, distance = 400.0, points = 12))
+
+        assertThat(store.loadRecording()?.sessionId).isEqualTo("rec-a")
+    }
+
+    @Test
+    fun coldStartClearsStaleRecordingWhenRecoverySettlesToKeptOrUnreadable() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val controller = ControllableSyncRecordingController()
+        val staleA = activeRecordingSnapshot(
+            coord = app.openhikes.core.model.GeoCoordinate(47.63, 12.86),
+            nowEpochMillis = clock.nowEpochMillis()
+        ).copy(sessionId = "rec-a")
+        store.saveRecording(staleA)
+        val sync = RecordingWidgetSync(
+            recordingController = controller,
+            snapshotStore = store,
+            updateDispatcher = dispatcher,
+            clock = clock,
+            minuteTicks = SyncMinuteTicks(),
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+
+        controller.stateFlow.value = RecordingSessionState(
+            phase = RecordingPhase.IDLE,
+            keptRecording = KeptRecording(sessionId = null, waitsFor = KeptRecordingWait.SAVE_RETRY),
+            recoverySettled = true
+        )
+        sync.handleUpdate(recordingInput(controller.state.value))
+
+        assertThat(store.loadRecording()).isNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(1)
+        assertThat(dispatcher.tileUpdates).isEqualTo(1)
+    }
+
+    @Test
+    fun staleRecordingAIsClearedWhenRecoveryOfAnotherEndedJournalSettlesKept() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val controller = ControllableSyncRecordingController()
+        val staleA = activeRecordingSnapshot(
+            coord = app.openhikes.core.model.GeoCoordinate(47.63, 12.86),
+            nowEpochMillis = clock.nowEpochMillis()
+        ).copy(sessionId = "rec-a")
+        store.saveRecording(staleA)
+        val sync = RecordingWidgetSync(
+            recordingController = controller,
+            snapshotStore = store,
+            updateDispatcher = dispatcher,
+            clock = clock,
+            minuteTicks = SyncMinuteTicks(),
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+
+        // The journal holds B, ended but unsaved, which no snapshot was ever written for.
+        sync.handleUpdate(recordingInput(controller.state.value))
+        controller.stateFlow.value = RecordingSessionState(phase = RecordingPhase.RECOVERING, sessionId = "rec-b")
+        sync.handleUpdate(recordingInput(controller.state.value))
+        assertThat(store.loadRecording()).isEqualTo(staleA)
+
+        controller.stateFlow.value = RecordingSessionState(
+            phase = RecordingPhase.IDLE,
+            keptRecording = KeptRecording(sessionId = "rec-b", waitsFor = KeptRecordingWait.LIBRARY),
+            recoverySettled = true
+        )
+        sync.handleUpdate(recordingInput(controller.state.value))
+
+        assertThat(store.loadRecording()).isNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(1)
+        assertThat(dispatcher.tileUpdates).isEqualTo(2) // RECOVERING + cleared
+
+        // Settled, later idle updates read nothing more.
+        val readsAfterSettle = store.loadRecordingCalls
+        sync.handleUpdate(recordingInput(controller.state.value))
+        assertThat(store.loadRecordingCalls).isEqualTo(readsAfterSettle)
+    }
+
+    @Test
+    fun coldStartCleanupOfStaleRecordingANeverClearsNewerRecordingB() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val controller = ControllableSyncRecordingController()
+        val staleA = activeRecordingSnapshot(
+            coord = app.openhikes.core.model.GeoCoordinate(47.63, 12.86),
+            nowEpochMillis = clock.nowEpochMillis()
+        ).copy(sessionId = "rec-a")
+        val newerB = staleA.copy(sessionId = "rec-b")
+        store.saveRecording(staleA)
+        // Simulate B writing its snapshot right before cleanup of A calls clearRecording("rec-a").
+        store.beforeClearRecording = { store.saveRecording(newerB) }
+        val sync = RecordingWidgetSync(
+            recordingController = controller,
+            snapshotStore = store,
+            updateDispatcher = dispatcher,
+            clock = clock,
+            minuteTicks = SyncMinuteTicks(),
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+
+        controller.stateFlow.value = RecordingSessionState(phase = RecordingPhase.IDLE, recoverySettled = true)
+        sync.handleUpdate(recordingInput(controller.state.value))
+
+        assertThat(store.loadRecording()).isEqualTo(newerB)
+        assertThat(dispatcher.trailUpdates).isEqualTo(0)
+        assertThat(dispatcher.tileUpdates).isEqualTo(0)
     }
 
     @Test
@@ -478,6 +670,12 @@ class RecordingAndWalkWidgetSyncTest {
         polyline = listOf(coord),
         updatedAtEpochMillis = nowEpochMillis
     )
+
+    @Suppress("TooManyFunctions")
+    private class ControllableSyncRecordingController : RecordingController by LocalFakeRecordingController() {
+        val stateFlow = MutableStateFlow(RecordingSessionState())
+        override val state: StateFlow<RecordingSessionState> = stateFlow
+    }
 
     @Suppress("TooManyFunctions")
     private class SyncWalkStub(

@@ -154,7 +154,7 @@ class WidgetWeatherPublisherTest {
         override suspend fun prunePinnedTrails(validHikeIds: Set<HikeId>) = Unit
         override suspend fun loadRecording(): SharedRecordingSnapshot? = null
         override suspend fun saveRecording(snapshot: SharedRecordingSnapshot) = Unit
-        override suspend fun clearRecording(sessionId: String?) = Unit
+        override suspend fun clearRecording(sessionId: String?): Boolean = false
         override suspend fun loadWeather(): SharedWeatherReading? = weather
         override suspend fun saveWeather(reading: SharedWeatherReading) {
             if (!failWeatherWrites) weather = reading

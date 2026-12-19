@@ -141,10 +141,13 @@ class DefaultRecordingControllerKeptJournalTest {
         val library = LocalFakeHikeRepository().apply { failingDraftClaims = Int.MAX_VALUE }
         val durable = launchRecordingEngine(dispatcher(), kept.journalDir, LibraryStorage.Durable, kept.clock, library)
         try {
+            val snapshotStore = SyncWidgetStore()
             val coordinator = QuickSettingsRecordingCoordinator(
                 recordingController = durable.controller,
                 trailWalkController = NoWalk(),
-                launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)
+                launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+                snapshotStore = snapshotStore,
+                updateDispatcher = SyncWidgetDispatcher(snapshotStore)
             )
             assertThat(durable.controller.hasUnsettledRecording()).isTrue()
             assertThat(coordinator.foregroundStartHandoff()).isEqualTo(RecordingStartHandoff.SHOW_RECORDING)

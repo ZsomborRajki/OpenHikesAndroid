@@ -126,6 +126,9 @@ internal class RecordingSessionRuntime(
     /** Published as [RecordingSessionState.keptRecording]; outlives the session it ended. */
     var keptRecording: KeptRecording? = null
 
+    /** Published as [RecordingSessionState.recoverySettled]; once true, stays true for this process. */
+    var recoverySettled: Boolean = false
+
     /**
      * The session came back from its journal on a launch that could not open the library: a draft
      * it may have there, with photos or places, cannot be read, so it counts as holding them.
@@ -313,7 +316,11 @@ internal class RecordingSessionRuntime(
         if (!preserveCompletedSave) {
             completedSaveFlow.value = null
         }
-        stateFlow.value = RecordingSessionState(libraryUnavailable = libraryUnavailable, keptRecording = keptRecording)
+        stateFlow.value = RecordingSessionState(
+            libraryUnavailable = libraryUnavailable,
+            keptRecording = keptRecording,
+            recoverySettled = recoverySettled
+        )
         statsFlow.value = RecordingStatsSnapshot()
         traceFlow.value = RecordingTraceSnapshot()
         notificationController.endRecording()
