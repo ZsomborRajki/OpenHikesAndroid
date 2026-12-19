@@ -270,12 +270,18 @@ run time, and only in that build. One journey therefore launches it.
   rules, and no wildcard/unused imports.
 - **Screenshot-test sources are linted too:** every module with a
   `src/screenshotTest` source set, the watch's included, runs ktlint over it
-  (`runKtlintCheckOverScreenshotTestSourceSet`, under `ktlintCheck` and
-  `ktlintFormat`) and type-resolved detekt (`detektDebugScreenshotTest`, under
-  `detektAll`), so CI's `verify` needs no extra command. AGP's screenshot suites
-  are neither `android.sourceSets` entries nor variant test components, which is
-  all both plugins read, so `LintConventionPlugin` wires them itself; its KDoc
-  says how. Previews follow the same rules as other code, with one decision in
+  (`ktlintScreenshotTestSourceSetCheck` under `ktlintCheck`, which fails on what
+  `runKtlintCheckOverScreenshotTestSourceSet` finds, and
+  `runKtlintFormatOverScreenshotTestSourceSet` under `ktlintFormat`) and
+  type-resolved detekt (`detektDebugScreenshotTest`, under `detektAll`), so CI's
+  `verify` needs no extra command. AGP's screenshot suites are neither
+  `android.sourceSets` entries nor variant test components, which is all both
+  plugins read, so `LintConventionPlugin` wires them itself; its KDoc says how.
+  Because that wiring could again go quiet and read nothing, every module's
+  `verifyScreenshotTestLintCoverage`, under both `ktlintCheck` and `detektAll`,
+  fails when either tool's task does not read a Kotlin file under
+  `src/screenshotTest` or a suite's folder, and a module with such files that
+  does not apply `openhikes.lint` fails to configure. Previews follow the same rules as other code, with one decision in
   `config/detekt/detekt.yml`: `TooManyFunctions` does not count `@PreviewTest`
   functions, because each is one golden named after its function and file, while
   their helpers still count. Fix a finding in place, without renaming a preview
