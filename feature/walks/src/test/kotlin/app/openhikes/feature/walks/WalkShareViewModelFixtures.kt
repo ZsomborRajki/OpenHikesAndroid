@@ -62,7 +62,7 @@ internal fun MainDispatcherRule.createWalkShareViewModel(
     repo: FakeHikeRepository,
     settingsRepo: FakeUserSettingsRepository,
     exporter: WalkShareCardExporter,
-    photoReader: WalkSharePhotoReader = WalkSharePhotoReader { null },
+    photoReader: WalkSharePhotoReader = WalkSharePhotoReader { _, _ -> null },
     mapRenderer: FakeTrailMapPictureRenderer = FakeTrailMapPictureRenderer()
 ): WalkShareViewModel = WalkShareViewModel(
     rawHikeId = hikeId.value,

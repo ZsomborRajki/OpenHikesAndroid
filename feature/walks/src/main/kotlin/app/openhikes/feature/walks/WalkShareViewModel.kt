@@ -250,7 +250,7 @@ class WalkShareViewModel @AssistedInject constructor(
             WalkShareAction.ShowMap -> showMap(MapSubject.of(uiState.value), currentLayout.format)
             is WalkShareAction.SelectHikePhoto -> showHikePhoto(action.photo, reportsFailure = true)
             is WalkShareAction.SelectLibraryPhoto -> showPicture(WalkSharePictureSource.Library) {
-                decode(photoReader.readBytes(action.uriString))?.let(::LoadedPicture)
+                photoReader.readBitmap(action.uriString, HikePhotoStore.DISPLAY_MAX_EDGE_PX)?.let(::LoadedPicture)
             }
             is WalkShareAction.SelectLibraryBytes -> showPicture(WalkSharePictureSource.Library) {
                 decode(action.bytes)?.let(::LoadedPicture)
