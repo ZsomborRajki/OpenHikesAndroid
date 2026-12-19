@@ -480,7 +480,15 @@ decision diverges them:
   host only keyed maps use (Stadia Maps, Thunderforest) unless one of them
   passes `MapStyleCatalog.renderable`, checked again immediately before each
   request goes out. MapLibre's log lines, which can name a request's URL, go
-  through `KeyRedactingMapLogger`, so no provider key reaches logcat.
+  through `KeyRedactingMapLogger`, so no provider key reaches logcat. One
+  thing MapLibre's loader did is not done: it kept an answered style, TileJSON,
+  sprite or glyph request open and asked again at each later expiry while the
+  map lived, and a resource provider answers a request once, so a resource is
+  asked about again only when MapLibre asks for it again (fewer requests, never
+  more). `MapHttpResources` is the one seam to delete once the app runs a
+  MapLibre release whose runtime takes the app's `User-Agent`
+  (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose
+  0.22.0); its KDoc lists what goes and what stays.
 - **OpenStreetMap tiles in the ambient cache:** MapLibre's ambient cache reads
   only `max-age`, `Expires` and `must-revalidate`, evicts by size alone, and
   draws a stored tile offline however old unless it was stored
@@ -489,7 +497,7 @@ decision diverges them:
   offline an OpenStreetMap tile is drawn from the cache past the seven days
   `stale-if-error` allows, until the cache evicts it. Routing the engine's
   requests through the app leaves that exactly as the engine's own loader left
-  it; whether to change it is #381's decision.
+  it.
 - **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands

@@ -44,6 +44,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.After
@@ -160,6 +161,46 @@ class MapHttpResourcesTest {
 
         assertThat((load as MapHttpLoad.NotModified).expires).isEqualTo(now() + 60.seconds)
         assertThat(server.takeRequest().headers["If-None-Match"]).isEqualTo("\"v1\"")
+    }
+
+    @Test
+    fun aRevalidationCarriesOneValidatorAsMapLibresOwnTransportSent() = runTest {
+        responses += MockResponse.Builder().code(304).build()
+        responses += MockResponse.Builder().code(304).build()
+        val modified = Instant.parse("2026-12-01T08:00:00Z")
+        val resources = resources()
+
+        resources.load(MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorModified = modified, priorExpires = now()))
+        resources.load(MapHttpRequest(OSM_TILE, priorModified = modified, priorExpires = now()))
+
+        // The ETag when there is one, else the date: never both.
+        val withEtag = server.takeRequest().headers
+        assertThat(withEtag["If-None-Match"]).isEqualTo("\"v1\"")
+        assertThat(withEtag["If-Modified-Since"]).isNull()
+        assertThat(server.takeRequest().headers["If-Modified-Since"]).isEqualTo("Tue, 1 Dec 2026 08:00:00 GMT")
+    }
+
+    @Test
+    fun aTileCutOffMidDownloadFailsAsALostConnectionAndIsAskedOnce() = runTest {
+        responses += MockResponse.Builder()
+            .code(200)
+            .body(Buffer().write(ByteArray(64 * 1024)))
+            .onResponseBody(SocketEffect.CloseSocket())
+            .build()
+
+        val load = resources().load(MapHttpRequest(OSM_TILE))
+
+        assertThat((load as MapHttpLoad.Failed).reason).isEqualTo(MapHttpLoad.Reason.CONNECTION)
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aTileAnsweredWithNoContentIsDrawnEmpty() = runTest {
+        responses += MockResponse.Builder().code(204).addHeader("Cache-Control", "max-age=60").build()
+
+        val load = resources().load(MapHttpRequest(OSM_TILE))
+
+        assertThat((load as MapHttpLoad.NoContent).expires).isEqualTo(now() + 60.seconds)
     }
 
     @Test

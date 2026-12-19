@@ -50,6 +50,22 @@ import org.maplibre.compose.resource.MapResourceKind
  *
  * MapLibre stores every answer in its ambient cache, as it stored what its own loader fetched.
  *
+ * One thing that loader did cannot be done here: a style, TileJSON, sprite or glyph request it had
+ * answered stayed open, and it asked again at each later expiry for as long as the map lived. A
+ * request taken by a resource provider is answered once and is then closed, so here a resource is
+ * asked about again only when MapLibre asks for it again (a new map, or a new style). That asks
+ * the provider less, never more; a hiker sees a changed style at the next map rather than mid-walk.
+ *
+ * **When to remove this.** It exists only because MapLibre's own loader at the version this build
+ * runs (maplibre-compose 0.20.0 on maplibre-native-ffi 0.202610.0) sends `MapLibreNative/1.0` and
+ * refuses another `User-Agent`. Once the app runs a release whose runtime takes the app's
+ * `User-Agent` (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose 0.22.0), and
+ * a test at the `:core:map` seam shows MapLibre's own requests carrying it, delete this class and
+ * its test and the `web` route of [OpenHikesMapResourceProvider] (which then declines every web
+ * request [KeptRasterTiles] does not take, so MapLibre fetches it itself), and set the `User-Agent` in
+ * `MapRuntimeConfigurator`. [MapHttpFetcher] and its [MapRequestSlots] stay for [KeptRasterTiles],
+ * and [KeyRedactingMapLogger] stays: MapLibre's log lines name keyed URLs whoever fetches them.
+ *
  * OpenHikes Pro's gate holds here too: nothing is asked of a host that only keyed maps are drawn
  * from (Stadia Maps, Thunderforest) unless one of those maps passes [MapStyleCatalog.renderable]
  * for this hiker, asked again immediately before every request goes out, after every wait, so a

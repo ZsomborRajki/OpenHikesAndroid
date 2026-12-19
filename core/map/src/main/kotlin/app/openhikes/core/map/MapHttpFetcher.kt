@@ -208,9 +208,12 @@ internal class MapHttpFetcher(
     private fun MapHttpRequest.toOkHttpRequest(conditional: Boolean): Request {
         val builder = Request.Builder().url(url)
         range?.let { builder.header("Range", "bytes=${it.first}-${it.last}") }
+        // One validator, as MapLibre's own transport sends: the ETag when there is one, else the date.
         if (conditional) {
-            priorEtag?.let { builder.header("If-None-Match", it) }
-            priorModified?.let { builder.header("If-Modified-Since", httpDate(it)) }
+            when {
+                priorEtag != null -> builder.header("If-None-Match", priorEtag)
+                priorModified != null -> builder.header("If-Modified-Since", httpDate(priorModified))
+            }
         }
         return builder.build()
     }
