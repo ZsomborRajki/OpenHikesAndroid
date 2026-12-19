@@ -266,7 +266,9 @@ object MapStyleCatalog {
      * Never keeps browsed tiles. The OSMF Tile Usage Policy (operations.osmfoundation.org/policies/
      * tiles) lists "bulk downloading ("scraping") and offline use" as prohibited: "Offline use is
      * not permitted on tile.openstreetmap.org." Only re-visits from the ordinary cache, honoring
-     * its caching headers, are allowed.
+     * its caching headers, are allowed. MapLibre's ambient cache does not read its
+     * `stale-if-error`, so offline it can draw an older tile than that allows (see
+     * `useAmbientCache` in `:core:map`, and issue #376).
      */
     val openStreetMapRaster = MapStyle(
         id = MapStyleId.OSM_RASTER,
@@ -283,7 +285,13 @@ object MapStyleCatalog {
      * Keeps browsed tiles, up to [KeptTileQuota.STADIA] on the device. Stadia Maps' Terms of Service
      * (effective November 9, 2026, stadiamaps.com/terms-of-service), section 8, item 4, forbid bulk
      * downloading "except for the purpose of caching small amounts of data for offline use in a
-     * mobile application", "not to exceed 100MB cached at a time per device".
+     * mobile application", "not to exceed 100MB cached at a time per device". Their offline guide
+     * (docs.stadiamaps.com/tutorials/offline-maps-with-flutter-maplibre-gl, read December 19, 2026)
+     * asks that such a cache "observe the HTTP cache headers" and "attempt revalidate expired cache
+     * entries whenever possible, but may serve a stale tile if the user's device is offline": a kept
+     * tile answers only when the network cannot, so online the network always answers first, and
+     * offline it is drawn however old. The guide also asks for "an active subscription to Stadia
+     * Maps covering the tiles you are caching", which is the key's, not the hiker's.
      */
     val stadiaOutdoors = MapStyle(
         id = MapStyleId.STADIA_OUTDOORS,
@@ -313,11 +321,13 @@ object MapStyleCatalog {
     )
 
     /**
-     * Keeps browsed tiles. Thunderforest's terms (thunderforest.com/terms) say "Tiles may be cached
-     * in-browser and on-device for offline use" and "Apps may retain tiles beyond the HTTP Expiry
-     * date, until fresh tiles are downloaded", while "Absolutely no bulk-downloading scraping,
-     * pre-downloading, pre-caching or anything similar" is allowed without a plan for it. Only tiles
-     * the map drew are kept, so nothing is fetched ahead.
+     * Keeps browsed tiles, with no size or age limit of its own. Thunderforest's terms
+     * (thunderforest.com/terms, read December 19, 2026) say "Tiles may be cached in-browser and
+     * on-device for offline use" and "Apps may retain tiles beyond the HTTP Expiry date, until fresh
+     * tiles are downloaded", while "Absolutely no bulk-downloading scraping, pre-downloading,
+     * pre-caching or anything similar" is allowed without a plan for it. Only tiles the map drew are
+     * kept, so nothing is fetched ahead, and a fresh copy replaces the kept one
+     * ([KeptTileSource.keptOnlyUntilFresh]).
      */
     val thunderforestOutdoors = MapStyle(
         id = MapStyleId.THUNDERFOREST_OUTDOORS,
