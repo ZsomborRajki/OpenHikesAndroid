@@ -14,7 +14,6 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.OfflineCountryRepository
-import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WatchTrailSender
 import app.openhikes.core.location.RecordingController
@@ -30,7 +29,6 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
-import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationSource
 import app.openhikes.core.model.TrailGraphProvider
@@ -111,10 +109,6 @@ class RestoredHikeCommonsPhotosTest {
     @Inject lateinit var trailGraphProvider: TrailGraphProvider
 
     @Inject lateinit var routeElevationSource: RouteElevationSource
-
-    @Inject lateinit var mapProviderKeys: MapProviderKeys
-
-    @Inject lateinit var proEntitlementRepository: ProEntitlementRepository
 
     @Inject
     @ApplicationScope
@@ -252,8 +246,6 @@ class RestoredHikeCommonsPhotosTest {
             trailGraphProvider = trailGraphProvider,
             routeElevationSource = routeElevationSource,
             hikeCommonsPhotoSearch = searches,
-            mapProviderKeys = mapProviderKeys,
-            proEntitlementRepository = proEntitlementRepository,
             launchConfigHolder = launchConfigHolder,
             // On the main looper, which this test idles, so nothing the screen reads is still in flight.
             defaultDispatcher = Dispatchers.Main,
