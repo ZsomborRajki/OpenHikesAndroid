@@ -5,6 +5,8 @@ import app.openhikes.core.model.WeatherUvCategory
 import app.openhikes.core.model.WeatherUvIndex
 import app.openhikes.core.model.WeatherWind
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import java.text.Bidi
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -103,6 +105,39 @@ class WeatherReadingFormatterTest {
             .isEqualTo("2 hours, 10 minutes")
     }
 
+    /**
+     * A right-to-left paragraph (a right-to-left language, or Android's forced right-to-left
+     * layout) draws every reading in the order it is written, in every shipped language, below zero
+     * as above it, and keeps the locale's own minus sign.
+     */
+    @Test
+    fun aNarrowTemperatureReadsInItsOwnOrderInARightToLeftLayoutInEveryShippedLanguage() {
+        val readings = listOf(-30.0, -12.0, -0.6, 0.0, 12.0, 40.0).flatMap { celsius ->
+            DistanceUnit.entries.map { unit -> celsius to unit }
+        }
+        for (language in LocaleUnits.SHIPPED_LANGUAGES) {
+            val locale = Locale.forLanguageTag(language)
+            for ((celsius, unit) in readings) {
+                val narrow = WeatherReadingFormatter.formatTemperatureNarrow(celsius, unit, locale)
+                val written = narrow.filterNot { it in DIRECTIONAL_ISOLATES }
+                assertWithMessage("$language, $celsius °C in $unit: $narrow")
+                    .that(drawnRightToLeft(narrow))
+                    .isEqualTo(written)
+                val rounded = checkNotNull(WeatherReadingFormatter.roundedTemperatureDegrees(celsius, unit))
+                val number = LocaleUnits.of(locale).integer.format(rounded.toLong()).toString()
+                // The locale's own figure and sign, only set apart, and nothing added at or above zero.
+                assertThat(written).isEqualTo("$number°")
+                assertThat(narrow != written).isEqualTo(rounded < 0)
+            }
+        }
+        // Croatian writes a true minus sign, and keeps it.
+        val croatian = Locale.forLanguageTag("hr")
+        assertThat(WeatherReadingFormatter.formatTemperatureNarrow(-12.0, DistanceUnit.METRIC, croatian))
+            .isEqualTo("\u2066\u221212°\u2069")
+        // What the isolate prevents: the sign drawn after the figure.
+        assertThat(drawnRightToLeft("-12°")).isEqualTo("12°-")
+    }
+
     @Test
     fun forecastClockUsesForecastTimeZoneRatherThanReaderTimeZone() {
         val tokyo = ZoneId.of("Asia/Tokyo")
@@ -138,5 +173,18 @@ class WeatherReadingFormatterTest {
             .isEqualTo("2 ч 40 мин")
         assertThat(WeatherReadingFormatter.windSpeedParts(3.89, DistanceUnit.METRIC, russian))
             .isEqualTo(WindSpeedParts(figure = "14", unit = "км/ч"))
+    }
+
+    /** [text] in the order a right-to-left paragraph draws it, left to right, without its isolates. */
+    private fun drawnRightToLeft(text: String): String {
+        val bidi = Bidi(text, Bidi.DIRECTION_RIGHT_TO_LEFT)
+        val levels = ByteArray(text.length) { bidi.getLevelAt(it).toByte() }
+        val chars: Array<Any> = text.toList().toTypedArray()
+        Bidi.reorderVisually(levels, 0, chars, 0, text.length)
+        return chars.map { it as Char }.filterNot { it in DIRECTIONAL_ISOLATES }.joinToString(separator = "")
+    }
+
+    private companion object {
+        val DIRECTIONAL_ISOLATES = '\u2066'..'\u2069'
     }
 }

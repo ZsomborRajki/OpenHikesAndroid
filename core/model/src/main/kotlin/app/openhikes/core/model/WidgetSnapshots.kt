@@ -87,9 +87,19 @@ data class SharedTrailSnapshot(
      * that reported none, or none to trust, and a GPX point with no `<ele>`), so most routes without
      * altitude never get here. But some sources write zero for "no altitude": an emulator, a mock
      * location app, a logger that writes `<ele>0</ele>`. A single zero cannot be told from sea level;
-     * a whole route can. A walk on a real coast is measured by GPS or a barometer, whose heights
-     * wander by a meter or more from fix to fix, so its lowest and highest are never both exactly
-     * zero and it keeps its heights.
+     * a recorded or logged route can. A walk on a real coast is measured by GPS or a barometer, whose
+     * heights wander by a meter or more from fix to fix, so its lowest and highest are never both
+     * exactly zero and it keeps its heights.
+     *
+     * **Known cost: real zeros from the app's own elevation source are left out too.** That source
+     * answers exactly zero for a square it marks as sea, so a route drawn in Trail Maker, or given
+     * its heights by the elevation fetch, wholly over tidal flats, a sandbar or a beach the elevation
+     * data calls sea has every height a real zero, and the widgets state none of them, while hike
+     * detail and the share card draw them as a level 0 m. Nothing stored with a hike says where its
+     * heights came from, so neither this payload nor the hike it is built from can tell those zeros
+     * from a file's or a fix's. Whether an all-zero track from a file or mock fixes should count as
+     * having no heights where the heights come in, so that every screen and the elevation fetch
+     * agree, is issue #375; until it is decided, the rule lives here, in the widgets alone.
      */
     val hasPlaceholderHeights: Boolean
         get() = elevationHighMeters == 0.0 && (elevationLowMeters ?: 0.0) == 0.0

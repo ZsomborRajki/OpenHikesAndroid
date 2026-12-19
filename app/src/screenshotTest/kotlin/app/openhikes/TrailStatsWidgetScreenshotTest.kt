@@ -156,6 +156,29 @@ fun TrailStatsNarrowestHotFahrenheitRightToLeftFontScale200Preview() {
     }
 }
 
+/**
+ * The cold morning right to left: the reading keeps its sign in front (`-12°`, never `12°-`), and
+ * stands over no part of the line.
+ */
+@PreviewTest
+@Preview(
+    name = "Trail Stats Narrowest Cold Right To Left Font Scale 200",
+    showBackground = true,
+    widthDp = 282,
+    heightDp = 142,
+    fontScale = 2.0f
+)
+@Composable
+fun TrailStatsNarrowestColdRightToLeftFontScale200Preview() {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        StatsWidgetPreviewHost(
+            entry = TrailWidgetPreviewData.followedTrailEntry().copy(weather = trailReading(celsius = -12.0)),
+            size = NARROWEST_SIZE,
+            darkTheme = false
+        )
+    }
+}
+
 /** The narrowest and shortest the widget resizes to (`trail_stats_widget_info.xml`). */
 private val NARROWEST_SIZE = DpSize(250.dp, 110.dp)
 

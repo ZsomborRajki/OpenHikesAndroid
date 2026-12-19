@@ -2,6 +2,7 @@ package app.openhikes.widget
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -191,6 +192,44 @@ class TrailStatsBitmapRendererTest {
         if (countPixels(line, tint) == 0) add("$case: no line is drawn under it")
     }
 
+    /**
+     * A reading below zero comes set apart as left-to-right text, so its sign stays in front in a
+     * right-to-left layout. In the system's own font the two marks around it draw nothing, no box,
+     * and take no width, so the panel sizes and draws the reading as its figure alone.
+     */
+    @Test
+    fun aReadingBelowZeroDrawsAndMeasuresAsItsFigureAlone() {
+        val readings = listOf(
+            Triple(-12.0, DistanceUnit.METRIC, Locale.US),
+            Triple(-30.0, DistanceUnit.IMPERIAL, Locale.US),
+            Triple(-12.0, DistanceUnit.METRIC, Locale.forLanguageTag("hr"))
+        )
+        for ((celsius, unit, locale) in readings) {
+            val reading = checkNotNull(SharedWeatherReading.create(celsius, 0L, SharedWeatherReading.Subject.Hiker))
+            val narrow = TrailWidgetFormatter.temperatureNarrow(reading, unit, locale)
+            val figure = narrow.filterNot { it in '\u2066'..'\u2069' }
+            assertWithMessage("$narrow is set apart").that(narrow).isNotEqualTo(figure)
+
+            assertWithMessage("$narrow's width")
+                .that(PaintTextMeasure.widthDp(narrow, CHIP_TEXT_PX, TrailStatsTextMeasure.Weight.MEDIUM))
+                .isEqualTo(PaintTextMeasure.widthDp(figure, CHIP_TEXT_PX, TrailStatsTextMeasure.Weight.MEDIUM))
+            assertWithMessage("$narrow's pixels").that(drawnText(narrow).sameAs(drawnText(figure))).isTrue()
+        }
+    }
+
+    /** [text] drawn black on white in the system's font, as the chip sets it. */
+    private fun drawnText(text: String): Bitmap {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(Typeface.DEFAULT, MEDIUM_WEIGHT, false)
+            textSize = CHIP_TEXT_PX
+            color = Color.BLACK
+        }
+        return Bitmap.createBitmap(TEXT_BITMAP_WIDTH, TEXT_BITMAP_HEIGHT, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+            Canvas(this).drawText(text, CHIP_TEXT_PX / 2, CHIP_TEXT_PX * 1.5f, paint)
+        }
+    }
+
     @Test
     fun withoutTheBandTheLineWouldMeetTheTemperature() {
         val polyline = TrailWidgetPreviewData.placeholderPolyline
@@ -335,6 +374,11 @@ class TrailStatsBitmapRendererTest {
         const val TRACK_ALPHA = 71
 
         const val MEDIUM_WEIGHT = 500
+
+        /** The chip's text drawn large, so a box or a sliver of one would show. */
+        const val CHIP_TEXT_PX = 48f
+        const val TEXT_BITMAP_WIDTH = 240
+        const val TEXT_BITMAP_HEIGHT = 96
 
         /** A common phone's: 420 dpi. */
         const val DENSITY = 2.625f
