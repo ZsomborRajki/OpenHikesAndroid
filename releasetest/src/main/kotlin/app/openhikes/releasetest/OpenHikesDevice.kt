@@ -5,10 +5,8 @@ import android.content.Intent
 import android.graphics.Rect
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
-import androidx.test.uiautomator.Condition
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
-import androidx.test.uiautomator.Until
 
 /**
  * Drives the installed OpenHikes app from outside, through what is on screen, the way a hiker
@@ -18,11 +16,17 @@ import androidx.test.uiautomator.Until
  *
  * Steps are shared by every journey in this module, so each takes the app as it is between
  * them: on the map, the recording screen, or a hike's details. A step that times out says what
- * it waited for and, when the app crashed on the way, the crash.
+ * it waited for and, when the app crashed on the way, the crash. Every wait first deals with an
+ * error dialog of Android's over the screen ([ErrorDialogs]): another app's is dismissed, and the
+ * app's own fails the step.
  */
 class OpenHikesDevice(private val instrumentation: Instrumentation, val packageName: String) {
     val device: UiDevice = UiDevice.getInstance(instrumentation)
     val crashLog = AppCrashLog(device, packageName)
+    val errorDialogs = ErrorDialogs(device, packageName, crashLog) {
+        val packageManager = instrumentation.targetContext.packageManager
+        packageManager.getApplicationInfo(packageName, 0).loadLabel(packageManager).toString()
+    }
 
     /** Opens the app from its launcher icon, cold when its process is not running. */
     fun launch() {
@@ -36,8 +40,8 @@ class OpenHikesDevice(private val instrumentation: Instrumentation, val packageN
     /** Ends the app's process, as Android does to an app in the background. */
     fun stopApp() {
         device.executeShellCommand("am force-stop $packageName")
-        check(device.wait(Until.gone(By.pkg(packageName)), STEP_TIMEOUT_MILLIS)) {
-            "$packageName is still on screen"
+        check(errorDialogs.waitFor(STEP_TIMEOUT_MILLIS) { !device.hasObject(By.pkg(packageName)) }) {
+            "$packageName is still on screen$failureNotes"
         }
     }
 
@@ -107,15 +111,15 @@ class OpenHikesDevice(private val instrumentation: Instrumentation, val packageN
     fun pinWidgetTo(title: String) {
         awaitTag(AppTestTags.WIDGET_CONFIG_SCREEN)
         awaitObject(By.text(title)).click()
-        check(device.wait(Until.gone(By.res(AppTestTags.WIDGET_CONFIG_SCREEN)), STEP_TIMEOUT_MILLIS)) {
-            "The widget's setup screen stayed open${crashLog.report()}"
+        val closed = errorDialogs.waitFor(STEP_TIMEOUT_MILLIS) {
+            !device.hasObject(By.res(AppTestTags.WIDGET_CONFIG_SCREEN))
         }
+        check(closed) { "The widget's setup screen stayed open$failureNotes" }
     }
 
     /** Waits until [condition] holds, checking it again each time UiAutomator polls. */
     fun await(what: String, timeoutMillis: Long = STEP_TIMEOUT_MILLIS, condition: () -> Boolean) {
-        val met = device.wait(Condition<UiDevice, Boolean> { condition() }, timeoutMillis)
-        check(met == true) { "Timed out waiting for $what${crashLog.report()}" }
+        check(errorDialogs.waitFor(timeoutMillis, condition)) { "Timed out waiting for $what$failureNotes" }
     }
 
     /** Waits until what [band] of the map shows is [accepted], saying what it last showed if it never is. */
@@ -123,15 +127,12 @@ class OpenHikesDevice(private val instrumentation: Instrumentation, val packageN
         val background = AppMapLook.DEFAULT_STYLE_BACKGROUND_RGB
         val hikeLine = AppMapLook.HIKE_LINE_PALETTE_RGB
         var last: BandColors? = null
-        val met = device.wait(
-            Condition<UiDevice, Boolean> {
-                val colors = ScreenColors.inBand(instrumentation.uiAutomation, band, background, hikeLine)
-                last = colors
-                accepted(colors)
-            },
-            LAUNCH_TIMEOUT_MILLIS
-        )
-        check(met == true) { "Timed out waiting for $what; the band $band last showed $last${crashLog.report()}" }
+        val met = errorDialogs.waitFor(LAUNCH_TIMEOUT_MILLIS) {
+            val colors = ScreenColors.inBand(instrumentation.uiAutomation, band, background, hikeLine)
+            last = colors
+            accepted(colors)
+        }
+        check(met) { "Timed out waiting for $what; the band $band last showed $last$failureNotes" }
     }
 
     private fun recordedPoints(): Int = device.findObject(By.res(AppTestTags.RECORDING_POINT_COUNT))
@@ -148,9 +149,13 @@ class OpenHikesDevice(private val instrumentation: Instrumentation, val packageN
         awaitObject(By.res(testTag), timeoutMillis)
 
     private fun awaitObject(selector: BySelector, timeoutMillis: Long = STEP_TIMEOUT_MILLIS): UiObject2 =
-        checkNotNull(device.wait(Until.findObject(selector), timeoutMillis)) {
-            "Timed out waiting for $selector${crashLog.report()}"
+        checkNotNull(errorDialogs.waitFor(timeoutMillis) { device.findObject(selector) }) {
+            "Timed out waiting for $selector$failureNotes"
         }
+
+    /** What a failed step adds to its message: the app's crash, and the dialogs dismissed on the way. */
+    private val failureNotes: String
+        get() = crashLog.report() + errorDialogs.report()
 
     private companion object {
         // A cold start on a hosted CI emulator, drawing MapLibre through software Vulkan, takes

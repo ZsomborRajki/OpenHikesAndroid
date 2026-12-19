@@ -4,14 +4,15 @@ import android.content.Context
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.network.OpenHikesUserAgent
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.io.files.Path
 import org.maplibre.compose.map.DefaultMapRuntime
+import org.maplibre.compose.map.MapRuntimeOptions
 import org.maplibre.compose.resource.MapRequestInterceptor
 import org.maplibre.compose.resource.MapResourceError
 import org.maplibre.compose.resource.MapResourceKind
@@ -28,7 +29,13 @@ private val IDENTIFIED_TILE_HOSTS = setOf(
 
 /**
  * Returns OpenHikes app-identification headers for live MapLibre tile/style requests targeting
- * OSMF and public community map hosts so requests never rely on SDK-default identification.
+ * OSMF and public community map hosts.
+ *
+ * At the engine version this build runs (maplibre-native-ffi 0.202610.0) they never reach the wire:
+ * the engine manages `User-Agent` itself, rejects a request callback that sets it and then adds no
+ * header at all, so every request the engine sends itself, on every host, carries
+ * `User-Agent: MapLibreNative/1.0`. Only requests the app makes through OkHttp (kept tiles, Map Modes
+ * previews, the OpenHikes vector tiles) carry the OpenHikes one. Issue #376 tracks the fix.
  */
 internal fun openHikesMapRequestHeaders(url: String, userAgent: String): Map<String, String> {
     val host = try {
@@ -76,11 +83,30 @@ internal class OpenHikesMapResourceProvider(
 }
 
 /**
+ * The options MapLibre's process-default runtime is created with: the ambient cache in [cacheFile]
+ * at the size [useAmbientCache] sets, the request interceptor of [openHikesMapRequestHeaders]
+ * (whose `User-Agent` the engine drops today, issue #376), and [resourceProvider].
+ */
+@OptIn(ExperimentalMaplibreComposeApi::class)
+internal fun openHikesMapRuntimeOptions(
+    cacheFile: File,
+    userAgent: String,
+    resourceProvider: MapResourceProvider
+): MapRuntimeOptions = MapRuntimeOptions(MapRuntimeOptions.Standard) {
+    useAmbientCache(cacheFile)
+    requestInterceptor = MapRequestInterceptor(
+        headers = { request -> openHikesMapRequestHeaders(request.url, userAgent) }
+    )
+    this.resourceProvider = resourceProvider
+}
+
+/**
  * Configures MapLibre Compose's process-default runtime once before the first map instance is
- * created so live raster/style requests carry the OpenHikes `User-Agent`, `openhikes-relief://`
- * terrain tiles resolve in-process via [reliefResourceProvider], the OpenHikes styles' glyphs are
- * drawn on the phone by [glyphResourceProvider], and the ambient cache lives in the file
- * [MapLibreAmbientCache] measures for Settings.
+ * created ([openHikesMapRuntimeOptions]): `openhikes-relief://` terrain tiles resolve in-process via
+ * [reliefResourceProvider], the OpenHikes styles' glyphs are drawn on the phone by
+ * [glyphResourceProvider], and the ambient cache lives in the file [MapLibreAmbientCache] measures
+ * for Settings, at the size [useAmbientCache] sets. The OpenHikes `User-Agent` the interceptor asks
+ * for is not sent by this engine version ([openHikesMapRequestHeaders], issue #376).
  */
 @Singleton
 class MapRuntimeConfigurator @Inject internal constructor(
@@ -92,22 +118,20 @@ class MapRuntimeConfigurator @Inject internal constructor(
 ) {
     private val configured = AtomicBoolean(false)
 
-    @OptIn(ExperimentalMaplibreComposeApi::class)
     fun ensureConfigured() {
         if (!configured.compareAndSet(false, true)) return
-        val userAgent = OpenHikesUserAgent.build(buildInfo)
         runCatching {
-            DefaultMapRuntime.configure {
-                cacheFile = Path(mapLibreCacheFile(context).absolutePath)
-                requestInterceptor = MapRequestInterceptor(
-                    headers = { request -> openHikesMapRequestHeaders(request.url, userAgent) }
+            DefaultMapRuntime.configure(
+                from = openHikesMapRuntimeOptions(
+                    cacheFile = mapLibreCacheFile(context),
+                    userAgent = OpenHikesUserAgent.build(buildInfo),
+                    resourceProvider = OpenHikesMapResourceProvider(
+                        relief = reliefResourceProvider,
+                        glyphs = glyphResourceProvider,
+                        rasterTiles = keptRasterTiles
+                    )
                 )
-                resourceProvider = OpenHikesMapResourceProvider(
-                    relief = reliefResourceProvider,
-                    glyphs = glyphResourceProvider,
-                    rasterTiles = keptRasterTiles
-                )
-            }
+            )
         }
     }
 }
