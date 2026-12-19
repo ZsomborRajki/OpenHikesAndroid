@@ -82,6 +82,7 @@ class TrailNameStyleTest {
                 trail = trail,
                 isFollowing = false,
                 needsPermission = false,
+                serviceRefused = false,
                 onFollow = {},
                 onOpenFollow = {},
                 onRemove = {}
@@ -112,7 +113,12 @@ class TrailNameStyleTest {
             atMonotonicMillis = 0L
         )
         show {
-            PhoneRecordingScreen(state = state, onPress = {}, onAcknowledgeRefusal = {}, nowMonotonicMillis = { 0L })
+            PhoneRecordingScreen(
+                state = state,
+                onPress = { _, _ -> },
+                onAcknowledgeRefusal = {},
+                nowMonotonicMillis = { 0L }
+            )
         }
 
         assertUnhyphenatedTrailLine()

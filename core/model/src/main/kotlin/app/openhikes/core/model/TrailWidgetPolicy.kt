@@ -165,7 +165,21 @@ data class TrailWidgetEntry(
 object TrailWidgetPolicy {
     const val SAFETY_NET_REFRESH_MILLIS = 6L * 60L * 60L * 1_000L
     const val RECORDING_REFRESH_MILLIS = 20L * 60L * 1_000L
-    const val RECORDING_SNAPSHOT_THROTTLE_MILLIS = 15L * 60L * 1_000L
+
+    /**
+     * The longest a recording capturing fixes goes without its widget snapshot being written, when
+     * the minute the widgets otherwise follow does not arrive.
+     *
+     * A recording's new figures are written as each minute turns while a trail widget is placed,
+     * so a widget being looked at is at most a minute behind. Android's minute does not wake the
+     * device: with the screen off it is held back until another alarm wakes it or for up to two
+     * minutes (fifteen after five minutes off, an hour after thirty), and when the screen comes on
+     * it is sent at once, so the widget is caught up as the hiker wakes the phone. This is only
+     * the backstop for a minute that never comes, such as a device whose system holds it back for
+     * good: a fix arriving this long after the last write writes again, a quarter of an hour as
+     * the iOS app's widget keeps, which costs at most four writes and drawings an hour.
+     */
+    const val RECORDING_SNAPSHOT_BACKSTOP_MILLIS = 15L * 60L * 1_000L
     const val WALK_SNAPSHOT_THROTTLE_MILLIS = 45L * 1_000L
 
     /**

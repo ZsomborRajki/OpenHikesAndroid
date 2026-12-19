@@ -185,8 +185,6 @@ object OpenHikesIcons {
 
     @DrawableRes val SortByAlpha: Int = R.drawable.ic_sort_by_alpha_24
 
-    @DrawableRes val Lock: Int = R.drawable.ic_lock_24
-
     @DrawableRes val TrendingDown: Int = R.drawable.ic_trending_down_24
 
     @DrawableRes val Speed: Int = R.drawable.ic_speed_24

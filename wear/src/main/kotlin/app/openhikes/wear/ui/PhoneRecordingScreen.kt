@@ -6,11 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -48,17 +49,20 @@ import kotlinx.coroutines.delay
  * The phone's hike on the wrist. Stateless: [state] in, presses out.
  *
  * Reads the held reading and the waiting press; the running clock is read only by its own leaf.
- * Stop asks first, because a tap on a wet wrist must not end a walk. Pause and Resume do not.
+ * Every press carries the token of the recording on screen when it was made, never a later one.
+ * Stop asks first, because a tap on a wet wrist must not end a walk, and its question belongs to
+ * the recording it was asked on. A reading that names no recording offers no buttons: the phone
+ * refuses a press without a token, and one that ignored it would act on whatever it runs then.
  */
 @Composable
 fun PhoneRecordingScreen(
     state: WatchPhoneLinkState,
-    onPress: (WatchRecordingAction) -> Unit,
+    onPress: (WatchRecordingAction, String) -> Unit,
     onAcknowledgeRefusal: () -> Unit,
     modifier: Modifier = Modifier,
     nowMonotonicMillis: () -> Long = SystemClock::elapsedRealtime
 ) {
-    var confirmingStop by rememberSaveable { mutableStateOf(false) }
+    val stopConfirmation = rememberStopConfirmation(state.display)
     val listState = rememberWatchListState()
     val resources = LocalResources.current
     val refusal = state.wait.refusal?.let { WatchFigureFormatter.refusal(resources, it) }
@@ -74,7 +78,7 @@ fun PhoneRecordingScreen(
                     display = display,
                     nowMonotonicMillis = nowMonotonicMillis,
                     onPress = onPress,
-                    onStop = { confirmingStop = true }
+                    onStop = { stopConfirmation.askFor(display) }
                 )
                 WatchPhoneRecordingDisplay.Checking -> checkingItems()
                 WatchPhoneRecordingDisplay.OutOfReach ->
@@ -88,19 +92,73 @@ fun PhoneRecordingScreen(
         }
     }
     StopConfirmation(
-        visible = confirmingStop && state.display is WatchPhoneRecordingDisplay.Active,
-        onConfirm = {
-            confirmingStop = false
-            onPress(WatchRecordingAction.STOP)
-        },
-        onDismiss = { confirmingStop = false }
+        visible = stopConfirmation.visible,
+        onConfirm = { stopConfirmation.confirm { onPress(WatchRecordingAction.STOP, it) } },
+        onDismiss = stopConfirmation::dismiss
     )
+}
+
+/**
+ * Ties the Stop question to the recording the hiker tapped Stop on: its token and the instant the
+ * watch began holding it without a break ([HeldPhoneRecording.heldSinceMonotonicMillis]), kept
+ * across recompositions and activity recreation. The question shows only while the same unbroken
+ * hold is on screen, so a replacement, a loss, or an expiry dismisses it for good, even one this
+ * composition never saw because it happened while the screen was stopped or recreated.
+ */
+@Composable
+private fun rememberStopConfirmation(display: WatchPhoneRecordingDisplay): StopConfirmationState {
+    val active = display as? WatchPhoneRecordingDisplay.Active
+    val confirmingToken = rememberSaveable { mutableStateOf<String?>(null) }
+    val confirmingHeldSince = rememberSaveable { mutableStateOf<Long?>(null) }
+    val targetToken = confirmingToken.value?.takeIf {
+        active != null &&
+            it == active.recording.recordingToken &&
+            confirmingHeldSince.value == active.held.heldSinceMonotonicMillis
+    }
+    if (confirmingToken.value != null && targetToken == null) {
+        SideEffect {
+            confirmingToken.value = null
+            confirmingHeldSince.value = null
+        }
+    }
+    return StopConfirmationState(
+        targetToken = targetToken,
+        confirmingToken = confirmingToken,
+        confirmingHeldSince = confirmingHeldSince
+    )
+}
+
+private class StopConfirmationState(
+    private val targetToken: String?,
+    private val confirmingToken: MutableState<String?>,
+    private val confirmingHeldSince: MutableState<Long?>
+) {
+    val visible: Boolean
+        get() = targetToken != null
+
+    fun askFor(display: WatchPhoneRecordingDisplay.Active) {
+        val token = display.recording.recordingToken ?: return
+        confirmingToken.value = token
+        confirmingHeldSince.value = display.held.heldSinceMonotonicMillis
+    }
+
+    fun confirm(onConfirm: (String) -> Unit) {
+        if (targetToken != null && confirmingToken.value == targetToken) {
+            dismiss()
+            onConfirm(targetToken)
+        }
+    }
+
+    fun dismiss() {
+        confirmingToken.value = null
+        confirmingHeldSince.value = null
+    }
 }
 
 private fun ScalingLazyListScope.activeItems(
     display: WatchPhoneRecordingDisplay.Active,
     nowMonotonicMillis: () -> Long,
-    onPress: (WatchRecordingAction) -> Unit,
+    onPress: (WatchRecordingAction, String) -> Unit,
     onStop: () -> Unit
 ) {
     val recording = display.recording
@@ -213,11 +271,13 @@ private fun PhoneRecordingClock(
 @Composable
 private fun RecordingControls(
     display: WatchPhoneRecordingDisplay.Active,
-    onPress: (WatchRecordingAction) -> Unit,
+    onPress: (WatchRecordingAction, String) -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val primary = display.primaryAction
+    val recordingToken = display.recording.recordingToken
+    val enabled = display.acceptsPresses && recordingToken != null
     val primaryDescription = stringResource(
         if (primary == WatchRecordingAction.RESUME) {
             R.string.action_resume_description
@@ -228,8 +288,8 @@ private fun RecordingControls(
     val stopDescription = stringResource(R.string.action_stop_description)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
         FilledIconButton(
-            onClick = { onPress(primary) },
-            enabled = display.acceptsPresses,
+            onClick = { recordingToken?.let { onPress(primary, it) } },
+            enabled = enabled,
             modifier = Modifier
                 .testTag(WatchTestTags.PRIMARY_BUTTON)
                 .semantics { contentDescription = primaryDescription }
@@ -253,7 +313,7 @@ private fun RecordingControls(
         }
         FilledTonalIconButton(
             onClick = onStop,
-            enabled = display.acceptsPresses,
+            enabled = enabled,
             modifier = Modifier
                 .testTag(WatchTestTags.STOP_BUTTON)
                 .semantics { contentDescription = stopDescription }

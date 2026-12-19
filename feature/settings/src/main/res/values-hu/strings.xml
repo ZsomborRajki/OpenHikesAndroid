@@ -124,6 +124,7 @@
     <string name="settings_restore_photos_incomplete_guidance">A túrák adatai és a fotók helyei ezen képfájlok nélkül is mentve lettek. Mielőtt lecseréled a régi telefonodat, mentsd le róla a hiányzó vagy olvashatatlan fotók másolatát — az újabb visszaállítás kihagyja az ezen a telefonon már meglévő túrákat, amíg nem törlöd őket.</string>
     <string name="settings_backup_error_write">Nem sikerült menteni a biztonsági mentést. Ellenőrizd, hogy van-e hely a kiválasztott helyen, majd próbáld újra.</string>
     <string name="settings_backup_error_too_large">A könyvtárad túl nagy ahhoz, hogy egyetlen fájlba mentsd. Mentsd el az egyes túrákat a saját oldalukról, vagy távolítsd el a felesleges túrákat, majd próbáld újra.</string>
+    <string name="settings_backup_error_unreadable_route">Nem sikerült biztonsági mentést készíteni a könyvtáradról, mert az egyik mentett túrád útvonala sérült. A mentett túrák érintetlenek maradtak. Mentsd el a hibátlan túrákat a saját oldalukról, vagy távolítsd el a sérült túrát, majd próbáld újra.</string>
     <string name="settings_restore_error_not_backup">Ez a fájl nem OpenHikes-könyvtármentés.</string>
     <string name="settings_restore_error_newer">Ez a mentés az OpenHikes egy újabb verziójából származik. Frissítsd az alkalmazást, majd próbáld újra.</string>
     <string name="settings_restore_error_too_large">Ez a mentés túl nagy a visszaállításhoz. Szabadíts fel helyet, majd próbáld újra.</string>
@@ -145,8 +146,4 @@
     <string name="settings_delete_saved_tiles_confirm">Összes törlése</string>
     <string name="settings_delete_saved_tiles_cancel">Mégsem</string>
     <string name="settings_delete_saved_tiles_failed">Néhány mentett csempét nem sikerült törölni. A Túrákkal mentett térképek mutatja, mi maradt.</string>
-    <string name="settings_section_subscription">Előfizetés</string>
-    <string name="settings_pro_subscribed">Előfizetve</string>
-    <string name="settings_pro_paywall_hint">Megnyitja az előfizetési képernyőt, ahol a vásárlások vissza is állíthatók.</string>
-    <string name="settings_pro_manage_hint">Megnyitja a Google Play előfizetési beállításait.</string>
 </resources>

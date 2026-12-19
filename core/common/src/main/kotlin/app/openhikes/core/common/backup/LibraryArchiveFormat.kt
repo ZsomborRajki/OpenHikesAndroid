@@ -65,7 +65,8 @@ data class LibraryArchiveCompletion(val hikeCount: Int, val photoCount: Int)
  * (unfiltered recording) routes, places, finished walks, and photo metadata.
  *
  * [routeEdit] and each place's `osm` stay raw JSON so a value this version cannot decode drops
- * only that field on restore, never the whole hike.
+ * only that field on restore, never the whole hike. [commonsPhotosAsked] defaults to `false` when
+ * absent from older version-1 backups, treating those hikes as unanswered until Commons answers.
  */
 @Serializable
 data class ArchivedHike(
@@ -81,6 +82,7 @@ data class ArchivedHike(
     val author: String? = null,
     val keywords: String? = null,
     val importedFromListingId: String? = null,
+    val commonsPhotosAsked: Boolean = false,
     val routeEdit: JsonElement? = null,
     val surfaceMetersByCategory: Map<String, Double> = emptyMap(),
     val difficultyMetersByGrade: Map<String, Double> = emptyMap(),

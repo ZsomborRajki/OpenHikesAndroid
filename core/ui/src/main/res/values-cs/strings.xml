@@ -35,9 +35,6 @@
     <string name="map_style_openhikes_terrain_name">OpenHikes terénní</string>
     <string name="map_style_openhikes_terrain_dark_name">OpenHikes terénní tmavá</string>
     <string name="map_style_osm_raster_name">OpenStreetMap</string>
-    <string name="map_style_stadia_outdoors_name">Stadia Outdoors</string>
-    <string name="map_style_stamen_terrain_name">Stamen Terrain</string>
-    <string name="map_style_thunderforest_outdoors_name">Thunderforest Outdoors</string>
     <string name="map_style_other_name">jiná</string>
     <string name="place_kind_none">Žádný</string>
     <string name="place_unnamed_fallback">Místo</string>
@@ -268,4 +265,8 @@
     <string name="photo_caption_license_only">Fotka · %1$s</string>
     <string name="photo_viewer_position">Fotka %1$d z %2$d</string>
     <string name="photo_viewer_position_credit">Fotka %1$d z %2$d, %3$s</string>
+    <string name="place_filter_save_failed_single">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>
+    <string name="place_filter_save_failed_multiple">Změny se nepodařilo uložit. Zkuste to znovu.</string>
+    <string name="place_filter_save_dismiss">Zavřít</string>
+    <string name="place_filter_save_try_again">Zkusit znovu</string>
 </resources>

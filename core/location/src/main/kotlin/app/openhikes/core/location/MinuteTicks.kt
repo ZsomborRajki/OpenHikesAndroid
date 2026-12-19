@@ -21,9 +21,11 @@ interface MinuteTicks {
 }
 
 /**
- * [MinuteTicks] from the system's own minute broadcast. Android sends it only while the phone is
- * awake, so it costs nothing in a pocket, and the first one after the screen comes on arrives at
- * once rather than a minute later, as a timer counted on the uptime clock would.
+ * [MinuteTicks] from the system's own minute broadcast, `ACTION_TIME_TICK`. Android sends it from
+ * an alarm that does not wake the device: with the screen off it is held back until another alarm
+ * wakes the device or for up to two minutes (fifteen after five minutes off, an hour after
+ * thirty), so it costs little in a pocket, and when the screen comes on Android sends one at once
+ * rather than a minute later, as a timer counted on the uptime clock would.
  */
 internal class SystemMinuteTicks @Inject constructor(@ApplicationContext private val context: Context) : MinuteTicks {
     override val ticks: Flow<Unit> = callbackFlow {

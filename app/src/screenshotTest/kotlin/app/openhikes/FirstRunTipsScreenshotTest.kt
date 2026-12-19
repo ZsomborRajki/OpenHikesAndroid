@@ -208,7 +208,7 @@ private fun FirstRunTipShellPreviewHost(
                 chromeUiState = MapChromeUiState(overlayState = MapOverlayState(mapStyleId = mapStyleId)),
                 searchQueryState = searchState,
                 initialCameraState = MapCameraState(),
-                pendingCameraCommand = null,
+                pendingCameraCommandState = MutableStateFlow(null),
                 routeHighlightState = MutableStateFlow(null),
                 communityChrome = communityChrome,
                 tipChrome = MapTipChromeState(tipsStateFlow = tipsFlow),

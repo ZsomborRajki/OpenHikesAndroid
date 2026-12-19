@@ -2,7 +2,7 @@ name: Release Boundary Check (API 35 / 36 / 37)
 
 # Exercises the minified benchmarkRelease app (:releasetest) across the support floor (API 35),
 # the 16 KB baseline (API 36), and the target SDK (API 37) on Gradle Managed Devices without
-# expanding the per-PR debug matrix. Uses no release signing keys, map keys, or Play credentials.
+# expanding the per-PR debug matrix. Uses no release signing keys or Play credentials.
 
 on:
   workflow_dispatch:

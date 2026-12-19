@@ -30,7 +30,13 @@ interface WearableMessageLink {
     /** Node ids of nearby peers that installed OpenHikes and declare [capability]. */
     suspend fun nearbyPeers(capability: String): List<String>
 
-    /** Sends one message; `false` when it could not be handed to the link. */
+    /**
+     * Sends one message; `false` when it could not be handed to the link.
+     *
+     * The message is handed to the link before the first suspension, so a caller that starts this
+     * undispatched under a lock knows the handoff happened inside it. A message once handed over
+     * cannot be taken back.
+     */
     suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean
 }
 

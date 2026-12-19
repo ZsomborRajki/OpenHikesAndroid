@@ -92,4 +92,30 @@ class WatchPhoneLinkStateTest {
         assertThat(held.expiredAt(HeldPhoneRecording.EXPIRY_MILLIS).display)
             .isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
     }
+
+    @Test
+    fun aHoldContinuesOnlyWhileTheSameRecordingStaysHeld() {
+        fun named(token: String?, at: Long, state: WatchPhoneRecordingState = WatchPhoneRecordingState.RECORDING) =
+            reading(state, at).copy(recordingToken = token)
+        val a = WatchPhoneLinkState().received(named("a", 1_000L), atMonotonicMillis = 10L)
+
+        val updated = a.received(named("a", 2_000L, WatchPhoneRecordingState.PAUSED), atMonotonicMillis = 20L)
+        assertThat(updated.held?.heldSinceMonotonicMillis).isEqualTo(10L)
+
+        assertThat(updated.received(named("b", 3_000L), 30L).held?.heldSinceMonotonicMillis).isEqualTo(30L)
+        assertThat(updated.phoneLost().received(named("a", 3_000L), 30L).held?.heldSinceMonotonicMillis)
+            .isEqualTo(30L)
+        assertThat(
+            updated.received(named(null, 3_000L, WatchPhoneRecordingState.IDLE), 30L)
+                .received(named("a", 4_000L), 40L).held?.heldSinceMonotonicMillis
+        ).isEqualTo(40L)
+        assertThat(
+            updated.expiredAt(20L + HeldPhoneRecording.EXPIRY_MILLIS)
+                .received(named("a", 3_000L), 50L).held?.heldSinceMonotonicMillis
+        ).isEqualTo(50L)
+        assertThat(
+            WatchPhoneLinkState().received(named(null, 1_000L), 10L)
+                .received(named(null, 2_000L), 20L).held?.heldSinceMonotonicMillis
+        ).isEqualTo(20L)
+    }
 }

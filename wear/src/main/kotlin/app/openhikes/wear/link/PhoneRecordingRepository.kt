@@ -16,14 +16,15 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The watch's half of the phone-recording mirror: the one [WatchPhoneLinkState] every surface on
@@ -42,6 +43,9 @@ class PhoneRecordingRepository @Inject constructor(
     private val mutableState = MutableStateFlow(WatchPhoneLinkState())
     private var silenceJob: Job? = null
     private var expiryJob: Job? = null
+    private var commandJob: Job? = null
+    private var commandJobId: String? = null
+    private var commandDeadline = 0L
     private var lastRequestAtMonotonicMillis: Long? = null
 
     val state: StateFlow<WatchPhoneLinkState> = mutableState.asStateFlow()
@@ -87,7 +91,19 @@ class PhoneRecordingRepository @Inject constructor(
                 scheduleExpiry()
             }
             WatchLinkPaths.COMMAND_OUTCOME -> WatchLinkCodec.decodeOutcome(message.payload)?.let { outcome ->
-                mutate { it.answered(WatchCommandAnswer.Answered(outcome), now) }
+                synchronized(lock) {
+                    val isPending = mutableState.value.wait.pending?.id == outcome.commandId &&
+                        commandJobId == outcome.commandId
+                    if (isPending && now >= commandDeadline) {
+                        endUndelivered(outcome.commandId)
+                    }
+                    mutableState.value = mutableState.value.answered(WatchCommandAnswer.Answered(outcome), now)
+                    if (isPending && commandJobId == outcome.commandId) {
+                        commandJob?.cancel()
+                        commandJob = null
+                        commandJobId = null
+                    }
+                }
                 scheduleExpiry()
             }
         }
@@ -98,22 +114,46 @@ class PhoneRecordingRepository @Inject constructor(
     }
 
     /**
-     * The hiker pressed [action]. Returns `null` while another press waits. A press that is not
-     * answered within [COMMAND_TIMEOUT_MILLIS] ends as undelivered and is never retried: a button
-     * that lands late is worse than one that never lands.
+     * The hiker pressed [action] on the recording named by [recordingToken]. Returns `null` while
+     * another press waits. A press that is not answered within [COMMAND_TIMEOUT_MILLIS] of the tap
+     * ends as undelivered and is never retried.
+     *
+     * The deadline is taken at the tap and kept by a timer of its own, so a stalled peer lookup or
+     * send never holds the controls past it. A command is handed to the link only while it is still
+     * the pending one and its deadline has not passed, checked under the same lock that ends the
+     * wait on loss or timeout, so a press that has stopped waiting is never sent.
      */
-    fun press(action: WatchRecordingAction, recordingToken: String? = currentRecordingToken()): Job? {
-        val command = synchronized(lock) {
+    fun press(action: WatchRecordingAction, recordingToken: String?): Job? {
+        val job = synchronized(lock) {
             val current = mutableState.value
             val (wait, command) = current.wait.press(
                 action = action,
                 id = UUID.randomUUID().toString(),
                 recordingToken = recordingToken
             ) ?: return null
+            val deadline = clock.monotonicMillis() + COMMAND_TIMEOUT_MILLIS
             mutableState.value = current.copy(wait = wait)
-            command
+            commandJob?.cancel()
+            scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    coroutineScope {
+                        launch {
+                            delay((deadline - clock.monotonicMillis()).coerceAtLeast(0L))
+                            endUndelivered(command.id)
+                        }
+                        deliver(command, deadline)
+                    }
+                } finally {
+                    clearCommandJob(command.id)
+                }
+            }.also { launched ->
+                commandJob = launched
+                commandJobId = command.id
+                commandDeadline = deadline
+            }
         }
-        return scope.launch { deliver(command) }
+        job.start()
+        return job
     }
 
     /** The recording the held reading is of, as the phone named it. */
@@ -128,22 +168,59 @@ class PhoneRecordingRepository @Inject constructor(
         mutate { it.copy(wait = it.wait.acknowledgeRefusal()) }
     }
 
-    private suspend fun deliver(command: WatchRecordingCommand) {
+    /** Finds the phone and hands it [command]; the wait itself ends on the answer, loss, or timer. */
+    private suspend fun deliver(command: WatchRecordingCommand, deadline: Long) = coroutineScope {
         val phone = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).firstOrNull()
-        val sent = phone != null && link.send(phone, WatchLinkPaths.COMMAND, WatchLinkCodec.encodeCommand(command))
-        val answered = sent &&
-            withTimeoutOrNull(COMMAND_TIMEOUT_MILLIS) {
-                state.first { it.wait.pending?.id != command.id }
-            } != null
-        if (!answered) {
-            mutate { it.answered(WatchCommandAnswer.Undelivered(command.id), clock.monotonicMillis()) }
+        if (phone == null) {
+            endUndelivered(command.id)
+            return@coroutineScope
+        }
+        val payload = WatchLinkCodec.encodeCommand(command)
+        val sending = synchronized(lock) {
+            if (mutableState.value.wait.pending?.id != command.id || clock.monotonicMillis() >= deadline) {
+                return@coroutineScope
+            }
+            // Undispatched, so the link takes the message before the lock is released (see
+            // WearableMessageLink.send), never after a loss or timeout that ended this wait.
+            async(start = CoroutineStart.UNDISPATCHED) {
+                link.send(phone, WatchLinkPaths.COMMAND, payload)
+            }
+        }
+        if (!sending.await()) endUndelivered(command.id)
+    }
+
+    /** Ends the wait for [commandId], if it is still the pending press, as never heard back. */
+    private fun endUndelivered(commandId: String) {
+        synchronized(lock) {
+            if (mutableState.value.wait.pending?.id != commandId) return
+            mutableState.value =
+                mutableState.value.answered(WatchCommandAnswer.Undelivered(commandId), clock.monotonicMillis())
+            if (commandJobId == commandId) {
+                commandJob?.cancel()
+                commandJob = null
+                commandJobId = null
+            }
+        }
+    }
+
+    private fun clearCommandJob(commandId: String) {
+        synchronized(lock) {
+            if (commandJobId == commandId) {
+                commandJob = null
+                commandJobId = null
+            }
         }
     }
 
     private fun phoneLost() {
         silenceJob?.cancel()
         expiryJob?.cancel()
-        mutate { it.phoneLost() }
+        synchronized(lock) {
+            commandJob?.cancel()
+            commandJob = null
+            commandJobId = null
+            mutableState.value = mutableState.value.phoneLost()
+        }
     }
 
     private fun scheduleExpiry() {

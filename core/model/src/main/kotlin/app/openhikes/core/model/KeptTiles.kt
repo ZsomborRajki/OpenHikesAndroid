@@ -1,10 +1,5 @@
 package app.openhikes.core.model
 
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.ln
-import kotlin.math.tan
-
 /**
  * The fixed numbers of *Auto-Save Tiles*: keeping the map tiles a hiker views near the selected
  * hike, so the map around it still draws with no signal.
@@ -31,114 +26,29 @@ object KeptTileRules {
 }
 
 /**
- * The most bytes MapLibre's ambient cache keeps of everything the map drew, every provider's tiles,
- * styles and glyphs together: MapLibre Native's own default (`util::DEFAULT_MAX_CACHE_SIZE`, 50 MiB),
- * which `MapRuntimeConfigurator` sets rather than inherits, because [KeptTileQuota.STADIA] counts it.
- */
-const val MAP_CACHE_BYTE_LIMIT = 50L * 1_024L * 1_024L
-
-/**
- * A ceiling the terms of [provider] put on its tiles on one device ([deviceByteLimit]), and the part
- * of it the kept tiles of every [KeptTileSource] that names it may take ([byteLimit]).
- */
-enum class KeptTileQuota(val deviceByteLimit: Long, val byteLimit: Long, val provider: MapApiKeySlot) {
-    /**
-     * Stadia Maps' Terms of Service (effective November 9, 2026), section 8, item 4, allow "caching
-     * small amounts of data for offline use in a mobile application" as long as it does "not exceed
-     * 100MB cached at a time per device", and their offline guide says "You must limit caching to
-     * 100 MB of map tiles per device". Stadia Outdoors and Stamen Terrain share it.
-     *
-     * Kept tiles are not the only Stadia tiles the app could store. MapLibre's ambient cache holds
-     * the tiles the map drew, up to [MAP_CACHE_BYTE_LIMIT] of everything, and draws them offline too.
-     * Item 5 allows "standard client-side caching ... for performance reasons" on its own conditions
-     * and names no size, so whether the 100 MB counts that cache is not settled by the text. Until
-     * Stadia says otherwise the stricter reading holds: kept tiles take at most 45 MB, so with the
-     * ambient cache full of Stadia tiles the app stores at most 97,428,800 bytes of them. Map Modes'
-     * sample of a Stadia style is never written to disk ([TilePreviewSource.RasterTiles.cachedOnDisk]),
-     * so it adds nothing, whatever a tile weighs and whatever key fetched it. The map's own Stadia
-     * requests are sent by the app (`MapHttpFetcher` in `:core:map`, on a client derived from the
-     * tile client), and that client has no HTTP cache (`MapHttpFetcherTest` checks it), so what they
-     * fetch is stored only in MapLibre's ambient cache and the kept tiles, the two terms counted here.
-     */
-    STADIA(
-        deviceByteLimit = 100L * 1_000L * 1_000L,
-        byteLimit = 45L * 1_000L * 1_000L,
-        provider = MapApiKeySlot.STADIA
-    );
-
-    companion object {
-        /** The ceiling on [style]'s tiles on one device, by its provider, or `null` when there is none. */
-        fun of(style: MapStyle): KeptTileQuota? = style.apiKeySlot?.let { slot ->
-            entries.firstOrNull { it.provider == slot }
-        }
-    }
-}
-
-/**
  * The deepest zoom `tiles.openhikes.app` serves the OpenHikes map at (its manifest's `maximumZoom`).
  * Online the map asks for these tiles from camera zoom 15 on and overzooms them deeper, so they are
  * what a hiker reads a trail on; with tiles kept, the map asks for them offline too.
  */
 const val OPENHIKES_KEPT_MAX_ZOOM = 15
-private const val STADIA_MAX_ZOOM = 20
-private const val THUNDERFOREST_MAX_ZOOM = 22
 
 /**
  * A map whose browsed tiles can be kept, and the folder they are kept under. Only maps whose
- * provider's terms allow keeping tiles for offline use are here; each [MapStyle.keepsBrowsedTiles]
+ * provider's terms allow keeping tiles for offline use keep them; each [MapStyle.keepsBrowsedTiles]
  * cites the terms read.
  *
  * The OpenHikes maps share two sources, the basemap and its extras, whatever palette draws them.
  * They are kept up to [maximumKeptZoom], the deepest zoom the OpenHikes server serves: deeper zooms
  * are drawn from those tiles, online and offline alike, so no kept tile is one the map never reads.
- *
- * [keptOnlyUntilFresh] marks a provider whose terms allow keeping a tile only until a fresh copy is
- * downloaded: a fresh copy that cannot be kept in its place takes the kept one with it.
  */
-enum class KeptTileSource(
-    val storageName: String,
-    val maximumKeptZoom: Int,
-    val quota: KeptTileQuota? = null,
-    val rasterStyleId: String? = null,
-    val keptOnlyUntilFresh: Boolean = false
-) {
+enum class KeptTileSource(val storageName: String, val maximumKeptZoom: Int) {
     OPENHIKES_BASEMAP(storageName = "openhikes-basemap", maximumKeptZoom = OPENHIKES_KEPT_MAX_ZOOM),
-    OPENHIKES_EXTRAS(storageName = "openhikes-extras", maximumKeptZoom = OPENHIKES_KEPT_MAX_ZOOM),
-    STADIA_OUTDOORS(
-        storageName = "stadia-outdoors",
-        maximumKeptZoom = STADIA_MAX_ZOOM,
-        quota = KeptTileQuota.STADIA,
-        rasterStyleId = MapStyleId.STADIA_OUTDOORS
-    ),
-    STAMEN_TERRAIN(
-        storageName = "stamen-terrain",
-        maximumKeptZoom = STADIA_MAX_ZOOM,
-        quota = KeptTileQuota.STADIA,
-        rasterStyleId = MapStyleId.STAMEN_TERRAIN
-    ),
-
-    /**
-     * Thunderforest's terms allow retaining tiles "beyond the HTTP Expiry date, until fresh tiles are
-     * downloaded".
-     */
-    THUNDERFOREST_OUTDOORS(
-        storageName = "thunderforest-outdoors",
-        maximumKeptZoom = THUNDERFOREST_MAX_ZOOM,
-        rasterStyleId = MapStyleId.THUNDERFOREST_OUTDOORS,
-        keptOnlyUntilFresh = true
-    );
+    OPENHIKES_EXTRAS(storageName = "openhikes-extras", maximumKeptZoom = OPENHIKES_KEPT_MAX_ZOOM);
 
     fun keeps(z: Int): Boolean = z in 0..maximumKeptZoom
 
     companion object {
         fun forStorageName(name: String): KeptTileSource? = entries.firstOrNull { it.storageName == name }
-
-        /** The source a raster [style] keeps its tiles in, or `null` when its tiles are never kept. */
-        fun forRasterStyle(style: MapStyle): KeptTileSource? = if (style.keepsBrowsedTiles) {
-            entries.firstOrNull { it.rasterStyleId == style.id }
-        } else {
-            null
-        }
     }
 }
 
@@ -147,21 +57,8 @@ data class KeptTileKey(val source: KeptTileSource, val z: Int, val x: Int, val y
     val isValid: Boolean
         get() = z in 0..MAX_ZOOM && x >= 0 && y >= 0 && x < (1 shl z) && y < (1 shl z)
 
-    companion object {
-        private const val MAX_ZOOM = 24
-        private const val MAX_MERCATOR_LATITUDE = 85.05112878
-        private const val HALF_TURN_DEGREES = 180.0
-        private const val FULL_TURN_DEGREES = 360.0
-
-        /** The tile of [source] at zoom [z] that [coordinate] lies in. */
-        fun containing(source: KeptTileSource, z: Int, coordinate: GeoCoordinate): KeptTileKey {
-            val n = 1 shl z
-            val latitude = coordinate.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE)
-            val radians = latitude * PI / HALF_TURN_DEGREES
-            val x = ((coordinate.longitude + HALF_TURN_DEGREES) / FULL_TURN_DEGREES * n).toInt()
-            val y = ((1.0 - ln(tan(radians) + 1.0 / cos(radians)) / PI) / 2.0 * n).toInt()
-            return KeptTileKey(source, z, x.coerceIn(0, n - 1), y.coerceIn(0, n - 1))
-        }
+    private companion object {
+        const val MAX_ZOOM = 24
     }
 }
 
@@ -185,7 +82,4 @@ data class KeptTileUsage(
     fun holds(source: KeptTileSource): Boolean = (bytesBySource[source] ?: 0L) > 0L
 
     fun isAtCap(hikeId: HikeId): Boolean = tileCount(hikeId) >= KeptTileRules.TILE_CAP_PER_HIKE
-
-    /** What every source sharing [quota] keeps on this device. */
-    fun bytes(quota: KeptTileQuota): Long = bytesBySource.entries.filter { it.key.quota == quota }.sumOf { it.value }
 }

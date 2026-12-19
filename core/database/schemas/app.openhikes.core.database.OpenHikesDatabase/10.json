@@ -1,0 +1,789 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 10,
+    "identityHash": "edea433949b1efe8e0f802375ca454d3",
+    "entities": [
+      {
+        "tableName": "hikes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `custom_name` TEXT, `distance_meters` REAL NOT NULL, `duration_seconds` REAL, `date_epoch_millis` INTEGER NOT NULL, `tint_hex` TEXT NOT NULL, `route_width_dp` REAL NOT NULL, `route_line_pattern_id` TEXT NOT NULL, `route_border_hex` TEXT NOT NULL, `is_recording` INTEGER NOT NULL, `auto_follow_enabled` INTEGER NOT NULL, `track_description` TEXT, `author` TEXT, `keywords` TEXT, `route_point_count` INTEGER NOT NULL, `route_edit_json` TEXT, `surface_meters_json` TEXT, `difficulty_meters_json` TEXT, `imported_from_listing_id` TEXT, `commons_photos_asked` INTEGER NOT NULL DEFAULT 0, `raw_route_point_count` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "customName",
+            "columnName": "custom_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "distanceMeters",
+            "columnName": "distance_meters",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationSeconds",
+            "columnName": "duration_seconds",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "dateEpochMillis",
+            "columnName": "date_epoch_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tintHex",
+            "columnName": "tint_hex",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeWidthDp",
+            "columnName": "route_width_dp",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeLinePatternId",
+            "columnName": "route_line_pattern_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeBorderHex",
+            "columnName": "route_border_hex",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isRecording",
+            "columnName": "is_recording",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "autoFollowEnabled",
+            "columnName": "auto_follow_enabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trackDescription",
+            "columnName": "track_description",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "author",
+            "columnName": "author",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "keywords",
+            "columnName": "keywords",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "routePointCount",
+            "columnName": "route_point_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeEditJson",
+            "columnName": "route_edit_json",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "surfaceMetersJson",
+            "columnName": "surface_meters_json",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "difficultyMetersJson",
+            "columnName": "difficulty_meters_json",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "importedFromListingId",
+            "columnName": "imported_from_listing_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "commonsPhotosAsked",
+            "columnName": "commons_photos_asked",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "rawRoutePointCount",
+            "columnName": "raw_route_point_count",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_hikes_date_epoch_millis",
+            "unique": false,
+            "columnNames": [
+              "date_epoch_millis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hikes_date_epoch_millis` ON `${TABLE_NAME}` (`date_epoch_millis`)"
+          },
+          {
+            "name": "index_hikes_is_recording",
+            "unique": false,
+            "columnNames": [
+              "is_recording"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hikes_is_recording` ON `${TABLE_NAME}` (`is_recording`)"
+          },
+          {
+            "name": "index_hikes_imported_from_listing_id",
+            "unique": false,
+            "columnNames": [
+              "imported_from_listing_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hikes_imported_from_listing_id` ON `${TABLE_NAME}` (`imported_from_listing_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "hike_route_chunks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`hike_id` TEXT NOT NULL, `chunk_index` INTEGER NOT NULL, `chunk_blob` BLOB NOT NULL, PRIMARY KEY(`hike_id`, `chunk_index`), FOREIGN KEY(`hike_id`) REFERENCES `hikes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chunkIndex",
+            "columnName": "chunk_index",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chunkBlob",
+            "columnName": "chunk_blob",
+            "affinity": "BLOB",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "hike_id",
+            "chunk_index"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_hike_route_chunks_hike_id",
+            "unique": false,
+            "columnNames": [
+              "hike_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hike_route_chunks_hike_id` ON `${TABLE_NAME}` (`hike_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "hikes",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "hike_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "hike_original_route_chunks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`hike_id` TEXT NOT NULL, `chunk_index` INTEGER NOT NULL, `chunk_blob` BLOB NOT NULL, PRIMARY KEY(`hike_id`, `chunk_index`), FOREIGN KEY(`hike_id`) REFERENCES `hikes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chunkIndex",
+            "columnName": "chunk_index",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chunkBlob",
+            "columnName": "chunk_blob",
+            "affinity": "BLOB",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "hike_id",
+            "chunk_index"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_hike_original_route_chunks_hike_id",
+            "unique": false,
+            "columnNames": [
+              "hike_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hike_original_route_chunks_hike_id` ON `${TABLE_NAME}` (`hike_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "hikes",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "hike_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "hike_raw_route_chunks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`hike_id` TEXT NOT NULL, `chunk_index` INTEGER NOT NULL, `chunk_blob` BLOB NOT NULL, PRIMARY KEY(`hike_id`, `chunk_index`), FOREIGN KEY(`hike_id`) REFERENCES `hikes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chunkIndex",
+            "columnName": "chunk_index",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chunkBlob",
+            "columnName": "chunk_blob",
+            "affinity": "BLOB",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "hike_id",
+            "chunk_index"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_hike_raw_route_chunks_hike_id",
+            "unique": false,
+            "columnNames": [
+              "hike_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hike_raw_route_chunks_hike_id` ON `${TABLE_NAME}` (`hike_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "hikes",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "hike_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "trail_points",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `hike_id` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `elevation_meters` REAL, `name` TEXT NOT NULL, `symbol` TEXT, `note` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, `osm_element_type` TEXT NOT NULL, `osm_element_id` INTEGER NOT NULL, `osm_facts_json` TEXT NOT NULL, `osm_wikidata` TEXT, `created_at_epoch_millis` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`hike_id`) REFERENCES `hikes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "elevationMeters",
+            "columnName": "elevation_meters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "symbol",
+            "columnName": "symbol",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "osmElementType",
+            "columnName": "osm_element_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "osmElementId",
+            "columnName": "osm_element_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "osmFactsJson",
+            "columnName": "osm_facts_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "osmWikidata",
+            "columnName": "osm_wikidata",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAtEpochMillis",
+            "columnName": "created_at_epoch_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_trail_points_hike_id",
+            "unique": false,
+            "columnNames": [
+              "hike_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_trail_points_hike_id` ON `${TABLE_NAME}` (`hike_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "hikes",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "hike_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "hike_walks",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `hike_id` TEXT NOT NULL, `started_at_epoch_millis` INTEGER NOT NULL, `ended_at_epoch_millis` INTEGER NOT NULL, `distance_meters` REAL NOT NULL, `duration_seconds` REAL NOT NULL, `covered_intervals_json` TEXT NOT NULL, `furthest_distance_meters` REAL NOT NULL, `route_distance_meters` REAL NOT NULL, `end_reason_id` TEXT NOT NULL, `route_revision` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`hike_id`) REFERENCES `hikes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtEpochMillis",
+            "columnName": "started_at_epoch_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAtEpochMillis",
+            "columnName": "ended_at_epoch_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceMeters",
+            "columnName": "distance_meters",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationSeconds",
+            "columnName": "duration_seconds",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "coveredIntervalsJson",
+            "columnName": "covered_intervals_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "furthestDistanceMeters",
+            "columnName": "furthest_distance_meters",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeDistanceMeters",
+            "columnName": "route_distance_meters",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endReasonId",
+            "columnName": "end_reason_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeRevision",
+            "columnName": "route_revision",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_hike_walks_hike_id",
+            "unique": false,
+            "columnNames": [
+              "hike_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hike_walks_hike_id` ON `${TABLE_NAME}` (`hike_id`)"
+          },
+          {
+            "name": "index_hike_walks_started_at_epoch_millis",
+            "unique": false,
+            "columnNames": [
+              "started_at_epoch_millis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hike_walks_started_at_epoch_millis` ON `${TABLE_NAME}` (`started_at_epoch_millis`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "hikes",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "hike_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "hike_photos",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `hike_id` TEXT NOT NULL, `captured_at_epoch_millis` INTEGER NOT NULL, `path_extension` TEXT NOT NULL, `latitude` REAL, `longitude` REAL, `asset_local_identifier` TEXT, `match_evidence_id` TEXT, `imported_from_listing_id` TEXT, `imported_author_name` TEXT, `sent_to_community_at_epoch_millis` INTEGER, `is_place_only` INTEGER NOT NULL, `place_id` TEXT, `license_json` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`hike_id`) REFERENCES `hikes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "capturedAtEpochMillis",
+            "columnName": "captured_at_epoch_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pathExtension",
+            "columnName": "path_extension",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "assetLocalIdentifier",
+            "columnName": "asset_local_identifier",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "matchEvidenceId",
+            "columnName": "match_evidence_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "importedFromListingId",
+            "columnName": "imported_from_listing_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "importedAuthorName",
+            "columnName": "imported_author_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sentToCommunityAtEpochMillis",
+            "columnName": "sent_to_community_at_epoch_millis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isPlaceOnly",
+            "columnName": "is_place_only",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "placeId",
+            "columnName": "place_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "licenseJson",
+            "columnName": "license_json",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_hike_photos_hike_id",
+            "unique": false,
+            "columnNames": [
+              "hike_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hike_photos_hike_id` ON `${TABLE_NAME}` (`hike_id`)"
+          },
+          {
+            "name": "index_hike_photos_place_id",
+            "unique": false,
+            "columnNames": [
+              "place_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hike_photos_place_id` ON `${TABLE_NAME}` (`place_id`)"
+          },
+          {
+            "name": "index_hike_photos_hike_id_asset_local_identifier",
+            "unique": true,
+            "columnNames": [
+              "hike_id",
+              "asset_local_identifier"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_hike_photos_hike_id_asset_local_identifier` ON `${TABLE_NAME}` (`hike_id`, `asset_local_identifier`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "hikes",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "hike_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "hike_pending_commons_photos",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`hike_id` TEXT NOT NULL, `commons_id` TEXT NOT NULL, `page_id` INTEGER NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `captured_at_epoch_millis` INTEGER NOT NULL, `thumbnail_url` TEXT NOT NULL, `credit_json` TEXT NOT NULL, `distance_along_route_meters` REAL, PRIMARY KEY(`hike_id`, `commons_id`), FOREIGN KEY(`hike_id`) REFERENCES `hikes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "hikeId",
+            "columnName": "hike_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "commonsId",
+            "columnName": "commons_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pageId",
+            "columnName": "page_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "capturedAtEpochMillis",
+            "columnName": "captured_at_epoch_millis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "thumbnailUrl",
+            "columnName": "thumbnail_url",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "creditJson",
+            "columnName": "credit_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceAlongRouteMeters",
+            "columnName": "distance_along_route_meters",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "hike_id",
+            "commons_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_hike_pending_commons_photos_hike_id",
+            "unique": false,
+            "columnNames": [
+              "hike_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hike_pending_commons_photos_hike_id` ON `${TABLE_NAME}` (`hike_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "hikes",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "hike_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'edea433949b1efe8e0f802375ca454d3')"
+    ]
+  }
+}

@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Caricamento del percorso…</string>
     <string name="community_preview_failure_title">Impossibile caricare questo sentiero</string>
     <string name="community_preview_failure_body">Verifica la connessione e riprova.</string>
+    <string name="community_preview_rate_limited_body">Aspetta un momento e riprova.</string>
     <string name="community_preview_elevation_credit">Altitudine fornita da %1$s.</string>
     <string name="community_preview_stats_distance">Distanza</string>
     <string name="community_preview_stats_gain">Dislivello positivo</string>

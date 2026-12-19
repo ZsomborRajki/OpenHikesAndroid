@@ -1,6 +1,7 @@
 package app.openhikes.feature.trailmaker
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,7 +73,7 @@ fun TrailMakerRoute(
 
     TrailMakerScreen(
         uiState = uiState,
-        onBack = onBack,
+        onBack = { viewModel.onBackRequested(onBack) },
         onCloseRequested = { viewModel.onCloseRequested(onBack) },
         onDiscardTrail = { viewModel.onDiscardTrail(onBack) },
         onKeepForLater = { viewModel.onKeepForLater(onBack) },
@@ -107,6 +109,9 @@ fun TrailMakerScreen(
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
+        // A drawing on temporary storage is lost when the screen goes, so system Back asks first;
+        // composed before the dialogs and sheets so their own Back still wins while they are open.
+        BackHandler(enabled = uiState.isTemporaryStorage && !uiState.isEmpty, onBack = onBack)
         Column(modifier = Modifier.fillMaxSize()) {
             TrailMakerTopBar(
                 canBeSaved = uiState.canBeSaved && uiState.isEditingEnabled,
@@ -124,6 +129,7 @@ fun TrailMakerScreen(
 
         TrailMakerOverlays(
             uiState = uiState,
+            onBack = onBack,
             onDiscardTrail = onDiscardTrail,
             onKeepForLater = onKeepForLater,
             onConfirmSave = onConfirmSave,
@@ -148,6 +154,8 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
         ),
         verticalArrangement = Arrangement.spacedBy(SectionSpacing)
     ) {
+        temporaryStorageNoticeItem(uiState.isTemporaryStorage)
+
         item(key = "travel_mode") {
             TrailTravelModeBar(
                 selectedMode = uiState.travelMode,
@@ -194,6 +202,32 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
                 )
             }
         }
+    }
+}
+
+private fun LazyListScope.temporaryStorageNoticeItem(isTemporaryStorage: Boolean) {
+    if (!isTemporaryStorage) return
+    item(key = "temporary_storage_notice") {
+        TrailMakerTemporaryStorageNotice()
+    }
+}
+
+@Composable
+private fun TrailMakerTemporaryStorageNotice(modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(ColoringCardCornerRadius),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = stringResource(R.string.trail_temporary_storage_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier
+                .padding(ColoringCardPadding)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag(OpenHikesTestTags.TRAIL_DRAFT_TEMPORARY_STORAGE_NOTICE)
+        )
     }
 }
 
@@ -248,6 +282,7 @@ private fun TrailMapColoringCard(
 @Composable
 private fun TrailMakerOverlays(
     uiState: TrailMakerUiState,
+    onBack: () -> Unit,
     onDiscardTrail: () -> Unit,
     onKeepForLater: () -> Unit,
     onConfirmSave: () -> Unit,
@@ -257,6 +292,7 @@ private fun TrailMakerOverlays(
 ) {
     TrailMakerDialogs(
         uiState = uiState,
+        onBack = onBack,
         onDiscardTrail = onDiscardTrail,
         onKeepForLater = onKeepForLater,
         onConfirmSave = onConfirmSave,

@@ -1,6 +1,5 @@
 package app.openhikes.core.map
 
-import app.openhikes.core.model.MAP_CACHE_BYTE_LIMIT
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.io.files.Path
@@ -19,7 +18,7 @@ class MapRuntimeConfiguratorTest {
 
     @OptIn(ExperimentalMaplibreComposeApi::class)
     @Test
-    fun theRuntimeGetsTheCacheFileSettingsMeasuresAtTheSizeStadiasQuotaCountsAndTheAppsProvider() {
+    fun theRuntimeGetsTheCacheFileSettingsMeasuresAtTheSizeTheAppSetsAndTheAppsProvider() {
         val cacheFile = File(tempFolder.root, "maplibre-cache.db")
         val provider = object : MapResourceProvider {
             override fun accepts(request: MapResourceRequest): Boolean = false

@@ -11,6 +11,13 @@ sealed interface WeatherSubject {
     fun moved(to: GeoCoordinate): WeatherSubject
 
     /**
+     * Whether this subject and [other] describe the same weather location (same cache key and
+     * within [WeatherFocus.MOVEMENT_THRESHOLD_METERS]).
+     */
+    fun isSameWeatherLocationAs(other: WeatherSubject): Boolean = key == other.key &&
+        RouteGeometry.distanceMeters(coordinate, other.coordinate) < WeatherFocus.MOVEMENT_THRESHOLD_METERS
+
+    /**
      * Whether a reading requested for this subject describes the sky over a walk on [hikeId].
      */
     fun isAboutWalk(hikeId: HikeId, walkCoordinate: GeoCoordinate?): Boolean = when (this) {
@@ -135,7 +142,36 @@ data class PlaceForecastState(
  * Snapshot paired with the original subject it was fetched for so moving focus never relocates
  * a cached forecast's coordinates.
  */
-data class StoredWeatherReading(val snapshot: WeatherSnapshot, val subject: WeatherSubject)
+data class StoredWeatherReading(val snapshot: WeatherSnapshot, val subject: WeatherSubject) {
+    /**
+     * Where and when [snapshot]'s warnings were checked, falling back to [subject]'s coordinate
+     * and [snapshot]'s capture time when [WeatherSnapshot.alertOrigin] was not set explicitly.
+     */
+    val effectiveAlertOrigin: WeatherAlertOrigin?
+        get() = if (snapshot.alerts == null) {
+            null
+        } else {
+            snapshot.alertOrigin ?: WeatherAlertOrigin(
+                coordinate = subject.coordinate,
+                checkedAtEpochMillis = snapshot.capturedAtEpochMillis
+            )
+        }
+
+    /**
+     * [snapshot] as it may be shown for [target]: keeps warnings (with explicit [WeatherAlertOrigin])
+     * only when the warning check still covers [target]'s coordinates, and clears them to `null`
+     * ("not checked") otherwise so a cached reading for another point never displays or announces
+     * its warnings for [target].
+     */
+    fun snapshotFor(target: WeatherSubject): WeatherSnapshot {
+        val origin = effectiveAlertOrigin ?: return snapshot.withoutAlerts()
+        return if (origin.covers(target.coordinate)) {
+            if (snapshot.alertOrigin == origin) snapshot else snapshot.copy(alertOrigin = origin)
+        } else {
+            snapshot.withoutAlerts()
+        }
+    }
+}
 
 /**
  * Reverse-geocoded city and IANA time zone for the forecast detail sheet header and clock.
@@ -201,15 +237,27 @@ object WeatherFocus {
      * within [TRAIL_FOLLOW_RADIUS_METERS], `Place` never) and displacement from the active
      * weather anchor meets [minimumDisplacementMeters] (preventing stationary GPS jitter from
      * arming 60-second refreshes). When no subject is anchored yet, any fix is accepted.
+     *
+     * Hops each shorter than the threshold never re-anchor, so warnings checked at one point and
+     * carried to a nearby anchor could keep standing for a hiker who has since walked well beyond
+     * both. The subject also follows the hiker out of the area [shownWarningsCheck] covers when it
+     * still covers the anchor, so those warnings read as not checked there and a (throttled)
+     * movement refresh is owed.
      */
     fun hikerMoved(
         current: WeatherFocusState,
         coordinate: GeoCoordinate,
-        minimumDisplacementMeters: Double = MOVEMENT_THRESHOLD_METERS
+        minimumDisplacementMeters: Double = MOVEMENT_THRESHOLD_METERS,
+        shownWarningsCheck: WeatherAlertOrigin? = null
     ): Pair<WeatherFocusState, Boolean> {
         val nextSubject = subjectFollowing(current, coordinate)
         val previous = current.subject
+        val leftCheckedArea = previous != null &&
+            shownWarningsCheck != null &&
+            shownWarningsCheck.covers(previous.coordinate) &&
+            !shownWarningsCheck.covers(coordinate)
         val displacedEnough = previous == null ||
+            leftCheckedArea ||
             RouteGeometry.distanceMeters(previous.coordinate, coordinate) >= minimumDisplacementMeters
         return if (nextSubject == null || nextSubject == previous || !displacedEnough) {
             current to false

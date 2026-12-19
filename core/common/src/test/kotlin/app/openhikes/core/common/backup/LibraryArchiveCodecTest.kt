@@ -96,6 +96,7 @@ class LibraryArchiveCodecTest {
         val decoded = LibraryArchiveCodec.decodeHike(ByteArrayInputStream(withExtras.toByteArray()))
 
         assertThat(decoded?.id).isEqualTo("a")
+        assertThat(decoded?.commonsPhotosAsked).isFalse()
         assertThat(decoded?.route?.single()?.motion).isNull()
         assertThat(LibraryArchiveCodec.decodeHike(ByteArrayInputStream("[]".toByteArray()))).isNull()
         assertThat(LibraryArchiveCodec.decodeHike(ByteArrayInputStream("{\"id\":".toByteArray()))).isNull()
@@ -122,6 +123,7 @@ class LibraryArchiveCodecTest {
         author = "Hiker",
         keywords = "ridge",
         importedFromListingId = "listing-9",
+        commonsPhotosAsked = true,
         routeEdit = LibraryArchiveCodec.encodeRouteEdit(RouteEdit(trimStartMeters = 10.0, trimEndMeters = 900.0)),
         surfaceMetersByCategory = mapOf("paved" to 120.0),
         difficultyMetersByGrade = mapOf("T2" to 800.0),

@@ -97,26 +97,15 @@ data class TilePreviewFrame(val z: Int, val x: Int, val y: Int) {
 }
 
 /**
- * Preview tile resolution strategy for a [MapStyle] given [MapProviderKeys].
+ * Preview tile resolution strategy for a [MapStyle].
  */
 sealed interface TilePreviewSource {
-    /** Key-gated style missing its local API key — must never issue tile requests. */
-    data object Unavailable : TilePreviewSource
-
     /** Vector style rendered cleanly via stylized swatch without raster tile requests. */
     data class VectorSwatch(val styleId: String) : TilePreviewSource
 
-    /**
-     * Raster tile style whose 2×2 preview block can be fetched and composited when online.
-     *
-     * [cachedOnDisk] is false for a style whose provider caps the tiles one device may store
-     * ([KeptTileQuota]): its sample tiles never enter the preview HTTP cache, so they take none of
-     * that cap, whatever they weigh and whichever key fetched them. Only the finished composite stays,
-     * in memory, until the process ends.
-     */
-    data class RasterTiles(val styleId: String, val resolvedUrlTemplate: String, val cachedOnDisk: Boolean) :
-        TilePreviewSource {
-        fun urlFor(tile: TilePreviewTile): String = resolvedUrlTemplate
+    /** Raster tile style whose 2×2 preview block can be fetched and composited when online. */
+    data class RasterTiles(val styleId: String, val urlTemplate: String) : TilePreviewSource {
+        fun urlFor(tile: TilePreviewTile): String = urlTemplate
             .replace("{z}", tile.z.toString())
             .replace("{x}", tile.x.toString())
             .replace("{y}", tile.y.toString())
@@ -125,22 +114,14 @@ sealed interface TilePreviewSource {
     }
 
     companion object {
-        fun from(style: MapStyle, keys: MapProviderKeys = MapProviderKeys.Empty): TilePreviewSource =
-            if (!style.isUsable(keys)) {
-                Unavailable
-            } else {
-                when (style.kind) {
-                    MapStyleKind.OPENHIKES_VECTOR,
-                    MapStyleKind.REMOTE_VECTOR_STYLE -> VectorSwatch(style.id)
+        fun from(style: MapStyle): TilePreviewSource = when (style.kind) {
+            MapStyleKind.OPENHIKES_VECTOR,
+            MapStyleKind.REMOTE_VECTOR_STYLE -> VectorSwatch(style.id)
 
-                    MapStyleKind.RASTER_TILES -> style.resolvedUrl(keys)?.let { resolved ->
-                        RasterTiles(
-                            styleId = style.id,
-                            resolvedUrlTemplate = resolved,
-                            cachedOnDisk = KeptTileQuota.of(style) == null
-                        )
-                    } ?: Unavailable
-                }
-            }
+            MapStyleKind.RASTER_TILES -> RasterTiles(
+                styleId = style.id,
+                urlTemplate = checkNotNull(style.urlTemplate) { "Raster style ${style.id} names no tile URL" }
+            )
+        }
     }
 }

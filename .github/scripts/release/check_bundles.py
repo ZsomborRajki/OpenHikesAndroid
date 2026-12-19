@@ -2,7 +2,7 @@
 """Checks the phone's and watch's release bundles for what Google Play would refuse, before upload.
 
     check_bundles.py --bundletool <jar> --versions build/release/versions.json \
-        [--signer-sha256 AB:CD:...] [--map-key <placeholder> ...]
+        [--signer-sha256 AB:CD:...]
 
 For each bundle (app/ and wear/build/outputs/bundle/release/) it checks:
 
@@ -22,10 +22,7 @@ For each bundle (app/ and wear/build/outputs/bundle/release/) it checks:
   explicitly skipped): AAB `BundleConfig` alignment (`PAGE_ALIGNMENT_16K`), 64-bit ELF `PT_LOAD`
   segment alignment (`>= 2**14`, pointing to the exact ABI and library on regression), and
   `zipalign -c -P 16 -v 4` on locally generated installable APK splits (including `arm64-v8a`),
-  kept in a private temporary directory;
-- given --map-key (the dry run's placeholder map keys, never a real key: a real one would reach this
-  step only to be searched for), that the phone's code carries each and the watch's none, as
-  AGENTS.md's rule on the map keys says.
+  kept in a private temporary directory.
 
 It also lists the declared permissions that need a declaration in Play Console's App content
 before a release is reviewed (issue #301 tracks them). Those are reported, not failed.
@@ -179,31 +176,6 @@ def sha256_of(path):
         for block in iter(lambda: handle.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
-
-
-def dex_strings_holding(archive, markers):
-    """The markers found in the bundle's code: an ASCII string constant sits in a dex file as is."""
-    found = set()
-    for name in archive.namelist():
-        if name.endswith(".dex"):
-            code = archive.read(name)
-            found.update(marker for marker in markers if marker.encode() in code)
-    return found
-
-
-def check_map_keys(report, archive, form_factor, map_keys):
-    """The phone's code carries every map key it was built with, and the watch's none."""
-    if not map_keys:
-        return
-    found = dex_strings_holding(archive, map_keys)
-    if form_factor == "phone":
-        report.check(
-            found == set(map_keys),
-            f"its code carries the {len(set(map_keys))} map keys it was built with",
-            f"{len(set(map_keys) - found)} of them missing: the Play bundle would sell maps it cannot draw",
-        )
-    else:
-        report.check(not found, "its code carries no map key", f"{len(found)} found: only the phone's may")
 
 
 def native_libraries_in_bundle(archive):
@@ -446,7 +418,7 @@ def check_16kb_page_alignment(report, bundletool, bundle, archive, zipalign_bin=
         check_apk_splits_zipalign(report, bundletool, bundle, expected, zipalign_bin=zipalign_bin)
 
 
-def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map_keys=(), zipalign_bin=None):
+def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, zipalign_bin=None):
     report.lines += ["", f"### The {form_factor}'s bundle (`{bundle}`)", ""]
     if not report.check(bundle.is_file(), "bundle built", "no file"):
         return None, []
@@ -513,7 +485,6 @@ def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, map
             report.check(inside == sha256_of(mapping), f"`{mapping}` is the bundle's own mapping", "they differ")
         else:
             report.check(mapping.is_file(), f"`{mapping}` exists", "no file")
-        check_map_keys(report, archive, form_factor, map_keys)
         check_16kb_page_alignment(
             report,
             bundletool,
@@ -541,7 +512,6 @@ def main():
     parser.add_argument("--versions", required=True, type=Path)
     parser.add_argument("--signer-sha256", default="")
     parser.add_argument("--zipalign", default=None, help="path to zipalign (default: auto-discover from SDK/PATH)")
-    parser.add_argument("--map-key", action="append", default=[], help="a placeholder map key the phone's build was given")
     parser.add_argument("--phone-bundle", type=Path, default=Path("app/build/outputs/bundle/release/app-release.aab"))
     parser.add_argument("--phone-mapping", type=Path, default=Path("app/build/outputs/mapping/release/mapping.txt"))
     parser.add_argument("--watch-bundle", type=Path, default=Path("wear/build/outputs/bundle/release/wear-release.aab"))
@@ -558,7 +528,6 @@ def main():
         arguments.phone_bundle,
         arguments.phone_mapping,
         {"name": versions["versionName"], "code": versions["phoneVersionCode"]},
-        arguments.map_key,
         zipalign_bin=arguments.zipalign,
     )
     watch_signer, watch_permissions = check_bundle(
@@ -568,7 +537,6 @@ def main():
         arguments.watch_bundle,
         arguments.watch_mapping,
         {"name": versions["versionName"], "code": versions["watchVersionCode"]},
-        arguments.map_key,
         zipalign_bin=arguments.zipalign,
     )
 

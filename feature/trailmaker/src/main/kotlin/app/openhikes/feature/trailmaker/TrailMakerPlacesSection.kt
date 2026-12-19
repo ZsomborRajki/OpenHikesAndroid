@@ -35,6 +35,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.PlaceFilterSaveBanner
 import app.openhikes.core.ui.components.TrailPlaceKindChips
 import app.openhikes.core.ui.components.iconRes
 import app.openhikes.core.ui.components.labelRes
@@ -93,6 +94,13 @@ internal fun TrailMakerPlacesCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             TrailMakerSearchChips(places = places, enabled = enabled, onAction = onAction)
+            if (places.failedSymbols.isNotEmpty()) {
+                PlaceFilterSaveBanner(
+                    failedSymbols = places.failedSymbols,
+                    onRetry = { onAction(TrailMakerAction.RetryPlaceKindSaves) },
+                    onDismiss = { onAction(TrailMakerAction.DismissPlaceKindSaveError) }
+                )
+            }
             placesStatusText(places)?.let { status ->
                 Text(
                     text = status,

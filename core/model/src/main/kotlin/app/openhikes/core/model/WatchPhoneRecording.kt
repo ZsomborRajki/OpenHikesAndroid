@@ -95,8 +95,21 @@ data class WatchPhoneRecording(
  * The watch's clock and the phone's can disagree, so the stopwatch counts from the arrival on the
  * watch's clock rather than from the phone's [WatchPhoneRecording.updatedAtEpochMillis]. A message
  * takes well under a second on a nearby link, which is below what the clock shows.
+ *
+ * [heldSinceMonotonicMillis] is when the watch began holding this recording without a break: it
+ * carries over while readings of the same recording replace one another, and restarts whenever the
+ * held reading was let go (the phone went out of reach, its reading expired, or it named no or
+ * another recording in between). A question asked about the recording, such as Stop's, is still
+ * the one the hiker answered only while this instant is unchanged, even if nothing on screen saw
+ * the break. A break needs at least one message or timer in between, and the monotonic clock
+ * keeps running across the watch app's process restarts, so a new hold never starts at the instant
+ * an earlier one did.
  */
-data class HeldPhoneRecording(val recording: WatchPhoneRecording, val receivedAtMonotonicMillis: Long) {
+data class HeldPhoneRecording(
+    val recording: WatchPhoneRecording,
+    val receivedAtMonotonicMillis: Long,
+    val heldSinceMonotonicMillis: Long = receivedAtMonotonicMillis
+) {
     /** The walk's clock at [nowMonotonicMillis]. It runs only while the phone is recording. */
     fun elapsedSecondsAt(nowMonotonicMillis: Long): Double = if (recording.state ==
         WatchPhoneRecordingState.RECORDING

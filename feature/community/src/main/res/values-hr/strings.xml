@@ -51,6 +51,7 @@
     <string name="community_preview_loading">Učitavanje rute…</string>
     <string name="community_preview_failure_title">Ovu stazu nije moguće učitati</string>
     <string name="community_preview_failure_body">Provjerite vezu i pokušajte ponovno.</string>
+    <string name="community_preview_rate_limited_body">Pričekajte trenutak i pokušajte ponovno.</string>
     <string name="community_preview_elevation_credit">Podaci o visini: %1$s.</string>
     <string name="community_preview_stats_distance">Udaljenost</string>
     <string name="community_preview_stats_gain">Ukupni uspon</string>
