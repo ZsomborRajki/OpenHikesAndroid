@@ -221,6 +221,10 @@ class DefaultWeatherRepositoryPlaceLookupTest {
     }
 
     private object NoNotifier : WeatherAlertNotifier {
-        override suspend fun notifySevereAlert(alert: WeatherAlertSummary, placeName: String?): Boolean = true
+        override suspend fun notifySevereAlert(
+            alert: WeatherAlertSummary,
+            placeName: String?,
+            stillCurrent: suspend () -> Boolean
+        ): Boolean = true
     }
 }

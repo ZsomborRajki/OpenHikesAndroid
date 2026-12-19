@@ -9,6 +9,7 @@ import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WalkDaylight
+import app.openhikes.core.model.WeatherAlertPolicy
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertWatch
 import app.openhikes.core.model.WeatherBadgeState
@@ -103,6 +104,8 @@ class DefaultWeatherRepository internal constructor(
             val description: WeatherPlaceDescription?
         ) : WeatherCommand
         data class RetractAlertPass(val key: String, val passId: String) : WeatherCommand
+        data class ConfirmAlertCurrent(val key: String, val alertId: String, val answer: CompletableDeferred<Boolean>) :
+            WeatherCommand
     }
 
     private val started = AtomicBoolean(false)
@@ -389,6 +392,8 @@ class DefaultWeatherRepository internal constructor(
             is WeatherCommand.ResolvePlace -> handleResolvePlace(command.completion, loopScope)
             is WeatherCommand.PlaceResolved -> handlePlaceResolved(command)
             is WeatherCommand.RetractAlertPass -> alertWatches[command.key]?.retract(command.passId)
+            is WeatherCommand.ConfirmAlertCurrent ->
+                command.answer.complete(isAlertStillCurrent(command.key, command.alertId))
             else -> Unit
         }
     }
@@ -644,7 +649,9 @@ class DefaultWeatherRepository internal constructor(
         val placeLabel = placedBadgeFlow.value.cityName ?: current.subject.placeName
         loopScope.launch {
             val posted = try {
-                alertNotifier.notifySevereAlert(worst, placeLabel)
+                alertNotifier.notifySevereAlert(worst, placeLabel) {
+                    confirmAlertStillCurrent(key = key, alertId = worst.id)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
@@ -654,6 +661,26 @@ class DefaultWeatherRepository internal constructor(
                 commands.trySend(WeatherCommand.RetractAlertPass(key = key, passId = passId))
             }
         }
+    }
+
+    private suspend fun confirmAlertStillCurrent(key: String, alertId: String): Boolean {
+        val answer = CompletableDeferred<Boolean>()
+        if (commands.trySend(WeatherCommand.ConfirmAlertCurrent(key, alertId, answer)).isFailure) {
+            return false
+        }
+        return answer.await()
+    }
+
+    private fun isAlertStillCurrent(key: String, alertId: String): Boolean {
+        val current = badgeStateFlow.value as? WeatherBadgeState.Reading
+        val now = clock.nowEpochMillis()
+        val standing = current
+            ?.takeIf { it.subject.key == key && alertSession.covers(it.subject) && !it.snapshot.isStale(now, policy) }
+            ?.snapshot
+            ?.standingAlertsAt(now)
+        return standing?.summaries?.any {
+            it.id == alertId && it.severity.rank >= WeatherAlertPolicy.INTERRUPTION_THRESHOLD.rank
+        } == true
     }
 
     private fun rearmDueTimer(loopScope: CoroutineScope) {

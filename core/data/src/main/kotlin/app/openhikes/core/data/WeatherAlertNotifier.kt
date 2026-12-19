@@ -24,8 +24,15 @@ interface WeatherAlertNotifier {
     /**
      * Posts a severe-weather notification and returns `true` when delivered, or `false` when
      * permission is denied, notifications are disabled, or delivery is suppressed.
+     *
+     * [stillCurrent] is checked after any suspended settings read and before posting so a warning
+     * whose outing ended or that cleared while waiting is neither posted nor counted.
      */
-    suspend fun notifySevereAlert(alert: WeatherAlertSummary, placeName: String?): Boolean
+    suspend fun notifySevereAlert(
+        alert: WeatherAlertSummary,
+        placeName: String?,
+        stillCurrent: suspend () -> Boolean = { true }
+    ): Boolean
 }
 
 @Singleton
@@ -37,9 +44,13 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
     private val notificationManager: NotificationManagerCompat = NotificationManagerCompat.from(context)
 
     @SuppressLint("MissingPermission")
-    override suspend fun notifySevereAlert(alert: WeatherAlertSummary, placeName: String?): Boolean {
-        if (!canDeliverAlert()) return false
-        ensureChannel()
+    override suspend fun notifySevereAlert(
+        alert: WeatherAlertSummary,
+        placeName: String?,
+        stillCurrent: suspend () -> Boolean
+    ): Boolean {
+        val deliverable = remindersAllowed() && stillCurrent() && systemAllowsDelivery()
+        if (!deliverable) return false
         val title = if (placeName.isNullOrBlank()) {
             context.getString(R.string.weather_alert_title)
         } else {
@@ -57,18 +68,23 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
         return true
     }
 
-    private suspend fun canDeliverAlert(): Boolean {
+    private suspend fun remindersAllowed(): Boolean {
         if (launchConfigHolder.current.value.isUiTesting) return false
-        val remindersEnabled = try {
+        return try {
             userSettingsRepository.userSettings.first().hikeRemindersEnabled
         } catch (_: IOException) {
             true
         }
+    }
+
+    private fun systemAllowsDelivery(): Boolean {
         val granted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
-        return remindersEnabled && granted && notificationManager.areNotificationsEnabled()
+        if (!granted || !notificationManager.areNotificationsEnabled()) return false
+        ensureChannel()
+        return context.isNotificationChannelEnabled(CHANNEL_ID)
     }
 
     private fun ensureChannel() {
@@ -78,7 +94,7 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
 
     companion object {
         const val CHANNEL_ID = WeatherAlertChannel.ID
-        private const val NOTIFICATION_ID = 4201
+        internal const val NOTIFICATION_ID = 4201
     }
 }
 
