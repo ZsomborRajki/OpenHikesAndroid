@@ -211,10 +211,7 @@ private fun TrailRoute(
             }
         },
         onOpenFollow = onFollowing,
-        onRemove = {
-            onRemove()
-            onGone()
-        },
+        onRemove = onRemove,
         modifier = modifier
     )
 }

@@ -51,19 +51,20 @@ class WatchTrailRepository @Inject constructor(
         when (message.path) {
             WatchLinkPaths.TRAIL -> WatchLinkCodec.decodeTrail(message.payload)?.let { arrived ->
                 val kept = mutex.withLock {
-                    val current = loadedLocked()
+                    val current = loadedLocked() ?: return@withLock false
                     val (next, arrival) = current.accept(
                         trail = arrived.trail,
                         nowEpochMillis = clock.now().toEpochMilli(),
                         followingHikeId = followingHikeId,
                         isRefresh = arrived.isRefresh
                     )
-                    if (next != current) commitLocked(next)
-                    arrival == WatchTrailArrival.KEPT ||
-                        (
-                            arrival == WatchTrailArrival.ALREADY_HELD &&
-                                current.trail(arrived.trail.hikeId)?.revision == arrived.trail.revision
-                            )
+                    val committed = if (next != current) commitLocked(next) else true
+                    when (arrival) {
+                        WatchTrailArrival.KEPT -> committed
+                        WatchTrailArrival.ALREADY_HELD ->
+                            current.trail(arrived.trail.hikeId)?.revision == arrived.trail.revision
+                        else -> false
+                    }
                 }
                 if (kept && isNearby(message.sourceNodeId)) {
                     link.send(
@@ -76,7 +77,7 @@ class WatchTrailRepository @Inject constructor(
             WatchLinkPaths.TRAIL_GONE -> WatchLinkCodec.decodeTrailsGone(message.payload)?.let { gone ->
                 mutex.withLock {
                     val now = clock.now().toEpochMilli()
-                    val current = loadedLocked()
+                    val current = loadedLocked() ?: return@withLock
                     val next = gone.fold(current) { shelf, hikeId -> shelf.remove(hikeId, now) }
                     if (next != current) commitLocked(next)
                 }
@@ -84,13 +85,15 @@ class WatchTrailRepository @Inject constructor(
         }
     }
 
-    /** The hiker took [hikeId] off the watch: the trail is gone from memory and from the file. */
-    suspend fun remove(hikeId: String) {
-        mutex.withLock {
-            val current = loadedLocked()
-            val next = current.remove(hikeId, clock.now().toEpochMilli())
-            if (next != current) commitLocked(next)
-        }
+    /**
+     * The hiker took [hikeId] off the watch: returns `true` only once the removal is on disk (or
+     * when the trail was already absent). A failed write leaves the shelf unchanged and returns
+     * `false`.
+     */
+    suspend fun remove(hikeId: String): Boolean = mutex.withLock {
+        val current = loadedLocked() ?: return@withLock false
+        val next = current.remove(hikeId, clock.now().toEpochMilli())
+        if (next != current) commitLocked(next) else true
     }
 
     /**
@@ -98,18 +101,24 @@ class WatchTrailRepository @Inject constructor(
      * hikes it no longer has. Nothing is asked with no trails, or with no phone in reach.
      */
     fun checkWithPhone(): Job = scope.launch {
-        val held = mutex.withLock { loadedLocked() }.trails.map(WatchTrailReceipt::of)
+        val held = mutex.withLock { loadedLocked() }?.trails?.map(WatchTrailReceipt::of).orEmpty()
         if (held.isEmpty()) return@launch
         val payload = WatchLinkCodec.encodeTrailCheck(held)
         link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).forEach { link.send(it, WatchLinkPaths.TRAIL_CHECK, payload) }
     }
 
-    private suspend fun loadedLocked(): WatchTrailShelf =
-        mutableShelf.value ?: store.read().also { mutableShelf.value = it }
+    private suspend fun loadedLocked(): WatchTrailShelf? {
+        mutableShelf.value?.let { return it }
+        return when (val result = store.read()) {
+            is WatchTrailRead.Loaded -> result.shelf.also { mutableShelf.value = it }
+            WatchTrailRead.Failed -> null
+        }
+    }
 
-    private suspend fun commitLocked(shelf: WatchTrailShelf) {
+    private suspend fun commitLocked(shelf: WatchTrailShelf): Boolean {
+        if (!store.write(shelf)) return false
         mutableShelf.value = shelf
-        store.write(shelf)
+        return true
     }
 
     private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)

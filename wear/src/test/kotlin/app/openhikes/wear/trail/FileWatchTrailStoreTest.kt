@@ -21,12 +21,13 @@ class FileWatchTrailStoreTest {
         val store = FileWatchTrailStore(directory, StandardTestDispatcher(testScheduler))
         val kept = WatchTrailShelf(trails = listOf(watchTrail()))
 
-        store.write(kept)
-        assertThat(FileWatchTrailStore(directory, StandardTestDispatcher(testScheduler)).read()).isEqualTo(kept)
+        assertThat(store.write(kept)).isTrue()
+        assertThat(FileWatchTrailStore(directory, StandardTestDispatcher(testScheduler)).read())
+            .isEqualTo(WatchTrailRead.Loaded(kept))
 
-        store.write(WatchTrailShelf())
+        assertThat(store.write(WatchTrailShelf())).isTrue()
         assertThat(directory.listFiles().orEmpty()).isEmpty()
-        assertThat(store.read()).isEqualTo(WatchTrailShelf())
+        assertThat(store.read()).isEqualTo(WatchTrailRead.Loaded(WatchTrailShelf()))
     }
 
     @Test
@@ -35,6 +36,70 @@ class FileWatchTrailStoreTest {
         File(directory, FileWatchTrailStore.FILE_NAME).writeText("not a shelf")
 
         assertThat(FileWatchTrailStore(directory, StandardTestDispatcher(testScheduler)).read())
-            .isEqualTo(WatchTrailShelf())
+            .isEqualTo(WatchTrailRead.Loaded(WatchTrailShelf()))
+    }
+
+    @Test
+    fun aFailedWritePreservesThePreviousFileAndCleansUpStagingBytes() = runTest {
+        val directory = File(folder.root, FileWatchTrailStore.DIRECTORY)
+        val ops = FaultyWatchTrailFileOps()
+        val store = FileWatchTrailStore(directory, StandardTestDispatcher(testScheduler), ops)
+        val first = WatchTrailShelf(trails = listOf(watchTrail(hikeId = "hike-1", sentAt = 1_000L)))
+        val second = WatchTrailShelf(trails = listOf(watchTrail(hikeId = "hike-2", sentAt = 2_000L)))
+        assertThat(store.write(first)).isTrue()
+
+        ops.failWrite = true
+        assertThat(store.write(second)).isFalse()
+
+        ops.failWrite = false
+        assertThat(store.read()).isEqualTo(WatchTrailRead.Loaded(first))
+        assertThat(directory.listFiles().orEmpty().map(File::getName)).containsExactly(FileWatchTrailStore.FILE_NAME)
+    }
+
+    @Test
+    fun aFailedReplacementPreservesThePreviousFileAndCleansUpStagingBytes() = runTest {
+        val directory = File(folder.root, FileWatchTrailStore.DIRECTORY)
+        val ops = FaultyWatchTrailFileOps()
+        val store = FileWatchTrailStore(directory, StandardTestDispatcher(testScheduler), ops)
+        val first = WatchTrailShelf(trails = listOf(watchTrail(hikeId = "hike-1", sentAt = 1_000L)))
+        val second = WatchTrailShelf(trails = listOf(watchTrail(hikeId = "hike-2", sentAt = 2_000L)))
+        assertThat(store.write(first)).isTrue()
+
+        ops.failReplace = true
+        assertThat(store.write(second)).isFalse()
+
+        ops.failReplace = false
+        assertThat(store.read()).isEqualTo(WatchTrailRead.Loaded(first))
+        assertThat(directory.listFiles().orEmpty().map(File::getName)).containsExactly(FileWatchTrailStore.FILE_NAME)
+    }
+
+    @Test
+    fun aFailedDeleteReportsFailureAndKeepsThePreviousFile() = runTest {
+        val directory = File(folder.root, FileWatchTrailStore.DIRECTORY)
+        val ops = FaultyWatchTrailFileOps()
+        val store = FileWatchTrailStore(directory, StandardTestDispatcher(testScheduler), ops)
+        val kept = WatchTrailShelf(trails = listOf(watchTrail()))
+        assertThat(store.write(kept)).isTrue()
+
+        ops.failDelete = true
+        assertThat(store.write(WatchTrailShelf())).isFalse()
+
+        ops.failDelete = false
+        assertThat(store.read()).isEqualTo(WatchTrailRead.Loaded(kept))
+    }
+
+    @Test
+    fun aTemporaryReadFailureDoesNotReadAsAnEmptyShelf() = runTest {
+        val directory = File(folder.root, FileWatchTrailStore.DIRECTORY)
+        val ops = FaultyWatchTrailFileOps()
+        val store = FileWatchTrailStore(directory, StandardTestDispatcher(testScheduler), ops)
+        val kept = WatchTrailShelf(trails = listOf(watchTrail()))
+        assertThat(store.write(kept)).isTrue()
+
+        ops.failRead = true
+        assertThat(store.read()).isEqualTo(WatchTrailRead.Failed)
+
+        ops.failRead = false
+        assertThat(store.read()).isEqualTo(WatchTrailRead.Loaded(kept))
     }
 }
