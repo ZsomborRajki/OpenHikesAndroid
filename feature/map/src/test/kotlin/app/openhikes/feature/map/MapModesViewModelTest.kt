@@ -18,6 +18,7 @@ import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
+import app.openhikes.core.testing.android.FakeMapTileRefusals
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
@@ -214,6 +215,7 @@ class MapModesViewModelTest {
             offlineCountryRepository = offlineRepo,
             mapNetworkPolicy = network,
             mapCameraTracker = camera,
+            tileRefusals = FakeMapTileRefusals(),
             scope = backgroundScope,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
@@ -263,6 +265,7 @@ class MapModesViewModelTest {
         offlineCountryRepository = FakeOfflineCountryRepository(),
         mapNetworkPolicy = FakeMapNetworkPolicy(),
         mapCameraTracker = MapCameraTracker(),
+        tileRefusals = FakeMapTileRefusals(),
         scope = backgroundScope,
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )

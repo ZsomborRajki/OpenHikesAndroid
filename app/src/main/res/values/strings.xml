@@ -123,5 +123,7 @@
     <string name="map_basemap_offer_action">Use Downloaded Map</string>
     <string name="map_basemap_unreadable_title">Your downloaded maps can’t be opened</string>
     <string name="map_basemap_unreadable_action">Open Offline Maps</string>
+    <string name="map_basemap_refused_title">This map can’t load right now</string>
+    <string name="map_basemap_refused_action">Switch Map</string>
     <string name="map_basemap_notice_dismiss_description">Dismiss map notice</string>
 </resources>

@@ -50,6 +50,7 @@ data class MapBasemapChromeState(
     val noticeFlow: StateFlow<MapBasemapNotice?> = EmptyBasemapNoticeFlow,
     val onUseDownloadedMap: () -> Unit = {},
     val onOpenOfflineMaps: () -> Unit = {},
+    val onOpenMapModes: () -> Unit = {},
     val onDismiss: (MapBasemapNotice) -> Unit = {}
 )
 
@@ -65,6 +66,7 @@ internal fun MapBasemapNoticeSlot(chrome: MapBasemapChromeState, modifier: Modif
         onAction = when (current) {
             is MapBasemapNotice.OfferDownloadedMap -> chrome.onUseDownloadedMap
             MapBasemapNotice.DownloadsUnreadable -> chrome.onOpenOfflineMaps
+            is MapBasemapNotice.TilesRefused -> chrome.onOpenMapModes
         },
         onDismiss = { chrome.onDismiss(current) },
         modifier = modifier
@@ -141,9 +143,13 @@ private fun noticeTexts(notice: MapBasemapNotice): Pair<String, String> = when (
     ) to stringResource(R.string.map_basemap_offer_action)
     MapBasemapNotice.DownloadsUnreadable ->
         stringResource(R.string.map_basemap_unreadable_title) to stringResource(R.string.map_basemap_unreadable_action)
+    // Not the hiker's doing, and nothing they can fix but by choosing another map: no cause given.
+    is MapBasemapNotice.TilesRefused ->
+        stringResource(R.string.map_basemap_refused_title) to stringResource(R.string.map_basemap_refused_action)
 }
 
 private fun noticeIcon(notice: MapBasemapNotice): Int = when (notice) {
     is MapBasemapNotice.OfferDownloadedMap -> OpenHikesIcons.CloudOff
     MapBasemapNotice.DownloadsUnreadable -> OpenHikesIcons.Warning
+    is MapBasemapNotice.TilesRefused -> OpenHikesIcons.Layers
 }

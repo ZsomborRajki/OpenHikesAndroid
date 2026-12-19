@@ -117,5 +117,7 @@
     <string name="map_basemap_offer_action">Použít staženou mapu</string>
     <string name="map_basemap_unreadable_title">Stažené mapy se nepodařilo otevřít</string>
     <string name="map_basemap_unreadable_action">Otevřít Offline mapy</string>
+    <string name="map_basemap_refused_title">Tuto mapu teď nelze načíst</string>
+    <string name="map_basemap_refused_action">Přepnout mapu</string>
     <string name="map_basemap_notice_dismiss_description">Zavřít upozornění mapy</string>
 </resources>

@@ -28,7 +28,9 @@ import org.maplibre.compose.resource.MapResourceKind
  *   `must-revalidate` (see [notModified]) and would let the copy draw offline past its expiry;
  * - a status read as that loader reads it, so the map tells a refusal (401, 403: a failure that is
  *   not retried) from a rate limit (429, with when to ask again) and from a lost connection, and
- *   caching headers read as it reads them: `must-revalidate` is kept, `no-cache` is not a flag;
+ *   caching headers read as it reads them: `must-revalidate` is kept, `no-cache` is not a flag.
+ *   Each status is also told to [MapTileRefusalWatch] (by [MapHttpFetcher]), which tells the hiker
+ *   when the map drawn is refused, something MapLibre's own loader never could;
  * - while requests are not allowed (no connection, or Data Saver on a metered one) nothing is sent:
  *   the request waits, as MapLibre's own did under the forced-offline mode, and goes out once they
  *   are, with no new request from the map. What decides is Android's answer at that moment
@@ -54,7 +56,9 @@ import org.maplibre.compose.resource.MapResourceKind
  * a test at the `:core:map` seam shows MapLibre's own requests carrying it, delete this class and
  * its test, [MapHttpFetcher] and its [MapRequestSlots], and the `web` route of
  * [OpenHikesMapResourceProvider] (which then declines every web request, so MapLibre fetches it
- * itself), and set the `User-Agent` in `MapRuntimeConfigurator`.
+ * itself), and set the `User-Agent` in `MapRuntimeConfigurator`. Before deleting it, find another
+ * way for [MapTileRefusalWatch] to hear a refused map's statuses (MapLibre Compose's map events
+ * report no failed request at 0.20.0): without one, a refused map no longer tells the hiker.
  */
 @Singleton
 internal class MapHttpResources @Inject constructor(

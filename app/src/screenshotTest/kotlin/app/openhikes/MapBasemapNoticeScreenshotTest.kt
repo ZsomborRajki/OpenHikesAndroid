@@ -54,6 +54,24 @@ fun DownloadsUnreadableSidePanelFontScale200DarkPreview() {
     )
 }
 
+@PreviewTest
+@Preview(
+    name = "Tiles Refused Compact Font Scale 200",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 891,
+    fontScale = 2.0f
+)
+@Composable
+fun TilesRefusedCompactFontScale200Preview() {
+    BasemapNoticePreviewHost(
+        shellLayout = ShellLayout.BOTTOM_SHEET,
+        notice = MapBasemapNotice.TilesRefused(MapStyleId.OSM_RASTER),
+        styleId = MapStyleId.OSM_RASTER,
+        darkTheme = false
+    )
+}
+
 @Composable
 private fun BasemapNoticePreviewHost(
     shellLayout: ShellLayout,
