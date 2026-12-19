@@ -180,12 +180,27 @@ data class TrailMakerPlacesState(
 )
 
 /**
+ * Why Trail Maker could not load the stored draft on this device, keeping editing frozen so
+ * nothing overwrites the unseen draft until the hiker retries, explicitly starts fresh, or leaves.
+ */
+enum class TrailDraftRestoreFailure {
+    /** Storage refused to read the stored draft; retrying may succeed. */
+    READ_FAILED,
+
+    /** The stored draft could not be decoded; preserved untouched until the hiker decides. */
+    MALFORMED
+}
+
+/**
  * Which way of leaving Trail Maker could not write the stored draft, so the hiker stays with the
  * drawing and Try Again finishes the same step.
  */
 enum class TrailDraftCloseFailure {
     /** Keep for Later could not write the drawing, so reopening would show an older one. */
     KEEP_FOR_LATER,
+
+    /** Keep for Later is unavailable because this launch is running on temporary storage. */
+    KEEP_FOR_LATER_TEMPORARY,
 
     /** Discard could not clear the stored drawing, so it would come back next time. */
     DISCARD,
@@ -219,6 +234,8 @@ data class TrailMakerUiState(
     val hasRetryableLegs: Boolean = false,
     val worstLegSnap: TrailLegSnap? = null,
     val isRestoring: Boolean = false,
+    val restoreFailure: TrailDraftRestoreFailure? = null,
+    val isTemporaryStorage: Boolean = false,
     val isSaving: Boolean = false,
     val isClosing: Boolean = false,
     val closeFailure: TrailDraftCloseFailure? = null,
@@ -236,7 +253,7 @@ data class TrailMakerUiState(
     val places: TrailMakerPlacesState = TrailMakerPlacesState()
 ) {
     val isEditingEnabled: Boolean
-        get() = !isRestoring && !isSaving && !isClosing
+        get() = !isRestoring && restoreFailure == null && !isSaving && !isClosing
 }
 
 /**
@@ -308,6 +325,10 @@ sealed interface TrailMakerAction {
     data object DismissRefusal : TrailMakerAction
 
     data object DismissCloseFailure : TrailMakerAction
+
+    data object RetryRestore : TrailMakerAction
+
+    data object StartFreshAfterRestoreFailure : TrailMakerAction
 
     data class DismissTip(val tip: FirstRunTip) : TrailMakerAction
 }

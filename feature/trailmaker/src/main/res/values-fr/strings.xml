@@ -107,4 +107,14 @@
         <item quantity="many">%1$d photos</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Impossible de charger votre brouillon enregistré.</string>
+    <string name="trail_restore_failure_read_message">Votre brouillon précédent n’a pas pu être lu et n’a pas été modifié. Réessayez ou commencez un nouveau sentier pour le remplacer.</string>
+    <string name="trail_restore_failure_malformed_title">Impossible d’ouvrir votre brouillon enregistré.</string>
+    <string name="trail_restore_failure_malformed_message">Le brouillon enregistré sur cet appareil n’a pas pu être lu et n’a pas été modifié. Commencez un nouveau sentier pour le remplacer ou fermez le créateur de sentier.</string>
+    <string name="trail_restore_failure_start_fresh">Commencer un nouveau sentier</string>
+    <string name="trail_restore_failure_close">Fermer</string>
+    <string name="trail_temporary_storage_notice">Ce lancement utilise un stockage temporaire : ce brouillon ne peut pas être enregistré ni gardé pour plus tard.</string>
+    <string name="trail_temporary_close_dialog_message">Ce lancement utilise un stockage temporaire : ce brouillon ne peut pas être gardé pour plus tard.</string>
+    <string name="trail_temporary_keep_title">Impossible de garder ce brouillon pour plus tard.</string>
+    <string name="trail_temporary_keep_message">OpenHikes utilise un stockage temporaire pour ce lancement : les brouillons ne peuvent pas être gardés ni enregistrés. Vos randonnées et brouillons existants n’ont pas été modifiés.</string>
 </resources>

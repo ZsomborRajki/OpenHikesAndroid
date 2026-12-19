@@ -106,4 +106,14 @@
         <item quantity="one">%1$d Foto</item>
         <item quantity="other">%1$d Fotos</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Gespeicherter Entwurf konnte nicht geladen werden.</string>
+    <string name="trail_restore_failure_read_message">Dein vorheriger Entwurf konnte nicht gelesen werden und blieb unverändert. Versuche es erneut oder beginne eine neue Route, um ihn zu ersetzen.</string>
+    <string name="trail_restore_failure_malformed_title">Gespeicherter Entwurf konnte nicht geöffnet werden.</string>
+    <string name="trail_restore_failure_malformed_message">Der auf diesem Gerät gespeicherte Entwurf konnte nicht gelesen werden und blieb unverändert. Beginne eine neue Route, um ihn zu ersetzen, oder schließe den Routenplaner.</string>
+    <string name="trail_restore_failure_start_fresh">Neue Route beginnen</string>
+    <string name="trail_restore_failure_close">Schließen</string>
+    <string name="trail_temporary_storage_notice">Dieser Start verwendet einen temporären Speicher, daher kann dieser Entwurf nicht gespeichert oder für später behalten werden.</string>
+    <string name="trail_temporary_close_dialog_message">Dieser Start verwendet einen temporären Speicher, daher kann dieser Entwurf nicht für später behalten werden.</string>
+    <string name="trail_temporary_keep_title">Dieser Entwurf kann nicht für später behalten werden.</string>
+    <string name="trail_temporary_keep_message">OpenHikes verwendet bei diesem Start einen temporären Speicher, daher können Entwürfe nicht behalten oder gespeichert werden. Deine vorhandenen Wanderungen und Entwürfe blieben unverändert.</string>
 </resources>

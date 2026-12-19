@@ -106,4 +106,14 @@
         <item quantity="one">%1$d fotó</item>
         <item quantity="other">%1$d fotó</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Nem sikerült betölteni a mentett vázlatot.</string>
+    <string name="trail_restore_failure_read_message">Az előző vázlatot nem sikerült beolvasni, ezért érintetlen maradt. Próbálja újra, vagy kezdjen új útvonalat a felülírásához.</string>
+    <string name="trail_restore_failure_malformed_title">A mentett vázlat nem nyitható meg.</string>
+    <string name="trail_restore_failure_malformed_message">Az ezen az eszközön mentett vázlatot nem sikerült beolvasni, ezért érintetlen maradt. Kezdjen új útvonalat a felülírásához, vagy zárja be a szerkesztőt.</string>
+    <string name="trail_restore_failure_start_fresh">Új útvonal kezdése</string>
+    <string name="trail_restore_failure_close">Bezárás</string>
+    <string name="trail_temporary_storage_notice">Ez az indítás ideiglenes tárhelyet használ, ezért ez a vázlat nem menthető el és nem tartható meg későbbre.</string>
+    <string name="trail_temporary_close_dialog_message">Ez az indítás ideiglenes tárhelyet használ, ezért ez a vázlat nem tartható meg későbbre.</string>
+    <string name="trail_temporary_keep_title">Ez a vázlat nem tartható meg későbbre.</string>
+    <string name="trail_temporary_keep_message">Az OpenHikes ebben az indításban ideiglenes tárhelyet használ, ezért a vázlatok nem tarthatók meg és nem menthetők el. A meglévő túrái és vázlatai érintetlenek maradtak.</string>
 </resources>

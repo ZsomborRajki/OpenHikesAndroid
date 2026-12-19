@@ -1,6 +1,8 @@
 package app.openhikes.feature.trailmaker
 
+import app.openhikes.core.common.storage.LibraryUnavailableException
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.TrailDraftLoadResult
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.location.LocationPermissionStatus
@@ -164,7 +166,7 @@ class TrailMakerViewModelTest {
         val loadGate = CompletableDeferred<Unit>()
         val backing = FakeTrailDraftRepository(initialDraft = existingDraft)
         val delayedRepo = object : TrailDraftRepository by backing {
-            override suspend fun loadDraft(): StoredTrailDraft {
+            override suspend fun loadDraft(): TrailDraftLoadResult {
                 loadGate.await()
                 return backing.loadDraft()
             }
@@ -658,7 +660,7 @@ class TrailMakerViewModelTest {
         val vm = createViewModel(draftRepository = draftRepo, overlayState = overlayState)
         advanceUntilIdle()
 
-        val saved = draftRepo.loadDraft()
+        val saved = (draftRepo.loadDraft() as TrailDraftLoadResult.Loaded).draft
         assertThat(saved.waypoints.map { it.name }).containsExactly("Thumsee", "Kaitl", "Overlook").inOrder()
         assertThat(saved.travelMode).isEqualTo(TrailTravelMode.WALKING)
         assertThat(saved.snapsToPaths).isFalse()
@@ -678,7 +680,7 @@ class TrailMakerViewModelTest {
         }
         createViewModel(draftRepository = startOnlyRepo, overlayState = startOnlyOverlay)
         advanceUntilIdle()
-        val filled = startOnlyRepo.loadDraft()
+        val filled = (startOnlyRepo.loadDraft() as TrailDraftLoadResult.Loaded).draft
         assertThat(filled.waypoints.map { it.name }).containsExactly("Thumsee", "Summit").inOrder()
         assertThat(filled.startIsOpen).isFalse()
 
@@ -688,9 +690,168 @@ class TrailMakerViewModelTest {
         }
         createViewModel(draftRepository = emptyRepo, overlayState = emptyOverlay)
         advanceUntilIdle()
-        val fromEmpty = emptyRepo.loadDraft()
+        val fromEmpty = (emptyRepo.loadDraft() as TrailDraftLoadResult.Loaded).draft
         assertThat(fromEmpty.waypoints.map { it.name }).containsExactly("Summit")
         assertThat(fromEmpty.startIsOpen).isTrue()
+    }
+
+    @Test
+    fun readFailureProtectsExistingDraftAndRetryAppendsPendingDestinationOnce() = runTest(testDispatcher) {
+        val drawingA = StoredTrailDraft(
+            waypoints = listOf(
+                TrailWaypoint.at(startCoord, name = "Thumsee", id = "a"),
+                TrailWaypoint.at(midCoord, name = "Kaitl", id = "b")
+            ),
+            travelMode = TrailTravelMode.WALKING,
+            snapsToPaths = false
+        )
+        val backing = FakeTrailDraftRepository(initialDraft = drawingA)
+        var failNextRead = true
+        val flakyRepo = object : TrailDraftRepository by backing {
+            override suspend fun loadDraft(): TrailDraftLoadResult {
+                if (failNextRead) {
+                    failNextRead = false
+                    return TrailDraftLoadResult.ReadFailed(IOException("transient read error"))
+                }
+                return backing.loadDraft()
+            }
+        }
+        val overlayState = TrailDraftOverlayState().apply {
+            requestPlanDestination(coordinate = endCoord, name = "Overlook")
+        }
+        val vm = createViewModel(draftRepository = flakyRepo, overlayState = overlayState)
+        advanceUntilIdle()
+
+        // Failed read freezes editing, leaves drawing A untouched, and does not consume destination.
+        assertThat(vm.uiState.value.restoreFailure).isEqualTo(TrailDraftRestoreFailure.READ_FAILED)
+        assertThat(vm.uiState.value.isEditingEnabled).isFalse()
+        assertThat(backing.saveCount).isEqualTo(0)
+        assertThat(backing.currentStoredDraft).isEqualTo(drawingA)
+
+        // Edits, drops, and close attempts while frozen do not overwrite A.
+        overlayState.interactionHandler?.onDropPin(endCoord, legEnds = null)
+        vm.onAction(TrailMakerAction.SelectTravelMode(TrailTravelMode.HIKING))
+        var closedCount = 0
+        vm.onCloseRequested { closedCount += 1 }
+        vm.onDiscardTrail { closedCount += 1 }
+        advanceUntilIdle()
+        assertThat(closedCount).isEqualTo(0)
+        assertThat(backing.saveCount).isEqualTo(0)
+        assertThat(backing.currentStoredDraft).isEqualTo(drawingA)
+
+        // Retrying succeeds, restores A, and appends the pending destination exactly once.
+        vm.onAction(TrailMakerAction.RetryRestore)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.restoreFailure).isNull()
+        assertThat(vm.uiState.value.isEditingEnabled).isTrue()
+        assertThat(vm.uiState.value.rows.map { it.name }).containsExactly("Thumsee", "Kaitl", "Overlook").inOrder()
+        assertThat(backing.currentStoredDraft.waypoints.map { it.name })
+            .containsExactly("Thumsee", "Kaitl", "Overlook")
+            .inOrder()
+        assertThat(backing.saveCount).isEqualTo(1)
+    }
+
+    @Test
+    fun malformedDraftIsPreservedUntilExplicitStartFreshDecision() = runTest(testDispatcher) {
+        var rawMalformedBytes: String? = "{corrupt"
+        var clearCount = 0
+        var saveCount = 0
+        val backing = FakeTrailDraftRepository()
+        val malformedRepo = object : TrailDraftRepository by backing {
+            override suspend fun loadDraft(): TrailDraftLoadResult = if (rawMalformedBytes != null) {
+                TrailDraftLoadResult.Malformed(IllegalArgumentException("bad json"))
+            } else {
+                backing.loadDraft()
+            }
+
+            override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
+                saveCount += 1
+                return backing.saveDraft(draft)
+            }
+
+            override suspend fun clearDraft(): Result<Unit> {
+                clearCount += 1
+                rawMalformedBytes = null
+                return backing.clearDraft()
+            }
+        }
+        val overlayState = TrailDraftOverlayState().apply {
+            requestPlanDestination(coordinate = endCoord, name = "Summit")
+        }
+        val vm = createViewModel(draftRepository = malformedRepo, overlayState = overlayState)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.restoreFailure).isEqualTo(TrailDraftRestoreFailure.MALFORMED)
+        assertThat(vm.uiState.value.isEditingEnabled).isFalse()
+        assertThat(rawMalformedBytes).isEqualTo("{corrupt")
+        assertThat(saveCount).isEqualTo(0)
+        assertThat(clearCount).isEqualTo(0)
+
+        // Attempted edits and closes leave malformed bytes untouched.
+        overlayState.interactionHandler?.onDropPin(startCoord, legEnds = null)
+        vm.onAction(TrailMakerAction.OpenStopSearch(TrailStopSearchTarget.Open(TrailStopRole.Start)))
+        vm.onDiscardTrail {}
+        advanceUntilIdle()
+        assertThat(rawMalformedBytes).isEqualTo("{corrupt")
+        assertThat(saveCount).isEqualTo(0)
+        assertThat(clearCount).isEqualTo(0)
+
+        // Explicit Start Fresh clears the malformed row and applies the pending destination once.
+        vm.onAction(TrailMakerAction.StartFreshAfterRestoreFailure)
+        advanceUntilIdle()
+        assertThat(clearCount).isEqualTo(1)
+        assertThat(rawMalformedBytes).isNull()
+        assertThat(vm.uiState.value.restoreFailure).isNull()
+        assertThat(vm.uiState.value.isEditingEnabled).isTrue()
+        assertThat(backing.currentStoredDraft.waypoints.map { it.name }).containsExactly("Summit")
+    }
+
+    @Test
+    fun temporaryLaunchRefusesKeepForLaterAndLeavesStorageUntouched() = runTest(testDispatcher) {
+        var daoWrites = 0
+        var daoClears = 0
+        val temporaryRepo = object : TrailDraftRepository by FakeTrailDraftRepository() {
+            override suspend fun loadDraft(): TrailDraftLoadResult = TrailDraftLoadResult.TemporaryStorage
+
+            override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
+                daoWrites += 1
+                return Result.failure(LibraryUnavailableException())
+            }
+
+            override suspend fun clearDraft(): Result<Unit> {
+                daoClears += 1
+                return Result.failure(LibraryUnavailableException())
+            }
+        }
+        val overlayState = TrailDraftOverlayState().apply {
+            requestPlanDestination(coordinate = endCoord, name = "Summit")
+        }
+        val vm = createViewModel(draftRepository = temporaryRepo, overlayState = overlayState)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.isTemporaryStorage).isTrue()
+        assertThat(vm.uiState.value.restoreFailure).isNull()
+        assertThat(vm.uiState.value.isEditingEnabled).isTrue()
+        assertThat(daoWrites).isEqualTo(0)
+
+        overlayState.interactionHandler?.onDropPin(startCoord, legEnds = null)
+        vm.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+        assertThat(daoWrites).isEqualTo(0)
+
+        // Keep for Later never closes as if stored and never touches the DAO.
+        var closedCount = 0
+        vm.onKeepForLater { closedCount += 1 }
+        advanceUntilIdle()
+        assertThat(closedCount).isEqualTo(0)
+        assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.KEEP_FOR_LATER_TEMPORARY)
+        assertThat(daoWrites).isEqualTo(0)
+
+        // Discard leaves cleanly without calling clearDraft() on the DAO.
+        vm.onDiscardTrail { closedCount += 1 }
+        advanceUntilIdle()
+        assertThat(closedCount).isEqualTo(1)
+        assertThat(daoClears).isEqualTo(0)
     }
 
     @Test

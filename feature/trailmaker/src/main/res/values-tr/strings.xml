@@ -106,4 +106,14 @@
         <item quantity="one">%1$d fotoğraf</item>
         <item quantity="other">%1$d fotoğraf</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Kayıtlı taslak yüklenemedi.</string>
+    <string name="trail_restore_failure_read_message">Önceki taslağınız okunamadı, bu yüzden dokunulmadı. Tekrar deneyin veya yerine geçmesi için yeni bir parkur başlatın.</string>
+    <string name="trail_restore_failure_malformed_title">Kayıtlı taslağınız açılamadı.</string>
+    <string name="trail_restore_failure_malformed_message">Bu cihazda kayıtlı taslak okunamadı ve dokunulmadı. Yerine geçmesi için yeni bir parkur başlatın veya parkur oluşturucuyu kapatın.</string>
+    <string name="trail_restore_failure_start_fresh">Yeni Parkur Başlat</string>
+    <string name="trail_restore_failure_close">Kapat</string>
+    <string name="trail_temporary_storage_notice">Bu açılış geçici saklama alanı kullanıyor, bu yüzden bu taslak kaydedilemez veya sonrası için saklanamaz.</string>
+    <string name="trail_temporary_close_dialog_message">Bu açılış geçici saklama alanı kullanıyor, bu yüzden bu taslak sonrası için saklanamaz.</string>
+    <string name="trail_temporary_keep_title">Bu taslak sonrası için saklanamaz.</string>
+    <string name="trail_temporary_keep_message">OpenHikes bu açılışta geçici saklama alanı kullanıyor, bu yüzden taslaklar saklanamaz veya kaydedilemez. Mevcut yürüyüşlerinize ve taslaklarınıza dokunulmadı.</string>
 </resources>

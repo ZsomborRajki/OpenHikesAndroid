@@ -68,6 +68,18 @@
     <string name="trail_close_failure_saved_title">Your trail is saved, but its drawing couldn’t be cleared.</string>
     <string name="trail_close_failure_saved_message">It’s in My Hikes. Try again to clear the drawing, or it will come back the next time you make a trail.</string>
 
+    <string name="trail_restore_failure_read_title">Couldn’t load your saved drawing.</string>
+    <string name="trail_restore_failure_read_message">Your previous drawing couldn’t be read, so it was left untouched. Try again, or start a new trail to replace it.</string>
+    <string name="trail_restore_failure_malformed_title">Your saved drawing couldn’t be opened.</string>
+    <string name="trail_restore_failure_malformed_message">The saved drawing on this device couldn’t be read and was left untouched. Start a new trail to replace it, or close Trail Maker.</string>
+    <string name="trail_restore_failure_start_fresh">Start New Trail</string>
+    <string name="trail_restore_failure_close">Close</string>
+
+    <string name="trail_temporary_storage_notice">This launch is using temporary storage, so this drawing can’t be saved or kept for later.</string>
+    <string name="trail_temporary_close_dialog_message">This launch is using temporary storage, so this drawing can’t be kept for later.</string>
+    <string name="trail_temporary_keep_title">This drawing can’t be kept for later.</string>
+    <string name="trail_temporary_keep_message">OpenHikes is running on temporary storage this launch, so drawings can’t be kept or saved. Your existing saved hikes and drawings were left untouched.</string>
+
     <string name="trail_search_placeholder">Search for a place</string>
     <string name="trail_search_cancel">Cancel</string>
     <string name="trail_search_recents_header">Recents</string>

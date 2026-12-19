@@ -108,4 +108,14 @@
         <item quantity="many">%1$d fotky</item>
         <item quantity="other">%1$d fotek</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Uložený koncept se nepodařilo načíst.</string>
+    <string name="trail_restore_failure_read_message">Předchozí koncept se nepodařilo přečíst, a proto zůstal nedotčený. Zkuste to znovu, nebo začněte novou trasu a nahraďte ho.</string>
+    <string name="trail_restore_failure_malformed_title">Uložený koncept se nepodařilo otevřít.</string>
+    <string name="trail_restore_failure_malformed_message">Koncept uložený v tomto zařízení se nepodařilo přečíst a zůstal nedotčený. Začněte novou trasu, abyste ho nahradili, nebo editor zavřete.</string>
+    <string name="trail_restore_failure_start_fresh">Začít novou trasu</string>
+    <string name="trail_restore_failure_close">Zavřít</string>
+    <string name="trail_temporary_storage_notice">Toto spuštění používá dočasné úložiště, takže tento koncept nelze uložit ani uschovat na později.</string>
+    <string name="trail_temporary_close_dialog_message">Toto spuštění používá dočasné úložiště, takže tento koncept nelze uschovat na později.</string>
+    <string name="trail_temporary_keep_title">Tento koncept nelze uschovat na později.</string>
+    <string name="trail_temporary_keep_message">OpenHikes v tomto spuštění používá dočasné úložiště, takže koncepty nelze uschovat ani uložit. Vaše stávající túry a koncepty zůstaly nedotčené.</string>
 </resources>

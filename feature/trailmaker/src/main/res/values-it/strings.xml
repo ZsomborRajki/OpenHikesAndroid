@@ -107,4 +107,14 @@
         <item quantity="many">%1$d foto</item>
         <item quantity="other">%1$d foto</item>
     </plurals>
+    <string name="trail_restore_failure_read_title">Impossibile caricare la bozza salvata.</string>
+    <string name="trail_restore_failure_read_message">Non è stato possibile leggere la bozza precedente, quindi non è stata toccata. Riprova oppure inizia un nuovo sentiero per sostituirla.</string>
+    <string name="trail_restore_failure_malformed_title">Impossibile aprire la bozza salvata.</string>
+    <string name="trail_restore_failure_malformed_message">Non è stato possibile leggere la bozza salvata su questo dispositivo, quindi non è stata toccata. Inizia un nuovo sentiero per sostituirla oppure chiudi l’editor.</string>
+    <string name="trail_restore_failure_start_fresh">Inizia un nuovo sentiero</string>
+    <string name="trail_restore_failure_close">Chiudi</string>
+    <string name="trail_temporary_storage_notice">Questo avvio usa uno spazio temporaneo, quindi questa bozza non può essere salvata né conservata per dopo.</string>
+    <string name="trail_temporary_close_dialog_message">Questo avvio usa uno spazio temporaneo, quindi questa bozza non può essere conservata per dopo.</string>
+    <string name="trail_temporary_keep_title">Questa bozza non può essere conservata per dopo.</string>
+    <string name="trail_temporary_keep_message">In questo avvio OpenHikes usa uno spazio temporaneo, quindi le bozze non possono essere conservate né salvate. Le escursioni e le bozze esistenti non sono state toccate.</string>
 </resources>
