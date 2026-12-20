@@ -69,6 +69,23 @@ class TrailStatsGlanceWidgetTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun arrivalRedrawReplacesTheEstimateWithDistanceInTextAndSpeech() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        setAppWidgetSize(TrailStatsGlanceWidget.MEDIUM_SIZE)
+        val entry = TrailWidgetPreviewData.followedTrailEntry()
+        val trail = checkNotNull(entry.trail)
+        val close = trail.copy(walk = checkNotNull(trail.walk).copy(secondsLeft = 120.0))
+        val redraw = entry.copy(trail = close, dateEpochMillis = checkNotNull(close.arrivalEpochMillis))
+        provideComposable { StatsContent(redraw) }
+
+        onNode(hasText("3.2 km left")).assertExists()
+        onNode(hasText("8.4 km long")).assertExists()
+        onNode(hasText("2m left")).assertDoesNotExist()
+        onNode(hasContentDescription("3.2 kilometers left, 8.4 kilometers long")).assertExists()
+        onNode(hasContentDescription("arrive about")).assertDoesNotExist()
+    }
+
+    @Test
     fun theMediumSizeLeadsAWalkWithItsTimeLeftBarAndTheClimbAhead() = runGlanceAppWidgetUnitTest {
         setContext(context)
         setAppWidgetSize(TrailStatsGlanceWidget.MEDIUM_SIZE)

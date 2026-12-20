@@ -288,19 +288,24 @@ class TrailWidgetFormatterTest {
     }
 
     @Test
-    fun anArrivalTheHikerHasAlreadyPassedIsLeftOut() {
-        // Five minutes to go when written, and drawn again five minutes on: still live, but arrived.
-        val closeToTheEnd = walkingTrail.copy(walk = walkingTrail.walk?.copy(secondsLeft = 300.0))
-        val stats = TrailWidgetFormatter.trailStats(
-            snapshot = closeToTheEnd,
-            nowEpochMillis = now + 300_000L,
-            unit = DistanceUnit.METRIC,
-            words = words,
-            locale = Locale.US,
-            zoneId = utc
-        )
+    fun timeLeftAndArrivalExpireTogetherUntilAFreshEstimateArrives() {
+        val trail = walkingTrail.copy(walk = walkingTrail.walk?.copy(secondsLeft = 120.0))
+        val deadline = now + 120_000L
+        fun stats(at: Long, snapshot: SharedTrailSnapshot = trail) =
+            TrailWidgetFormatter.trailStats(snapshot, at, DistanceUnit.METRIC, words, Locale.US, utc)
 
-        assertThat(stats.detail).isEqualTo("3.2 km")
+        assertThat(stats(deadline - 1L).heading).isEqualTo("2m left")
+        assertThat(stats(deadline - 1L).detail).contains("arrive about")
+        for (at in listOf(deadline, deadline + 1L)) {
+            val expired = stats(at)
+            assertThat(expired.heading).isEqualTo("3.2 km left")
+            assertThat(expired.detail).isEqualTo("8.4 km long")
+            assertThat(expired.spokenLead)
+                .containsExactly("3.2 kilometers left", "8.4 kilometers long", "62 percent hiked")
+        }
+        val fresh = stats(deadline, trail.copy(updatedAtEpochMillis = deadline))
+        assertThat(fresh.heading).isEqualTo("2m left")
+        assertThat(fresh.detail).contains("arrive about")
     }
 
     @Test
