@@ -15,7 +15,11 @@ import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.PendingCountryDownload
+import app.openhikes.core.model.TileNetworkDecision
+import app.openhikes.core.model.TileNetworkDenialReason
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.OfflineCountryServer
+import app.openhikes.core.network.TileNetworkPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -39,7 +43,9 @@ internal class OfflineCountryReconciler @Inject constructor(
         val cachedOffered: List<OfflineCountry> = emptyList(),
         val pending: List<PendingCountryDownload> = emptyList(),
         val recoveredDownloads: Map<String, OfflineCountryDownload> = emptyMap(),
-        val readyToFinishIds: List<String> = emptyList()
+        val readyToFinishIds: List<String> = emptyList(),
+        /** Downloads kept waiting because their WorkManager lookup failed; asked again later. */
+        val unconfirmedWorkIds: Set<String> = emptySet()
     )
 
     sealed interface InstallOutcome {
@@ -51,11 +57,15 @@ internal class OfflineCountryReconciler @Inject constructor(
         data object FailedSpace : InstallOutcome
     }
 
-    suspend fun loadInitialSnapshot(server: OfflineCountryServer): RecoverySnapshot = withContext(ioDispatcher) {
+    suspend fun loadInitialSnapshot(
+        server: OfflineCountryServer,
+        scheduler: OfflineCountryDownloadScheduler,
+        tileNetworkPolicy: TileNetworkPolicy
+    ): RecoverySnapshot = withContext(ioDispatcher) {
         if (launchConfigHolder.current.value.offlineCountriesScenarioName == SCENARIO_DOWNLOADED) {
             loadDownloadedScenarioSnapshot(server)
         } else {
-            loadDiskSnapshot()
+            loadDiskSnapshot(scheduler, tileNetworkPolicy)
         }
     }
 
@@ -142,7 +152,12 @@ internal class OfflineCountryReconciler @Inject constructor(
             PendingCountryDownload(
                 country = it.country,
                 roles = it.roles,
-                pausedConserving = it.phase == OfflineDownloadPhase.PAUSED_CONSERVING
+                pausedConserving = it.phase == OfflineDownloadPhase.PAUSED_CONSERVING,
+                failure = if (it.phase == OfflineDownloadPhase.FAILED) {
+                    it.failure ?: OfflineDownloadFailure.CONNECTION
+                } else {
+                    null
+                }
             )
         }
         return withContext(ioDispatcher) {
@@ -180,7 +195,10 @@ internal class OfflineCountryReconciler @Inject constructor(
         }
     }
 
-    private fun loadDiskSnapshot(): RecoverySnapshot {
+    private suspend fun loadDiskSnapshot(
+        scheduler: OfflineCountryDownloadScheduler,
+        tileNetworkPolicy: TileNetworkPolicy
+    ): RecoverySnapshot {
         val indexList = store.readIndex()
         val pendingList = store.readPending()
         if (indexList is OfflineStoreList.Unreadable || pendingList is OfflineStoreList.Unreadable) {
@@ -198,11 +216,15 @@ internal class OfflineCountryReconciler @Inject constructor(
 
         val recoveredDownloads = LinkedHashMap<String, OfflineCountryDownload>()
         val readyToFinishIds = ArrayList<String>()
+        val unconfirmedWorkIds = LinkedHashSet<String>()
         for (item in pending) {
-            val (download, isReady) = recoverPendingItem(item)
-            recoveredDownloads[item.country.id] = download
-            if (isReady) {
+            val recovered = recoverPendingItem(item, scheduler, tileNetworkPolicy)
+            recoveredDownloads[item.country.id] = recovered.download
+            if (recovered.isReady) {
                 readyToFinishIds.add(item.country.id)
+            }
+            if (recovered.workState == OfflineDownloadWorkState.UNKNOWN) {
+                unconfirmedWorkIds.add(item.country.id)
             }
         }
         store.sweep(keeping = records, pending = pending)
@@ -213,7 +235,8 @@ internal class OfflineCountryReconciler @Inject constructor(
             cachedOffered = cachedOffered,
             pending = pending,
             recoveredDownloads = recoveredDownloads,
-            readyToFinishIds = readyToFinishIds
+            readyToFinishIds = readyToFinishIds,
+            unconfirmedWorkIds = unconfirmedWorkIds
         )
     }
 
@@ -285,7 +308,24 @@ internal class OfflineCountryReconciler @Inject constructor(
             }
     }
 
-    private fun recoverPendingItem(item: PendingCountryDownload): Pair<OfflineCountryDownload, Boolean> {
+    private data class RecoveredItem(
+        val download: OfflineCountryDownload,
+        val isReady: Boolean,
+        val workState: OfflineDownloadWorkState?
+    )
+
+    /**
+     * Fully staged files stay eligible for verification whatever WorkManager says, and a failure
+     * already recorded stays failed. Otherwise the country's unique work decides: a chain still
+     * queued, blocked or running keeps waiting, downloading or paused for power, work confirmed
+     * failed, cancelled or missing is a connection failure the hiker retries, and a lookup that
+     * failed keeps the row waiting until it can be asked again.
+     */
+    private suspend fun recoverPendingItem(
+        item: PendingCountryDownload,
+        scheduler: OfflineCountryDownloadScheduler,
+        tileNetworkPolicy: TileNetworkPolicy
+    ): RecoveredItem {
         val files = item.files
         val staged = files.filter { file ->
             val disk = store.stagedFileFor(file)
@@ -301,26 +341,57 @@ internal class OfflineCountryReconciler @Inject constructor(
             }
         }
         val isStaged = files.isNotEmpty() && files.all { it.role in staged }
+        val workState = if (isStaged || item.failure != null) {
+            null
+        } else {
+            scheduler.lookupWorkState(item.country.id)
+        }
         val phase = when {
             isStaged -> OfflineDownloadPhase.CHECKING
-            item.pausedConserving -> OfflineDownloadPhase.PAUSED_CONSERVING
-            else -> OfflineDownloadPhase.FAILED
+            workState == null -> OfflineDownloadPhase.FAILED
+            else -> resolvePendingPhase(
+                item = item,
+                workState = workState,
+                networkDecision = tileNetworkPolicy.decide(TileNetworkPurpose.SPECULATIVE)
+            )
         }
         val download = OfflineCountryDownload(
             country = item.country,
             roles = item.roles,
             phase = phase,
-            failure = if (phase == OfflineDownloadPhase.FAILED) OfflineDownloadFailure.CONNECTION else null,
+            failure = if (phase == OfflineDownloadPhase.FAILED) {
+                item.failure ?: OfflineDownloadFailure.CONNECTION
+            } else {
+                null
+            },
             writtenBytes = written,
             totalBytes = files.sumOf { it.byteCount },
             stagedRoles = staged,
             inFlightRoles = emptySet()
         )
-        return download to isStaged
+        return RecoveredItem(download = download, isReady = isStaged, workState = workState)
     }
 
     companion object {
         const val SCENARIO_DOWNLOADED = OfflineCountriesLaunchScenarios.DOWNLOADED
         const val SEEDED_DOWNLOADED_COUNTRY_ID = "SI"
     }
+}
+
+private fun resolvePendingPhase(
+    item: PendingCountryDownload,
+    workState: OfflineDownloadWorkState,
+    networkDecision: TileNetworkDecision
+): OfflineDownloadPhase = when {
+    workState.isConfirmedGone -> OfflineDownloadPhase.FAILED
+    item.pausedConserving -> OfflineDownloadPhase.PAUSED_CONSERVING
+    workState == OfflineDownloadWorkState.RUNNING -> OfflineDownloadPhase.DOWNLOADING
+    networkDecision is TileNetworkDecision.Allowed -> OfflineDownloadPhase.DOWNLOADING
+    networkDecision is TileNetworkDecision.Denied &&
+        (
+            networkDecision.reason == TileNetworkDenialReason.LOW_POWER_MODE ||
+                networkDecision.reason == TileNetworkDenialReason.THERMAL
+            ) -> OfflineDownloadPhase.PAUSED_CONSERVING
+
+    else -> OfflineDownloadPhase.WAITING_FOR_WIFI
 }

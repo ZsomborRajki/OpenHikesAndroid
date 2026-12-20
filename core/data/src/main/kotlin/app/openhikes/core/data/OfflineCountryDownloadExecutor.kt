@@ -59,7 +59,9 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             attemptId: Long,
             transform: (OfflineCountryDownload) -> OfflineCountryDownload
         )
-        fun failDownload(
+
+        /** Records a terminal failure for [attemptId] in `pending.json` before showing it. */
+        suspend fun failDownload(
             countryId: String,
             attemptId: Long,
             failure: OfflineDownloadFailure,
@@ -89,40 +91,44 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         ): OfflineDownloadExecutionResult
     }
 
-    suspend fun execute(countryId: String, callbacks: Callbacks): OfflineDownloadExecutionResult {
-        val download = callbacks.currentDownload(countryId)
-        val preflight = download?.let { checkSpeculativePolicy(countryId, it.attemptId, callbacks) }
-        val resumed = if (download != null &&
-            preflight == null &&
-            download.phase == OfflineDownloadPhase.PAUSED_CONSERVING
-        ) {
-            callbacks.commitPendingPhase(
-                countryId = countryId,
-                attemptId = download.attemptId,
-                targetPhase = OfflineDownloadPhase.DOWNLOADING
-            )
-        } else {
-            download?.let(PendingTransitionResult::Committed)
-        }
-        return when {
-            preflight != null -> preflight
-            resumed == null || resumed == PendingTransitionResult.Cancelled ->
-                OfflineDownloadExecutionResult.CANCELLED
+    suspend fun execute(countryId: String, callbacks: Callbacks): OfflineDownloadExecutionResult =
+        executeStep(countryId, callbacks).result
 
-            resumed == PendingTransitionResult.FailedPersistence -> OfflineDownloadExecutionResult.FAILED
-            else -> {
-                val active = (resumed as PendingTransitionResult.Committed).download
-                if (active.files.isEmpty()) {
-                    if (callbacks.failDownload(countryId, active.attemptId, OfflineDownloadFailure.DAMAGED)) {
-                        OfflineDownloadExecutionResult.FAILED
+    suspend fun executeStep(countryId: String, callbacks: Callbacks): OfflineDownloadExecutionStep {
+        val download = callbacks.currentDownload(countryId)
+            ?: return OfflineDownloadExecutionStep(OfflineDownloadExecutionResult.CANCELLED, attemptId = null)
+        val result = if (download.phase == OfflineDownloadPhase.FAILED) {
+            OfflineDownloadExecutionResult.FAILED
+        } else {
+            val preflight = checkSpeculativePolicy(countryId, download.attemptId, callbacks)
+            val resumed = if (preflight == null && download.phase == OfflineDownloadPhase.PAUSED_CONSERVING) {
+                callbacks.commitPendingPhase(
+                    countryId = countryId,
+                    attemptId = download.attemptId,
+                    targetPhase = OfflineDownloadPhase.DOWNLOADING
+                )
+            } else {
+                PendingTransitionResult.Committed(download)
+            }
+            when {
+                preflight != null -> preflight
+                resumed == PendingTransitionResult.Cancelled -> OfflineDownloadExecutionResult.CANCELLED
+                resumed == PendingTransitionResult.FailedPersistence -> OfflineDownloadExecutionResult.FAILED
+                else -> {
+                    val active = (resumed as PendingTransitionResult.Committed).download
+                    if (active.files.isEmpty()) {
+                        if (callbacks.failDownload(countryId, active.attemptId, OfflineDownloadFailure.DAMAGED)) {
+                            OfflineDownloadExecutionResult.FAILED
+                        } else {
+                            OfflineDownloadExecutionResult.CANCELLED
+                        }
                     } else {
-                        OfflineDownloadExecutionResult.CANCELLED
+                        executeTransfersAndInstall(countryId, active, callbacks)
                     }
-                } else {
-                    executeTransfersAndInstall(countryId, active, callbacks)
                 }
             }
         }
+        return OfflineDownloadExecutionStep(result = result, attemptId = download.attemptId)
     }
 
     private suspend fun executeTransfersAndInstall(
@@ -457,7 +463,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         }
     }
 
-    private fun failConnectionOrCancelled(
+    private suspend fun failConnectionOrCancelled(
         countryId: String,
         progress: TransferProgress,
         callbacks: Callbacks

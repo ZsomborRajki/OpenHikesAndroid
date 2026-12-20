@@ -21,17 +21,23 @@ class OfflineCountryDownloadWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val countryId = inputData.getString(KEY_COUNTRY_ID)?.takeIf { it.isNotBlank() }
             ?: return Result.failure()
-        return when (offlineCountryRepository.runScheduledDownload(countryId)) {
+        val step = offlineCountryRepository.runScheduledDownloadStep(countryId)
+        return when (step.result) {
             OfflineDownloadExecutionResult.RETRY_LATER -> Result.retry()
-            OfflineDownloadExecutionResult.CONTINUE_SLICE -> {
-                scheduler.enqueueContinuation(countryId)
-                Result.success()
-            }
-
+            OfflineDownloadExecutionResult.CONTINUE_SLICE -> continueSlice(countryId, step.attemptId)
             OfflineDownloadExecutionResult.COMPLETED,
             OfflineDownloadExecutionResult.FAILED,
             OfflineDownloadExecutionResult.CANCELLED -> Result.success()
         }
+    }
+
+    private suspend fun continueSlice(countryId: String, attemptId: Long?): Result = when (
+        offlineCountryRepository.continueScheduledDownload(countryId, attemptId) {
+            scheduler.enqueueContinuation(countryId)
+        }
+    ) {
+        OfflineDownloadEnqueueResult.FAILED -> Result.failure()
+        OfflineDownloadEnqueueResult.ENQUEUED, null -> Result.success()
     }
 
     companion object {

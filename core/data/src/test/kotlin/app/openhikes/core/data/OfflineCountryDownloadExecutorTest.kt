@@ -191,7 +191,7 @@ class OfflineCountryDownloadExecutorTest {
             }
         }
 
-        override fun failDownload(
+        override suspend fun failDownload(
             countryId: String,
             attemptId: Long,
             failure: OfflineDownloadFailure,

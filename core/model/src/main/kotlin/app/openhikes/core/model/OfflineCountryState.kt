@@ -24,12 +24,17 @@ data class InstalledCountryRecord(
  *
  * [pausedConserving] remembers a download held back by Battery Saver or heat, so a relaunch during
  * WorkManager's backoff shows it paused, with its retry still scheduled, rather than failed.
+ *
+ * [failure] remembers a transfer that already ended in failure, so a relaunch shows that failure
+ * and keeps its partial files, and a WorkManager request re-run after the process was reclaimed
+ * transfers nothing until the hiker retries.
  */
 @Serializable
 data class PendingCountryDownload(
     val country: OfflineCountry,
     val roles: List<OfflineFileRole>,
-    val pausedConserving: Boolean = false
+    val pausedConserving: Boolean = false,
+    val failure: OfflineDownloadFailure? = null
 ) {
     val files: List<OfflineCountryFile>
         get() = country.files.filter { it.role in roles }
