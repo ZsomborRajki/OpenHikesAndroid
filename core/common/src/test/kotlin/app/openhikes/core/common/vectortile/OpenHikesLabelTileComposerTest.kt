@@ -104,7 +104,8 @@ class OpenHikesLabelTileComposerTest {
             "Schilthorn\n2973 m",
             "2462 m",
             "Ars",
-            "Sefinenfurgge\n2612 m"
+            "Sefinenfurgge\n2612 m",
+            "Piz Gloria"
         )
     }
 
@@ -132,10 +133,11 @@ class OpenHikesLabelTileComposerTest {
 
         val written = compose(basemap, extras)
 
-        assertThat(written.map { it.label }).containsExactly("Schilthornhütte\n2432 m", "Rotstockhütte")
+        assertThat(written.map { it.label }).containsExactly("Schilthornhütte\n2432 m", "Rotstockhütte", "Mürren")
         // The extras' hut is named from the hut category's own zoom, not the basemap's later one.
         assertThat(written.first { it.label.startsWith("Schilthornhütte") }.minZoom).isEqualTo(13)
         assertThat(written.first { it.label == "Rotstockhütte" }.minZoom).isEqualTo(15)
+        assertThat(written.first { it.label == "Mürren" }.category).isEqualTo(OpenHikesLabelCategory.STATION.key)
     }
 
     @Test
@@ -287,6 +289,53 @@ class OpenHikesLabelTileComposerTest {
         val label = compose(basemap).single().label
 
         assertThat(label).isEqualTo("Ab́".repeat(OpenHikesLabelTileComposer.MAX_NAME_CHARACTERS / 2))
+    }
+
+    @Test
+    fun namesExpandedPoisAndParksWithCategoryAndAreaBasedZooms() {
+        val basemap = tile(
+            "pois" to listOf(
+                point(100, 100, "kind" to "hospital", "name" to "Inselspital"),
+                point(200, 200, "kind" to "pharmacy", "name" to "Bahnhof Apotheke"),
+                point(300, 300, "kind" to "bus_stop", "name" to "Zytglogge"),
+                point(400, 400, "kind" to "hotel", "name" to "Bellevue"),
+                point(500, 500, "kind" to "cafe", "name" to "Café Einstein"),
+                point(600, 600, "kind" to "parking", "name" to "Parkhaus Metro"),
+                point(700, 700, "kind" to "park", "name" to "Small Park"),
+                point(800, 800, "kind" to "station", "name" to "Bern", "min_zoom" to 15)
+            )
+        )
+        val extras = tile(
+            "pois" to listOf(
+                point(802, 799, "kind" to "station", "name" to "Bern"),
+                point(900, 900, "kind" to "park", "name" to "Rosengarten", "area" to 0.0004)
+            )
+        )
+
+        val written = compose(basemap, extras).associateBy { it.label }
+
+        assertThat(written.keys).containsExactly(
+            "Inselspital",
+            "Bahnhof Apotheke",
+            "Zytglogge",
+            "Bellevue",
+            "Café Einstein",
+            "Parkhaus Metro",
+            "Small Park",
+            "Bern",
+            "Rosengarten"
+        )
+        assertThat(written.getValue("Inselspital").minZoom).isEqualTo(14L)
+        assertThat(written.getValue("Bahnhof Apotheke").minZoom).isEqualTo(15L)
+        assertThat(written.getValue("Zytglogge").category).isEqualTo(OpenHikesLabelCategory.BUS_STOP.key)
+        assertThat(written.getValue("Bellevue").category).isEqualTo(OpenHikesLabelCategory.LODGING.key)
+        assertThat(written.getValue("Café Einstein").category).isEqualTo(OpenHikesLabelCategory.FOOD.key)
+        assertThat(written.getValue("Parkhaus Metro").category).isEqualTo(OpenHikesLabelCategory.PARKING.key)
+        assertThat(written.getValue("Small Park").minZoom).isEqualTo(14L)
+        // Extras station supersedes basemap station at the same spot with its earlier category zoom.
+        assertThat(written.getValue("Bern").minZoom).isEqualTo(14L)
+        // Large park with area appears earlier than default park zoom.
+        assertThat(written.getValue("Rosengarten").minZoom).isLessThan(14L)
     }
 
     @Test

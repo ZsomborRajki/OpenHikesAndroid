@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import app.openhikes.core.common.vectortile.OpenHikesAddressLabelComposer
 import app.openhikes.core.common.vectortile.OpenHikesLabelCategory
 import app.openhikes.core.common.vectortile.OpenHikesLabelTileComposer
 import app.openhikes.core.model.DistanceUnit
@@ -68,7 +69,13 @@ internal object OpenHikesLabelStyle {
         OpenHikesLabelCategory.LOCALITY
     )
     val WATER = keys(OpenHikesLabelCategory.WATER, OpenHikesLabelCategory.GLACIER)
+    val PARKS = keys(OpenHikesLabelCategory.PARK)
     val HUTS = keys(OpenHikesLabelCategory.HUT, OpenHikesLabelCategory.SHELTER)
+    val TRANSIT = keys(OpenHikesLabelCategory.STATION, OpenHikesLabelCategory.BUS_STOP)
+    val MEDICAL = keys(OpenHikesLabelCategory.MEDICAL)
+    val LODGING = keys(OpenHikesLabelCategory.LODGING)
+    val FOOD = keys(OpenHikesLabelCategory.FOOD)
+    val PARKING = keys(OpenHikesLabelCategory.PARKING)
 
     val SUMMITS_AND_VIEWS = keys(
         OpenHikesLabelCategory.PEAK,
@@ -76,15 +83,29 @@ internal object OpenHikesLabelStyle {
         OpenHikesLabelCategory.VIEWPOINT
     )
 
-    /** The points whose names stand under an icon, as Carto writes a summit's or a hut's. */
-    val LANDMARKS = SUMMITS_AND_VIEWS + HUTS
+    /** The points whose names stand under an icon, as Carto writes a summit's, hut's or POI's. */
+    val LANDMARKS = SUMMITS_AND_VIEWS + HUTS + TRANSIT + MEDICAL + LODGING + FOOD + PARKING
+
+    /** The point names placed under the hiking routes' signs, with the town's other details. */
+    val DETAILS = MEDICAL + LODGING + FOOD + keys(OpenHikesLabelCategory.BUS_STOP) + PARKING
 
     /**
      * The groups each look is chosen by. MapLibre refuses a `match` that names a category twice,
      * and refuses the whole layer with it, so no category may stand in two groups of one look.
      */
-    val SIZE_GROUPS = listOf(MAJOR_PLACES, PLACES, MINOR_PLACES, WATER)
-    val INK_GROUPS = listOf(MINOR_PLACES, WATER, HUTS, SUMMITS_AND_VIEWS)
+    val SIZE_GROUPS = listOf(MAJOR_PLACES, PLACES, MINOR_PLACES, WATER, PARKS)
+    val INK_GROUPS = listOf(
+        MINOR_PLACES,
+        WATER,
+        PARKS,
+        HUTS,
+        SUMMITS_AND_VIEWS,
+        TRANSIT,
+        MEDICAL,
+        LODGING,
+        FOOD,
+        PARKING
+    )
     val FACE_GROUPS = listOf(MAJOR_PLACES, WATER)
 
     /** Sizes at [SIZE_ZOOM_LOW], [SIZE_ZOOM_MID] and [SIZE_ZOOM_HIGH]. */
@@ -92,7 +113,10 @@ internal object OpenHikesLabelStyle {
     val PLACE_SIZES = Triple(11.sp, 13.sp, 15.sp)
     val MINOR_PLACE_SIZES = Triple(10.sp, 11.sp, 12.sp)
     val WATER_SIZES = Triple(11.sp, 12.sp, 13.sp)
+    val PARK_SIZES = Triple(10.sp, 11.sp, 12.sp)
     val LANDMARK_SIZES = Triple(10.sp, 11.sp, 12.sp)
+    val BUILDING_NAME_SIZE = 10.sp
+    val HOUSE_NUMBER_SIZE = 9.sp
 }
 
 /**
@@ -150,19 +174,47 @@ internal fun rememberOpenHikesLabelSource(
  * One symbol layer writes them all, so MapLibre places them in one order
  * ([OpenHikesLabelTileComposer.PROP_SORT]) and never writes two over each other or over an icon
  * or a route sign placed before them. Street names sit lower, so these names claim space first.
+ * The names of everyday places ([OpenHikesLabelStyle.DETAILS]) are left to [OpenHikesDetailLabelLayers].
  */
 @Composable
 @MaplibreComposable
 internal fun OpenHikesNameLabelLayers(source: CustomVectorTileSource, palette: OpenHikesVectorPalette) {
+    PointNameLayer(id = "openhikes-name-labels", source = source, palette = palette, details = false)
+}
+
+/**
+ * The names of shops, places to eat and sleep, stops and car parks ([OpenHikesLabelStyle.DETAILS])
+ * from the label [source], placed under the hiking routes' signs so none of them can take a sign's
+ * place ([OpenHikesVectorLayerSlot.DETAILS]).
+ */
+@Composable
+@MaplibreComposable
+internal fun OpenHikesDetailLabelLayers(source: CustomVectorTileSource, palette: OpenHikesVectorPalette) {
+    PointNameLayer(id = "openhikes-detail-name-labels", source = source, palette = palette, details = true)
+}
+
+@Composable
+@MaplibreComposable
+private fun PointNameLayer(
+    id: String,
+    source: CustomVectorTileSource,
+    palette: OpenHikesVectorPalette,
+    details: Boolean
+) {
     val category = feature[OpenHikesLabelTileComposer.PROP_CATEGORY].asString()
     SymbolLayer(
-        id = "openhikes-name-labels",
+        id = id,
         source = source,
         sourceLayer = OpenHikesLabelTileComposer.OUTPUT_LAYER,
         minZoom = LABELS_MIN_ZOOM.toFloat(),
         filter = all(
             feature[OpenHikesLabelTileComposer.PROP_MIN_ZOOM].asNumber() lte zoom(),
-            zoom() lt feature[OpenHikesLabelTileComposer.PROP_MAX_ZOOM].asNumber()
+            zoom() lt feature[OpenHikesLabelTileComposer.PROP_MAX_ZOOM].asNumber(),
+            switch(
+                input = category,
+                case(label = OpenHikesLabelStyle.DETAILS, output = const(details)),
+                fallback = const(!details)
+            )
         ),
         sortKey = feature[OpenHikesLabelTileComposer.PROP_SORT].asNumber(),
         textField = feature[OpenHikesLabelTileComposer.PROP_LABEL].asString(),
@@ -188,6 +240,50 @@ internal fun OpenHikesNameLabelLayers(source: CustomVectorTileSource, palette: O
     )
 }
 
+/**
+ * House numbers and building names from the label [source], the lowest of the map's symbols
+ * ([OpenHikesVectorLayerSlot.ADDRESSES]): they fill the open space every other name and sign leaves.
+ */
+@Composable
+@MaplibreComposable
+internal fun OpenHikesAddressLabelLayers(source: CustomVectorTileSource, palette: OpenHikesVectorPalette) {
+    SymbolLayer(
+        id = "openhikes-house-numbers",
+        source = source,
+        sourceLayer = OpenHikesAddressLabelComposer.OUTPUT_HOUSE_NUMBERS,
+        minZoom = OpenHikesAddressLabelComposer.HOUSE_NUMBER_MIN_ZOOM.toFloat(),
+        textField = feature[OpenHikesAddressLabelComposer.PROP_LABEL].asString(),
+        textFont = const(listOf(OpenHikesGlyphFace.REGULAR.stack)),
+        textSize = const(OpenHikesLabelStyle.HOUSE_NUMBER_SIZE),
+        textColor = const(palette.labelHouseNumber),
+        textHaloColor = const(palette.labelHalo),
+        textHaloWidth = const(1.0f.dp),
+        textHaloBlur = const(LABEL_HALO_BLUR_DP.dp),
+        textPadding = const(LABEL_PADDING_DP.dp)
+    )
+    SymbolLayer(
+        id = "openhikes-building-names",
+        source = source,
+        sourceLayer = OpenHikesAddressLabelComposer.OUTPUT_BUILDING_NAMES,
+        minZoom = OpenHikesAddressLabelComposer.BUILDING_NAME_MIN_ZOOM.toFloat(),
+        filter = all(
+            feature[OpenHikesAddressLabelComposer.PROP_MIN_ZOOM].asNumber() lte zoom(),
+            zoom() lt feature[OpenHikesAddressLabelComposer.PROP_MAX_ZOOM].asNumber()
+        ),
+        sortKey = feature[OpenHikesAddressLabelComposer.PROP_SORT].asNumber(),
+        textField = feature[OpenHikesAddressLabelComposer.PROP_LABEL].asString(),
+        textFont = const(listOf(OpenHikesGlyphFace.REGULAR.stack)),
+        textSize = const(OpenHikesLabelStyle.BUILDING_NAME_SIZE),
+        textColor = const(palette.labelBuilding),
+        textHaloColor = const(palette.labelHalo),
+        textHaloWidth = const(LABEL_HALO_WIDTH_DP.dp),
+        textHaloBlur = const(LABEL_HALO_BLUR_DP.dp),
+        textMaxWidth = const(LABEL_MAX_WIDTH_EM.em),
+        textLineHeight = const(LABEL_LINE_HEIGHT_EM.em),
+        textPadding = const(LABEL_PADDING_DP.dp)
+    )
+}
+
 /** The extras give huts from their first zoom; below it the basemap's own are named. */
 private const val OPENHIKES_LABEL_EXTRAS_MIN_ZOOM = 4
 
@@ -205,6 +301,7 @@ private fun labelSize(category: Expression<StringValue>): Expression<NumberValue
         case(label = OpenHikesLabelStyle.PLACES, output = const(pick(OpenHikesLabelStyle.PLACE_SIZES))),
         case(label = OpenHikesLabelStyle.MINOR_PLACES, output = const(pick(OpenHikesLabelStyle.MINOR_PLACE_SIZES))),
         case(label = OpenHikesLabelStyle.WATER, output = const(pick(OpenHikesLabelStyle.WATER_SIZES))),
+        case(label = OpenHikesLabelStyle.PARKS, output = const(pick(OpenHikesLabelStyle.PARK_SIZES))),
         fallback = const(pick(OpenHikesLabelStyle.LANDMARK_SIZES))
     )
     return interpolate(
@@ -221,7 +318,13 @@ private fun labelColor(category: Expression<StringValue>, palette: OpenHikesVect
         input = category,
         case(label = OpenHikesLabelStyle.MINOR_PLACES, output = const(palette.labelMinorPlace)),
         case(label = OpenHikesLabelStyle.WATER, output = const(palette.labelWater)),
+        case(label = OpenHikesLabelStyle.PARKS, output = const(palette.labelPark)),
         case(label = OpenHikesLabelStyle.HUTS, output = const(palette.labelHut)),
         case(label = OpenHikesLabelStyle.SUMMITS_AND_VIEWS, output = const(palette.labelLandmark)),
+        case(label = OpenHikesLabelStyle.TRANSIT, output = const(palette.poiTransit)),
+        case(label = OpenHikesLabelStyle.MEDICAL, output = const(palette.poiMedical)),
+        case(label = OpenHikesLabelStyle.LODGING, output = const(palette.poiLodging)),
+        case(label = OpenHikesLabelStyle.FOOD, output = const(palette.poiFood)),
+        case(label = OpenHikesLabelStyle.PARKING, output = const(palette.poiParking)),
         fallback = const(palette.labelPlace)
     )
