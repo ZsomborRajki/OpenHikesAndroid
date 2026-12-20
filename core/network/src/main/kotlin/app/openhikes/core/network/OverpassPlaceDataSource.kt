@@ -45,6 +45,7 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
     @OverpassPlacesDir private val cacheDir: File,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : OverpassPlaceDataSource {
+    private val cache = CacheDirectory(cacheDir, CACHE_EXT, clock)
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun queryPlaces(
@@ -72,6 +73,7 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
         limit: Int
     ): List<TrailPoint> = withContext(ioDispatcher) {
         if (limit <= 0 || symbols.isEmpty() || !cacheDir.isDirectory) return@withContext emptyList()
+        cache.open()
         val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(CACHE_EXT) }
             ?: return@withContext emptyList()
         // Listing order is the file system's; sorting by name keeps ties at one distance stable.
@@ -97,27 +99,16 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
 
     private fun saveToCache(places: List<OverpassPlace>) {
         if (places.isEmpty()) return
-        runCatching {
-            if (!cacheDir.exists()) cacheDir.mkdirs()
-            val now = clock.nowEpochMillis()
-            for (hit in places) {
-                val osm = hit.place.osm
-                if (osm != null && osm.elementType in TrailPlaceOsm.ELEMENT_TYPES && osm.elementId > 0L) {
-                    val file = File(cacheDir, "${osm.elementType}_${osm.elementId}$CACHE_EXT")
-                    file.writeText(json.encodeToString(CachedPlaceRecord.from(hit)))
-                    file.setLastModified(now)
-                }
-            }
-            trimCache()
-        }
+        places.forEach(::savePlace)
+        cache.trim(maxFiles = MAX_CACHED_PLACES)
     }
 
-    private fun trimCache() {
-        val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(CACHE_EXT) } ?: return
-        if (files.size <= MAX_CACHED_PLACES) return
-        files.sortedBy { it.lastModified() }
-            .take(files.size - MAX_CACHED_PLACES)
-            .forEach { it.delete() }
+    private fun savePlace(hit: OverpassPlace) {
+        val osm = hit.place.osm
+        if (osm == null || osm.elementType !in TrailPlaceOsm.ELEMENT_TYPES || osm.elementId <= 0L) return
+        val bytes = runCatching { json.encodeToString(CachedPlaceRecord.from(hit)).encodeToByteArray() }
+            .getOrNull() ?: return
+        cache.write("${osm.elementType}_${osm.elementId}", bytes)
     }
 
     @Serializable

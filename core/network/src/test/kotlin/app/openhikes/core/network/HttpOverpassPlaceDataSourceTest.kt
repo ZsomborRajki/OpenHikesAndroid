@@ -49,6 +49,42 @@ class HttpOverpassPlaceDataSourceTest {
     }
 
     @Test
+    fun blockedTargetDoesNotLoseLaterPlacesOrSkipTrimming() = runTest {
+        val blocked = File(cacheDir, "node_1001.json")
+        assertThat(blocked.mkdir()).isTrue()
+        repeat(500) { index ->
+            File(cacheDir, "old_$index.json").apply {
+                writeText("{}")
+                setLastModified(clock.nowEpochMillis() - 1L)
+            }
+        }
+        server.enqueue(MockResponse.Builder().code(200).body(denseValleyJson()).build())
+        val source = dataSource(TileNetworkConditions(isOnline = true), testScheduler)
+        val live = source.queryPlaces(TrailPointQuery.searchBoxes(VALLEY), TrailPlaceSymbol.entries.toSet())
+
+        assertThat((live as TrailPointSearchResult.Places).places).hasSize(CAR_PARKS + 1)
+        assertThat(File(cacheDir, "node_1000.json").isFile).isTrue()
+        assertThat(File(cacheDir, "node_1002.json").isFile).isTrue()
+        assertThat(cacheDir.listFiles().orEmpty().count { it.isFile }).isEqualTo(500)
+        assertThat(source.readCachedPlaces(VALLEY, setOf(TrailPlaceSymbol.SUMMIT), STAND_IN).single().name)
+            .isEqualTo("Watzmann")
+    }
+
+    @Test
+    fun interruptedReplacementLeavesPreviousPlaceReadableOffline() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body(denseValleyJson()).build())
+        val symbols = setOf(TrailPlaceSymbol.SUMMIT)
+        dataSource(TileNetworkConditions(isOnline = true), testScheduler)
+            .queryPlaces(TrailPointQuery.searchBoxes(VALLEY), symbols)
+        val cache = CacheDirectory(cacheDir, ".json", clock, beforeMoveIntoPlace = { error("interrupted") })
+        assertThat(cache.write("node_1", "{}".encodeToByteArray())).isFalse()
+
+        val offline = dataSource(TileNetworkConditions(isOnline = false), testScheduler)
+        assertThat(offline.readCachedPlaces(VALLEY, symbols, STAND_IN).single().name).isEqualTo("Watzmann")
+        assertThat(cacheDir.list().orEmpty().toList()).containsExactly("node_1.json")
+    }
+
+    @Test
     fun theDiskCacheStandsInWithTheKindsShownBeforeTheLimitIsSpent() = runTest {
         server.enqueue(MockResponse.Builder().code(200).body(denseValleyJson()).build())
         val online = dataSource(TileNetworkConditions(isOnline = true), testScheduler)
