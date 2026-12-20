@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -394,7 +395,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             try {
                 TransferAttemptOutcome(status = transferJob.await(), policyStopped = policyStopped.get())
             } catch (ex: CancellationException) {
-                if (policyStopped.get()) {
+                if (policyStopped.get() && isActive) {
                     TransferAttemptOutcome(status = OfflineFileTransferStatus.INTERRUPTED, policyStopped = true)
                 } else {
                     throw ex

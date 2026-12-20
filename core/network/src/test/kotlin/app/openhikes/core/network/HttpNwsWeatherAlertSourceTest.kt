@@ -10,8 +10,10 @@ import app.openhikes.core.model.WeatherAlerts
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -102,6 +104,27 @@ class HttpNwsWeatherAlertSourceTest {
         server.enqueue(MockResponse(code = 200, body = "<html>maintenance</html>"))
         val garbled = runCatching { source(online = true).fetchAlerts(denver) }
         assertThat(garbled.exceptionOrNull()).isInstanceOf(IOException::class.java)
+    }
+
+    @Test
+    fun cancellingAlertRequestBeforeHeadersAndMidBodyCancelsOkHttpCall() = runBlocking {
+        StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
+            for (stalled in listOf(
+                StalledHttpServer.stallBeforeHeaders(),
+                StalledHttpServer.stallMidBody("{\"features\":[".encodeToByteArray(), totalLength = 256)
+            )) {
+                stalled.use {
+                    val alertSource = HttpNwsWeatherAlertSource(
+                        httpClient = stalled.client(),
+                        tileNetworkPolicy = FakePolicy(online = true),
+                        endpointUrl = stalled.url("/alerts/active"),
+                        ioDispatcher = ioDispatcher
+                    )
+                    val job = async(ioDispatcher) { alertSource.fetchAlerts(denver) }
+                    stalled.assertCancelReleasesStalledRead(job)
+                }
+            }
+        }
     }
 
     private fun kotlinx.coroutines.test.TestScope.source(online: Boolean) = HttpNwsWeatherAlertSource(

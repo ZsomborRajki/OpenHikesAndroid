@@ -7,9 +7,15 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -503,6 +509,107 @@ class HttpOfflineCountryServerTest {
         assertThat(partial.readBytes()).isEqualTo(payload.copyOfRange(0, 32))
         // A drained body would have returned its socket to the pool; a canceled one never does.
         assertThat(exchangeIndexes).containsExactly(0, 0, 0, 1).inOrder()
+    }
+
+    @Test
+    fun cancellingDownloadBeforeHeadersCancelsOkHttpCallAndPreservesExistingPartial() = runBlocking {
+        val fullPayload = ByteArray(128) { it.toByte() }
+        val existingPrefix = fullPayload.copyOfRange(0, 16)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part").apply { writeBytes(existingPrefix) }
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+
+        StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
+            StalledHttpServer.stallBeforeHeaders().use { stalled ->
+                val countryServer = stalledCountryServer(stalled, ioDispatcher)
+                val job = async(ioDispatcher) {
+                    countryServer.downloadFile(sampleFile(fullPayload), partial, destination) {}
+                }
+                stalled.assertCancelReleasesStalledRead(job)
+                assertThat(partial.readBytes()).isEqualTo(existingPrefix)
+                assertThat(destination.exists()).isFalse()
+            }
+        }
+    }
+
+    @Test
+    fun cancellingDownloadMidwayThroughBodyCancelsOkHttpCallAndPreservesWrittenPartial() = runBlocking {
+        val fullPayload = ByteArray(128) { it.toByte() }
+        val firstChunk = fullPayload.copyOfRange(0, 32)
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part")
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+
+        StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
+            StalledHttpServer.stallMidBody(firstChunk, fullPayload.size).use { stalled ->
+                val countryServer = stalledCountryServer(stalled, ioDispatcher)
+                val job = async(ioDispatcher) {
+                    countryServer.downloadFile(sampleFile(fullPayload), partial, destination) {}
+                }
+                stalled.assertCancelReleasesStalledRead(job)
+                assertThat(partial.readBytes()).isEqualTo(firstChunk)
+                assertThat(destination.exists()).isFalse()
+            }
+        }
+    }
+
+    @Test
+    fun cancellingAfterTheLastByteStillPromotesTheWholeFile() = runBlocking {
+        val payload = ByteArray(128) { it.toByte() }
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part")
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+        server.dispatcher = singleResponseDispatcher(
+            MockResponse.Builder().code(200).body(Buffer().write(payload)).build()
+        )
+        val lastByteWritten = CountDownLatch(1)
+        val releaseProgress = CountDownLatch(1)
+
+        StalledHttpServer.withTestIoDispatcher { ioDispatcher ->
+            val countryServer = createCountryServer(ioDispatcher)
+            val job = async(ioDispatcher) {
+                countryServer.downloadFile(sampleFile(payload), partial, destination) { written ->
+                    if (written == payload.size.toLong()) {
+                        lastByteWritten.countDown()
+                        releaseProgress.await(5, TimeUnit.SECONDS)
+                    }
+                }
+            }
+            assertThat(lastByteWritten.await(5, TimeUnit.SECONDS)).isTrue()
+            job.cancel()
+            releaseProgress.countDown()
+            val failure = withTimeout(5_000L) { runCatching { job.await() }.exceptionOrNull() }
+
+            assertThat(failure).isInstanceOf(CancellationException::class.java)
+            assertThat(partial.exists()).isFalse()
+            assertThat(OfflineCountryDigest.isWhole(sampleFile(payload), destination)).isTrue()
+            assertThat(server.requestCount).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun wholePartialLeftBehindIsPromotedWithoutAnotherRequest() = runTest {
+        val payload = ByteArray(128) { it.toByte() }
+        val partial = File(tempFolder.root, "AT-20261117.pmtiles.part").apply { writeBytes(payload) }
+        val destination = File(tempFolder.root, "AT-20261117.pmtiles")
+        val countryServer = createCountryServer(StandardTestDispatcher(testScheduler))
+
+        val status = countryServer.downloadFile(sampleFile(payload), partial, destination) {}
+
+        assertThat(status).isEqualTo(OfflineFileTransferStatus.COMPLETE)
+        assertThat(partial.exists()).isFalse()
+        assertThat(destination.readBytes()).isEqualTo(payload)
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    private fun stalledCountryServer(
+        stalled: StalledHttpServer,
+        ioDispatcher: kotlinx.coroutines.CoroutineDispatcher
+    ): HttpOfflineCountryServer {
+        val okHttp = stalled.client()
+        return HttpOfflineCountryServer(
+            manifestClient = okHttp,
+            downloadClient = okHttp,
+            serverBaseUrl = stalled.baseUrl,
+            ioDispatcher = ioDispatcher
+        )
     }
 
     private fun invalidRangedResponses(fullPayload: ByteArray, slicePayload: ByteArray): List<MockResponse> = listOf(

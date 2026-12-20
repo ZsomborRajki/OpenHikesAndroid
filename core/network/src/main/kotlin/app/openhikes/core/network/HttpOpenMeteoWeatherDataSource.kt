@@ -38,7 +38,7 @@ class HttpOpenMeteoWeatherDataSource @Inject constructor(
             .url(url)
             .header("Accept", "application/json")
             .build()
-        httpClient.newCall(request).execute().use { response ->
+        httpClient.executeCancellably(request) { response ->
             if (!response.isSuccessful) {
                 throw IOException("Open-Meteo forecast HTTP ${response.code}")
             }
