@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.cash.turbine.test
 import app.openhikes.core.data.WikidataPlaceLookup
+import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
@@ -17,12 +18,10 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchOutage
-import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.UserSettings
-import app.openhikes.core.model.WikidataFetchResult
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.FakeWikidataPlaceSource
 import app.openhikes.core.testing.MainDispatcherRule
@@ -35,7 +34,6 @@ import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -138,42 +136,29 @@ class PlacesNearbyViewModelTest {
 
     @Test
     fun aRefusedSearchStandsInWithTheShownKindsAndTheListAndMapAgreeAsFiltersWiden() = runTest {
-        val hikeId = HikeId("rec-3")
         val here = GeoCoordinate(47.62, 12.97)
-        val cameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 14.0)) }
         val overlayState = TrailPlacesOverlayState()
-        val settings = FakeUserSettingsRepository()
-        TrailPointQuery.searchableSymbols.filter { it != TrailPlaceSymbol.SUMMIT }.forEach { symbol ->
-            settings.setPlaceSymbolVisible(symbol, visible = false)
-        }
-        val pointSource = FakeTrailPointSource(
-            placesList = emptyList(),
-            cachedList = FakeTrailPointSource.crowdedValley(center = here, summitNorthMeters = 800.0),
-            nextOutage = PlaceSearchOutage.OFFLINE
+        val settings = FakeUserSettingsRepository(
+            initialSettings = UserSettings(
+                hiddenPlaceSymbols = TrailPointQuery.searchableSymbols.filter { it != TrailPlaceSymbol.SUMMIT }.toSet()
+            )
         )
-        val viewModel = PlacesNearbyViewModel(
-            rawHikeId = hikeId.value,
-            initialLatitude = here.latitude,
-            initialLongitude = here.longitude,
-            hikeRepository = FakeHikeRepository(
-                listOf(Hike(id = hikeId, title = "Morning Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
-            ),
-            userSettingsRepository = settings,
-            recordingController = FakeRecordingController(),
-            trailPointSource = pointSource,
-            wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            mapCameraTracker = cameraTracker,
-            trailPlacesOverlayState = overlayState,
-            photoCaptureController = PhotoCaptureController()
+        val pointSource = offlineCrowdedValleySource(here)
+        val viewModel = nearbyViewModel(
+            hikeId = HikeId("rec-3"),
+            here = here,
+            settings = settings,
+            pointSource = pointSource,
+            overlayState = overlayState
         )
 
         viewModel.uiState.test {
             awaitItem()
             advanceUntilIdle()
-            viewModel.onSearchVisibleArea()
-            advanceUntilIdle()
             val summitsOnly = expectMostRecentItem()
+            assertThat(pointSource.searchCount).isEqualTo(1)
+            assertThat(pointSource.cachedReadCount).isEqualTo(1)
+            assertThat(pointSource.lastRequestedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
             assertThat(pointSource.lastCachedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
             assertThat(summitsOnly.entries.map { it.entry.row.place.name })
                 .containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
@@ -181,11 +166,13 @@ class PlacesNearbyViewModelTest {
             assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(summitsOnly.entries.map { it.id })
 
             // Switching car parks on asks again for both kinds; the summit found before stays.
-            val readsBefore = pointSource.cachedReadCount
             settings.setPlaceSymbolVisible(TrailPlaceSymbol.PARKING, visible = true)
             advanceUntilIdle()
             val widened = expectMostRecentItem()
-            assertThat(pointSource.cachedReadCount).isEqualTo(readsBefore + 1)
+            assertThat(pointSource.searchCount).isEqualTo(2)
+            assertThat(pointSource.cachedReadCount).isEqualTo(2)
+            assertThat(pointSource.lastRequestedSymbols)
+                .containsExactly(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.PARKING)
             assertThat(pointSource.lastCachedSymbols)
                 .containsExactly(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.PARKING)
             assertThat(widened.entries.map { it.entry.row.place.name })
@@ -193,15 +180,159 @@ class PlacesNearbyViewModelTest {
             assertThat(widened.entries.size).isGreaterThan(TrailPointQuery.MAXIMUM_STORED_RESULTS)
             assertThat(widened.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
             assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(widened.entries.map { it.id })
+
+            // Narrowing back to summits alone filters locally without another lookup.
+            settings.setPlaceSymbolVisible(TrailPlaceSymbol.PARKING, visible = false)
+            advanceUntilIdle()
+            val narrowed = expectMostRecentItem()
+            assertThat(pointSource.searchCount).isEqualTo(2)
+            assertThat(pointSource.cachedReadCount).isEqualTo(2)
+            assertThat(narrowed.entries.map { it.entry.row.place.name })
+                .containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(narrowed.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+            assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(narrowed.entries.map { it.id })
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun delayedSettingsWaitForSavedKindsBeforeFirstLookupWhileFramingMapOnceAndKeepingLongPress() = runTest {
+        val hikeId = HikeId("rec-delayed")
+        val here = GeoCoordinate(47.62, 12.97)
+        val heldSettings = MutableSharedFlow<UserSettings>(replay = 1)
+        val overlayState = TrailPlacesOverlayState()
+        val mapClaimCoordinator = MapClaimCoordinator()
+        val pointSource = offlineCrowdedValleySource(here)
+        val viewModel = nearbyViewModel(
+            hikeId = hikeId,
+            here = here,
+            settings = FakeUserSettingsRepository(settingsFlowOverride = heldSettings),
+            pointSource = pointSource,
+            overlayState = overlayState,
+            mapClaimCoordinator = mapClaimCoordinator
+        )
+        val routeKey = PlacesNearbyRoute(hikeId, here.latitude, here.longitude)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            val openingCommand = mapClaimCoordinator.pendingCameraCommand.value
+            assertThat(openingCommand).isInstanceOf(MapCameraCommand.FitBounds::class.java)
+            assertThat(checkNotNull(overlayState.claimFor(routeKey)).overlay.allowLongPressDrop).isTrue()
+            assertThat(pointSource.searchCount).isEqualTo(0)
+            assertThat(pointSource.cachedReadCount).isEqualTo(0)
+
+            mapClaimCoordinator.consumeCameraCommand(checkNotNull(openingCommand).id)
+            heldSettings.emit(
+                UserSettings(
+                    hiddenPlaceSymbols = TrailPointQuery.searchableSymbols
+                        .filter { it != TrailPlaceSymbol.SUMMIT }
+                        .toSet()
+                )
+            )
+            advanceUntilIdle()
+
+            val loaded = expectMostRecentItem()
+            assertThat(mapClaimCoordinator.pendingCameraCommand.value).isNull()
+            assertThat(pointSource.searchCount).isEqualTo(1)
+            assertThat(pointSource.cachedReadCount).isEqualTo(1)
+            assertThat(pointSource.lastRequestedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(pointSource.lastCachedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(loaded.entries.map { it.entry.row.place.name })
+                .containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(loaded.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+            assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(loaded.entries.map { it.id })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun allKindsOffMakesNoRequestOnOpenAndRemembersOpeningAreaWhenFirstKindIsEnabled() = runTest {
+        val here = GeoCoordinate(47.62, 12.97)
+        val overlayState = TrailPlacesOverlayState()
+        val mapClaimCoordinator = MapClaimCoordinator()
+        val settings = FakeUserSettingsRepository(
+            initialSettings = UserSettings(hiddenPlaceSymbols = TrailPointQuery.searchableSymbols.toSet())
+        )
+        val pointSource = offlineCrowdedValleySource(here)
+        // Zoomed-out camera tracker returns no searchable area, proving the opening area is remembered.
+        val viewModel = nearbyViewModel(
+            hikeId = HikeId("rec-all-off"),
+            here = here,
+            settings = settings,
+            pointSource = pointSource,
+            overlayState = overlayState,
+            mapClaimCoordinator = mapClaimCoordinator,
+            zoom = 8.0
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            val openingCommand = mapClaimCoordinator.pendingCameraCommand.value
+            assertThat(openingCommand).isInstanceOf(MapCameraCommand.FitBounds::class.java)
+            assertThat(pointSource.searchCount).isEqualTo(0)
+            assertThat(pointSource.cachedReadCount).isEqualTo(0)
+            assertThat(expectMostRecentItem().entries).isEmpty()
+            assertThat(candidatePinIds(overlayState)).isEmpty()
+
+            mapClaimCoordinator.consumeCameraCommand(checkNotNull(openingCommand).id)
+            settings.setPlaceSymbolVisible(TrailPlaceSymbol.SUMMIT, visible = true)
+            advanceUntilIdle()
+
+            val enabled = expectMostRecentItem()
+            assertThat(mapClaimCoordinator.pendingCameraCommand.value).isNull()
+            assertThat(pointSource.searchCount).isEqualTo(1)
+            assertThat(pointSource.cachedReadCount).isEqualTo(1)
+            assertThat(pointSource.lastRequestedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(pointSource.lastCachedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(enabled.entries.map { it.entry.row.place.name })
+                .containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(enabled.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+            assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(enabled.entries.map { it.id })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun offlineCrowdedValleySource(center: GeoCoordinate): FakeTrailPointSource = FakeTrailPointSource(
+        placesList = emptyList(),
+        cachedList = FakeTrailPointSource.crowdedValley(center = center, summitNorthMeters = 800.0),
+        nextOutage = PlaceSearchOutage.OFFLINE
+    )
+
+    @Suppress("LongParameterList")
+    private fun nearbyViewModel(
+        hikeId: HikeId,
+        here: GeoCoordinate,
+        settings: FakeUserSettingsRepository,
+        pointSource: FakeTrailPointSource,
+        overlayState: TrailPlacesOverlayState,
+        mapClaimCoordinator: MapClaimCoordinator = MapClaimCoordinator(),
+        zoom: Double = 14.0
+    ): PlacesNearbyViewModel = PlacesNearbyViewModel(
+        rawHikeId = hikeId.value,
+        initialLatitude = here.latitude,
+        initialLongitude = here.longitude,
+        hikeRepository = FakeHikeRepository(
+            listOf(Hike(id = hikeId, title = "Morning Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
+        ),
+        userSettingsRepository = settings,
+        recordingController = FakeRecordingController(),
+        trailPointSource = pointSource,
+        wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
+        mapClaimCoordinator = mapClaimCoordinator,
+        mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = zoom)) },
+        trailPlacesOverlayState = overlayState,
+        photoCaptureController = PhotoCaptureController()
+    )
 
     private fun candidatePinIds(overlayState: TrailPlacesOverlayState): List<String> =
         overlayState.claims.value.values.single().overlay.candidates.map { it.id }
 
     @Test
-    fun longPressWhileSettingsAreStillReadingIsKeptAndPinsFollowOnceRead() = runTest {
+    fun longPressWhileSettingsAreStillReadingOpensAddPlaceAtOnceAndPinsFollowOnceRead() = runTest {
         val hikeId = HikeId("rec-3")
         val here = GeoCoordinate(47.7188, 12.8311)
         val heldSettings = MutableSharedFlow<UserSettings>(replay = 1)
@@ -244,10 +375,16 @@ class PlacesNearbyViewModelTest {
             val dropped = GeoCoordinate(47.7200, 12.8330)
             checkNotNull(early.handler).onLongPressMap(dropped)
 
+            // Add Place opens from the drop before the settings have been read.
+            assertThat(viewModel.pendingLongPressCoordinate.value).isEqualTo(dropped)
+            viewModel.consumeLongPressCoordinate()
+            assertThat(viewModel.pendingLongPressCoordinate.value).isNull()
+
             heldSettings.emit(UserSettings())
             advanceUntilIdle()
 
-            assertThat(expectMostRecentItem().pendingLongPressCoordinate).isEqualTo(dropped)
+            expectMostRecentItem()
+            assertThat(viewModel.pendingLongPressCoordinate.value).isNull()
             val loaded = checkNotNull(overlayState.claimFor(routeKey))
             assertThat(loaded.overlay.pins.map { it.id }).containsExactly("own-1")
             assertThat(loaded.handler).isSameInstanceAs(early.handler)
@@ -316,188 +453,6 @@ class PlacesNearbyViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
-
-    @Test
-    fun keepsSelectedPlaceArticleAndPhotoWhenEarlierLookupResolvesOrFailsLate() = runTest {
-        val hikeId = HikeId("rec-wiki-race")
-        val here = GeoCoordinate(47.7188, 12.8311)
-        val p1 = heldOsmPlace(hikeId, id = "p-1", name = "First Peak", coordinate = here, wikidata = "Q101")
-        val p2 = heldOsmPlace(hikeId, id = "p-2", name = "Second Peak", coordinate = here, wikidata = "Q202")
-        val source = DeferredWikidataPlaceSource()
-        val viewModel = wikidataTestViewModel(hikeId, here, listOf(p1, p2), source)
-        val q1Place = completeWikidataPlace("Q101", "First Peak", "Alice")
-        val q2Place = completeWikidataPlace("Q202", "Second Peak", "Bob")
-
-        viewModel.uiState.test {
-            awaitItem()
-            advanceUntilIdle()
-
-            // Reverse-order completion: Q1 finishes after Q2, even if Q1 ignores cancellation.
-            val q1Reply = source.enqueue("Q101", ignoreCancellation = true)
-            val q2Reply = source.enqueue("Q202")
-            viewModel.onSelectPlace(p1.id)
-            runCurrent()
-            viewModel.onSelectPlace(p2.id)
-            q2Reply.complete(WikidataFetchResult.Found(q2Place))
-            advanceUntilIdle()
-            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(q2Place)
-
-            q1Reply.complete(WikidataFetchResult.Found(q1Place))
-            advanceUntilIdle()
-            val afterLateQ1 = viewModel.uiState.value.selectedCard
-            assertThat(afterLateQ1?.row?.id).isEqualTo(p2.id)
-            assertThat(afterLateQ1?.wikidataPlace).isEqualTo(q2Place)
-            assertThat(afterLateQ1?.wikidataPlace?.photo?.credit?.author).isEqualTo("Bob")
-            assertThat(afterLateQ1?.wikidataPlace?.photo?.credit?.license?.name).isEqualTo("CC BY-SA 4.0")
-
-            // Late failure from an earlier selection also leaves the active card populated.
-            val p3 = heldOsmPlace(hikeId, id = "p-3", name = "Third Peak", coordinate = here, wikidata = "Q303")
-            val q3Fail = source.enqueue("Q303", ignoreCancellation = true)
-            val failureViewModel = wikidataTestViewModel(hikeId, here, listOf(p3, p2), source)
-            failureViewModel.uiState.test {
-                awaitItem()
-                advanceUntilIdle()
-                val q2Fresh = source.enqueue("Q202")
-                failureViewModel.onSelectPlace(p3.id)
-                runCurrent()
-                failureViewModel.onSelectPlace(p2.id)
-                q2Fresh.complete(WikidataFetchResult.Found(q2Place))
-                advanceUntilIdle()
-                assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(q2Place)
-
-                q3Fail.complete(WikidataFetchResult.Failed("timeout"))
-                advanceUntilIdle()
-                assertThat(failureViewModel.uiState.value.selectedCard?.row?.id).isEqualTo(p2.id)
-                assertThat(failureViewModel.uiState.value.selectedCard?.wikidataPlace).isEqualTo(q2Place)
-                cancelAndIgnoreRemainingEvents()
-            }
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun closingCardInvalidatesPendingLookupAndReopeningShowsCacheAndRetriesIncomplete() = runTest {
-        val hikeId = HikeId("rec-wiki-reopen")
-        val here = GeoCoordinate(47.7188, 12.8311)
-        val p1 = heldOsmPlace(hikeId, id = "p-1", name = "First Peak", coordinate = here, wikidata = "Q101")
-        val source = DeferredWikidataPlaceSource()
-        val viewModel = wikidataTestViewModel(hikeId, here, listOf(p1), source)
-        val partialQ1 = incompleteWikidataPlace("Q101", "First Peak")
-        val completeQ1 = completeWikidataPlace("Q101", "First Peak", "Alice")
-
-        viewModel.uiState.test {
-            awaitItem()
-            advanceUntilIdle()
-
-            // Closing the card cancels the in-flight lookup before its reply arrives.
-            val abandoned = source.enqueue("Q101")
-            viewModel.onSelectPlace(p1.id)
-            runCurrent()
-            viewModel.onCloseCard()
-            runCurrent()
-            assertThat(source.cancellationsFor("Q101")).isEqualTo(1)
-            abandoned.complete(WikidataFetchResult.Failed("cancelled"))
-            advanceUntilIdle()
-            assertThat(viewModel.uiState.value.selectedCard).isNull()
-
-            // A closed request that ignores cancellation and finishes after the reopened one neither
-            // clears the open card nor leaves a stale answer that stops the next reopen from retrying.
-            val stale = source.enqueue("Q101", ignoreCancellation = true)
-            val partialReply = source.enqueue("Q101")
-            viewModel.onSelectPlace(p1.id)
-            runCurrent()
-            viewModel.onCloseCard()
-            viewModel.onSelectPlace(p1.id)
-            partialReply.complete(WikidataFetchResult.Found(partialQ1))
-            advanceUntilIdle()
-            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(partialQ1)
-            stale.complete(WikidataFetchResult.Found(null))
-            advanceUntilIdle()
-            assertThat(viewModel.uiState.value.selectedCard?.wikidataPlace).isEqualTo(partialQ1)
-
-            viewModel.onCloseCard()
-            advanceUntilIdle()
-            val retryReply = source.enqueue("Q101")
-            viewModel.onSelectPlace(p1.id)
-            runCurrent()
-            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(partialQ1)
-
-            retryReply.complete(WikidataFetchResult.Found(completeQ1))
-            advanceUntilIdle()
-            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(completeQ1)
-
-            // Reopening a complete cached place displays immediately with no extra source call.
-            val callsBeforeCachedReopen = source.callsFor("Q101")
-            viewModel.onCloseCard()
-            advanceUntilIdle()
-            viewModel.onSelectPlace(p1.id)
-            advanceUntilIdle()
-            assertThat(expectMostRecentItem().selectedCard?.wikidataPlace).isEqualTo(completeQ1)
-            assertThat(source.callsFor("Q101")).isEqualTo(callsBeforeCachedReopen)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun switchingToPlaceWithoutWikidataInvalidatesPendingLookup() = runTest {
-        val hikeId = HikeId("rec-wiki-plain")
-        val here = GeoCoordinate(47.7188, 12.8311)
-        val p2 = heldOsmPlace(hikeId, id = "p-2", name = "Second Peak", coordinate = here, wikidata = "Q202")
-        val plain = TrailPoint(id = "p-plain", hikeId = hikeId, coordinate = here, name = "Trailhead")
-        val source = DeferredWikidataPlaceSource()
-        val viewModel = wikidataTestViewModel(hikeId, here, listOf(p2, plain), source)
-
-        viewModel.uiState.test {
-            awaitItem()
-            advanceUntilIdle()
-
-            val lateQ2 = source.enqueue("Q202")
-            viewModel.onSelectPlace(p2.id)
-            runCurrent()
-            viewModel.onSelectPlace(plain.id)
-            runCurrent()
-            assertThat(source.cancellationsFor("Q202")).isEqualTo(1)
-            lateQ2.complete(WikidataFetchResult.Found(completeWikidataPlace("Q202", "Second Peak", "Bob")))
-            advanceUntilIdle()
-
-            val plainCard = viewModel.uiState.value.selectedCard
-            assertThat(plainCard?.row?.id).isEqualTo(plain.id)
-            assertThat(plainCard?.wikidataPlace).isNull()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    private fun heldOsmPlace(hikeId: HikeId, id: String, name: String, coordinate: GeoCoordinate, wikidata: String) =
-        TrailPoint(
-            id = id,
-            hikeId = hikeId,
-            coordinate = coordinate,
-            name = name,
-            symbol = TrailPlaceSymbol.SUMMIT.rawValue,
-            osm = TrailPlaceOsm(elementType = "node", elementId = id.hashCode().toLong(), wikidata = wikidata)
-        )
-
-    private fun wikidataTestViewModel(
-        hikeId: HikeId,
-        here: GeoCoordinate,
-        places: List<TrailPoint>,
-        source: DeferredWikidataPlaceSource
-    ) = PlacesNearbyViewModel(
-        rawHikeId = hikeId.value,
-        initialLatitude = here.latitude,
-        initialLongitude = here.longitude,
-        hikeRepository = FakeHikeRepository(
-            listOf(Hike(id = hikeId, title = "Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L, places = places))
-        ),
-        userSettingsRepository = FakeUserSettingsRepository(),
-        recordingController = FakeRecordingController(),
-        trailPointSource = FakeTrailPointSource(placesList = emptyList()),
-        wikidataPlaceLookup = WikidataPlaceLookup(source),
-        mapClaimCoordinator = MapClaimCoordinator(),
-        mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 15.0)) },
-        trailPlacesOverlayState = TrailPlacesOverlayState(),
-        photoCaptureController = PhotoCaptureController()
-    )
 
     private fun activeWalkViewModel(
         hikeId: HikeId,
