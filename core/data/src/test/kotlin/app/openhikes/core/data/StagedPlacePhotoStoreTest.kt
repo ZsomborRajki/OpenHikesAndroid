@@ -1,0 +1,147 @@
+package app.openhikes.core.data
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.core.graphics.createBitmap
+import com.google.common.truth.Truth.assertThat
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class StagedPlacePhotoStoreTest {
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun stagesPickedAndCameraPhotosToDiskWithBoundedPreviewsAndEnforcesLimits() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val rootDir = tempFolder.newFolder("staged_place_photos")
+        val photoFileIo = TestPhotoFileIo()
+        val largeJpeg = encodeTestJpeg(width = 1200, height = 800)
+        val cameraJpeg = encodeTestJpeg(width = 900, height = 600)
+        val oversized = ByteArray(1025) { 0x2A }
+        photoFileIo.pickedByUri["content://media/picker/0/local/1"] = PickedImagePayload(largeJpeg, "media:1")
+        photoFileIo.pickedByUri["content://media/picker/0/local/empty"] = PickedImagePayload(ByteArray(0), "media:2")
+        photoFileIo.pickedByUri["content://media/picker/0/local/big"] = PickedImagePayload(oversized, "media:3")
+
+        val store = DiskStagedPlacePhotoStore(
+            rootDir = rootDir,
+            photoFileIo = photoFileIo,
+            cleanupScope = CoroutineScope(SupervisorJob() + dispatcher),
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher,
+            maxImageBytes = maxOf(largeJpeg.size, cameraJpeg.size)
+        )
+
+        val picked = store.stagePickedUri("content://media/picker/0/local/1")
+        assertThat(picked).isNotNull()
+        assertThat(picked!!.assetLocalIdentifier).isEqualTo("media:1")
+        assertThat(picked.byteCount).isEqualTo(largeJpeg.size.toLong())
+        assertThat(store.isActive(picked.id)).isTrue()
+        assertThat(store.fileForId(picked.id).isFile).isTrue()
+        assertThat(store.readOriginalBytes(picked.id)).isEqualTo(largeJpeg)
+
+        val previewBytes = requireNotNull(picked.previewBytes)
+        val decodedPreview = requireNotNull(BitmapFactory.decodeByteArray(previewBytes, 0, previewBytes.size))
+        assertThat(maxOf(decodedPreview.width, decodedPreview.height))
+            .isAtMost(StagedPlacePhotoStore.PREVIEW_MAX_EDGE_PX)
+        decodedPreview.recycle()
+
+        val camera = store.stageCameraBytes(cameraJpeg)
+        assertThat(camera).isNotNull()
+        assertThat(camera!!.assetLocalIdentifier).isNull()
+        assertThat(store.readOriginalBytes(camera.id)).isEqualTo(cameraJpeg)
+
+        // Empty, unreadable, and oversized inputs fail without leaving temp files behind.
+        val tightStore = DiskStagedPlacePhotoStore(
+            rootDir = tempFolder.newFolder("tight_staged"),
+            photoFileIo = photoFileIo,
+            cleanupScope = CoroutineScope(SupervisorJob() + dispatcher),
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher,
+            maxImageBytes = 1024
+        )
+        assertThat(tightStore.stagePickedUri("content://media/picker/0/local/empty")).isNull()
+        assertThat(tightStore.stagePickedUri("content://media/picker/0/local/missing")).isNull()
+        assertThat(tightStore.stagePickedUri("content://media/picker/0/local/big")).isNull()
+        assertThat(tightStore.stageCameraBytes(ByteArray(0))).isNull()
+        assertThat(tightStore.stageCameraBytes(oversized)).isNull()
+        assertThat(tightStore.sweepAbandoned()).isEqualTo(0)
+    }
+
+    @Test
+    fun deleteReleaseAndSweepAbandonedRemoveOnlyInactiveFiles() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val rootDir = tempFolder.newFolder("staged_cleanup")
+        val photoFileIo = TestPhotoFileIo()
+        val store = DiskStagedPlacePhotoStore(
+            rootDir = rootDir,
+            photoFileIo = photoFileIo,
+            cleanupScope = CoroutineScope(SupervisorJob() + dispatcher),
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher,
+            previewRenderer = { null }
+        )
+
+        val keep = requireNotNull(store.stageCameraBytes(TINY_JPEG))
+        val singleDelete = requireNotNull(store.stageCameraBytes(TINY_JPEG))
+        val bulkReleaseA = requireNotNull(store.stageCameraBytes(TINY_JPEG))
+        val bulkReleaseB = requireNotNull(store.stageCameraBytes(TINY_JPEG))
+        val deadProcessLeftover = File(rootDir, "staged-dead-process-id.img").apply { writeBytes(TINY_JPEG) }
+
+        store.delete(singleDelete.id)
+        assertThat(store.fileForId(singleDelete.id).exists()).isFalse()
+        assertThat(store.isActive(singleDelete.id)).isFalse()
+        assertThat(store.fileForId(keep.id).exists()).isTrue()
+
+        store.releaseInBackground(listOf(bulkReleaseA.id, bulkReleaseB.id))
+        advanceUntilIdle()
+        assertThat(store.fileForId(bulkReleaseA.id).exists()).isFalse()
+        assertThat(store.fileForId(bulkReleaseB.id).exists()).isFalse()
+        assertThat(store.fileForId(keep.id).exists()).isTrue()
+
+        // Sweep deletes the dead-process leftover without touching the live active draft file.
+        val swept = store.sweepAbandoned()
+        assertThat(swept).isEqualTo(1)
+        assertThat(deadProcessLeftover.exists()).isFalse()
+        assertThat(store.fileForId(keep.id).exists()).isTrue()
+
+        // Simulating a later launch: a fresh store instance has no active IDs, so sweep removes the leftover.
+        val nextLaunchStore = DiskStagedPlacePhotoStore(
+            rootDir = rootDir,
+            photoFileIo = photoFileIo,
+            cleanupScope = CoroutineScope(SupervisorJob() + dispatcher),
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher,
+            previewRenderer = { null }
+        )
+        assertThat(nextLaunchStore.sweepAbandoned()).isEqualTo(1)
+        assertThat(store.fileForId(keep.id).exists()).isFalse()
+    }
+
+    private fun encodeTestJpeg(width: Int, height: Int): ByteArray {
+        val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        bitmap.recycle()
+        return out.toByteArray()
+    }
+
+    private companion object {
+        val TINY_JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x05)
+    }
+}
