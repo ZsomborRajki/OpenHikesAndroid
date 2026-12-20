@@ -291,7 +291,7 @@ class CommunitySessionStore @Inject constructor(
             snapshotFlow.update { current ->
                 current.copy(
                     isBrowsing = false,
-                    phase = if (current.listings.isNotEmpty()) {
+                    phase = if (current.searchedArea != null) {
                         CommunityBrowsePhase.LOADED
                     } else {
                         CommunityBrowsePhase.IDLE
@@ -510,11 +510,13 @@ class CommunitySessionStore @Inject constructor(
         }
         publishOverlay()
         val limit = CommunityQueryPolicy.resultLimit(area)
+        // This request owns its name until its rows are displayed. Both jobs use publicationLock.
+        var pendingName: String? = null
         searchJob = applicationScope.launch {
             val outcome = curatedTrailSource.trails(area, limit)
             val applied = synchronized(publicationLock) {
                 (searchGeneration.get() == generation).also { current ->
-                    if (current) applyTrailOutcome(area, outcome)
+                    if (current) applyTrailOutcome(area, outcome, pendingName)
                 }
             }
             if (applied && snapshotFlow.value.isBrowsing) {
@@ -528,8 +530,9 @@ class CommunitySessionStore @Inject constructor(
                 ?.takeIf { it.isNotBlank() }
             synchronized(publicationLock) {
                 if (searchGeneration.get() == generation) {
+                    pendingName = resolvedName
                     snapshotFlow.update { current ->
-                        if (current.searchedArea == area || current.searchedArea == null) {
+                        if (current.phase == CommunityBrowsePhase.LOADED && current.searchedArea == area) {
                             current.copy(areaName = resolvedName)
                         } else {
                             current
@@ -576,7 +579,7 @@ class CommunitySessionStore @Inject constructor(
         }
     }
 
-    private fun applyTrailOutcome(area: CommunitySearchArea, outcome: CuratedTrailOutcome) {
+    private fun applyTrailOutcome(area: CommunitySearchArea, outcome: CuratedTrailOutcome, name: String?) {
         when (outcome) {
             is CuratedTrailOutcome.Trails -> {
                 val listings = outcome.trails.map { it.toListing() }
@@ -592,6 +595,7 @@ class CommunitySessionStore @Inject constructor(
                         phase = CommunityBrowsePhase.LOADED,
                         listings = listings,
                         searchedArea = area,
+                        areaName = name,
                         notice = notice,
                         failureOutage = null
                     )
@@ -602,7 +606,6 @@ class CommunitySessionStore @Inject constructor(
                 snapshotFlow.update { current ->
                     current.copy(
                         phase = CommunityBrowsePhase.FAILED,
-                        searchedArea = current.searchedArea ?: area,
                         notice = notice,
                         failureOutage = outcome.outage
                     )
