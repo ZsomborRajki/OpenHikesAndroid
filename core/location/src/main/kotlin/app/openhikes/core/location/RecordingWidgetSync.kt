@@ -184,16 +184,10 @@ class RecordingWidgetSync @Inject constructor(
         publishing
     }
 
-    private fun hasNewFigures(input: RecordingSyncInput): Boolean {
-        val traceChanged = if (input.trace.revision != 0L || lastPublishedTraceRevision != 0L) {
-            input.trace.revision != lastPublishedTraceRevision
-        } else {
-            input.trace.pointCount != lastPublishedLinePoints
-        }
-        return input.stats.pointCount != lastPublishedPointCount ||
-            input.stats.distanceMeters != lastPublishedDistanceMeters ||
-            traceChanged
-    }
+    private fun hasNewFigures(input: RecordingSyncInput): Boolean = input.stats.pointCount != lastPublishedPointCount ||
+        input.stats.distanceMeters != lastPublishedDistanceMeters ||
+        input.trace.pointCount != lastPublishedLinePoints ||
+        input.trace.revision != lastPublishedTraceRevision
 
     private fun backstopElapsed(nowEpochMillis: Long): Boolean {
         val previous = lastSnapshotAtMillis ?: return true

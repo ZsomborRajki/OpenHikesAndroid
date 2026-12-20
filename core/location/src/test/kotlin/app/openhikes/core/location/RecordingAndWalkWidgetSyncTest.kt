@@ -160,11 +160,17 @@ class RecordingAndWalkWidgetSyncTest {
         sync.catchUpForWidget()
         assertThat(dispatcher.trailUpdates).isEqualTo(updates + 1)
 
-        // From then on, the minute keeps it up.
-        sync.handleUpdate(recordingInput(recording, distance = 390.0, points = 4, trace = listOf(p1, p2, p3, p4)))
+        // A minute may publish the figures before the corresponding line arrives.
+        sync.handleUpdate(recordingInput(recording, distance = 390.0, points = 4, trace = listOf(p1, p2, p3)))
         sync.onMinuteTick()
         assertThat(store.loadRecording()?.pointCount).isEqualTo(4)
+        assertThat(store.loadRecording()?.polyline).hasSize(3)
         assertThat(dispatcher.trailUpdates).isEqualTo(updates + 2)
+
+        sync.handleUpdate(recordingInput(recording, distance = 390.0, points = 4, trace = listOf(p1, p2, p3, p4)))
+        sync.onMinuteTick()
+        assertThat(store.loadRecording()?.polyline).hasSize(4)
+        assertThat(dispatcher.trailUpdates).isEqualTo(updates + 3)
     }
 
     @Test
