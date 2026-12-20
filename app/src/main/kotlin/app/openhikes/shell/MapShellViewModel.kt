@@ -49,6 +49,7 @@ import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.map.MapTrailDraftOverlay
 import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.MapTrailPlacesOverlay
+import app.openhikes.core.map.MapVisibleRegion
 import app.openhikes.core.map.MapWalkCoverageOverlay
 import app.openhikes.core.map.MapWalkTimeLeft
 import app.openhikes.core.map.PhotoCaptureAlert
@@ -1082,6 +1083,7 @@ class MapShellViewModel internal constructor(
 
     internal fun createCameraActions(): ShellMapCameraActions = ShellMapCameraActions(
         onCameraChanged = ::onCameraChanged,
+        onVisibleRegionChanged = ::onVisibleRegionChanged,
         onMapTap = ::onMapTap,
         onCameraCommandHandled = ::onCameraCommandHandled,
         onUserCameraGesture = ::onUserCameraGesture,
@@ -1316,6 +1318,10 @@ class MapShellViewModel internal constructor(
         hasCameraMoved = true
         cameraStateFlow.value = cameraState
         mapCameraTracker.update(cameraState)
+    }
+
+    fun onVisibleRegionChanged(region: MapVisibleRegion?) {
+        mapCameraTracker.updateVisibleRegion(region)
     }
 
     /**

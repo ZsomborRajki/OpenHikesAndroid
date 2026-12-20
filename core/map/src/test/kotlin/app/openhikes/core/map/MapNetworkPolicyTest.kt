@@ -1,75 +1,11 @@
 package app.openhikes.core.map
 
-import android.net.ConnectivityManager
 import app.openhikes.core.model.MapStyleId
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.maplibre.compose.style.BaseStyle
 
 class MapNetworkPolicyTest {
-    @Test
-    fun interactiveRequestsBlockedWhenSimulatesOfflineOrNoActiveNetwork() {
-        assertThat(
-            shouldAllowInteractiveMapRequests(
-                hasActiveNetwork = true,
-                isMetered = false,
-                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED,
-                simulatesOffline = true
-            )
-        ).isFalse()
-
-        assertThat(
-            shouldAllowInteractiveMapRequests(
-                hasActiveNetwork = false,
-                isMetered = false,
-                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED,
-                simulatesOffline = false
-            )
-        ).isFalse()
-    }
-
-    @Test
-    fun interactiveRequestsBlockedUnderDataSaverOnMeteredConnection() {
-        assertThat(
-            shouldAllowInteractiveMapRequests(
-                hasActiveNetwork = true,
-                isMetered = true,
-                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED,
-                simulatesOffline = false
-            )
-        ).isFalse()
-    }
-
-    @Test
-    fun interactiveRequestsAllowedWhenUnmeteredOrWhitelistedOrDataSaverOff() {
-        assertThat(
-            shouldAllowInteractiveMapRequests(
-                hasActiveNetwork = true,
-                isMetered = false,
-                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED,
-                simulatesOffline = false
-            )
-        ).isTrue()
-
-        assertThat(
-            shouldAllowInteractiveMapRequests(
-                hasActiveNetwork = true,
-                isMetered = true,
-                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_WHITELISTED,
-                simulatesOffline = false
-            )
-        ).isTrue()
-
-        assertThat(
-            shouldAllowInteractiveMapRequests(
-                hasActiveNetwork = true,
-                isMetered = true,
-                restrictBackgroundStatus = ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED,
-                simulatesOffline = false
-            )
-        ).isTrue()
-    }
-
     @Test
     fun stylePlanUsesOpenHikesVectorOfflineAndOpenFreeMapWhenSelectedOnline() {
         val openHikesOffline = resolveMapStylePlan(

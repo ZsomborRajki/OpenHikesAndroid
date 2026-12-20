@@ -69,7 +69,6 @@ private fun LibraryHistoryPreviewSurface(
                 onClearSearch = {},
                 onSearchFocusChanged = {},
                 onOpenSettings = {},
-                onImportGpxClick = {},
                 onOpenHike = {},
                 onRequestDelete = {},
                 onConfirmDelete = {},

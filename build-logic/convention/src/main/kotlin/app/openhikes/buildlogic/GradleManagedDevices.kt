@@ -48,3 +48,30 @@ internal fun defineManagedDevices(commonExtension: CommonExtension) {
         }
     }
 }
+
+/**
+ * The support-floor (API 35) and target-SDK (API 37) phones used by `:releasetest` to exercise the
+ * minified release build at both ends of the supported API range without expanding the per-PR debug
+ * test matrix. API 36 (`pixelPhoneApi36`) keeps its 16 KB-page image from [defineManagedDevices].
+ */
+@Suppress("UnstableApiUsage")
+internal fun defineReleaseBoundaryManagedDevices(commonExtension: CommonExtension) {
+    commonExtension.testOptions.managedDevices {
+        val phoneApi35 = localDevices.create("pixelPhoneApi35") {
+            device = "Pixel 8"
+            sdkVersion = 35
+            systemImageSource = "google"
+        }
+        val phoneApi37 = localDevices.create("pixelPhoneApi37") {
+            device = "Pixel 8"
+            sdkVersion = 37
+            systemImageSource = "google"
+            pageAlignment = ManagedVirtualDevice.PageAlignment.FORCE_16KB_PAGES
+        }
+        groups.create("releaseBoundaryDevices") {
+            targetDevices.add(phoneApi35)
+            targetDevices.add(localDevices.getByName("pixelPhoneApi36"))
+            targetDevices.add(phoneApi37)
+        }
+    }
+}

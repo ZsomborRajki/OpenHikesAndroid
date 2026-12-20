@@ -2,6 +2,7 @@ package app.openhikes.shell
 
 import androidx.compose.runtime.Immutable
 import app.openhikes.core.map.MapCameraState
+import app.openhikes.core.map.MapVisibleRegion
 import app.openhikes.core.model.GeoCoordinate
 
 /**
@@ -13,6 +14,7 @@ import app.openhikes.core.model.GeoCoordinate
 @Immutable
 internal data class ShellMapCameraActions(
     val onCameraChanged: (MapCameraState) -> Unit = {},
+    val onVisibleRegionChanged: (MapVisibleRegion?) -> Unit = {},
     val onMapTap: (GeoCoordinate) -> Boolean = { false },
     val onCameraCommandHandled: (Long) -> Unit = {},
     val onUserCameraGesture: () -> Unit = {},

@@ -1,5 +1,6 @@
 package app.openhikes.core.network
 
+import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchOutage
@@ -13,6 +14,7 @@ import app.openhikes.core.model.TrailPointSearchResult
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.net.URLDecoder
 import java.nio.file.Files
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +81,60 @@ class HttpOverpassPlaceDataSourceTest {
 
         assertThat(refused).isEqualTo(TrailPointSearchResult.Failed(PlaceSearchOutage.OFFLINE))
         assertThat(standIn.map { it.name }).containsExactly("Watzmann")
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun cornerPlaceInsideBoxSurvivesImmediateOfflineCacheReadWhileCircularSearchExcludesIt() = runTest {
+        val boxBounds = GeoBoundingBox(
+            southLat = 47.60889,
+            westLon = 12.95352,
+            northLat = 47.63111,
+            eastLon = 12.98648
+        )
+        val boundedArea = PlaceSearchArea.fromBounds(boxBounds)
+        val edgeJson = """{"elements":[{"type":"node","id":23,"lat":47.630008,"lon":12.984848,""" +
+            """"tags":{"natural":"peak","name":"Edge"}}]}"""
+        server.enqueue(MockResponse.Builder().code(200).body(edgeJson).build())
+
+        val online = dataSource(TileNetworkConditions(isOnline = true), testScheduler)
+        val live = online.queryPlaces(TrailPointQuery.searchBoxes(boundedArea), setOf(TrailPlaceSymbol.SUMMIT))
+        assertThat((live as TrailPointSearchResult.Places).places.map { it.name }).containsExactly("Edge")
+
+        val offline = dataSource(TileNetworkConditions(isOnline = false), testScheduler)
+        val cached = offline.readCachedPlaces(boundedArea, setOf(TrailPlaceSymbol.SUMMIT), limit = 200)
+        assertThat(cached.map { it.name }).containsExactly("Edge")
+
+        // An intentional circular search with the inscribed radius still excludes the corner.
+        val circularArea = PlaceSearchArea(center = GeoCoordinate(47.62, 12.97), radiusMeters = 1_236.53)
+        assertThat(offline.readCachedPlaces(circularArea, setOf(TrailPlaceSymbol.SUMMIT), limit = 200)).isEmpty()
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun anAreaReachingIntoTheBoxWithItsCenterOutsideIsKeptLiveAndFromTheCache() = runTest {
+        val boundedArea = PlaceSearchArea.fromBounds(
+            GeoBoundingBox(southLat = 47.60889, westLon = 12.95352, northLat = 47.63111, eastLon = 12.98648)
+        )
+        // Overpass answers `out tags bb`: the campsite's pin is its bounds' center, north of the box.
+        val campJson = """{"elements":[{"type":"way","id":77,"bounds":{"minlat":47.6300,"minlon":12.9800,""" +
+            """"maxlat":47.6340,"maxlon":12.9840},"tags":{"tourism":"camp_site","name":"Meadow Camp"}}]}"""
+        server.enqueue(MockResponse.Builder().code(200).body(campJson).build())
+
+        val online = dataSource(TileNetworkConditions(isOnline = true), testScheduler)
+        val live = online.queryPlaces(TrailPointQuery.searchBoxes(boundedArea), setOf(TrailPlaceSymbol.CAMP))
+        val livePlaces = (live as TrailPointSearchResult.Places).places
+        assertThat(livePlaces.map { it.name }).containsExactly("Meadow Camp")
+        assertThat(boundedArea.contains(livePlaces.single().coordinate)).isFalse()
+        val sentQuery = URLDecoder.decode(server.takeRequest().body?.utf8().orEmpty(), Charsets.UTF_8)
+        assertThat(sentQuery).contains("out tags bb;")
+
+        val offline = dataSource(TileNetworkConditions(isOnline = false), testScheduler)
+        val cached = offline.readCachedPlaces(boundedArea, setOf(TrailPlaceSymbol.CAMP), limit = 200)
+        assertThat(cached).isEqualTo(livePlaces)
+
+        val circularArea = PlaceSearchArea(center = GeoCoordinate(47.62, 12.97), radiusMeters = 1_236.53)
+        assertThat(offline.readCachedPlaces(circularArea, setOf(TrailPlaceSymbol.CAMP), limit = 200)).isEmpty()
         assertThat(server.requestCount).isEqualTo(1)
     }
 

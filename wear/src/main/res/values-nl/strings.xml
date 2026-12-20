@@ -55,6 +55,7 @@
     <string name="following_label">Je volgt</string>
     <string name="remove_action">Verwijder van horloge</string>
     <string name="remove_confirm_title">Deze route van je horloge verwijderen?</string>
+    <string name="remove_failed">Dit horloge kon de route niet verwijderen. Probeer het opnieuw.</string>
     <string name="remove_confirm_body">Je kunt hem opnieuw sturen vanaf je telefoon.</string>
     <string name="follow_stop">Stop met volgen</string>
     <string name="follow_left">Nog %1$s</string>
@@ -121,6 +122,7 @@
     <string name="record_discard">Verwijder wandeling</string>
     <string name="record_discard_confirm_title">Deze wandeling verwijderen?</string>
     <string name="record_discard_confirm_body">Ze is nergens bewaard, dus ze kan niet worden hersteld.</string>
+    <string name="record_discard_rejected_confirm_body">Gestart om %1$s. Ze is nergens bewaard, dus ze kan niet worden hersteld.</string>
     <string name="record_discard_failed">Dit horloge kon de wandeling niet verwijderen. Probeer het later opnieuw.</string>
     <string name="record_interrupted_title">Wandeling onderbroken</string>
     <string name="record_interrupted_body">Opname gestopt om %1$s. Alles daarvoor blijft bewaard.</string>

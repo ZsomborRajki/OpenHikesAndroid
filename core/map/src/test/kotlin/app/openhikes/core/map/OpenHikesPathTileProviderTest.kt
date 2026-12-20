@@ -138,6 +138,10 @@ class OpenHikesPathTileProviderTest {
         val online = MutableStateFlow(startsOnline)
         override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(TileNetworkConditions())
         override val allowsInteractiveRequests: StateFlow<Boolean> = online
-        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision = error("not used")
+        override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
+            app.openhikes.core.model.TileNetworkPolicyEvaluator.evaluate(
+                purpose = purpose,
+                conditions = TileNetworkConditions(isOnline = online.value)
+            )
     }
 }

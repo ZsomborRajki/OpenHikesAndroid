@@ -21,6 +21,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -122,9 +124,10 @@ internal class HealthConnectHikeExport @Inject constructor(
      * settled before is settled again, so a change that turned out to be nothing writes nothing.
      * Its version stays spent: the next filing is newer still.
      *
-     * A [change] that throws, cancelled once its commit was made for one, may have landed, so a
-     * turn is queued for it as for one that committed. So is a turn another change queued while
-     * this one was under way: it found the hike changing and left it.
+     * A caller cancelled before [change] starts never runs it. A [change] that throws, cancelled
+     * once its commit was made for one, may have landed, so a turn is queued for it as for one
+     * that committed. So is a turn another change queued while this one was under way: it found
+     * the hike changing and left it.
      */
     suspend fun <T> fileChange(
         hikeId: HikeId,
@@ -132,29 +135,41 @@ internal class HealthConnectHikeExport @Inject constructor(
         committed: (T) -> Boolean,
         unchanged: (T) -> Boolean = { false }
     ): T {
-        val settledVersion = changingLock.withLock {
-            changing[hikeId.value] = (changing[hikeId.value] ?: 0) + 1
-            storage {
-                val before = exportDao.getByHikeId(hikeId.value) ?: return@storage null
-                val version = exportDao.fileOwed(hikeId.value, clock.nowEpochMillis())
-                version.takeUnless { before.isOwed }
-            }
-        }
+        var registered = false
+        var mayHaveChanged = false
+        var settledVersion: Long? = null
         var returned = false
         var turnPutOff = false
         val result = try {
+            settledVersion = changingLock.withLock {
+                changing[hikeId.value] = (changing[hikeId.value] ?: 0) + 1
+                registered = true
+                storage {
+                    val before = exportDao.getByHikeId(hikeId.value) ?: return@storage null
+                    mayHaveChanged = true
+                    val version = exportDao.fileOwed(hikeId.value, clock.nowEpochMillis())
+                    version.takeUnless { before.isOwed }
+                }
+            }
+            mayHaveChanged = true
+            currentCoroutineContext().ensureActive()
             change().also { returned = true }
         } finally {
-            turnPutOff = withContext(NonCancellable) { finishChanging(hikeId) }
-            if (!returned) settleLater(hikeId)
+            if (registered) {
+                turnPutOff = withContext(NonCancellable) { finishChanging(hikeId) }
+                if (!returned && (turnPutOff || mayHaveChanged)) settleLater(hikeId)
+            }
         }
         if (committed(result)) {
             settleLater(hikeId)
         } else {
-            if (settledVersion != null && unchanged(result)) {
-                storage { exportDao.settle(hikeId.value, settledVersion) }
+            try {
+                if (settledVersion != null && unchanged(result)) {
+                    storage { exportDao.settle(hikeId.value, settledVersion) }
+                }
+            } finally {
+                if (turnPutOff) settleLater(hikeId)
             }
-            if (turnPutOff) settleLater(hikeId)
         }
         return result
     }

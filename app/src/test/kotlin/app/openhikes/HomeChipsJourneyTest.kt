@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.CommunityScenarios
@@ -31,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalTestApi::class)
@@ -67,17 +69,20 @@ class HomeChipsJourneyTest {
             val search = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).getUnclippedBoundsInRoot()
             val community = chipBounds(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY)
             val makeTrail = chipBounds(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
-            val offlineMaps = chipBounds(OpenHikesTestTags.HOME_OFFLINE_MAPS_CHIP)
+            val importGpx = chipBounds(OpenHikesTestTags.IMPORT_GPX_BUTTON)
+            val offlineMaps = composeRule.onNodeWithTag(OpenHikesTestTags.HOME_OFFLINE_MAPS_CHIP)
+                .getUnclippedBoundsInRoot()
             val mapModes = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).getUnclippedBoundsInRoot()
 
             // One row beneath the search pill, with the secondary toolbar pushed below it.
-            listOf(community, makeTrail, offlineMaps).forEach { chip ->
+            listOf(community, makeTrail, importGpx, offlineMaps).forEach { chip ->
                 assertThat(chip.top.value).isAtLeast(search.bottom.value)
                 assertThat((chip.bottom - chip.top).value).isAtLeast(MIN_TOUCH_TARGET_DP)
                 assertThat(mapModes.top.value).isAtLeast(chip.bottom.value)
             }
             assertThat(makeTrail.left.value).isAtLeast(community.right.value)
-            assertThat(offlineMaps.left.value).isAtLeast(makeTrail.right.value)
+            assertThat(importGpx.left.value).isAtLeast(makeTrail.right.value)
+            assertThat(offlineMaps.left.value).isAtLeast(importGpx.right.value)
 
             // The fully expanded sheet stops beneath the chips, since one of them picks its list.
             composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
@@ -119,7 +124,7 @@ class HomeChipsJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)), WAIT_MILLIS)
 
-            composeRule.onNodeWithTag(OpenHikesTestTags.HOME_OFFLINE_MAPS_CHIP).performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HOME_OFFLINE_MAPS_CHIP).performScrollTo().performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN), WAIT_MILLIS)
             // A pushed route keeps the whole map: the chips leave with the search pill.
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).assertDoesNotExist()
@@ -190,6 +195,23 @@ class HomeChipsJourneyTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun importFromCommunityReturnsToMyHikesAndOpensThePicker() {
+        ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = false)).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick().assertIsSelected()
+            composeRule.onNodeWithTag(OpenHikesTestTags.IMPORT_GPX_BUTTON).performScrollTo().assertIsDisplayed()
+                .performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIBRARY_TITLE), WAIT_MILLIS)
+            scenario.onActivity { activity ->
+                val request = checkNotNull(shadowOf(activity).nextStartedActivityForResult)
+                assertThat(request.intent.action).isEqualTo(Intent.ACTION_OPEN_DOCUMENT)
+                assertThat(request.intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)).isTrue()
+            }
+        }
+    }
+
     private fun assertShortcutOpensAtHalfSheetFromExpanded(chipTag: String, screenTag: String) {
         ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
             composeRule.waitUntilExactlyOneExists(hasTestTag(chipTag), WAIT_MILLIS)
@@ -202,7 +224,7 @@ class HomeChipsJourneyTest {
             assertThat(expandedSheet.top.value).isLessThan(halfSheet.top.value)
 
             // Both screens are used by tapping the map, so they must not open over a covered map.
-            composeRule.onNodeWithTag(chipTag).performClick()
+            composeRule.onNodeWithTag(chipTag).performScrollTo().performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(screenTag), WAIT_MILLIS)
             composeRule.waitForIdle()
             val sheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()

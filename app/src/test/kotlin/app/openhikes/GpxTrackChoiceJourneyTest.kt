@@ -125,6 +125,7 @@ class GpxTrackChoiceJourneyTest {
 
     /** Answers the document picker Import GPX opened with [uri], the way the system does. */
     private fun ActivityScenario<MainActivity>.pickDocument(uri: Uri) {
+        composeRule.waitForIdle()
         onActivity { activity ->
             val shadow = shadowOf(activity)
             val request = checkNotNull(shadow.nextStartedActivityForResult) { "Import GPX opened no picker" }

@@ -55,6 +55,7 @@
     <string name="following_label">Seguindo</string>
     <string name="remove_action">Remover do relógio</string>
     <string name="remove_confirm_title">Remover esta trilha do seu relógio?</string>
+    <string name="remove_failed">Este relógio não conseguiu remover a trilha. Tente novamente.</string>
     <string name="remove_confirm_body">Você pode enviá-la de novo pelo telefone.</string>
     <string name="follow_stop">Parar de seguir</string>
     <string name="follow_left">Faltam %1$s</string>
@@ -122,6 +123,7 @@
     <string name="record_discard">Descartar trilha</string>
     <string name="record_discard_confirm_title">Descartar esta trilha?</string>
     <string name="record_discard_confirm_body">Ela não foi salva em lugar nenhum, então não pode ser recuperada.</string>
+    <string name="record_discard_rejected_confirm_body">Iniciada às %1$s. Ela não foi salva em lugar nenhum, então não pode ser recuperada.</string>
     <string name="record_discard_failed">Este relógio não conseguiu descartar a trilha. Tente novamente mais tarde.</string>
     <string name="record_interrupted_title">Trilha interrompida</string>
     <string name="record_interrupted_body">A gravação parou às %1$s. Tudo antes disso foi mantido.</string>

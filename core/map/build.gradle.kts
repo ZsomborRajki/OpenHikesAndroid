@@ -46,6 +46,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
+    testImplementation(projects.core.location)
     testImplementation(projects.core.testing)
     testImplementation(libs.junit4)
     testImplementation(libs.okhttp.mockwebserver)

@@ -422,6 +422,7 @@ class FakeRecordingController(
     override fun dismissFailure() {
         val current = stateFlow.value
         if (current.phase != RecordingPhase.FAILED || current.canRetrySave) return
+        if (current.failure is RecordingFailure.Discard && current.sessionId != null) return
         if (current.sessionId == null) {
             resetState()
         } else {

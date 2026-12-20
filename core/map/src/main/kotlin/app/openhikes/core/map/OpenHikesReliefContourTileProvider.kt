@@ -10,6 +10,7 @@ import app.openhikes.core.model.Mercator
 import app.openhikes.core.model.ReliefContours
 import app.openhikes.core.model.ReliefHeights
 import app.openhikes.core.model.TileAddress
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -94,14 +95,14 @@ internal class OpenHikesReliefContourTileProvider(
     ) {
         retryTracker.collectInvalidations(
             availableSquares = reliefSquaresSource.availableSquares,
-            isNetworkAllowed = { tileNetworkPolicy.allowsInteractiveRequests.value },
+            isNetworkAllowed = { tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed },
             isTileVisible = isTileVisible,
             onInvalidate = onInvalidate
         )
     }
 
     private suspend fun resolveHeights(tile: TileCoordinate, address: TileAddress): ReliefHeights? {
-        val allowNetwork = tileNetworkPolicy.allowsInteractiveRequests.value
+        val allowNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
         return when (val answer = reliefSquaresSource.heights(address, allowNetwork = allowNetwork)) {
             is ReliefHeightsAnswer.Heights -> {
                 retryTracker.markComplete(tile)

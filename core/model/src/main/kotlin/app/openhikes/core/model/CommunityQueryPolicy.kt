@@ -6,9 +6,16 @@ import kotlin.math.cos
 import kotlin.math.max
 
 /**
- * Current visible map viewport used by [CommunityQueryPolicy].
+ * Current visible map viewport used by [CommunityQueryPolicy]. [bounds], when the renderer could
+ * project the view, is the box the visible ground spans, which a tilted view does not center on
+ * [center]; without it the spans are taken symmetrically around [center].
  */
-data class CommunityMapRegion(val center: GeoCoordinate, val latitudeDelta: Double, val longitudeDelta: Double)
+data class CommunityMapRegion(
+    val center: GeoCoordinate,
+    val latitudeDelta: Double,
+    val longitudeDelta: Double,
+    val bounds: GeoBoundingBox? = null
+)
 
 /**
  * Decision produced by [CommunityQueryPolicy] for opening Community or tapping *Search This Area*.
@@ -57,7 +64,8 @@ object CommunityQueryPolicy {
             visibleSpan = CommunityVisibleSpan(
                 latitudeDelta = region.latitudeDelta,
                 longitudeDelta = region.longitudeDelta
-            )
+            ),
+            bounds = region.bounds
         )
     }
 

@@ -55,6 +55,7 @@
     <string name="following_label">Вы идёте</string>
     <string name="remove_action">Убрать с часов</string>
     <string name="remove_confirm_title">Убрать этот маршрут с часов?</string>
+    <string name="remove_failed">Часам не удалось убрать маршрут. Повторите попытку.</string>
     <string name="remove_confirm_body">Его можно снова отправить с телефона.</string>
     <string name="follow_stop">Закончить</string>
     <string name="follow_left">Осталось %1$s</string>
@@ -123,6 +124,7 @@
     <string name="record_discard">Удалить поход</string>
     <string name="record_discard_confirm_title">Удалить этот поход?</string>
     <string name="record_discard_confirm_body">Он нигде не сохранен, поэтому восстановить его нельзя.</string>
+    <string name="record_discard_rejected_confirm_body">Начат в %1$s. Он нигде не сохранен, поэтому восстановить его нельзя.</string>
     <string name="record_discard_failed">Часам не удалось удалить поход. Повторите попытку позже.</string>
     <string name="record_interrupted_title">Поход прерван</string>
     <string name="record_interrupted_body">Запись остановилась в %1$s. Все, что было до этого, сохранено.</string>

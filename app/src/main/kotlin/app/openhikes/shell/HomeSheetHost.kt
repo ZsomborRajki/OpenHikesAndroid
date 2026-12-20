@@ -330,6 +330,8 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
         )
     } else {
         HikeLibraryRoute(
+            importRequested = scope.chips.importRequested,
+            onImportRequestConsumed = scope.chips.onImportRequestConsumed,
             searchQuery = "",
             onSearchQueryChange = scope.onSearchQueryChange,
             onClearSearch = scope.onClearSearch,
