@@ -54,6 +54,9 @@ interface PhotoPinWords {
 
     /** “Photo {n} of {total}, pinned to the trail” or “…, not pinned to the trail”. */
     fun stripTile(number: Int, total: Int, isPinned: Boolean): String
+
+    /** Reader's 12/24-hour clock preference when known from an Android `Context`, or `null` for locale default. */
+    fun is24HourClock(): Boolean? = null
 }
 
 /**
@@ -274,6 +277,8 @@ class ResourceFormatterWords(private val context: Context) :
         number,
         total
     )
+
+    override fun is24HourClock(): Boolean = context.is24HourClock()
 
     private companion object {
         val COMPASS_POINTS = intArrayOf(

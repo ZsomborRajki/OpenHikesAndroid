@@ -166,18 +166,25 @@ time, and only in that build. Two journeys therefore launch it.
   mobile data off, checked through `ConnectivityManager`), replaces GPS with a
   test provider walking north from Thumsee once a second (`WalkingGps`),
   launches the app, and waits until MapLibre has drawn the default style's own
-  background across the middle of the map. It records three points, stops and
-  saves the hike under a title, and turns the phone on its side and back with
-  the hike's details open (the activity is recreated and the back stack's route
-  keys are serialized and read back); on its side it waits until the map
-  beside the panel shows the hike's line, in one of the app's route tints
-  (`RouteTint.palette`), drawn over that background. It finds the hike in My
-  Hikes, force-stops the app, launches it cold, finds the hike again, hosts the
-  app's trail widget (`TrailGlanceWidgetReceiver`, found by its manifest name
-  among the app's widgets) in an `AppWidgetHost` of its own, picks the hike on
-  the widget's setup screen, and waits until the widget shows its title. Any
-  crash the app logged on the way fails the journey, even one the next screen
-  hid.
+  background across the middle of the map. It starts recording, collects three
+  points, sends the app to the background and checks the recording foreground
+  service's ongoing notification (`OngoingNotificationDecision`: an ordinary
+  ongoing notification without promotion APIs on Android 15 / API 35, and an
+  ongoing foreground-service notification on API 36+ without requiring Android
+  to grant promotion), returns to the recording screen, pauses and resumes
+  (checking the paused controls and collecting another point after resuming),
+  stops and saves the hike under a title, and turns the phone on its side and
+  back with the hike's details open (the activity is recreated and the back
+  stack's route keys are serialized and read back); on its side it waits until
+  the map beside the panel shows the hike's line, in one of the app's route
+  tints (`RouteTint.palette`), drawn over that background. It closes the
+  details via Back, finds the hike in My Hikes, force-stops the app, launches
+  it cold, verifies offline map redraw, reopens the saved route from My Hikes
+  (verifying its title, rotation/resize, and Back), hosts the app's trail
+  widget (`TrailGlanceWidgetReceiver`, found by its manifest name among the
+  app's widgets) in an `AppWidgetHost` of its own, picks the hike on the
+  widget's setup screen, and waits until the widget shows its title. Any crash
+  the app logged on the way fails the journey, even one the next screen hid.
 - **What `MinifiedReleaseNetworkJourneyTest` does:** clears the app's data,
   grants its permissions, takes the device out of signal, brings up the closed
   network (below), starts the walking GPS, and launches the app. It waits
@@ -275,7 +282,13 @@ time, and only in that build. Two journeys therefore launch it.
   A failing run's stack traces name R8's short class names; retrace them with
   `app/build/outputs/mapping/benchmarkRelease/mapping.txt`.
 - **Run it locally** with
-  `./gradlew :releasetest:pixelPhoneApi36BenchmarkReleaseAndroidTest`. Results,
+  `./gradlew :releasetest:pixelPhoneApi36BenchmarkReleaseAndroidTest` (or
+  `pixelPhoneApi35BenchmarkReleaseAndroidTest` /
+  `pixelPhoneApi37BenchmarkReleaseAndroidTest`, or the
+  `releaseBoundaryDevicesGroupBenchmarkReleaseAndroidTest` group for API 35, 36, and
+  37). On CI, `.github/workflows/release-boundary-check.yml` runs the bounded
+  API 35 / 36 / 37 lane on manual dispatch without release signing or Play
+  credentials. Results,
   logcat, and the window dumped on a failure land under
   `releasetest/build/outputs/androidTest-results/managedDevice/benchmarkrelease/`.
 - **Managed devices only.** On a phone plugged in for `connectedCheck` the

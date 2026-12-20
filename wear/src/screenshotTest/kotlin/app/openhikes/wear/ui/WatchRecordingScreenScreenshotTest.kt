@@ -66,7 +66,8 @@ private fun WatchRecordingPreview(state: WatchRecordingState, waiting: WaitingWa
             needsPermission = false,
             actions = WatchRecordingActions(),
             nowEpochMillis = { WatchScreenshotFixtures.NOW_EPOCH_MILLIS },
-            zone = WatchScreenshotFixtures.zone
+            zone = WatchScreenshotFixtures.zone,
+            is24Hour = null
         )
     }
 }

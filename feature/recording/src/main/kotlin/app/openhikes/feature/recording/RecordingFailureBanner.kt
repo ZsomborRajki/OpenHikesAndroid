@@ -52,13 +52,18 @@ internal fun RecordingFailureBanner(
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
             }
-            RecordingFailureActions(canRetrySave = canRetrySave, onAction = onAction)
+            RecordingFailureActions(
+                canRetrySave = canRetrySave,
+                // A confirmed discard that failed is finished by Try Again, never set aside.
+                canDismiss = failure !is RecordingFailure.Discard,
+                onAction = onAction
+            )
         }
     }
 }
 
 @Composable
-private fun RecordingFailureActions(canRetrySave: Boolean, onAction: (RecordingAction) -> Unit) {
+private fun RecordingFailureActions(canRetrySave: Boolean, canDismiss: Boolean, onAction: (RecordingAction) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (canRetrySave) {
             Button(
@@ -86,11 +91,13 @@ private fun RecordingFailureActions(canRetrySave: Boolean, onAction: (RecordingA
             ) {
                 Text(stringResource(R.string.recording_action_try_again))
             }
-            TextButton(
-                onClick = { onAction(RecordingAction.DismissFailure) },
-                modifier = Modifier.defaultMinSize(minHeight = TouchTargetMin)
-            ) {
-                Text(stringResource(R.string.recording_action_dismiss))
+            if (canDismiss) {
+                TextButton(
+                    onClick = { onAction(RecordingAction.DismissFailure) },
+                    modifier = Modifier.defaultMinSize(minHeight = TouchTargetMin)
+                ) {
+                    Text(stringResource(R.string.recording_action_dismiss))
+                }
             }
         }
     }

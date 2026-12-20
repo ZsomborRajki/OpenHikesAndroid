@@ -142,8 +142,12 @@ internal class KeptRecordingSupport(
             return false
         }
         val sessionId = kept.sessionId
-        if (sessionId != null && libraryStorage.isDurable()) {
-            runCatching { hikeRepository.deleteRecordingDraft(HikeId(sessionId)) }
+        if (libraryStorage.isDurable()) {
+            if (sessionId != null) {
+                runCatching { hikeRepository.deleteRecordingDraft(HikeId(sessionId)) }
+            } else {
+                runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = null) }
+            }
         }
         runtime.keptRecording = null
         runtime.resetSession()

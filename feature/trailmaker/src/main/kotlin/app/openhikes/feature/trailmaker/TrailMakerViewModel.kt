@@ -1150,7 +1150,8 @@ class TrailMakerViewModel @Inject constructor(
             placeFinder.forgetNotice()
         } else {
             placeFinder.searchVisibleArea(
-                shownPlaceSymbols
+                symbols = shownPlaceSymbols,
+                area = area
             )
         }
         if (photosShown) {

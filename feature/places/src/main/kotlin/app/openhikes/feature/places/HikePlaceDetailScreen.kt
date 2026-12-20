@@ -48,6 +48,7 @@ import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.rememberDisplayName
+import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -69,6 +70,7 @@ fun HikePlaceDetailRoute(
     openShareSheet: (android.content.Context, PendingPlaceShare) -> Boolean = ::sharePlace
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 

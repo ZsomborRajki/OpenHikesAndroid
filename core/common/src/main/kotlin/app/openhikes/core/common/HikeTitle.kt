@@ -34,6 +34,16 @@ interface HikeTitleWords {
 
     /** “Watch Hike, {date and time}”: a hike recorded on the watch alone, along no trail. */
     fun watchHike(recordedOn: String): String
+
+    /**
+     * Formats a date and clock time for unnamed hike titles, honoring the platform's 12/24-hour
+     * setting when available.
+     */
+    fun formatDateTime(epochMillis: Long, zoneId: ZoneId, locale: Locale): String =
+        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+            .withLocale(locale)
+            .withZone(zoneId)
+            .format(Instant.ofEpochMilli(epochMillis))
 }
 
 /**
@@ -83,10 +93,7 @@ object HikeTitle {
     ): String {
         val custom = bounded(name)
         if (custom != null) return custom
-        val stamp = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-            .withLocale(locale)
-            .withZone(zoneId)
-            .format(Instant.ofEpochMilli(madeOnEpochMillis))
+        val stamp = words.formatDateTime(madeOnEpochMillis, zoneId, locale)
         return bounded(words.drawnTrail(stamp)).orEmpty()
     }
 
@@ -104,10 +111,7 @@ object HikeTitle {
     ): String {
         val trail = bounded(trailName)
         if (trail != null) return trail
-        val stamp = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-            .withLocale(locale)
-            .withZone(zoneId)
-            .format(Instant.ofEpochMilli(recordedAtEpochMillis))
+        val stamp = words.formatDateTime(recordedAtEpochMillis, zoneId, locale)
         return bounded(words.watchHike(stamp)).orEmpty()
     }
 

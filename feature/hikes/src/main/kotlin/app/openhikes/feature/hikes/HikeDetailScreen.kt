@@ -48,6 +48,7 @@ import app.openhikes.core.ui.components.ElevationProfileChart
 import app.openhikes.core.ui.components.HikeSegmentList
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
+import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,6 +88,7 @@ fun HikeDetailRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
+    ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     HikeDetailRouteEffects(
         hikeId = hikeId,
         uiState = uiState,
@@ -109,6 +111,7 @@ fun HikeDetailRoute(
             viewModel.onZoomToRoute()
         },
         onShareAction = viewModel::onShareAction,
+        onArchivePromptAction = viewModel::onArchivePromptAction,
         watchSend = viewModel.watchSendControl,
         onOpenRouteStyle = { onOpenRouteStyle(hikeId) },
         onOpenRouteEdit = { onOpenRouteEdit(hikeId) },
@@ -259,6 +262,7 @@ fun HikeDetailScreen(
     activeSecondsProvider: () -> Double = { 0.0 },
     onDismissMessages: () -> Unit = {},
     onControlSaveAction: (HikeControlSaveAction) -> Unit = {},
+    onArchivePromptAction: (HikeArchivePromptAction) -> Unit = {},
     onOfflineAction: (HikeOfflineAction) -> Unit = {},
     onWalkAction: (HikeWalkAction) -> Unit = {},
     onPlaceAction: (HikePlaceAction) -> Unit = {},
@@ -325,6 +329,7 @@ fun HikeDetailScreen(
         uiState = uiState,
         onConfirmDelete = onConfirmDelete,
         onCancelDelete = onCancelDelete,
+        onArchivePromptAction = onArchivePromptAction,
         onOfflineAction = onOfflineAction,
         onWalkAction = onWalkAction
     )
@@ -335,6 +340,7 @@ private fun HikeDetailDialogs(
     uiState: HikeDetailUiState,
     onConfirmDelete: () -> Unit,
     onCancelDelete: () -> Unit,
+    onArchivePromptAction: (HikeArchivePromptAction) -> Unit,
     onOfflineAction: (HikeOfflineAction) -> Unit,
     onWalkAction: (HikeWalkAction) -> Unit
 ) {
@@ -344,6 +350,12 @@ private fun HikeDetailDialogs(
             hikeTitle = hike.displayTitle,
             onConfirm = onConfirmDelete,
             onDismiss = onCancelDelete
+        )
+    }
+    uiState.archivePhotosPrompt?.let { prompt ->
+        HikeArchivePhotosPromptDialog(
+            prompt = prompt,
+            onAction = onArchivePromptAction
         )
     }
     if (uiState.offlineCoverage.showDialog && uiState.offlineCoverage.canOpenDialog) {

@@ -55,6 +55,7 @@
     <string name="following_label">Pratite</string>
     <string name="remove_action">Ukloni sa sata</string>
     <string name="remove_confirm_title">Ukloniti ovu rutu sa sata?</string>
+    <string name="remove_failed">Ovaj sat nije mogao ukloniti rutu. Pokušajte ponovno.</string>
     <string name="remove_confirm_body">Možete je ponovno poslati s telefona.</string>
     <string name="follow_stop">Prestani pratiti</string>
     <string name="follow_left">Još %1$s</string>
@@ -105,6 +106,7 @@
     <string name="record_refusal_storage">Ovaj sat nema više memorije. Oslobodite malo prostora, a zatim pokušajte ponovno.</string>
     <string name="record_refusal_service">Ovaj sat nije mogao započeti snimanje. Pokušajte ponovno.</string>
     <string name="record_paused_service">Pauzirano jer ovaj sat nije mogao nastaviti snimati s isključenim zaslonom. Nastavite snimanje kako biste nastavili.</string>
+    <string name="record_paused_location">Pauzirano jer ovaj sat nije mogao dohvatiti vašu lokaciju. Nastavite snimanje da pokušate ponovno.</string>
     <string name="record_storage_full">Ovaj sat nema više memorije pa se novi položaji ne spremaju.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d tura čeka vaš telefon</item>
@@ -122,6 +124,7 @@
     <string name="record_discard">Odbaci turu</string>
     <string name="record_discard_confirm_title">Odbaciti ovu turu?</string>
     <string name="record_discard_confirm_body">Nije nigdje spremljena, pa se ne može vratiti.</string>
+    <string name="record_discard_rejected_confirm_body">Započeta u %1$s. Nije nigdje spremljena, pa se ne može vratiti.</string>
     <string name="record_discard_failed">Ovaj sat nije mogao odbaciti turu. Pokušajte ponovno kasnije.</string>
     <string name="record_interrupted_title">Tura prekinuta</string>
     <string name="record_interrupted_body">Snimanje je zaustavljeno u %1$s. Sve prije toga je sačuvano.</string>

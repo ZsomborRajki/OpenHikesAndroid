@@ -58,6 +58,7 @@ import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.model.WeatherToday
 import app.openhikes.core.ui.format.WeatherForecastClock
+import app.openhikes.core.ui.format.rememberIs24HourClock
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.ZoneId
 import java.util.Locale
@@ -130,7 +131,8 @@ fun WeatherDetailScreen(
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
     locale: Locale = LocalLocale.current.platformLocale,
-    readerZoneId: ZoneId = ZoneId.systemDefault()
+    readerZoneId: ZoneId = ZoneId.systemDefault(),
+    is24Hour: Boolean = rememberIs24HourClock()
 ) {
     val palette = remember(uiState.snapshot, uiState.nowEpochMillis) {
         (uiState.snapshot?.let { WeatherSky.fromSnapshot(it, uiState.nowEpochMillis) } ?: WeatherSky.Unknown)
@@ -144,12 +146,8 @@ fun WeatherDetailScreen(
     val forecastZone = remember(uiState.forecastTimeZoneId, uiState.snapshot?.forecastTimeZoneId, readerZoneId) {
         resolveForecastZone(uiState.forecastTimeZoneId, uiState.snapshot?.forecastTimeZoneId, readerZoneId)
     }
-    val clock = remember(forecastZone, locale, readerZoneId) {
-        WeatherForecastClock(
-            forecastZoneId = forecastZone,
-            locale = locale,
-            readerZoneId = readerZoneId
-        )
+    val clock = remember(forecastZone, locale, readerZoneId, is24Hour) {
+        WeatherForecastClock(forecastZone, locale, readerZoneId, is24Hour)
     }
 
     Column(

@@ -106,6 +106,13 @@ data class PhoneRecordingTileContent(
             nowEpochMillis: Long
         ): PhoneRecordingTileContent {
             val elapsedSeconds = active.clock.activeMillisAt(nowEpochMillis) / MILLIS_PER_SECOND
+            // A walk paused because location ended resumes only from the app, which can ask for it.
+            val opensToResume = active.locationUnavailable
+            val primaryAction = when {
+                opensToResume -> null
+                active.isPaused -> WatchRecordingAction.RESUME
+                else -> WatchRecordingAction.PAUSE
+            }
             return PhoneRecordingTileContent(
                 title = resources.getString(
                     if (active.isPaused) R.string.tile_watch_paused_title else R.string.tile_watch_recording_title
@@ -113,15 +120,19 @@ data class PhoneRecordingTileContent(
                 headline = WatchFigureFormatter.minutes(resources, elapsedSeconds),
                 detail = WatchFigureFormatter.distance(resources, active.distanceMeters, active.distanceUnit),
                 trail = active.trailName,
-                primaryAction = if (active.isPaused) WatchRecordingAction.RESUME else WatchRecordingAction.PAUSE,
+                primaryAction = primaryAction,
                 primaryLabel = resources.getString(
-                    if (active.isPaused) R.string.action_resume else R.string.action_pause
+                    when {
+                        opensToResume -> R.string.tile_open
+                        active.isPaused -> R.string.action_resume
+                        else -> R.string.action_pause
+                    }
                 ),
                 primaryDescription = resources.getString(
-                    if (active.isPaused) {
-                        R.string.watch_action_resume_description
-                    } else {
-                        R.string.watch_action_pause_description
+                    when {
+                        opensToResume -> R.string.tile_open
+                        active.isPaused -> R.string.watch_action_resume_description
+                        else -> R.string.watch_action_pause_description
                     }
                 ),
                 isClockRunning = !active.isPaused,

@@ -36,6 +36,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
+import app.openhikes.core.ui.format.rememberIs24HourClock
 import app.openhikes.core.ui.photo.FullScreenPhotoViewer
 import app.openhikes.core.ui.photo.PhotoCaption
 import app.openhikes.core.ui.photo.PhotoPageNotice
@@ -126,6 +127,7 @@ fun HikePhotoViewerScreen(
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
     zoneId: ZoneId = ZoneId.systemDefault(),
+    is24Hour: Boolean = rememberIs24HourClock(),
     decodedPhotos: Map<String, ImageBitmap> = emptyMap(),
     barsInitiallyVisible: Boolean = true
 ) {
@@ -136,10 +138,10 @@ fun HikePhotoViewerScreen(
     }
     val captionWords = rememberPhotoCaptionWords()
     val current = uiState.currentPhoto
-    val caption = remember(current, uiState.hikeTitle, captionWords, zoneId) {
+    val caption = remember(current, uiState.hikeTitle, captionWords, zoneId, is24Hour) {
         current?.let { photo ->
             PhotoCaption.hikePhoto(photo, uiState.hikeTitle, captionWords) { epochMillis ->
-                PhotoPresentationFormatter.formatTimestamp(epochMillis, zoneId)
+                PhotoPresentationFormatter.formatTimestamp(epochMillis, zoneId, is24Hour = is24Hour)
             }
         }
     }

@@ -55,6 +55,7 @@
     <string name="following_label">Urmați traseul</string>
     <string name="remove_action">Eliminați de pe ceas</string>
     <string name="remove_confirm_title">Eliminați acest traseu de pe ceas?</string>
+    <string name="remove_failed">Acest ceas nu a putut elimina traseul. Încercați din nou.</string>
     <string name="remove_confirm_body">Îl puteți trimite din nou de pe telefon.</string>
     <string name="follow_stop">Opriți urmărirea</string>
     <string name="follow_left">Mai sunt %1$s</string>
@@ -105,6 +106,7 @@
     <string name="record_refusal_storage">Spațiul de stocare al acestui ceas este plin. Eliberează spațiu, apoi încearcă din nou.</string>
     <string name="record_refusal_service">Acest ceas nu a putut porni înregistrarea. Încearcă din nou.</string>
     <string name="record_paused_service">În pauză, deoarece acest ceas nu a putut continua înregistrarea cu ecranul stins. Reia înregistrarea ca să continui.</string>
+    <string name="record_paused_location">În pauză, deoarece acest ceas nu a putut obține localizarea ta. Reia înregistrarea ca să încerci din nou.</string>
     <string name="record_storage_full">Spațiul de stocare al acestui ceas este plin, așa că pozițiile noi nu se salvează.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d drumeție așteaptă telefonul</item>
@@ -122,6 +124,7 @@
     <string name="record_discard">Renunță la drumeție</string>
     <string name="record_discard_confirm_title">Renunți la această drumeție?</string>
     <string name="record_discard_confirm_body">Nu a fost salvată nicăieri, deci nu poate fi recuperată.</string>
+    <string name="record_discard_rejected_confirm_body">Începută la %1$s. Nu a fost salvată nicăieri, deci nu poate fi recuperată.</string>
     <string name="record_discard_failed">Acest ceas nu a putut renunța la drumeție. Încearcă din nou mai târziu.</string>
     <string name="record_interrupted_title">Drumeție întreruptă</string>
     <string name="record_interrupted_body">Înregistrarea s-a oprit la %1$s. Tot ce era înainte se păstrează.</string>

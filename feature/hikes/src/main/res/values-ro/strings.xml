@@ -277,6 +277,25 @@
     <string name="hike_detail_share_gpx">Distribuie fișierul GPX</string>
     <string name="hike_detail_save_gpx">Salvează GPX în Fișiere</string>
     <string name="hike_detail_save_with_photos">Salvează drumeția cu fotografii în Fișiere</string>
+    <string name="hike_archive_partial_dialog_title">Unele fotografii nu sunt disponibile</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d fotografie nu se află pe acest dispozitiv și nu va fi inclusă.</item>
+        <item quantity="few">%1$d fotografii nu se află pe acest dispozitiv și nu vor fi incluse.</item>
+        <item quantity="other">%1$d de fotografii nu se află pe acest dispozitiv și nu vor fi incluse.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Salvează cu %1$d fotografie</item>
+        <item quantity="few">Salvează cu %1$d fotografii</item>
+        <item quantity="other">Salvează cu %1$d de fotografii</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Partajează cu %1$d fotografie</item>
+        <item quantity="few">Partajează cu %1$d fotografii</item>
+        <item quantity="other">Partajează cu %1$d de fotografii</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Nu există fotografii disponibile</string>
+    <string name="hike_archive_no_photos_save_body">Nicio fotografie a acestei drumeții nu se află pe acest dispozitiv. Poți salva în continuare fișierul GPX.</string>
+    <string name="hike_archive_no_photos_share_body">Nicio fotografie a acestei drumeții nu se află pe acest dispozitiv. Poți partaja în continuare fișierul GPX.</string>
     <string name="hike_detail_share_picture">Partajați o imagine</string>
     <string name="hike_detail_share_sheet_title">Distribuie drumeția</string>
     <string name="hike_detail_offline_paused_conserving">Descărcarea este întreruptă până se dezactivează Economisirea bateriei și dispozitivul se răcește, apoi continuă singură.</string>

@@ -6,6 +6,7 @@ import app.openhikes.core.common.TextBound
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.Mercator
+import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -25,7 +26,14 @@ class OverpassRemarkException(val remark: String, val kind: OverpassRemarkKind =
 }
 
 /**
- * Decodes OpenStreetMap elements from Overpass `out tags center` JSON or pre-built `OHPS` squares
+ * A place decoded from Overpass with the ground it covers: its bounding box for a way or relation,
+ * the point itself for a node. A search keeps it when [footprint] meets the searched boxes, the
+ * rule place squares use, so a campsite reaching into the view is kept live and from the cache.
+ */
+data class OverpassPlace(val place: TrailPoint, val footprint: PlaceSearchBox)
+
+/**
+ * Decodes OpenStreetMap elements from Overpass `out tags bb` JSON or pre-built `OHPS` squares
  * through one shared rule set so both sources produce identical [TrailPoint] values.
  */
 object TrailPointDecoding {
@@ -39,7 +47,16 @@ object TrailPointDecoding {
     fun decodeOverpassResponse(
         bytes: ByteArray,
         showing: Set<TrailPlaceSymbol> = TrailPlaceSymbol.entries.toSet()
-    ): List<TrailPoint> {
+    ): List<TrailPoint> = decodeOverpassPlaces(bytes, showing).map(OverpassPlace::place)
+
+    /**
+     * Parses every recognized place with its [OverpassPlace.footprint]. A way or relation's pin is
+     * the center of its `bounds`, as Overpass's own `center` is, unless the element carries one.
+     */
+    fun decodeOverpassPlaces(
+        bytes: ByteArray,
+        showing: Set<TrailPlaceSymbol> = TrailPlaceSymbol.entries.toSet()
+    ): List<OverpassPlace> {
         val response = json.decodeFromString<OverpassResponse>(bytes.decodeToString())
         val remark = response.remark?.trim()?.takeIf { it.isNotEmpty() }
         if (remark != null) {
@@ -85,14 +102,15 @@ object TrailPointDecoding {
         }
     }
 
-    private fun decodeElement(element: OverpassElement, showing: Set<TrailPlaceSymbol>): TrailPoint? {
+    private fun decodeElement(element: OverpassElement, showing: Set<TrailPlaceSymbol>): OverpassPlace? {
         val type = element.type
         val id = element.id
-        val lat = element.lat ?: element.center?.lat
-        val lon = element.lon ?: element.center?.lon
+        val bounds = element.bounds
+        val lat = element.lat ?: element.center?.lat ?: bounds?.let { (it.minlat + it.maxlat) / 2.0 }
+        val lon = element.lon ?: element.center?.lon ?: bounds?.let { (it.minlon + it.maxlon) / 2.0 }
         val hasIdentity = type != null && id != null
         val hasCoordinates = lat != null && lon != null
-        return if (hasIdentity && hasCoordinates) {
+        val place = if (hasIdentity && hasCoordinates) {
             place(
                 elementType = type,
                 id = id,
@@ -104,6 +122,11 @@ object TrailPointDecoding {
         } else {
             null
         }
+        return place?.let { decoded ->
+            val footprint = bounds?.let { PlaceSearchBox(it.minlat, it.minlon, it.maxlat, it.maxlon) }
+                ?: decoded.coordinate.let { PlaceSearchBox(it.latitude, it.longitude, it.latitude, it.longitude) }
+            OverpassPlace(decoded, footprint)
+        }
     }
 
     @Serializable
@@ -113,12 +136,16 @@ object TrailPointDecoding {
     private data class OverpassCenter(val lat: Double, val lon: Double)
 
     @Serializable
+    private data class OverpassBounds(val minlat: Double, val minlon: Double, val maxlat: Double, val maxlon: Double)
+
+    @Serializable
     private data class OverpassElement(
         val type: String? = null,
         val id: Long? = null,
         val lat: Double? = null,
         val lon: Double? = null,
         val center: OverpassCenter? = null,
+        val bounds: OverpassBounds? = null,
         val tags: Map<String, String> = emptyMap()
     )
 }

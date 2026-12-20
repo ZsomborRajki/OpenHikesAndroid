@@ -260,6 +260,22 @@
     <string name="hike_detail_share_gpx">GPX-fájl megosztása</string>
     <string name="hike_detail_save_gpx">GPX mentése a Fájlokba</string>
     <string name="hike_detail_save_with_photos">Túra mentése fotókkal a Fájlokba</string>
+    <string name="hike_archive_partial_dialog_title">Néhány fotó nem érhető el</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d fotó nincs ezen az eszközön, ezért nem kerül bele.</item>
+        <item quantity="other">%1$d fotó nincs ezen az eszközön, ezért nem kerülnek bele.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Mentés %1$d fotóval</item>
+        <item quantity="other">Mentés %1$d fotóval</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Megosztás %1$d fotóval</item>
+        <item quantity="other">Megosztás %1$d fotóval</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Nincsenek elérhető fotók</string>
+    <string name="hike_archive_no_photos_save_body">A túra egyik fotója sincs ezen az eszközön. Helyette továbbra is elmentheted a GPX-fájlt.</string>
+    <string name="hike_archive_no_photos_share_body">A túra egyik fotója sincs ezen az eszközön. Helyette továbbra is megoszthatod a GPX-fájlt.</string>
     <string name="hike_detail_share_picture">Kép megosztása</string>
     <string name="hike_detail_share_sheet_title">Túra megosztása</string>
     <string name="hike_detail_offline_paused_conserving">A letöltés szünetel, amíg az akkumulátorkímélő ki nem kapcsol és az eszköz le nem hűl, aztán magától folytatódik.</string>

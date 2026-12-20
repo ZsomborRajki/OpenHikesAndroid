@@ -65,6 +65,8 @@ sealed interface WatchRecordingState {
         val hasFix: Boolean,
         /** Paused because the service that records with the screen off was lost: Resume retries. */
         val serviceRefused: Boolean = false,
+        /** Paused because the watch's location feed ended: Resume retries from the foreground. */
+        val locationUnavailable: Boolean = false,
         /** The watch's storage is full: fixes since are not written, so not counted. */
         val storageFull: Boolean = false
     ) : WatchRecordingState {

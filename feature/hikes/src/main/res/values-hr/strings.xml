@@ -277,6 +277,25 @@
     <string name="hike_detail_share_gpx">Podijeli GPX datoteku</string>
     <string name="hike_detail_save_gpx">Spremi GPX u datoteke</string>
     <string name="hike_detail_save_with_photos">Spremi turu s fotografijama u datoteke</string>
+    <string name="hike_archive_partial_dialog_title">Neke fotografije nisu dostupne</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d fotografija nije na ovom uređaju i neće biti uključena.</item>
+        <item quantity="few">%1$d fotografije nisu na ovom uređaju i neće biti uključene.</item>
+        <item quantity="other">%1$d fotografija nije na ovom uređaju i neće biti uključeno.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Spremi s %1$d fotografijom</item>
+        <item quantity="few">Spremi s %1$d fotografije</item>
+        <item quantity="other">Spremi s %1$d fotografija</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Dijeli s %1$d fotografijom</item>
+        <item quantity="few">Dijeli s %1$d fotografije</item>
+        <item quantity="other">Dijeli s %1$d fotografija</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Nema dostupnih fotografija</string>
+    <string name="hike_archive_no_photos_save_body">Nijedna fotografija ove ture nije na ovom uređaju. Umjesto toga možete spremiti GPX datoteku.</string>
+    <string name="hike_archive_no_photos_share_body">Nijedna fotografija ove ture nije na ovom uređaju. Umjesto toga možete podijeliti GPX datoteku.</string>
     <string name="hike_detail_share_picture">Dijeli sliku</string>
     <string name="hike_detail_share_sheet_title">Podijeli turu</string>
     <string name="hike_detail_offline_paused_conserving">Preuzimanje je pauzirano dok se ne isključi štednja baterije i uređaj ne ohladi, a zatim se samo nastavlja.</string>

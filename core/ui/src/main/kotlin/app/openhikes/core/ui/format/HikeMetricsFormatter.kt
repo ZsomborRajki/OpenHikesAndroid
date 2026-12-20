@@ -222,20 +222,16 @@ object HikeMetricsFormatter {
     fun formatDateTime(
         epochMillis: Long,
         locale: Locale = Locale.getDefault(),
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): String = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-        .withLocale(locale)
-        .withZone(zoneId)
-        .format(Instant.ofEpochMilli(epochMillis))
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        is24Hour: Boolean? = null
+    ): String = ClockFormat.formatDateTime(epochMillis, locale, zoneId, is24Hour)
 
     fun formatTimeOfDay(
         epochMillis: Long,
         locale: Locale = Locale.getDefault(),
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): String = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-        .withLocale(locale)
-        .withZone(zoneId)
-        .format(Instant.ofEpochMilli(epochMillis))
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        is24Hour: Boolean? = null
+    ): String = ClockFormat.formatTimeOfDay(epochMillis, locale, zoneId, is24Hour)
 
     fun distanceInMajorUnit(meters: Double, unit: DistanceUnit): Double {
         val safeMeters = meters.coerceAtLeast(0.0)

@@ -92,6 +92,9 @@ class RecordingViewModel @Inject constructor(
     private val keptActions = KeptRecordingActions(recordingController, hikeRepository, viewModelScope)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
+
+    /** The 12/24-hour clock the photo pins announce their times on, as the route last saw it. */
+    private val clockPreferenceState = MutableStateFlow(photoPinWords.is24HourClock())
     private var pendingSaveSessionId: String? = null
 
     /** The session whose save the hiker's Save in the name question began, until it asks once. */
@@ -276,6 +279,11 @@ class RecordingViewModel @Inject constructor(
         mapClaimCoordinator.releaseClaim(RecordingRoute)
     }
 
+    /** The route's report of the reader's 12/24-hour clock, so the photo pins announce times on it. */
+    fun onClockPreferenceChanged(is24Hour: Boolean) {
+        clockPreferenceState.value = is24Hour
+    }
+
     fun consumePendingOpenPlace() {
         pendingOpenPlaceIdState.value = null
     }
@@ -394,7 +402,7 @@ class RecordingViewModel @Inject constructor(
 
     private fun observeRecordingKeepsakes() {
         viewModelScope.launch {
-            activeDraftFlow.collect { draft ->
+            combine(activeDraftFlow, clockPreferenceState, ::Pair).collect { (draft, is24Hour) ->
                 val placePins = draft.places.map { place ->
                     MapPlacePin(
                         id = place.id,
@@ -418,9 +426,17 @@ class RecordingViewModel @Inject constructor(
                         MapPhotoPinItem(
                             pin = pin,
                             tintHex = tint,
-                            spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, photoPinWords),
+                            spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(
+                                pin,
+                                photoPinWords,
+                                is24Hour = is24Hour
+                            ),
                             subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
-                            previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin, photoPinWords)
+                            previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(
+                                pin,
+                                photoPinWords,
+                                is24Hour = is24Hour
+                            )
                         )
                     }
                     trailPhotosOverlayState.setClaim(

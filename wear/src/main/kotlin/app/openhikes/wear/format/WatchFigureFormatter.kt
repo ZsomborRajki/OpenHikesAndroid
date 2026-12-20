@@ -8,7 +8,9 @@ import android.icu.number.NumberFormatter.UnitWidth
 import android.icu.number.Precision
 import android.icu.text.ListFormatter
 import android.icu.util.MeasureUnit
+import android.text.format.DateFormat
 import androidx.annotation.StringRes
+import app.openhikes.core.model.ClockPattern
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionManeuver
@@ -23,7 +25,6 @@ import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.max
 
@@ -169,15 +170,23 @@ object WatchFigureFormatter {
      * When something happened: its time of day in [zone], with its date as well when that was not
      * the day [nowEpochMillis] falls on.
      */
-    fun timeOfDay(epochMillis: Long, nowEpochMillis: Long, zone: ZoneId, locale: Locale): String {
+    fun timeOfDay(
+        epochMillis: Long,
+        nowEpochMillis: Long,
+        zone: ZoneId,
+        locale: Locale,
+        is24Hour: Boolean? = null
+    ): String {
         val at = Instant.ofEpochMilli(epochMillis).atZone(zone)
         val today = Instant.ofEpochMilli(nowEpochMillis).atZone(zone).toLocalDate()
-        val formatter = if (at.toLocalDate() == today) {
-            DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-        } else {
-            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
+        val hourSkeleton = when (is24Hour) {
+            true -> "Hm"
+            false -> "hm"
+            null -> "jm"
         }
-        return formatter.withLocale(locale).format(at)
+        val skeleton = if (at.toLocalDate() == today) hourSkeleton else "yyMMdd$hourSkeleton"
+        val pattern = ClockPattern.keepDayPeriodTogether(DateFormat.getBestDateTimePattern(locale, skeleton))
+        return DateTimeFormatter.ofPattern(pattern, locale).format(at)
     }
 
     /** A reading that stays true for a minute, for surfaces that cannot tick every second. */

@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.wear.compose.foundation.AmbientModeManager
+import androidx.wear.compose.foundation.LocalAmbientModeManager
+import androidx.wear.compose.foundation.rememberAmbientModeManager
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.SwipeToDismissBox
 import app.openhikes.core.model.WatchTrail
@@ -45,10 +49,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) openRequest = screenRequested(intent)
         setContent {
-            OpenHikesWatchTheme {
-                AppScaffold {
-                    WatchApp(openRequest = openRequest, onOpenHandled = { openRequest = null })
-                }
+            WatchRoot {
+                WatchApp(openRequest = openRequest, onOpenHandled = { openRequest = null })
             }
         }
     }
@@ -85,6 +87,22 @@ private const val FOLLOW = "follow"
 private const val TRAIL_PREFIX = "trail:"
 private const val NO_SCREEN = "none"
 
+/**
+ * The watch's theme and scaffold, with the activity's ambient state provided so the recording
+ * clocks drop their seconds when the wrist drops and the scaffold's time of day keeps showing.
+ */
+@Composable
+internal fun WatchRoot(
+    ambientModeManager: AmbientModeManager = rememberAmbientModeManager(),
+    content: @Composable () -> Unit
+) {
+    CompositionLocalProvider(LocalAmbientModeManager provides ambientModeManager) {
+        OpenHikesWatchTheme {
+            AppScaffold { content() }
+        }
+    }
+}
+
 @Composable
 private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel: TrailsViewModel = hiltViewModel()) {
     var stack by rememberSaveable { mutableStateOf(listOf(HOME)) }
@@ -94,6 +112,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
     val phone by viewModel.phone.collectAsStateWithLifecycle()
     val recording by viewModel.recording.collectAsStateWithLifecycle()
     val waiting by viewModel.waiting.collectAsStateWithLifecycle()
+    val removeFailedHikeId by viewModel.removeFailedHikeId.collectAsStateWithLifecycle()
     OnEachShowing(viewModel::onShown)
     NotificationPermissionRequest()
     LaunchedEffect(openRequest) {
@@ -132,6 +151,7 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
                     trail = shelf?.trail(hikeId),
                     isShelfLoaded = shelf != null,
                     isFollowing = following?.hikeId == hikeId,
+                    removeFailed = removeFailedHikeId == hikeId,
                     serviceRefused = followServiceRefusedHikeId == hikeId,
                     hasPreciseLocation = viewModel::hasPreciseLocation,
                     onFollow = { viewModel.follow(hikeId) },
@@ -189,13 +209,15 @@ private fun ScreenStack(stack: List<String>, onPop: () -> Unit, screen: @Composa
 
 /**
  * A kept trail. Following asks for precise location the first time, as the phone does when
- * following starts, never at launch.
+ * following starts, never at launch. Remove closes the screen only once the shelf no longer has
+ * the trail; a removal the watch could not save keeps it open, saying so.
  */
 @Composable
 internal fun TrailRoute(
     trail: WatchTrail?,
     isShelfLoaded: Boolean,
     isFollowing: Boolean,
+    removeFailed: Boolean,
     serviceRefused: Boolean,
     hasPreciseLocation: () -> Boolean,
     onFollow: () -> Boolean,
@@ -230,11 +252,9 @@ internal fun TrailRoute(
             }
         },
         onOpenFollow = onFollowing,
-        onRemove = {
-            onRemove()
-            onGone()
-        },
-        modifier = modifier
+        onRemove = onRemove,
+        modifier = modifier,
+        removeFailed = removeFailed
     )
 }
 
@@ -257,7 +277,11 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         needsPermission = !viewModel.hasPreciseLocation()
         if (!needsPermission) {
-            if (afterPermission == AFTER_PERMISSION_CONTINUE) viewModel.continueInterrupted() else viewModel.start()
+            when (afterPermission) {
+                AFTER_PERMISSION_CONTINUE -> viewModel.continueInterrupted()
+                AFTER_PERMISSION_RESUME -> viewModel.resume()
+                else -> viewModel.start()
+            }
         }
         afterPermission = null
     }
@@ -275,7 +299,7 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
         WatchRecordingActions(
             onStart = { withLocation(AFTER_PERMISSION_START, viewModel::start) },
             onPause = viewModel::pause,
-            onResume = viewModel::resume,
+            onResume = { withLocation(AFTER_PERMISSION_RESUME, viewModel::resume) },
             onStop = viewModel::stop,
             onContinue = { withLocation(AFTER_PERMISSION_CONTINUE, viewModel::continueInterrupted) },
             onSaveInterrupted = viewModel::saveInterrupted,
@@ -298,6 +322,7 @@ private fun WatchRecordingRoute(modifier: Modifier = Modifier, viewModel: WatchR
 
 private const val AFTER_PERMISSION_START = "start"
 private const val AFTER_PERMISSION_CONTINUE = "continue"
+private const val AFTER_PERMISSION_RESUME = "resume"
 
 /**
  * Collects the phone's hike for [PhoneRecordingScreen] and keeps the phone's watching lease open

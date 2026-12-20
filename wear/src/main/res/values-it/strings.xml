@@ -55,6 +55,7 @@
     <string name="following_label">Stai seguendo</string>
     <string name="remove_action">Rimuovi dall’orologio</string>
     <string name="remove_confirm_title">Rimuovere questo percorso dall’orologio?</string>
+    <string name="remove_failed">Questo orologio non è riuscito a rimuovere il percorso. Riprova.</string>
     <string name="remove_confirm_body">Puoi inviarlo di nuovo dal telefono.</string>
     <string name="follow_stop">Smetti di seguire</string>
     <string name="follow_left">Ancora %1$s</string>
@@ -105,6 +106,7 @@
     <string name="record_refusal_storage">Lo spazio su questo orologio è esaurito. Libera dello spazio, poi riprova.</string>
     <string name="record_refusal_service">Questo orologio non è riuscito ad avviare la registrazione. Riprova.</string>
     <string name="record_paused_service">In pausa perché questo orologio non è riuscito a continuare a registrare a schermo spento. Riprendi la registrazione per continuare.</string>
+    <string name="record_paused_location">In pausa perché questo orologio non è riuscito a rilevare la tua posizione. Riprendi la registrazione per riprovare.</string>
     <string name="record_storage_full">Lo spazio su questo orologio è esaurito, quindi le nuove posizioni non vengono salvate.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d escursione in attesa del telefono</item>
@@ -122,6 +124,7 @@
     <string name="record_discard">Scarta escursione</string>
     <string name="record_discard_confirm_title">Scartare questa escursione?</string>
     <string name="record_discard_confirm_body">Non è stata salvata da nessuna parte, quindi non può essere recuperata.</string>
+    <string name="record_discard_rejected_confirm_body">Iniziata alle %1$s. Non è stata salvata da nessuna parte, quindi non può essere recuperata.</string>
     <string name="record_discard_failed">Questo orologio non è riuscito a scartare l’escursione. Riprova più tardi.</string>
     <string name="record_interrupted_title">Escursione interrotta</string>
     <string name="record_interrupted_body">Registrazione interrotta alle %1$s. Tutto ciò che precede è stato conservato.</string>

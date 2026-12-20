@@ -187,6 +187,19 @@ class PhoneRecordingTileContentTest {
     }
 
     @Test
+    fun aWatchHikePausedForEndedLocationOpensTheAppToResume() {
+        val walk = WatchRecordingFixtures.active(isPaused = true).copy(locationUnavailable = true)
+
+        val content = PhoneRecordingTileContent.fromWatch(resources, walk, nowEpochMillis = Long.MAX_VALUE / 2)
+
+        assertThat(content.title).isEqualTo("Watch paused")
+        assertThat(content.primaryAction).isNull()
+        assertThat(content.primaryLabel).isEqualTo("Open")
+        assertThat(content.opensWatchWalk).isTrue()
+        assertThat(content.isClockRunning).isFalse()
+    }
+
+    @Test
     fun withTheWatchNotRecordingTheTileShowsThePhonesHike() {
         val content = PhoneRecordingTileContent.from(
             resources = resources,

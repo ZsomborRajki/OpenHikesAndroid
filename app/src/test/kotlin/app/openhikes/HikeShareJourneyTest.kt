@@ -1,5 +1,6 @@
 package app.openhikes
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -7,6 +8,7 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -19,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FileProviderRootsRule
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -181,6 +184,167 @@ class HikeShareJourneyTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "+de")
+    fun sharingWithAnOriginalGoneSaysHowManyAreMissingAndSharesOnlyWhatIsLeftOnceTheHikerAgrees() {
+        ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 2)).use { scenario ->
+            openSeededHike()
+            val photos = seededPhotos()
+            assertThat(photos).hasSize(2)
+            checkNotNull(runBlocking { photoStore.originalFile(photos[1]) }).delete()
+
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SHARE_ARCHIVE_BUTTON)
+            awaitPartialPrompt(confirmLabelRes = HikesR.plurals.hike_archive_partial_share_confirm)
+            scenario.onActivity { assertThat(shadowOf(it).peekNextStartedActivity()).isNull() }
+            assertThat(sharedFiles()).isEmpty()
+
+            // Cancel hands nothing off and leaves nothing behind.
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CANCEL_BUTTON).performClick()
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+            scenario.onActivity { assertThat(shadowOf(it).peekNextStartedActivity()).isNull() }
+            assertThat(sharedFiles()).isEmpty()
+
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SHARE_ARCHIVE_BUTTON)
+            awaitPartialPrompt(confirmLabelRes = HikesR.plurals.hike_archive_partial_share_confirm)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CONFIRM_BUTTON).performClick()
+            val chooser = awaitStartedActivity(scenario)
+            val zipUri = sharedUri(sentIntent(chooser), chooser)
+            val entries = context.contentResolver.openInputStream(zipUri)!!.use { zipEntryNames(it.readBytes()) }
+            assertThat(entries.filter { it.endsWith(".gpx") }).hasSize(1)
+            assertThat(entries.filter { "/Photos/" in it }).hasSize(1)
+        }
+    }
+
+    @Test
+    fun savingWhileAnOriginalGoesAsksAgainKeepsTheOldCopyAndSavesEverythingOnceItIsBack() {
+        ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 2)).use { scenario ->
+            openSeededHike()
+            val photos = seededPhotos()
+            val destination = File(context.filesDir, "exports/hike.zip").apply {
+                parentFile!!.mkdirs()
+                writeBytes(PREVIOUS_COPY)
+            }
+            val destinationUri = Uri.fromFile(destination)
+
+            // Every original is there, so Files opens straight away; one goes while it is open.
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SAVE_ARCHIVE_BUTTON)
+            awaitSavePicker(scenario)
+            val goneFile = checkNotNull(runBlocking { photoStore.originalFile(photos[1]) })
+            val goneBytes = goneFile.readBytes()
+            assertThat(goneFile.delete()).isTrue()
+            scenario.answerSavePicker(destinationUri)
+
+            awaitPartialPrompt(confirmLabelRes = HikesR.plurals.hike_archive_partial_save_confirm)
+            assertThat(destination.readBytes()).isEqualTo(PREVIOUS_COPY)
+            composeRule.onNodeWithText(context.getString(HikesR.string.hikes_export_success_message))
+                .assertDoesNotExist()
+
+            // Keeping what is there asks for a destination again and saves the one photo left.
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CONFIRM_BUTTON).performClick()
+            awaitSavePicker(scenario)
+            scenario.answerSavePicker(destinationUri)
+            awaitSaveSuccess()
+            assertThat(zipEntryNames(destination.readBytes()).filter { "/Photos/" in it }).hasSize(1)
+
+            // With the original back, Save opens Files without asking and writes both photos.
+            goneFile.writeBytes(goneBytes)
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SAVE_ARCHIVE_BUTTON)
+            awaitSavePicker(scenario)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_DIALOG).assertDoesNotExist()
+            scenario.answerSavePicker(destinationUri)
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                runCatching { zipEntryNames(destination.readBytes()).count { "/Photos/" in it } }.getOrNull() == 2
+            }
+            awaitSaveSuccess()
+        }
+    }
+
+    @Test
+    fun savingWithEveryOriginalGoneOffersTheGpxInsteadOfAZipWithoutPhotos() {
+        ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 2)).use { scenario ->
+            openSeededHike()
+            seededPhotos().forEach { photo -> checkNotNull(runBlocking { photoStore.originalFile(photo) }).delete() }
+
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SAVE_ARCHIVE_BUTTON)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithText(context.getString(HikesR.string.hike_archive_no_photos_save_body))
+                .assertExists()
+            scenario.onActivity { assertThat(shadowOf(it).peekNextStartedActivity()).isNull() }
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CONFIRM_BUTTON)
+                .assertTextEquals(context.getString(HikesR.string.hike_detail_save_gpx))
+                .performClick()
+            val picker = awaitSavePicker(scenario)
+            assertThat(picker.type).isEqualTo(GPX_MIME)
+            assertThat(picker.getStringExtra(Intent.EXTRA_TITLE)).endsWith(".gpx")
+        }
+    }
+
+    private fun seededPhotos(): List<HikePhoto> = runBlocking {
+        val id = hikeRepository.hikes.first().single().id
+        hikeRepository.observeHike(id).first()!!.photos
+    }
+
+    /** The partial prompt, worded from the app's resources for one missing photo and one kept. */
+    private fun awaitPartialPrompt(confirmLabelRes: Int) {
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_DIALOG),
+            WAIT_TIMEOUT_MILLIS
+        )
+        val resources = context.resources
+        composeRule.onNodeWithText(context.getString(HikesR.string.hike_archive_partial_dialog_title)).assertExists()
+        composeRule.onNodeWithText(resources.getQuantityString(HikesR.plurals.hike_archive_partial_dialog_body, 1, 1))
+            .assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CONFIRM_BUTTON)
+            .assertTextEquals(resources.getQuantityString(confirmLabelRes, 1, 1))
+    }
+
+    private fun awaitSavePicker(scenario: ActivityScenario<MainActivity>): Intent {
+        val picker = awaitStartedActivity(scenario)
+        assertThat(picker.action).isEqualTo(Intent.ACTION_CREATE_DOCUMENT)
+        return picker
+    }
+
+    private fun awaitSaveSuccess() {
+        composeRule.waitUntilExactlyOneExists(
+            hasText(context.getString(HikesR.string.hikes_export_success_message)),
+            WAIT_TIMEOUT_MILLIS
+        )
+    }
+
+    /** Answers the Save picker the archive's Save opened with [uri], the way the system does. */
+    private fun ActivityScenario<MainActivity>.answerSavePicker(uri: Uri) {
+        onActivity { activity ->
+            val shadow = shadowOf(activity)
+            val request = checkNotNull(shadow.nextStartedActivityForResult) { "Save opened no picker" }
+            assertThat(request.intent.action).isEqualTo(Intent.ACTION_CREATE_DOCUMENT)
+            shadow.receiveResult(request.intent, Activity.RESULT_OK, Intent().setData(uri))
+            shadow.clearNextStartedActivities()
+        }
+    }
+
+    private fun sharedFiles(): List<File> = File(context.cacheDir, SHARED_HIKES_DIR).walk().filter {
+        it.isFile
+    }.toList()
+
+    private fun zipEntryNames(bytes: ByteArray): List<String> {
+        val entries = mutableListOf<String>()
+        ZipInputStream(bytes.inputStream()).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                entries += entry.name
+                entry = zip.nextEntry
+            }
+        }
+        return entries
+    }
+
     private fun openSeededHike() {
         composeRule.waitUntilAtLeastOneExists(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE), WAIT_TIMEOUT_MILLIS)
         composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
@@ -249,5 +413,6 @@ class HikeShareJourneyTest {
         const val DATED_SUFFIX = "-\\d{4}-\\d{2}-\\d{2}"
         const val MAX_FILE_NAME_BYTES = 255
         const val SHARED_HIKES_DIR = "shared_hikes"
+        val PREVIOUS_COPY = "a complete copy saved earlier".toByteArray()
     }
 }

@@ -29,6 +29,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.format.rememberIs24HourClock
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.ZoneId
 
@@ -93,7 +94,8 @@ fun WalkSummaryScreen(
     onOpenPhoto: (String) -> Unit = {},
     onFindPhotos: () -> Unit = {},
     loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
-    zoneId: ZoneId = ZoneId.systemDefault()
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    is24Hour: Boolean = rememberIs24HourClock()
 ) {
     val walk = uiState.walk
 
@@ -112,6 +114,7 @@ fun WalkSummaryScreen(
                 uiState = uiState,
                 walk = walk,
                 zoneId = zoneId,
+                is24Hour = is24Hour,
                 callbacks = WalkSummaryListCallbacks(
                     scrubDistanceProvider = scrubDistanceProvider,
                     onScrubDistance = onScrubDistance,
@@ -180,6 +183,7 @@ private fun WalkSummaryList(
     uiState: WalkSummaryUiState,
     walk: HikeWalk,
     zoneId: ZoneId,
+    is24Hour: Boolean,
     callbacks: WalkSummaryListCallbacks,
     modifier: Modifier = Modifier
 ) {
@@ -214,7 +218,8 @@ private fun WalkSummaryList(
                 hikeTitle = uiState.hikeTitle,
                 tintHex = uiState.tintHex,
                 hasHike = uiState.hasHike,
-                zoneId = zoneId
+                zoneId = zoneId,
+                is24Hour = is24Hour
             )
         }
         item(key = "details") {
@@ -222,7 +227,8 @@ private fun WalkSummaryList(
                 walk = walk,
                 trailAscentMeters = uiState.trailAscentMeters,
                 distanceUnit = uiState.distanceUnit,
-                zoneId = zoneId
+                zoneId = zoneId,
+                is24Hour = is24Hour
             )
         }
         if (uiState.hasHike) {

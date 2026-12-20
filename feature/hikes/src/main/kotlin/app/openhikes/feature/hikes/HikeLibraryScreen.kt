@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -100,7 +99,8 @@ fun HikeLibraryRoute(
     showSearchHeader: Boolean = true,
     onOpenTotals: () -> Unit = {},
     onOpenWalk: (HikeId, String) -> Unit = { _, _ -> },
-    onImportGpxClick: (() -> Unit)? = null,
+    importRequested: Boolean = false,
+    onImportRequestConsumed: () -> Unit = {},
     viewModel: HikeLibraryViewModel = hiltViewModel(),
     historyViewModel: LibraryHistoryViewModel = hiltViewModel()
 ) {
@@ -118,8 +118,11 @@ fun HikeLibraryRoute(
         if (uris.isNotEmpty()) viewModel.onImportGpxUris(uris.map { it.toString() })
     }
 
-    val handleImportClick = onImportGpxClick ?: {
-        importLauncher.launch(arrayOf("*/*"))
+    LaunchedEffect(importRequested) {
+        if (importRequested) {
+            onImportRequestConsumed()
+            if (!viewModel.isImporting) importLauncher.launch(arrayOf("*/*"))
+        }
     }
 
     HikeLibraryScreen(
@@ -130,7 +133,6 @@ fun HikeLibraryRoute(
         onSearchFocusChanged = onSearchFocusChanged,
         onOpenSettings = onOpenSettings,
         onOpenTotals = onOpenTotals,
-        onImportGpxClick = handleImportClick,
         onOpenHike = onOpenHike,
         onRequestDelete = viewModel::onRequestDelete,
         onConfirmDelete = { viewModel.onConfirmDelete(onHikeDeleted) },
@@ -172,7 +174,6 @@ fun HikeLibraryScreen(
     onClearSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
-    onImportGpxClick: () -> Unit,
     onOpenHike: (HikeId) -> Unit,
     onRequestDelete: (HikeSummary) -> Unit,
     onConfirmDelete: () -> Unit,
@@ -233,7 +234,6 @@ fun HikeLibraryScreen(
             totalCount = uiState.hikes.size,
             isImporting = uiState.isImporting,
             importProgress = uiState.importProgress,
-            onImportGpxClick = onImportGpxClick,
             onStopImport = onStopImport
         )
         if (searchQuery.isBlank()) {
@@ -495,14 +495,13 @@ private fun rememberLibraryListState(
 
 /**
  * Title of the home sheet: what the sheet holds and how much of it, so the peeking sheet reads as
- * *My Hikes* the way a Google Maps sheet names what it lists. Import sits beside it.
+ * *My Hikes* the way a Google Maps sheet names what it lists.
  */
 @Composable
 private fun LibraryActionsHeader(
     totalCount: Int,
     isImporting: Boolean,
     importProgress: GpxImportProgress?,
-    onImportGpxClick: () -> Unit,
     onStopImport: () -> Unit
 ) {
     Row(
@@ -533,8 +532,8 @@ private fun LibraryActionsHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Spacer(modifier = Modifier.width(SearchChromeGap))
         if (isImporting) {
+            Spacer(modifier = Modifier.width(SearchChromeGap))
             // A slow cloud file, or a long batch, can be stopped; what is already imported stays.
             OutlinedButton(
                 onClick = onStopImport,
@@ -543,21 +542,6 @@ private fun LibraryActionsHeader(
                     .testTag(OpenHikesTestTags.IMPORT_GPX_STOP_BUTTON)
             ) {
                 Text(text = stringResource(R.string.hikes_import_stop))
-            }
-        } else {
-            FilledTonalButton(
-                onClick = onImportGpxClick,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = TouchTargetMinSize)
-                    .testTag(OpenHikesTestTags.IMPORT_GPX_BUTTON)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.UploadFile),
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                )
-                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                Text(text = stringResource(R.string.hikes_import_gpx))
             }
         }
     }

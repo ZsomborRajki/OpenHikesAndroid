@@ -55,6 +55,7 @@
     <string name="following_label">Je volgt</string>
     <string name="remove_action">Verwijder van horloge</string>
     <string name="remove_confirm_title">Deze route van je horloge verwijderen?</string>
+    <string name="remove_failed">Dit horloge kon de route niet verwijderen. Probeer het opnieuw.</string>
     <string name="remove_confirm_body">Je kunt hem opnieuw sturen vanaf je telefoon.</string>
     <string name="follow_stop">Stop met volgen</string>
     <string name="follow_left">Nog %1$s</string>
@@ -105,6 +106,7 @@
     <string name="record_refusal_storage">De opslag van dit horloge is vol. Maak wat ruimte vrij en probeer het opnieuw.</string>
     <string name="record_refusal_service">Dit horloge kon de opname niet starten. Probeer het opnieuw.</string>
     <string name="record_paused_service">Gepauzeerd omdat dit horloge niet kon blijven opnemen met het scherm uit. Hervat de opname om verder te gaan.</string>
+    <string name="record_paused_location">Gepauzeerd omdat dit horloge je locatie niet kon ophalen. Hervat de opname om het opnieuw te proberen.</string>
     <string name="record_storage_full">De opslag van dit horloge is vol, dus nieuwe posities worden niet bewaard.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d wandeling wacht op je telefoon</item>
@@ -121,6 +123,7 @@
     <string name="record_discard">Verwijder wandeling</string>
     <string name="record_discard_confirm_title">Deze wandeling verwijderen?</string>
     <string name="record_discard_confirm_body">Ze is nergens bewaard, dus ze kan niet worden hersteld.</string>
+    <string name="record_discard_rejected_confirm_body">Gestart om %1$s. Ze is nergens bewaard, dus ze kan niet worden hersteld.</string>
     <string name="record_discard_failed">Dit horloge kon de wandeling niet verwijderen. Probeer het later opnieuw.</string>
     <string name="record_interrupted_title">Wandeling onderbroken</string>
     <string name="record_interrupted_body">Opname gestopt om %1$s. Alles daarvoor blijft bewaard.</string>

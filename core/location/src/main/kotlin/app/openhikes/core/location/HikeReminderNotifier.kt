@@ -25,6 +25,7 @@ import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.HikeReminderPayload
 import app.openhikes.core.model.HikeReminderUrgency
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.is24HourClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.ZoneId
 import java.util.Locale
@@ -83,7 +84,8 @@ object HikeReminderFormatter {
         reminder: HikeReminder,
         distanceUnit: DistanceUnit,
         timeZoneId: String? = null,
-        locale: Locale = Locale.getDefault()
+        locale: Locale = Locale.getDefault(),
+        is24Hour: Boolean = context.is24HourClock()
     ): FormattedHikeReminder = when (val payload = reminder.payload) {
         is HikeReminderPayload.ResumeRecording -> FormattedHikeReminder(
             title = context.getString(R.string.reminder_resume_recording_title),
@@ -119,8 +121,8 @@ object HikeReminderFormatter {
                 body = context.getString(
                     R.string.reminder_after_dark_body,
                     payload.trailTitle.ifBlank { context.getString(R.string.reminder_trail_fallback_subject) },
-                    HikeMetricsFormatter.formatTimeOfDay(payload.finishAtEpochMillis, locale, zone),
-                    HikeMetricsFormatter.formatTimeOfDay(payload.civilDuskEpochMillis, locale, zone)
+                    HikeMetricsFormatter.formatTimeOfDay(payload.finishAtEpochMillis, locale, zone, is24Hour),
+                    HikeMetricsFormatter.formatTimeOfDay(payload.civilDuskEpochMillis, locale, zone, is24Hour)
                 ),
                 hikeId = payload.hikeId
             )

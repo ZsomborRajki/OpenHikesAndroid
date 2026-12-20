@@ -55,6 +55,7 @@
     <string name="following_label">Ви йдете</string>
     <string name="remove_action">Вилучити з годинника</string>
     <string name="remove_confirm_title">Вилучити цей маршрут із годинника?</string>
+    <string name="remove_failed">Годиннику не вдалося вилучити маршрут. Спробуйте ще раз.</string>
     <string name="remove_confirm_body">Його можна знову надіслати з телефона.</string>
     <string name="follow_stop">Завершити</string>
     <string name="follow_left">Залишилося %1$s</string>
@@ -105,6 +106,7 @@
     <string name="record_refusal_storage">На годиннику закінчилося місце. Звільніть трохи місця й спробуйте ще раз.</string>
     <string name="record_refusal_service">Годиннику не вдалося почати запис. Спробуйте ще раз.</string>
     <string name="record_paused_service">Призупинено: годинник не зміг продовжити запис з вимкненим екраном. Відновіть запис, щоб продовжити.</string>
+    <string name="record_paused_location">Призупинено: годинник не зміг визначити вашу геопозицію. Відновіть запис, щоб спробувати ще раз.</string>
     <string name="record_storage_full">На годиннику закінчилося місце, тому нові координати не зберігаються.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d похід чекає на телефон</item>
@@ -123,6 +125,7 @@
     <string name="record_discard">Видалити похід</string>
     <string name="record_discard_confirm_title">Видалити цей похід?</string>
     <string name="record_discard_confirm_body">Його ніде не збережено, тож відновити його неможливо.</string>
+    <string name="record_discard_rejected_confirm_body">Почато о %1$s. Його ніде не збережено, тож відновити його неможливо.</string>
     <string name="record_discard_failed">Годиннику не вдалося видалити похід. Спробуйте ще раз пізніше.</string>
     <string name="record_interrupted_title">Похід перервано</string>
     <string name="record_interrupted_body">Запис зупинився о %1$s. Усе, що було до цього, збережено.</string>

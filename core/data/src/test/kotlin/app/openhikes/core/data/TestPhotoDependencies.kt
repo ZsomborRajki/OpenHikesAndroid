@@ -41,6 +41,17 @@ internal class TestPhotoFileIo : PhotoFileIo {
 
     override suspend fun readPickedUri(uriString: String): PickedImagePayload? = pickedByUri[uriString]
 
+    override suspend fun copyPickedUriToFile(uriString: String, destination: File): PickedImageFileResult? {
+        val payload = pickedByUri[uriString]?.takeIf { it.bytes.size in 1..AndroidPhotoFileIo.MAX_IMAGE_BYTES }
+            ?: return null
+        destination.parentFile?.mkdirs()
+        destination.writeBytes(payload.bytes)
+        return PickedImageFileResult(
+            byteCount = payload.bytes.size.toLong(),
+            assetLocalIdentifier = payload.assetLocalIdentifier
+        )
+    }
+
     override suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit> {
         writtenArchiveByUri[uriString] = bytes
         return Result.success(Unit)

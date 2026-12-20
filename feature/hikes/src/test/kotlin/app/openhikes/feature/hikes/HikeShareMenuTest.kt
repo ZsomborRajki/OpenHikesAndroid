@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import app.openhikes.core.common.photos.HikeArchivePhotoAvailability
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -123,5 +124,96 @@ class HikeShareMenuTest {
     private fun openMenu() {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_SHARE_GPX_BUTTON))
+    }
+
+    @Test
+    fun partialArchivePromptShowsCountsAndConfirmsOrCancelsForSaveAndShare() {
+        val promptActions = mutableListOf<HikeArchivePromptAction>()
+        var prompt by mutableStateOf(
+            HikeArchivePhotosPrompt(
+                target = HikeArchiveExportTarget.SAVE_TO_FILES,
+                availability = HikeArchivePhotoAvailability(
+                    includedPhotoIds = setOf("p-1"),
+                    missingPhotoIds = setOf("p-2")
+                )
+            )
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeArchivePhotosPromptDialog(
+                    prompt = prompt,
+                    onAction = { promptActions += it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_DIALOG).assertExists()
+        composeRule.onNodeWithText("Some Photos Aren’t Available").assertExists()
+        composeRule.onNodeWithText("1 photo isn’t on this device and won’t be included.").assertExists()
+        composeRule.onNodeWithText("Save with 1 Photo").assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CANCEL_BUTTON).performClick()
+
+        prompt = HikeArchivePhotosPrompt(
+            target = HikeArchiveExportTarget.SHARE,
+            availability = HikeArchivePhotoAvailability(
+                includedPhotoIds = setOf("p-1", "p-2"),
+                missingPhotoIds = setOf("p-3", "p-4")
+            )
+        )
+        composeRule.onNodeWithText("2 photos aren’t on this device and won’t be included.").assertExists()
+        composeRule.onNodeWithText("Share with 2 Photos").assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CONFIRM_BUTTON).performClick()
+
+        assertThat(promptActions).containsExactly(
+            HikeArchivePromptAction.Dismiss,
+            HikeArchivePromptAction.Confirm
+        ).inOrder()
+    }
+
+    @Test
+    fun allMissingPhotosPromptOffersStandaloneGpxInsteadOfZip() {
+        val promptActions = mutableListOf<HikeArchivePromptAction>()
+        var prompt by mutableStateOf(
+            HikeArchivePhotosPrompt(
+                target = HikeArchiveExportTarget.SAVE_TO_FILES,
+                availability = HikeArchivePhotoAvailability(
+                    includedPhotoIds = emptySet(),
+                    missingPhotoIds = setOf("p-1", "p-2")
+                )
+            )
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeArchivePhotosPromptDialog(
+                    prompt = prompt,
+                    onAction = { promptActions += it }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("No Photos Available").assertExists()
+        composeRule.onNodeWithText(
+            "None of this hike’s photos are on this device. You can still save the GPX file instead."
+        ).assertExists()
+        composeRule.onNodeWithText("Save GPX to Files").assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CONFIRM_BUTTON).performClick()
+
+        prompt = HikeArchivePhotosPrompt(
+            target = HikeArchiveExportTarget.SHARE,
+            availability = HikeArchivePhotoAvailability(
+                includedPhotoIds = emptySet(),
+                missingPhotoIds = setOf("p-1")
+            )
+        )
+        composeRule.onNodeWithText(
+            "None of this hike’s photos are on this device. You can still share the GPX file instead."
+        ).assertExists()
+        composeRule.onNodeWithText("Share GPX File").assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CANCEL_BUTTON).performClick()
+
+        assertThat(promptActions).containsExactly(
+            HikeArchivePromptAction.Confirm,
+            HikeArchivePromptAction.Dismiss
+        ).inOrder()
     }
 }

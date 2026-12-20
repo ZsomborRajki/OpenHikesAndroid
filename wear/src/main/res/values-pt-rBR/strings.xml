@@ -55,6 +55,7 @@
     <string name="following_label">Seguindo</string>
     <string name="remove_action">Remover do relógio</string>
     <string name="remove_confirm_title">Remover esta trilha do seu relógio?</string>
+    <string name="remove_failed">Este relógio não conseguiu remover a trilha. Tente novamente.</string>
     <string name="remove_confirm_body">Você pode enviá-la de novo pelo telefone.</string>
     <string name="follow_stop">Parar de seguir</string>
     <string name="follow_left">Faltam %1$s</string>
@@ -105,6 +106,7 @@
     <string name="record_refusal_storage">Este relógio está sem armazenamento. Libere espaço e tente novamente.</string>
     <string name="record_refusal_service">Este relógio não conseguiu iniciar a gravação. Tente novamente.</string>
     <string name="record_paused_service">Pausada porque este relógio não conseguiu continuar gravando com a tela apagada. Retome a gravação para continuar.</string>
+    <string name="record_paused_location">Pausada porque este relógio não conseguiu obter a sua localização. Retome a gravação para tentar novamente.</string>
     <string name="record_storage_full">Este relógio está sem armazenamento, então as novas posições não estão sendo salvas.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d trilha aguardando o celular</item>
@@ -122,6 +124,7 @@
     <string name="record_discard">Descartar trilha</string>
     <string name="record_discard_confirm_title">Descartar esta trilha?</string>
     <string name="record_discard_confirm_body">Ela não foi salva em lugar nenhum, então não pode ser recuperada.</string>
+    <string name="record_discard_rejected_confirm_body">Iniciada às %1$s. Ela não foi salva em lugar nenhum, então não pode ser recuperada.</string>
     <string name="record_discard_failed">Este relógio não conseguiu descartar a trilha. Tente novamente mais tarde.</string>
     <string name="record_interrupted_title">Trilha interrompida</string>
     <string name="record_interrupted_body">A gravação parou às %1$s. Tudo antes disso foi mantido.</string>

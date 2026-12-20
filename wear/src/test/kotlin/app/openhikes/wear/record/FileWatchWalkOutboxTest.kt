@@ -5,6 +5,8 @@ import app.openhikes.core.model.WatchWalkRejection
 import app.openhikes.core.model.WatchWalkRetryCount
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -217,6 +219,30 @@ class FileWatchWalkOutboxTest {
 
         reopened.remove("a")
         assertThat(reopened.retryCount("a")).isNull()
+        assertThat(directory.listFiles().orEmpty()).isEmpty()
+    }
+
+    @Test
+    fun aFailedRemovalThrowsAndKeepsTheWalkAndItsSidecars() {
+        outbox.put(WatchRecordingFixtures.walk(id = "a"))
+        val rejection = WatchWalkRejection(digest = "d".repeat(64), phoneVersion = 7L, watchVersion = 3L)
+        val count = WatchWalkRetryCount("d".repeat(64), 2)
+        outbox.markRejected("a", rejection)
+        outbox.markRetryCount("a", count)
+
+        val failing = FileWatchWalkOutbox(directory) { file ->
+            !file.name.endsWith(".walk") && file.delete()
+        }
+
+        assertThrows(IOException::class.java) { failing.remove("a") }
+
+        val reopened = FileWatchWalkOutbox(directory)
+        assertThat(reopened.waiting().map { it.walkId }).containsExactly("a")
+        assertThat(reopened.rejection("a")).isEqualTo(rejection)
+        assertThat(reopened.retryCount("a")).isEqualTo(count)
+
+        reopened.remove("a")
+        assertThat(reopened.waiting()).isEmpty()
         assertThat(directory.listFiles().orEmpty()).isEmpty()
     }
 }

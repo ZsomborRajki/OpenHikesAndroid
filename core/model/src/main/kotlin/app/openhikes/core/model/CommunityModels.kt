@@ -85,13 +85,15 @@ data class CommunityVisibleSpan(val latitudeDelta: Double, val longitudeDelta: D
 
 /**
  * Geographic search circle (and optional visible viewport rectangle) for Community trails and
- * Wikimedia Commons area photos.
+ * Wikimedia Commons area photos. [bounds], when set, is the visible ground the trail search asks
+ * about, in place of the spans taken symmetrically around [center].
  */
 @Serializable
 data class CommunitySearchArea(
     val center: GeoCoordinate,
     val radiusMeters: Double,
-    val visibleSpan: CommunityVisibleSpan? = null
+    val visibleSpan: CommunityVisibleSpan? = null,
+    val bounds: GeoBoundingBox? = null
 )
 
 /**

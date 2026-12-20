@@ -105,6 +105,9 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
     private val wikidataState = MutableStateFlow<WikidataPlace?>(null)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
+
+    /** The 12/24-hour clock the photo pins announce their times on, as the route last saw it. */
+    private val clockPreferenceState = MutableStateFlow(photoPinWords.is24HourClock())
     private var lastLoadedWikidataItem: String? = null
 
     @Volatile
@@ -328,6 +331,11 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
         editorState.update { it.copy(showShareFailure = false) }
     }
 
+    /** The route's report of the reader's 12/24-hour clock, so the photo pins announce times on it. */
+    fun onClockPreferenceChanged(is24Hour: Boolean) {
+        clockPreferenceState.value = is24Hour
+    }
+
     fun consumeOpenPlace() {
         pendingOpenPlaceIdState.value = null
     }
@@ -371,23 +379,32 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
 
     private fun observePlacePhotoPins() {
         viewModelScope.launch {
-            hikeRepository.observeHike(hikeId)
-                .map { hike -> hike?.let { it.photosOfPlace(placeId) to it.tintHex } }
-                .distinctUntilChanged()
+            combine(
+                hikeRepository.observeHike(hikeId)
+                    .map { hike -> hike?.let { it.photosOfPlace(placeId) to it.tintHex } }
+                    .distinctUntilChanged(),
+                clockPreferenceState
+            ) { pair, is24Hour -> pair?.let { Triple(it.first, it.second, is24Hour) } }
                 .collect { pair ->
                     if (pair == null || pair.first.isEmpty()) {
                         trailPhotosOverlayState.clearClaim(routeKey)
                     } else {
                         val tint = pair.second.ifBlank { RouteTint.DEFAULT_HEX }
+                        val is24Hour = pair.third
                         val pins = PhotoMapPin.pinsFor(pair.first).map { pin ->
                             MapPhotoPinItem(
                                 pin = pin,
                                 tintHex = tint,
-                                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, photoPinWords),
+                                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(
+                                    pin,
+                                    photoPinWords,
+                                    is24Hour = is24Hour
+                                ),
                                 subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
                                 previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(
                                     pin,
-                                    photoPinWords
+                                    photoPinWords,
+                                    is24Hour = is24Hour
                                 )
                             )
                         }

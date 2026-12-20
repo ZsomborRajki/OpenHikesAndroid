@@ -27,14 +27,20 @@ internal object WalkSummaryWords {
      *
      * A walk a clock put back ended before it began: its start alone.
      */
-    fun hours(startedAtEpochMillis: Long, endedAtEpochMillis: Long, locale: Locale, zoneId: ZoneId): String {
+    fun hours(
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        locale: Locale,
+        zoneId: ZoneId,
+        is24Hour: Boolean? = null
+    ): String {
         val ended = max(startedAtEpochMillis, endedAtEpochMillis)
         val startDay = Instant.ofEpochMilli(startedAtEpochMillis).atZone(zoneId).toLocalDate()
         val endDay = Instant.ofEpochMilli(ended).atZone(zoneId).toLocalDate()
         val format: (Long) -> String = if (startDay == endDay) {
-            { HikeMetricsFormatter.formatTimeOfDay(it, locale, zoneId) }
+            { HikeMetricsFormatter.formatTimeOfDay(it, locale, zoneId, is24Hour) }
         } else {
-            { HikeMetricsFormatter.formatDateTime(it, locale, zoneId) }
+            { HikeMetricsFormatter.formatDateTime(it, locale, zoneId, is24Hour) }
         }
         return if (ended == startedAtEpochMillis) {
             format(startedAtEpochMillis)

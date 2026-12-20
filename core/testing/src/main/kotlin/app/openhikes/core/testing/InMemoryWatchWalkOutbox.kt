@@ -13,6 +13,7 @@ import java.io.IOException
 class InMemoryWatchWalkOutbox : WatchWalkOutbox {
     private val walks = linkedMapOf<String, Pair<Long, ByteArray>>()
     var failWrites = false
+    var failRemovals = false
     var failReads = false
     var failListing = false
 
@@ -56,6 +57,7 @@ class InMemoryWatchWalkOutbox : WatchWalkOutbox {
     }
 
     override fun remove(walkId: String) {
+        if (failRemovals) throw IOException("cannot remove")
         synchronized(walks) {
             walks.remove(walkId)
             rejections.remove(walkId)

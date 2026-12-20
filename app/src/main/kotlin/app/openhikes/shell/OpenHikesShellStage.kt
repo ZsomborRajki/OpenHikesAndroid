@@ -412,6 +412,7 @@ private fun ShellTrailMap(
         viewportPadding = viewportPadding,
         interactions = MapInteractionEvents(
             onCameraChanged = cameraActions.onCameraChanged,
+            onVisibleRegionChanged = cameraActions.onVisibleRegionChanged,
             onMapTap = { coordinate -> cameraActions.onMapTap(coordinate) },
             onUserCameraGesture = cameraActions.onUserCameraGesture,
             onMapLongPress = onMapLongPress

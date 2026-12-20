@@ -99,7 +99,7 @@ class LiveUpdateNotificationController @Inject constructor(
 
     fun buildInitialForegroundNotification(
         title: String,
-        sessionId: String = "pending",
+        sessionId: String = LiveUpdatePayload.PENDING_SESSION_ID,
         fallbackPayload: LiveUpdatePayload? = null
     ): Notification {
         val defaultPayload = LiveUpdatePayload(

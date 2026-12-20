@@ -1,6 +1,7 @@
 package app.openhikes.widget
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -56,6 +57,7 @@ import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.format.TrailStatsPresentation
 import app.openhikes.core.ui.format.TrailWidgetFormatter
 import app.openhikes.core.ui.format.TrailWidgetWords
+import app.openhikes.core.ui.format.is24HourClock
 import dagger.hilt.android.EntryPointAccessors
 import java.io.IOException
 import java.time.ZoneId
@@ -87,9 +89,7 @@ class TrailStatsGlanceWidget : GlanceAppWidget() {
     override val previewSizeMode: PreviewSizeMode = SizeMode.Responsive(setOf(MEDIUM_SIZE, LARGE_SIZE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideTrailWidgetSession(context, id) { entry, distanceUnit, _ ->
-            TrailStatsWidgetContent(entry = entry, distanceUnit = distanceUnit)
-        }
+        provideTrailWidgetSession(context, id, TrailStatsDrawing)
     }
 
     /**
@@ -106,7 +106,11 @@ class TrailStatsGlanceWidget : GlanceAppWidget() {
             .getOrDefault(DistanceUnit.METRIC)
         provideContent {
             GlanceTheme {
-                TrailStatsWidgetContent(entry = TrailWidgetPreviewData.followedTrailEntry(), distanceUnit = unit)
+                TrailStatsWidgetContent(
+                    entry = TrailWidgetPreviewData.followedTrailEntry(),
+                    distanceUnit = unit,
+                    is24Hour = context.is24HourClock()
+                )
             }
         }
     }
@@ -120,9 +124,26 @@ class TrailStatsGlanceWidget : GlanceAppWidget() {
 
 /**
  * BroadcastReceiver registering [TrailStatsGlanceWidget] with Android's AppWidgetManager.
+ *
+ * Android's *Use 24-hour format* switch announces itself as a time change, as a new time or zone
+ * does. Either changes the clock times the widget leads with, so it is drawn again at once, even
+ * when nothing else would redraw it (a paused recording), and so is its picture in the picker.
  */
 class TrailStatsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TrailStatsGlanceWidget()
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_TIME_CHANGED) {
+            val entryPoint = EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                TrailGlanceWidget.TrailWidgetEntryPoint::class.java
+            )
+            entryPoint.widgetUpdateDispatcher().requestTrailWidgetUpdate()
+            entryPoint.trailStatsWidgetPreviews().onConfigurationChanged()
+            return
+        }
+        super.onReceive(context, intent)
+    }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
@@ -140,7 +161,8 @@ internal class TrailStatsSubject(val presentation: TrailStatsPresentation, val m
             entry: TrailWidgetEntry,
             unit: DistanceUnit,
             words: TrailWidgetWords,
-            zoneId: ZoneId = ZoneId.systemDefault()
+            zoneId: ZoneId = ZoneId.systemDefault(),
+            is24Hour: Boolean? = null
         ): TrailStatsSubject? {
             val recording = entry.recording
             val trail = entry.trail
@@ -151,7 +173,8 @@ internal class TrailStatsSubject(val presentation: TrailStatsPresentation, val m
                         nowEpochMillis = entry.dateEpochMillis,
                         unit = unit,
                         words = words,
-                        zoneId = zoneId
+                        zoneId = zoneId,
+                        is24Hour = is24Hour
                     ),
                     map = TrailStatsMap(
                         polyline = recording.polyline,
@@ -166,7 +189,8 @@ internal class TrailStatsSubject(val presentation: TrailStatsPresentation, val m
                         nowEpochMillis = entry.dateEpochMillis,
                         unit = unit,
                         words = words,
-                        zoneId = zoneId
+                        zoneId = zoneId,
+                        is24Hour = is24Hour
                     ),
                     map = TrailStatsMap(
                         polyline = trail.polyline,
@@ -189,10 +213,16 @@ internal data class TrailStatsMap(
     val tintArgb: Int
 )
 
+/** How a placed Trail Stats widget is drawn in its live session, on the clock the session read. */
+internal val TrailStatsDrawing: TrailWidgetDrawing = { entry, distanceUnit, _, is24Hour ->
+    TrailStatsWidgetContent(entry = entry, distanceUnit = distanceUnit, is24Hour = is24Hour)
+}
+
 @Composable
 internal fun TrailStatsWidgetContent(
     entry: TrailWidgetEntry,
     distanceUnit: DistanceUnit,
+    is24Hour: Boolean,
     modifier: GlanceModifier = GlanceModifier,
     measure: TrailStatsTextMeasure = PaintTextMeasure
 ) {
@@ -203,7 +233,12 @@ internal fun TrailStatsWidgetContent(
         .background(GlanceTheme.colors.widgetBackground)
         .cornerRadius(TrailStatsLayout.CORNER_RADIUS_DP.dp)
         .clickable(actionStartActivity(buildWidgetLaunchIntent(context, entry.deepLink)))
-    val subject = TrailStatsSubject.of(entry, distanceUnit, ResourceFormatterWords(context))
+    val subject = TrailStatsSubject.of(
+        entry = entry,
+        unit = distanceUnit,
+        words = ResourceFormatterWords(context),
+        is24Hour = is24Hour
+    )
     if (subject == null) {
         EmptyGlanceContent(isPinnedMissing = entry.isPinnedMissing, modifier = rootModifier)
         return
