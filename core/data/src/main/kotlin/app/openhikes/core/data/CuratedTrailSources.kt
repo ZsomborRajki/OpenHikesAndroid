@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import androidx.collection.LruCache
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
@@ -35,7 +36,6 @@ import app.openhikes.core.network.OverpassCuratedTrailDataSource
 import app.openhikes.core.network.TrailCellDataSource
 import app.openhikes.core.network.TrailCellsBatchAnswer
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -80,18 +80,34 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     private val overpassSource: OverpassCuratedTrailDataSource,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : CuratedTrailSource {
-    private val trailsById = ConcurrentHashMap<Long, CuratedTrail>()
     private val areaSearchGeneration = AtomicLong(0L)
 
     // Serializes each generation check with the write it guards, so a superseded search that passed
     // its check can never land after the newer search's answer.
     private val areaPublicationLock = Any()
 
+    /**
+     * Bounded, thread-safe LRU cache keyed by OSM relation ID. Cost is measured in weighted
+     * route-point units ([cacheWeight]) so both entry count (at most 100) and retained geometry
+     * (strictly under [MAX_CACHED_TRAIL_WEIGHT] points) stay bounded across browsing sessions.
+     */
+    private val trailsCache = object : LruCache<Long, CuratedTrail>(MAX_CACHED_TRAIL_WEIGHT) {
+        override fun sizeOf(key: Long, value: CuratedTrail): Int = cacheWeight(value)
+    }
+
     @Volatile
     private var lastAreaTrails: List<CuratedTrail> = emptyList()
 
     @Volatile
     private var lastArea: CommunitySearchArea? = null
+
+    /**
+     * The latest title answer, held whole (at most the caller's limit) so every ID it returned
+     * still opens offline even when its own matches evicted each other from [trailsCache].
+     * The next title query replaces it, so it never grows past one answer.
+     */
+    @Volatile
+    private var lastTitleTrails: List<CuratedTrail> = emptyList()
 
     override suspend fun trails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome {
         val generation = synchronized(areaPublicationLock) { areaSearchGeneration.incrementAndGet() }
@@ -129,7 +145,7 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
 
     override suspend fun trail(relationId: Long): CuratedTrailLookup = when {
         relationId <= 0L -> CuratedTrailLookup.NotFound
-        else -> trailsById[relationId]?.takeIf { it.hasRoute }?.let(CuratedTrailLookup::Found)
+        else -> cachedOrActiveTrail(relationId)?.let(CuratedTrailLookup::Found)
             ?: resolveTrail(relationId)
     }
 
@@ -138,7 +154,7 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         val found = lookup.trailOrNull
         return when {
             found != null && found.hasRoute -> {
-                trailsById[found.relationId] = found
+                cacheTrail(found)
                 lookup
             }
             lookup is CuratedTrailLookup.Failed -> lookup
@@ -159,6 +175,12 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         }
     }
 
+    private fun cachedOrActiveTrail(relationId: Long): CuratedTrail? = trailsCache[relationId]
+        ?: (
+            lastAreaTrails.firstOrNull { it.relationId == relationId && it.hasRoute }
+                ?: lastTitleTrails.firstOrNull { it.relationId == relationId && it.hasRoute }
+            )?.also(::cacheTrail)
+
     override suspend fun trailsMatching(
         query: String,
         area: CommunitySearchArea?,
@@ -169,11 +191,13 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         val offered = matchByName(lastAreaTrails, query, limit)
         val trimmed = query.trim()
         val boxes = area?.let(CuratedTrailQuery::searchBoxes).orEmpty()
-        return when {
+        val answer = when {
             trimmed.isEmpty() || limit <= 0 -> CuratedTrailTitleAnswer(emptyList())
             area == null || boxes.isEmpty() -> CuratedTrailTitleAnswer(offered)
             else -> searchNamedInCells(trimmed, area, boxes, offered, limit)
         }
+        lastTitleTrails = answer.trails
+        return answer
     }
 
     override suspend fun cachedTrails(area: CommunitySearchArea, limit: Int): List<CuratedTrail> =
@@ -197,7 +221,7 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
                 emptyList()
             }
             for (trail in found) {
-                trailsById[trail.relationId] = trail
+                cacheTrail(trail)
             }
             val foundIds = found.mapTo(HashSet(found.size)) { it.relationId }
             val merged = (found + offered.filter { it.relationId !in foundIds }).take(limit)
@@ -388,12 +412,12 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         synchronized(areaPublicationLock) {
             if (areaSearchGeneration.get() == generation) {
                 lastArea = area
-                lastAreaTrails = trails
+                lastAreaTrails = trails.toList()
             }
         }
         for (trail in trails) {
             if (trail.hasRoute) {
-                trailsById[trail.relationId] = trail
+                cacheTrail(trail)
             }
         }
     }
@@ -405,6 +429,14 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
                 lastAreaTrails = emptyList()
             }
         }
+    }
+
+    private fun cacheTrail(trail: CuratedTrail) {
+        if (trail.route.size > MAX_CACHED_TRAIL_POINTS) {
+            trailsCache.remove(trail.relationId)
+            return
+        }
+        trailsCache.put(trail.relationId, trail)
     }
 
     private data class BatchFetchOutcome(val outage: CuratedTrailOutage?, val wasUncovered: Boolean)
@@ -433,6 +465,18 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     companion object {
         const val MAX_CELLS_PER_SEARCH = 480
         const val MAX_CELLS_PER_REQUEST = 35
+
+        /**
+         * In-memory LRU budget in weighted route-point units. Each cached trail pays
+         * [TRAIL_BASE_WEIGHT] plus its route point count, capping retained entries at 100
+         * (matching iOS) and retained route geometry strictly below 50,000 points.
+         */
+        const val MAX_CACHED_TRAIL_WEIGHT = 50_000
+        const val TRAIL_BASE_WEIGHT = 500
+        const val MAX_CACHED_TRAIL_POINTS = MAX_CACHED_TRAIL_WEIGHT - TRAIL_BASE_WEIGHT
+
+        internal fun cacheWeight(trail: CuratedTrail): Int =
+            TRAIL_BASE_WEIGHT + trail.route.size.coerceAtMost(MAX_CACHED_TRAIL_POINTS)
     }
 }
 
