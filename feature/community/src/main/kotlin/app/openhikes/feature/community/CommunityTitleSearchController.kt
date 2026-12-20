@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
  * Requests are deduplicated by [CommunityTitleRequest] (`normalizedTitle` + 25–50 km search circle):
  * - Same words over the same map reuse the standing complete answer.
  * - Same words over a moved map ask again around the new valley.
- * - Answers that missed a trail square (`isMissingSquares = true`) or failed forget [requestedTitle]
+ * - Answers that missed a trail square (`isMissingSquares = true`) or failed are never [completedTitle]
  *   so refocusing or resubmitting the same words retries cleanly.
  * - Editing the query synchronously clears stale matches and cancels any in-flight work. All state
  *   transitions (generation checks, invalidation, and result publication) are serialized under
@@ -40,7 +40,8 @@ class CommunityTitleSearchController(
 
     private var generation: Long = 0L
     private var currentTitleQuery: String = ""
-    private var requestedTitle: CommunityTitleRequest? = null
+    private var inFlightTitle: CommunityTitleRequest? = null
+    private var completedTitle: CommunityTitleRequest? = null
     private var searchJob: Job? = null
 
     val matchingListings: StateFlow<List<CommunityListing>> = matchingListingsFlow.asStateFlow()
@@ -68,13 +69,11 @@ class CommunityTitleSearchController(
         val plan = synchronized(stateLock) {
             val changedJob = invalidateLockedIfChanged(normalized)
             val initialRequest = CommunityTitleRequest(title = currentTitleQuery, area = initialArea)
-            if (trimmed.isEmpty() || requestedTitle == initialRequest) {
+            if (trimmed.isEmpty() || inFlightTitle == initialRequest) {
                 SchedulePlan(jobToCancel = changedJob, token = null, expectedTitle = currentTitleQuery)
             } else {
-                val token = ++generation
-                val jobToCancel = searchJob ?: changedJob
-                searchJob = null
-                SchedulePlan(jobToCancel = jobToCancel, token = token, expectedTitle = currentTitleQuery)
+                val jobToCancel = cancelPendingLocked() ?: changedJob
+                SchedulePlan(jobToCancel = jobToCancel, token = generation, expectedTitle = currentTitleQuery)
             }
         }
         plan.jobToCancel?.cancel()
@@ -86,9 +85,9 @@ class CommunityTitleSearchController(
                 val candidate = CommunityTitleRequest(title = plan.expectedTitle, area = latestArea)
                 val stillCurrent = generation == token &&
                     currentTitleQuery == plan.expectedTitle &&
-                    requestedTitle != candidate
+                    completedTitle != candidate
                 if (stillCurrent) {
-                    requestedTitle = candidate
+                    inFlightTitle = candidate
                     isSearchingFlow.value = true
                     candidate
                 } else {
@@ -113,13 +112,15 @@ class CommunityTitleSearchController(
         val plan = synchronized(stateLock) {
             val changedJob = invalidateLockedIfChanged(normalized)
             val request = CommunityTitleRequest(title = currentTitleQuery, area = area)
-            if (trimmed.isEmpty() || requestedTitle == request) {
+            if (trimmed.isEmpty() || inFlightTitle == request) {
                 ImmediatePlan(jobToCancel = changedJob, token = null, request = null)
+            } else if (completedTitle == request) {
+                ImmediatePlan(jobToCancel = cancelPendingLocked(), token = null, request = null)
             } else {
                 val token = ++generation
                 val jobToCancel = searchJob ?: changedJob
                 searchJob = null
-                requestedTitle = request
+                inFlightTitle = request
                 isSearchingFlow.value = true
                 ImmediatePlan(jobToCancel = jobToCancel, token = token, request = request)
             }
@@ -150,17 +151,22 @@ class CommunityTitleSearchController(
         }
     }
 
+    private fun cancelPendingLocked(): Job? {
+        generation += 1L
+        val oldJob = searchJob
+        searchJob = null
+        inFlightTitle = null
+        isSearchingFlow.value = false
+        return oldJob
+    }
+
     private fun invalidateLockedIfChanged(normalized: String): Job? = if (normalized == currentTitleQuery) {
         null
     } else {
         currentTitleQuery = normalized
-        requestedTitle = null
-        generation += 1L
-        val oldJob = searchJob
-        searchJob = null
-        isSearchingFlow.value = false
+        completedTitle = null
         matchingListingsFlow.value = emptyList()
-        oldJob
+        cancelPendingLocked()
     }
 
     private fun assignJobOrCancel(token: Long, job: Job) {
@@ -187,34 +193,24 @@ class CommunityTitleSearchController(
             val listings = answer.trails.map { it.toListing() }
             synchronized(stateLock) {
                 if (generation == token && currentTitleQuery == request.title) {
+                    completedTitle = request.takeUnless { answer.isMissingSquares }
                     matchingListingsFlow.value = listings
-                    if (answer.isMissingSquares) {
-                        requestedTitle = null
-                    }
                 }
             }
         } catch (cancelled: CancellationException) {
-            resetRequestedTitleIfCurrent(token = token, request = request)
             throw cancelled
         } catch (_: Throwable) {
-            resetRequestedTitleIfCurrent(token = token, request = request)
+            // Keep the displayed answer. The failed request remains retryable.
         } finally {
             val activeJob = currentCoroutineContext()[Job]
             synchronized(stateLock) {
                 if (generation == token) {
+                    inFlightTitle = null
                     isSearchingFlow.value = false
                     if (searchJob === activeJob) {
                         searchJob = null
                     }
                 }
-            }
-        }
-    }
-
-    private fun resetRequestedTitleIfCurrent(token: Long, request: CommunityTitleRequest) {
-        synchronized(stateLock) {
-            if (generation == token && requestedTitle == request) {
-                requestedTitle = null
             }
         }
     }
