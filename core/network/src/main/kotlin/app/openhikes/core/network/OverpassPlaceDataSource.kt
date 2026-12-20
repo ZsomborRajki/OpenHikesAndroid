@@ -2,6 +2,7 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.places.OverpassPlace
 import app.openhikes.core.common.places.TrailPointDecoding
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -54,13 +55,13 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
             ?: return@withContext TrailPointSearchResult.Places(emptyList())
         when (
             val outcome = overpassClient.execute(query) { bytes ->
-                TrailPointDecoding.decodeOverpassResponse(bytes, symbols)
+                TrailPointDecoding.decodeOverpassPlaces(bytes, symbols)
             }
         ) {
             is OverpassOutcome.Failed -> TrailPointSearchResult.Failed(outcome.failure.toPlaceSearchOutage())
             is OverpassOutcome.Success -> {
                 saveToCache(outcome.value)
-                TrailPointSearchResult.Places(outcome.value)
+                TrailPointSearchResult.Places(outcome.value.map(OverpassPlace::place))
             }
         }
     }
@@ -75,6 +76,7 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
             ?: return@withContext emptyList()
         // Listing order is the file system's; sorting by name keeps ties at one distance stable.
         files.sortBy { it.name }
+        val boxes = TrailPointQuery.searchBoxes(area)
         val now = clock.nowEpochMillis()
         val nearest = NearestTrailPoints(area.center, limit)
         for (file in files) {
@@ -86,23 +88,23 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
                 null
             }
             val place = cached?.toTrailPoint()
-            if (place != null && place.isShownAmong(symbols) && area.contains(place.coordinate)) {
+            if (place != null && place.isShownAmong(symbols) && cached.isWithin(area, boxes)) {
                 nearest.offer(place)
             }
         }
         nearest.nearestFirst()
     }
 
-    private fun saveToCache(places: List<TrailPoint>) {
+    private fun saveToCache(places: List<OverpassPlace>) {
         if (places.isEmpty()) return
         runCatching {
             if (!cacheDir.exists()) cacheDir.mkdirs()
             val now = clock.nowEpochMillis()
-            for (place in places) {
-                val osm = place.osm
+            for (hit in places) {
+                val osm = hit.place.osm
                 if (osm != null && osm.elementType in TrailPlaceOsm.ELEMENT_TYPES && osm.elementId > 0L) {
                     val file = File(cacheDir, "${osm.elementType}_${osm.elementId}$CACHE_EXT")
-                    file.writeText(json.encodeToString(CachedPlaceRecord.from(place)))
+                    file.writeText(json.encodeToString(CachedPlaceRecord.from(hit)))
                     file.setLastModified(now)
                 }
             }
@@ -125,8 +127,29 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
         val longitude: Double,
         val name: String,
         val symbol: String?,
-        val osm: TrailPlaceOsm?
+        val osm: TrailPlaceOsm?,
+        val footprintSouth: Double? = null,
+        val footprintWest: Double? = null,
+        val footprintNorth: Double? = null,
+        val footprintEast: Double? = null
     ) {
+        /**
+         * Whether a search of [area] (cut into [boxes]) keeps this place: by its ground where the
+         * area has explicit bounds, the rule the live answer and place squares use, and by its pin
+         * as well for a circular search. A record written before footprints were kept is its pin.
+         */
+        fun isWithin(area: PlaceSearchArea, boxes: List<PlaceSearchBox>): Boolean {
+            val pin = GeoCoordinate(latitude = latitude, longitude = longitude)
+            val ground = PlaceSearchBox(
+                south = footprintSouth ?: latitude,
+                west = footprintWest ?: longitude,
+                north = footprintNorth ?: latitude,
+                east = footprintEast ?: longitude
+            )
+            val overlapsBox = boxes.any { box -> box.overlaps(ground) }
+            return if (area.bounds != null) overlapsBox else overlapsBox && area.contains(pin)
+        }
+
         fun toTrailPoint(): TrailPoint = TrailPoint(
             id = id,
             hikeId = HikeId("unassigned"),
@@ -137,13 +160,17 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
         )
 
         companion object {
-            fun from(place: TrailPoint): CachedPlaceRecord = CachedPlaceRecord(
-                id = place.id,
-                latitude = place.coordinate.latitude,
-                longitude = place.coordinate.longitude,
-                name = place.name,
-                symbol = place.symbol,
-                osm = place.osm
+            fun from(hit: OverpassPlace): CachedPlaceRecord = CachedPlaceRecord(
+                id = hit.place.id,
+                latitude = hit.place.coordinate.latitude,
+                longitude = hit.place.coordinate.longitude,
+                name = hit.place.name,
+                symbol = hit.place.symbol,
+                osm = hit.place.osm,
+                footprintSouth = hit.footprint.south,
+                footprintWest = hit.footprint.west,
+                footprintNorth = hit.footprint.north,
+                footprintEast = hit.footprint.east
             )
         }
     }

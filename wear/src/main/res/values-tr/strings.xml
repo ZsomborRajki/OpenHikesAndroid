@@ -55,6 +55,7 @@
     <string name="following_label">Takip ediliyor</string>
     <string name="remove_action">Saatten kaldır</string>
     <string name="remove_confirm_title">Bu rota saatinizden kaldırılsın mı?</string>
+    <string name="remove_failed">Bu saat rotayı kaldıramadı. Yeniden deneyin.</string>
     <string name="remove_confirm_body">Telefonunuzdan tekrar gönderebilirsiniz.</string>
     <string name="follow_stop">Takibi durdur</string>
     <string name="follow_left">%1$s kaldı</string>
@@ -121,6 +122,7 @@
     <string name="record_discard">Yürüyüşü sil</string>
     <string name="record_discard_confirm_title">Bu yürüyüş silinsin mi?</string>
     <string name="record_discard_confirm_body">Hiçbir yere kaydedilmedi, bu yüzden kurtarılamaz.</string>
+    <string name="record_discard_rejected_confirm_body">Başlangıç: %1$s. Hiçbir yere kaydedilmedi, bu yüzden kurtarılamaz.</string>
     <string name="record_discard_failed">Bu saat yürüyüşü silemedi. Daha sonra yeniden deneyin.</string>
     <string name="record_interrupted_title">Yürüyüş kesintiye uğradı</string>
     <string name="record_interrupted_body">Kayıt şu saatte durdu: %1$s. Ondan önceki her şey saklandı.</string>

@@ -261,6 +261,22 @@
     <string name="hike_detail_share_gpx">GPX-bestand delen</string>
     <string name="hike_detail_save_gpx">GPX bewaren in Bestanden</string>
     <string name="hike_detail_save_with_photos">Wandeling met foto’s bewaren in Bestanden</string>
+    <string name="hike_archive_partial_dialog_title">Sommige foto’s zijn niet beschikbaar</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d foto staat niet op dit apparaat en wordt niet meegenomen.</item>
+        <item quantity="other">%1$d foto’s staan niet op dit apparaat en worden niet meegenomen.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Bewaren met %1$d foto</item>
+        <item quantity="other">Bewaren met %1$d foto’s</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Delen met %1$d foto</item>
+        <item quantity="other">Delen met %1$d foto’s</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Geen foto’s beschikbaar</string>
+    <string name="hike_archive_no_photos_save_body">Geen van de foto’s van deze wandeling staat op dit apparaat. Je kunt wel het GPX-bestand bewaren.</string>
+    <string name="hike_archive_no_photos_share_body">Geen van de foto’s van deze wandeling staat op dit apparaat. Je kunt wel het GPX-bestand delen.</string>
     <string name="hike_detail_share_picture">Deel afbeelding</string>
     <string name="hike_detail_share_sheet_title">Wandeling delen</string>
     <string name="hike_detail_offline_paused_conserving">De download is gepauzeerd tot Batterijbesparing uit staat en het apparaat is afgekoeld, daarna gaat hij vanzelf verder.</string>

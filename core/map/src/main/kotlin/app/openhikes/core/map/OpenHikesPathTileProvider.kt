@@ -3,6 +3,7 @@ package app.openhikes.core.map
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.vectortile.OpenHikesPathTileComposer
 import app.openhikes.core.model.TileAddress
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -95,7 +96,10 @@ internal class OpenHikesPathTileProvider(
         val failure = attempt.exceptionOrNull()
         if (failure is CancellationException) throw failure
         if (failure != null) {
-            retryTracker.markPending(tile, isOnline = tileNetworkPolicy.allowsInteractiveRequests.value)
+            retryTracker.markPending(
+                tile,
+                isOnline = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed
+            )
         } else {
             retryTracker.clear(tile)
         }

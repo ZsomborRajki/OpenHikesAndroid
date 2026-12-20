@@ -100,7 +100,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
     private val hikeRepository: HikeRepository,
     userSettingsRepository: UserSettingsRepository,
     private val trailPointSource: TrailPointSource,
-    private val wikidataPlaceLookup: WikidataPlaceLookup,
+    wikidataPlaceLookup: WikidataPlaceLookup,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val mapCameraTracker: MapCameraTracker,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
@@ -117,7 +117,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
 
     private val searchState = MutableStateFlow(SearchAccumulator())
     private val selectedIdState = MutableStateFlow<String?>(null)
-    private val wikidataState = MutableStateFlow<WikidataPlace?>(null)
+    private val selectedWikidata = SelectedPlaceWikidataLookup(viewModelScope, wikidataPlaceLookup)
     private val showSaveRefusalState = MutableStateFlow(false)
     private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
     private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
@@ -171,7 +171,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
 
     private val selectionBundleFlow = combine(
         selectedIdState,
-        wikidataState,
+        selectedWikidata.place,
         showSaveRefusalState,
         pendingLongPressState,
         filterSavesFlow
@@ -249,6 +249,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
     override fun onCleared() {
         searchJob?.cancel()
         areaSearchJob?.cancel()
+        selectedWikidata.clear()
         trailPlacesOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
     }
@@ -328,19 +329,12 @@ class PlacesAroundViewModel @AssistedInject constructor(
         selectedIdState.value = placeId
         val row = latestHike?.places?.firstOrNull { it.id == placeId }
             ?: searchState.value.found.firstOrNull { it.id == placeId }?.place
-        val wikidataItem = row?.osm?.wikidata
-        if (wikidataItem == null) {
-            wikidataState.value = null
-            return
-        }
-        viewModelScope.launch {
-            wikidataState.value = wikidataPlaceLookup.cached(wikidataItem)
-            wikidataState.value = wikidataPlaceLookup.lookup(wikidataItem)
-        }
+        selectedWikidata.select(row?.osm?.wikidata)
     }
 
     fun onCloseCard() {
         selectedIdState.value = null
+        selectedWikidata.clear()
     }
 
     fun onTakeCardPhoto(placeId: String, coordinate: GeoCoordinate) {

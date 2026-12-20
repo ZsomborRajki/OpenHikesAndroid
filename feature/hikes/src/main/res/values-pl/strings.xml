@@ -295,6 +295,28 @@
     <string name="hike_detail_share_gpx">Udostępnij plik GPX</string>
     <string name="hike_detail_save_gpx">Zapisz GPX w plikach</string>
     <string name="hike_detail_save_with_photos">Zapisz wędrówkę ze zdjęciami w plikach</string>
+    <string name="hike_archive_partial_dialog_title">Niektóre zdjęcia są niedostępne</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d zdjęcia nie ma na tym urządzeniu i nie zostanie ono dołączone.</item>
+        <item quantity="few">%1$d zdjęć nie ma na tym urządzeniu i nie zostaną one dołączone.</item>
+        <item quantity="many">%1$d zdjęć nie ma na tym urządzeniu i nie zostaną one dołączone.</item>
+        <item quantity="other">%1$d zdjęcia nie ma na tym urządzeniu i nie zostaną one dołączone.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Zapisz z %1$d zdjęciem</item>
+        <item quantity="few">Zapisz z %1$d zdjęciami</item>
+        <item quantity="many">Zapisz z %1$d zdjęciami</item>
+        <item quantity="other">Zapisz z %1$d zdjęciami</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Udostępnij z %1$d zdjęciem</item>
+        <item quantity="few">Udostępnij z %1$d zdjęciami</item>
+        <item quantity="many">Udostępnij z %1$d zdjęciami</item>
+        <item quantity="other">Udostępnij z %1$d zdjęciami</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Brak dostępnych zdjęć</string>
+    <string name="hike_archive_no_photos_save_body">Żadnego zdjęcia z tej wędrówki nie ma na tym urządzeniu. Możesz nadal zapisać sam plik GPX.</string>
+    <string name="hike_archive_no_photos_share_body">Żadnego zdjęcia z tej wędrówki nie ma na tym urządzeniu. Możesz nadal udostępnić sam plik GPX.</string>
     <string name="hike_detail_share_picture">Udostępnij obraz</string>
     <string name="hike_detail_share_sheet_title">Udostępnij wędrówkę</string>
     <string name="hike_detail_offline_paused_conserving">Pobieranie jest wstrzymane do wyłączenia oszczędzania baterii i ochłodzenia urządzenia, potem wznowi się samo.</string>

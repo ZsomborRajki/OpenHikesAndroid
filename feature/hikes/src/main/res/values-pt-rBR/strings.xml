@@ -278,6 +278,25 @@
     <string name="hike_detail_share_gpx">Compartilhar arquivo GPX</string>
     <string name="hike_detail_save_gpx">Salvar GPX em Arquivos</string>
     <string name="hike_detail_save_with_photos">Salvar trilha com fotos em Arquivos</string>
+    <string name="hike_archive_partial_dialog_title">Algumas fotos não estão disponíveis</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d foto não está neste dispositivo e não será incluída.</item>
+        <item quantity="many">%1$d de fotos não estão neste dispositivo e não serão incluídas.</item>
+        <item quantity="other">%1$d fotos não estão neste dispositivo e não serão incluídas.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Salvar com %1$d foto</item>
+        <item quantity="many">Salvar com %1$d de fotos</item>
+        <item quantity="other">Salvar com %1$d fotos</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Compartilhar com %1$d foto</item>
+        <item quantity="many">Compartilhar com %1$d de fotos</item>
+        <item quantity="other">Compartilhar com %1$d fotos</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Nenhuma foto disponível</string>
+    <string name="hike_archive_no_photos_save_body">Nenhuma foto desta trilha está neste dispositivo. Você ainda pode salvar o arquivo GPX.</string>
+    <string name="hike_archive_no_photos_share_body">Nenhuma foto desta trilha está neste dispositivo. Você ainda pode compartilhar o arquivo GPX.</string>
     <string name="hike_detail_share_picture">Compartilhar Imagem</string>
     <string name="hike_detail_share_sheet_title">Compartilhar trilha</string>
     <string name="hike_detail_offline_paused_conserving">O download fica pausado até a Economia de bateria ser desativada e o aparelho esfriar; depois continua sozinho.</string>

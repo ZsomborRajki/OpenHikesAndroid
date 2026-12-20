@@ -92,6 +92,25 @@ object CuratedTrailQuery {
     }
 
     fun searchBoxes(area: CommunitySearchArea): List<CuratedTrailBoundingBox> {
+        val bounds = area.bounds ?: return centeredSearchBoxes(area)
+        val valid = bounds.southLat.isFinite() &&
+            bounds.northLat.isFinite() &&
+            bounds.westLon.isFinite() &&
+            bounds.eastLon.isFinite() &&
+            bounds.northLat > bounds.southLat
+        return if (valid) {
+            splitAntimeridian(
+                south = bounds.southLat.coerceIn(-MAX_LAT, MAX_LAT),
+                west = bounds.westLon,
+                north = bounds.northLat.coerceIn(-MAX_LAT, MAX_LAT),
+                east = if (bounds.eastLon < bounds.westLon) bounds.eastLon + FULL_TURN else bounds.eastLon
+            )
+        } else {
+            emptyList()
+        }
+    }
+
+    private fun centeredSearchBoxes(area: CommunitySearchArea): List<CuratedTrailBoundingBox> {
         val centerLat = area.center.latitude
         val centerLon = RouteGeometry.normalizedLongitude(area.center.longitude)
         val span = area.visibleSpan

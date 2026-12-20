@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.toArgb
 import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtGeometryCodec
 import app.openhikes.core.common.weather.OpenMeteoResponseDecoder
+import app.openhikes.core.location.RecordingNotificationBuilder
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.RouteTint
@@ -13,6 +14,7 @@ import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.format.WeatherReadingFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.releasetest.AppMapLook
+import app.openhikes.releasetest.AppRecordingNotification
 import app.openhikes.releasetest.AppTestTags
 import app.openhikes.releasetest.EarthTile
 import app.openhikes.releasetest.ServedAnswer
@@ -46,6 +48,12 @@ class ReleaseJourneyContractTest {
             val appTag = runCatching { OpenHikesTestTags::class.java.getField(copy.name).get(null) }.getOrNull()
             assertWithMessage("OpenHikesTestTags.${copy.name}").that(appTag).isEqualTo(copy.get(null))
         }
+    }
+
+    @Test
+    fun theJourneysRecordingNotificationMatchesTheAppsBuilder() {
+        assertThat(AppRecordingNotification.CHANNEL_ID).isEqualTo(RecordingNotificationBuilder.CHANNEL_ID)
+        assertThat(AppRecordingNotification.NOTIFICATION_ID).isEqualTo(RecordingNotificationBuilder.NOTIFICATION_ID)
     }
 
     @Test

@@ -148,6 +148,7 @@ class GpxBatchImportJourneyTest {
 
     /** Answers the document picker Import GPX opened with [uris], picked together. */
     private fun ActivityScenario<MainActivity>.pickDocuments(uris: List<Uri>) {
+        composeRule.waitForIdle()
         onActivity { activity ->
             val shadow = shadowOf(activity)
             val request = checkNotNull(shadow.nextStartedActivityForResult) { "Import GPX opened no picker" }

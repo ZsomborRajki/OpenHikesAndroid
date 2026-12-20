@@ -1,6 +1,7 @@
 package app.openhikes.core.network
 
 import app.openhikes.core.common.places.PlaceSquareFile
+import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchBox
@@ -102,6 +103,52 @@ class HttpPlaceSquareDataSourceTest {
         assertThat(cached.map { it.name }).containsExactly("Thumsee Kopf")
         assertThat(server.requestCount).isEqualTo(0)
         harness.scope.cancel()
+    }
+
+    @Test
+    fun cornerPlaceMatchesAcrossLiveDownloadedAndCachedPlaceSquareSearches() = runTest {
+        val boxBounds = GeoBoundingBox(
+            southLat = 47.60889,
+            westLon = 12.95352,
+            northLat = 47.63111,
+            eastLon = 12.98648
+        )
+        val boundedArea = PlaceSearchArea.fromBounds(boxBounds)
+        val boxes = TrailPointQuery.searchBoxes(boundedArea)
+        val squareBytes = PlaceSquareFile(
+            places = listOf(
+                PlaceSquareFile.Place(
+                    element = PlaceSquareFile.Element.NODE,
+                    id = 23L,
+                    point = PlaceSquareFile.Point(latitude = 47_630_008, longitude = 12_984_848),
+                    tags = mapOf("natural" to "peak", "name" to "Edge")
+                )
+            )
+        ).encode()
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(squareBytes)).build())
+
+        val liveHarness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val live = liveHarness.dataSource.placesInBoxes(boxes, setOf(TrailPlaceSymbol.SUMMIT))
+        assertThat((live as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Edge")
+        val cached = liveHarness.dataSource.cachedPlacesNear(boundedArea, setOf(TrailPlaceSymbol.SUMMIT), limit = 200)
+        assertThat(cached.map { it.name }).containsExactly("Edge")
+        liveHarness.scope.cancel()
+
+        val square = PlaceSquareGrid.squaresCovering(boxes.single()).single()
+        val downloadedHarness = createDataSource(
+            allowsNetwork = false,
+            downloaded = mapOf(square to squareBytes),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val downloaded = downloadedHarness.dataSource.placesInBoxes(boxes, setOf(TrailPlaceSymbol.SUMMIT))
+        val downloadedCached = downloadedHarness.dataSource.cachedPlacesNear(
+            boundedArea,
+            setOf(TrailPlaceSymbol.SUMMIT),
+            limit = 200
+        )
+        assertThat((downloaded as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Edge")
+        assertThat(downloadedCached.map { it.name }).containsExactly("Edge")
+        downloadedHarness.scope.cancel()
     }
 
     @Test

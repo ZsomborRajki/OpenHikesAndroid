@@ -295,6 +295,28 @@
     <string name="hike_detail_share_gpx">Sdílet soubor GPX</string>
     <string name="hike_detail_save_gpx">Uložit GPX do souborů</string>
     <string name="hike_detail_save_with_photos">Uložit túru s fotkami do souborů</string>
+    <string name="hike_archive_partial_dialog_title">Některé fotky nejsou k dispozici</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d fotka není v tomto zařízení a nebude zahrnuta.</item>
+        <item quantity="few">%1$d fotky nejsou v tomto zařízení a nebudou zahrnuty.</item>
+        <item quantity="many">%1$d fotky nejsou v tomto zařízení a nebudou zahrnuty.</item>
+        <item quantity="other">%1$d fotek není v tomto zařízení a nebudou zahrnuty.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Uložit s %1$d fotkou</item>
+        <item quantity="few">Uložit se %1$d fotkami</item>
+        <item quantity="many">Uložit s %1$d fotkami</item>
+        <item quantity="other">Uložit s %1$d fotkami</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Sdílet s %1$d fotkou</item>
+        <item quantity="few">Sdílet se %1$d fotkami</item>
+        <item quantity="many">Sdílet s %1$d fotkami</item>
+        <item quantity="other">Sdílet s %1$d fotkami</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Žádné fotky nejsou k dispozici</string>
+    <string name="hike_archive_no_photos_save_body">Žádná z fotek této túry není v tomto zařízení. Místo toho můžete uložit soubor GPX.</string>
+    <string name="hike_archive_no_photos_share_body">Žádná z fotek této túry není v tomto zařízení. Místo toho můžete sdílet soubor GPX.</string>
     <string name="hike_detail_share_picture">Sdílet obrázek</string>
     <string name="hike_detail_share_sheet_title">Sdílet túru</string>
     <string name="hike_detail_offline_paused_conserving">Stahování je pozastaveno, dokud se nevypne spořič baterie a zařízení nevychladne. Pak bude pokračovat samo.</string>

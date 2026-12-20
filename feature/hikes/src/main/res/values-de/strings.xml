@@ -261,6 +261,22 @@
     <string name="hike_detail_share_gpx">GPX-Datei teilen</string>
     <string name="hike_detail_save_gpx">GPX in Dateien sichern</string>
     <string name="hike_detail_save_with_photos">Wanderung mit Fotos in Dateien sichern</string>
+    <string name="hike_archive_partial_dialog_title">Einige Fotos sind nicht verfügbar</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d Foto ist nicht auf diesem Gerät und wird nicht enthalten sein.</item>
+        <item quantity="other">%1$d Fotos sind nicht auf diesem Gerät und werden nicht enthalten sein.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Mit %1$d Foto sichern</item>
+        <item quantity="other">Mit %1$d Fotos sichern</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Mit %1$d Foto teilen</item>
+        <item quantity="other">Mit %1$d Fotos teilen</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Keine Fotos verfügbar</string>
+    <string name="hike_archive_no_photos_save_body">Keines der Fotos dieser Wanderung ist auf diesem Gerät. Du kannst stattdessen weiterhin die GPX-Datei sichern.</string>
+    <string name="hike_archive_no_photos_share_body">Keines der Fotos dieser Wanderung ist auf diesem Gerät. Du kannst stattdessen weiterhin die GPX-Datei teilen.</string>
     <string name="hike_detail_share_picture">Bild teilen</string>
     <string name="hike_detail_share_sheet_title">Wanderung teilen</string>
     <string name="hike_detail_offline_paused_conserving">Der Download ist pausiert, bis der Energiesparmodus aus ist und das Gerät abgekühlt ist. Danach geht er von selbst weiter.</string>

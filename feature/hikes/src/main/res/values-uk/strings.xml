@@ -295,6 +295,28 @@
     <string name="hike_detail_share_gpx">Надіслати файл GPX</string>
     <string name="hike_detail_save_gpx">Зберегти GPX у файли</string>
     <string name="hike_detail_save_with_photos">Зберегти похід із фото у файли</string>
+    <string name="hike_archive_partial_dialog_title">Деякі фото недоступні</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d фото немає на цьому пристрої, воно не буде додане.</item>
+        <item quantity="few">%1$d фото немає на цьому пристрої, вони не будуть додані.</item>
+        <item quantity="many">%1$d фото немає на цьому пристрої, вони не будуть додані.</item>
+        <item quantity="other">%1$d фото немає на цьому пристрої, вони не будуть додані.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Зберегти з %1$d фото</item>
+        <item quantity="few">Зберегти з %1$d фото</item>
+        <item quantity="many">Зберегти з %1$d фото</item>
+        <item quantity="other">Зберегти з %1$d фото</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Поширити з %1$d фото</item>
+        <item quantity="few">Поширити з %1$d фото</item>
+        <item quantity="many">Поширити з %1$d фото</item>
+        <item quantity="other">Поширити з %1$d фото</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Немає доступних фото</string>
+    <string name="hike_archive_no_photos_save_body">Жодного фото цього походу немає на цьому пристрої. Натомість ви можете зберегти файл GPX.</string>
+    <string name="hike_archive_no_photos_share_body">Жодного фото цього походу немає на цьому пристрої. Натомість ви можете поширити файл GPX.</string>
     <string name="hike_detail_share_picture">Поширити зображення</string>
     <string name="hike_detail_share_sheet_title">Поділитися походом</string>
     <string name="hike_detail_offline_paused_conserving">Завантаження призупинено, доки не вимкнеться енергозбереження й пристрій не охолоне, потім воно продовжиться саме.</string>

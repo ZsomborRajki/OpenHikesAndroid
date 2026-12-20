@@ -261,6 +261,22 @@
     <string name="hike_detail_share_gpx">Κοινοποίηση αρχείου GPX</string>
     <string name="hike_detail_save_gpx">Αποθήκευση GPX στα Αρχεία</string>
     <string name="hike_detail_save_with_photos">Αποθήκευση πεζοπορίας με φωτογραφίες στα Αρχεία</string>
+    <string name="hike_archive_partial_dialog_title">Ορισμένες φωτογραφίες δεν είναι διαθέσιμες</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d φωτογραφία δεν βρίσκεται σε αυτή τη συσκευή και δεν θα συμπεριληφθεί.</item>
+        <item quantity="other">%1$d φωτογραφίες δεν βρίσκονται σε αυτή τη συσκευή και δεν θα συμπεριληφθούν.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Αποθήκευση με %1$d φωτογραφία</item>
+        <item quantity="other">Αποθήκευση με %1$d φωτογραφίες</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Κοινή χρήση με %1$d φωτογραφία</item>
+        <item quantity="other">Κοινή χρήση με %1$d φωτογραφίες</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Δεν υπάρχουν διαθέσιμες φωτογραφίες</string>
+    <string name="hike_archive_no_photos_save_body">Καμία φωτογραφία αυτής της πεζοπορίας δεν βρίσκεται σε αυτή τη συσκευή. Μπορείτε να αποθηκεύσετε το αρχείο GPX αντί αυτού.</string>
+    <string name="hike_archive_no_photos_share_body">Καμία φωτογραφία αυτής της πεζοπορίας δεν βρίσκεται σε αυτή τη συσκευή. Μπορείτε να μοιραστείτε το αρχείο GPX αντί αυτού.</string>
     <string name="hike_detail_share_picture">Κοινή χρήση εικόνας</string>
     <string name="hike_detail_share_sheet_title">Κοινοποίηση πεζοπορίας</string>
     <string name="hike_detail_offline_paused_conserving">Η λήψη είναι σε παύση μέχρι να απενεργοποιηθεί η Εξοικονόμηση μπαταρίας και να κρυώσει η συσκευή. Μετά συνεχίζει μόνη της.</string>

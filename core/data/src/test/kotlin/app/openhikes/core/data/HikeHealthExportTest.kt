@@ -3,8 +3,6 @@ package app.openhikes.core.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.common.LaunchConfig
-import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.database.OpenHikesDatabase
@@ -13,15 +11,12 @@ import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.PreparedRecording
-import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteHeightSamples
 import app.openhikes.core.model.RouteTrim
 import app.openhikes.core.model.TrailWalkRecord
-import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
@@ -522,89 +517,18 @@ class HikeHealthExportTest {
 
     private fun exportDao() = localDb.healthConnectExportDao()
 
-    /**
-     * Records a walk with two pauses: a ten-minute stop in the middle of the line, and the minute
-     * between the last fix and Stop.
-     */
     private suspend fun recordHike(
         repository: HikeRepository,
         hikeId: HikeId,
         withHeights: Boolean = true
-    ): List<RouteCoordinate> {
-        val startMillis = clock.nowEpochMillis()
-        val route = List(8) { index ->
-            RouteCoordinate(
-                latitude = 47.71842 + index * 0.0009,
-                longitude = 12.83177,
-                elevationMeters = HEIGHTS[index].takeIf { withHeights },
-                timestampEpochMillis = startMillis + index * 60_000L + if (index >= 4) 600_000L else 0L,
-                boundary = if (index == 4) RouteBoundary.PAUSED else null
-            )
-        }
-        val length = RouteGeometry.routeLengthMeters(route)
-        repository.createOrClaimRecordingDraft(hikeId, startMillis, "Morning hike").getOrThrow()
-        repository.finalizeRecordingDraft(
-            hikeId = hikeId,
-            title = "Morning hike",
-            customName = null,
-            startedAtEpochMillis = startMillis,
-            endedAtEpochMillis = route.last().timestampEpochMillis!! + STOP_AFTER_MILLIS,
-            prepared = PreparedRecording(
-                route = route,
-                distanceMeters = length,
-                routeLengthMeters = length,
-                recordedSeconds = RouteTrim.recordedSeconds(route),
-                elevationGainMeters = CLIMB_METERS.takeIf { withHeights },
-                elevationLossMeters = 0.0.takeIf { withHeights },
-                startedAtEpochMillis = startMillis
-            )
-        ).getOrThrow()
-        return route
-    }
-
-    /** Map heights for every point of a recorded [route], as the hike's screen asks for them. */
-    private fun heightsFor(route: List<RouteCoordinate>) = RouteHeightSamples(
-        routePointCount = route.size,
-        indexes = route.indices.toList(),
-        coordinates = route,
-        heights = HEIGHTS,
-        routeRevision = TrailWalkRecord.routeRevision(route)
-    )
+    ): List<RouteCoordinate> = recordTestHike(repository, hikeId, clock.nowEpochMillis(), withHeights)
 
     private fun TestScope.createRepository(
         applicationJob: CompletableJob = this@HikeHealthExportTest.applicationJob,
         libraryStorage: LibraryStorage = LibraryStorage.Durable
     ): Wiring {
         val dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val (_, photoStore) = createTestPhotoStore(dispatcher, context)
-        val library = OfflineFirstHikeRepository(
-            context = context,
-            database = portableDb,
-            hikeDao = portableDb.hikeDao(),
-            trailPointDao = portableDb.trailPointDao(),
-            hikePhotoDao = portableDb.hikePhotoDao(),
-            hikeWalkDao = portableDb.hikeWalkDao(),
-            hikeLocalStateDao = localDb.hikeLocalStateDao(),
-            photoStore = photoStore,
-            photoLibraryMirror = TestPhotoLibraryMirror(),
-            photoFileIo = TestPhotoFileIo(),
-            commonsPhotoSource = FakeCommonsPhotoSource(),
-            communityStagingManager = createTestStagingManager(dispatcher),
-            gpxFileSource = object : GpxFileSource {
-                override suspend fun read(uriString: String): GpxFilePayload? = null
-            },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
-            },
-            bundledGpxFixtureSource = object : BundledGpxFixtureSource {
-                override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
-            },
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
-            clock = clock,
-            ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher
-        )
+        val library = createTestLibrary(portableDb, localDb, clock, dispatcher)
         val export = HealthConnectHikeExport(
             gateway = gateway,
             exportDao = exportDao(),
@@ -617,19 +541,15 @@ class HikeHealthExportTest {
         )
         return Wiring(HealthConnectAwareHikeRepository(library, export), export, library)
     }
-
-    /** The repository screens use, the export it files with, and the library underneath both. */
-    private data class Wiring(
-        val repository: HikeRepository,
-        val export: HealthConnectHikeExport,
-        val library: OfflineFirstHikeRepository
-    )
-
-    private companion object {
-        val HIKE = HikeId("recorded-hike")
-        val OTHER_HIKE = HikeId("other-recorded-hike")
-        const val CLIMB_METERS = 70.0
-        val HEIGHTS = List(8) { index -> 500.0 + index * 10.0 }
-        const val STOP_AFTER_MILLIS = 60_000L
-    }
 }
+
+private val OTHER_HIKE = HikeId("other-recorded-hike")
+
+/** Map heights for every point of a recorded [route], as the hike's screen asks for them. */
+private fun heightsFor(route: List<RouteCoordinate>) = RouteHeightSamples(
+    routePointCount = route.size,
+    indexes = route.indices.toList(),
+    coordinates = route,
+    heights = HEIGHTS,
+    routeRevision = TrailWalkRecord.routeRevision(route)
+)

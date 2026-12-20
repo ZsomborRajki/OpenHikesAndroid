@@ -3,6 +3,7 @@ package app.openhikes.feature.trailmaker
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.CommonsPhotoSource
+import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -98,8 +99,10 @@ internal class TrailDraftPlaceFinder(
      * Asks about the area on the map now for [symbols]. Answers whether a request went out: none
      * while one is out, with no kind switched on, or with the map too wide to ask about.
      */
-    fun searchVisibleArea(symbols: Set<TrailPlaceSymbol>): Boolean {
-        val area = sources.cameraTracker.currentSearchableArea()
+    fun searchVisibleArea(
+        symbols: Set<TrailPlaceSymbol>,
+        area: PlaceSearchArea? = sources.cameraTracker.currentSearchableArea()
+    ): Boolean {
         val asks = !isSearching && isAvailable && symbols.isNotEmpty() && area != null
         if (asks) {
             isSearching = true
