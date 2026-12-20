@@ -55,6 +55,7 @@
     <string name="following_label">Je volgt</string>
     <string name="remove_action">Verwijder van horloge</string>
     <string name="remove_confirm_title">Deze route van je horloge verwijderen?</string>
+    <string name="remove_failed">Dit horloge kon de route niet verwijderen. Probeer het opnieuw.</string>
     <string name="remove_confirm_body">Je kunt hem opnieuw sturen vanaf je telefoon.</string>
     <string name="follow_stop">Stop met volgen</string>
     <string name="follow_left">Nog %1$s</string>

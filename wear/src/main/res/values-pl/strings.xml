@@ -55,6 +55,7 @@
     <string name="following_label">Podążasz</string>
     <string name="remove_action">Usuń z zegarka</string>
     <string name="remove_confirm_title">Usunąć tę trasę z zegarka?</string>
+    <string name="remove_failed">Ten zegarek nie mógł usunąć trasy. Spróbuj ponownie.</string>
     <string name="remove_confirm_body">Możesz wysłać ją ponownie z telefonu.</string>
     <string name="follow_stop">Przestań podążać</string>
     <string name="follow_left">Zostało %1$s</string>

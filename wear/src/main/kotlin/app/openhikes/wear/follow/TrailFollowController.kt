@@ -115,9 +115,10 @@ class TrailFollowController @Inject constructor(
                 mutableServiceRefusedHikeId.value = hikeId
                 return@synchronized false
             }
-            // The platform call may have let the trail's removal through: a trail no longer kept
-            // is never followed or pinned. The service, started for nothing, stops itself.
-            val trail = trails.shelf.value?.trail(hikeId)?.takeIf { it.isFollowable }
+            // The platform call may have let the trail's removal through: a trail no longer kept,
+            // or one the write under way drops, is never followed or pinned. The service, started
+            // for nothing, stops itself.
+            val trail = trails.startFollowing(hikeId) { it.isFollowable }
             if (trail == null) {
                 service.stop()
                 return@synchronized false
@@ -130,7 +131,6 @@ class TrailFollowController @Inject constructor(
             session = started
             mutableState.value =
                 TrailFollowState(trail.hikeId, trail.title, trail.distanceUnit, started.follower.reading)
-            trails.followingHikeId = hikeId
             started.fixes = scope.launch {
                 location.fixes().collect { fix -> onFix(started, fix) }
                 // The fixes ended by themselves (no location provider, or permission gone): a
@@ -191,7 +191,7 @@ class TrailFollowController @Inject constructor(
         session?.fixes?.cancel()
         session = null
         mutableState.value = null
-        trails.followingHikeId = null
+        trails.stopFollowing()
         service.stop()
     }
 

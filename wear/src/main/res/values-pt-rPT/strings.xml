@@ -55,6 +55,7 @@
     <string name="following_label">A seguir</string>
     <string name="remove_action">Remover do relógio</string>
     <string name="remove_confirm_title">Remover este percurso do seu relógio?</string>
+    <string name="remove_failed">Este relógio não conseguiu remover o percurso. Volte a tentar.</string>
     <string name="remove_confirm_body">Pode enviá-lo novamente a partir do telemóvel.</string>
     <string name="follow_stop">Parar de seguir</string>
     <string name="follow_left">Faltam %1$s</string>

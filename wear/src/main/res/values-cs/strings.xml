@@ -55,6 +55,7 @@
     <string name="following_label">Sledujete</string>
     <string name="remove_action">Odstranit z hodinek</string>
     <string name="remove_confirm_title">Odstranit tuto trasu z hodinek?</string>
+    <string name="remove_failed">Tyto hodinky nemohly odstranit trasu. Zkuste to znovu.</string>
     <string name="remove_confirm_body">Z telefonu ji můžete poslat znovu.</string>
     <string name="follow_stop">Přestat sledovat</string>
     <string name="follow_left">Zbývá %1$s</string>

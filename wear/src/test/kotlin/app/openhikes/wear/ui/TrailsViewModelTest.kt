@@ -9,9 +9,11 @@ import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.model.WatchTrailShelf
 import app.openhikes.core.model.WatchWalkAnswer
 import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.InMemoryWatchWalkOutbox
+import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
 import app.openhikes.wear.follow.FollowServiceStarter
 import app.openhikes.wear.follow.TrailFollowController
@@ -24,6 +26,7 @@ import app.openhikes.wear.record.WatchRecorder
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.trail.InMemoryWatchTrailStore
 import app.openhikes.wear.trail.WatchTrailRepository
+import app.openhikes.wear.trail.watchTrail
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +36,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -42,9 +46,13 @@ import org.junit.Test
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrailsViewModelTest {
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
+
     private val clock = TestClock(WatchRecordingFixtures.START_MILLIS)
     private val outbox = InMemoryWatchWalkOutbox()
     private val phone = PhoneDouble()
+    private val trailStore = InMemoryWatchTrailStore()
     private lateinit var sender: WatchWalkSender
     private lateinit var mirror: PhoneRecordingRepository
     private lateinit var recorder: WatchRecorder
@@ -85,7 +93,7 @@ class TrailsViewModelTest {
             backgroundScope
         )
         val location = FakeWatchLocationSource()
-        val trails = WatchTrailRepository(phone, InMemoryWatchTrailStore(), clock, backgroundScope)
+        val trails = WatchTrailRepository(phone, trailStore, clock, backgroundScope)
         val follow = TrailFollowController(
             trails = trails,
             location = location,
@@ -163,6 +171,27 @@ class TrailsViewModelTest {
         runCurrent()
 
         assertThat(outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun aRemovalTheWatchCouldNotSaveIsShownUntilARetryRemovesTheTrail() = runTest {
+        trailStore.stored = WatchTrailShelf(trails = listOf(watchTrail()))
+        val viewModel = process()
+        viewModel.onShown()
+        runCurrent()
+
+        trailStore.failWrite = true
+        viewModel.remove("hike-1")
+        runCurrent()
+        assertThat(viewModel.removeFailedHikeId.value).isEqualTo("hike-1")
+        assertThat(viewModel.shelf.value?.trail("hike-1")).isNotNull()
+
+        trailStore.failWrite = false
+        viewModel.remove("hike-1")
+        assertThat(viewModel.removeFailedHikeId.value).isNull()
+        runCurrent()
+        assertThat(viewModel.removeFailedHikeId.value).isNull()
+        assertThat(viewModel.shelf.value?.trail("hike-1")).isNull()
     }
 
     private companion object {
