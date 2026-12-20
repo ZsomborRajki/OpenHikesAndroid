@@ -77,10 +77,9 @@ object OpenHikesAddressLabelComposer {
     fun buildingNameMinZoom(area: Double?): Int {
         if (area == null || !area.isFinite() || area <= 0.0) return BUILDING_NAME_EVERY_ZOOM
         // Test the three possible thresholds directly. Equality still belongs to the next zoom.
-        for (zoom in BUILDING_NAME_MIN_ZOOM until BUILDING_NAME_EVERY_ZOOM) {
-            if (Math.scalb(area, 2 * zoom) > BUILDING_MIN_PIXELS) return zoom
-        }
-        return BUILDING_NAME_EVERY_ZOOM
+        return (BUILDING_NAME_MIN_ZOOM until BUILDING_NAME_EVERY_ZOOM).firstOrNull { zoom ->
+            Math.scalb(area, 2 * zoom) > BUILDING_MIN_PIXELS
+        } ?: BUILDING_NAME_EVERY_ZOOM
     }
 
     /** Extracts in-bounds `kind == "address"` points with `addr_housenumber` from basemap `buildings`. */
