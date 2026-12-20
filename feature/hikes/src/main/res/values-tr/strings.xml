@@ -260,6 +260,22 @@
     <string name="hike_detail_share_gpx">GPX dosyasını paylaş</string>
     <string name="hike_detail_save_gpx">GPX’i Dosyalar’a kaydet</string>
     <string name="hike_detail_save_with_photos">Yürüyüşü fotoğraflarla Dosyalar’a kaydet</string>
+    <string name="hike_archive_partial_dialog_title">Bazı Fotoğraflar Kullanılamıyor</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d fotoğraf bu cihazda değil ve dahil edilmeyecek.</item>
+        <item quantity="other">%1$d fotoğraf bu cihazda değil ve dahil edilmeyecek.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">%1$d Fotoğrafla Kaydet</item>
+        <item quantity="other">%1$d Fotoğrafla Kaydet</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">%1$d Fotoğrafla Paylaş</item>
+        <item quantity="other">%1$d Fotoğrafla Paylaş</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Kullanılabilir Fotoğraf Yok</string>
+    <string name="hike_archive_no_photos_save_body">Bu yürüyüşün fotoğraflarının hiçbiri bu cihazda değil. Bunun yerine GPX dosyasını kaydetmeye devam edebilirsiniz.</string>
+    <string name="hike_archive_no_photos_share_body">Bu yürüyüşün fotoğraflarının hiçbiri bu cihazda değil. Bunun yerine GPX dosyasını paylaşmaya devam edebilirsiniz.</string>
     <string name="hike_detail_share_picture">Resim Paylaş</string>
     <string name="hike_detail_share_sheet_title">Yürüyüşü paylaş</string>
     <string name="hike_detail_offline_paused_conserving">İndirme, Pil Tasarrufu kapanıp cihaz soğuyana kadar duraklatıldı; ardından kendiliğinden devam eder.</string>

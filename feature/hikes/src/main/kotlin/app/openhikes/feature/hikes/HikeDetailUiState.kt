@@ -1,6 +1,7 @@
 package app.openhikes.feature.hikes
 
 import androidx.compose.runtime.Immutable
+import app.openhikes.core.common.photos.HikeArchivePhotoAvailability
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.DistanceUnit
@@ -99,6 +100,7 @@ data class HikeDetailUiState(
     val shownControlValues: Map<HikeControl, Boolean> = emptyMap(),
     val pendingExport: ExportedGpx? = null,
     val pendingArchiveFileName: String? = null,
+    val archivePhotosPrompt: HikeArchivePhotosPrompt? = null,
     val exportSuccess: Boolean = false,
     val isPreparingArchive: Boolean = false,
     val share: HikeShareState = HikeShareState(),
@@ -159,6 +161,34 @@ sealed interface HikeShareAction {
 
     /** Saves the file wherever the hiker picks in the system's file picker. */
     data class SaveToFiles(override val format: HikeExportFormat) : HikeShareAction
+}
+
+/**
+ * Whether an archive photo-availability prompt was opened from *Save Hike with Photos to Files*
+ * or *Share Hike with Photos*.
+ */
+enum class HikeArchiveExportTarget {
+    SAVE_TO_FILES,
+    SHARE
+}
+
+/**
+ * Confirmation shown when a photo archive cannot include every photograph on the hike: either some
+ * originals are missing (partial export with explicit confirmation) or none are on the device
+ * (offering standalone GPX instead of a GPX-only ZIP).
+ */
+@Immutable
+data class HikeArchivePhotosPrompt(
+    val target: HikeArchiveExportTarget,
+    val availability: HikeArchivePhotoAvailability
+) {
+    val isPartial: Boolean
+        get() = availability.hasIncludedPhotos
+}
+
+sealed interface HikeArchivePromptAction {
+    data object Confirm : HikeArchivePromptAction
+    data object Dismiss : HikeArchivePromptAction
 }
 
 sealed interface HikeOfflineAction {

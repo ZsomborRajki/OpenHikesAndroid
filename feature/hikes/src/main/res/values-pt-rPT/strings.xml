@@ -277,6 +277,25 @@
     <string name="hike_detail_share_gpx">Partilhar ficheiro GPX</string>
     <string name="hike_detail_save_gpx">Guardar GPX em Ficheiros</string>
     <string name="hike_detail_save_with_photos">Guardar caminhada com fotos em Ficheiros</string>
+    <string name="hike_archive_partial_dialog_title">Algumas fotografias não estão disponíveis</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d fotografia não está neste dispositivo e não será incluída.</item>
+        <item quantity="many">%1$d de fotografias não estão neste dispositivo e não serão incluídas.</item>
+        <item quantity="other">%1$d fotografias não estão neste dispositivo e não serão incluídas.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Guardar com %1$d fotografia</item>
+        <item quantity="many">Guardar com %1$d de fotografias</item>
+        <item quantity="other">Guardar com %1$d fotografias</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Partilhar com %1$d fotografia</item>
+        <item quantity="many">Partilhar com %1$d de fotografias</item>
+        <item quantity="other">Partilhar com %1$d fotografias</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Nenhuma fotografia disponível</string>
+    <string name="hike_archive_no_photos_save_body">Nenhuma fotografia desta caminhada está neste dispositivo. Pode guardar o ficheiro GPX em alternativa.</string>
+    <string name="hike_archive_no_photos_share_body">Nenhuma fotografia desta caminhada está neste dispositivo. Pode partilhar o ficheiro GPX em alternativa.</string>
     <string name="hike_detail_share_picture">Partilhar imagem</string>
     <string name="hike_detail_share_sheet_title">Partilhar caminhada</string>
     <string name="hike_detail_offline_paused_conserving">A transferência fica em pausa até a Poupança de bateria ser desativada e o dispositivo arrefecer; depois continua sozinha.</string>

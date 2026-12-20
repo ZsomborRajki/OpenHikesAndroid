@@ -30,12 +30,15 @@ import app.openhikes.core.model.PickedPhotoPlacement
 import app.openhikes.core.model.RouteProfile
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -60,6 +63,7 @@ internal class HikePhotoImportStore(
     private val defaultDispatcher: CoroutineDispatcher,
     private val shareCache: ShareCache,
     private val creditWording: PhotoCreditWording,
+    private val archiveStagingDir: () -> File,
     private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() }
 ) {
     private val shareFiles = shareCache.hikes
@@ -70,6 +74,7 @@ internal class HikePhotoImportStore(
         photoStore = photoStore,
         photoLibraryMirror = photoLibraryMirror
     )
+    private val archiveStagingLock = Mutex()
 
     suspend fun addCameraPhoto(
         hikeId: HikeId,
@@ -194,42 +199,71 @@ internal class HikePhotoImportStore(
         }
     }
 
-    suspend fun prepareHikeArchiveFileName(hike: Hike): Result<String> = withContext(ioDispatcher) {
+    suspend fun prepareHikeArchiveFileName(
+        hike: Hike,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<HikeArchiveSavePlan> = withContext(ioDispatcher) {
         runPhotoCatching {
             val filesById = collectArchiveFiles(hike)
             val stem = HikePhotoArchiveBuilder.archiveStem(hike)
             val limits = archiveLimits()
-            val fileName = withContext(defaultDispatcher) {
-                HikePhotoArchiveBuilder.validate(
+            val plan = withContext(defaultDispatcher) {
+                val hasPhoto = { photo: HikePhoto -> filesById.containsKey(photo.id) }
+                val fileName = HikePhotoArchiveBuilder.validate(
                     hike = hike,
                     stem = stem,
-                    hasPhoto = { filesById.containsKey(it.id) },
+                    hasPhoto = hasPhoto,
                     photoByteCount = { filesById[it.id]?.length() },
-                    limits = limits
+                    limits = limits,
+                    allowedMissingPhotoIds = allowedMissingPhotoIds
+                )
+                HikeArchiveSavePlan(
+                    fileName = fileName,
+                    photoIds = HikePhotoArchiveBuilder.inspect(hike, hasPhoto).includedPhotoIds
                 )
             }
-            Result.success(fileName)
+            Result.success(plan)
         }
     }
 
-    suspend fun exportHikeArchive(hike: Hike): Result<ExportedHikeArchive> = withContext(ioDispatcher) {
+    suspend fun exportHikeArchive(
+        hike: Hike,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<ExportedHikeArchive> = withContext(ioDispatcher) {
         runPhotoCatching {
-            val bundle = prepareArchiveExport(hike)
+            val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds)
             val out = ByteArrayOutputStream()
             bundle.writeTo(out)
             Result.success(ExportedHikeArchive(fileName = bundle.prepared.fileName, zipBytes = out.toByteArray()))
         }
     }
 
-    suspend fun exportHikeArchiveToUri(hike: Hike, uriString: String): Result<Unit> = withContext(ioDispatcher) {
-        // Once writing starts, writeStreamToUri deletes a partial file itself. Refused before that,
-        // only the picker's still-empty document goes; a file the hiker chose to replace is kept.
+    suspend fun exportHikeArchiveToUri(
+        hike: Hike,
+        uriString: String,
+        allowedMissingPhotoIds: Set<String> = emptySet(),
+        requiredPhotoIds: Set<String> = emptySet()
+    ): Result<Unit> = withContext(ioDispatcher) {
+        // The whole ZIP is staged before the destination is opened, so an original that goes
+        // missing mid-write refuses the export without truncating a file the hiker chose to
+        // replace. Once copying starts, writeStreamToUri deletes a partial file itself. Refused
+        // before that, only the picker's still-empty document goes.
         var writeStarted = false
         try {
             runPhotoCatching {
-                val bundle = prepareArchiveExport(hike)
-                writeStarted = true
-                photoFileIo.writeStreamToUri(uriString, bundle::writeTo)
+                archiveStagingLock.withLock {
+                    val staged = createStagedArchiveFile()
+                    try {
+                        val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds, requiredPhotoIds)
+                        staged.outputStream().buffered().use(bundle::writeTo)
+                        writeStarted = true
+                        photoFileIo.writeStreamToUri(uriString) { output ->
+                            staged.inputStream().use { it.copyTo(output) }
+                        }
+                    } finally {
+                        staged.delete()
+                    }
+                }
             }
         } finally {
             if (!writeStarted) {
@@ -239,12 +273,16 @@ internal class HikePhotoImportStore(
     }
 
     /** Writes [hike] as [format] into the share cache for Android's share sheet. */
-    suspend fun prepareShareFile(hike: Hike, format: HikeExportFormat): Result<PreparedShareFile> = when (format) {
+    suspend fun prepareShareFile(
+        hike: Hike,
+        format: HikeExportFormat,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<PreparedShareFile> = when (format) {
         HikeExportFormat.GPX -> prepareGpxShareFile(withContext(defaultDispatcher) { GpxExporter.export(hike) })
 
         HikeExportFormat.PHOTO_ARCHIVE -> withContext(ioDispatcher) {
             runPhotoCatching {
-                val bundle = prepareArchiveExport(hike, requirePhotos = true)
+                val bundle = prepareArchiveExport(hike, allowedMissingPhotoIds)
                 shareFiles.write(bundle.prepared.fileName, format.mimeType, writeContent = bundle::writeTo)
             }
         }
@@ -256,13 +294,12 @@ internal class HikePhotoImportStore(
             output.write(exported.xml.toByteArray(Charsets.UTF_8))
         }
 
-    private suspend fun prepareArchiveExport(hike: Hike, requirePhotos: Boolean = false): PreparedArchiveExport {
+    private suspend fun prepareArchiveExport(
+        hike: Hike,
+        allowedMissingPhotoIds: Set<String> = emptySet(),
+        requiredPhotoIds: Set<String> = emptySet()
+    ): PreparedArchiveExport {
         val filesById = collectArchiveFiles(hike)
-        // Shared as *with Photos*, an archive without a photograph would be the GPX file under the
-        // wrong name; saved to Files it still carries the places, so it is written.
-        if (requirePhotos && filesById.isEmpty()) {
-            throw IOException("No photo originals to share")
-        }
         val stem = HikePhotoArchiveBuilder.archiveStem(hike)
         val limits = archiveLimits()
         val prepared = withContext(defaultDispatcher) {
@@ -271,15 +308,39 @@ internal class HikePhotoImportStore(
                 stem = stem,
                 hasPhoto = { filesById.containsKey(it.id) },
                 photoByteCount = { filesById[it.id]?.length() },
-                limits = limits
+                limits = limits,
+                allowedMissingPhotoIds = allowedMissingPhotoIds,
+                requiredPhotoIds = requiredPhotoIds
             )
         }
         return PreparedArchiveExport(prepared = prepared, filesById = filesById)
     }
 
+    /**
+     * An empty file for one Save's ZIP in the staging folder, cleared first of whatever an export
+     * cut short by the process dying left there: one Save stages at a time, under the lock.
+     */
+    private fun createStagedArchiveFile(): File {
+        val stagingDir = archiveStagingDir()
+        stagingDir.listFiles()?.forEach { it.delete() }
+        if (!stagingDir.isDirectory && !stagingDir.mkdirs()) {
+            throw IOException("Unable to create the archive staging folder")
+        }
+        return File.createTempFile(STAGED_ARCHIVE_PREFIX, ".zip", stagingDir)
+    }
+
     private class PreparedArchiveExport(val prepared: PreparedHikeArchive, private val filesById: Map<String, File>) {
         fun writeTo(output: OutputStream) {
-            prepared.writeTo(output) { photo -> filesById[photo.id]?.inputStream() }
+            prepared.writeTo(output) { photo ->
+                // A file deleted since it was found reads as missing, which the writer refuses.
+                filesById[photo.id]?.let { file ->
+                    try {
+                        file.inputStream()
+                    } catch (_: FileNotFoundException) {
+                        null
+                    }
+                }
+            }
         }
     }
 
@@ -632,6 +693,7 @@ internal class HikePhotoImportStore(
     }
 
     private companion object {
+        const val STAGED_ARCHIVE_PREFIX = "hike-archive-"
         const val MAX_SEEDED_PHOTOS = 24
         const val SEED_PHOTO_STEP_MILLIS = 60_000L
     }

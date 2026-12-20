@@ -277,6 +277,25 @@
     <string name="hike_detail_share_gpx">Compartir archivo GPX</string>
     <string name="hike_detail_save_gpx">Guardar GPX en Archivos</string>
     <string name="hike_detail_save_with_photos">Guardar excursión con fotos en Archivos</string>
+    <string name="hike_archive_partial_dialog_title">Algunas fotos no están disponibles</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d foto no está en este dispositivo y no se incluirá.</item>
+        <item quantity="many">%1$d de fotos no están en este dispositivo y no se incluirán.</item>
+        <item quantity="other">%1$d fotos no están en este dispositivo y no se incluirán.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Guardar con %1$d foto</item>
+        <item quantity="many">Guardar con %1$d de fotos</item>
+        <item quantity="other">Guardar con %1$d fotos</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Compartir con %1$d foto</item>
+        <item quantity="many">Compartir con %1$d de fotos</item>
+        <item quantity="other">Compartir con %1$d fotos</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">No hay fotos disponibles</string>
+    <string name="hike_archive_no_photos_save_body">Ninguna foto de esta excursión está en este dispositivo. Aún puedes guardar el archivo GPX en su lugar.</string>
+    <string name="hike_archive_no_photos_share_body">Ninguna foto de esta excursión está en este dispositivo. Aún puedes compartir el archivo GPX en su lugar.</string>
     <string name="hike_detail_share_picture">Compartir imagen</string>
     <string name="hike_detail_share_sheet_title">Compartir excursión</string>
     <string name="hike_detail_offline_paused_conserving">La descarga está en pausa hasta que se desactive el ahorro de batería y el dispositivo se enfríe. Después continuará sola.</string>

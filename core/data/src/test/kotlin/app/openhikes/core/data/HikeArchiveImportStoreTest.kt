@@ -238,6 +238,13 @@ class HikeArchiveImportStoreTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newDevice(dispatcher)
         val hikeId = source.importPlacesFixture()
+        // A Save with Photos needs at least one original; the places are what this test crowds.
+        source.repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = SeededPhotoGenerator.generateJpeg(3),
+            capturedAtEpochMillis = FIXTURE_START_MILLIS + 5_000L,
+            coordinate = null
+        ).getOrThrow()
         val archive = source.exportArchive(hikeId)
         val crowded = rewriteGpx(archive.bytes) { gpx ->
             val extraPlaces = (0..HikeArchiveLimits.STANDARD_MAX_PLACES).joinToString("") { index ->
