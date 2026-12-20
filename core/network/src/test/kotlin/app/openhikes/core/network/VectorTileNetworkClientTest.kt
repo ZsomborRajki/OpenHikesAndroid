@@ -9,9 +9,21 @@ import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -39,6 +51,103 @@ class VectorTileNetworkClientTest {
     @After
     fun tearDown() {
         server.close()
+    }
+
+    @Test
+    fun cancellingFirstReaderKeepsTheResponseForAnotherReaderAndTheCache() = runTest {
+        val received = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                received.countDown()
+                check(release.await(10, TimeUnit.SECONDS))
+                return MockResponse.Builder().body("shared").build()
+            }
+        }
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { io ->
+            val client = tileClient(io)
+            val tile = TileAddress(4, 8, 5)
+            val first = async(start = CoroutineStart.UNDISPATCHED) { client.fetchBasemapTile(tile) }
+            val second = try {
+                assertThat(received.await(10, TimeUnit.SECONDS)).isTrue()
+                // The policy answers synchronously. Undispatched runs through joining to await().
+                val joined = async(start = CoroutineStart.UNDISPATCHED) { client.fetchBasemapTile(tile) }
+                first.cancelAndJoin()
+                assertThat(joined.isCompleted).isFalse()
+                joined
+            } finally {
+                release.countDown()
+            }
+            val expected = VectorTileFetchResult.Tile("shared".encodeToByteArray())
+            assertThat(second.await()).isEqualTo(expected)
+            assertThat(client.fetchBasemapTile(tile)).isEqualTo(expected)
+            assertThat(server.requestCount).isEqualTo(1)
+        }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun abandonedOrNewlyOfflineQueuedDownloadsDoNotReachTheServer() = runTest {
+        val policy = TestTileNetworkPolicy()
+        val client = tileClient(StandardTestDispatcher(testScheduler), policy)
+        val tile = TileAddress(4, 8, 5)
+        server.enqueue(MockResponse.Builder().code(404).build())
+        async(UnconfinedTestDispatcher(testScheduler)) { client.fetchBasemapTile(tile) }.cancelAndJoin()
+        val queued = async(start = CoroutineStart.UNDISPATCHED) { client.fetchBasemapTile(tile) }
+        policy.setOnline(false)
+        assertThat(queued.await()).isEqualTo(VectorTileFetchResult.Offline)
+        assertThat(server.requestCount).isEqualTo(0)
+        policy.setOnline(true)
+        repeat(2) {
+            assertThat(client.fetchBasemapTile(tile)).isEqualTo(VectorTileFetchResult.Missing)
+        }
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aReaderDelayedBeforeCacheAdmissionSeesTheCompletedTile() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val policy = TestTileNetworkPolicy()
+        policy.beforeDecision = { release.await() }
+        val client = tileClient(StandardTestDispatcher(testScheduler), policy)
+        val tile = TileAddress(4, 8, 5)
+        server.enqueue(MockResponse.Builder().body("ready").build())
+        server.enqueue(MockResponse.Builder().code(404).build())
+        val delayed = async(start = CoroutineStart.UNDISPATCHED) { client.fetchBasemapTile(tile) }
+        policy.beforeDecision = {}
+        val ready = client.fetchBasemapTile(tile)
+        release.complete(Unit)
+        assertThat(delayed.await()).isEqualTo(ready)
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aRefusedRequestCanBeRetried() = runTest {
+        server.enqueue(MockResponse.Builder().code(403).build())
+        server.enqueue(MockResponse.Builder().body("retried").build())
+        val client = tileClient(StandardTestDispatcher(testScheduler))
+        val tile = TileAddress(4, 8, 5)
+        assertThat(client.fetchBasemapTile(tile)).isEqualTo(VectorTileFetchResult.Refused)
+        assertThat(client.fetchBasemapTile(tile)).isEqualTo(VectorTileFetchResult.Tile("retried".encodeToByteArray()))
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    private fun TestScope.tileClient(
+        dispatcher: CoroutineDispatcher,
+        policy: TestTileNetworkPolicy = TestTileNetworkPolicy()
+    ): VectorTileNetworkClient {
+        val clock = TestClock()
+        val http = OkHttpClient()
+        val base = server.url("/").toString().trimEnd('/')
+        val manager = VectorTileArchivesManager(
+            manifestDataSource = HttpVectorTileManifestDataSource(http, base, dispatcher),
+            tileNetworkPolicy = policy,
+            clock = clock,
+            serverBaseUrl = base,
+            stateFile = File(tempFolder.root, VectorTileArchivesManager.STATE_FILE_NAME),
+            ioDispatcher = dispatcher
+        )
+        return VectorTileNetworkClient(http, manager, policy, clock, dispatcher, backgroundScope)
     }
 
     @Test
@@ -106,7 +215,8 @@ class VectorTileNetworkClientTest {
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
             clock = clock,
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = backgroundScope
         )
 
         val result = client.fetchBasemapTile(TileAddress(4, 8, 5))
@@ -154,7 +264,8 @@ class VectorTileNetworkClientTest {
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
             clock = clock,
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = backgroundScope
         )
 
         val extrasResult = client.fetchExtrasTile(TileAddress(6, 30, 20))
@@ -172,6 +283,17 @@ class VectorTileNetworkClientTest {
         private val conditionsFlow = MutableStateFlow(TileNetworkConditions())
         override val conditions: StateFlow<TileNetworkConditions> = conditionsFlow
         override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(true)
+        var beforeDecision: suspend () -> Unit = {}
+
+        override suspend fun awaitDecision(purpose: TileNetworkPurpose): TileNetworkDecision {
+            beforeDecision()
+            return decide(purpose)
+        }
+
+        fun setOnline(online: Boolean) {
+            conditionsFlow.value = TileNetworkConditions(isOnline = online)
+        }
+
         override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
             TileNetworkPolicyEvaluator.evaluate(purpose, conditionsFlow.value)
     }

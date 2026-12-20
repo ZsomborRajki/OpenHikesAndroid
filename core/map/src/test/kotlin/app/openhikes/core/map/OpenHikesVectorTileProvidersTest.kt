@@ -26,6 +26,7 @@ import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -151,7 +152,7 @@ class OpenHikesVectorTileProvidersTest {
             .containsNoDuplicates()
     }
 
-    private fun createBasemapProvider(
+    private fun TestScope.createBasemapProvider(
         offlineSource: OfflineTileArchiveSource,
         policy: TileNetworkPolicy,
         serverBaseUrl: String,
@@ -172,7 +173,8 @@ class OpenHikesVectorTileProvidersTest {
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
             clock = TestClock(),
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = backgroundScope
         )
         return OpenHikesBasemapTileProvider(offlineSource, networkClient, policy, KeptVectorTiles.None)
     }
