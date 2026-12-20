@@ -48,6 +48,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -70,8 +71,7 @@ data class PlacesNearbyUiState(
     val selectedCard: SelectedAroundCard? = null,
     val showSaveRefusal: Boolean = false,
     val pendingShare: PendingPlaceShare? = null,
-    val showShareFailure: Boolean = false,
-    val pendingLongPressCoordinate: GeoCoordinate? = null
+    val showShareFailure: Boolean = false
 )
 
 @Suppress("LongParameterList", "TooManyFunctions")
@@ -108,6 +108,13 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private val showSaveRefusalState = MutableStateFlow(false)
     private val shareState = MutableStateFlow(PlaceShareState())
     private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
+
+    /**
+     * A long press dropped on the map, waiting for the route to open Add Place. Kept apart from
+     * [uiState], which waits for the hike and the saved settings, so a drop made before they are
+     * read opens Add Place at once.
+     */
+    val pendingLongPressCoordinate: StateFlow<GeoCoordinate?> = pendingLongPressState.asStateFlow()
     private val filterSaves = PlaceSymbolFilterSaves(viewModelScope, userSettingsRepository)
     private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
         override fun onTapPlacePin(placeId: String) = onSelectPlace(placeId)
@@ -124,7 +131,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     } else {
         null
     }
-    private var latestShownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet()
+    private var latestShownSymbols: Set<TrailPlaceSymbol>? = null
     private var latestHeldPlaces: List<TrailPoint> = emptyList()
     private var searchJob: Job? = null
 
@@ -148,10 +155,9 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         selectedIdState,
         wikidataState,
         noticesFlow,
-        pendingLongPressState,
         filterSavesFlow
-    ) { selectedId, wikidata, notices, longPress, filterState ->
-        NearbySelectionBundle(selectedId, wikidata, notices.first, notices.second, longPress, filterState)
+    ) { selectedId, wikidata, notices, filterState ->
+        NearbySelectionBundle(selectedId, wikidata, notices.first, notices.second, filterState)
     }
 
     val uiState: StateFlow<PlacesNearbyUiState> = combine(
@@ -201,8 +207,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             selectedCard = selectedCard,
             showSaveRefusal = sel.showSaveRefusal,
             pendingShare = sel.share.pending,
-            showShareFailure = sel.share.hasFailed,
-            pendingLongPressCoordinate = sel.longPressCoordinate
+            showShareFailure = sel.share.hasFailed
         )
     }.stateIn(
         scope = viewModelScope,
@@ -221,7 +226,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             shownSymbols = emptySet(),
             canSearchArea = false
         )
-        startInitialSearch()
+        frameOpeningArea()
         observeSymbolWidening()
     }
 
@@ -245,12 +250,15 @@ class PlacesNearbyViewModel @AssistedInject constructor(
 
     fun onRetry() {
         val area = lastAreaAsked ?: mapCameraTracker.currentSearchableArea() ?: return
-        askArea(area, latestShownSymbols)
+        val symbols = latestShownSymbols ?: return
+        askArea(area, symbols)
     }
 
     fun onSearchVisibleArea() {
         val area = mapCameraTracker.currentSearchableArea() ?: return
-        askArea(area, latestShownSymbols)
+        lastAreaAsked = area
+        val symbols = latestShownSymbols ?: return
+        askArea(area, symbols)
     }
 
     fun onAddPlace(placeId: String) {
@@ -350,7 +358,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         pendingLongPressState.value = null
     }
 
-    private fun startInitialSearch() {
+    private fun frameOpeningArea() {
         val traceCoords = recordingController.trace.value.points.map { it.coordinate }
         val position = originCoordinate ?: traceCoords.lastOrNull()
         val region = PlacesNearbyFrame.region(line = traceCoords, position = position)
@@ -363,12 +371,12 @@ class PlacesNearbyViewModel @AssistedInject constructor(
                     bounds = region
                 )
             )
-            askArea(PlacesNearbyFrame.areaOf(region), latestShownSymbols)
+            lastAreaAsked = PlacesNearbyFrame.areaOf(region)
         } else {
             val fallback = mapCameraTracker.currentSearchableArea()
             if (fallback != null) {
                 if (originCoordinate == null) originCoordinate = fallback.center
-                askArea(fallback, latestShownSymbols)
+                lastAreaAsked = fallback
             }
         }
     }
@@ -516,7 +524,6 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         val wikidata: WikidataPlace?,
         val showSaveRefusal: Boolean,
         val share: PlaceShareState,
-        val longPressCoordinate: GeoCoordinate?,
         val filterSaves: NearbyFilterSavesBundle = NearbyFilterSavesBundle()
     )
 
