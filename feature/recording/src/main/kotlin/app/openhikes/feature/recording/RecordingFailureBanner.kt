@@ -107,6 +107,7 @@ private fun RecordingFailureActions(canRetrySave: Boolean, canDismiss: Boolean, 
 private fun failureMessage(failure: RecordingFailure): String = when (failure) {
     RecordingFailure.LocationDenied -> stringResource(R.string.recording_failure_location_denied)
     RecordingFailure.PreciseLocationRequired -> stringResource(R.string.recording_failure_precise_required)
+    RecordingFailure.LocationUnavailable -> stringResource(R.string.recording_failure_location_unavailable)
     RecordingFailure.TooShort -> stringResource(R.string.recording_failure_too_short)
     RecordingFailure.StorageUnavailable -> stringResource(R.string.recording_failure_storage_unavailable)
     is RecordingFailure.Storage -> stringResource(R.string.recording_failure_storage)

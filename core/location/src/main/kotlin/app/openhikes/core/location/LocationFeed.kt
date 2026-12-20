@@ -16,6 +16,23 @@ enum class LocationPermissionStatus {
 }
 
 /**
+ * Outcome of registering or updating continuous location updates on [LocationFeed].
+ *
+ * Distinguishes an explicit registration failure (missing permission or no usable provider) from a
+ * registered receiver that is temporarily waiting for a GPS signal.
+ */
+sealed interface LocationRegistrationResult {
+    /** A listener is actively registered with the platform for the requested profile. */
+    data object Registered : LocationRegistrationResult
+
+    /** Fine location permission was missing or revoked when registering with the platform. */
+    data class PermissionDenied(val status: LocationPermissionStatus) : LocationRegistrationResult
+
+    /** No usable location provider exists or the platform refused the registration request. */
+    data class ProviderUnavailable(val reason: String? = null) : LocationRegistrationResult
+}
+
+/**
  * Injectable location source contract separating Android LocationManager / FusedLocation delivery
  * from recording policy and deterministic test playback.
  */
@@ -26,9 +43,9 @@ interface LocationFeed {
 
     fun refreshPermissionStatus()
 
-    fun startUpdates(profile: RecordingEnergyProfile)
+    fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult
 
-    fun updateProfile(profile: RecordingEnergyProfile)
+    fun updateProfile(profile: RecordingEnergyProfile): LocationRegistrationResult
 
     fun stopUpdates()
 

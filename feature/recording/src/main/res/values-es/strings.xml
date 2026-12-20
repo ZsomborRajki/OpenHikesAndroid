@@ -46,6 +46,7 @@
     <string name="recording_notice_stationary">Sigues en el sendero: se reduce la frecuencia del GPS para ahorrar batería.</string>
     <string name="recording_notice_auto_paused">En pausa automática mientras estás parado. La grabación se reanuda sola cuando sigues andando.</string>
     <string name="recording_failure_location_denied">Se necesita permiso de ubicación para grabar una excursión.</string>
+    <string name="recording_failure_location_unavailable">La ubicación GPS no está disponible en este dispositivo ahora mismo. Activa la ubicación e inténtalo de nuevo.</string>
     <string name="recording_failure_precise_required">Se necesita acceso a la ubicación exacta para trazar senderos precisos.</string>
     <string name="recording_failure_too_short">Graba al menos dos puntos GPS antes de guardar una excursión.</string>
     <string name="recording_failure_storage_unavailable">El almacenamiento no está disponible en este dispositivo ahora mismo.</string>

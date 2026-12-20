@@ -46,6 +46,7 @@
     <string name="recording_notice_stationary">Još ste na stazi – GPS se rjeđe očitava radi uštede baterije.</string>
     <string name="recording_notice_auto_paused">Automatski pauzirano dok stojite. Snimanje se automatski nastavlja kad krenete dalje.</string>
     <string name="recording_failure_location_denied">Za snimanje ture potrebno je dopuštenje za lokaciju.</string>
+    <string name="recording_failure_location_unavailable">GPS lokacija trenutačno nije dostupna na ovom uređaju. Uključite lokaciju i pokušajte ponovno.</string>
     <string name="recording_failure_precise_required">Za bilježenje točnih staza potreban je pristup preciznoj lokaciji.</string>
     <string name="recording_failure_too_short">Snimite barem dvije GPS točke prije spremanja ture.</string>
     <string name="recording_failure_storage_unavailable">Pohrana trenutačno nije dostupna na ovom uređaju.</string>

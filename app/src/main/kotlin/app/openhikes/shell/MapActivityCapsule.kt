@@ -63,6 +63,7 @@ import app.openhikes.core.ui.components.RecordingStopConfirmDiscardDialog
 import app.openhikes.core.ui.components.RecordingStopSaveDialog
 import app.openhikes.core.ui.components.WalkEndConfirmationDialog
 import app.openhikes.core.ui.components.WalkEndRefusedDialog
+import app.openhikes.core.ui.components.WalkLocationUnavailableDialog
 import app.openhikes.core.ui.components.WalkPermissionIssueDialog
 import app.openhikes.core.ui.components.WalkPhaseRefusedDialog
 import app.openhikes.core.ui.format.HikeMetricsFormatter
@@ -583,9 +584,13 @@ internal fun ShellActivityCapsuleDialogs(
         )
     }
     state.walkPermissionIssue?.let { issue ->
-        WalkPermissionIssueDialog(
-            requiresPrecise = issue == TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED,
-            onDismiss = callbacks.onDismissWalkPermissionIssue
-        )
+        if (issue == TrailWalkPermissionIssue.LOCATION_UNAVAILABLE) {
+            WalkLocationUnavailableDialog(onDismiss = callbacks.onDismissWalkPermissionIssue)
+        } else {
+            WalkPermissionIssueDialog(
+                requiresPrecise = issue == TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED,
+                onDismiss = callbacks.onDismissWalkPermissionIssue
+            )
+        }
     }
 }

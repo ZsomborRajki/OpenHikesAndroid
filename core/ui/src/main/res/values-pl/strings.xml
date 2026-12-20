@@ -130,6 +130,7 @@
     <string name="activity_walk_permission_denied_body">Zezwól na dostęp do położenia, aby dalej iść tym szlakiem.</string>
     <string name="activity_walk_permission_precise_title">Potrzebne dokładne położenie</string>
     <string name="activity_walk_permission_precise_body">Zezwól na dostęp do dokładnego położenia, aby dokładnie iść tym szlakiem.</string>
+    <string name="activity_walk_location_unavailable_body">Lokalizacja GPS jest teraz niedostępna na tym urządzeniu. Włącz lokalizację i spróbuj ponownie.</string>
     <string name="first_run_tip_close_description">Zamknij</string>
     <string name="first_run_tip_record_hike_title">Nagraj wędrówkę</string>
     <string name="first_run_tip_record_hike_message">Nagrywaj wędrówkę za pomocą GPS. Nagrywanie trwa także wtedy, gdy telefon jest zablokowany.</string>

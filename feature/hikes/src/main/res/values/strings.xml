@@ -302,6 +302,7 @@
     <string name="walk_reason_ended">Ended</string>
     <string name="walk_error_location_denied">Allow location access to follow a trail.</string>
     <string name="walk_error_precise_location_required">Allow precise location access to follow a trail accurately.</string>
+    <string name="walk_error_location_unavailable">GPS location isn’t available on this device right now. Turn on Location and try again.</string>
     <string name="hike_detail_send_to_watch">Send to Watch</string>
     <string name="hike_detail_send_to_watch_sending">Sending to Watch…</string>
     <string name="hike_detail_send_to_watch_sent">Sent to your watch. Follow it there, even without your phone.</string>

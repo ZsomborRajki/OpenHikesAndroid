@@ -187,6 +187,7 @@
     <string name="walk_reason_ended">Beëindigd</string>
     <string name="walk_error_location_denied">Sta locatietoegang toe om een pad te volgen.</string>
     <string name="walk_error_precise_location_required">Sta toegang tot je exacte locatie toe om een pad nauwkeurig te volgen.</string>
+    <string name="walk_error_location_unavailable">GPS-locatie is nu niet beschikbaar op dit apparaat. Schakel Locatie in en probeer het opnieuw.</string>
     <string name="hikes_open_gpx_failed_title">Kan GPX-bestand niet importeren</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
     <string name="hikes_track_choice_title">Tracks importeren</string>

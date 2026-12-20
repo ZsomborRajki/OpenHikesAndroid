@@ -112,6 +112,12 @@ sealed interface RecordingFailure {
 
     data object PreciseLocationRequired : RecordingFailure
 
+    /**
+     * Location updates could not be registered with the platform (no usable provider or the
+     * platform refused registration), distinct from a registered receiver waiting for signal.
+     */
+    data object LocationUnavailable : RecordingFailure
+
     data object TooShort : RecordingFailure
 
     data object StorageUnavailable : RecordingFailure

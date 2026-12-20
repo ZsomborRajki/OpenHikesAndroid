@@ -130,6 +130,7 @@
     <string name="activity_walk_permission_denied_body">Επιτρέψτε την πρόσβαση στην τοποθεσία για να συνεχίσετε να ακολουθείτε αυτό το μονοπάτι.</string>
     <string name="activity_walk_permission_precise_title">Απαιτείται ακριβής τοποθεσία</string>
     <string name="activity_walk_permission_precise_body">Επιτρέψτε την πρόσβαση στην ακριβή τοποθεσία για να ακολουθείτε αυτό το μονοπάτι με ακρίβεια.</string>
+    <string name="activity_walk_location_unavailable_body">Η τοποθεσία GPS δεν είναι διαθέσιμη σε αυτήν τη συσκευή αυτήν τη στιγμή. Ενεργοποιήστε την Τοποθεσία και δοκιμάστε ξανά.</string>
     <string name="first_run_tip_close_description">Κλείσιμο</string>
     <string name="first_run_tip_record_hike_title">Εγγραφή πεζοπορίας</string>
     <string name="first_run_tip_record_hike_message">Καταγράψτε την πεζοπορία σας με GPS. Η εγγραφή συνεχίζεται όσο το τηλέφωνό σας είναι κλειδωμένο.</string>
