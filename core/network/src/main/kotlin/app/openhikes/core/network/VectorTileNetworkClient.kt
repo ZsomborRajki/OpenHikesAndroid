@@ -1,5 +1,6 @@
 package app.openhikes.core.network
 
+import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.RetryAfterParser
@@ -11,8 +12,13 @@ import java.net.HttpURLConnection
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -45,14 +51,17 @@ class VectorTileNetworkClient @Inject constructor(
     private val archivesManager: VectorTileArchivesManager,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @ApplicationScope private val applicationScope: CoroutineScope
 ) {
     private val cacheLock = Any()
     private val tileCache = object : LinkedHashMap<String, CachedTileEntry>(CACHE_CAPACITY, CACHE_LOAD_FACTOR, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedTileEntry>?): Boolean =
             size > CACHE_CAPACITY
     }
-    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<FetchOutcome>>()
+    private class Download(val result: Deferred<FetchOutcome>, var readers: Int = 0)
+
+    private val inFlight = mutableMapOf<String, Download>()
     private val pausedUntilByArchive = ConcurrentHashMap<String, Long>()
 
     suspend fun fetchBasemapTile(address: TileAddress): VectorTileFetchResult =
@@ -108,30 +117,37 @@ class VectorTileNetworkClient @Inject constructor(
     ): FetchOutcome {
         val archiveUrl = if (isExtras) source.extras?.archiveUrl else source.basemapUrl
         val url = if (isExtras) source.extrasTileUrl(address) else source.basemapTileUrl(address)
-        val cached = url?.let { synchronized(cacheLock) { tileCache[it] } }
-        return when {
-            archiveUrl == null || url == null -> FetchOutcome.Missing
-            cached is CachedTileEntry.Data -> FetchOutcome.Tile(cached.bytes)
-            cached is CachedTileEntry.Missing -> FetchOutcome.Missing
-            isArchivePaused(archiveUrl) -> FetchOutcome.Unavailable
-            else -> fetchCoalesced(url = url, archiveUrl = archiveUrl)
-        }
+        if (archiveUrl == null || url == null) return FetchOutcome.Missing
+        return fetchCoalesced(url, archiveUrl)
     }
 
+    // Lookup and admission share the cache lock. A reader can see either the producer or its
+    // cached result, with no gap between a miss and joining. No I/O runs under this lock.
     private suspend fun fetchCoalesced(url: String, archiveUrl: String): FetchOutcome {
-        val newDeferred = CompletableDeferred<FetchOutcome>()
-        val existing = inFlight.putIfAbsent(url, newDeferred)
-        if (existing != null) {
-            return existing.await()
+        val download = synchronized(cacheLock) {
+            tileCache[url]?.let { cached ->
+                return when (cached) {
+                    is CachedTileEntry.Data -> FetchOutcome.Tile(cached.bytes)
+                    CachedTileEntry.Missing -> FetchOutcome.Missing
+                }
+            }
+            inFlight.getOrPut(url) {
+                Download(
+                    applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
+                        executeWithSingleConnectionRetry(url, archiveUrl).also { cacheIfApplicable(url, it) }
+                    }
+                )
+            }.also { it.readers++ }
         }
-        var outcome: FetchOutcome = FetchOutcome.Unavailable
         return try {
-            outcome = executeWithSingleConnectionRetry(url = url, archiveUrl = archiveUrl)
-            cacheIfApplicable(url, outcome)
-            outcome
+            download.result.await()
         } finally {
-            newDeferred.complete(outcome)
-            inFlight.remove(url, newDeferred)
+            val abandoned = synchronized(cacheLock) {
+                download.readers--
+                if (download.readers == 0 || download.result.isCompleted) inFlight.remove(url, download)
+                download.readers == 0
+            }
+            if (abandoned) download.result.cancel()
         }
     }
 
@@ -139,6 +155,11 @@ class VectorTileNetworkClient @Inject constructor(
         withContext(ioDispatcher) {
             var attempt = 0
             while (true) {
+                currentCoroutineContext().ensureActive()
+                if (isArchivePaused(archiveUrl)) return@withContext FetchOutcome.Unavailable
+                if (!tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed) {
+                    return@withContext FetchOutcome.Offline
+                }
                 try {
                     return@withContext executeOnce(url = url, archiveUrl = archiveUrl)
                 } catch (_: IOException) {
@@ -156,9 +177,9 @@ class VectorTileNetworkClient @Inject constructor(
             FetchOutcome.Unavailable
         }
 
-    private fun executeOnce(url: String, archiveUrl: String): FetchOutcome {
+    private suspend fun executeOnce(url: String, archiveUrl: String): FetchOutcome {
         val request = Request.Builder().url(url).get().build()
-        return okHttpClient.newCall(request).execute().use { response ->
+        return okHttpClient.executeCancellably(request) { response ->
             val code = response.code
             when {
                 code == HttpURLConnection.HTTP_OK -> {

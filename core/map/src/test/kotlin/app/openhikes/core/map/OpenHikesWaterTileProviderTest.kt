@@ -30,6 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -440,7 +441,7 @@ class OpenHikesWaterTileProviderTest {
         }
     }
 
-    private suspend fun onlineProviders(
+    private suspend fun TestScope.onlineProviders(
         offlineArchives: OfflineCountryArchives,
         policy: TileNetworkPolicy,
         clock: TestClock,
@@ -474,7 +475,8 @@ class OpenHikesWaterTileProviderTest {
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
             clock = clock,
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = backgroundScope
         )
         return OpenHikesBasemapTileProvider(offlineArchives, client, policy, KeptVectorTiles.None) to
             OpenHikesExtrasTileProvider(offlineArchives, client, policy, KeptVectorTiles.None)

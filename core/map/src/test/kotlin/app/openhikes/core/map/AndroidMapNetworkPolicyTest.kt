@@ -247,7 +247,8 @@ class AndroidMapNetworkPolicyTest {
                 archivesManager = archivesManager,
                 tileNetworkPolicy = tilePolicy,
                 clock = TestClock(),
-                ioDispatcher = dispatcher
+                ioDispatcher = dispatcher,
+                applicationScope = backgroundScope
             )
             val provider = OpenHikesBasemapTileProvider(DownloadedTile, networkClient, tilePolicy, KeptVectorTiles.None)
             block(

@@ -392,7 +392,8 @@ class BrowsedTileKeeperTest {
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
             clock = TestClock(),
-            ioDispatcher = dispatcher
+            ioDispatcher = dispatcher,
+            applicationScope = backgroundScope
         )
         val provider = OpenHikesBasemapTileProvider(stubCountry(country), networkClient, policy, keeper)
         return KeepingMap(provider, keeper, store)
