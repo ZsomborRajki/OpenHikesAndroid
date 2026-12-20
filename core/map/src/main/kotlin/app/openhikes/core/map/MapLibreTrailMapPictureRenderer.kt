@@ -20,6 +20,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.VectorTileSource
 import app.openhikes.core.model.WalkShareMapLook
 import app.openhikes.core.model.WalkShareMapView
@@ -88,7 +89,7 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
         val sourceSpec = if (request.pixelWidth > 0 && request.pixelHeight > 0) {
             trailMapPictureSourceSpec(
                 view = request.view,
-                allowsNetwork = tileNetworkPolicy.allowsInteractiveRequests.value,
+                allowsNetwork = tileNetworkPolicy.awaitDecision(TileNetworkPurpose.INTERACTIVE).isAllowed,
                 active = vectorTileArchivesManager.activeSource.value,
                 offline = offlineTileArchives
             )
