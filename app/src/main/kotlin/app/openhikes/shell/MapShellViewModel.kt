@@ -1203,20 +1203,21 @@ class MapShellViewModel internal constructor(
         val startEpoch = photoCaptureController.importCancellationEpoch.value
         val busyToken = photoCaptureController.acquireBusyToken()
         viewModelScope.launch {
-            var anyFailed = false
             try {
-                for (uriString in uriStrings) {
-                    if (photoCaptureController.importCancellationEpoch.value != startEpoch) break
-                    val fallbackCoord = resolveCapturedPhotoCoordinate(hikeId, placeId, shutterEpochMillis = null)
-                    val result = hikeRepository.addPickedPhotoUri(
-                        hikeId = hikeId,
-                        uriString = uriString,
-                        fallbackCoordinate = fallbackCoord,
-                        placeId = placeId
-                    )
-                    if (result.isFailure) anyFailed = true
-                }
-                if (anyFailed && photoCaptureController.importCancellationEpoch.value == startEpoch) {
+                val results = hikeRepository.addPickedPhotoUris(
+                    hikeId = hikeId,
+                    uriStrings = uriStrings,
+                    placeId = placeId,
+                    fallbackCoordinate = {
+                        resolveCapturedPhotoCoordinate(hikeId, placeId, shutterEpochMillis = null)
+                    },
+                    shouldContinue = {
+                        photoCaptureController.importCancellationEpoch.value == startEpoch
+                    }
+                )
+                if (results.any { it.isFailure } &&
+                    photoCaptureController.importCancellationEpoch.value == startEpoch
+                ) {
                     photoCaptureController.showAlert(PhotoCaptureAlert.LIBRARY_IMPORT_FAILED)
                 }
             } finally {

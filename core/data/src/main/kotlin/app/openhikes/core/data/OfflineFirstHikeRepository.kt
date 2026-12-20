@@ -37,6 +37,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLocalState
 import app.openhikes.core.model.HikeMapRoute
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.HikePhotoSearchPlan
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.HikeTrailBreakdowns
@@ -114,6 +115,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     private val hasSeededFixture = AtomicBoolean(false)
     private val hasConsumedFirstSaveFailure = AtomicBoolean(false)
     internal var singleHikeArchiveLimits: HikeArchiveLimits = HikeArchiveLimits()
+    internal var buildPhotoSearchPlan: (List<RouteCoordinate>, List<HikeWalk>) -> HikePhotoSearchPlan =
+        { route, walks -> HikePhotoSearchPlan.build(route = route, walks = walks, profileRoute = true) }
 
     /** The UI-testing launch flag's one simulated failed save, spent by the first save to ask. */
     private val shouldFailFirstSave: () -> Boolean = {
@@ -228,7 +231,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         shareCache = shareCache,
         creditWording = ResourcePhotoCreditWording(context),
         archiveStagingDir = { File(context.cacheDir, ARCHIVE_STAGING_DIR) },
-        archiveLimits = { singleHikeArchiveLimits }
+        archiveLimits = { singleHikeArchiveLimits },
+        buildSearchPlan = { route, walks -> buildPhotoSearchPlan(route, walks) }
     )
     private val libraryMetricsStore = LibraryMetricsStore(
         hikeDao = hikeDao,
@@ -717,6 +721,20 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         uriString = uriString,
         fallbackCoordinate = fallbackCoordinate,
         placeId = placeId
+    )
+
+    override suspend fun addPickedPhotoUris(
+        hikeId: HikeId,
+        uriStrings: List<String>,
+        placeId: String?,
+        fallbackCoordinate: suspend () -> GeoCoordinate?,
+        shouldContinue: () -> Boolean
+    ): List<Result<HikePhoto>> = hikePhotoImportStore.addPickedPhotoUris(
+        hikeId = hikeId,
+        uriStrings = uriStrings,
+        placeId = placeId,
+        fallbackCoordinate = fallbackCoordinate,
+        shouldContinue = shouldContinue
     )
 
     override suspend fun addDiscoveredPhoto(
