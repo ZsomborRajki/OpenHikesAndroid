@@ -77,7 +77,7 @@ interface WidgetSnapshotStore {
 
     suspend fun saveRecording(snapshot: SharedRecordingSnapshot)
 
-    suspend fun clearRecording(sessionId: String? = null)
+    suspend fun clearRecording(sessionId: String? = null): Boolean
 
     suspend fun loadWeather(): SharedWeatherReading?
 
@@ -215,14 +215,17 @@ internal class FileWidgetSnapshotStore(
         }
     }
 
-    override suspend fun clearRecording(sessionId: String?) = withContext(ioDispatcher) {
+    override suspend fun clearRecording(sessionId: String?): Boolean = withContext(ioDispatcher) {
         ioMutex.withLock {
             if (sessionId != null) {
                 val current = readTextOrNull(recordingFile)?.let(WidgetSnapshotCodec::decodeRecording)
-                if (current != null && current.sessionId != sessionId) return@withLock
+                if (current != null && current.sessionId != sessionId) return@withLock false
             }
-            recordingFile.delete()
-            bumpVersion()
+            val deleted = recordingFile.delete()
+            if (deleted) {
+                bumpVersion()
+            }
+            deleted
         }
     }
 

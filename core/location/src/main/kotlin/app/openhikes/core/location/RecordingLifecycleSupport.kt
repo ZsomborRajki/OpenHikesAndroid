@@ -613,12 +613,14 @@ internal class RecordingLifecycleSupport(
         // A start carrying a walk's ground is drawing from its first second, so it is published as
         // recording at once: passing through waiting for a fix would read as a first fix it never had.
         val carriesPoints = seed?.points?.isNotEmpty() == true
+        runtime.recoverySettled = true
         runtime.stateFlow.value = RecordingSessionState(
             phase = if (carriesPoints) RecordingPhase.RECORDING else RecordingPhase.WAITING_FOR_FIX,
             sessionId = sessionId,
             sessionStartedAtEpochMillis = startedAtMillis,
             draftTitle = draftTitle,
-            libraryUnavailable = runtime.libraryUnavailable
+            libraryUnavailable = runtime.libraryUnavailable,
+            recoverySettled = true
         )
         seed?.let(::adoptCarriedSeed)
         if (!registrationGuard.startForegroundServiceAndLocation(pauseJournalOnFailure = true)) return
