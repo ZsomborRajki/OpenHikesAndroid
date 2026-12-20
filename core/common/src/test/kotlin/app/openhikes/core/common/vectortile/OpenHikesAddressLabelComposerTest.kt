@@ -23,6 +23,15 @@ class OpenHikesAddressLabelComposerTest {
     )
 
     @Test
+    fun buildingNameRequiresMoreThanThreeThousandPixelsBeforeZoomSeventeen() {
+        for (zoom in 14..16) {
+            val threshold = 3000.0 / (1L shl (2 * zoom))
+            assertThat(OpenHikesAddressLabelComposer.buildingNameMinZoom(threshold)).isEqualTo(zoom + 1)
+            assertThat(OpenHikesAddressLabelComposer.buildingNameMinZoom(Math.nextUp(threshold))).isEqualTo(zoom)
+        }
+    }
+
+    @Test
     fun extractsHouseNumbersFromBuildingAddressPointsAndShortensLongRanges() {
         val buildings = MvtLayer(
             name = "buildings",

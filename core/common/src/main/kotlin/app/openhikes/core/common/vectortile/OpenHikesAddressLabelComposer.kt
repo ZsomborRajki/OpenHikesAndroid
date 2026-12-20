@@ -1,9 +1,7 @@
 package app.openhikes.core.common.vectortile
 
 import app.openhikes.core.model.TileAddress
-import kotlin.math.ceil
 import kotlin.math.hypot
-import kotlin.math.ln
 
 /**
  * Builds the OpenHikes map's building names (from the extras' `building_names` layer) and house
@@ -49,7 +47,6 @@ object OpenHikesAddressLabelComposer {
     private const val STYLE_TILE_PX = 256.0
     private const val LONGEST_UNSHORTENED = 10
     private val LIST_SEPARATORS = charArrayOf(',', ';')
-    private val LN_4 = ln(4.0)
 
     /**
      * Shortens a list of house numbers longer than 10 characters with more than two parts and a
@@ -79,8 +76,11 @@ object OpenHikesAddressLabelComposer {
      */
     fun buildingNameMinZoom(area: Double?): Int {
         if (area == null || !area.isFinite() || area <= 0.0) return BUILDING_NAME_EVERY_ZOOM
-        val z = ceil(ln(BUILDING_MIN_PIXELS / area) / LN_4).toInt()
-        return z.coerceIn(BUILDING_NAME_MIN_ZOOM, BUILDING_NAME_EVERY_ZOOM)
+        // Test the three possible thresholds directly. Equality still belongs to the next zoom.
+        for (zoom in BUILDING_NAME_MIN_ZOOM until BUILDING_NAME_EVERY_ZOOM) {
+            if (Math.scalb(area, 2 * zoom) > BUILDING_MIN_PIXELS) return zoom
+        }
+        return BUILDING_NAME_EVERY_ZOOM
     }
 
     /** Extracts in-bounds `kind == "address"` points with `addr_housenumber` from basemap `buildings`. */
