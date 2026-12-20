@@ -17,15 +17,28 @@ object AppTestTags {
     const val HIKE_LIST = "hike-list"
     const val HIKE_LIBRARY_TITLE = "hike-library-title"
     const val HIKE_DETAIL_SCREEN = "hike-detail-screen"
+    const val HIKE_DETAIL_TITLE = "hike-detail-title"
     const val RECORD_BUTTON = "record-button"
     const val RECORDING_SCREEN = "recording-screen"
     const val RECORDING_POINT_COUNT = "recording-point-count"
+    const val RECORDING_PAUSE_BUTTON = "recording-pause-button"
+    const val RECORDING_RESUME_BUTTON = "recording-resume-button"
+    const val RECORDING_DISCARD_BUTTON = "recording-discard-button"
     const val RECORDING_STOP_BUTTON = "recording-stop-button"
     const val RECORDING_STOP_DIALOG = "recording-stop-dialog"
     const val RECORDING_STOP_NAME_FIELD = "recording-stop-name-field"
     const val RECORDING_STOP_SAVE_BUTTON = "recording-stop-save-button"
     const val WIDGET_CONFIG_SCREEN = "widget-config-screen"
     const val WEATHER_BADGE = "weather-badge"
+}
+
+/**
+ * The recording foreground service's notification channel and id, copied from
+ * `RecordingNotificationBuilder` in `:core:location` and checked by `ReleaseJourneyContractTest`.
+ */
+object AppRecordingNotification {
+    const val CHANNEL_ID = "openhikes_recording_live"
+    const val NOTIFICATION_ID = 3001
 }
 
 /**

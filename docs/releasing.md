@@ -33,7 +33,13 @@ On a `v*` tag:
    test-only, the watch's Wear OS declarations, the R8 mapping inside each
    bundle, network trust (no network security config, no cleartext traffic,
    and nothing of the release journey's test anchor, which only
-   `benchmarkRelease` trusts), and one upload key, the one in
+   `benchmarkRelease` trusts), 16 KB page-size alignment for any bundle carrying
+   native libraries (`PAGE_ALIGNMENT_16K` in `BundleConfig`, 64-bit ELF
+   `PT_LOAD` alignment of at least `2**14` pointing to the exact ABI and library
+   on regression, and `zipalign -c -P 16 -v 4` on locally generated installable
+   APK splits in a private temp directory, whose entries must carry every
+   64-bit library the bundle has; the phone's must carry `arm64-v8a`
+   libraries, and native-free watch bundles are explicitly skipped), and one upload key, the one in
    `UPLOAD_CERTIFICATE_SHA256`, signing both. Its summary lists the
    permissions that need a Play Console declaration (issue #301);
 5. keeps both R8 mappings and the version numbers as a workflow artifact for 90
@@ -322,13 +328,38 @@ Set variables with `gh variable set <name> --env google-play --body '<value>'`.
 
 1. Check that `ci.yml` is green on the commit of `main` you ship (the release
    workflow runs no tests).
-2. Tag it and push the tag:
+2. Before opening or promoting a beta, exercise the minified `benchmarkRelease`
+   app across the support floor (API 35), 16 KB baseline (API 36), and target
+   SDK (API 37) without release signing or Play credentials:
+
+   ```sh
+   gh workflow run release-boundary-check.yml
+   ```
+
+   Each device's job fails unless its Gradle run succeeded and both named
+   journeys (the offline recording journey and the served-network journey) ran
+   and passed; its summary gives the API, page size, revision, and result.
+
+   Or locally on managed devices:
+
+   ```sh
+   ./gradlew :releasetest:releaseBoundaryDevicesGroupBenchmarkReleaseAndroidTest
+   ```
+
+   If a managed-device system image is unavailable in the SDK repository, the
+   lane fails and names the missing API; run the equivalent isolated API test
+   device (`-Popenhikes.releasetest.connectedDevices=true`, never a
+   contributor's personal phone) and record the API, revision, and result before
+   promotion. Also run `gh workflow run release.yml -f tag=v1.2.3` (dry run) to
+   verify 16 KB page alignment and `zipalign -c -P 16 -v 4` on the generated
+   `arm64-v8a` APK splits.
+3. Tag it and push the tag:
 
    ```sh
    git tag v1.2.3 <commit> && git push origin v1.2.3
    ```
 
-3. Open the run and read the `version` job's summary: the commit, its subject
+4. Open the run and read the `version` job's summary: the commit, its subject
    and date, how far behind `main` it is, and the version numbers. Approve the
    `google-play` deployment only if that is what you meant to ship. When it
    finishes, both apps are on internal testing (Play may take a while to

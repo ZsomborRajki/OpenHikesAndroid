@@ -1,5 +1,7 @@
 package app.openhikes.releasetest
 
+import android.os.Build
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertWithMessage
@@ -11,9 +13,11 @@ import org.junit.runner.RunWith
 
 /**
  * The release build as testers install it, after R8 and resource shrinking, launched once and
- * walked through what a first hike touches: the map, a short recording, the hike's details turned
- * on their side and back, My Hikes, the library after the process is gone, and a Home Screen
- * widget pinned to the hike.
+ * walked through what a first hike touches: the map, offline redraw, a recording moved to the
+ * background (with its ongoing foreground-service notification verified for the device's API
+ * level), paused and resumed, stopped and saved, the hike's details turned on their side and back,
+ * My Hikes, reopening the saved route after the process is gone, and a Home Screen widget pinned
+ * to the hike.
  *
  * What R8 can break shows up only at run time (Proto DataStore, serialized route keys and codecs,
  * Hilt, Room, Glance, WorkManager, MapLibre), and only in this build, so the journey drives the
@@ -53,10 +57,19 @@ class MinifiedReleaseJourneyTest {
 
     @Test
     fun recordsAHikeKeepsItThroughARelaunchAndShowsItOnAWidget() {
+        Log.i(
+            LOG_TAG,
+            "Starting offline minified release journey on API ${Build.VERSION.SDK_INT} " +
+                "(Android ${Build.VERSION.RELEASE}, ABIs=${Build.SUPPORTED_ABIS.joinToString()})"
+        )
         app.launch()
         app.awaitMap()
 
         app.recordUntil(points = RECORDED_POINTS)
+        app.backgroundApp()
+        app.awaitRecordingNotification(apiLevel = Build.VERSION.SDK_INT)
+        app.returnToRecordingFromBackground()
+        app.pauseAndResumeRecording()
         app.stopAndSave(HIKE_TITLE)
         app.rotateWithHikeDetailsOpen()
         app.closeHikeDetails()
@@ -65,7 +78,9 @@ class MinifiedReleaseJourneyTest {
         app.stopApp()
         app.launch()
         app.awaitMap()
-        app.awaitHikeInMyHikes(HIKE_TITLE)
+        app.openHikeFromMyHikes(HIKE_TITLE)
+        app.rotateWithHikeDetailsOpen()
+        app.closeHikeDetails()
 
         HostedAppWidget.place(instrumentation, APP_PACKAGE, TRAIL_WIDGET_RECEIVER).use { widget ->
             widget.startSetup(instrumentation.targetContext)
@@ -82,6 +97,7 @@ class MinifiedReleaseJourneyTest {
         const val APP_PACKAGE = "app.openhikes"
         const val HIKE_TITLE = "Minified build walk"
         const val RECORDED_POINTS = 3
+        const val LOG_TAG = "ReleaseJourney"
 
         // The trail widget, which follows a picked hike; the app has other widgets beside it.
         const val TRAIL_WIDGET_RECEIVER = "app.openhikes.widget.TrailGlanceWidgetReceiver"
