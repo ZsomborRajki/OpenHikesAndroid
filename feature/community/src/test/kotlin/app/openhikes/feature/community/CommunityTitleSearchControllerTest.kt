@@ -10,6 +10,7 @@ import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +33,44 @@ class CommunityTitleSearchControllerTest {
         latitudeDelta = 0.10,
         longitudeDelta = 0.10
     )
+
+    @Test
+    fun returningDuringDebounceRestartsAnInterruptedSearch() = checkReturnDuringDebounce(interrupt = true)
+
+    @Test
+    fun returningDuringDebounceReusesACompletedSearch() = checkReturnDuringDebounce(interrupt = false)
+
+    private fun checkReturnDuringDebounce(interrupt: Boolean) = runTest {
+        var region = budapestRegion
+        val first = CompletableDeferred<Unit>()
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val source = FakeCuratedTrailSource()
+        source.titleAnswerProvider = { _, _, _ ->
+            if (interrupt && source.requestedQueries.size == 1) first.await()
+            CuratedTrailTitleAnswer(trails = listOf(trail), isMissingSquares = false)
+        }
+        val controller = CommunityTitleSearchController(
+            curatedTrailSource = source,
+            areaProvider = { CommunityQueryPolicy.titleSearchArea(region) },
+            scope = backgroundScope
+        )
+        controller.searchNow("Almbach")
+        runCurrent()
+        region = pilisRegion
+        controller.schedule("almbach ")
+        runCurrent()
+        region = budapestRegion
+        advanceTimeBy(301L)
+        runCurrent()
+        assertThat(controller.isSearching.value).isFalse()
+        assertThat(controller.matchingListings.value.map { it.title }).containsExactly(trail.title)
+
+        first.complete(Unit)
+        controller.searchNow("Almbach")
+        runCurrent()
+        val area = CommunityQueryPolicy.titleSearchArea(budapestRegion)
+        assertThat(source.requestedTitleAreas).isEqualTo(if (interrupt) listOf(area, area) else listOf(area))
+    }
 
     @Test
     fun carriesLatestSettledAreaAndDeduplicatesOnlyWhenBothWordsAndAreaMatch() = runTest {
