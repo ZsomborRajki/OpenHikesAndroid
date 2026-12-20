@@ -7,6 +7,33 @@ class LiveUpdatePolicyTest {
     private val baseMillis = 1_767_225_600_000L
 
     @Test
+    fun controlsAndClockChangeImmediatelyWhileMetricsAndRouteNoiseStayThrottled() {
+        for (kind in LiveUpdateKind.entries) {
+            val arbiter = LiveUpdateArbiter()
+            val moving = when (kind) {
+                LiveUpdateKind.RECORDING -> LiveUpdateRunState.RECORDING
+                LiveUpdateKind.FOLLOWING -> LiveUpdateRunState.FOLLOWING
+            }
+            val active = LiveUpdatePayload(kind, "session", "Trail", moving, 100.0)
+            fun post(payload: LiveUpdatePayload) {
+                assertThat(arbiter.submit(payload, baseMillis)).isEqualTo(LiveUpdateDecision.POST_IMMEDIATE)
+            }
+            post(active)
+            post(active.copy(runState = LiveUpdateRunState.PAUSED))
+            post(active)
+            post(active.copy(runState = LiveUpdateRunState.AUTO_PAUSED))
+            post(active)
+            post(active.copy(timerStartEpochMillis = baseMillis))
+            val ticking = active.copy(timerStartEpochMillis = baseMillis + 1L)
+            assertThat(arbiter.submit(ticking, baseMillis)).isEqualTo(LiveUpdateDecision.SUPPRESS)
+            post(ticking.copy(isOnRoute = false))
+            assertThat(arbiter.submit(ticking, baseMillis)).isEqualTo(LiveUpdateDecision.SUPPRESS)
+            assertThat(arbiter.end(kind, baseMillis)).isNull()
+            assertThat(arbiter.activeKind).isNull()
+        }
+    }
+
+    @Test
     fun enforcesPrecedenceThrottlingFlipFloorsAndPauseBypass() {
         val arbiter = LiveUpdateArbiter()
         val follow = LiveUpdatePayload(
