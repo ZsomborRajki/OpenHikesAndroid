@@ -330,8 +330,6 @@ internal class DefaultRecordingController @Inject constructor(
                     runtime.completedSaveFlow.value = null
                     runtime.takeSeedForStart(carrying)
                     runtime.startRequested = true
-                }
-                if (runtime.startRequested && runtime.stateFlow.value.sessionId == null) {
                     lifecycleSupport.activateSessionIfPossible()
                 }
             } else if (
@@ -448,6 +446,8 @@ internal class DefaultRecordingController @Inject constructor(
     override fun dismissFailure() {
         val current = runtime.stateFlow.value
         if (current.phase != RecordingPhase.FAILED || current.canRetrySave) return
+        // A discard the hiker confirmed waits to be finished, never to carry on as a recording.
+        if (current.failure is RecordingFailure.Discard && current.sessionId != null) return
         if (current.sessionId == null) {
             runtime.resetSession()
         } else {
