@@ -259,15 +259,16 @@ class OfflineCountryWorkReconciliationTest {
             payloads = mapOf(country.files.single().fileName to archive)
         )
         val harness = createHarness(server, StandardTestDispatcher(testScheduler))
+        val (entered, release) = gateInitialEnqueue(harness.scheduler)
         try {
             harness.repository.refreshCatalog()
-            val (entered, release) = gateInitialEnqueue(harness.scheduler)
             val startJob = async { harness.repository.downloadCountry("AT") }
             entered.await()
+            // The worker already knows its attempt before cancellation removes it from state.
+            val attemptId = harness.repository.state.value.downloads.getValue("AT").attemptId
             val cancelJob = async { harness.repository.cancelDownload("AT") }
             runCurrent()
             // Resume a queued continuation immediately when cancel releases the submission lock.
-            val attemptId = harness.repository.state.value.downloads.getValue("AT").attemptId
             val continuation = async(UnconfinedTestDispatcher(testScheduler)) {
                 harness.repository.continueScheduledDownload("AT", attemptId) {
                     harness.scheduler.enqueueContinuation("AT")
@@ -282,6 +283,8 @@ class OfflineCountryWorkReconciliationTest {
             assertThat(harness.scheduler.operations).containsExactly("enqueue AT", "cancel AT").inOrder()
             assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.CANCELLED)
         } finally {
+            // The initial scheduler submission is non-cancellable, even on a failed assertion.
+            release.complete(OfflineDownloadEnqueueResult.FAILED)
             harness.archives.close()
         }
     }
