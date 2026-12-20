@@ -112,9 +112,11 @@ fun CommunityTrailPreviewScreen(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.COMMUNITY_PREVIEW_SCREEN)
     ) {
+        val showImportAction =
+            uiState.phase == CommunityPreviewPhase.LOADED && listing != null && uiState.route.size >= 2
         CommunityPreviewTopBar(
             title = listing?.title ?: stringResource(R.string.community_section_default_title),
-            showImportAction = uiState.phase == CommunityPreviewPhase.LOADED && listing != null,
+            showImportAction = showImportAction,
             isSaved = uiState.isSaved,
             isImporting = uiState.isImporting,
             onBack = onBack,

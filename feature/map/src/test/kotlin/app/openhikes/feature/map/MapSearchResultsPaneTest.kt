@@ -196,6 +196,37 @@ class MapSearchResultsPaneTest {
     }
 
     @Test
+    fun listedOnlyCommunitySearchRowShowsRouteNotLoadedInsteadOfZeroDistance() {
+        val listedOnly = CommunityListing(
+            id = "osm:r/10411",
+            origin = CommunityOrigin.CURATED,
+            title = "Almbachklamm Trail",
+            distanceMeters = 0.0,
+            trailhead = null,
+            relationId = 10_411L
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapSearchResultsPane(
+                    uiState = MapSearchUiState(
+                        query = "Almbachklamm",
+                        matchingCommunityListings = listOf(listedOnly)
+                    ),
+                    onSelectHike = {},
+                    onSelectCommunityListing = {},
+                    onSelectPlace = {},
+                    onSubmitQuery = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Almbachklamm Trail").assertIsDisplayed()
+        composeRule.onNodeWithText("Route not loaded", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("0 m", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun failureDialogRendersSpecificCopyAndDismisses() {
         var failure by mutableStateOf<MapSearchFailure?>(MapSearchFailure(MapSearchFailureReason.OFFLINE))
         composeRule.setContent {

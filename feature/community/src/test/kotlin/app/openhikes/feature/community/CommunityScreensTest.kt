@@ -69,6 +69,34 @@ class CommunityScreensTest {
     }
 
     @Test
+    fun browseScreenDistinguishesListedOnlyRowWithoutInventingDistance() {
+        val listedOnly = CommunityTestFixtures.almbachklammTrail()
+            .copy(route = emptyList(), distanceMeters = 0.0, trailhead = null)
+            .toListing()
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Surface {
+                    CommunityBrowseScreen(
+                        uiState = CommunityBrowseUiState(
+                            phase = CommunityBrowsePhase.LOADED,
+                            listings = listOf(listedOnly),
+                            distanceUnit = DistanceUnit.METRIC
+                        ),
+                        searchQuery = "",
+                        onSelectListing = {},
+                        onOpenActiveHike = {},
+                        onRetry = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Almbachklamm Trail").assertIsDisplayed()
+        composeRule.onNodeWithText("Route not loaded", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("0 m", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun aLandingLineRedrawsItsListingsTileAloneAndTheRowStillSaysOnlyItsText() {
         val gorge = CommunityTestFixtures.almbachklammTrail().toListing()
         val ridge = CommunityTestFixtures.gruensteinTrail().toListing()

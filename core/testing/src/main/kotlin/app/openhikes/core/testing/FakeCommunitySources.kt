@@ -54,9 +54,10 @@ class FakeCuratedTrailSource(
 
     override suspend fun trail(relationId: Long): CuratedTrailLookup {
         requestedRelationIds.add(relationId)
-        val trail = byRelationId[relationId]
-            ?: matchingTrails.firstOrNull { it.relationId == relationId }
-            ?: (trailsOutcome as? CuratedTrailOutcome.Trails)?.trails?.firstOrNull { it.relationId == relationId }
+        val trail = byRelationId[relationId]?.takeIf { it.hasRoute }
+            ?: matchingTrails.firstOrNull { it.relationId == relationId && it.hasRoute }
+            ?: (trailsOutcome as? CuratedTrailOutcome.Trails)?.trails
+                ?.firstOrNull { it.relationId == relationId && it.hasRoute }
         return when {
             trail != null -> CuratedTrailLookup.Found(trail)
             else -> trailOutage?.let(CuratedTrailLookup::Failed) ?: CuratedTrailLookup.NotFound

@@ -266,4 +266,5 @@
     <string name="place_filter_save_failed_multiple">Impossible d’enregistrer vos modifications. Veuillez réessayer.</string>
     <string name="place_filter_save_dismiss">Fermer</string>
     <string name="place_filter_save_try_again">Réessayer</string>
+    <string name="community_listing_route_not_loaded">Itinéraire non chargé</string>
 </resources>

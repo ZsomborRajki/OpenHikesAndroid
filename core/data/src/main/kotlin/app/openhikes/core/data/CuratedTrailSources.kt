@@ -36,6 +36,7 @@ import app.openhikes.core.network.OverpassCuratedTrailDataSource
 import app.openhikes.core.network.TrailCellDataSource
 import app.openhikes.core.network.TrailCellsBatchAnswer
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -79,6 +80,12 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     private val overpassSource: OverpassCuratedTrailDataSource,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : CuratedTrailSource {
+    private val areaSearchGeneration = AtomicLong(0L)
+
+    // Serializes each generation check with the write it guards, so a superseded search that passed
+    // its check can never land after the newer search's answer.
+    private val areaPublicationLock = Any()
+
     /**
      * Bounded, thread-safe LRU cache keyed by OSM relation ID. Cost is measured in weighted
      * route-point units ([cacheWeight]) so both entry count (at most 100) and retained geometry
@@ -103,18 +110,19 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     private var lastTitleTrails: List<CuratedTrail> = emptyList()
 
     override suspend fun trails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome {
-        if (lastArea != area) forgetLastAreaTrails()
+        val generation = synchronized(areaPublicationLock) { areaSearchGeneration.incrementAndGet() }
+        if (lastArea != area) forgetLastAreaTrails(generation)
         return when {
             limit <= 0 -> {
-                forgetLastAreaTrails()
+                forgetLastAreaTrails(generation)
                 CuratedTrailOutcome.Trails(emptyList())
             }
             else -> when (val request = CuratedTrailQuery.areaRequest(area)) {
                 !is CuratedTrailQuery.AreaRequest.Boxes -> {
-                    forgetLastAreaTrails()
+                    forgetLastAreaTrails(generation)
                     CuratedTrailOutcome.Failed(CuratedTrailOutage.UNAVAILABLE)
                 }
-                else -> resolveAreaBoxes(area, request, limit)
+                else -> resolveAreaBoxes(area, request, limit, generation)
             }
         }
     }
@@ -122,29 +130,55 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     private suspend fun resolveAreaBoxes(
         area: CommunitySearchArea,
         boxes: CuratedTrailQuery.AreaRequest.Boxes,
-        limit: Int
+        limit: Int,
+        generation: Long
     ): CuratedTrailOutcome = when (val cellResult = queryFromCells(boxes.boxes, area.center, limit)) {
         is CellSearchResult.Complete -> {
-            rememberAreaTrails(area, cellResult.trails)
+            currentCoroutineContext().ensureActive()
+            rememberAreaTrails(area, cellResult.trails, generation)
             overpassSource.cacheTrails(cellResult.trails)
             CuratedTrailOutcome.Trails(trails = cellResult.trails, isComplete = true)
         }
-        is CellSearchResult.Partial -> fallbackOrKeepPartial(area, boxes.allowsOverpass, limit, cellResult)
-        is CellSearchResult.Fallback -> fallbackOrFail(area, boxes.allowsOverpass, limit, cellResult.outage)
+        is CellSearchResult.Partial -> fallbackOrKeepPartial(area, boxes.allowsOverpass, limit, cellResult, generation)
+        is CellSearchResult.Fallback -> fallbackOrFail(area, boxes.allowsOverpass, limit, cellResult.outage, generation)
     }
 
     override suspend fun trail(relationId: Long): CuratedTrailLookup = when {
         relationId <= 0L -> CuratedTrailLookup.NotFound
         else -> cachedOrActiveTrail(relationId)?.let(CuratedTrailLookup::Found)
-            ?: overpassSource.fetchTrail(relationId).also { lookup ->
-                lookup.trailOrNull?.let(::cacheTrail)
+            ?: resolveTrail(relationId)
+    }
+
+    private suspend fun resolveTrail(relationId: Long): CuratedTrailLookup {
+        val lookup = overpassSource.fetchTrail(relationId)
+        val found = lookup.trailOrNull
+        return when {
+            found != null && found.hasRoute -> {
+                cacheTrail(found)
+                lookup
             }
+            lookup is CuratedTrailLookup.Failed -> lookup
+            else -> {
+                // Overpass answered and confirmed nothing drawable: stop offering the listed-only row.
+                forgetListedOnly(relationId)
+                CuratedTrailLookup.NotFound
+            }
+        }
+    }
+
+    private fun forgetListedOnly(relationId: Long) {
+        synchronized(areaPublicationLock) {
+            val current = lastAreaTrails
+            if (current.any { it.relationId == relationId && !it.hasRoute }) {
+                lastAreaTrails = current.filterNot { it.relationId == relationId && !it.hasRoute }
+            }
+        }
     }
 
     private fun cachedOrActiveTrail(relationId: Long): CuratedTrail? = trailsCache[relationId]
         ?: (
-            lastAreaTrails.firstOrNull { it.relationId == relationId }
-                ?: lastTitleTrails.firstOrNull { it.relationId == relationId }
+            lastAreaTrails.firstOrNull { it.relationId == relationId && it.hasRoute }
+                ?: lastTitleTrails.firstOrNull { it.relationId == relationId && it.hasRoute }
             )?.also(::cacheTrail)
 
     override suspend fun trailsMatching(
@@ -288,58 +322,112 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         area: CommunitySearchArea,
         allowsOverpass: Boolean,
         limit: Int,
-        partial: CellSearchResult.Partial
+        partial: CellSearchResult.Partial,
+        generation: Long
     ): CuratedTrailOutcome {
-        if (allowsOverpass) {
-            val overpass = overpassSource.queryTrails(area, limit)
-            if (overpass is CuratedTrailOutcome.Trails && overpass.isComplete) {
-                rememberAreaTrails(area, overpass.trails)
-                return overpass
+        val overpass = if (allowsOverpass) overpassSource.queryTrails(area, limit) else null
+        currentCoroutineContext().ensureActive()
+        val outcome = when {
+            overpass is CuratedTrailOutcome.Trails && overpass.isComplete -> overpass
+            overpass is CuratedTrailOutcome.Trails && overpass.trails.isNotEmpty() ->
+                CuratedTrailOutcome.Trails(
+                    trails = mergePartialCoverage(partial.trails, overpass.trails, limit),
+                    isComplete = false,
+                    outage = overpass.outage ?: partial.outage
+                )
+            else -> CuratedTrailOutcome.Trails(
+                trails = partial.trails,
+                isComplete = false,
+                outage = partial.outage
+            )
+        }
+        rememberAreaTrails(area, outcome.trails, generation)
+        return outcome
+    }
+
+    private fun mergePartialCoverage(
+        downloaded: List<CuratedTrail>,
+        overpass: List<CuratedTrail>,
+        limit: Int
+    ): List<CuratedTrail> {
+        val downloadedById = downloaded.associateBy { it.relationId }
+        val overpassIds = HashSet<Long>(overpass.size)
+        val merged = ArrayList<CuratedTrail>(overpass.size + downloaded.size)
+        for (trail in overpass) {
+            overpassIds.add(trail.relationId)
+            merged.add(if (trail.hasRoute) trail else downloadedById[trail.relationId] ?: trail)
+        }
+        for (trail in downloaded) {
+            if (trail.relationId !in overpassIds) {
+                merged.add(trail)
             }
         }
-        rememberAreaTrails(area, partial.trails)
-        return CuratedTrailOutcome.Trails(
-            trails = partial.trails,
-            isComplete = false,
-            outage = partial.outage
-        )
+        if (merged.size <= limit) return merged
+        // A full page gives drawable rows priority over listed-only ones, so a refused second pass
+        // never pushes downloaded routes off the map; kept rows stay in their merged order.
+        val drawableKept = minOf(merged.count { it.hasRoute }, limit)
+        var drawableLeft = drawableKept
+        var listedOnlyLeft = limit - drawableKept
+        return merged.filter { trail ->
+            if (trail.hasRoute) {
+                (drawableLeft > 0).also { kept -> if (kept) drawableLeft-- }
+            } else {
+                (listedOnlyLeft > 0).also { kept -> if (kept) listedOnlyLeft-- }
+            }
+        }
     }
 
     private suspend fun fallbackOrFail(
         area: CommunitySearchArea,
         allowsOverpass: Boolean,
         limit: Int,
-        cellOutage: CuratedTrailOutage
+        cellOutage: CuratedTrailOutage,
+        generation: Long
     ): CuratedTrailOutcome {
         val outcome = if (allowsOverpass) {
             overpassSource.queryTrails(area, limit)
         } else {
             CuratedTrailOutcome.Failed(cellOutage)
         }
+        currentCoroutineContext().ensureActive()
         return when (outcome) {
             is CuratedTrailOutcome.Trails -> {
-                rememberAreaTrails(area, outcome.trails)
+                rememberAreaTrails(area, outcome.trails, generation)
                 outcome
             }
             is CuratedTrailOutcome.Failed -> {
                 val cached = overpassSource.readCachedTrails(area, limit)
                 if (cached.isNotEmpty()) {
-                    rememberAreaTrails(area, cached)
+                    rememberAreaTrails(area, cached, generation)
                     CuratedTrailOutcome.Trails(trails = cached, isComplete = false, outage = outcome.outage)
                 } else {
-                    forgetLastAreaTrails()
+                    forgetLastAreaTrails(generation)
                     outcome
                 }
             }
         }
     }
 
-    private fun rememberAreaTrails(area: CommunitySearchArea, trails: List<CuratedTrail>) {
-        val snapshot = trails.toList()
-        lastArea = area
-        lastAreaTrails = snapshot
-        for (trail in snapshot) {
-            cacheTrail(trail)
+    private fun rememberAreaTrails(area: CommunitySearchArea, trails: List<CuratedTrail>, generation: Long) {
+        synchronized(areaPublicationLock) {
+            if (areaSearchGeneration.get() == generation) {
+                lastArea = area
+                lastAreaTrails = trails.toList()
+            }
+        }
+        for (trail in trails) {
+            if (trail.hasRoute) {
+                cacheTrail(trail)
+            }
+        }
+    }
+
+    private fun forgetLastAreaTrails(generation: Long) {
+        synchronized(areaPublicationLock) {
+            if (areaSearchGeneration.get() == generation) {
+                lastArea = null
+                lastAreaTrails = emptyList()
+            }
         }
     }
 
@@ -349,11 +437,6 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
             return
         }
         trailsCache.put(trail.relationId, trail)
-    }
-
-    private fun forgetLastAreaTrails() {
-        lastArea = null
-        lastAreaTrails = emptyList()
     }
 
     private data class BatchFetchOutcome(val outage: CuratedTrailOutage?, val wasUncovered: Boolean)

@@ -117,6 +117,10 @@ class CommunitySessionStore @Inject constructor(
     private val isReorderingFlow = MutableStateFlow(false)
     private val searchGeneration = AtomicLong(0L)
 
+    // Serializes each search generation check with the snapshot write it guards, so a superseded
+    // search that passed its check can never land after a newer search or a stop.
+    private val publicationLock = Any()
+
     @Volatile
     private var activePreviewRoute: List<RouteCoordinate> = emptyList()
 
@@ -282,18 +286,24 @@ class CommunitySessionStore @Inject constructor(
 
     fun stopBrowsing() {
         isReorderingFlow.value = false
-        searchGeneration.incrementAndGet()
+        synchronized(publicationLock) {
+            searchGeneration.incrementAndGet()
+            snapshotFlow.update { current ->
+                current.copy(
+                    isBrowsing = false,
+                    phase = if (current.listings.isNotEmpty()) {
+                        CommunityBrowsePhase.LOADED
+                    } else {
+                        CommunityBrowsePhase.IDLE
+                    },
+                    notice = current.notice?.takeIf { it is CuratedTrailNotice.Incomplete }
+                        ?.let { CuratedTrailNotice.Incomplete(CuratedTrailOutage.UNAVAILABLE) }
+                )
+            }
+        }
         searchJob?.cancel()
         areaPhotosJob?.cancel()
         areaNameJob?.cancel()
-        snapshotFlow.update { current ->
-            current.copy(
-                isBrowsing = false,
-                phase = if (current.listings.isNotEmpty()) CommunityBrowsePhase.LOADED else CommunityBrowsePhase.IDLE,
-                notice = current.notice?.takeIf { it is CuratedTrailNotice.Incomplete }
-                    ?.let { CuratedTrailNotice.Incomplete(CuratedTrailOutage.UNAVAILABLE) }
-            )
-        }
         communityOverlayState.clear()
     }
 
@@ -406,6 +416,46 @@ class CommunitySessionStore @Inject constructor(
         }
     }
 
+    /**
+     * Replaces a listed-only row in the current browse snapshot once opening or retrying its
+     * preview obtains the actual route line, keeping the row's position in the list.
+     */
+    fun updateResolvedListing(listing: CommunityListing) {
+        if (!listing.hasRoute) return
+        var changed = false
+        snapshotFlow.update { current ->
+            val updated = current.listings.map { existing ->
+                if (existing.id == listing.id && !existing.hasRoute) {
+                    changed = true
+                    listing
+                } else {
+                    existing
+                }
+            }
+            if (changed) current.copy(listings = updated) else current
+        }
+        if (changed && snapshotFlow.value.isBrowsing) {
+            publishOverlay()
+        }
+    }
+
+    /**
+     * Stops offering a listed-only row once its preview hears from Overpass that the relation has
+     * no drawable line: its browse row, pin and name match go, while a row with a route stays.
+     */
+    fun dropListedOnlyListing(listingId: String) {
+        var changed = false
+        snapshotFlow.update { current ->
+            val kept = current.listings.filterNot { it.id == listingId && !it.hasRoute }
+            changed = kept.size != current.listings.size
+            if (changed) current.copy(listings = kept) else current
+        }
+        titleSearchController.dropListedOnly(listingId)
+        if (changed && snapshotFlow.value.isBrowsing) {
+            publishOverlay()
+        }
+    }
+
     fun setPreviewPhotos(listingId: String, photos: List<CommonsTrailPhoto>) {
         previewPhotosByOwnerFlow.update { it + (listingId to photos) }
     }
@@ -444,7 +494,7 @@ class CommunitySessionStore @Inject constructor(
     }
 
     private fun fetchArea(area: CommunitySearchArea) {
-        val generation = searchGeneration.incrementAndGet()
+        val generation = synchronized(publicationLock) { searchGeneration.incrementAndGet() }
         lastAttemptedArea = area
         searchJob?.cancel()
         areaPhotosJob?.cancel()
@@ -462,8 +512,13 @@ class CommunitySessionStore @Inject constructor(
         val limit = CommunityQueryPolicy.resultLimit(area)
         searchJob = applicationScope.launch {
             val outcome = curatedTrailSource.trails(area, limit)
-            if (searchGeneration.get() == generation) {
-                applyTrailOutcome(area, outcome)
+            val applied = synchronized(publicationLock) {
+                (searchGeneration.get() == generation).also { current ->
+                    if (current) applyTrailOutcome(area, outcome)
+                }
+            }
+            if (applied && snapshotFlow.value.isBrowsing) {
+                publishOverlay()
             }
         }
         areaNameJob = applicationScope.launch {
@@ -471,12 +526,14 @@ class CommunitySessionStore @Inject constructor(
                 .onFailure { error -> if (error is CancellationException) throw error }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
-            if (searchGeneration.get() == generation) {
-                snapshotFlow.update { current ->
-                    if (current.searchedArea == area || current.searchedArea == null) {
-                        current.copy(areaName = resolvedName)
-                    } else {
-                        current
+            synchronized(publicationLock) {
+                if (searchGeneration.get() == generation) {
+                    snapshotFlow.update { current ->
+                        if (current.searchedArea == area || current.searchedArea == null) {
+                            current.copy(areaName = resolvedName)
+                        } else {
+                            current
+                        }
                     }
                 }
             }
@@ -496,17 +553,21 @@ class CommunitySessionStore @Inject constructor(
                     throw error
                 }
             }.getOrDefault(emptyList())
-            if (searchGeneration.get() != generation) {
+            val sorted = photos.sortedWith(
+                compareByDescending<CommonsTrailPhoto> { it.capturedAtEpochMillis }.thenBy { it.pageId }
+            )
+            val groups = CommonsAreaPhotos.groupNearby(sorted)
+            val published = synchronized(publicationLock) {
+                (searchGeneration.get() == generation).also { current ->
+                    if (current) {
+                        areaStagingDir = nextDir
+                        snapshotFlow.update { it.copy(areaPhotos = sorted, areaPhotoGroups = groups) }
+                    }
+                }
+            }
+            if (!published) {
                 stagingManager.deleteDirectory(nextDir)
             } else {
-                val sorted = photos.sortedWith(
-                    compareByDescending<CommonsTrailPhoto> { it.capturedAtEpochMillis }.thenBy { it.pageId }
-                )
-                val groups = CommonsAreaPhotos.groupNearby(sorted)
-                areaStagingDir = nextDir
-                snapshotFlow.update { current ->
-                    current.copy(areaPhotos = sorted, areaPhotoGroups = groups)
-                }
                 if (snapshotFlow.value.isBrowsing) publishOverlay()
                 if (previousDir != null && previousDir.absolutePath != nextDir.absolutePath) {
                     stagingManager.deleteDirectory(previousDir)
@@ -548,9 +609,6 @@ class CommunitySessionStore @Inject constructor(
                 }
             }
         }
-        if (snapshotFlow.value.isBrowsing) {
-            publishOverlay()
-        }
     }
 
     private fun publishOverlay() {
@@ -564,11 +622,12 @@ class CommunitySessionStore @Inject constructor(
         importedIds: Map<String, HikeId>
     ): MapCommunityOverlay {
         val routes = buildOverlayRoutes(current.listings, activePreviewId, previewRoute)
-        val pins = current.listings.map { listing ->
+        val pins = current.listings.mapNotNull { listing ->
+            val coordinate = listing.pinCoordinate ?: return@mapNotNull null
             MapCommunityPinItem(
                 listingId = listing.id,
                 title = listing.title,
-                coordinate = listing.trailhead,
+                coordinate = coordinate,
                 tintHex = listing.tintHex,
                 isImported = listing.id in importedIds,
                 spokenLabel = listing.title

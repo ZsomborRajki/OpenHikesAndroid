@@ -11,9 +11,11 @@ import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
+import app.openhikes.core.model.TrailShape
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +26,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Before
@@ -166,6 +169,178 @@ class HttpOverpassCuratedTrailDataSourceTest {
     }
 
     @Test
+    fun wideAreaKeepsListingMetadataAndBoundsWhenGeometryReturns429() = runTest {
+        var calls = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                calls += 1
+                return when (calls) {
+                    1 -> MockResponse.Builder().code(200).body(LISTING_ONLY_JSON).build()
+                    else -> MockResponse.Builder().code(429).addHeader("Retry-After", "60").build()
+                }
+            }
+        }
+
+        val clock = TestClock(1_780_000_000_000L)
+        val dataSource = createDataSource(
+            allowsNetwork = true,
+            clock = clock,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val wideArea = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 25_000.0)
+        val outcome = dataSource.queryTrails(wideArea, limit = 10)
+
+        assertThat(server.requestCount).isEqualTo(2)
+        assertThat(outcome).isInstanceOf(CuratedTrailOutcome.Trails::class.java)
+        val partial = outcome as CuratedTrailOutcome.Trails
+        assertThat(partial.isComplete).isFalse()
+        assertThat(partial.outage).isEqualTo(CuratedTrailOutage.RATE_LIMITED)
+        assertThat(partial.trails).hasSize(1)
+
+        val listed = partial.trails.single()
+        assertThat(listed.relationId).isEqualTo(10_411L)
+        assertThat(listed.title).isEqualTo("Almbachklamm Trail")
+        assertThat(listed.facts.shape).isEqualTo(TrailShape.LOOP)
+        assertThat(listed.hasRoute).isFalse()
+        assertThat(listed.route).isEmpty()
+        assertThat(listed.trailhead).isNull()
+        assertThat(listed.distanceMeters).isEqualTo(0.0)
+        assertThat(listed.bounds).isEqualTo(
+            CuratedTrailBoundingBox(south = 47.668, west = 13.012, north = 47.681, east = 13.025)
+        )
+        assertThat(listed.pinCoordinate).isEqualTo(listed.bounds.center)
+        assertThat(File(tempDir, "overpass_cache").list().orEmpty().toList()).isEmpty()
+        assertThat(dataSource.readCachedTrails(wideArea, limit = 10)).isEmpty()
+    }
+
+    @Test
+    fun wideAreaKeepsListingsWhenGeometryRequestIsInterrupted() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse.Builder().code(200).body(LISTING_ONLY_JSON).build()
+        }
+
+        var attempt = 0
+        val httpClient = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    attempt += 1
+                    if (attempt == 2) throw IOException("Connection reset by peer")
+                    chain.proceed(chain.request())
+                }
+            )
+            .build()
+
+        val clock = TestClock(1_780_000_000_000L)
+        val dataSource = createDataSource(
+            allowsNetwork = true,
+            clock = clock,
+            httpClient = httpClient,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val wideArea = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 25_000.0)
+        val outcome = dataSource.queryTrails(wideArea, limit = 10)
+
+        assertThat(outcome).isInstanceOf(CuratedTrailOutcome.Trails::class.java)
+        val partial = outcome as CuratedTrailOutcome.Trails
+        assertThat(partial.isComplete).isFalse()
+        assertThat(partial.outage).isEqualTo(CuratedTrailOutage.UNAVAILABLE)
+        assertThat(partial.trails.map { it.relationId }).containsExactly(10_411L)
+        assertThat(partial.trails.single().hasRoute).isFalse()
+        assertThat(dataSource.readCachedTrails(wideArea, limit = 10)).isEmpty()
+    }
+
+    @Test
+    fun wideAreaPreservesOrderAndCachedLinesAlongsideListedOnlyRowsOnGeometry429() = runTest {
+        var calls = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                calls += 1
+                return when (calls) {
+                    1 -> MockResponse.Builder().code(200).body(MULTI_LISTING_JSON).build()
+                    else -> MockResponse.Builder().code(429).addHeader("Retry-After", "60").build()
+                }
+            }
+        }
+
+        val clock = TestClock(1_780_000_000_000L)
+        val dataSource = createDataSource(
+            allowsNetwork = true,
+            clock = clock,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        dataSource.cacheTrails(listOf(trail(relationId = 10_412L, distanceMeters = 3_200.0)))
+
+        val wideArea = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 25_000.0)
+        val outcome = dataSource.queryTrails(wideArea, limit = 10)
+
+        assertThat(server.requestCount).isEqualTo(2)
+        val partial = outcome as CuratedTrailOutcome.Trails
+        assertThat(partial.isComplete).isFalse()
+        assertThat(partial.outage).isEqualTo(CuratedTrailOutage.RATE_LIMITED)
+        assertThat(partial.trails.map { it.relationId }).containsExactly(10_411L, 10_412L, 10_413L).inOrder()
+        assertThat(partial.trails[0].hasRoute).isFalse()
+        assertThat(partial.trails[0].trailhead).isNull()
+        assertThat(partial.trails[0].distanceMeters).isEqualTo(0.0)
+        assertThat(partial.trails[1].hasRoute).isTrue()
+        assertThat(partial.trails[1].distanceMeters).isEqualTo(3_200.0)
+        assertThat(partial.trails[2].hasRoute).isFalse()
+        assertThat(partial.trails[2].trailhead).isNull()
+        assertThat(File(tempDir, "overpass_cache").list().orEmpty().toList()).containsExactly("rel_10412.json")
+    }
+
+    @Test
+    fun wideAreaDropsCandidateConfirmedUndrawableBySuccessfulGeometryResponse() = runTest {
+        var calls = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                calls += 1
+                return when (calls) {
+                    1 -> MockResponse.Builder().code(200).body(MULTI_LISTING_JSON).build()
+                    else -> MockResponse.Builder().code(200).body(FULL_RELATION_JSON).build()
+                }
+            }
+        }
+
+        val clock = TestClock(1_780_000_000_000L)
+        val dataSource = createDataSource(
+            allowsNetwork = true,
+            clock = clock,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val wideArea = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 25_000.0)
+        val outcome = dataSource.queryTrails(wideArea, limit = 10)
+
+        assertThat(server.requestCount).isEqualTo(2)
+        val complete = outcome as CuratedTrailOutcome.Trails
+        assertThat(complete.isComplete).isTrue()
+        assertThat(complete.outage).isNull()
+        assertThat(complete.trails.map { it.relationId }).containsExactly(10_411L)
+    }
+
+    @Test
+    fun cacheTrailsRefusesListedOnlyPlaceholder() = runTest {
+        val clock = TestClock(1_780_000_000_000L)
+        val dataSource = createDataSource(
+            allowsNetwork = false,
+            clock = clock,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val placeholder = CuratedTrail(
+            relationId = 10_411L,
+            title = "Almbachklamm Trail",
+            route = emptyList(),
+            distanceMeters = 0.0,
+            trailhead = null,
+            bounds = CuratedTrailBoundingBox(south = 47.668, west = 13.012, north = 47.681, east = 13.025)
+        )
+
+        dataSource.cacheTrails(listOf(placeholder))
+
+        assertThat(File(tempDir, "overpass_cache").list().orEmpty().toList()).isEmpty()
+    }
+
+    @Test
     fun aTrailThatCannotBeEncodedIsSkippedAndTheTrailsAfterItAreStillKept() = runTest {
         val clock = TestClock(1_780_000_000_000L)
         val dataSource = createDataSource(
@@ -193,6 +368,7 @@ class HttpOverpassCuratedTrailDataSourceTest {
         allowsNetwork: Boolean,
         clock: TestClock,
         retryDeadline: OverpassRetryDeadline = OverpassRetryDeadline(clock),
+        httpClient: OkHttpClient = OkHttpClient(),
         ioDispatcher: kotlinx.coroutines.CoroutineDispatcher
     ): HttpOverpassCuratedTrailDataSource {
         val conditions = TileNetworkConditions(isOnline = allowsNetwork)
@@ -203,7 +379,7 @@ class HttpOverpassCuratedTrailDataSourceTest {
                 TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !allowsNetwork)
         }
         val client = OverpassClient(
-            httpClient = OkHttpClient(),
+            httpClient = httpClient,
             tileNetworkPolicy = policy,
             retryDeadline = retryDeadline,
             endpointUrl = server.url("/api/interpreter").toString()
@@ -217,6 +393,44 @@ class HttpOverpassCuratedTrailDataSourceTest {
     }
 
     private companion object {
+        val MULTI_LISTING_JSON = """
+            {
+              "elements": [
+                {
+                  "type": "relation",
+                  "id": 10411,
+                  "bounds": { "minlat": 47.668, "minlon": 13.012, "maxlat": 47.681, "maxlon": 13.025 },
+                  "tags": {
+                    "type": "route",
+                    "route": "hiking",
+                    "name": "Almbachklamm Trail",
+                    "roundtrip": "yes"
+                  }
+                },
+                {
+                  "type": "relation",
+                  "id": 10412,
+                  "bounds": { "minlat": 47.669, "minlon": 13.013, "maxlat": 47.680, "maxlon": 13.024 },
+                  "tags": {
+                    "type": "route",
+                    "route": "hiking",
+                    "name": "Cached Gorge Trail"
+                  }
+                },
+                {
+                  "type": "relation",
+                  "id": 10413,
+                  "bounds": { "minlat": 47.670, "minlon": 13.014, "maxlat": 47.679, "maxlon": 13.023 },
+                  "tags": {
+                    "type": "route",
+                    "route": "hiking",
+                    "name": "Uncached Ridge Path"
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
         val LISTING_ONLY_JSON = """
             {
               "elements": [

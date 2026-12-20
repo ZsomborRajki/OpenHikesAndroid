@@ -60,7 +60,7 @@ class OverpassClientPolicyTest {
     }
 
     @Test
-    fun meteredDataSaverBetweenPassesBlocksGeometryPassAndKeepsCachedTrails() = runTest {
+    fun meteredDataSaverBetweenPassesBlocksGeometryPassAndKeepsListingsAndCachedTrails() = runTest {
         val harness = createHarness(UnconfinedTestDispatcher(testScheduler))
         harness.responder = { call, _ ->
             if (call == 1) {
@@ -71,11 +71,15 @@ class OverpassClientPolicyTest {
             }
         }
 
-        val denied = harness.trails.queryTrails(WIDE_AREA, limit = 10)
-        assertThat(denied).isEqualTo(CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE))
+        val denied = harness.trails.queryTrails(WIDE_AREA, limit = 10) as CuratedTrailOutcome.Trails
+        assertThat(denied.trails.map { it.relationId }).containsExactly(10_411L)
+        assertThat(denied.trails.single().hasRoute).isFalse()
+        assertThat(denied.isComplete).isFalse()
+        assertThat(denied.outage).isEqualTo(CuratedTrailOutage.OFFLINE)
         assertThat(harness.requestCount.get()).isEqualTo(1)
 
-        // With one candidate already cached, pass 2 is still blocked and the cached trail stays usable.
+        // With one candidate already cached, pass 2 is still blocked; the cached trail keeps its
+        // route and the uncached listing remains listed-only in order.
         harness.setNetwork(ONLINE_UNMETERED)
         harness.trails.cacheTrails(listOf(sampleTrail(10_411L, "Almbachklamm Trail")))
         harness.requestCount.set(0)
@@ -89,14 +93,16 @@ class OverpassClientPolicyTest {
         }
 
         val partial = harness.trails.queryTrails(WIDE_AREA, limit = 10) as CuratedTrailOutcome.Trails
-        assertThat(partial.trails.map { it.relationId }).containsExactly(10_411L)
+        assertThat(partial.trails.map { it.relationId }).containsExactly(10_411L, 10_412L).inOrder()
+        assertThat(partial.trails[0].hasRoute).isTrue()
+        assertThat(partial.trails[1].hasRoute).isFalse()
         assertThat(partial.isComplete).isFalse()
         assertThat(partial.outage).isEqualTo(CuratedTrailOutage.OFFLINE)
         assertThat(harness.requestCount.get()).isEqualTo(1)
     }
 
     @Test
-    fun sharedWaitBetweenPassesBlocksGeometryPassAndKeepsCachedTrails() = runTest {
+    fun sharedWaitBetweenPassesBlocksGeometryPassAndKeepsListingsAndCachedTrails() = runTest {
         val harness = createHarness(UnconfinedTestDispatcher(testScheduler))
         harness.responder = { call, _ ->
             if (call == 1) {
@@ -107,8 +113,11 @@ class OverpassClientPolicyTest {
             }
         }
 
-        val denied = harness.trails.queryTrails(WIDE_AREA, limit = 10)
-        assertThat(denied).isEqualTo(CuratedTrailOutcome.Failed(CuratedTrailOutage.RATE_LIMITED))
+        val denied = harness.trails.queryTrails(WIDE_AREA, limit = 10) as CuratedTrailOutcome.Trails
+        assertThat(denied.trails.map { it.relationId }).containsExactly(10_411L)
+        assertThat(denied.trails.single().hasRoute).isFalse()
+        assertThat(denied.isComplete).isFalse()
+        assertThat(denied.outage).isEqualTo(CuratedTrailOutage.RATE_LIMITED)
         assertThat(harness.requestCount.get()).isEqualTo(1)
 
         harness.clock.advanceBy(Duration.ofSeconds(300))
@@ -124,7 +133,9 @@ class OverpassClientPolicyTest {
         }
 
         val partial = harness.trails.queryTrails(WIDE_AREA, limit = 10) as CuratedTrailOutcome.Trails
-        assertThat(partial.trails.map { it.relationId }).containsExactly(10_411L)
+        assertThat(partial.trails.map { it.relationId }).containsExactly(10_411L, 10_412L).inOrder()
+        assertThat(partial.trails[0].hasRoute).isTrue()
+        assertThat(partial.trails[1].hasRoute).isFalse()
         assertThat(partial.isComplete).isFalse()
         assertThat(partial.outage).isEqualTo(CuratedTrailOutage.RATE_LIMITED)
         assertThat(harness.requestCount.get()).isEqualTo(1)

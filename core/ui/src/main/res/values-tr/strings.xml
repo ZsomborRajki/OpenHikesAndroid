@@ -262,4 +262,5 @@
     <string name="place_filter_save_failed_multiple">Değişiklikleriniz kaydedilemedi. Lütfen yeniden deneyin.</string>
     <string name="place_filter_save_dismiss">Kapat</string>
     <string name="place_filter_save_try_again">Yeniden Dene</string>
+    <string name="community_listing_route_not_loaded">Rota yüklenmedi</string>
 </resources>

@@ -266,4 +266,5 @@
     <string name="place_filter_save_failed_multiple">Não foi possível guardar as alterações. Volte a tentar.</string>
     <string name="place_filter_save_dismiss">Fechar</string>
     <string name="place_filter_save_try_again">Voltar a tentar</string>
+    <string name="community_listing_route_not_loaded">Percurso não carregado</string>
 </resources>

@@ -63,6 +63,23 @@ object CuratedTrailOverpassDecoder {
         return CuratedCompletion(trails = trails, failedIds = failedIds)
     }
 
+    /**
+     * Converts a listing candidate whose geometry pass was temporarily refused into a listed-only
+     * [CuratedTrail] preserving known identity, signpost facts, notes, and bounding box without
+     * inventing a trailhead, polyline, or distance.
+     */
+    fun toListedOnlyTrail(listing: CuratedListing): CuratedTrail = CuratedTrail(
+        relationId = listing.relationId,
+        title = listing.title,
+        route = emptyList(),
+        distanceMeters = 0.0,
+        trailhead = null,
+        bounds = listing.bounds,
+        facts = CuratedTrailTags.facts(listing.tags),
+        notes = CuratedTrailTags.notes(listing.tags),
+        hasMeasuredElevation = false
+    )
+
     private fun parseElements(bytes: ByteArray): JsonArray {
         val root = json.parseToJsonElement(bytes.decodeToString()).jsonObject
         val remark = root["remark"]?.asStringOrNull()?.trim()?.takeIf { it.isNotEmpty() }
