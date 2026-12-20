@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -68,7 +69,9 @@ data class PlacesNearbyUiState(
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val entries: List<PlacesNearbyEntry> = emptyList(),
     val selectedCard: SelectedAroundCard? = null,
-    val showSaveRefusal: Boolean = false
+    val showSaveRefusal: Boolean = false,
+    val pendingShare: PendingPlaceShare? = null,
+    val showShareFailure: Boolean = false
 )
 
 @Suppress("LongParameterList", "TooManyFunctions")
@@ -103,6 +106,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     private val selectedIdState = MutableStateFlow<String?>(null)
     private val selectedWikidata = SelectedPlaceWikidataLookup(viewModelScope, wikidataPlaceLookup)
     private val showSaveRefusalState = MutableStateFlow(false)
+    private val shareState = MutableStateFlow(PlaceShareState())
     private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
 
     /**
@@ -142,13 +146,18 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         NearbyFilterSavesBundle(shownValues, failedSymbols)
     }
 
+    private val noticesFlow = combine(
+        showSaveRefusalState,
+        shareState
+    ) { refusal, share -> refusal to share }
+
     private val selectionBundleFlow = combine(
         selectedIdState,
         selectedWikidata.place,
-        showSaveRefusalState,
+        noticesFlow,
         filterSavesFlow
-    ) { selectedId, wikidata, refusal, filterState ->
-        NearbySelectionBundle(selectedId, wikidata, refusal, filterState)
+    ) { selectedId, wikidata, notices, filterState ->
+        NearbySelectionBundle(selectedId, wikidata, notices.first, notices.second, filterState)
     }
 
     val uiState: StateFlow<PlacesNearbyUiState> = combine(
@@ -196,7 +205,9 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             distanceUnit = settings.distanceUnit,
             entries = entries,
             selectedCard = selectedCard,
-            showSaveRefusal = sel.showSaveRefusal
+            showSaveRefusal = sel.showSaveRefusal,
+            pendingShare = sel.share.pending,
+            showShareFailure = sel.share.hasFailed
         )
     }.stateIn(
         scope = viewModelScope,
@@ -303,6 +314,38 @@ class PlacesNearbyViewModel @AssistedInject constructor(
 
     fun onDismissSaveRefusal() {
         showSaveRefusalState.value = false
+    }
+
+    fun onRequestShareCard(title: String) {
+        val place = uiState.value.selectedCard?.row?.place ?: return
+        shareState.update { current ->
+            if (current.pending != null) {
+                current
+            } else {
+                current.copy(
+                    pending = PendingPlaceShare(
+                        title = title,
+                        coordinate = place.coordinate,
+                        osmUrl = place.osm?.url
+                    ),
+                    hasFailed = false
+                )
+            }
+        }
+    }
+
+    /**
+     * Takes the pending share and clears it in the same step, so a route recreated before
+     * [uiState] catches up finds nothing to open and never starts a second chooser.
+     */
+    fun claimShare(): PendingPlaceShare? = shareState.getAndUpdate { it.copy(pending = null) }.pending
+
+    fun onShareSheetResult(opened: Boolean) {
+        if (!opened) shareState.update { it.copy(hasFailed = true) }
+    }
+
+    fun onDismissShareFailure() {
+        shareState.update { it.copy(hasFailed = false) }
     }
 
     fun consumeLongPressCoordinate() {
@@ -474,6 +517,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         val selectedId: String?,
         val wikidata: WikidataPlace?,
         val showSaveRefusal: Boolean,
+        val share: PlaceShareState,
         val filterSaves: NearbyFilterSavesBundle = NearbyFilterSavesBundle()
     )
 

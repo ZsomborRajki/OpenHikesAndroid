@@ -268,6 +268,7 @@
     <string name="photo_viewer_position_credit">Zdjęcie %1$d z %2$d, %3$s</string>
     <string name="place_filter_save_failed_single">Nie udało się zapisać „%1$s”. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
     <string name="place_filter_save_failed_multiple">Nie udało się zapisać zmian. Spróbuj ponownie.</string>
+    <string name="place_share_failed">Nie udało się udostępnić tego miejsca.</string>
     <string name="place_filter_save_dismiss">Zamknij</string>
     <string name="place_filter_save_try_again">Spróbuj ponownie</string>
     <string name="community_listing_route_not_loaded">Trasa niewczytana</string>

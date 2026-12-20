@@ -1,6 +1,6 @@
 package app.openhikes.feature.trailmaker
 
-import android.content.Intent
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +44,7 @@ import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.RouteColoringPicker
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ScreenHorizontalPadding = 16.dp
@@ -61,7 +64,15 @@ fun TrailMakerRoute(
     onBack: () -> Unit,
     onSaved: (HikeId) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: TrailMakerViewModel = hiltViewModel()
+    viewModel: TrailMakerViewModel = hiltViewModel(),
+    openPlaceShareSheet: (Context, String, String, String) -> Boolean = { context, title, body, chooserTitle ->
+        PhotoShareSheet.openText(
+            context = context,
+            text = body,
+            chooserTitle = chooserTitle,
+            subject = title
+        )
+    }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -70,6 +81,12 @@ fun TrailMakerRoute(
     // recreates this screen around the same view model, has them worded again with the rows.
     val languageTags = LocalConfiguration.current.locales.toLanguageTags()
     LaunchedEffect(viewModel, languageTags) { viewModel.onLanguageShown(languageTags) }
+
+    LaunchedEffect(uiState.pendingPlaceShare) {
+        val pending = uiState.pendingPlaceShare ?: return@LaunchedEffect
+        val opened = openPlaceShareSheet(context, pending.title, pending.body, chooserTitle)
+        viewModel.onAction(TrailMakerAction.PlaceShareSheetResult(opened))
+    }
 
     TrailMakerScreen(
         uiState = uiState,
@@ -80,12 +97,7 @@ fun TrailMakerRoute(
         onConfirmSave = { viewModel.onConfirmSave(onSaved) },
         onRetryClose = { viewModel.onRetryClose(onClose = onBack, onSaved = onSaved) },
         onSharePlace = { title, body ->
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, title)
-                putExtra(Intent.EXTRA_TEXT, body)
-            }
-            runCatching { context.startActivity(Intent.createChooser(sendIntent, chooserTitle)) }
+            viewModel.onAction(TrailMakerAction.SharePlace(title = title, body = body))
         },
         onAction = viewModel::onAction,
         modifier = modifier
@@ -313,6 +325,19 @@ private fun TrailMakerOverlays(
             distanceUnit = uiState.distanceUnit,
             onShare = onSharePlace,
             onAction = onAction
+        )
+    }
+
+    if (uiState.showPlaceShareFailure) {
+        AlertDialog(
+            onDismissRequest = { onAction(TrailMakerAction.DismissPlaceShareFailure) },
+            text = { Text(text = stringResource(CoreUiR.string.place_share_failed)) },
+            confirmButton = {
+                TextButton(onClick = { onAction(TrailMakerAction.DismissPlaceShareFailure) }) {
+                    Text(text = stringResource(R.string.trail_refusal_ok))
+                }
+            },
+            modifier = Modifier.testTag(OpenHikesTestTags.PLACE_SHARE_ERROR_DIALOG)
         )
     }
 }

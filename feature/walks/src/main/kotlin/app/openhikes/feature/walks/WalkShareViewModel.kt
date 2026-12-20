@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.TrailMapPictureRenderer
 import app.openhikes.core.map.TrailMapPictureRequest
@@ -58,6 +59,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -245,6 +247,13 @@ class WalkShareViewModel @AssistedInject constructor(
 
     suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? = hikeRepository.readPhotoThumbnailBytes(photo)
 
+    /**
+     * Takes the prepared card for the share sheet and clears it in the same step, so a route
+     * recreated before [uiState] catches up finds nothing to open and never starts a second chooser.
+     */
+    fun claimSharePhoto(): PreparedSharePhoto? =
+        sessionState.getAndUpdate { it.copy(pendingSharePhoto = null) }.pendingSharePhoto
+
     fun onAction(action: WalkShareAction) {
         when (action) {
             WalkShareAction.ShowMap -> showMap(MapSubject.of(uiState.value), currentLayout.format)
@@ -259,8 +268,12 @@ class WalkShareViewModel @AssistedInject constructor(
             WalkShareAction.DismissPhotoLoadError -> sessionState.update { it.copy(photoLoadFailed = false) }
             WalkShareAction.ShareCard -> exportCard()
             WalkShareAction.ConsumeSharePhoto -> sessionState.update { it.copy(pendingSharePhoto = null) }
+            WalkShareAction.ShareSheetFailed -> sessionState.update { it.copy(exportFailed = true) }
             WalkShareAction.DismissExportError -> sessionState.update { it.copy(exportFailed = false) }
-            is WalkShareAction.ConsumeAnnouncement -> consumeAnnouncement(action.token)
+            is WalkShareAction.ConsumeAnnouncement -> sessionState.update { current ->
+                val isAnnounced = current.announcementEvent?.token == action.token
+                if (isAnnounced) current.copy(announcementEvent = null) else current
+            }
             else -> applyEditorMutation(action)
         }
     }
@@ -310,12 +323,6 @@ class WalkShareViewModel @AssistedInject constructor(
                 runCatching { userSettingsRepository.setWalkShareLayout(updated) }
             }
             if (updated.format != before.format) redrawMapIfShown(updated.format)
-        }
-    }
-
-    private fun consumeAnnouncement(token: Long) {
-        sessionState.update { current ->
-            if (current.announcementEvent?.token == token) current.copy(announcementEvent = null) else current
         }
     }
 

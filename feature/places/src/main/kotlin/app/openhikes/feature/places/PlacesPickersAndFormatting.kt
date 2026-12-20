@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.TrailPlaceCoordinates
 import app.openhikes.core.ui.components.iconRes
 import app.openhikes.core.ui.components.labelRes
@@ -42,6 +44,7 @@ import app.openhikes.core.ui.components.tintColor
 import app.openhikes.core.ui.format.CoordinateFormatter
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.ResourceFormatterWords
+import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 @Composable
@@ -193,6 +196,23 @@ internal fun PlaceSaveRefusalDialog(onDismiss: () -> Unit) {
     )
 }
 
+@Composable
+internal fun PlaceShareFailureDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag(OpenHikesTestTags.PLACE_SHARE_ERROR_DIALOG),
+        text = { Text(text = stringResource(CoreUiR.string.place_share_failed)) },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = PlaceRowMinHeight)
+            ) {
+                Text(text = stringResource(R.string.places_action_close))
+            }
+        }
+    )
+}
+
 @ReadOnlyComposable
 @Composable
 internal fun outageMessage(outage: PlaceSearchOutage): String = when (outage) {
@@ -236,16 +256,24 @@ internal fun formatFactValue(fact: TrailPlaceFact, distanceUnit: DistanceUnit): 
     else -> fact.value
 }
 
-internal fun sharePlaceIntent(context: Context, title: String, coordinate: GeoCoordinate, osmUrl: String?) {
-    val coords = CoordinateFormatter.toDisplayText(coordinate, ResourceFormatterWords(context))
-    val link = osmUrl ?: TrailPlaceCoordinates.geoUri(coordinate, title)
-    val text = "$title\n$coords\n$link"
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, title)
-        putExtra(Intent.EXTRA_TEXT, text)
-    }
-    runCatching {
-        context.startActivity(Intent.createChooser(sendIntent, title))
-    }
+@Immutable
+data class PendingPlaceShare(val title: String, val coordinate: GeoCoordinate, val osmUrl: String?)
+
+internal data class PlaceShareState(val pending: PendingPlaceShare? = null, val hasFailed: Boolean = false)
+
+internal fun sharePlace(
+    context: Context,
+    share: PendingPlaceShare,
+    startActivity: (Intent) -> Unit = context::startActivity
+): Boolean {
+    val coords = CoordinateFormatter.toDisplayText(share.coordinate, ResourceFormatterWords(context))
+    val link = share.osmUrl ?: TrailPlaceCoordinates.geoUri(share.coordinate, share.title)
+    val text = "${share.title}\n$coords\n$link"
+    return PhotoShareSheet.openText(
+        context = context,
+        text = text,
+        chooserTitle = share.title,
+        subject = share.title,
+        startActivity = startActivity
+    )
 }

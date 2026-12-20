@@ -54,6 +54,7 @@ import app.openhikes.core.ui.components.TrailPlaceKindChips
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
+@Suppress("LongParameterList")
 @Composable
 fun PlacesAroundRoute(
     hikeId: HikeId,
@@ -65,7 +66,8 @@ fun PlacesAroundRoute(
         key = hikeId.value
     ) { factory ->
         factory.create(hikeId.value)
-    }
+    },
+    openShareSheet: (android.content.Context, PendingPlaceShare) -> Boolean = ::sharePlace
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -75,6 +77,12 @@ fun PlacesAroundRoute(
         val coord = uiState.pendingLongPressCoordinate ?: return@LaunchedEffect
         viewModel.consumeLongPressCoordinate()
         onAddOwnPlace(coord)
+    }
+
+    LaunchedEffect(uiState.pendingShare) {
+        if (uiState.pendingShare == null) return@LaunchedEffect
+        val pending = viewModel.claimShare() ?: return@LaunchedEffect
+        viewModel.onShareSheetResult(openShareSheet(context, pending))
     }
 
     PlacesAroundScreen(
@@ -88,12 +96,10 @@ fun PlacesAroundRoute(
         onOpenPlace = viewModel::onSelectPlace,
         onAddPlace = viewModel::onAddPlace,
         onCloseCard = viewModel::onCloseCard,
-        onShareCard = { title ->
-            val place = uiState.selectedCard?.row?.place ?: return@PlacesAroundScreen
-            sharePlaceIntent(context, title, place.coordinate, place.osm?.url)
-        },
+        onShareCard = viewModel::onRequestShareCard,
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
         onDismissSaveRefusal = viewModel::onDismissSaveRefusal,
+        onDismissShareFailure = viewModel::onDismissShareFailure,
         onTakeCardPhoto = {
             val place = uiState.selectedCard?.row?.place ?: return@PlacesAroundScreen
             viewModel.onTakeCardPhoto(place.id, place.coordinate)
@@ -123,6 +129,7 @@ fun PlacesAroundScreen(
     onOpenUrl: (String) -> Unit,
     onDismissSaveRefusal: () -> Unit,
     modifier: Modifier = Modifier,
+    onDismissShareFailure: () -> Unit = {},
     onRetryFilterSave: () -> Unit = {},
     onDismissFilterSaveError: () -> Unit = {},
     onTakeCardPhoto: () -> Unit = {},
@@ -169,6 +176,9 @@ fun PlacesAroundScreen(
 
     if (uiState.showSaveRefusal) {
         PlaceSaveRefusalDialog(onDismiss = onDismissSaveRefusal)
+    }
+    if (uiState.showShareFailure) {
+        PlaceShareFailureDialog(onDismiss = onDismissShareFailure)
     }
 }
 

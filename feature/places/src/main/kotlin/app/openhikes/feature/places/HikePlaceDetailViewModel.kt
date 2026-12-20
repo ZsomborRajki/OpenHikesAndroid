@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -68,6 +69,8 @@ data class HikePlaceDetailUiState(
     val editNote: String = "",
     val showRemoveDialog: Boolean = false,
     val showSaveRefusal: Boolean = false,
+    val pendingShare: PendingPlaceShare? = null,
+    val showShareFailure: Boolean = false,
     val pendingOpenPlaceId: String? = null,
     val pendingOpenPhotoId: String? = null
 )
@@ -163,6 +166,8 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
             editNote = editor.note,
             showRemoveDialog = editor.showRemoveDialog,
             showSaveRefusal = editor.showSaveRefusal,
+            pendingShare = editor.pendingShare,
+            showShareFailure = editor.showShareFailure,
             pendingOpenPlaceId = nav.first,
             pendingOpenPhotoId = nav.second
         )
@@ -294,6 +299,38 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
         editorState.update { it.copy(showSaveRefusal = false) }
     }
 
+    fun onRequestShare(title: String) {
+        val place = uiState.value.row?.place ?: return
+        editorState.update { current ->
+            if (current.pendingShare != null) {
+                current
+            } else {
+                current.copy(
+                    pendingShare = PendingPlaceShare(
+                        title = title,
+                        coordinate = place.coordinate,
+                        osmUrl = place.osm?.url
+                    ),
+                    showShareFailure = false
+                )
+            }
+        }
+    }
+
+    /**
+     * Takes the pending share and clears it in the same step, so a route recreated before
+     * [uiState] catches up finds nothing to open and never starts a second chooser.
+     */
+    fun claimShare(): PendingPlaceShare? = editorState.getAndUpdate { it.copy(pendingShare = null) }.pendingShare
+
+    fun onShareSheetResult(opened: Boolean) {
+        if (!opened) editorState.update { it.copy(showShareFailure = true) }
+    }
+
+    fun onDismissShareFailure() {
+        editorState.update { it.copy(showShareFailure = false) }
+    }
+
     /** The route's report of the reader's 12/24-hour clock, so the photo pins announce times on it. */
     fun onClockPreferenceChanged(is24Hour: Boolean) {
         clockPreferenceState.value = is24Hour
@@ -423,7 +460,9 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
         val symbol: TrailPlaceSymbol? = null,
         val note: String = "",
         val showRemoveDialog: Boolean = false,
-        val showSaveRefusal: Boolean = false
+        val showSaveRefusal: Boolean = false,
+        val pendingShare: PendingPlaceShare? = null,
+        val showShareFailure: Boolean = false
     )
 
     private companion object {

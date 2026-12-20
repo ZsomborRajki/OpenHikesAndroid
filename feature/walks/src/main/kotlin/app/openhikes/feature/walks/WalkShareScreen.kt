@@ -1,7 +1,6 @@
 package app.openhikes.feature.walks
 
 import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,7 +51,6 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.PreparedSharePhoto
@@ -61,6 +59,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.ZoneId
 
@@ -80,6 +79,15 @@ fun WalkShareRoute(
         key = "walk-share-${hikeId.value}-$walkId"
     ) { factory ->
         factory.create(rawHikeId = hikeId.value, walkId = walkId)
+    },
+    openShareSheet: (Context, PreparedSharePhoto, String) -> Boolean = { context, prepared, chooserTitle ->
+        PhotoShareSheet.open(
+            context = context,
+            file = prepared.file,
+            displayName = prepared.displayName,
+            mimeType = prepared.mimeType,
+            chooserTitle = chooserTitle
+        )
     }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -94,10 +102,13 @@ fun WalkShareRoute(
         }
     }
 
+    val shareChooserTitle = stringResource(R.string.walk_share_chooser_title)
     LaunchedEffect(uiState.pendingSharePhoto) {
-        val prepared = uiState.pendingSharePhoto ?: return@LaunchedEffect
-        sharePreparedCard(context, prepared)
-        viewModel.onAction(WalkShareAction.ConsumeSharePhoto)
+        if (uiState.pendingSharePhoto == null) return@LaunchedEffect
+        val prepared = viewModel.claimSharePhoto() ?: return@LaunchedEffect
+        if (!openShareSheet(context, prepared, shareChooserTitle)) {
+            viewModel.onAction(WalkShareAction.ShareSheetFailed)
+        }
     }
 
     LaunchedEffect(uiState.announcementEvent?.token) {
@@ -197,7 +208,8 @@ fun WalkShareScreen(
     if (uiState.exportFailed) {
         WalkShareMessageDialog(
             messageRes = R.string.walk_share_export_failed,
-            onDismiss = { onAction(WalkShareAction.DismissExportError) }
+            onDismiss = { onAction(WalkShareAction.DismissExportError) },
+            modifier = Modifier.testTag(OpenHikesTestTags.WALK_SHARE_ERROR_DIALOG)
         )
     }
 }
@@ -367,19 +379,4 @@ private fun WalkShareMessageDialog(
             }
         }
     )
-}
-
-private fun sharePreparedCard(context: Context, prepared: PreparedSharePhoto) {
-    runCatching {
-        val authority = "${context.packageName}.fileprovider"
-        val uri = FileProvider.getUriForFile(context, authority, prepared.file, prepared.displayName)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val chooser = Intent.createChooser(intent, context.getString(R.string.walk_share_chooser_title))
-        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(chooser)
-    }
 }

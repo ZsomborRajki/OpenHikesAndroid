@@ -194,6 +194,8 @@ sealed interface WalkShareAction {
 
     data object ConsumeSharePhoto : WalkShareAction
 
+    data object ShareSheetFailed : WalkShareAction
+
     data object DismissExportError : WalkShareAction
 
     data class ConsumeAnnouncement(val token: Long) : WalkShareAction

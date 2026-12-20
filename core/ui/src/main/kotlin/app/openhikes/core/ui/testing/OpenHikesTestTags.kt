@@ -316,6 +316,8 @@ object OpenHikesTestTags {
     const val WALK_SHARE_RESET = "walk-share-reset"
     const val WALK_SHARE_PHOTO_LAYER = "walk-share-photo-layer"
     const val WALK_SHARE_LOAD_ERROR_DIALOG = "walk-share-load-error-dialog"
+    const val WALK_SHARE_ERROR_DIALOG = "walk-share-error-dialog"
+    const val PLACE_SHARE_ERROR_DIALOG = "place-share-error-dialog"
     const val WALK_END_DIALOG = "walk-end-dialog"
     const val WALK_END_CONFIRM_BUTTON = "walk-end-confirm-button"
     const val WALK_END_REFUSED_DIALOG = "walk-end-refused-dialog"

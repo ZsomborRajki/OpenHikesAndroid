@@ -210,6 +210,9 @@ enum class TrailDraftCloseFailure {
     CLEAR_AFTER_SAVE
 }
 
+@Immutable
+data class PendingTrailPlaceShare(val title: String, val body: String)
+
 /**
  * Coarse UI state rendered by [TrailMakerScreen].
  */
@@ -250,6 +253,8 @@ data class TrailMakerUiState(
     val refusal: TrailDraftRefusal? = null,
     val stopSearch: TrailStopSearchUiState? = null,
     val placeCard: TrailPlaceCardState? = null,
+    val pendingPlaceShare: PendingTrailPlaceShare? = null,
+    val showPlaceShareFailure: Boolean = false,
     val activeTip: FirstRunTip? = null,
     /** A leg drawn without a path now follows one from an offline area that finished downloading. */
     val followsPathsFromOfflineMaps: Boolean = false,
@@ -289,7 +294,15 @@ sealed interface TrailMakerAction {
 
     data class MoveStop(val waypointId: String, val delta: Int) : TrailMakerAction
 
+    sealed interface PlaceShare : TrailMakerAction
+
     data object ClosePlaceCard : TrailMakerAction
+
+    data class SharePlace(val title: String, val body: String) : PlaceShare
+
+    data class PlaceShareSheetResult(val opened: Boolean) : PlaceShare
+
+    data object DismissPlaceShareFailure : PlaceShare
 
     data object AddStopFromPlaceCard : TrailMakerAction
 
