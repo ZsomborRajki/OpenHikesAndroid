@@ -55,6 +55,7 @@
     <string name="following_label">Seguindo</string>
     <string name="remove_action">Remover do relógio</string>
     <string name="remove_confirm_title">Remover esta trilha do seu relógio?</string>
+    <string name="remove_failed">Este relógio não conseguiu remover a trilha. Tente novamente.</string>
     <string name="remove_confirm_body">Você pode enviá-la de novo pelo telefone.</string>
     <string name="follow_stop">Parar de seguir</string>
     <string name="follow_left">Faltam %1$s</string>

@@ -55,6 +55,7 @@
     <string name="following_label">Ви йдете</string>
     <string name="remove_action">Вилучити з годинника</string>
     <string name="remove_confirm_title">Вилучити цей маршрут із годинника?</string>
+    <string name="remove_failed">Годиннику не вдалося вилучити маршрут. Спробуйте ще раз.</string>
     <string name="remove_confirm_body">Його можна знову надіслати з телефона.</string>
     <string name="follow_stop">Завершити</string>
     <string name="follow_left">Залишилося %1$s</string>

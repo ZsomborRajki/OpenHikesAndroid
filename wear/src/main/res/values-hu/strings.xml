@@ -55,6 +55,7 @@
     <string name="following_label">Követés folyamatban</string>
     <string name="remove_action">Eltávolítás az óráról</string>
     <string name="remove_confirm_title">Eltávolítja ezt az útvonalat az órájáról?</string>
+    <string name="remove_failed">Az óra nem tudta eltávolítani az útvonalat. Próbálja újra.</string>
     <string name="remove_confirm_body">A telefonjáról újra elküldheti.</string>
     <string name="follow_stop">Követés leállítása</string>
     <string name="follow_left">Még %1$s</string>
