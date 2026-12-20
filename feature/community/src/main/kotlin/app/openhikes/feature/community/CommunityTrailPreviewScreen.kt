@@ -63,6 +63,7 @@ fun CommunityTrailPreviewRoute(
         ) { factory -> factory.create(listingId) }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(uiState.pendingOpenHikeId) {
@@ -78,7 +79,7 @@ fun CommunityTrailPreviewRoute(
 
     CommunityTrailPreviewScreen(
         uiState = uiState,
-        scrubDistanceProvider = { viewModel.scrubDistanceMeters.value },
+        scrubDistanceProvider = { scrubDistanceState.value },
         onBack = onBack,
         onRetry = viewModel::onRetry,
         onScrubDistance = viewModel::onScrubDistance,

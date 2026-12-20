@@ -1,18 +1,27 @@
 package app.openhikes.feature.community
 
+import android.content.Context
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.MutableDoubleState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.DistanceUnit
@@ -22,20 +31,32 @@ import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.android.ElevationCursorPictures
+import app.openhikes.core.testing.android.ElevationScrubReadings
+import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class CommunityScreensTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var appRuns: ComposableRunWatch? = null
+
+    @After
+    fun tearDown() {
+        appRuns?.close()
+    }
 
     @Test
     fun browseScreenDisplaysCuratedSubtitleWithoutAuthorAndShowsOsmCreditConditionally() {
@@ -212,6 +233,93 @@ class CommunityScreensTest {
         assertThat(openedPhotoId).isEqualTo(photos.first().id)
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real pixels, so the drawn cursor can be found.
+    fun previewScrubMovesCursorReadoutAndSpokenValueComposingOnlyTheReadoutLabel() {
+        val elevatedRoute = (0..100).map { idx ->
+            RouteCoordinate(
+                latitude = 47.70 + idx * 0.00101,
+                longitude = 12.80,
+                elevationMeters = 150.0 + idx * 4.0
+            )
+        }
+        val profile = RouteProfile.from(elevatedRoute)
+        val scrubDistance = mutableDoubleStateOf(0.0)
+        setScrubbablePreview(elevatedRoute, profile, scrubDistance)
+
+        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
+        val readout = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_READOUT).assertIsDisplayed()
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
+        val chartWidth = chart.fetchSemanticsNode().size.width
+        composeRule.waitForIdle()
+
+        // One unbroken drag, read at two points along it.
+        val runs = ComposableRunWatch.open(APP_PACKAGE).also { watch -> appRuns = watch }
+        chart.performTouchInput { down(Offset(width * 0.15f, centerY)) }
+        val readings = listOf(0.3f, 0.8f).map { fraction ->
+            chart.performTouchInput { moveTo(Offset(width * fraction, centerY)) }
+            composeRule.waitForIdle()
+            val distance = ElevationScrubReadings.distanceUnder(profile, fraction)
+            assertThat(scrubDistance.doubleValue).isWithin(METERS_TOLERANCE).of(distance)
+            assertThat(readout.readoutText())
+                .isEqualTo(ElevationScrubReadings.readout(profile, distance, DistanceUnit.METRIC))
+            assertThat(chart.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+                .isEqualTo(ElevationScrubReadings.spokenPosition(resources, profile, distance, DistanceUnit.METRIC))
+            readout.getUnclippedBoundsInRoot().left to chart.captureToImage()
+        }
+        chart.performTouchInput { up() }
+        composeRule.waitForIdle()
+        runs.close()
+
+        ElevationCursorPictures.assertCursorMoved(
+            before = readings[0].second,
+            after = readings[1].second,
+            fromX = chartWidth * 0.3f,
+            toX = chartWidth * 0.8f,
+            density = composeRule.density.density
+        )
+        assertThat(readings[1].first).isGreaterThan(readings[0].first)
+        // Only the readout's label composes again; the preview, the chart and its plot are left alone.
+        assertThat(runs.runs.filterNot { run -> run.startsWith(READOUT_LABEL) }).isEmpty()
+    }
+
+    /** The preview as its route shows it, scrubbed through [scrubDistance] the way the route's view model holds it. */
+    private fun setScrubbablePreview(
+        route: List<RouteCoordinate>,
+        profile: RouteProfile,
+        scrubDistance: MutableDoubleState
+    ) {
+        val listing = CommunityTestFixtures.almbachklammTrail().toListing().copy(
+            route = route,
+            distanceMeters = profile.totalDistanceMeters
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Surface {
+                    CommunityTrailPreviewScreen(
+                        uiState = CommunityTrailPreviewUiState(
+                            listingId = listing.id,
+                            phase = CommunityPreviewPhase.LOADED,
+                            listing = listing,
+                            route = route,
+                            profile = profile,
+                            statistics = HikeRouteStatistics.from(listing.distanceMeters, route),
+                            hasFilledElevation = true
+                        ),
+                        scrubDistanceProvider = { scrubDistance.doubleValue },
+                        onBack = {},
+                        onRetry = {},
+                        onScrubDistance = { scrubDistance.doubleValue = it },
+                        onImport = {},
+                        onRetryFailedPhotos = {},
+                        onOpenPhoto = {},
+                        onOpenUrl = {}
+                    )
+                }
+            }
+        }
+    }
+
     private fun lineAt(listingId: String) =
         composeRule.onNodeWithTag(OpenHikesTestTags.communityRowLine(listingId), useUnmergedTree = true)
 
@@ -222,4 +330,14 @@ class CommunityScreensTest {
         .getOrNull(SemanticsProperties.Text)
         .orEmpty()
         .map { it.text }
+
+    private fun SemanticsNodeInteraction.readoutText(): String = fetchSemanticsNode().children
+        .flatMap { child -> child.config[SemanticsProperties.Text] }
+        .joinToString("") { text -> text.text }
+
+    private companion object {
+        const val APP_PACKAGE = "app.openhikes."
+        const val READOUT_LABEL = "app.openhikes.core.ui.components.ElevationReadoutBadge"
+        const val METERS_TOLERANCE = 0.5
+    }
 }

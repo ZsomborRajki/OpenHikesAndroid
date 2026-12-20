@@ -1,5 +1,6 @@
 package app.openhikes.core.ui.components
 
+import android.content.res.Resources
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -21,7 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -37,12 +38,14 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -333,21 +336,23 @@ private fun ElevationTouchAndAccessibilityOverlay(
     coverage: ElevationChartCoverage?,
     modifier: Modifier = Modifier
 ) {
+    val resources = LocalResources.current
     val currentOnScrubDistance by rememberUpdatedState(onScrubDistance)
     val currentOnScrubbingChanged by rememberUpdatedState(onScrubbingChanged)
     val totalDistance = profile.totalDistanceMeters.coerceAtLeast(0.0)
-    val currentDistance = scrubDistanceProvider().coerceIn(0.0, totalDistance)
-    val sample = profile.sampleAt(currentDistance)
     val chartLabel = stringResource(R.string.elevation_chart_content_description)
     val forwardLabel = stringResource(R.string.elevation_chart_step_forward)
     val backwardLabel = stringResource(R.string.elevation_chart_step_backward)
-    val spokenState = formatSpokenPosition(
-        sample = sample,
-        profile = profile,
-        distanceUnit = distanceUnit,
-        noDataText = stringResource(R.string.elevation_chart_no_data),
-        coverage = coverage
-    )
+    val noDataText = stringResource(R.string.elevation_chart_no_data)
+    val accessibilityActions = remember(forwardLabel, backwardLabel, totalDistance, scrubDistanceProvider) {
+        buildScrubAccessibilityActions(
+            forwardLabel = forwardLabel,
+            backwardLabel = backwardLabel,
+            totalDistance = totalDistance,
+            scrubDistanceProvider = scrubDistanceProvider,
+            onScrubDistance = { currentOnScrubDistance(it) }
+        )
+    }
 
     Box(
         modifier = modifier
@@ -359,14 +364,15 @@ private fun ElevationTouchAndAccessibilityOverlay(
             )
             .semantics {
                 contentDescription = chartLabel
-                stateDescription = spokenState
-                customActions = buildScrubAccessibilityActions(
-                    forwardLabel = forwardLabel,
-                    backwardLabel = backwardLabel,
-                    totalDistance = totalDistance,
-                    scrubDistanceProvider = scrubDistanceProvider,
-                    onScrubDistance = { currentOnScrubDistance(it) }
+                stateDescription = formatSpokenPosition(
+                    resources = resources,
+                    sample = profile.sampleAt(scrubDistanceProvider().coerceIn(0.0, totalDistance)),
+                    profile = profile,
+                    distanceUnit = distanceUnit,
+                    noDataText = noDataText,
+                    coverage = coverage
                 )
+                customActions = accessibilityActions
             }
             .testTag(OpenHikesTestTags.ELEVATION_CHART)
     )
@@ -513,7 +519,9 @@ private fun ElevationScrubOverlay(
     val ruleColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = SCRUB_RULE_ALPHA)
     val scrubDash = remember { PathEffect.dashPathEffect(floatArrayOf(SCRUB_DASH_ON_PX, SCRUB_DASH_OFF_PX), 0f) }
 
-    Box(modifier = modifier) {
+    // Own graphics layer: the moving cursor and the readout re-record only this layer, never the
+    // chart's static plot, even when the readout's width changes.
+    Box(modifier = modifier.graphicsLayer {}) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val topPad = AxisPaddingTop.toPx()
             val bottomPad = AxisPaddingBottom.toPx()
@@ -555,9 +563,14 @@ private fun ElevationReadoutBadge(
     modifier: Modifier = Modifier
 ) {
     var badgeWidthPx by remember { mutableIntStateOf(0) }
-    val sample = profile.sampleAt(scrubDistanceProvider()) ?: return
     val totalDistance = profile.totalDistanceMeters.coerceAtLeast(1.0)
-    val fraction = (sample.distanceMeters / totalDistance).toFloat().coerceIn(0f, 1f)
+    val readoutTextState = remember(profile, distanceUnit, scrubDistanceProvider) {
+        derivedStateOf {
+            val sample = profile.sampleAt(scrubDistanceProvider()) ?: return@derivedStateOf ""
+            "${HikeMetricsFormatter.formatElevation(sample.elevationMeters, distanceUnit)} · " +
+                HikeMetricsFormatter.formatDistance(sample.distanceMeters, distanceUnit)
+        }
+    }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -566,6 +579,12 @@ private fun ElevationReadoutBadge(
         modifier = modifier
             .onSizeChanged { badgeWidthPx = it.width }
             .offset {
+                val sample = profile.sampleAt(scrubDistanceProvider())
+                val fraction = if (sample != null) {
+                    (sample.distanceMeters / totalDistance).toFloat().coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
                 val maxX = (plotWidthPx - badgeWidthPx).coerceAtLeast(0)
                 val targetX = (plotWidthPx * fraction - badgeWidthPx / 2f).roundToInt().coerceIn(0, maxX)
                 IntOffset(x = targetX, y = 0)
@@ -573,8 +592,7 @@ private fun ElevationReadoutBadge(
             .testTag(OpenHikesTestTags.ELEVATION_READOUT)
     ) {
         Text(
-            text = "${HikeMetricsFormatter.formatElevation(sample.elevationMeters, distanceUnit)} · " +
-                HikeMetricsFormatter.formatDistance(sample.distanceMeters, distanceUnit),
+            text = readoutTextState.value,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = ReadoutPaddingHorizontal, vertical = ReadoutPaddingVertical)
@@ -619,9 +637,9 @@ private fun ElevationAxisLabels(
  * On a walk's graph ([coverage]) it ends with whether the walk covered that point, which the graph
  * otherwise says in colour alone.
  */
-@Composable
-@ReadOnlyComposable
+@Suppress("LongParameterList")
 private fun formatSpokenPosition(
+    resources: Resources,
     sample: ElevationSample?,
     profile: RouteProfile,
     distanceUnit: DistanceUnit,
@@ -632,8 +650,8 @@ private fun formatSpokenPosition(
     val elevation = HikeMetricsFormatter.formatSpokenElevation(sample.elevationMeters, distanceUnit)
     val distance = HikeMetricsFormatter.formatSpokenDistance(sample.distanceMeters, distanceUnit)
     val percent = ((profile.fractionComplete(sample.distanceMeters) ?: 0.0) * PERCENT_MULTIPLIER).roundToInt()
-    val position = stringResource(R.string.elevation_chart_state_description, elevation, distance, percent)
-    return coverage?.let { spokenWithCoverage(position, it, sample.distanceMeters) } ?: position
+    val position = resources.getString(R.string.elevation_chart_state_description, elevation, distance, percent)
+    return coverage?.let { spokenWithCoverage(resources, position, it, sample.distanceMeters) } ?: position
 }
 
 private fun distanceForOffset(xPx: Float, widthPx: Int, totalDistanceMeters: Double): Double {

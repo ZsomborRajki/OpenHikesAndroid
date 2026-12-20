@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -34,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class ElevationProfileChartTest {
@@ -205,12 +207,65 @@ class ElevationProfileChartTest {
         assertThat(spoken).endsWith("along the trail")
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real layers, so a redraw of the plot can be counted.
+    fun scrubbingRedrawsOnlyTheCursorAndReadoutNeverTheStaticPlot() {
+        val profile = longSyntheticProfile()
+        val scrubDistance = mutableDoubleStateOf(0.0)
+        var plotDraws = 0
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    ElevationProfileChart(
+                        profile = profile,
+                        distanceUnit = DistanceUnit.METRIC,
+                        tintHex = "#1B7F3B",
+                        scrubDistanceProvider = { scrubDistance.doubleValue },
+                        onScrubDistance = { scrubDistance.doubleValue = it },
+                        // Drawn in the same layer as the plot: it runs whenever the plot is drawn again.
+                        modifier = Modifier.drawWithContent {
+                            plotDraws += 1
+                            drawContent()
+                        }
+                    )
+                }
+            }
+        }
+        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
+        composeRule.waitForIdle()
+        val drawsBefore = plotDraws
+        assertThat(drawsBefore).isGreaterThan(0)
+
+        // Far apart, so the readout changes width as well as place ("1.1 km", "10.1 km").
+        chart.performTouchInput { down(Offset(width * 0.5f, centerY)) }
+        val distances = listOf(0.9f, 0.1f, 0.6f, 0.95f).map { fraction ->
+            chart.performTouchInput { moveTo(Offset(width * fraction, centerY)) }
+            composeRule.waitForIdle()
+            scrubDistance.doubleValue
+        }
+        chart.performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        assertThat(distances).containsNoDuplicates()
+        assertThat(plotDraws).isEqualTo(drawsBefore)
+    }
+
     private fun sampleProfile(): RouteProfile = RouteProfile.from(
         (0..10).map { idx ->
             RouteCoordinate(
                 latitude = 47.70 + idx * 0.001,
                 longitude = 12.80,
                 elevationMeters = 500.0 + idx * 10.0
+            )
+        }
+    )
+
+    private fun longSyntheticProfile(): RouteProfile = RouteProfile.from(
+        (0..100).map { idx ->
+            RouteCoordinate(
+                latitude = 47.70 + idx * 0.00101,
+                longitude = 12.80,
+                elevationMeters = 150.0 + idx * 4.0
             )
         }
     )

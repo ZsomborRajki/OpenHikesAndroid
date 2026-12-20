@@ -1,7 +1,6 @@
 package app.openhikes.core.ui.components
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
+import android.content.res.Resources
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -9,7 +8,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.res.stringResource
 import app.openhikes.core.model.ElevationChartCoverage
 import app.openhikes.core.ui.R
 
@@ -64,13 +62,16 @@ internal fun DrawScope.drawCoverageBands(
  * [position] as a walk's graph says it: ending with whether the walk covered the point at
  * [distanceMeters], which the graph otherwise tells in colour alone.
  */
-@Composable
-@ReadOnlyComposable
-internal fun spokenWithCoverage(position: String, coverage: ElevationChartCoverage, distanceMeters: Double): String {
+internal fun spokenWithCoverage(
+    resources: Resources,
+    position: String,
+    coverage: ElevationChartCoverage,
+    distanceMeters: Double
+): String {
     val hiked = if (coverage.covers(distanceMeters)) {
         R.string.elevation_chart_hiked
     } else {
         R.string.elevation_chart_not_hiked
     }
-    return stringResource(R.string.elevation_chart_state_with_coverage, position, stringResource(hiked))
+    return resources.getString(R.string.elevation_chart_state_with_coverage, position, resources.getString(hiked))
 }
