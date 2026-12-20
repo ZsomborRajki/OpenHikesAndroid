@@ -70,19 +70,19 @@ internal class TrailWalkRecoverySupport(
     private suspend fun restoreLiveWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
         when {
             record.phase != TrailWalkPhase.FOLLOWING -> restorePausedWalkLocked(record, hike, profile, now)
-            !runtime.verifyFineLocationPermission() -> pauseWalkWithoutServiceLocked(record, hike, profile, now)
+            !runtime.location.verifyFinePermission() -> pauseWalkWithoutServiceLocked(record, hike, profile, now)
             else -> {
                 runtime.adoptWalk(record, hike, profile)
                 runtime.syncWalkPauseReminder(record, hike)
                 publishFlows(now)
                 runtime.publishLiveUpdate(now)
-                val serviceStarted = runtime.tryEnsureServiceStarted()
+                val serviceStarted = runtime.location.tryEnsureServiceStarted()
                 val registration = if (serviceStarted) runtime.syncLocationFeed() else null
                 if (serviceStarted && registration is LocationRegistrationResult.Registered) {
                     syncJunctionGuide()
                 } else {
-                    runtime.recordPermissionIssueFrom(registration)
-                    if (serviceStarted) runtime.stopServiceIfUnused()
+                    runtime.location.recordPermissionIssueFrom(registration)
+                    if (serviceStarted) runtime.location.stopServiceIfUnused()
                     pauseWalkWithoutServiceLocked(record, hike, profile, now)
                 }
             }
@@ -94,16 +94,16 @@ internal class TrailWalkRecoverySupport(
         runtime.syncWalkPauseReminder(record, hike)
         publishFlows(now)
         runtime.publishLiveUpdate(now)
-        runtime.refreshLocationPermission()
-        val startedForWatch = runtime.needsPausedWatchLocation() && runtime.tryEnsureServiceStarted()
+        runtime.location.refreshLocationPermission()
+        val startedForWatch = runtime.needsPausedWatchLocation() && runtime.location.tryEnsureServiceStarted()
         if (runtime.needsPausedWatchLocation() && !startedForWatch) {
-            runtime.disarmPausedWalkWatch()
+            runtime.location.disarmPausedWalkWatch()
         }
         val registration = runtime.syncLocationFeed()
         if (startedForWatch && registration !is LocationRegistrationResult.Registered) {
-            runtime.disarmPausedWalkWatch()
+            runtime.location.disarmPausedWalkWatch()
             runtime.syncLocationFeed()
-            runtime.stopServiceIfUnused()
+            runtime.location.stopServiceIfUnused()
         }
     }
 
@@ -116,7 +116,7 @@ internal class TrailWalkRecoverySupport(
         runtime.adoptWalk(paused, hike, profile)
         runtime.persistMilestone(paused, now)
         runtime.syncWalkPauseReminder(paused, hike)
-        runtime.disarmPausedWalkWatch()
+        runtime.location.disarmPausedWalkWatch()
         publishFlows(now)
         runtime.publishLiveUpdate(now)
         runtime.syncLocationFeed()
