@@ -68,6 +68,9 @@ internal class RecordingLifecycleSupport(
         runtime.activeActivationId = activationId
         try {
             if (!verifyFineLocationPermission()) return
+            if (journal.holdsUnsavedSession()) {
+                throw TrackJournalException.Io("An unsaved recording waits in the journal")
+            }
             // On a launch that could not open the library, the journal alone carries the recording:
             // a draft made in the stand-in would be gone at the next launch, and the library's own
             // drafts cannot be read, let alone swept.
@@ -356,7 +359,8 @@ internal class RecordingLifecycleSupport(
                 title = resolvedTitle,
                 customName = resolvedCustomName
             )
-            val session = journal.loadSession() ?: throw TrackJournalException.Io("Missing track journal at Stop")
+            val session = journal.loadSession()?.takeUnless { it.metadata.isSettled }
+                ?: throw TrackJournalException.Io("Missing track journal at Stop")
             finishPreparedSession(
                 session = session,
                 customName = resolvedCustomName

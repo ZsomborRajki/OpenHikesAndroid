@@ -32,14 +32,15 @@ internal fun launchRecordingEngine(
     libraryStorage: LibraryStorage,
     clock: TestClock,
     hikeRepository: LocalFakeHikeRepository = LocalFakeHikeRepository(),
-    town: FakeRecordingStartTownSource = FakeRecordingStartTownSource()
+    town: FakeRecordingStartTownSource = FakeRecordingStartTownSource(),
+    deleteJournalFile: (File) -> Boolean = File::delete
 ): RecordingEngineLaunch {
     val scope = CoroutineScope(SupervisorJob() + dispatcher)
     val userSettingsRepository = LocalFakeUserSettingsRepository()
     val serviceBridge = LocalFakeServiceBridge()
     val locationFeed = LocalFakeLocationFeed()
     val notificationPoster = LocalFakeNotificationPoster()
-    val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
+    val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope, deleteFile = deleteJournalFile)
     val controller = DefaultRecordingController(
         clock = clock,
         locationFeed = locationFeed,

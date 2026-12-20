@@ -74,19 +74,12 @@ internal class RecordingRecoverySupport(
         runtime.keptRecording = null
         val normalized = loadedSession?.let { RecordingPreparation.normalizedPoints(it.points) }
         when {
-            loadedSession == null || normalized == null -> {
-                if (libraryDurable) {
-                    runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = null) }
-                }
-                runtime.recoverySettled = true
-                runtime.resetSession()
-            }
-            loadedSession.metadata.savedAtEpochMillis != null -> {
-                // Saved already, and only its deletion failed: let go of it, never save it again.
-                runCatching { journal.discard() }
-                runtime.recoverySettled = true
-                runtime.resetSession()
-            }
+            loadedSession == null || normalized == null ->
+                clearAbsentOrSettledSession(discardJournal = false, libraryDurable = libraryDurable)
+            loadedSession.metadata.isSettled ->
+                // Saved, intentionally discarded, or an interrupted brand-new start whose cleanup
+                // did not finish: let go of it, never restore or save it again.
+                clearAbsentOrSettledSession(discardJournal = true, libraryDurable = libraryDurable)
             loadedSession.metadata.endedAtEpochMillis != null &&
                 !libraryDurable &&
                 RecordingPreparation.hasDrawableLeg(normalized) -> {
@@ -115,6 +108,15 @@ internal class RecordingRecoverySupport(
                 restore(loadedSession, normalized, automaticallyResume)
             }
         }
+    }
+
+    private suspend fun clearAbsentOrSettledSession(discardJournal: Boolean, libraryDurable: Boolean) {
+        if (discardJournal) runCatching { journal.discard() }
+        if (libraryDurable) {
+            runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = null) }
+        }
+        runtime.recoverySettled = true
+        runtime.resetSession()
     }
 
     private fun keep(kept: KeptRecording) {
