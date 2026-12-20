@@ -225,11 +225,46 @@ class OfflineCountryWorkReconciliationTest {
             cancelJob1.await()
             assertThat(harness.repository.state.value.downloads).isEmpty()
 
-            // Case 2: Cancel while initial enqueue is delayed waits for it, then cancels the work it queued.
+            // Case 2: Cancel v1 and start v2 while v1's enqueue is delayed, then v1's enqueue fails -> v2 stays intact.
             val (entered2, release2) = gateInitialEnqueue(harness.scheduler)
-            val startJob2 = async { harness.repository.downloadCountry("AT") }
+            val v1Job = async { harness.repository.downloadCountry("AT") }
             entered2.await()
+            server.manifest = OfflineCountryManifest(1, listOf(v2Country))
+            harness.repository.refreshCatalog()
             val cancelJob2 = async { harness.repository.cancelDownload("AT") }
+            runCurrent()
+            harness.scheduler.onEnqueue = null
+            val v2Job = async { harness.repository.downloadCountry("AT") }
+            runCurrent()
+            release2.complete(OfflineDownloadEnqueueResult.FAILED)
+            v1Job.await()
+            cancelJob2.await()
+            v2Job.await()
+            val live = harness.repository.state.value.downloads["AT"]
+            assertThat(live?.country?.build).isEqualTo("20261201")
+            assertThat(live?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
+            assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.ENQUEUED)
+        } finally {
+            harness.archives.close()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cancellationRetiresTheAttemptBeforeAQueuedContinuationCanSubmit() = runTest {
+        val archive = buildArchive("queued".encodeToByteArray())
+        val country = buildCountry("AT", "20261117", archive)
+        val server = FakeCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(country)),
+            payloads = mapOf(country.files.single().fileName to archive)
+        )
+        val harness = createHarness(server, StandardTestDispatcher(testScheduler))
+        try {
+            harness.repository.refreshCatalog()
+            val (entered, release) = gateInitialEnqueue(harness.scheduler)
+            val startJob = async { harness.repository.downloadCountry("AT") }
+            entered.await()
+            val cancelJob = async { harness.repository.cancelDownload("AT") }
             runCurrent()
             // Resume a queued continuation immediately when cancel releases the submission lock.
             val attemptId = harness.repository.state.value.downloads.getValue("AT").attemptId
@@ -238,35 +273,14 @@ class OfflineCountryWorkReconciliationTest {
                     harness.scheduler.enqueueContinuation("AT")
                 }
             }
-            val cancelsBeforeLateEnqueue = harness.scheduler.cancelledIds.size
-            release2.complete(OfflineDownloadEnqueueResult.ENQUEUED)
-            startJob2.await()
-            cancelJob2.await()
+            release.complete(OfflineDownloadEnqueueResult.ENQUEUED)
+            startJob.await()
+            cancelJob.await()
             assertThat(continuation.await()).isNull()
             assertThat(harness.repository.state.value.downloads).isEmpty()
-            assertThat(harness.scheduler.cancelledIds.size).isEqualTo(cancelsBeforeLateEnqueue + 1)
-            assertThat(harness.scheduler.operations.takeLast(2)).containsExactly("enqueue AT", "cancel AT").inOrder()
+            assertThat(harness.scheduler.cancelledIds).containsExactly("AT")
+            assertThat(harness.scheduler.operations).containsExactly("enqueue AT", "cancel AT").inOrder()
             assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.CANCELLED)
-
-            // Case 3: Cancel v1 and start v2 while v1's enqueue is delayed, then v1's enqueue fails -> v2 stays intact.
-            val (entered3, release3) = gateInitialEnqueue(harness.scheduler)
-            val v1Job = async { harness.repository.downloadCountry("AT") }
-            entered3.await()
-            server.manifest = OfflineCountryManifest(1, listOf(v2Country))
-            harness.repository.refreshCatalog()
-            val cancelJob3 = async { harness.repository.cancelDownload("AT") }
-            runCurrent()
-            harness.scheduler.onEnqueue = null
-            val v2Job = async { harness.repository.downloadCountry("AT") }
-            runCurrent()
-            release3.complete(OfflineDownloadEnqueueResult.FAILED)
-            v1Job.await()
-            cancelJob3.await()
-            v2Job.await()
-            val live = harness.repository.state.value.downloads["AT"]
-            assertThat(live?.country?.build).isEqualTo("20261201")
-            assertThat(live?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
-            assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.ENQUEUED)
         } finally {
             harness.archives.close()
         }
