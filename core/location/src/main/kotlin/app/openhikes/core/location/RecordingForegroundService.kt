@@ -5,17 +5,20 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.ServiceCompat
 import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.common.RecordingTitleWords
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LiveUpdateKind
 import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.TrailWalkPhase
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
@@ -58,6 +61,9 @@ class RecordingForegroundService : Service() {
 
     private var serviceScope: CoroutineScope? = null
     private var stateObservationJob: Job? = null
+    private var latestStartId: Int = 0
+    private var isRunningForeground: Boolean = false
+    private val actionsInFlight = AtomicInteger(0)
 
     override fun onCreate() {
         super.onCreate()
@@ -65,33 +71,56 @@ class RecordingForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_PAUSE -> serviceScope?.launch {
-                if (recordingController.state.value.isActive) {
-                    recordingController.pause()
-                } else if (trailWalkController.sessionState.value.isWalkActive) {
-                    trailWalkController.pause()
-                }
-            }
-            ACTION_RESUME -> serviceScope?.launch {
-                if (recordingController.state.value.isActive) {
-                    recordingController.resume()
-                } else if (trailWalkController.sessionState.value.isWalkActive) {
-                    trailWalkController.resume()
-                }
-            }
-            ACTION_DISMISS_ARRIVAL -> serviceScope?.launch {
-                trailWalkController.dismissArrival()
-                // Started only for this action (the notification outlived the service): nothing to keep it.
-                if (!recordingController.state.value.isActive && !trailWalkController.sessionState.value.isWalkActive) {
-                    stopForegroundService()
-                }
-            }
-            ACTION_STOP_SERVICE -> stopForegroundService()
+        latestStartId = startId
+        val action = intent?.action
+        when {
+            NotificationActionDispatch.isTargetedAction(action) ->
+                handleTargetedAction(action, startId, NotificationActionDispatch.readTarget(checkNotNull(intent)))
+            action == ACTION_STOP_SERVICE -> stopForegroundService()
             else -> handleStart()
         }
         return START_NOT_STICKY
     }
+
+    private fun handleTargetedAction(action: String?, startId: Int, target: LiveUpdateActionTarget?) {
+        val scope = serviceScope ?: return
+        actionsInFlight.incrementAndGet()
+        scope.launch {
+            try {
+                NotificationActionDispatch.perform(action, target, recordingController, trailWalkController)
+                stopAfterAction(startId)
+            } finally {
+                actionsInFlight.decrementAndGet()
+            }
+        }
+    }
+
+    private fun isAnyActivityActive(): Boolean {
+        val walkSession = trailWalkController.sessionState.value
+        return recordingController.state.value.isActive ||
+            walkSession.isWalkActive ||
+            walkSession.isConfirmingArrival
+    }
+
+    /**
+     * An instance a notification action started on its own (the notification outlived the service,
+     * or the outing was restored without it) has nothing to keep it, whatever is under way: it stops
+     * by the action's start ID, which never cancels a start queued since, such as the one an
+     * engine asks for when the action resumes its outing. A foreground instance stops only once
+     * nothing is under way and no newer start arrived.
+     */
+    private fun stopAfterAction(startId: Int) {
+        if (!isRunningForeground) {
+            stopSelf(startId)
+        } else if (startId == latestStartId && !isAnyActivityActive()) {
+            stopForegroundService()
+        }
+    }
+
+    /** Whether a delivered notification action is still being carried out; tests wait on it. */
+    @get:VisibleForTesting
+    val hasActionsInFlight: Boolean
+        get() = actionsInFlight.get() > 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -117,7 +146,7 @@ class RecordingForegroundService : Service() {
                     state.sessionStartedAtEpochMillis ?: clock.now().toEpochMilli(),
                     titleWords
                 )
-            val sessionId = state.sessionId ?: "pending"
+            val sessionId = state.sessionId ?: LiveUpdatePayload.PENDING_SESSION_ID
             val fallbackPayload = state.sessionId?.let { activeSessionId ->
                 toFallbackRunState(state)?.let { runState ->
                     LiveUpdatePayload(
@@ -128,7 +157,8 @@ class RecordingForegroundService : Service() {
                         distanceMeters = stats.distanceMeters,
                         elevationGainMeters = stats.elevationGainMeters,
                         averageSpeedMps = stats.averageSpeedMps,
-                        timerStartEpochMillis = state.sessionStartedAtEpochMillis
+                        timerStartEpochMillis = state.sessionStartedAtEpochMillis,
+                        actionTarget = LiveUpdateActionTarget.Recording(activeSessionId)
                     )
                 }
             }
@@ -138,6 +168,7 @@ class RecordingForegroundService : Service() {
                 fallbackPayload = fallbackPayload
             )
         }
+        isRunningForeground = true
         ServiceCompat.startForeground(
             this,
             RecordingNotificationBuilder.NOTIFICATION_ID,
@@ -154,10 +185,12 @@ class RecordingForegroundService : Service() {
     private fun followingNotification(walkSession: TrailWalkSessionState): Notification {
         val walkProgress = trailWalkController.progressState.value
         val hikeId = walkSession.walkedHikeId?.value
+        val walkKey = walkSession.activeWalkKey
+        val walkId = walkSession.walkId
         return notificationController.buildInitialFollowingForegroundNotification(
             LiveUpdatePayload(
                 kind = LiveUpdateKind.FOLLOWING,
-                sessionId = "walk-${hikeId.orEmpty()}",
+                sessionId = walkId ?: "walk-${hikeId.orEmpty()}",
                 title = walkSession.walkedHikeTitle,
                 runState = if (walkSession.phase == TrailWalkPhase.PAUSED) {
                     LiveUpdateRunState.PAUSED
@@ -168,7 +201,12 @@ class RecordingForegroundService : Service() {
                 isOnRoute = walkProgress.isOnRoute,
                 progressPercent = (walkProgress.coveredFraction * PERCENT_SCALE).roundToInt(),
                 remainingSeconds = walkProgress.secondsLeft,
-                hikeId = hikeId
+                hikeId = hikeId,
+                actionTarget = if (walkKey != null && walkId != null) {
+                    LiveUpdateActionTarget.Walk(walkKey.hikeId, walkKey.startedAtEpochMillis, walkId)
+                } else {
+                    null
+                }
             )
         )
     }
@@ -178,11 +216,14 @@ class RecordingForegroundService : Service() {
         notificationController.buildInitialFollowingForegroundNotification(
             LiveUpdatePayload(
                 kind = LiveUpdateKind.FOLLOWING,
-                sessionId = "walk-${arriving.hikeId.value}",
+                sessionId = "arrival-${arriving.hikeId.value}-${arriving.arrivalId}",
                 title = arriving.title,
                 runState = LiveUpdateRunState.NEAR_TRAIL,
                 distanceMeters = 0.0,
-                hikeId = arriving.hikeId.value
+                hikeId = arriving.hikeId.value,
+                actionTarget = arriving.arrivalId.takeIf { it.isNotBlank() }?.let {
+                    LiveUpdateActionTarget.Arrival(arriving.hikeId, it)
+                }
             )
         )
 
@@ -213,6 +254,7 @@ class RecordingForegroundService : Service() {
     }
 
     private fun stopForegroundService() {
+        isRunningForeground = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -226,5 +268,15 @@ class RecordingForegroundService : Service() {
         const val ACTION_DISMISS_ARRIVAL = "app.openhikes.location.action.DISMISS_ARRIVAL"
         const val EXTRA_OPEN_RECORDING = "app.openhikes.location.extra.OPEN_RECORDING"
         const val EXTRA_OPEN_WALK_HIKE_ID = "app.openhikes.location.extra.OPEN_WALK_HIKE_ID"
+        const val EXTRA_TARGET_KIND = "app.openhikes.location.extra.TARGET_KIND"
+        const val EXTRA_RECORDING_SESSION_ID = "app.openhikes.location.extra.RECORDING_SESSION_ID"
+        const val EXTRA_WALK_HIKE_ID = "app.openhikes.location.extra.WALK_HIKE_ID"
+        const val EXTRA_WALK_STARTED_AT_EPOCH_MILLIS = "app.openhikes.location.extra.WALK_STARTED_AT_EPOCH_MILLIS"
+        const val EXTRA_WALK_ID = "app.openhikes.location.extra.WALK_ID"
+        const val EXTRA_ARRIVAL_HIKE_ID = "app.openhikes.location.extra.ARRIVAL_HIKE_ID"
+        const val EXTRA_ARRIVAL_ID = "app.openhikes.location.extra.ARRIVAL_ID"
+        internal const val TARGET_KIND_RECORDING = "recording"
+        internal const val TARGET_KIND_WALK = "walk"
+        internal const val TARGET_KIND_ARRIVAL = "arrival"
     }
 }

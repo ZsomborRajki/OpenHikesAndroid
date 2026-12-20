@@ -145,7 +145,9 @@ class BackgroundTrailTrackerTest {
 
         val session = controller.sessionState.value
         assertThat(session.isWalkActive).isFalse()
-        assertThat(session.arrivingTrail).isEqualTo(ArrivingTrail(hike.id, hike.displayTitle))
+        assertThat(session.arrivingTrail?.hikeId).isEqualTo(hike.id)
+        assertThat(session.arrivingTrail?.title).isEqualTo(hike.displayTitle)
+        assertThat(session.arrivingTrail?.arrivalId).isNotEmpty()
         assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
         assertThat(locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.Precise)
         assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
@@ -365,6 +367,43 @@ class BackgroundTrailTrackerTest {
         assertThat(serviceBridge.ensureStartedCount).isEqualTo(startsBefore)
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
         assertThat(controller.sessionState.value.arrivingTrail).isNull()
+    }
+
+    @Test
+    fun arrivalAndWalkActionIdentitiesRemainDistinctAcrossProcessRecreation() = runTest {
+        val (firstProcess, _) = createTracker()
+        assertThat(firstProcess.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+        val firstArrival = checkNotNull(firstProcess.sessionState.value.arrivingTrail)
+
+        // Process recreation: a new controller starts a fresh arrival on the same trail.
+        val (secondProcess, _) = createTracker()
+        assertThat(secondProcess.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+        val secondArrival = checkNotNull(secondProcess.sessionState.value.arrivingTrail)
+        assertThat(secondArrival.arrivalId).isNotEqualTo(firstArrival.arrivalId)
+
+        assertThat(secondProcess.dismissArrival(firstArrival.hikeId, firstArrival.arrivalId)).isFalse()
+        assertThat(secondProcess.sessionState.value.arrivingTrail).isEqualTo(secondArrival)
+
+        assertThat(secondProcess.dismissArrival(secondArrival.hikeId, secondArrival.arrivalId)).isTrue()
+        assertThat(secondProcess.sessionState.value.arrivingTrail).isNull()
+
+        // Persisted walk restored after process recreation keeps its walk key; a newer walk does not match it.
+        firstProcess.dismissArrival()
+        firstProcess.attachForegroundHike(hike, profile)
+        assertThat(firstProcess.startByHand(hike.id)).isTrue()
+        val firstWalkKey = checkNotNull(firstProcess.sessionState.value.activeWalkKey)
+
+        val (restoredProcess, _) = createTracker()
+        restoredProcess.restoreAtLaunch()
+        assertThat(restoredProcess.pause(firstWalkKey)).isEqualTo(TrailWalkPhaseChange.CHANGED)
+        assertThat(restoredProcess.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+
+        restoredProcess.endWalk()
+        clock.advanceBy(Duration.ofMinutes(1))
+        restoredProcess.attachForegroundHike(hike, profile)
+        assertThat(restoredProcess.startByHand(hike.id)).isTrue()
+        assertThat(restoredProcess.pause(firstWalkKey)).isEqualTo(TrailWalkPhaseChange.STALE)
+        assertThat(restoredProcess.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
     }
 
     @Test

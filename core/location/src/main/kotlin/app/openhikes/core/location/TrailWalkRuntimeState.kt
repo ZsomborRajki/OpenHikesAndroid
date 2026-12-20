@@ -10,6 +10,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.JunctionAnnouncer
+import app.openhikes.core.model.LiveUpdateActionTarget
 import app.openhikes.core.model.LiveUpdateKind
 import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
@@ -65,6 +66,7 @@ internal class TrailWalkRuntimeState(
 
     /** The armed trail an arrival noticed with OpenHikes closed waits at; see [ArrivalConfirmation]. */
     var arrivingHike: Hike? = null
+    var arrivalId: String? = null
     var arrivalProfile: RouteProfile? = null
     var arrivalConfirmation: ArrivalConfirmation? = null
 
@@ -148,6 +150,7 @@ internal class TrailWalkRuntimeState(
             walkedHikeTitle = walkedHike?.displayTitle.orEmpty(),
             phase = record?.phase,
             walkStartedAtEpochMillis = record?.startedAtEpochMillis,
+            walkId = record?.durableWalkId,
             startNotice = startNotice,
             offTrailQuestion = offTrailQuestion,
             lastEndedWalk = lastEndedWalk,
@@ -158,13 +161,16 @@ internal class TrailWalkRuntimeState(
             junctionSpeechStatus = junctionVoice.speechStatus.value,
             junctionCoverage = junctionCoverage,
             hapticCue = hapticCue,
-            arrivingTrail = arrivingHike?.let { ArrivingTrail(hikeId = it.id, title = it.displayTitle) }
+            arrivingTrail = arrivingHike?.let {
+                ArrivingTrail(hikeId = it.id, title = it.displayTitle, arrivalId = arrivalId.orEmpty())
+            }
         )
     }
 
     /** Forgets the arrival waiting for the hiker to set off; the caller decides about the service. */
     fun clearArrival() {
         arrivingHike = null
+        arrivalId = null
         arrivalProfile = null
         arrivalConfirmation = null
     }
@@ -172,14 +178,16 @@ internal class TrailWalkRuntimeState(
     /** Shows that the hiker is near [arrivingHike] and following starts when they set off. */
     fun publishArrivalUpdate() {
         val hike = arrivingHike ?: return
+        val currentArrivalId = arrivalId?.takeIf { it.isNotBlank() } ?: return
         notificationController.onFollowingUpdate(
             LiveUpdatePayload(
                 kind = LiveUpdateKind.FOLLOWING,
-                sessionId = "walk-${hike.id.value}",
+                sessionId = "arrival-${hike.id.value}-$currentArrivalId",
                 title = hike.displayTitle,
                 runState = LiveUpdateRunState.NEAR_TRAIL,
                 distanceMeters = 0.0,
-                hikeId = hike.id.value
+                hikeId = hike.id.value,
+                actionTarget = LiveUpdateActionTarget.Arrival(hike.id, currentArrivalId)
             )
         )
     }
@@ -308,7 +316,7 @@ internal class TrailWalkRuntimeState(
         }
         val payload = LiveUpdatePayload(
             kind = LiveUpdateKind.FOLLOWING,
-            sessionId = "walk-${record.hikeId}",
+            sessionId = record.durableWalkId,
             title = walkedHike?.displayTitle.orEmpty(),
             runState = runState,
             distanceMeters = progress.metersLeft,
@@ -320,7 +328,12 @@ internal class TrailWalkRuntimeState(
             isOnRoute = lastIsOnRoute,
             progressPercent = (record.coveredFraction * PERCENT_SCALE).roundToInt().coerceIn(0, MAX_PERCENT),
             remainingSeconds = progress.secondsLeft,
-            hikeId = record.hikeId
+            hikeId = record.hikeId,
+            actionTarget = LiveUpdateActionTarget.Walk(
+                hikeId = HikeId(record.hikeId),
+                startedAtEpochMillis = record.startedAtEpochMillis,
+                walkId = record.durableWalkId
+            )
         )
         notificationController.onFollowingUpdate(payload)
     }
