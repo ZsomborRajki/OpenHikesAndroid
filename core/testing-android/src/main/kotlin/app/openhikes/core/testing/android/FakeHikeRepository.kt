@@ -135,6 +135,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var nextWalkFinishFailure: Throwable? = null
     var nextPlaceSaveFailure: Throwable? = null
     var nextPhotoSaveFailure: Throwable? = null
+
+    /** Holds every camera or picked photo byte save until completed, like a slow disk. */
+    var photoSaveGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var nextPhotoRemoveFailure: Throwable? = null
     var nextTotalsFailure: Throwable? = null
     var nextOrderFailure: Throwable? = null
@@ -1229,6 +1232,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         placeId: String?,
         saveToSystemLibrary: Boolean
     ): Result<HikePhoto> {
+        photoSaveGate?.await()
         val failure = nextPhotoSaveFailure?.also { nextPhotoSaveFailure = null }
         val target = if (failure == null) hikesState.value.firstOrNull { it.id == hikeId } else null
         return when {
@@ -1263,6 +1267,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         fallbackCoordinate: GeoCoordinate?,
         placeId: String?
     ): Result<HikePhoto> {
+        photoSaveGate?.await()
         val failure = nextPhotoSaveFailure?.also { nextPhotoSaveFailure = null }
         val extension = if (failure == null) ImageDataFormat.detectExtension(bytes) else null
         val target = if (failure == null && extension != null) {
