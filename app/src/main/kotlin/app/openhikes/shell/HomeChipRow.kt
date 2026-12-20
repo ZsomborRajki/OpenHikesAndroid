@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.feature.hikes.R as HikesR
 
 private val HomeChipSpacing = 8.dp
 
@@ -47,7 +48,7 @@ internal val HomeChipRowOverMapPadding = PaddingValues(horizontal = 12.dp, verti
 /**
  * The home screen's shortcut chips: *Community trails* switches the sheet and the map between the
  * hiker's own library and OpenStreetMap trails nearby, and *Make a trail* and *Offline maps* open
- * their screens.
+ * their screens. *Import GPX* opens the document picker in My Hikes.
  *
  * [showsCommunityChip] is off in UI test launches that configure no community scenario, so those
  * journeys never reach for the network.
@@ -58,6 +59,9 @@ data class HomeChipsState(
     val isCommunitySelected: Boolean = false,
     val onToggleCommunity: () -> Unit = {},
     val onOpenTrailMaker: () -> Unit = {},
+    val onImportGpx: () -> Unit = {},
+    val importRequested: Boolean = false,
+    val onImportRequestConsumed: () -> Unit = {},
     val onOpenOfflineMaps: () -> Unit = {}
 ) {
     /** Whether the sheet lists community trails instead of the hiker's own library. */
@@ -100,6 +104,13 @@ internal fun HomeChipRow(
             testTag = OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON,
             floatsOverMap = floatsOverMap,
             onClick = chips.onOpenTrailMaker
+        )
+        HomeShortcutChip(
+            iconRes = OpenHikesIcons.UploadFile,
+            labelRes = HikesR.string.hikes_import_gpx,
+            testTag = OpenHikesTestTags.IMPORT_GPX_BUTTON,
+            floatsOverMap = floatsOverMap,
+            onClick = chips.onImportGpx
         )
         HomeShortcutChip(
             iconRes = OpenHikesIcons.Download,

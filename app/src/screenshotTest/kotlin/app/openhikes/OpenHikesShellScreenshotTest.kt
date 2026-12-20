@@ -94,7 +94,6 @@ private fun ShellPreviewHost(
                         onClearSearch = scope.onClearSearch,
                         onSearchFocusChanged = scope.onSearchFocusChanged,
                         onOpenSettings = scope.onOpenSettings,
-                        onImportGpxClick = {},
                         onOpenHike = scope.onOpenHike,
                         onRequestDelete = {},
                         onConfirmDelete = {},

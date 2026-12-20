@@ -277,7 +277,7 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
   - **Search** is a pill floating over the top of the map on the compact home
     screen that opens the Material 3 full-screen search; on side-panel layouts
     it docks at the top of the panel. Pushed routes keep the whole map.
-  - **Home chips** (Community trails, Make a trail, Offline maps) sit in one
+  - **Home chips** (Community trails, Make a trail, Import GPX, Offline maps) sit in one
     row directly under search in both layouts. *Community trails* is a toggle
     that switches the home sheet and the map between My Hikes and community
     trails; the sheet itself has no tab picker.
