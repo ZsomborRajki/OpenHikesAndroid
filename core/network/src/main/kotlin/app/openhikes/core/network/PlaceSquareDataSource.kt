@@ -117,7 +117,8 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
             ensureActive()
             val file = downloaded[square] ?: readCachedSquare(PlaceSquareGrid.recordName(square)) ?: continue
             PlaceSquareFile.offerNearest(file, symbols, seen, nearest) { pin, ground ->
-                area.contains(pin) && boxes.any { box -> box.overlaps(ground) }
+                val overlapsBox = boxes.any { box -> box.overlaps(ground) }
+                if (area.bounds != null) overlapsBox else area.contains(pin) && overlapsBox
             }
         }
         nearest.nearestFirst()

@@ -1,5 +1,6 @@
 package app.openhikes.wear.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -236,7 +237,8 @@ private fun FollowingButton(following: TrailFollowState, onClick: () -> Unit) {
 
 /**
  * One kept trail: follow it, or take it off the watch. Removing asks first, because it cannot be
- * undone on the watch.
+ * undone on the watch. A removal the watch could not save ([removeFailed]) says so, and Remove
+ * stays to try again.
  */
 @Composable
 fun TrailDetailScreen(
@@ -247,7 +249,8 @@ fun TrailDetailScreen(
     onFollow: () -> Unit,
     onOpenFollow: () -> Unit,
     onRemove: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    removeFailed: Boolean = false
 ) {
     var confirmingRemove by rememberSaveable { mutableStateOf(false) }
     val listState = rememberWatchListState()
@@ -262,10 +265,10 @@ fun TrailDetailScreen(
             item { TrailTitleHeader(trail.title) }
             item { Text(WatchFigureFormatter.distance(resources, trail.lengthMeters, trail.distanceUnit)) }
             if (needsPermission) {
-                item { TrailDetailNote(R.string.follow_permission_needed, WatchTestTags.PERMISSION_NOTE) }
+                item { TrailNote(R.string.follow_permission_needed, WatchTestTags.PERMISSION_NOTE) }
             }
             if (serviceRefused && !needsPermission && !isFollowing) {
-                item { TrailDetailNote(R.string.follow_refusal_service, WatchTestTags.FOLLOW_REFUSAL) }
+                item { TrailNote(R.string.follow_refusal_service, WatchTestTags.FOLLOW_REFUSAL) }
             }
             item {
                 FollowButton(
@@ -276,6 +279,9 @@ fun TrailDetailScreen(
                 )
             }
             if (!isFollowing) {
+                if (removeFailed) {
+                    item { TrailNote(R.string.remove_failed, WatchTestTags.REMOVE_FAILED) }
+                }
                 item {
                     OutlinedButton(
                         onClick = { confirmingRemove = true },
@@ -298,10 +304,11 @@ fun TrailDetailScreen(
     )
 }
 
+/** A short note on a trail's screen, read by TalkBack when it appears. */
 @Composable
-private fun TrailDetailNote(textRes: Int, tag: String) {
+private fun TrailNote(@StringRes text: Int, tag: String) {
     Text(
-        text = stringResource(textRes),
+        text = stringResource(text),
         style = MaterialTheme.typography.bodySmall,
         textAlign = TextAlign.Center,
         modifier = Modifier

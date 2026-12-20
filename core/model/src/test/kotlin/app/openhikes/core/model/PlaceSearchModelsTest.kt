@@ -120,4 +120,33 @@ class PlaceSearchModelsTest {
         assertThat(body).doesNotContain("alpine_hut")
         assertThat(body).doesNotContain("parking")
     }
+
+    @Test
+    fun boundedSearchAreaContainsBoxCornersAndWrapsAcrossDateLine() {
+        val bounds = GeoBoundingBox(
+            southLat = 47.60889,
+            westLon = 12.95352,
+            northLat = 47.63111,
+            eastLon = 12.98648
+        )
+        val bounded = PlaceSearchArea.fromBounds(bounds)
+        val corner = GeoCoordinate(latitude = 47.630008, longitude = 12.984848)
+        assertThat(bounded.contains(corner)).isTrue()
+        assertThat(PlacesNearbyFrame.areaOf(bounds).bounds).isEqualTo(bounds)
+
+        // An intentional circular search with the inscribed radius excludes the corner.
+        val circular = PlaceSearchArea(
+            center = GeoCoordinate(47.62, 12.97),
+            radiusMeters = 1_236.53
+        )
+        assertThat(circular.contains(corner)).isFalse()
+
+        val antimeridian = PlaceSearchArea.fromBounds(
+            GeoBoundingBox(southLat = -0.05, westLon = 179.95, northLat = 0.05, eastLon = -179.95)
+        )
+        assertThat(antimeridian.contains(GeoCoordinate(0.0, 179.98))).isTrue()
+        assertThat(antimeridian.contains(GeoCoordinate(0.0, -179.98))).isTrue()
+        assertThat(antimeridian.contains(GeoCoordinate(0.0, 0.0))).isFalse()
+        assertThat(TrailPointQuery.searchBoxes(antimeridian)).hasSize(2)
+    }
 }

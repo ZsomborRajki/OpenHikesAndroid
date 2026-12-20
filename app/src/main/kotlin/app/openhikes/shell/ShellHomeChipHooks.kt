@@ -3,7 +3,10 @@ package app.openhikes.shell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalFocusManager
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.model.FirstRunTip
@@ -58,6 +61,8 @@ internal fun rememberHomeChips(
     val currentHooks by rememberUpdatedState(hooks)
     val currentExitSearch by rememberUpdatedState(exitSearch)
     val currentOnOpenTrailMaker by rememberUpdatedState(onOpenTrailMaker)
+    // The library owns the picker and its result, even when the chip is tapped over Community trails.
+    var importRequested by remember { mutableStateOf(false) }
     return HomeChipsState(
         showsCommunityChip = hooks.showsCommunityChip,
         isCommunitySelected = controllers.isCommunitySelected,
@@ -65,6 +70,15 @@ internal fun rememberHomeChips(
         onOpenTrailMaker = {
             currentHooks.onTrailMakerOpened()
             currentOnOpenTrailMaker()
+        },
+        importRequested = importRequested,
+        onImportRequestConsumed = { importRequested = false },
+        onImportGpx = {
+            if (controllers.isSearchActive) currentExitSearch()
+            focusManager.clearFocus(force = true)
+            if (controllers.isCommunitySelected) controllers.toggleCommunityBrowsing(currentHooks)
+            if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
+            importRequested = true
         },
         onOpenOfflineMaps = {
             controllers.openOfflineMaps(currentExitSearch) { focusManager.clearFocus(force = true) }

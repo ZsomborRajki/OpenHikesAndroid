@@ -55,6 +55,7 @@
     <string name="following_label">Sledujete</string>
     <string name="remove_action">Odstranit z hodinek</string>
     <string name="remove_confirm_title">Odstranit tuto trasu z hodinek?</string>
+    <string name="remove_failed">Tyto hodinky nemohly odstranit trasu. Zkuste to znovu.</string>
     <string name="remove_confirm_body">Z telefonu ji můžete poslat znovu.</string>
     <string name="follow_stop">Přestat sledovat</string>
     <string name="follow_left">Zbývá %1$s</string>
@@ -123,6 +124,7 @@
     <string name="record_discard">Zahodit túru</string>
     <string name="record_discard_confirm_title">Zahodit tuto túru?</string>
     <string name="record_discard_confirm_body">Nikde se neuložila, takže ji nelze obnovit.</string>
+    <string name="record_discard_rejected_confirm_body">Začala v %1$s. Nikde se neuložila, takže ji nelze obnovit.</string>
     <string name="record_discard_failed">Tyto hodinky nemohly túru zahodit. Zkuste to znovu později.</string>
     <string name="record_interrupted_title">Túra přerušena</string>
     <string name="record_interrupted_body">Záznam se zastavil v %1$s. Vše do té doby zůstalo zachováno.</string>

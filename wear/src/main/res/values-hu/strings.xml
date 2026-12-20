@@ -55,6 +55,7 @@
     <string name="following_label">Követés folyamatban</string>
     <string name="remove_action">Eltávolítás az óráról</string>
     <string name="remove_confirm_title">Eltávolítja ezt az útvonalat az órájáról?</string>
+    <string name="remove_failed">Az óra nem tudta eltávolítani az útvonalat. Próbálja újra.</string>
     <string name="remove_confirm_body">A telefonjáról újra elküldheti.</string>
     <string name="follow_stop">Követés leállítása</string>
     <string name="follow_left">Még %1$s</string>
@@ -121,6 +122,7 @@
     <string name="record_discard">Túra elvetése</string>
     <string name="record_discard_confirm_title">Elveti ezt a túrát?</string>
     <string name="record_discard_confirm_body">Sehol sincs mentve, így nem állítható vissza.</string>
+    <string name="record_discard_rejected_confirm_body">Kezdés: %1$s. Sehol sincs mentve, így nem állítható vissza.</string>
     <string name="record_discard_failed">Ez az óra nem tudta elvetni a túrát. Próbálja újra később.</string>
     <string name="record_interrupted_title">Túra megszakadt</string>
     <string name="record_interrupted_body">A rögzítés itt állt le: %1$s. Minden, ami előtte történt, megmarad.</string>

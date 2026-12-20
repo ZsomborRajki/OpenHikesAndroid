@@ -32,7 +32,7 @@ data class OpenedTrail(val hike: Hike, val visit: Long)
  * The armed trail the hiker arrived at while OpenHikes was closed, whose walk waits for them to set
  * off along it ([app.openhikes.core.model.ArrivalConfirmation]). Its notification says so.
  */
-data class ArrivingTrail(val hikeId: HikeId, val title: String)
+data class ArrivingTrail(val hikeId: HikeId, val title: String, val arrivalId: String = "")
 
 /** What an arrival at the armed trail, noticed with OpenHikes closed, came to. */
 enum class TrailArrivalStart {
@@ -108,6 +108,8 @@ data class TrailWalkSessionState(
     val walkedHikeTitle: String = "",
     val phase: TrailWalkPhase? = null,
     val walkStartedAtEpochMillis: Long? = null,
+    /** The durable id of the walk under way ([app.openhikes.core.model.TrailWalkRecord.durableWalkId]). */
+    val walkId: String? = null,
     val startNotice: TrailWalkStartNotice? = null,
     val offTrailQuestion: OffTrailQuestion? = null,
     val lastEndedWalk: HikeWalk? = null,
@@ -214,6 +216,13 @@ interface TrailWalkController {
      */
     suspend fun dismissArrival() = Unit
 
+    /**
+     * Dismisses the arrival waiting for the hiker to set off only if it still matches
+     * [expectedHikeId] and [expectedArrivalId] under the engine lock. Returns `true` when that
+     * arrival was dismissed, `false` when stale or missing.
+     */
+    suspend fun dismissArrival(expectedHikeId: HikeId, expectedArrivalId: String): Boolean = false
+
     /** Ends the arrival waiting for the hiker to set off if its time is up; otherwise nothing. */
     suspend fun giveUpArrivalIfDue() = Unit
 
@@ -228,6 +237,17 @@ interface TrailWalkController {
     suspend fun resume(): Boolean
 
     suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange
+
+    /**
+     * Pauses [expectedWalk] only while the walk under way is that walk with the durable id
+     * [expectedWalkId], checked under the engine lock: a notification action names one exact walk.
+     */
+    suspend fun pause(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
+        TrailWalkPhaseChange.STALE
+
+    /** Resumes only the exact walk [expectedWalk] with the durable id [expectedWalkId]; see [pause]. */
+    suspend fun resume(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
+        TrailWalkPhaseChange.STALE
 
     suspend fun endWalk(expectedWalk: AskedWalkKey? = null): TrailWalkEnd
 

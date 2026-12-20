@@ -36,9 +36,13 @@ class FakeTrailPointSource(
     var lastRequestedSymbols: Set<TrailPlaceSymbol>? = null
         private set
 
+    var lastRequestedArea: PlaceSearchArea? = null
+        private set
+
     override suspend fun places(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult {
         searchCount += 1
         lastRequestedSymbols = symbols
+        lastRequestedArea = area
         val outage = nextOutage
         return if (outage != null) {
             TrailPointSearchResult.Failed(outage)
@@ -54,6 +58,9 @@ class FakeTrailPointSource(
     var lastCachedSymbols: Set<TrailPlaceSymbol>? = null
         private set
 
+    var lastCachedArea: PlaceSearchArea? = null
+        private set
+
     /**
      * Honors the [TrailPointSource.cachedPlaces] contract as the device sources do: the kinds in
      * [symbols] (and any drawn as no known symbol) within [area], nearest its center, then [limit].
@@ -65,6 +72,7 @@ class FakeTrailPointSource(
     ): List<TrailPoint> {
         cachedReadCount += 1
         lastCachedSymbols = symbols
+        lastCachedArea = area
         val within = cachedList.filter { area.contains(it.coordinate) }
         return CachedPlaceStandIn.merged(within, emptyList(), area.center, symbols, limit)
     }
