@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -16,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -148,5 +151,74 @@ private fun ShareMenuItem(@StringRes label: Int, @DrawableRes icon: Int, testTag
         leadingIcon = { Icon(painter = painterResource(icon), contentDescription = null) },
         onClick = onClick,
         modifier = Modifier.testTag(testTag)
+    )
+}
+
+/**
+ * Confirmation shown when *Save Hike with Photos to Files* or *Share Hike with Photos* finds
+ * unavailable originals on disk: explains how many are missing and lets the hiker cancel or
+ * explicitly keep the available photographs, or switch to standalone GPX when none are on device.
+ */
+@Composable
+internal fun HikeArchivePhotosPromptDialog(
+    prompt: HikeArchivePhotosPrompt,
+    onAction: (HikeArchivePromptAction) -> Unit
+) {
+    val availability = prompt.availability
+    val title = if (prompt.isPartial) {
+        stringResource(R.string.hike_archive_partial_dialog_title)
+    } else {
+        stringResource(R.string.hike_archive_no_photos_dialog_title)
+    }
+    val body = if (prompt.isPartial) {
+        pluralStringResource(
+            R.plurals.hike_archive_partial_dialog_body,
+            availability.missingCount,
+            availability.missingCount
+        )
+    } else {
+        when (prompt.target) {
+            HikeArchiveExportTarget.SAVE_TO_FILES -> stringResource(R.string.hike_archive_no_photos_save_body)
+            HikeArchiveExportTarget.SHARE -> stringResource(R.string.hike_archive_no_photos_share_body)
+        }
+    }
+    val confirmLabel = if (prompt.isPartial) {
+        val pluralRes = when (prompt.target) {
+            HikeArchiveExportTarget.SAVE_TO_FILES -> R.plurals.hike_archive_partial_save_confirm
+            HikeArchiveExportTarget.SHARE -> R.plurals.hike_archive_partial_share_confirm
+        }
+        pluralStringResource(pluralRes, availability.includedCount, availability.includedCount)
+    } else {
+        when (prompt.target) {
+            HikeArchiveExportTarget.SAVE_TO_FILES -> stringResource(R.string.hike_detail_save_gpx)
+            HikeArchiveExportTarget.SHARE -> stringResource(R.string.hike_detail_share_gpx)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { onAction(HikeArchivePromptAction.Dismiss) },
+        modifier = Modifier.testTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_DIALOG),
+        title = { Text(text = title) },
+        text = { Text(text = body) },
+        confirmButton = {
+            TextButton(
+                onClick = { onAction(HikeArchivePromptAction.Confirm) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = ShareTouchTargetMin)
+                    .testTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CONFIRM_BUTTON)
+            ) {
+                Text(text = confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { onAction(HikeArchivePromptAction.Dismiss) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = ShareTouchTargetMin)
+                    .testTag(OpenHikesTestTags.HIKE_ARCHIVE_PHOTOS_CANCEL_BUTTON)
+            ) {
+                Text(text = stringResource(R.string.hikes_delete_cancel))
+            }
+        }
     )
 }

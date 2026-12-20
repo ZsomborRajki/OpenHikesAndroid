@@ -226,6 +226,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         defaultDispatcher = defaultDispatcher,
         shareCache = shareCache,
         creditWording = ResourcePhotoCreditWording(context),
+        archiveStagingDir = { File(context.cacheDir, ARCHIVE_STAGING_DIR) },
         archiveLimits = { singleHikeArchiveLimits }
     )
     private val libraryMetricsStore = LibraryMetricsStore(
@@ -745,17 +746,36 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         photo: HikePhoto
     ): Result<PreparedSharePhoto> = hikePhotoImportStore.prepareSharePhotoFile(hikeTitle, positionOneBased, photo)
 
-    override suspend fun prepareHikeArchiveFileName(hikeId: HikeId): Result<String> =
-        withHike(hikeId) { hikePhotoImportStore.prepareHikeArchiveFileName(it) }
+    override suspend fun prepareHikeArchiveFileName(
+        hikeId: HikeId,
+        allowedMissingPhotoIds: Set<String>
+    ): Result<HikeArchiveSavePlan> = withHike(hikeId) {
+        hikePhotoImportStore.prepareHikeArchiveFileName(it, allowedMissingPhotoIds)
+    }
 
-    override suspend fun exportHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive> =
-        withHike(hikeId) { hikePhotoImportStore.exportHikeArchive(it) }
+    override suspend fun exportHikeArchive(
+        hikeId: HikeId,
+        allowedMissingPhotoIds: Set<String>
+    ): Result<ExportedHikeArchive> = withHike(hikeId) {
+        hikePhotoImportStore.exportHikeArchive(it, allowedMissingPhotoIds)
+    }
 
-    override suspend fun exportHikeArchiveToUri(hikeId: HikeId, uriString: String): Result<Unit> =
-        withHike(hikeId) { hikePhotoImportStore.exportHikeArchiveToUri(it, uriString) }
+    override suspend fun exportHikeArchiveToUri(
+        hikeId: HikeId,
+        uriString: String,
+        allowedMissingPhotoIds: Set<String>,
+        requiredPhotoIds: Set<String>
+    ): Result<Unit> = withHike(hikeId) {
+        hikePhotoImportStore.exportHikeArchiveToUri(it, uriString, allowedMissingPhotoIds, requiredPhotoIds)
+    }
 
-    override suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile> =
-        withHike(hikeId) { hikePhotoImportStore.prepareShareFile(it, format) }
+    override suspend fun prepareShareFile(
+        hikeId: HikeId,
+        format: HikeExportFormat,
+        allowedMissingPhotoIds: Set<String>
+    ): Result<PreparedShareFile> = withHike(hikeId) {
+        hikePhotoImportStore.prepareShareFile(it, format, allowedMissingPhotoIds)
+    }
 
     override suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
         hikePhotoImportStore.prepareGpxShareFile(exported)
@@ -830,3 +850,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         return importedId
     }
 }
+
+/** The cache folder a Save to Files stages a hike's photo archive in before writing the file. */
+private const val ARCHIVE_STAGING_DIR = "hike_archive_staging"

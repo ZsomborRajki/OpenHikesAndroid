@@ -12,6 +12,7 @@ import app.openhikes.core.common.gpx.PickedGpxTrack
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditNotice
+import app.openhikes.core.data.HikeArchiveSavePlan
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.data.mayCommitGpxImport
@@ -1453,31 +1454,64 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         )
     }
 
-    override suspend fun prepareHikeArchiveFileName(hikeId: HikeId): Result<String> {
+    override suspend fun prepareHikeArchiveFileName(
+        hikeId: HikeId,
+        allowedMissingPhotoIds: Set<String>
+    ): Result<HikeArchiveSavePlan> {
         val hike = hikesState.value.firstOrNull { it.id == hikeId }
             ?: return Result.failure(NoSuchElementException("Hike not found"))
         return try {
+            val hasPhoto = { photo: HikePhoto -> photoBytesById.containsKey(photo.id) }
             val fileName = HikePhotoArchiveBuilder.validate(
                 hike = hike,
-                hasPhoto = { photoBytesById.containsKey(it.id) },
-                photoByteCount = { photoBytesById[it.id]?.size?.toLong() }
+                hasPhoto = hasPhoto,
+                photoByteCount = { photoBytesById[it.id]?.size?.toLong() },
+                allowedMissingPhotoIds = allowedMissingPhotoIds
             )
-            Result.success(fileName)
+            Result.success(
+                HikeArchiveSavePlan(
+                    fileName = fileName,
+                    photoIds = HikePhotoArchiveBuilder.inspect(hike, hasPhoto).includedPhotoIds
+                )
+            )
         } catch (error: IOException) {
             Result.failure(error)
         }
     }
 
-    override suspend fun exportHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive> {
+    override suspend fun exportHikeArchive(
+        hikeId: HikeId,
+        allowedMissingPhotoIds: Set<String>
+    ): Result<ExportedHikeArchive> {
         exportHikeArchiveCalls += 1
-        return buildFakeHikeArchive(hikeId)
+        return buildFakeHikeArchive(hikeId, allowedMissingPhotoIds)
     }
 
-    override suspend fun exportHikeArchiveToUri(hikeId: HikeId, uriString: String): Result<Unit> {
+    override suspend fun exportHikeArchiveToUri(
+        hikeId: HikeId,
+        uriString: String,
+        allowedMissingPhotoIds: Set<String>,
+        requiredPhotoIds: Set<String>
+    ): Result<Unit> {
         exportHikeArchiveToUriCalls += 1
-        val archive = buildFakeHikeArchive(hikeId).getOrElse { return Result.failure(it) }
-        lastExportedArchiveUri = uriString to archive.zipBytes
-        return Result.success(Unit)
+        val hike = hikesState.value.firstOrNull { it.id == hikeId }
+        val refusal = if (hike != null && nextExportFailure == null) {
+            runCatching {
+                HikePhotoArchiveBuilder.validate(
+                    hike = hike,
+                    hasPhoto = { photoBytesById.containsKey(it.id) },
+                    photoByteCount = { photoBytesById[it.id]?.size?.toLong() },
+                    allowedMissingPhotoIds = allowedMissingPhotoIds,
+                    requiredPhotoIds = requiredPhotoIds
+                )
+            }.exceptionOrNull()
+        } else {
+            null
+        }
+        return refusal?.let { Result.failure(it) }
+            ?: buildFakeHikeArchive(hikeId, allowedMissingPhotoIds).map { archive ->
+                lastExportedArchiveUri = uriString to archive.zipBytes
+            }
     }
 
     /**
@@ -1489,9 +1523,19 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     private val preparedShares = mutableListOf<PreparedShareFile>()
     val preparedShareFiles: List<PreparedShareFile>
         get() = preparedShares.toList()
+    var lastSharedArchiveZipBytes: ByteArray? = null
+        private set
+
+    fun removePhotoBytesForTest(photoId: String) {
+        photoBytesById.remove(photoId)
+    }
 
     /** Names the file the real repository would write, without writing anything. */
-    override suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile> {
+    override suspend fun prepareShareFile(
+        hikeId: HikeId,
+        format: HikeExportFormat,
+        allowedMissingPhotoIds: Set<String>
+    ): Result<PreparedShareFile> {
         shareGate?.await()
         val failure = nextShareFailure?.also { nextShareFailure = null }
         val hike = hikesState.value.firstOrNull { it.id == hikeId }
@@ -1501,11 +1545,15 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             else -> try {
                 val fileName = when (format) {
                     HikeExportFormat.GPX -> GpxExporter.fileName(hike)
-                    HikeExportFormat.PHOTO_ARCHIVE -> HikePhotoArchiveBuilder.validate(
-                        hike = hike,
-                        hasPhoto = { photoBytesById.containsKey(it.id) },
-                        photoByteCount = { photoBytesById[it.id]?.size?.toLong() }
-                    )
+                    HikeExportFormat.PHOTO_ARCHIVE -> {
+                        val archive = HikePhotoArchiveBuilder.build(
+                            hike = hike,
+                            readPhotoBytes = { photoBytesById[it.id] },
+                            allowedMissingPhotoIds = allowedMissingPhotoIds
+                        )
+                        lastSharedArchiveZipBytes = archive.zipBytes
+                        archive.fileName
+                    }
                 }
                 val prepared = PreparedShareFile(
                     file = File(File("shared_hikes", UUID.randomUUID().toString()), fileName),
@@ -1540,14 +1588,21 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return Result.success(prepared)
     }
 
-    private fun buildFakeHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive> {
+    private fun buildFakeHikeArchive(
+        hikeId: HikeId,
+        allowedMissingPhotoIds: Set<String> = emptySet()
+    ): Result<ExportedHikeArchive> {
         val failure = nextExportFailure?.also { nextExportFailure = null }
         val hike = if (failure == null) hikesState.value.firstOrNull { it.id == hikeId } else null
         return when {
             failure != null -> Result.failure(failure)
             hike != null -> try {
                 Result.success(
-                    HikePhotoArchiveBuilder.build(hike = hike, readPhotoBytes = { photoBytesById[it.id] })
+                    HikePhotoArchiveBuilder.build(
+                        hike = hike,
+                        readPhotoBytes = { photoBytesById[it.id] },
+                        allowedMissingPhotoIds = allowedMissingPhotoIds
+                    )
                 )
             } catch (error: IOException) {
                 Result.failure(error)

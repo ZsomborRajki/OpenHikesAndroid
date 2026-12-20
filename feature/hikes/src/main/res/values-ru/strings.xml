@@ -294,6 +294,28 @@
     <string name="hike_detail_share_gpx">Отправить файл GPX</string>
     <string name="hike_detail_save_gpx">Сохранить GPX в файлы</string>
     <string name="hike_detail_save_with_photos">Сохранить поход с фото в файлы</string>
+    <string name="hike_archive_partial_dialog_title">Некоторые фото недоступны</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d фото нет на этом устройстве, оно не будет включено.</item>
+        <item quantity="few">%1$d фото нет на этом устройстве, они не будут включены.</item>
+        <item quantity="many">%1$d фото нет на этом устройстве, они не будут включены.</item>
+        <item quantity="other">%1$d фото нет на этом устройстве, они не будут включены.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Сохранить с %1$d фото</item>
+        <item quantity="few">Сохранить с %1$d фото</item>
+        <item quantity="many">Сохранить с %1$d фото</item>
+        <item quantity="other">Сохранить с %1$d фото</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Поделиться с %1$d фото</item>
+        <item quantity="few">Поделиться с %1$d фото</item>
+        <item quantity="many">Поделиться с %1$d фото</item>
+        <item quantity="other">Поделиться с %1$d фото</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">Нет доступных фото</string>
+    <string name="hike_archive_no_photos_save_body">Ни одного фото этого похода нет на этом устройстве. Вы всё ещё можете сохранить файл GPX.</string>
+    <string name="hike_archive_no_photos_share_body">Ни одного фото этого похода нет на этом устройстве. Вы всё ещё можете поделиться файлом GPX.</string>
     <string name="hike_detail_share_picture">Поделиться изображением</string>
     <string name="hike_detail_share_sheet_title">Поделиться походом</string>
     <string name="hike_detail_offline_paused_conserving">Загрузка приостановлена, пока не отключится энергосбережение и устройство не остынет, затем продолжится сама.</string>
