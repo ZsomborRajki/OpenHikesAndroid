@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -200,7 +201,14 @@ class WatchRecordingScreenTest {
 
     @Test
     fun aWalkThePhoneRejectedCanBeTriedAgainOrDiscardedWhichAsksFirst() {
-        waiting = WaitingWalks(isLoaded = true, waitingIds = listOf("a", "b", "c"), rejectedIds = setOf("c", "b"))
+        val bStart = WatchRecordingFixtures.START_MILLIS + 3_600_000L
+        val cStart = WatchRecordingFixtures.START_MILLIS + 7_200_000L
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "b", "c"),
+            rejectedIds = setOf("c", "b"),
+            startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
+        )
         show(WatchRecordingState.Idle())
 
         scrollTo(hasTestTag(WatchTestTags.RECORD_RETRY_REJECTED))
@@ -208,11 +216,269 @@ class WatchRecordingScreenTest {
         scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
         composeRule.onNodeWithText("Discard this hike?").assertIsDisplayed()
+        composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
         assertThat(calls).containsExactly("retryRejected")
 
         // The oldest of the rejected walks goes, and only once the hiker confirms.
         composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
         assertThat(calls).containsExactly("retryRejected", "discardRejected:b").inOrder()
+
+        // The next rejected hike requires a fresh tap and confirmation.
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "c"),
+            rejectedIds = setOf("c"),
+            startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "c" to cStart)
+        )
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithText("Started at 2:00", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+        assertThat(calls).containsExactly("retryRejected", "discardRejected:b", "discardRejected:c").inOrder()
+    }
+
+    @Test
+    fun discardingARejectedWalkClosesStaleQuestionWhenThatWalkDisappears() {
+        val bStart = WatchRecordingFixtures.START_MILLIS + 3_600_000L
+        val cStart = WatchRecordingFixtures.START_MILLIS + 7_200_000L
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "b", "c"),
+            rejectedIds = setOf("b", "c"),
+            startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
+        )
+        show(WatchRecordingState.Idle())
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertIsDisplayed()
+
+        // b disappears while the question is open; c must not be retargeted.
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "c"),
+            rejectedIds = setOf("c"),
+            startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "c" to cStart)
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
+        assertThat(calls).isEmpty()
+
+        // Even if b later reappears, the stale question must not reopen on its own.
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "b", "c"),
+            rejectedIds = setOf("b", "c"),
+            startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
+    }
+
+    @Test
+    fun discardingARejectedWalkStaysTiedToOriginalWalkWhenAnOlderRejectionAppearsAhead() {
+        val xStart = WatchRecordingFixtures.START_MILLIS - 3_600_000L
+        val bStart = WatchRecordingFixtures.START_MILLIS + 3_600_000L
+        val cStart = WatchRecordingFixtures.START_MILLIS + 7_200_000L
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "b", "c"),
+            rejectedIds = setOf("b", "c"),
+            startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
+        )
+        show(WatchRecordingState.Idle())
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
+
+        // A new older rejected walk appears ahead of b while the question is up.
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("x", "a", "b", "c"),
+            rejectedIds = setOf("x", "b", "c"),
+            startedAtById = mapOf(
+                "x" to xStart,
+                "a" to WatchRecordingFixtures.START_MILLIS,
+                "b" to bStart,
+                "c" to cStart
+            )
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+        assertThat(calls).containsExactly("discardRejected:b")
+    }
+
+    @Test
+    fun discardingARejectedWalkRetainsItsTargetAcrossRecreation() {
+        val xStart = WatchRecordingFixtures.START_MILLIS - 3_600_000L
+        val bStart = WatchRecordingFixtures.START_MILLIS + 3_600_000L
+        val cStart = WatchRecordingFixtures.START_MILLIS + 7_200_000L
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "b", "c"),
+            rejectedIds = setOf("b", "c"),
+            startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart, "c" to cStart)
+        )
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            OpenHikesWatchTheme(useDynamicColor = false) {
+                AppScaffold {
+                    WatchRecordingScreen(
+                        state = screenState,
+                        waiting = waiting,
+                        needsPermission = needsPermission,
+                        actions = actions,
+                        nowEpochMillis = { WatchRecordingFixtures.START_MILLIS },
+                        zone = ZoneOffset.UTC
+                    )
+                }
+            }
+        }
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
+
+        // Queue reorders and activity recreates: confirmation must stay tied to b.
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("x", "a", "b", "c"),
+            rejectedIds = setOf("x", "b", "c"),
+            startedAtById = mapOf(
+                "x" to xStart,
+                "a" to WatchRecordingFixtures.START_MILLIS,
+                "b" to bStart,
+                "c" to cStart
+            )
+        )
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+        assertThat(calls).containsExactly("discardRejected:b")
+    }
+
+    @Test
+    fun aRestoredQuestionWaitsForLoadingThenStaysOnItsWalk() {
+        val xStart = WatchRecordingFixtures.START_MILLIS - 3_600_000L
+        val bStart = WatchRecordingFixtures.START_MILLIS + 3_600_000L
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "b"),
+            rejectedIds = setOf("b"),
+            startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
+        )
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            OpenHikesWatchTheme(useDynamicColor = false) {
+                AppScaffold {
+                    WatchRecordingScreen(
+                        state = screenState,
+                        waiting = waiting,
+                        needsPermission = needsPermission,
+                        actions = actions,
+                        nowEpochMillis = { WatchRecordingFixtures.START_MILLIS },
+                        zone = ZoneOffset.UTC
+                    )
+                }
+            }
+        }
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+
+        // A cold recreation starts with the recorder and the queue still loading.
+        screenState = WatchRecordingState.Loading
+        waiting = WaitingWalks()
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
+
+        screenState = WatchRecordingState.Idle()
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("x", "a", "b"),
+            rejectedIds = setOf("x", "b"),
+            startedAtById = mapOf("x" to xStart, "a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
+        )
+        composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+        assertThat(calls).containsExactly("discardRejected:b")
+    }
+
+    @Test
+    fun afterAFailedDiscardTheNextDiscardOffersThatSameWalkAgain() {
+        val xStart = WatchRecordingFixtures.START_MILLIS - 3_600_000L
+        val bStart = WatchRecordingFixtures.START_MILLIS + 3_600_000L
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("b"),
+            rejectedIds = setOf("b"),
+            startedAtById = mapOf("b" to bStart)
+        )
+        show(WatchRecordingState.Idle())
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+
+        // An older rejection appears, and removing b failed: a fresh tap asks about b again.
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("x", "b"),
+            rejectedIds = setOf("x", "b"),
+            startedAtById = mapOf("x" to xStart, "b" to bStart),
+            discardFailedWalkId = "b",
+            discardFailed = true
+        )
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithText("Started at 1:00", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).performClick()
+        assertThat(calls).containsExactly("discardRejected:b", "discardRejected:b").inOrder()
+    }
+
+    @Test
+    fun cancellingARejectedWalkDiscardLeavesItUntouched() {
+        val bStart = WatchRecordingFixtures.START_MILLIS + 3_600_000L
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("a", "b"),
+            rejectedIds = setOf("b"),
+            startedAtById = mapOf("a" to WatchRecordingFixtures.START_MILLIS, "b" to bStart)
+        )
+        show(WatchRecordingState.Idle())
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).performClick()
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_DISMISS).performClick()
+
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED_CONFIRM).assertDoesNotExist()
+        assertThat(calls).isEmpty()
+    }
+
+    @Test
+    fun aFailedRejectedDiscardShowsTheNoteAndKeepsActionsRetryable() {
+        waiting = WaitingWalks(
+            isLoaded = true,
+            waitingIds = listOf("b"),
+            rejectedIds = setOf("b"),
+            startedAtById = mapOf("b" to WatchRecordingFixtures.START_MILLIS),
+            discardFailed = true
+        )
+        show(WatchRecordingState.Idle())
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_REFUSAL))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_REFUSAL)
+            .assert(hasTextEqualTo("This watch couldn’t discard the hike. Try again later."))
+        composeRule.onNodeWithText("Dismiss").performClick()
+        assertThat(calls).containsExactly("acknowledge")
+
+        scrollTo(hasTestTag(WatchTestTags.RECORD_DISCARD_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_DISCARD_REJECTED).assertExists()
+        scrollTo(hasTestTag(WatchTestTags.RECORD_RETRY_REJECTED))
+        composeRule.onNodeWithTag(WatchTestTags.RECORD_RETRY_REJECTED).assertExists()
     }
 
     @Test

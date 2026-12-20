@@ -25,7 +25,10 @@ import javax.inject.Singleton
  * of attempts; both go with the walk.
  */
 @Singleton
-class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
+class FileWatchWalkOutbox internal constructor(private val directory: File, private val deleteFile: (File) -> Boolean) :
+    WatchWalkOutbox {
+    constructor(directory: File) : this(directory, File::delete)
+
     @Inject
     constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, DIRECTORY))
 
@@ -56,9 +59,11 @@ class FileWatchWalkOutbox(private val directory: File) : WatchWalkOutbox {
 
     override fun remove(walkId: String) {
         synchronized(WRITE_LOCK) {
-            filesOf(walkId).forEach { it.delete() }
-            sidecar(walkId, REJECTED_SUFFIX).delete()
-            sidecar(walkId, RETRIES_SUFFIX).delete()
+            for (file in filesOf(walkId)) {
+                if (!deleteFile(file) && file.exists()) throw IOException("The walk could not be removed")
+            }
+            deleteFile(sidecar(walkId, REJECTED_SUFFIX))
+            deleteFile(sidecar(walkId, RETRIES_SUFFIX))
         }
     }
 

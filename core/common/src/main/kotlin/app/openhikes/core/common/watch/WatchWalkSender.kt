@@ -26,19 +26,27 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The walks this watch keeps for its phone, as its screens show them: [waitingIds] are on the
- * watch still, oldest first, and [rejectedIds] those of them the phone would not store, which wait
- * for something to change, or for the hiker to try again or discard them.
+ * watch still, oldest first, [rejectedIds] those of them the phone would not store, which wait for
+ * something to change or for the hiker to try again or discard them, [startedAtById] when each
+ * waiting walk began, [discardFailedWalkId] the rejected walk whose last discard failed, kept so the
+ * next Discard offers that walk again, and [discardFailed] whether that failure is still to be told.
  */
 data class WaitingWalks(
     val isLoaded: Boolean = false,
     val waitingIds: List<String> = emptyList(),
-    val rejectedIds: Set<String> = emptySet()
+    val rejectedIds: Set<String> = emptySet(),
+    val startedAtById: Map<String, Long> = emptyMap(),
+    val discardFailedWalkId: String? = null,
+    val discardFailed: Boolean = false
 )
 
 /**
@@ -144,6 +152,18 @@ class WatchWalkSender @Inject constructor(
     /** The outbox could not be listed when last read, so walks may wait that nobody sees; under [lock]. */
     private var outboxUnread = false
 
+    /** The rejected walk whose last discard failed, until it is gone, no longer rejected, or retried; under [lock]. */
+    private var discardFailedWalkId: String? = null
+
+    /** The hiker has not yet dismissed the note that [discardFailedWalkId] could not be discarded; under [lock]. */
+    private var discardFailedNoted = false
+
+    /**
+     * Held while a discard checks and removes a rejected walk, and while rejections are forgotten,
+     * so no rejection is let go between a discard's check and its removal.
+     */
+    private val rejectionMutex = Mutex()
+
     val waiting: StateFlow<WaitingWalks> = mutableWaiting.asStateFlow()
 
     /**
@@ -184,28 +204,77 @@ class WatchWalkSender @Inject constructor(
 
     /** The hiker's Try again: every rejected walk is offered again. */
     fun retryRejected(): Job = scope.launch {
+        synchronized(lock) {
+            discardFailedWalkId = null
+            discardFailedNoted = false
+        }
         forgetRejections { true }
         send()
     }
 
-    /** The hiker's Discard, confirmed: deletes the walk the phone rejected, [walkId], from the watch. */
+    /** Clears the note that a rejected walk could not be discarded. */
+    fun acknowledgeDiscardFailed() {
+        synchronized(lock) {
+            discardFailedNoted = false
+            mutableWaiting.update { it.copy(discardFailed = false) }
+        }
+    }
+
+    /**
+     * The hiker's Discard, confirmed: deletes the version of [walkId] the phone rejected from the
+     * watch, after checking again that its rejection still stands for that very version. A failed
+     * removal leaves the walk and its rejection intact so it stays visibly retryable and never
+     * returns to automatic sending.
+     */
     fun discardRejected(walkId: String): Job {
         val digest = synchronized(lock) { rejectedDigests[walkId] }
         return scope.launch {
-            if (digest == null) return@launch
-            withContext(ioDispatcher) { runCatching { outbox.removeIfUnchanged(walkId, digest) } }
+            synchronized(lock) {
+                if (discardFailedWalkId == walkId) discardFailedNoted = false
+            }
+            if (digest != null) {
+                rejectionMutex.withLock {
+                    val fallback = synchronized(lock) { rejectedThisRun[walkId] }
+                    val removed = withContext(ioDispatcher) {
+                        runCatching {
+                            val rejection = outbox.rejection(walkId) ?: fallback
+                            if (rejection?.holds(digest, appVersion) == true) {
+                                outbox.removeIfUnchanged(walkId, digest).takeIf { it }
+                            } else {
+                                null
+                            }
+                        }.getOrElse { false }
+                    }
+                    synchronized(lock) {
+                        when (removed) {
+                            true -> {
+                                digests.remove(walkId)
+                                rejectedThisRun.remove(walkId)
+                                if (discardFailedWalkId == walkId) discardFailedWalkId = null
+                            }
+                            false -> {
+                                discardFailedWalkId = walkId
+                                discardFailedNoted = true
+                            }
+                            null -> Unit
+                        }
+                    }
+                }
+            }
             reload()
         }
     }
 
     private suspend fun forgetRejections(which: (WatchWalkRejection) -> Boolean) {
-        withContext(ioDispatcher) {
-            runCatching { outbox.waiting() }.getOrDefault(emptyList()).forEach { walk ->
-                val rejection = runCatching { outbox.rejection(walk.walkId) }.getOrNull()
-                if (rejection != null && which(rejection)) runCatching { outbox.clearRejection(walk.walkId) }
+        rejectionMutex.withLock {
+            withContext(ioDispatcher) {
+                runCatching { outbox.waiting() }.getOrDefault(emptyList()).forEach { walk ->
+                    val rejection = runCatching { outbox.rejection(walk.walkId) }.getOrNull()
+                    if (rejection != null && which(rejection)) runCatching { outbox.clearRejection(walk.walkId) }
+                }
             }
+            synchronized(lock) { rejectedThisRun.clear() }
         }
-        synchronized(lock) { rejectedThisRun.clear() }
         reload()
     }
 
@@ -560,15 +629,23 @@ class WatchWalkSender @Inject constructor(
         }
         val (walks, rejected) = read
         val ids = walks.map { it.walkId }
+        // Published under [lock], so it never overwrites the hiker's dismissal of the failure note.
         synchronized(lock) {
             outboxUnread = false
             lastRead = walks
             digests.clear()
             rejectedDigests = rejected
+            if (discardFailedWalkId != null && discardFailedWalkId !in rejected) {
+                discardFailedWalkId = null
+                discardFailedNoted = false
+            }
             mutableWaiting.value = WaitingWalks(
                 isLoaded = true,
                 waitingIds = ids,
-                rejectedIds = rejected.keys
+                rejectedIds = rejected.keys,
+                startedAtById = walks.associate { it.walkId to it.startedAtEpochMillis },
+                discardFailedWalkId = discardFailedWalkId,
+                discardFailed = discardFailedNoted && discardFailedWalkId != null
             )
         }
         return walks
