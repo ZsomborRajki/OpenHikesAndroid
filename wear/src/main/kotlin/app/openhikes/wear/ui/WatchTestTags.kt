@@ -21,6 +21,7 @@ object WatchTestTags {
     const val RECORD_REFUSAL = "watch_record_refusal"
     const val RECORD_WAITING = "watch_record_waiting"
     const val RECORD_SERVICE_NOTE = "watch_record_service_note"
+    const val RECORD_LOCATION_NOTE = "watch_record_location_note"
     const val RECORD_REJECTED = "watch_record_rejected"
     const val RECORD_RETRY_REJECTED = "watch_record_retry_rejected"
     const val RECORD_DISCARD_REJECTED = "watch_record_discard_rejected"

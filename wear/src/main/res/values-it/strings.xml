@@ -106,6 +106,7 @@
     <string name="record_refusal_storage">Lo spazio su questo orologio è esaurito. Libera dello spazio, poi riprova.</string>
     <string name="record_refusal_service">Questo orologio non è riuscito ad avviare la registrazione. Riprova.</string>
     <string name="record_paused_service">In pausa perché questo orologio non è riuscito a continuare a registrare a schermo spento. Riprendi la registrazione per continuare.</string>
+    <string name="record_paused_location">In pausa perché questo orologio non è riuscito a rilevare la tua posizione. Riprendi la registrazione per riprovare.</string>
     <string name="record_storage_full">Lo spazio su questo orologio è esaurito, quindi le nuove posizioni non vengono salvate.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d escursione in attesa del telefono</item>

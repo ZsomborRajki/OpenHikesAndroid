@@ -106,6 +106,7 @@
     <string name="record_refusal_storage">Spațiul de stocare al acestui ceas este plin. Eliberează spațiu, apoi încearcă din nou.</string>
     <string name="record_refusal_service">Acest ceas nu a putut porni înregistrarea. Încearcă din nou.</string>
     <string name="record_paused_service">În pauză, deoarece acest ceas nu a putut continua înregistrarea cu ecranul stins. Reia înregistrarea ca să continui.</string>
+    <string name="record_paused_location">În pauză, deoarece acest ceas nu a putut obține localizarea ta. Reia înregistrarea ca să încerci din nou.</string>
     <string name="record_storage_full">Spațiul de stocare al acestui ceas este plin, așa că pozițiile noi nu se salvează.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d drumeție așteaptă telefonul</item>

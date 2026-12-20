@@ -106,6 +106,7 @@
     <string name="record_refusal_storage">Bu saatin saklama alanı doldu. Biraz yer açın, sonra yeniden deneyin.</string>
     <string name="record_refusal_service">Bu saat kaydı başlatamadı. Yeniden deneyin.</string>
     <string name="record_paused_service">Ekran kapalıyken bu saat kayda devam edemediği için duraklatıldı. Devam etmek için kaydı sürdürün.</string>
+    <string name="record_paused_location">Bu saat konumunuzu alamadığı için duraklatıldı. Yeniden denemek için kaydı sürdürün.</string>
     <string name="record_storage_full">Bu saatin saklama alanı doldu, bu yüzden yeni konumlar kaydedilmiyor.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d yürüyüş telefonunuzu bekliyor</item>

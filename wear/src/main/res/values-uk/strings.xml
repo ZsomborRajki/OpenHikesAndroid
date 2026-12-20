@@ -106,6 +106,7 @@
     <string name="record_refusal_storage">На годиннику закінчилося місце. Звільніть трохи місця й спробуйте ще раз.</string>
     <string name="record_refusal_service">Годиннику не вдалося почати запис. Спробуйте ще раз.</string>
     <string name="record_paused_service">Призупинено: годинник не зміг продовжити запис з вимкненим екраном. Відновіть запис, щоб продовжити.</string>
+    <string name="record_paused_location">Призупинено: годинник не зміг визначити вашу геопозицію. Відновіть запис, щоб спробувати ще раз.</string>
     <string name="record_storage_full">На годиннику закінчилося місце, тому нові координати не зберігаються.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d похід чекає на телефон</item>

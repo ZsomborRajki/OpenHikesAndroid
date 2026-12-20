@@ -106,6 +106,7 @@
     <string name="record_refusal_storage">Der Speicher dieser Uhr ist voll. Gib etwas Speicherplatz frei und versuche es dann erneut.</string>
     <string name="record_refusal_service">Diese Uhr konnte die Aufzeichnung nicht starten. Versuche es erneut.</string>
     <string name="record_paused_service">Pausiert, weil diese Uhr bei ausgeschaltetem Display nicht weiter aufzeichnen konnte. Setze die Aufzeichnung fort, um weiterzumachen.</string>
+    <string name="record_paused_location">Pausiert, weil diese Uhr deinen Standort nicht abrufen konnte. Setze die Aufzeichnung fort, um es erneut zu versuchen.</string>
     <string name="record_storage_full">Der Speicher dieser Uhr ist voll, daher werden neue Positionen nicht gespeichert.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d Wanderung wartet auf dein Telefon</item>

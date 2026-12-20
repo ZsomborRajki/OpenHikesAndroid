@@ -106,6 +106,7 @@
     <string name="record_refusal_storage">Na tym zegarku zabrakło miejsca. Zwolnij trochę miejsca i spróbuj ponownie.</string>
     <string name="record_refusal_service">Ten zegarek nie mógł rozpocząć nagrywania. Spróbuj ponownie.</string>
     <string name="record_paused_service">Wstrzymano, bo ten zegarek nie mógł nagrywać przy wyłączonym ekranie. Wznów nagrywanie, aby kontynuować.</string>
+    <string name="record_paused_location">Wstrzymano, bo ten zegarek nie mógł ustalić Twojego położenia. Wznów nagrywanie, aby spróbować ponownie.</string>
     <string name="record_storage_full">Na tym zegarku zabrakło miejsca, więc nowe pozycje nie są zapisywane.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d wędrówka czeka na telefon</item>
