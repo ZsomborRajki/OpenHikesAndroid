@@ -24,6 +24,7 @@ import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -43,6 +44,119 @@ import org.robolectric.annotation.Config
 class CommunityBrowseViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun earlyHeadingWaitsForItsRowsAndMissingNameClearsTheOldHeading() = runTest {
+        val source = FakeCuratedTrailSource(CuratedTrailOutcome.Trails(listOf(CommunityTestFixtures.gruensteinTrail())))
+        val first = GeoCoordinate(47.674, 13.019)
+        val second = GeoCoordinate(47.900, 13.400)
+        val names = object : StopPlaceSearchSource by stubStopPlaceSearchSource(null) {
+            override suspend fun reverseName(coordinate: GeoCoordinate): String? = when (coordinate) {
+                first -> "A"
+                second -> "B"
+                else -> null
+            }
+        }
+        val store = createSessionStore(
+            ApplicationProvider.getApplicationContext(),
+            source,
+            FakeCommonsPhotoSource(),
+            MapCameraTracker(),
+            TestScope(mainDispatcherRule.testDispatcher),
+            names = names
+        )
+        store.searchAround(first)
+        runCurrent()
+        source.trailsOutcome = CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE)
+        store.searchAround(second)
+        runCurrent()
+        assertThat(store.snapshot.value.areaName).isEqualTo("A")
+        assertThat(store.snapshot.value.searchedArea?.center).isEqualTo(first)
+        assertThat(store.snapshot.value.listings).hasSize(1)
+
+        var release = CompletableDeferred<Unit>()
+        source.trailsProvider = { _, _ ->
+            release.await()
+            CuratedTrailOutcome.Trails(listOf(CommunityTestFixtures.almbachklammTrail()))
+        }
+        store.searchAround(second)
+        runCurrent()
+        assertThat(store.snapshot.value.areaName).isEqualTo("A")
+        release.complete(Unit)
+        runCurrent()
+        assertThat(store.snapshot.value.areaName).isEqualTo("B")
+        assertThat(store.snapshot.value.searchedArea?.center).isEqualTo(second)
+        release = CompletableDeferred()
+        store.searchAround(GeoCoordinate(48.0, 14.0))
+        runCurrent()
+        assertThat(store.snapshot.value.areaName).isEqualTo("B")
+        release.complete(Unit)
+        runCurrent()
+        assertThat(store.snapshot.value.areaName).isNull()
+    }
+
+    @Test
+    fun rowsDoNotWaitForNamesAndSupersededNamesCannotReplaceThem() = runTest {
+        val late = CompletableDeferred<String>()
+        val stale = CompletableDeferred<String>()
+        var answer = late
+        val names = object : StopPlaceSearchSource by stubStopPlaceSearchSource(null) {
+            override suspend fun reverseName(coordinate: GeoCoordinate): String = answer.await()
+        }
+        val store = createSessionStore(
+            ApplicationProvider.getApplicationContext(),
+            FakeCuratedTrailSource(CuratedTrailOutcome.Trails(listOf(CommunityTestFixtures.gruensteinTrail()))),
+            FakeCommonsPhotoSource(),
+            MapCameraTracker(),
+            TestScope(mainDispatcherRule.testDispatcher),
+            names = names
+        )
+        store.searchAround(GeoCoordinate(47.674, 13.019))
+        runCurrent()
+        assertThat(store.snapshot.value.listings).hasSize(1)
+        assertThat(store.snapshot.value.areaName).isNull()
+        late.complete("A")
+        runCurrent()
+        assertThat(store.snapshot.value.areaName).isEqualTo("A")
+        answer = stale
+        store.searchAround(GeoCoordinate(47.900, 13.400))
+        runCurrent()
+        assertThat(store.snapshot.value.areaName).isNull()
+        answer = CompletableDeferred("C")
+        store.searchAround(GeoCoordinate(48.0, 14.0))
+        runCurrent()
+        stale.complete("B")
+        runCurrent()
+        assertThat(store.snapshot.value.areaName).isEqualTo("C")
+    }
+
+    @Test
+    fun reopeningRetriesAFailedFirstSearchAndReusesASuccessfulEmptyAnswer() = runTest {
+        val source = FakeCuratedTrailSource(CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE))
+        val camera = MapCameraTracker().apply {
+            update(MapCameraState(center = GeoCoordinate(47.674, 13.019), zoom = 12.5))
+        }
+        val store = createSessionStore(
+            ApplicationProvider.getApplicationContext(),
+            source,
+            FakeCommonsPhotoSource(),
+            camera,
+            TestScope(mainDispatcherRule.testDispatcher)
+        )
+        store.startBrowsing()
+        runCurrent()
+        assertThat(store.snapshot.value.phase).isEqualTo(CommunityBrowsePhase.FAILED)
+        assertThat(store.snapshot.value.searchedArea).isNull()
+        source.trailsOutcome = CuratedTrailOutcome.Trails(emptyList())
+        repeat(2) {
+            store.stopBrowsing()
+            store.startBrowsing()
+            runCurrent()
+            assertThat(store.snapshot.value.phase).isEqualTo(CommunityBrowsePhase.LOADED)
+        }
+        assertThat(source.requestedAreas).hasSize(2)
+        store.stopBrowsing()
+    }
 
     @Test
     fun loadsListingsPublishesMapOverlayFiltersSearchAndClearsOnStop() = runTest {
@@ -513,12 +627,13 @@ class CommunityBrowseViewModelTest {
         commonsSource: app.openhikes.core.model.CommonsPhotoSource,
         cameraTracker: MapCameraTracker,
         sessionScope: TestScope,
-        overlayState: CommunityOverlayState = CommunityOverlayState()
+        overlayState: CommunityOverlayState = CommunityOverlayState(),
+        names: StopPlaceSearchSource = stubStopPlaceSearchSource("Berchtesgaden")
     ): CommunitySessionStore = CommunitySessionStore(
         context = context,
         curatedTrailSource = curatedSource,
         commonsPhotoSource = commonsSource,
-        stopPlaceSearchSource = stubStopPlaceSearchSource("Berchtesgaden"),
+        stopPlaceSearchSource = names,
         stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
         mapCameraTracker = cameraTracker,
         communityOverlayState = overlayState,

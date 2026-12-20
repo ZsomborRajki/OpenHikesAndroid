@@ -42,7 +42,7 @@ class FakeCuratedTrailSource(
     val requestedQueries = mutableListOf<String>()
     val requestedTitleAreas = mutableListOf<CommunitySearchArea?>()
 
-    var trailsProvider: ((CommunitySearchArea, Int) -> CuratedTrailOutcome)? = null
+    var trailsProvider: (suspend (CommunitySearchArea, Int) -> CuratedTrailOutcome)? = null
     var titleAnswerProvider: (suspend (String, CommunitySearchArea?, Int) -> CuratedTrailTitleAnswer)? = null
     var titleMissingSquares: Boolean = false
 
