@@ -63,6 +63,7 @@
     <string name="following_label">Following</string>
     <string name="remove_action">Remove from watch</string>
     <string name="remove_confirm_title">Remove this trail from your watch?</string>
+    <string name="remove_failed">This watch couldn’t remove the trail. Try again.</string>
     <string name="remove_confirm_body">You can send it again from your phone.</string>
     <string name="follow_stop">Stop following</string>
     <string name="follow_left">%1$s left</string>
@@ -114,6 +115,7 @@
     <string name="record_refusal_storage">This watch is out of storage. Free up some space, then try again.</string>
     <string name="record_refusal_service">This watch couldn’t start recording. Try again.</string>
     <string name="record_paused_service">Paused because this watch couldn’t keep recording with the screen off. Resume to carry on.</string>
+    <string name="record_paused_location">Paused because this watch couldn’t get your location. Resume to try again.</string>
     <string name="record_storage_full">This watch is out of storage, so new positions aren’t being saved.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d hike waiting for your phone</item>
@@ -130,6 +132,7 @@
     <string name="record_discard">Discard hike</string>
     <string name="record_discard_confirm_title">Discard this hike?</string>
     <string name="record_discard_confirm_body">It hasn’t been saved anywhere, so it can’t be recovered.</string>
+    <string name="record_discard_rejected_confirm_body">Started at %1$s. It hasn’t been saved anywhere, so it can’t be recovered.</string>
     <string name="record_discard_failed">This watch couldn’t discard the hike. Try again later.</string>
     <string name="record_interrupted_title">Hike interrupted</string>
     <string name="record_interrupted_body">Recording stopped at %1$s. Everything before then is kept.</string>

@@ -73,6 +73,7 @@ class WatchRecordingViewModel @Inject constructor(
 
     fun acknowledge() {
         recorder.acknowledge()
+        sender.acknowledgeDiscardFailed()
     }
 
     /** Offers the walks the phone rejected to it again. */

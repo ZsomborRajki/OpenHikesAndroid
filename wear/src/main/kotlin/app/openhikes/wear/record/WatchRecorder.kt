@@ -87,7 +87,10 @@ interface RecordingServiceStarter {
  *
  * Fixes come from the same source and cadence as following a trail ([WatchLocationSource]), are
  * asked for only while recording, not while paused or stopped, and are kept by the phone's own
- * recording rules ([WatchRecordingSession]). A walk begun while following a trail is named after it.
+ * recording rules ([WatchRecordingSession]). When the location feed ends on its own (no provider,
+ * or permission gone at registration), the walk is paused and says why
+ * ([WatchRecordingState.Active.locationUnavailable]) rather than leaving a running clock with no
+ * fixes coming. A walk begun while following a trail is named after it.
  */
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions") // Each seam a test replaces; one call per action.
@@ -125,12 +128,25 @@ class WatchRecorder @Inject constructor(
     private var lingeringJournal: String? = null
     private var fixes: Job? = null
 
+    /** Identifies the active fix collector so a cancelled or late one never touches a later state; under [mutex]. */
+    private var fixesGeneration = 0L
+
     /** The service could not enter the foreground since the last tap that started it. */
     @Volatile
     private var serviceRefusedSinceStart = false
 
     /** The walk was paused because its service was lost; under [mutex]. */
     private var pausedForService = false
+
+    /** The walk was paused because its location feed ended; under [mutex]. */
+    private var pausedForLocation = false
+
+    /**
+     * The pause a feed that ended could not write to the journal; under [mutex]. The walk is paused
+     * on screen all the same, so its clock stops; the journal keeps what it had, and Resume writes
+     * this pause before its own entry, so no fix is taken until the break is on disk.
+     */
+    private var unwrittenPause: WatchJournalEntry.Paused? = null
 
     /** The last fix kept could not be written to the journal, so it was not counted; under [mutex]. */
     private var storageFull = false
@@ -161,6 +177,8 @@ class WatchRecorder @Inject constructor(
         lingeringJournal = null
         session = WatchRecordingSession.begin(began)
         pausedForService = false
+        pausedForLocation = false
+        unwrittenPause = null
         storageFull = false
         publish()
         startFixes()
@@ -172,6 +190,8 @@ class WatchRecorder @Inject constructor(
         if (write { journal.append(entry) }) {
             walk.apply(entry)
             stopFixes()
+            pausedForService = false
+            pausedForLocation = false
             publish()
         }
     }
@@ -179,17 +199,29 @@ class WatchRecorder @Inject constructor(
     fun resume(): Job = act {
         val walk = session ?: return@act
         val entry = walk.resumeEntry(clock.nowEpochMillis()) ?: return@act
+        if (locationRefusal() != null) {
+            pausedForLocation = true
+            pausedForService = false
+            publish()
+            return@act
+        }
         // The service may have been lost while paused: started again on the tap, from the screen.
         if (startService() != null) {
             pausedForService = true
+            pausedForLocation = false
             publish()
             return@act
+        }
+        unwrittenPause?.let { pending ->
+            if (!write { journal.append(pending) }) return@act
+            unwrittenPause = null
         }
         if (write { journal.append(entry) }) {
             walk.apply(entry)
             pausedForService = false
-            startFixes()
+            pausedForLocation = false
             publish()
+            startFixes()
         }
     }
 
@@ -207,6 +239,7 @@ class WatchRecorder @Inject constructor(
                 if (write { journal.append(entry) }) walk.apply(entry)
             }
             pausedForService = true
+            pausedForLocation = false
             publish()
         }
     }
@@ -216,6 +249,7 @@ class WatchRecorder @Inject constructor(
         val walk = session ?: return@act
         stopFixes()
         session = null
+        unwrittenPause = null
         keep(walk.finish(clock.nowEpochMillis()), walk.distanceMeters)
     }
 
@@ -239,6 +273,8 @@ class WatchRecorder @Inject constructor(
         interrupted = null
         session = walk
         pausedForService = false
+        pausedForLocation = false
+        unwrittenPause = null
         publish()
         if (!walk.isPaused) startFixes()
     }
@@ -417,17 +453,23 @@ class WatchRecorder @Inject constructor(
 
     private fun startFixes() {
         fixes?.cancel()
-        fixes = scope.launch { location.fixes().collect { fix -> onFix(fix) } }
+        val walk = session ?: return
+        val generation = ++fixesGeneration
+        fixes = scope.launch {
+            location.fixes().collect { fix -> onFix(walk, generation, fix) }
+            onLocationEnded(walk, generation)
+        }
     }
 
     private fun stopFixes() {
+        fixesGeneration += 1
         fixes?.cancel()
         fixes = null
     }
 
-    private suspend fun onFix(fix: LocationFix) {
+    private suspend fun onFix(walk: WatchRecordingSession, generation: Long, fix: LocationFix) {
         mutex.withLock {
-            val walk = session ?: return
+            if (session !== walk || fixesGeneration != generation) return
             val point = walk.admit(fix, clock.nowEpochMillis()) ?: return
             val entry = WatchJournalEntry.Point(point)
             // A fix that cannot be written is not kept: the walk on screen never runs ahead of the
@@ -438,6 +480,26 @@ class WatchRecorder @Inject constructor(
             if (written || !storageFull) {
                 storageFull = !written
                 publish()
+            }
+        }
+    }
+
+    private suspend fun onLocationEnded(walk: WatchRecordingSession, generation: Long) {
+        mutex.withLock {
+            try {
+                if (session !== walk || fixesGeneration != generation) return
+                fixesGeneration += 1
+                fixes = null
+                walk.pauseEntry(clock.nowEpochMillis())?.let { entry ->
+                    // No fix can come, so the clock stops even when the pause cannot be written.
+                    if (!write { journal.append(entry) }) unwrittenPause = entry
+                    walk.apply(entry)
+                }
+                pausedForLocation = true
+                pausedForService = false
+                publish()
+            } finally {
+                sender.hold(queueHold())
             }
         }
     }
@@ -457,6 +519,7 @@ class WatchRecorder @Inject constructor(
             trailName = walk.trailName,
             hasFix = walk.hasFixSinceResume,
             serviceRefused = pausedForService,
+            locationUnavailable = pausedForLocation,
             storageFull = storageFull
         )
     }

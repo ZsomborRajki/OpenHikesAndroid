@@ -55,6 +55,7 @@
     <string name="following_label">Ακολουθείτε</string>
     <string name="remove_action">Αφαίρεση από το ρολόι</string>
     <string name="remove_confirm_title">Αφαίρεση αυτής της διαδρομής από το ρολόι σας;</string>
+    <string name="remove_failed">Αυτό το ρολόι δεν μπόρεσε να αφαιρέσει τη διαδρομή. Δοκιμάστε ξανά.</string>
     <string name="remove_confirm_body">Μπορείτε να τη στείλετε ξανά από το τηλέφωνό σας.</string>
     <string name="follow_stop">Διακοπή ακολούθησης</string>
     <string name="follow_left">Απομένουν %1$s</string>
@@ -105,6 +106,7 @@
     <string name="record_refusal_storage">Ο χώρος αποθήκευσης αυτού του ρολογιού εξαντλήθηκε. Απελευθερώστε χώρο και δοκιμάστε ξανά.</string>
     <string name="record_refusal_service">Αυτό το ρολόι δεν μπόρεσε να ξεκινήσει την καταγραφή. Δοκιμάστε ξανά.</string>
     <string name="record_paused_service">Σε παύση, επειδή αυτό το ρολόι δεν μπόρεσε να συνεχίσει την καταγραφή με την οθόνη σβηστή. Συνεχίστε την καταγραφή για να προχωρήσετε.</string>
+    <string name="record_paused_location">Σε παύση, επειδή αυτό το ρολόι δεν μπόρεσε να βρει την τοποθεσία σας. Συνεχίστε την καταγραφή για να δοκιμάσετε ξανά.</string>
     <string name="record_storage_full">Ο χώρος αποθήκευσης αυτού του ρολογιού εξαντλήθηκε, οπότε οι νέες θέσεις δεν αποθηκεύονται.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d πεζοπορία σε αναμονή για το τηλέφωνό σας</item>
@@ -121,6 +123,7 @@
     <string name="record_discard">Απόρριψη πεζοπορίας</string>
     <string name="record_discard_confirm_title">Απόρριψη αυτής της πεζοπορίας;</string>
     <string name="record_discard_confirm_body">Δεν έχει αποθηκευτεί πουθενά, οπότε δεν μπορεί να ανακτηθεί.</string>
+    <string name="record_discard_rejected_confirm_body">Ξεκίνησε στις %1$s. Δεν έχει αποθηκευτεί πουθενά, οπότε δεν μπορεί να ανακτηθεί.</string>
     <string name="record_discard_failed">Αυτό το ρολόι δεν μπόρεσε να απορρίψει την πεζοπορία. Δοκιμάστε ξανά αργότερα.</string>
     <string name="record_interrupted_title">Η πεζοπορία διακόπηκε</string>
     <string name="record_interrupted_body">Η εγγραφή διακόπηκε στις %1$s. Ό,τι καταγράφηκε μέχρι τότε διατηρείται.</string>

@@ -55,6 +55,7 @@
     <string name="following_label">Podążasz</string>
     <string name="remove_action">Usuń z zegarka</string>
     <string name="remove_confirm_title">Usunąć tę trasę z zegarka?</string>
+    <string name="remove_failed">Ten zegarek nie mógł usunąć trasy. Spróbuj ponownie.</string>
     <string name="remove_confirm_body">Możesz wysłać ją ponownie z telefonu.</string>
     <string name="follow_stop">Przestań podążać</string>
     <string name="follow_left">Zostało %1$s</string>
@@ -105,6 +106,7 @@
     <string name="record_refusal_storage">Na tym zegarku zabrakło miejsca. Zwolnij trochę miejsca i spróbuj ponownie.</string>
     <string name="record_refusal_service">Ten zegarek nie mógł rozpocząć nagrywania. Spróbuj ponownie.</string>
     <string name="record_paused_service">Wstrzymano, bo ten zegarek nie mógł nagrywać przy wyłączonym ekranie. Wznów nagrywanie, aby kontynuować.</string>
+    <string name="record_paused_location">Wstrzymano, bo ten zegarek nie mógł ustalić Twojego położenia. Wznów nagrywanie, aby spróbować ponownie.</string>
     <string name="record_storage_full">Na tym zegarku zabrakło miejsca, więc nowe pozycje nie są zapisywane.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d wędrówka czeka na telefon</item>
@@ -123,6 +125,7 @@
     <string name="record_discard">Odrzuć wędrówkę</string>
     <string name="record_discard_confirm_title">Odrzucić tę wędrówkę?</string>
     <string name="record_discard_confirm_body">Nie została nigdzie zapisana, więc nie da się jej odzyskać.</string>
+    <string name="record_discard_rejected_confirm_body">Rozpoczęta o %1$s. Nie została nigdzie zapisana, więc nie da się jej odzyskać.</string>
     <string name="record_discard_failed">Ten zegarek nie mógł odrzucić wędrówki. Spróbuj ponownie później.</string>
     <string name="record_interrupted_title">Wędrówka przerwana</string>
     <string name="record_interrupted_body">Nagrywanie zatrzymało się o %1$s. Wszystko sprzed tej chwili zostało zachowane.</string>

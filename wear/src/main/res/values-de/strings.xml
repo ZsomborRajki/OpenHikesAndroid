@@ -55,6 +55,7 @@
     <string name="following_label">Du folgst</string>
     <string name="remove_action">Von der Uhr entfernen</string>
     <string name="remove_confirm_title">Diese Route von deiner Uhr entfernen?</string>
+    <string name="remove_failed">Diese Uhr konnte die Route nicht entfernen. Versuche es erneut.</string>
     <string name="remove_confirm_body">Du kannst sie vom Smartphone erneut senden.</string>
     <string name="follow_stop">Nicht mehr folgen</string>
     <string name="follow_left">Noch %1$s</string>
@@ -105,6 +106,7 @@
     <string name="record_refusal_storage">Der Speicher dieser Uhr ist voll. Gib etwas Speicherplatz frei und versuche es dann erneut.</string>
     <string name="record_refusal_service">Diese Uhr konnte die Aufzeichnung nicht starten. Versuche es erneut.</string>
     <string name="record_paused_service">Pausiert, weil diese Uhr bei ausgeschaltetem Display nicht weiter aufzeichnen konnte. Setze die Aufzeichnung fort, um weiterzumachen.</string>
+    <string name="record_paused_location">Pausiert, weil diese Uhr deinen Standort nicht abrufen konnte. Setze die Aufzeichnung fort, um es erneut zu versuchen.</string>
     <string name="record_storage_full">Der Speicher dieser Uhr ist voll, daher werden neue Positionen nicht gespeichert.</string>
     <plurals name="record_waiting">
         <item quantity="one">%1$d Wanderung wartet auf dein Telefon</item>
@@ -121,6 +123,7 @@
     <string name="record_discard">Wanderung verwerfen</string>
     <string name="record_discard_confirm_title">Diese Wanderung verwerfen?</string>
     <string name="record_discard_confirm_body">Sie wurde nirgends gespeichert und kann daher nicht wiederhergestellt werden.</string>
+    <string name="record_discard_rejected_confirm_body">Gestartet um %1$s. Sie wurde nirgends gespeichert und kann daher nicht wiederhergestellt werden.</string>
     <string name="record_discard_failed">Diese Uhr konnte die Wanderung nicht verwerfen. Versuche es später erneut.</string>
     <string name="record_interrupted_title">Wanderung unterbrochen</string>
     <string name="record_interrupted_body">Aufzeichnung um %1$s beendet. Alles davor bleibt erhalten.</string>
