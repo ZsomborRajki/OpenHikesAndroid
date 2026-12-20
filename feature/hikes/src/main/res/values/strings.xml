@@ -163,6 +163,22 @@
     <string name="hike_detail_share_gpx">Share GPX File</string>
     <string name="hike_detail_save_gpx">Save GPX to Files</string>
     <string name="hike_detail_save_with_photos">Save Hike with Photos to Files</string>
+    <string name="hike_archive_partial_dialog_title">Some Photos Aren’t Available</string>
+    <plurals name="hike_archive_partial_dialog_body">
+        <item quantity="one">%1$d photo isn’t on this device and won’t be included.</item>
+        <item quantity="other">%1$d photos aren’t on this device and won’t be included.</item>
+    </plurals>
+    <plurals name="hike_archive_partial_save_confirm">
+        <item quantity="one">Save with %1$d Photo</item>
+        <item quantity="other">Save with %1$d Photos</item>
+    </plurals>
+    <plurals name="hike_archive_partial_share_confirm">
+        <item quantity="one">Share with %1$d Photo</item>
+        <item quantity="other">Share with %1$d Photos</item>
+    </plurals>
+    <string name="hike_archive_no_photos_dialog_title">No Photos Available</string>
+    <string name="hike_archive_no_photos_save_body">None of this hike’s photos are on this device. You can still save the GPX file instead.</string>
+    <string name="hike_archive_no_photos_share_body">None of this hike’s photos are on this device. You can still share the GPX file instead.</string>
     <string name="hike_detail_share_picture">Share Picture</string>
     <string name="hike_detail_share_sheet_title">Share hike</string>
     <string name="hike_detail_offline_action_label">Offline</string>
