@@ -125,6 +125,7 @@
     <string name="record_discard">Odrzuć wędrówkę</string>
     <string name="record_discard_confirm_title">Odrzucić tę wędrówkę?</string>
     <string name="record_discard_confirm_body">Nie została nigdzie zapisana, więc nie da się jej odzyskać.</string>
+    <string name="record_discard_rejected_confirm_body">Rozpoczęta o %1$s. Nie została nigdzie zapisana, więc nie da się jej odzyskać.</string>
     <string name="record_discard_failed">Ten zegarek nie mógł odrzucić wędrówki. Spróbuj ponownie później.</string>
     <string name="record_interrupted_title">Wędrówka przerwana</string>
     <string name="record_interrupted_body">Nagrywanie zatrzymało się o %1$s. Wszystko sprzed tej chwili zostało zachowane.</string>

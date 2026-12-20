@@ -123,6 +123,7 @@
     <string name="record_discard">Απόρριψη πεζοπορίας</string>
     <string name="record_discard_confirm_title">Απόρριψη αυτής της πεζοπορίας;</string>
     <string name="record_discard_confirm_body">Δεν έχει αποθηκευτεί πουθενά, οπότε δεν μπορεί να ανακτηθεί.</string>
+    <string name="record_discard_rejected_confirm_body">Ξεκίνησε στις %1$s. Δεν έχει αποθηκευτεί πουθενά, οπότε δεν μπορεί να ανακτηθεί.</string>
     <string name="record_discard_failed">Αυτό το ρολόι δεν μπόρεσε να απορρίψει την πεζοπορία. Δοκιμάστε ξανά αργότερα.</string>
     <string name="record_interrupted_title">Η πεζοπορία διακόπηκε</string>
     <string name="record_interrupted_body">Η εγγραφή διακόπηκε στις %1$s. Ό,τι καταγράφηκε μέχρι τότε διατηρείται.</string>

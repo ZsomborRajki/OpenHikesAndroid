@@ -26,6 +26,7 @@ object WatchTestTags {
     const val RECORD_RETRY_REJECTED = "watch_record_retry_rejected"
     const val RECORD_DISCARD_REJECTED = "watch_record_discard_rejected"
     const val RECORD_DISCARD_REJECTED_CONFIRM = "watch_record_discard_rejected_confirm"
+    const val RECORD_DISCARD_REJECTED_DISMISS = "watch_record_discard_rejected_dismiss"
     const val RECORD_STORAGE_NOTE = "watch_record_storage_note"
     const val RECORD_CONTINUE = "watch_record_continue"
     const val RECORD_SAVE = "watch_record_save"

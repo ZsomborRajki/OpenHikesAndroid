@@ -124,6 +124,7 @@
     <string name="record_discard">Supprimer la randonnée</string>
     <string name="record_discard_confirm_title">Supprimer cette randonnée ?</string>
     <string name="record_discard_confirm_body">Elle n’a été sauvegardée nulle part et ne peut donc pas être récupérée.</string>
+    <string name="record_discard_rejected_confirm_body">Commencée à %1$s. Elle n’a été sauvegardée nulle part et ne peut donc pas être récupérée.</string>
     <string name="record_discard_failed">Cette montre n’a pas pu supprimer la randonnée. Réessayez plus tard.</string>
     <string name="record_interrupted_title">Randonnée interrompue</string>
     <string name="record_interrupted_body">Enregistrement arrêté à %1$s. Tout ce qui précède est conservé.</string>

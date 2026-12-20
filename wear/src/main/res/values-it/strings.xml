@@ -124,6 +124,7 @@
     <string name="record_discard">Scarta escursione</string>
     <string name="record_discard_confirm_title">Scartare questa escursione?</string>
     <string name="record_discard_confirm_body">Non è stata salvata da nessuna parte, quindi non può essere recuperata.</string>
+    <string name="record_discard_rejected_confirm_body">Iniziata alle %1$s. Non è stata salvata da nessuna parte, quindi non può essere recuperata.</string>
     <string name="record_discard_failed">Questo orologio non è riuscito a scartare l’escursione. Riprova più tardi.</string>
     <string name="record_interrupted_title">Escursione interrotta</string>
     <string name="record_interrupted_body">Registrazione interrotta alle %1$s. Tutto ciò che precede è stato conservato.</string>

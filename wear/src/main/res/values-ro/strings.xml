@@ -124,6 +124,7 @@
     <string name="record_discard">Renunță la drumeție</string>
     <string name="record_discard_confirm_title">Renunți la această drumeție?</string>
     <string name="record_discard_confirm_body">Nu a fost salvată nicăieri, deci nu poate fi recuperată.</string>
+    <string name="record_discard_rejected_confirm_body">Începută la %1$s. Nu a fost salvată nicăieri, deci nu poate fi recuperată.</string>
     <string name="record_discard_failed">Acest ceas nu a putut renunța la drumeție. Încearcă din nou mai târziu.</string>
     <string name="record_interrupted_title">Drumeție întreruptă</string>
     <string name="record_interrupted_body">Înregistrarea s-a oprit la %1$s. Tot ce era înainte se păstrează.</string>

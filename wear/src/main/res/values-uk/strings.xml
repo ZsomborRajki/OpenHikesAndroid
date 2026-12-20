@@ -125,6 +125,7 @@
     <string name="record_discard">Видалити похід</string>
     <string name="record_discard_confirm_title">Видалити цей похід?</string>
     <string name="record_discard_confirm_body">Його ніде не збережено, тож відновити його неможливо.</string>
+    <string name="record_discard_rejected_confirm_body">Почато о %1$s. Його ніде не збережено, тож відновити його неможливо.</string>
     <string name="record_discard_failed">Годиннику не вдалося видалити похід. Спробуйте ще раз пізніше.</string>
     <string name="record_interrupted_title">Похід перервано</string>
     <string name="record_interrupted_body">Запис зупинився о %1$s. Усе, що було до цього, збережено.</string>
