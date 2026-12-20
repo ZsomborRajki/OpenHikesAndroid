@@ -7,22 +7,58 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.await
 import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
 /**
- * Schedules and cancels background offline country downloads.
+ * Outcome of enqueuing unique WorkManager work for an offline country download.
+ */
+enum class OfflineDownloadEnqueueResult {
+    ENQUEUED,
+    FAILED
+}
+
+/**
+ * Current state of a country's unique WorkManager download chain.
+ *
+ * [UNKNOWN] means the lookup itself failed: the chain may still be healthy, so it is neither
+ * active nor confirmed gone, and the caller asks again later.
+ */
+enum class OfflineDownloadWorkState {
+    RUNNING,
+    ENQUEUED,
+    BLOCKED,
+    FAILED,
+    CANCELLED,
+    MISSING,
+    UNKNOWN;
+
+    val isActive: Boolean
+        get() = this == RUNNING || this == ENQUEUED || this == BLOCKED
+
+    val isConfirmedGone: Boolean
+        get() = this == FAILED || this == CANCELLED || this == MISSING
+}
+
+/**
+ * Schedules, inspects, and cancels background offline country downloads.
  */
 interface OfflineCountryDownloadScheduler {
-    fun enqueue(countryId: String)
+    suspend fun enqueue(countryId: String): OfflineDownloadEnqueueResult
 
-    fun enqueueContinuation(countryId: String)
+    suspend fun enqueueContinuation(countryId: String): OfflineDownloadEnqueueResult
 
-    fun cancel(countryId: String)
+    suspend fun workState(countryId: String): OfflineDownloadWorkState
+
+    suspend fun cancel(countryId: String)
 }
 
 /**
@@ -38,27 +74,51 @@ interface OfflineCountryDownloadScheduler {
 internal class WorkManagerOfflineCountryDownloadScheduler @Inject constructor(
     @ApplicationContext private val context: Context
 ) : OfflineCountryDownloadScheduler {
-    override fun enqueue(countryId: String) {
-        val request = buildWorkRequest(countryId)
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            uniqueWorkName(countryId),
-            ExistingWorkPolicy.REPLACE,
-            request
-        )
+    override suspend fun enqueue(countryId: String): OfflineDownloadEnqueueResult = enqueueUnique(
+        countryId = countryId,
+        policy = ExistingWorkPolicy.REPLACE
+    )
+
+    override suspend fun enqueueContinuation(countryId: String): OfflineDownloadEnqueueResult = enqueueUnique(
+        countryId = countryId,
+        policy = ExistingWorkPolicy.APPEND_OR_REPLACE
+    )
+
+    override suspend fun workState(countryId: String): OfflineDownloadWorkState = try {
+        WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkFlow(uniqueWorkName(countryId))
+            .first()
+            .toOfflineDownloadWorkState()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+        OfflineDownloadWorkState.UNKNOWN
     }
 
-    override fun enqueueContinuation(countryId: String) {
-        val request = buildWorkRequest(countryId)
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            uniqueWorkName(countryId),
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
-            request
-        )
+    override suspend fun cancel(countryId: String) {
+        try {
+            WorkManager.getInstance(context)
+                .cancelUniqueWork(uniqueWorkName(countryId))
+                .await()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+            // WorkManager unavailable (for example an uninitialized test process) or cancel failed.
+        }
     }
 
-    override fun cancel(countryId: String) {
-        WorkManager.getInstance(context).cancelUniqueWork(uniqueWorkName(countryId))
-    }
+    private suspend fun enqueueUnique(countryId: String, policy: ExistingWorkPolicy): OfflineDownloadEnqueueResult =
+        try {
+            val request = buildWorkRequest(countryId)
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(uniqueWorkName(countryId), policy, request)
+                .await()
+            OfflineDownloadEnqueueResult.ENQUEUED
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+            OfflineDownloadEnqueueResult.FAILED
+        }
 
     companion object {
         const val WORK_TAG = "offline-country-download"
@@ -81,3 +141,25 @@ internal class WorkManagerOfflineCountryDownloadScheduler @Inject constructor(
         }
     }
 }
+
+internal fun List<WorkInfo>.toOfflineDownloadWorkState(): OfflineDownloadWorkState = when {
+    any { it.state == WorkInfo.State.RUNNING } -> OfflineDownloadWorkState.RUNNING
+    any { it.state == WorkInfo.State.ENQUEUED } -> OfflineDownloadWorkState.ENQUEUED
+    any { it.state == WorkInfo.State.BLOCKED } -> OfflineDownloadWorkState.BLOCKED
+    any { it.state == WorkInfo.State.FAILED } -> OfflineDownloadWorkState.FAILED
+    any { it.state == WorkInfo.State.CANCELLED } -> OfflineDownloadWorkState.CANCELLED
+    else -> OfflineDownloadWorkState.MISSING
+}
+
+/**
+ * Asks [OfflineCountryDownloadScheduler.workState], reading a lookup that throws as
+ * [OfflineDownloadWorkState.UNKNOWN] rather than as work that is gone.
+ */
+internal suspend fun OfflineCountryDownloadScheduler.lookupWorkState(countryId: String): OfflineDownloadWorkState =
+    try {
+        workState(countryId)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+        OfflineDownloadWorkState.UNKNOWN
+    }
