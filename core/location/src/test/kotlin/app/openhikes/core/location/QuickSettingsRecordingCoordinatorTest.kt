@@ -131,6 +131,20 @@ class QuickSettingsRecordingCoordinatorTest {
     }
 
     @Test
+    fun aStartTapNeverStopsARecordingThatStartedDuringUnlock() = runTest {
+        val recording = TileRecordingFake()
+        val coordinator = createCoordinator(recording = recording)
+        val drawn = coordinator.currentPresentation(null)
+        recording.start()
+
+        val outcome = coordinator.toggleRecording(drawn.controlState, drawn.sessionId)
+
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.RecordingChanged)
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        assertThat(recording.stopCount).isEqualTo(0)
+    }
+
+    @Test
     fun aStopMeantForAnotherRecordingEndsNothing() = runTest {
         val recording = TileRecordingFake()
         val coordinator = createCoordinator(recording = recording)

@@ -87,6 +87,10 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
 
         settleColdRecoveryIfNeeded()
         val state = recordingController.state.value
+        // A Start drawn before unlock or recovery cannot authorize stopping a newly live session.
+        if (presentedControlState == HikeRecordingControlState.IDLE && state.sessionId != null) {
+            return QuickSettingsToggleOutcome.RecordingChanged
+        }
         return when (state.phase) {
             RecordingPhase.IDLE -> handleInactiveToggle(tapPresentedAsStop, stopTarget, state)
             RecordingPhase.FAILED -> handleFailedToggle(tapPresentedAsStop, stopTarget, state)
