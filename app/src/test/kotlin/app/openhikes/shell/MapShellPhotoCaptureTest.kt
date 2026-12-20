@@ -2,6 +2,7 @@ package app.openhikes.shell
 
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PhotoMetadataCodec
 import app.openhikes.core.data.SeededPhotoGenerator
 import app.openhikes.core.map.AddPlaceRequestRelay
@@ -18,6 +19,7 @@ import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeAppReviewPrompt
@@ -158,6 +160,58 @@ class MapShellPhotoCaptureTest {
         assertThat(photoController.isBusy.value).isFalse()
     }
 
+    @Test
+    fun librarySelectionForwardsSingleBatchAndHonorsCancellationEpoch() = runTest {
+        val hikeId = HikeId("hike-batch")
+        val fakeRepo = FakeHikeRepository(listOf(recordingDraftHike(hikeId).copy(isRecording = false)))
+        val uris = listOf("content://picker/1", "content://picker/2", "content://picker/3")
+        uris.forEachIndexed { index, uri ->
+            fakeRepo.registerPickedPhotoUriForTest(
+                uriString = uri,
+                bytes = SeededPhotoGenerator.generateJpeg(index + 1),
+                assetId = "asset-$index"
+            )
+        }
+        val photoController = PhotoCaptureController()
+        var batchCalls = 0
+        val spyRepo = object : HikeRepository by fakeRepo {
+            override suspend fun addPickedPhotoUris(
+                hikeId: HikeId,
+                uriStrings: List<String>,
+                placeId: String?,
+                fallbackCoordinate: suspend () -> GeoCoordinate?,
+                shouldContinue: () -> Boolean
+            ): List<Result<HikePhoto>> {
+                batchCalls += 1
+                var count = 0
+                return fakeRepo.addPickedPhotoUris(
+                    hikeId = hikeId,
+                    uriStrings = uriStrings,
+                    placeId = placeId,
+                    fallbackCoordinate = fallbackCoordinate,
+                    shouldContinue = {
+                        if (count++ == 1) {
+                            photoController.syncBackStack(listOf("home"))
+                        }
+                        shouldContinue()
+                    }
+                )
+            }
+        }
+        val viewModel = createShellViewModel(
+            repo = spyRepo,
+            recordingController = FakeRecordingController(),
+            photoCaptureController = photoController
+        )
+
+        viewModel.onLibraryPhotosPicked(hikeId = hikeId, placeId = null, uriStrings = uris)
+        advanceUntilIdle()
+
+        assertThat(batchCalls).isEqualTo(1)
+        assertThat(fakeRepo.observeHike(hikeId).first()!!.photos).hasSize(1)
+        assertThat(photoController.isBusy.value).isFalse()
+    }
+
     private fun createExifStampedJpeg(capturedAtEpochMillis: Long): ByteArray {
         val stampedFile = File.createTempFile("shell-camera-exif-", ".jpg")
         return try {
@@ -185,7 +239,7 @@ class MapShellPhotoCaptureTest {
     )
 
     private fun createShellViewModel(
-        repo: FakeHikeRepository,
+        repo: HikeRepository,
         recordingController: FakeRecordingController,
         userSettingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         photoCaptureController: PhotoCaptureController = PhotoCaptureController()

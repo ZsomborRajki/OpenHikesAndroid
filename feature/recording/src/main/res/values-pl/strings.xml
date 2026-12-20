@@ -48,6 +48,7 @@
     <string name="recording_notice_stationary">Nadal na szlaku – rzadsze odczyty GPS, aby oszczędzać baterię.</string>
     <string name="recording_notice_auto_paused">Automatyczna przerwa na postoju. Nagrywanie wznowi się samo, gdy ruszysz dalej.</string>
     <string name="recording_failure_location_denied">Do nagrywania wędrówki potrzebne jest uprawnienie do lokalizacji.</string>
+    <string name="recording_failure_location_unavailable">Lokalizacja GPS jest teraz niedostępna na tym urządzeniu. Włącz lokalizację i spróbuj ponownie.</string>
     <string name="recording_failure_precise_required">Do rysowania dokładnych szlaków potrzebny jest dostęp do dokładnego położenia.</string>
     <string name="recording_failure_too_short">Nagraj co najmniej dwa punkty GPS przed zapisaniem wędrówki.</string>
     <string name="recording_failure_storage_unavailable">Pamięć na tym urządzeniu jest teraz niedostępna.</string>

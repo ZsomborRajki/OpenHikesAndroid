@@ -46,6 +46,7 @@
     <string name="recording_notice_stationary">Ainda na trilha — reduzindo a frequência do GPS para economizar bateria.</string>
     <string name="recording_notice_auto_paused">Pausada automaticamente enquanto você está parado. A gravação é retomada sozinha quando você volta a andar.</string>
     <string name="recording_failure_location_denied">É preciso permissão de localização para gravar uma trilha.</string>
+    <string name="recording_failure_location_unavailable">A localização GPS não está disponível neste dispositivo agora. Ative a localização e tente novamente.</string>
     <string name="recording_failure_precise_required">É preciso acesso à localização precisa para traçar trilhas exatas.</string>
     <string name="recording_failure_too_short">Grave pelo menos dois pontos GPS antes de salvar uma trilha.</string>
     <string name="recording_failure_storage_unavailable">O armazenamento não está disponível neste dispositivo agora.</string>

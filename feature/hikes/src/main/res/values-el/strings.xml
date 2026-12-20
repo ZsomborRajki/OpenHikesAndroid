@@ -187,6 +187,7 @@
     <string name="walk_reason_ended">Τερματίστηκε</string>
     <string name="walk_error_location_denied">Επιτρέψτε την πρόσβαση στην τοποθεσία για να ακολουθήσετε ένα μονοπάτι.</string>
     <string name="walk_error_precise_location_required">Επιτρέψτε την πρόσβαση στην ακριβή τοποθεσία για να ακολουθείτε ένα μονοπάτι με ακρίβεια.</string>
+    <string name="walk_error_location_unavailable">Η τοποθεσία GPS δεν είναι διαθέσιμη σε αυτήν τη συσκευή αυτήν τη στιγμή. Ενεργοποιήστε την Τοποθεσία και δοκιμάστε ξανά.</string>
     <string name="hikes_open_gpx_failed_title">Δεν ήταν δυνατή η εισαγωγή του αρχείου GPX</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
     <string name="hikes_track_choice_title">Εισαγωγή διαδρομών</string>

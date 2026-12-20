@@ -105,6 +105,20 @@ object OpenHikesIcons {
 
     @DrawableRes val PoiParking: Int = R.drawable.ic_poi_parking_24
 
+    @DrawableRes val PoiHospital: Int = R.drawable.ic_poi_hospital_24
+
+    @DrawableRes val PoiPharmacy: Int = R.drawable.ic_poi_pharmacy_24
+
+    @DrawableRes val PoiTrain: Int = R.drawable.ic_poi_train_24
+
+    @DrawableRes val PoiBus: Int = R.drawable.ic_poi_bus_24
+
+    @DrawableRes val PoiHotel: Int = R.drawable.ic_poi_hotel_24
+
+    @DrawableRes val PoiRestaurant: Int = R.drawable.ic_poi_restaurant_24
+
+    @DrawableRes val PoiCafe: Int = R.drawable.ic_poi_cafe_24
+
     @DrawableRes val VolumeUp: Int = R.drawable.ic_volume_up_24
 
     @DrawableRes val VolumeOff: Int = R.drawable.ic_volume_off_24

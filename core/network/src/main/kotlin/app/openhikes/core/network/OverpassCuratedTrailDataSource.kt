@@ -19,6 +19,8 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -99,7 +101,7 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
                 }
                 trail?.takeIf { candidate -> boxes.any { box -> candidate.bounds.intersects(box) } }
             }.sortedWith(
-                compareBy<CuratedTrail> { RouteGeometry.distanceMeters(area.center, it.trailhead) }
+                compareBy<CuratedTrail> { RouteGeometry.distanceMeters(area.center, it.pinCoordinate) }
                     .thenBy { it.relationId }
             ).take(limit)
         }
@@ -111,7 +113,7 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
         }
     }
 
-    private fun querySingleRequest(
+    private suspend fun querySingleRequest(
         boxes: List<CuratedTrailBoundingBox>,
         center: GeoCoordinate,
         limit: Int
@@ -121,9 +123,10 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
         return when (val outcome = overpassClient.execute(query, CuratedTrailOverpassDecoder::fromListingWithLines)) {
             is OverpassOutcome.Failed -> CuratedTrailOutcome.Failed(outcome.failure.toCuratedTrailOutage())
             is OverpassOutcome.Success -> {
+                currentCoroutineContext().ensureActive()
                 val trails = outcome.value
                     .sortedWith(
-                        compareBy<CuratedTrail> { RouteGeometry.distanceMeters(center, it.trailhead) }
+                        compareBy<CuratedTrail> { RouteGeometry.distanceMeters(center, it.pinCoordinate) }
                             .thenBy { it.relationId }
                     )
                     .take(limit)
@@ -133,7 +136,7 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
         }
     }
 
-    private fun queryListingThenGeometry(
+    private suspend fun queryListingThenGeometry(
         boxes: List<CuratedTrailBoundingBox>,
         center: GeoCoordinate,
         limit: Int
@@ -142,11 +145,14 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
             ?: return CuratedTrailOutcome.Trails(emptyList())
         return when (val outcome = overpassClient.execute(listingQuery, CuratedTrailOverpassDecoder::fromListing)) {
             is OverpassOutcome.Failed -> CuratedTrailOutcome.Failed(outcome.failure.toCuratedTrailOutage())
-            is OverpassOutcome.Success -> resolveListingCandidates(outcome.value, center, limit)
+            is OverpassOutcome.Success -> {
+                currentCoroutineContext().ensureActive()
+                resolveListingCandidates(outcome.value, center, limit)
+            }
         }
     }
 
-    private fun resolveListingCandidates(
+    private suspend fun resolveListingCandidates(
         listings: List<CuratedListing>,
         center: GeoCoordinate,
         limit: Int
@@ -156,41 +162,42 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
                 compareBy<CuratedListing> { RouteGeometry.distanceMeters(center, it.bounds.center) }
                     .thenBy { it.relationId }
             )
+            .distinctBy { it.relationId }
             .take(limit.coerceAtMost(CuratedTrailQuery.GEOMETRY_BATCH_LIMIT))
         return if (candidates.isEmpty()) {
             CuratedTrailOutcome.Trails(emptyList(), isComplete = true)
         } else {
-            resolveCandidateGeometries(candidates.map { it.relationId })
+            resolveCandidateGeometries(candidates)
         }
     }
 
-    private fun resolveCandidateGeometries(orderedIds: List<Long>): CuratedTrailOutcome {
+    private suspend fun resolveCandidateGeometries(candidates: List<CuratedListing>): CuratedTrailOutcome {
         val resolved = LinkedHashMap<Long, CuratedTrail>()
         val missingIds = ArrayList<Long>()
-        for (id in orderedIds) {
-            val cached = readCachedTrail(id)
-            if (cached != null) resolved[id] = cached else missingIds.add(id)
+        for (candidate in candidates) {
+            val cached = readCachedTrail(candidate.relationId)
+            if (cached != null) resolved[candidate.relationId] = cached else missingIds.add(candidate.relationId)
         }
         val geomQuery = missingIds.takeIf { it.isNotEmpty() }?.let(CuratedTrailQuery::geometryQuery)
         return if (geomQuery == null) {
-            CuratedTrailOutcome.Trails(orderedIds.mapNotNull(resolved::get), isComplete = true)
+            CuratedTrailOutcome.Trails(candidates.mapNotNull { resolved[it.relationId] }, isComplete = true)
         } else {
-            when (
-                val outcome = overpassClient.execute(geomQuery) { bytes ->
-                    CuratedTrailOverpassDecoder.fromGeometry(bytes, missingIds.toSet())
-                }
-            ) {
+            currentCoroutineContext().ensureActive()
+            val outcome = overpassClient.execute(geomQuery) { bytes ->
+                CuratedTrailOverpassDecoder.fromGeometry(bytes, missingIds.toSet())
+            }
+            currentCoroutineContext().ensureActive()
+            when (outcome) {
                 is OverpassOutcome.Failed -> {
                     val outage = outcome.failure.toCuratedTrailOutage()
-                    if (resolved.isNotEmpty()) {
-                        CuratedTrailOutcome.Trails(
-                            trails = orderedIds.mapNotNull(resolved::get),
-                            isComplete = false,
-                            outage = outage
-                        )
-                    } else {
-                        CuratedTrailOutcome.Failed(outage)
+                    val trails = candidates.map { candidate ->
+                        resolved[candidate.relationId] ?: CuratedTrailOverpassDecoder.toListedOnlyTrail(candidate)
                     }
+                    CuratedTrailOutcome.Trails(
+                        trails = trails,
+                        isComplete = false,
+                        outage = outage
+                    )
                 }
                 is OverpassOutcome.Success -> {
                     val completion = outcome.value
@@ -199,7 +206,7 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
                         resolved[trail.relationId] = trail
                     }
                     CuratedTrailOutcome.Trails(
-                        trails = orderedIds.mapNotNull(resolved::get),
+                        trails = candidates.mapNotNull { resolved[it.relationId] },
                         isComplete = true
                     )
                 }
@@ -218,11 +225,15 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
     }
 
     private fun saveCachedTrails(trails: List<CuratedTrail>) {
-        if (trails.isEmpty()) return
-        for (trail in trails) {
-            val name = trailName(trail.relationId) ?: continue
-            val record = runCatching { json.encodeToString(CachedTrailRecord.from(trail)) }.getOrNull()
-            if (record != null) directory.write(name, record.encodeToByteArray())
+        val cacheable = trails.mapNotNull { trail ->
+            val name = trailName(trail.relationId) ?: return@mapNotNull null
+            val record = CachedTrailRecord.from(trail) ?: return@mapNotNull null
+            name to record
+        }
+        if (cacheable.isEmpty()) return
+        for ((name, record) in cacheable) {
+            val encoded = runCatching { json.encodeToString(record) }.getOrNull()
+            if (encoded != null) directory.write(name, encoded.encodeToByteArray())
         }
         directory.trim(MAX_CACHED_TRAILS)
     }
@@ -244,12 +255,13 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
         val facts: CuratedTrailFacts,
         val notes: String? = null
     ) {
-        fun toDomain(): CuratedTrail {
+        fun toDomain(): CuratedTrail? {
             val route = latitudes.indices.mapNotNull { i ->
                 val lat = latitudes[i]
                 val lon = longitudes.getOrNull(i) ?: return@mapNotNull null
                 RouteCoordinate(latitude = lat, longitude = lon)
             }
+            if (route.size < 2 || !distanceMeters.isFinite() || distanceMeters <= 0.0) return null
             return CuratedTrail(
                 relationId = relationId,
                 title = title,
@@ -263,18 +275,26 @@ internal class HttpOverpassCuratedTrailDataSource @Inject constructor(
         }
 
         companion object {
-            fun from(trail: CuratedTrail): CachedTrailRecord = CachedTrailRecord(
-                relationId = trail.relationId,
-                title = trail.title,
-                latitudes = trail.route.map { it.latitude },
-                longitudes = trail.route.map { it.longitude },
-                distanceMeters = trail.distanceMeters,
-                trailheadLat = trail.trailhead.latitude,
-                trailheadLon = trail.trailhead.longitude,
-                bounds = trail.bounds,
-                facts = trail.facts,
-                notes = trail.notes
-            )
+            fun from(trail: CuratedTrail): CachedTrailRecord? {
+                val trailhead = trail.trailhead
+                val hasValidDistance = trail.distanceMeters.isFinite() && trail.distanceMeters > 0.0
+                return if (trailhead == null || !trail.hasRoute || !hasValidDistance) {
+                    null
+                } else {
+                    CachedTrailRecord(
+                        relationId = trail.relationId,
+                        title = trail.title,
+                        latitudes = trail.route.map { it.latitude },
+                        longitudes = trail.route.map { it.longitude },
+                        distanceMeters = trail.distanceMeters,
+                        trailheadLat = trailhead.latitude,
+                        trailheadLon = trailhead.longitude,
+                        bounds = trail.bounds,
+                        facts = trail.facts,
+                        notes = trail.notes
+                    )
+                }
+            }
         }
     }
 

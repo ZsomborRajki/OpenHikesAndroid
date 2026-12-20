@@ -822,16 +822,32 @@ class DefaultOfflineCountryRepositoryTest {
         val enqueuedIds = mutableListOf<String>()
         val continuedIds = mutableListOf<String>()
         val cancelledIds = mutableListOf<String>()
-        override fun enqueue(countryId: String) {
+        val workStates = mutableMapOf<String, OfflineDownloadWorkState>()
+        var nextEnqueueResult: OfflineDownloadEnqueueResult = OfflineDownloadEnqueueResult.ENQUEUED
+        var enqueueGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun enqueue(countryId: String): OfflineDownloadEnqueueResult {
             enqueuedIds.add(countryId)
+            enqueueGate?.await()
+            val result = nextEnqueueResult
+            if (result == OfflineDownloadEnqueueResult.ENQUEUED) {
+                workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
+            }
+            return result
         }
 
-        override fun enqueueContinuation(countryId: String) {
+        override suspend fun enqueueContinuation(countryId: String): OfflineDownloadEnqueueResult {
             continuedIds.add(countryId)
+            workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
+            return OfflineDownloadEnqueueResult.ENQUEUED
         }
 
-        override fun cancel(countryId: String) {
+        override suspend fun workState(countryId: String): OfflineDownloadWorkState =
+            workStates[countryId] ?: OfflineDownloadWorkState.MISSING
+
+        override suspend fun cancel(countryId: String) {
             cancelledIds.add(countryId)
+            workStates[countryId] = OfflineDownloadWorkState.CANCELLED
         }
     }
 

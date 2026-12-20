@@ -44,7 +44,12 @@ data class RecordingSessionState(
      */
     val libraryUnavailable: Boolean = false,
     /** A hike waiting unsaved in the journal, which no new recording may replace. */
-    val keptRecording: KeptRecording? = null
+    val keptRecording: KeptRecording? = null,
+    /**
+     * Whether this process has settled cold-start journal recovery (or started a session), so
+     * [RecordingPhase.IDLE] is authoritative rather than an unverified initial state.
+     */
+    val recoverySettled: Boolean = false
 ) {
     val isActive: Boolean
         get() = when (phase) {

@@ -46,6 +46,7 @@
     <string name="recording_notice_stationary">Ancora sul sentiero – GPS meno frequente per risparmiare batteria.</string>
     <string name="recording_notice_auto_paused">In pausa automatica da fermo. La registrazione riprende da sola quando ti rimetti in cammino.</string>
     <string name="recording_failure_location_denied">Per registrare un’escursione serve l’autorizzazione alla posizione.</string>
+    <string name="recording_failure_location_unavailable">La posizione GPS non è disponibile su questo dispositivo in questo momento. Attiva la posizione e riprova.</string>
     <string name="recording_failure_precise_required">Per tracciare sentieri precisi serve l’accesso alla posizione esatta.</string>
     <string name="recording_failure_too_short">Registra almeno due punti GPS prima di salvare un’escursione.</string>
     <string name="recording_failure_storage_unavailable">Lo spazio di archiviazione non è disponibile su questo dispositivo in questo momento.</string>

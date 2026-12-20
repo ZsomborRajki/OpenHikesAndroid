@@ -1,7 +1,7 @@
 package app.openhikes.core.data
 
 import android.database.SQLException
-import android.database.sqlite.SQLiteConstraintException
+import androidx.room.withTransaction
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.photos.HikeArchiveLimits
@@ -10,7 +10,7 @@ import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.common.photos.PhotoCreditWording
 import app.openhikes.core.common.photos.PreparedHikeArchive
-import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
@@ -23,9 +23,10 @@ import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoSearchPlan
+import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.LibraryPhotoMatch
-import app.openhikes.core.model.PhotoMatchEvidence
 import app.openhikes.core.model.PickedPhotoPlacement
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -47,12 +48,13 @@ import kotlinx.coroutines.withContext
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 internal class HikePhotoImportStore(
+    private val database: OpenHikesDatabase,
     private val hikeDao: HikeDao,
     private val trailPointDao: TrailPointDao,
-    private val hikeWalkDao: HikeWalkDao,
+    hikeWalkDao: HikeWalkDao,
     private val hikePhotoDao: HikePhotoDao,
     private val photoStore: HikePhotoStore,
-    private val photoLibraryMirror: PhotoLibraryMirror,
+    photoLibraryMirror: PhotoLibraryMirror,
     private val photoFileIo: PhotoFileIo,
     private val cameraCaptureTempStore: CameraCaptureTempStore,
     private val clock: OpenHikesClock,
@@ -62,9 +64,27 @@ internal class HikePhotoImportStore(
     private val shareCache: ShareCache,
     private val creditWording: PhotoCreditWording,
     private val archiveStagingDir: () -> File,
-    private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() }
+    private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() },
+    buildSearchPlan: (List<RouteCoordinate>, List<HikeWalk>) -> HikePhotoSearchPlan = { route, walks ->
+        HikePhotoSearchPlan.build(route = route, walks = walks, profileRoute = true)
+    }
 ) {
     private val shareFiles = shareCache.hikes
+    private val searchPlanLoader = HikePhotoSearchPlanLoader(
+        database = database,
+        hikeDao = hikeDao,
+        hikeWalkDao = hikeWalkDao,
+        defaultDispatcher = defaultDispatcher,
+        buildSearchPlan = buildSearchPlan
+    )
+    private val rowWriter = PlacedPhotoRowWriter(hikeDao, hikePhotoDao, photoStore, searchPlanLoader)
+    private val mirroredCameraPhotoLinker = MirroredCameraPhotoLinker(
+        database = database,
+        trailPointDao = trailPointDao,
+        hikePhotoDao = hikePhotoDao,
+        photoStore = photoStore,
+        photoLibraryMirror = photoLibraryMirror
+    )
     private val archiveStagingLock = Mutex()
 
     suspend fun addCameraPhoto(
@@ -78,7 +98,7 @@ internal class HikePhotoImportStore(
         if (shouldFailFirstSave()) {
             Result.failure(IOException("Simulated photo save failure"))
         } else {
-            runPhotoCatching {
+            val committed = runPhotoCatching {
                 val resolvedTime = resolveCameraCaptureTimestamp(rawBytes, capturedAtEpochMillis)
                 val photoId = UUID.randomUUID().toString()
                 val writeResult = photoStore.writeCameraJpeg(photoId, rawBytes)
@@ -86,19 +106,21 @@ internal class HikePhotoImportStore(
                 if (writtenFile == null) {
                     Result.failure(writeResult.exceptionOrNull() ?: IOException("Unable to store photo"))
                 } else {
-                    val committed = commitCameraPhotoRow(
+                    commitCameraPhotoRow(
                         hikeId = hikeId,
                         photoId = photoId,
                         capturedAtEpochMillis = resolvedTime,
                         coordinate = coordinate,
                         placeId = placeId,
                         writtenFile = writtenFile
-                    )
-                    committed.onSuccess { saved ->
-                        if (saveToSystemLibrary) {
-                            mirrorCapturedPhotoBestEffort(saved, writtenFile)
-                        }
-                    }
+                    ).map { saved -> saved to writtenFile }
+                }
+            }
+            committed.map { (saved, writtenFile) ->
+                if (saveToSystemLibrary) {
+                    mirroredCameraPhotoLinker.mirrorAndLinkBestEffort(saved, writtenFile) ?: saved
+                } else {
+                    saved
                 }
             }
         }
@@ -110,6 +132,22 @@ internal class HikePhotoImportStore(
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
         placeId: String?
+    ): Result<HikePhoto> = addPickedPhoto(
+        hikeId = hikeId,
+        bytes = bytes,
+        assetLocalIdentifier = assetLocalIdentifier,
+        fallbackCoordinate = fallbackCoordinate,
+        placeId = placeId,
+        selectionPlan = searchPlanLoader.newSelection(hikeId)
+    )
+
+    private suspend fun addPickedPhoto(
+        hikeId: HikeId,
+        bytes: ByteArray,
+        assetLocalIdentifier: String?,
+        fallbackCoordinate: GeoCoordinate?,
+        placeId: String?,
+        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope
     ): Result<HikePhoto> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
             Result.failure(IOException("Simulated photo import failure"))
@@ -127,7 +165,8 @@ internal class HikePhotoImportStore(
                         extension = extension,
                         assetLocalIdentifier = assetLocalIdentifier,
                         fallbackCoordinate = fallbackCoordinate,
-                        placeId = placeId
+                        placeId = placeId,
+                        selectionPlan = selectionPlan
                     )
                 }
             }
@@ -139,6 +178,44 @@ internal class HikePhotoImportStore(
         uriString: String,
         fallbackCoordinate: GeoCoordinate?,
         placeId: String?
+    ): Result<HikePhoto> = addPickedPhotoUri(
+        hikeId = hikeId,
+        uriString = uriString,
+        fallbackCoordinate = fallbackCoordinate,
+        placeId = placeId,
+        selectionPlan = searchPlanLoader.newSelection(hikeId)
+    )
+
+    suspend fun addPickedPhotoUris(
+        hikeId: HikeId,
+        uriStrings: List<String>,
+        placeId: String?,
+        fallbackCoordinate: suspend () -> GeoCoordinate?,
+        shouldContinue: () -> Boolean
+    ): List<Result<HikePhoto>> {
+        val selectionPlan = searchPlanLoader.newSelection(hikeId)
+        val results = ArrayList<Result<HikePhoto>>(uriStrings.size)
+        for (uriString in uriStrings) {
+            if (!shouldContinue()) break
+            results.add(
+                addPickedPhotoUri(
+                    hikeId = hikeId,
+                    uriString = uriString,
+                    fallbackCoordinate = fallbackCoordinate(),
+                    placeId = placeId,
+                    selectionPlan = selectionPlan
+                )
+            )
+        }
+        return results
+    }
+
+    private suspend fun addPickedPhotoUri(
+        hikeId: HikeId,
+        uriString: String,
+        fallbackCoordinate: GeoCoordinate?,
+        placeId: String?,
+        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope
     ): Result<HikePhoto> {
         val payload = photoFileIo.readPickedUri(uriString)
             ?: return Result.failure(IOException("Unable to read picked photo"))
@@ -147,7 +224,8 @@ internal class HikePhotoImportStore(
             bytes = payload.bytes,
             assetLocalIdentifier = payload.assetLocalIdentifier,
             fallbackCoordinate = fallbackCoordinate,
-            placeId = placeId
+            placeId = placeId,
+            selectionPlan = selectionPlan
         )
     }
 
@@ -463,96 +541,51 @@ internal class HikePhotoImportStore(
         extension: String,
         assetLocalIdentifier: String?,
         fallbackCoordinate: GeoCoordinate?,
-        placeId: String?
+        placeId: String?,
+        selectionPlan: HikePhotoSearchPlanLoader.SelectionScope
     ): Result<HikePhoto> {
-        val initialPlan = if (placeId == null) buildSearchPlan(hikeId) else null
         val metadata = withContext(defaultDispatcher) { PhotoMetadataCodec.readMetadata(bytes) }
         val nowMillis = clock.now().toEpochMilli()
         val photoId = UUID.randomUUID().toString()
         photoStore.writeOriginal(photoId, bytes, extension).getOrElse {
             return Result.failure(it)
         }
-        val activePlan = if (placeId == null) {
-            val latest = buildSearchPlan(hikeId)
-            if (latest != null && initialPlan != null && latest.fingerprint != initialPlan.fingerprint) {
-                latest
-            } else {
-                initialPlan
+        val normalizedAssetId = assetLocalIdentifier?.takeIf { id -> id.isNotBlank() }
+        var committed: Result<HikePhoto>? = null
+        var attempts = 0
+        while (committed == null && attempts < MAX_PICKED_PLACEMENT_ATTEMPTS) {
+            attempts++
+            val activePlan = if (placeId == null) selectionPlan.resolveCurrent() else null
+            val resolution = withContext(defaultDispatcher) {
+                PickedPhotoPlacement.resolve(
+                    metadata = metadata,
+                    plan = activePlan,
+                    fallbackCoordinate = fallbackCoordinate,
+                    nowEpochMillis = nowMillis
+                )
             }
-        } else {
-            null
-        }
-        val resolution = withContext(defaultDispatcher) {
-            PickedPhotoPlacement.resolve(
-                metadata = metadata,
-                plan = activePlan,
-                fallbackCoordinate = fallbackCoordinate,
-                nowEpochMillis = nowMillis
+            committed = rowWriter.commitPicked(
+                hikeId = hikeId,
+                candidate = HikePhoto(
+                    id = photoId,
+                    hikeId = hikeId,
+                    capturedAtEpochMillis = resolution.capturedAtEpochMillis,
+                    pathExtension = extension,
+                    coordinate = resolution.coordinate,
+                    assetLocalIdentifier = normalizedAssetId,
+                    matchEvidence = resolution.matchEvidence,
+                    placeId = resolveExistingPlaceId(hikeId, placeId)
+                ),
+                planFingerprint = activePlan?.fingerprint,
+                findExisting = { findExistingByAsset(hikeId, normalizedAssetId, placeId) }
             )
         }
-        return commitPickedPhotoRow(
-            hikeId = hikeId,
-            photoId = photoId,
-            extension = extension,
-            capturedAtEpochMillis = resolution.capturedAtEpochMillis,
-            coordinate = resolution.coordinate,
-            matchEvidence = resolution.matchEvidence,
-            assetLocalIdentifier = assetLocalIdentifier,
-            placeId = placeId
-        )
-    }
-
-    private suspend fun commitPickedPhotoRow(
-        hikeId: HikeId,
-        photoId: String,
-        extension: String,
-        capturedAtEpochMillis: Long,
-        coordinate: GeoCoordinate?,
-        matchEvidence: PhotoMatchEvidence?,
-        assetLocalIdentifier: String?,
-        placeId: String?
-    ): Result<HikePhoto> {
-        val normalizedAssetId = assetLocalIdentifier?.takeIf { it.isNotBlank() }
-        val candidate = HikePhoto(
-            id = photoId,
-            hikeId = hikeId,
-            capturedAtEpochMillis = capturedAtEpochMillis,
-            pathExtension = extension,
-            coordinate = coordinate,
-            assetLocalIdentifier = normalizedAssetId,
-            matchEvidence = matchEvidence,
-            placeId = resolveExistingPlaceId(hikeId, placeId)
-        )
-        val hikeExists = hikeDao.getHikeById(hikeId.value) != null
-        return if (!hikeExists) {
-            photoStore.deleteFiles(candidate)
-            Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-        } else {
-            insertPickedPhotoAtomically(hikeId, candidate, normalizedAssetId, placeId)
+        return committed ?: run {
+            photoStore.deleteFiles(
+                HikePhoto(id = photoId, hikeId = hikeId, capturedAtEpochMillis = nowMillis, pathExtension = extension)
+            )
+            Result.failure(IOException("The hike's route kept changing while the photo was placed"))
         }
-    }
-
-    private suspend fun insertPickedPhotoAtomically(
-        hikeId: HikeId,
-        candidate: HikePhoto,
-        normalizedAssetId: String?,
-        requestedPlaceId: String?
-    ): Result<HikePhoto> = try {
-        val insertedRowId = hikePhotoDao.insert(candidate.toEntity())
-        if (insertedRowId != -1L) {
-            Result.success(candidate)
-        } else {
-            photoStore.deleteFiles(candidate)
-            val winner = findExistingByAsset(hikeId, normalizedAssetId, requestedPlaceId)
-            if (winner != null) {
-                Result.success(winner)
-            } else {
-                Result.failure(IOException("Duplicate photo conflict for ${candidate.id}"))
-            }
-        }
-    } catch (error: SQLException) {
-        photoStore.deleteFiles(candidate)
-        Result.failure(error)
     }
 
     private suspend fun persistDiscoveredBytes(
@@ -567,83 +600,39 @@ internal class HikePhotoImportStore(
             return Result.failure(it)
         }
         val normalizedAssetId = match.asset.localIdentifier.takeIf { it.isNotBlank() }
-        val candidate = HikePhoto(
-            id = photoId,
+        return rowWriter.commitDiscovered(
             hikeId = hikeId,
-            capturedAtEpochMillis = match.asset.createdAtEpochMillis,
-            pathExtension = extension,
-            coordinate = match.coordinate,
-            assetLocalIdentifier = normalizedAssetId,
-            matchEvidence = match.evidence
+            candidate = HikePhoto(
+                id = photoId,
+                hikeId = hikeId,
+                capturedAtEpochMillis = match.asset.createdAtEpochMillis,
+                pathExtension = extension,
+                coordinate = match.coordinate,
+                assetLocalIdentifier = normalizedAssetId,
+                matchEvidence = match.evidence
+            ),
+            expectedFingerprint = expectedPlanFingerprint
         )
-        val currentPlan = buildSearchPlan(hikeId)
-        val pinStillHolds = currentPlan != null && currentPlan.fingerprint == expectedPlanFingerprint
-        return if (!pinStillHolds) {
-            photoStore.deleteFiles(candidate)
-            Result.success(null)
-        } else {
-            insertDiscoveredPhotoAtomically(hikeId, candidate, normalizedAssetId)
-        }
     }
 
-    private suspend fun insertDiscoveredPhotoAtomically(
-        hikeId: HikeId,
-        candidate: HikePhoto,
-        normalizedAssetId: String?
-    ): Result<HikePhoto?> = try {
-        val insertedRowId = hikePhotoDao.insert(candidate.toEntity())
-        if (insertedRowId != -1L) {
-            Result.success(candidate)
-        } else {
-            photoStore.deleteFiles(candidate)
-            val winner = normalizedAssetId?.let { hikePhotoDao.findByHikeAndAssetId(hikeId.value, it)?.toDomain() }
-            Result.success(winner)
-        }
-    } catch (error: SQLException) {
-        photoStore.deleteFiles(candidate)
-        Result.failure(error)
-    }
-
-    private suspend fun mirrorCapturedPhotoBestEffort(photo: HikePhoto, writtenFile: File) {
-        val bytes = runCatching { writtenFile.readBytes() }.getOrNull() ?: return
-        val mirroredAssetId = photoLibraryMirror.saveCameraPhoto(
-            jpegBytes = bytes,
-            capturedAtEpochMillis = photo.capturedAtEpochMillis,
-            coordinate = photo.coordinate
-        ).getOrNull()?.takeIf { it.isNotBlank() } ?: return
-        try {
-            linkOrDeduplicateMirroredAsset(photo, mirroredAssetId)
-        } catch (_: SQLiteConstraintException) {
-            runCatching { linkOrDeduplicateMirroredAsset(photo, mirroredAssetId) }
-        }
-    }
-
-    private suspend fun linkOrDeduplicateMirroredAsset(photo: HikePhoto, mirroredAssetId: String) {
-        val concurrentDuplicate = hikePhotoDao.findByHikeAndAssetId(photo.hikeId.value, mirroredAssetId)
-        if (concurrentDuplicate != null && concurrentDuplicate.id != photo.id) {
-            val mergedPlaceId = photo.placeId ?: concurrentDuplicate.placeId
-            hikePhotoDao.updatePlaceId(photo.hikeId.value, photo.id, mergedPlaceId)
-            hikePhotoDao.deleteById(photo.hikeId.value, concurrentDuplicate.id)
-            hikePhotoDao.linkAssetIdentifier(photo.hikeId.value, photo.id, mirroredAssetId)
-            photoStore.deleteFiles(concurrentDuplicate.toDomain())
-        } else {
-            hikePhotoDao.linkAssetIdentifier(photo.hikeId.value, photo.id, mirroredAssetId)
-        }
-    }
-
+    /**
+     * Resolves the photo that currently owns [assetLocalIdentifier] and refiles it under a still
+     * valid [requestedPlaceId] in one transaction, so a camera capture taking over the asset in the
+     * meantime is the one refiled and returned, never a row that is already gone.
+     */
     private suspend fun findExistingByAsset(
         hikeId: HikeId,
         assetLocalIdentifier: String?,
         requestedPlaceId: String?
     ): HikePhoto? {
-        val assetId = assetLocalIdentifier?.takeIf { it.isNotBlank() }
-        val existing = assetId?.let { hikePhotoDao.findByHikeAndAssetId(hikeId.value, it) }
-        return if (existing == null) {
-            null
-        } else {
+        val assetId = assetLocalIdentifier?.takeIf { it.isNotBlank() } ?: return null
+        return database.withTransaction {
+            val existing = hikePhotoDao.findByHikeAndAssetId(hikeId.value, assetId)
+                ?: return@withTransaction null
             val targetPlaceId = resolveExistingPlaceId(hikeId, requestedPlaceId)
             if (targetPlaceId != null && existing.placeId != targetPlaceId) {
-                hikePhotoDao.updatePlaceId(hikeId.value, existing.id, targetPlaceId)
+                val updatedRows = hikePhotoDao.updatePlaceId(hikeId.value, existing.id, targetPlaceId)
+                check(updatedRows == 1) { "Failed to refile photo ${existing.id}: updated $updatedRows rows" }
                 existing.copy(placeId = targetPlaceId).toDomain()
             } else {
                 existing.toDomain()
@@ -679,18 +668,6 @@ internal class HikePhotoImportStore(
         return if (entity != null && entity.hikeId == hikeId.value) id else null
     }
 
-    private suspend fun buildSearchPlan(hikeId: HikeId): HikePhotoSearchPlan? {
-        hikeDao.getHikeById(hikeId.value) ?: return null
-        val chunks = hikeDao.getRouteChunks(hikeId.value)
-        val route = withContext(defaultDispatcher) {
-            RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
-        }
-        val walks = hikeWalkDao.getByHikeId(hikeId.value).map { it.toDomain() }
-        return withContext(defaultDispatcher) {
-            HikePhotoSearchPlan.build(route = route, walks = walks, profileRoute = true)
-        }
-    }
-
     private suspend fun <T> runPhotoCatching(block: suspend () -> Result<T>): Result<T> = try {
         block()
     } catch (cancelled: CancellationException) {
@@ -707,5 +684,8 @@ internal class HikePhotoImportStore(
         const val STAGED_ARCHIVE_PREFIX = "hike-archive-"
         const val MAX_SEEDED_PHOTOS = 24
         const val SEED_PHOTO_STEP_MILLIS = 60_000L
+
+        /** Placements of one picked photo before a route edited faster than it is placed fails it. */
+        const val MAX_PICKED_PLACEMENT_ATTEMPTS = 3
     }
 }

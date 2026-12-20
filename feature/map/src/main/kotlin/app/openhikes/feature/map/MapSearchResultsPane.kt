@@ -278,9 +278,17 @@ private fun MapSearchCommunityRow(
     onClick: () -> Unit
 ) {
     val tint = parseHexColorOrDefault(listing.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
-    val distance = HikeMetricsFormatter.formatDistance(listing.distanceMeters, distanceUnit)
+    val distance = listing.distanceMeters
+        .takeIf { it > 0.0 }
+        ?.let { HikeMetricsFormatter.formatDistance(it, distanceUnit) }
+    val status = if (listing.isListedOnly) {
+        stringResource(app.openhikes.core.ui.R.string.community_listing_route_not_loaded)
+    } else {
+        null
+    }
     val subtitle = listOfNotNull(
         distance,
+        status,
         listing.facts.waymark?.ref?.takeIf { it.isNotBlank() },
         listing.facts.betweenText?.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
@@ -308,13 +316,15 @@ private fun MapSearchCommunityRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (isImported) SavedBadgeChip()
         }

@@ -16,19 +16,14 @@ import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.model.ReliefHeights
 import kotlin.time.Duration.Companion.milliseconds
 import org.maplibre.compose.expressions.dsl.all
-import org.maplibre.compose.expressions.dsl.any
-import org.maplibre.compose.expressions.dsl.asBoolean
 import org.maplibre.compose.expressions.dsl.asNumber
-import org.maplibre.compose.expressions.dsl.asString
 import org.maplibre.compose.expressions.dsl.case
 import org.maplibre.compose.expressions.dsl.const
-import org.maplibre.compose.expressions.dsl.eq
 import org.maplibre.compose.expressions.dsl.feature
 import org.maplibre.compose.expressions.dsl.image
 import org.maplibre.compose.expressions.dsl.interpolate
 import org.maplibre.compose.expressions.dsl.linear
 import org.maplibre.compose.expressions.dsl.lte
-import org.maplibre.compose.expressions.dsl.neq
 import org.maplibre.compose.expressions.dsl.switch
 import org.maplibre.compose.expressions.dsl.zoom
 import org.maplibre.compose.expressions.value.LineCap
@@ -57,18 +52,20 @@ private const val OPENHIKES_EXTRAS_MIN_ZOOM = 4
 private const val RELIEF_MAX_ZOOM = 15
 private const val CONTOUR_BUFFER = 64
 private const val CONTOUR_TOLERANCE = 0.25f
-private const val BUILDINGS_MIN_ZOOM = 13f
+private const val BUILDINGS_MIN_ZOOM = 14f
+private const val BUILDINGS_OUTLINE_MIN_ZOOM = 15f
+private const val BUILDINGS_OUTLINE_WIDTH_DP = 0.5f
 private const val BRIDGE_AREAS_MIN_ZOOM = 12f
 private const val PRIMARY_POIS_MIN_ZOOM = 14f
+private const val AMENITY_POIS_MIN_ZOOM = 15f
 private const val MICRO_POIS_MIN_ZOOM = 15f
 private const val PARKS_OPACITY = 0.28f
 private const val LANDCOVER_OPACITY = 0.85f
-private const val LANDUSE_OPACITY = 0.60f
-private const val BUILDINGS_OPACITY = 0.78f
-private const val ROAD_CASING_WIDTH_DP = 2.4f
-private const val ROAD_WIDTH_DP = 1.5f
+private const val LANDUSE_OPACITY = 0.68f
+private const val BUILDINGS_OPACITY = 0.82f
 private const val BOUNDARY_WIDTH_DP = 1.1f
 private const val POI_ICON_SIZE_DP = 16
+private const val AMENITY_POI_ICON_SIZE_DP = 14
 private const val MICRO_POI_ICON_SIZE_DP = 14
 private const val SUMMIT_ICON_SIZE_DP = 11
 private const val SUMMITS_MIN_ZOOM = 11f
@@ -139,23 +136,54 @@ internal object OpenHikesPoiStyle {
     val VIEWPOINT_KINDS: List<String> = listOf("viewpoint")
     val PEAK_KINDS: List<String> = listOf("peak", "volcano")
     val SADDLE_KINDS: List<String> = listOf("saddle", "mountain_pass")
-    val PARKING_KINDS: List<String> = listOf("parking")
+    val PARKING_KINDS: List<String> = listOf("parking", "bicycle_parking")
+    val CAMP_KINDS: List<String> = listOf("camp_site", "caravan_site")
+    val HOSPITAL_KINDS: List<String> = listOf("hospital", "clinic", "doctors")
+    val PHARMACY_KINDS: List<String> = listOf("pharmacy")
+    val TRANSIT_STATION_KINDS: List<String> =
+        listOf("station", "halt", "tram_stop", "bus_station", "subway_entrance", "ferry_terminal")
+    val BUS_STOP_KINDS: List<String> = listOf("bus_stop")
+    val HOTEL_KINDS: List<String> = listOf("hotel", "hostel", "guest_house", "motel", "chalet")
+    val RESTAURANT_KINDS: List<String> = listOf("restaurant", "pub", "bar", "fast_food", "biergarten")
+    val CAFE_KINDS: List<String> = listOf("cafe")
 
     val PRIMARY_KINDS: List<String> =
-        WATER_KINDS + TOILET_KINDS + SHELTER_KINDS + VIEWPOINT_KINDS + PARKING_KINDS
+        WATER_KINDS + TOILET_KINDS + SHELTER_KINDS + VIEWPOINT_KINDS + PARKING_KINDS +
+            CAMP_KINDS + HOSPITAL_KINDS + TRANSIT_STATION_KINDS
+    val AMENITY_KINDS: List<String> =
+        PHARMACY_KINDS + BUS_STOP_KINDS + HOTEL_KINDS + RESTAURANT_KINDS + CAFE_KINDS
     val SUMMIT_KINDS: List<String> = PEAK_KINDS + SADDLE_KINDS
     val MICRO_KINDS: List<String> = BENCH_KINDS
 }
 
 private object OpenHikesGroundKinds {
     val FOREST_KINDS: List<String> = listOf("forest", "wood", "trees")
-    val MEADOW_KINDS: List<String> = listOf("grass", "meadow", "grassland", "pasture")
-    val SCRUB_KINDS: List<String> = listOf("scrub", "shrub", "heath")
-    val ROCK_KINDS: List<String> = listOf("barren", "bare_rock", "scree", "rock", "sand")
-    val GLACIER_KINDS: List<String> = listOf("glacier", "ice", "snow")
-    val FARMLAND_KINDS: List<String> = listOf("farmland", "crop", "orchard", "vineyard")
-    val PARK_KINDS: List<String> = listOf("park", "garden", "recreation_ground")
-    val RESIDENTIAL_KINDS: List<String> = listOf("residential", "urban_area", "commercial", "industrial", "retail")
+    val MEADOW_KINDS: List<String> = listOf("grass", "meadow", "grassland", "pasture", "village_green", "garden")
+    val SCRUB_KINDS: List<String> = listOf("scrub", "shrub")
+    val HEATH_KINDS: List<String> = listOf("heath")
+    val ROCK_KINDS: List<String> = listOf("barren", "bare_rock", "scree", "shingle", "rock")
+    val GLACIER_KINDS: List<String> = listOf("glacier", "ice", "snow", "ice_rink")
+    val FARMLAND_KINDS: List<String> = listOf("farmland", "crop", "greenhouse_horticulture")
+    val FARMYARD_KINDS: List<String> = listOf("farmyard")
+    val ORCHARD_KINDS: List<String> = listOf("orchard", "vineyard", "plant_nursery", "allotments")
+    val PARK_KINDS: List<String> = listOf("park")
+    val RESIDENTIAL_KINDS: List<String> = listOf("residential", "urban_area")
+    val COMMERCIAL_KINDS: List<String> = listOf("commercial")
+    val RETAIL_KINDS: List<String> = listOf("retail")
+    val INDUSTRIAL_KINDS: List<String> =
+        listOf("industrial", "railway", "works", "wastewater_plant", "water_works", "power")
+    val CEMETERY_KINDS: List<String> = listOf("cemetery", "grave_yard")
+    val CAMPUS_KINDS: List<String> = listOf("hospital", "school", "university", "college", "kindergarten")
+    val PITCH_KINDS: List<String> = listOf("pitch", "track")
+    val RECREATION_KINDS: List<String> =
+        listOf("playground", "stadium", "sports_centre", "fitness_station", "recreation_ground", "dog_park")
+    val CAMP_KINDS: List<String> = listOf("golf_course", "miniature_golf", "camp_site", "caravan_site", "picnic_site")
+    val PEDESTRIAN_KINDS: List<String> = listOf("pedestrian", "platform")
+    val PARKING_KINDS: List<String> = listOf("parking")
+    val BEACH_KINDS: List<String> = listOf("beach", "shoal", "sand")
+    val WETLAND_KINDS: List<String> = listOf("wetland", "mud", "marsh", "bog", "swamp")
+    val QUARRY_KINDS: List<String> = listOf("quarry")
+    val EXCLUDED_BUILDING_KINDS: List<String> = listOf("building_part", "address")
 
     /**
      * Landuse the ground is not filled with: decks, drawn with what is built, and the boundaries of
@@ -165,22 +193,6 @@ private object OpenHikesGroundKinds {
      */
     val NON_GROUND_LANDUSE_KINDS: List<String> =
         listOf("bridge", "pier", "dam", "national_park", "nature_reserve", "protected_area")
-}
-
-private object OpenHikesWayKinds {
-    val MOTORWAY_KINDS: List<String> = listOf("highway", "motorway", "motorway_link")
-    val TRUNK_KINDS: List<String> = listOf("trunk", "trunk_link")
-    val PRIMARY_KINDS: List<String> = listOf("primary", "primary_link", "major_road")
-    val SECONDARY_KINDS: List<String> = listOf("secondary", "secondary_link")
-
-    /** The basemap files every path, track and flight of steps as a road of this kind. */
-    const val PATH_KIND = "path"
-
-    /**
-     * The basemap's paths drawn with the roads: a pedestrian street is a street, and a pier a
-     * deck. Every other path is drawn by [OpenHikesPathLayers], from the extras where they arrived.
-     */
-    val ROAD_LIKE_PATH_DETAILS: List<String> = listOf("pedestrian", "pier")
 }
 
 /**
@@ -230,8 +242,14 @@ internal enum class OpenHikesVectorLayerSlot {
     PATHS,
 
     /**
+     * House numbers and building names ([OpenHikesAddressLabelLayers]): placed after every other
+     * symbol, so they only fill the room left.
+     */
+    ADDRESSES,
+
+    /**
      * Protected areas' names along the inside of their edges ([OpenHikesProtectedAreaNameLayer]):
-     * placed after every other name, so they give way to all of them.
+     * placed after every other name but house numbers and building names, so they give way to the rest.
      */
     AREA_NAMES,
 
@@ -241,6 +259,13 @@ internal enum class OpenHikesVectorLayerSlot {
      * route's sign, a point's icon and a place's name.
      */
     LINE_LABELS,
+
+    /**
+     * The town's everyday points: pharmacies, bus stops, hotels, restaurants and cafés by icon
+     * ([OpenHikesAmenityPoiLayers]), and the names of those and of hospitals, camps and car parks
+     * ([OpenHikesDetailLabelLayers]). Under the hiking routes, so none takes a route sign's place.
+     */
+    DETAILS,
 
     /** The hiking routes and their signs, when shown. */
     HIKING_ROUTES,
@@ -352,6 +377,10 @@ internal fun OpenHikesVectorBaseLayers(
                     OpenHikesPathLayers(source = pathSource, palette = palette)
                     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = true)
                 }
+                OpenHikesVectorLayerSlot.ADDRESSES -> OpenHikesAddressLabelLayers(
+                    source = labelSource,
+                    palette = palette
+                )
                 OpenHikesVectorLayerSlot.AREA_NAMES -> OpenHikesProtectedAreaNameLayer(
                     source = labelSource,
                     palette = palette
@@ -361,6 +390,19 @@ internal fun OpenHikesVectorBaseLayers(
                     extrasSource = extrasSource,
                     palette = palette
                 )
+                OpenHikesVectorLayerSlot.DETAILS -> {
+                    OpenHikesAmenityPoiLayers(
+                        source = basemapSource,
+                        idPrefix = "openhikes-basemap-pois",
+                        palette = palette
+                    )
+                    OpenHikesAmenityPoiLayers(
+                        source = extrasSource,
+                        idPrefix = "openhikes-extras-pois",
+                        palette = palette
+                    )
+                    OpenHikesDetailLabelLayers(source = labelSource, palette = palette)
+                }
                 OpenHikesVectorLayerSlot.HIKING_ROUTES -> hikingRoutes?.let {
                     HikingRoutesLayers(provider = it, lines = hikingRoutesLines)
                 }
@@ -450,6 +492,20 @@ private fun OpenHikesGroundLayers(
         ),
         opacity = const(LANDCOVER_OPACITY)
     )
+    OpenHikesLanduseFillLayer(basemapSource = basemapSource, palette = palette)
+    FillLayer(
+        id = "openhikes-extras-parks",
+        source = extrasSource,
+        sourceLayer = "parks",
+        color = const(palette.parks),
+        opacity = const(PARKS_OPACITY)
+    )
+    OpenHikesGroundPatternLayers(basemapSource = basemapSource, palette = palette)
+}
+
+@Composable
+@MaplibreComposable
+private fun OpenHikesLanduseFillLayer(basemapSource: VectorSource, palette: OpenHikesVectorPalette) {
     FillLayer(
         id = "openhikes-landuse",
         source = basemapSource,
@@ -462,19 +518,32 @@ private fun OpenHikesGroundLayers(
         color = switch(
             input = feature["kind"],
             case(label = OpenHikesGroundKinds.PARK_KINDS, output = const(palette.parks)),
-            case(label = OpenHikesGroundKinds.RESIDENTIAL_KINDS, output = const(palette.residential)),
             case(label = OpenHikesGroundKinds.FOREST_KINDS, output = const(palette.forest)),
+            case(label = OpenHikesGroundKinds.MEADOW_KINDS, output = const(palette.meadow)),
+            case(label = OpenHikesGroundKinds.SCRUB_KINDS, output = const(palette.scrub)),
+            case(label = OpenHikesGroundKinds.HEATH_KINDS, output = const(palette.heath)),
             case(label = OpenHikesGroundKinds.FARMLAND_KINDS, output = const(palette.farmland)),
+            case(label = OpenHikesGroundKinds.FARMYARD_KINDS, output = const(palette.farmyard)),
+            case(label = OpenHikesGroundKinds.ORCHARD_KINDS, output = const(palette.orchard)),
+            case(label = OpenHikesGroundKinds.RESIDENTIAL_KINDS, output = const(palette.residential)),
+            case(label = OpenHikesGroundKinds.COMMERCIAL_KINDS, output = const(palette.commercial)),
+            case(label = OpenHikesGroundKinds.RETAIL_KINDS, output = const(palette.retail)),
+            case(label = OpenHikesGroundKinds.INDUSTRIAL_KINDS, output = const(palette.industrial)),
+            case(label = OpenHikesGroundKinds.CEMETERY_KINDS, output = const(palette.cemetery)),
+            case(label = OpenHikesGroundKinds.CAMPUS_KINDS, output = const(palette.campus)),
+            case(label = OpenHikesGroundKinds.PITCH_KINDS, output = const(palette.pitch)),
+            case(label = OpenHikesGroundKinds.RECREATION_KINDS, output = const(palette.recreation)),
+            case(label = OpenHikesGroundKinds.CAMP_KINDS, output = const(palette.campArea)),
+            case(label = OpenHikesGroundKinds.PEDESTRIAN_KINDS, output = const(palette.pedestrianRoad)),
+            case(label = OpenHikesGroundKinds.PARKING_KINDS, output = const(palette.parkingArea)),
+            case(label = OpenHikesGroundKinds.BEACH_KINDS, output = const(palette.beach)),
+            case(label = OpenHikesGroundKinds.ROCK_KINDS, output = const(palette.bareRock)),
+            case(label = OpenHikesGroundKinds.GLACIER_KINDS, output = const(palette.glacier)),
+            case(label = OpenHikesGroundKinds.WETLAND_KINDS, output = const(palette.wetland)),
+            case(label = OpenHikesGroundKinds.QUARRY_KINDS, output = const(palette.quarry)),
             fallback = const(palette.landuse)
         ),
         opacity = const(LANDUSE_OPACITY)
-    )
-    FillLayer(
-        id = "openhikes-extras-parks",
-        source = extrasSource,
-        sourceLayer = "parks",
-        color = const(palette.parks),
-        opacity = const(PARKS_OPACITY)
     )
 }
 
@@ -668,13 +737,29 @@ private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikes
         ),
         color = const(palette.bridgeArea)
     )
+    val buildingFilter = switch(
+        input = feature["kind"],
+        case(label = OpenHikesGroundKinds.EXCLUDED_BUILDING_KINDS, output = const(false)),
+        fallback = const(true)
+    )
     FillLayer(
         id = "openhikes-buildings",
         source = basemapSource,
         sourceLayer = "buildings",
         minZoom = BUILDINGS_MIN_ZOOM,
+        filter = buildingFilter,
         color = const(palette.buildings),
         opacity = const(BUILDINGS_OPACITY)
+    )
+    LineLayer(
+        id = "openhikes-buildings-outline",
+        source = basemapSource,
+        sourceLayer = "buildings",
+        minZoom = BUILDINGS_OUTLINE_MIN_ZOOM,
+        filter = buildingFilter,
+        color = const(palette.buildingOutline),
+        width = const(BUILDINGS_OUTLINE_WIDTH_DP.dp),
+        join = const(LineJoin.Round)
     )
     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = false)
     LineLayer(
@@ -687,54 +772,7 @@ private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikes
     )
 }
 
-/**
- * The basemap's roads on the ground and in tunnels ([onBridges] `false`, under the paths), or on
- * bridges ([onBridges] `true`, over them), so a path passing under a road bridge is not drawn
- * across its deck as though it crossed the road, while a footbridge still crosses over a road.
- */
-@Composable
-@MaplibreComposable
-private fun OpenHikesBasemapRoadLayers(source: VectorSource, palette: OpenHikesVectorPalette, onBridges: Boolean) {
-    // A path is drawn once, by OpenHikesPathLayers, never as a cased road under its dashes.
-    val isRoad = any(
-        feature["kind"].asString(const("")) neq const(OpenHikesWayKinds.PATH_KIND),
-        switch(
-            input = feature["kind_detail"].asString(const("")),
-            case(label = OpenHikesWayKinds.ROAD_LIKE_PATH_DETAILS, output = const(true)),
-            fallback = const(false)
-        )
-    )
-    val filter = all(isRoad, feature["is_bridge"].asBoolean(const(false)) eq const(onBridges))
-    val idPrefix = if (onBridges) "openhikes-road-bridges" else "openhikes-roads"
-    LineLayer(
-        id = "$idPrefix-casing",
-        source = source,
-        sourceLayer = "roads",
-        filter = filter,
-        color = const(palette.roadCasing),
-        width = const(ROAD_CASING_WIDTH_DP.dp),
-        cap = const(LineCap.Round),
-        join = const(LineJoin.Round)
-    )
-    LineLayer(
-        id = idPrefix,
-        source = source,
-        sourceLayer = "roads",
-        filter = filter,
-        color = switch(
-            input = feature["kind"],
-            case(label = OpenHikesWayKinds.MOTORWAY_KINDS, output = const(palette.motorway)),
-            case(label = OpenHikesWayKinds.TRUNK_KINDS, output = const(palette.trunkRoad)),
-            case(label = OpenHikesWayKinds.PRIMARY_KINDS, output = const(palette.primaryRoad)),
-            case(label = OpenHikesWayKinds.SECONDARY_KINDS, output = const(palette.secondaryRoad)),
-            fallback = const(palette.roadSurface)
-        ),
-        width = const(ROAD_WIDTH_DP.dp),
-        cap = const(LineCap.Round),
-        join = const(LineJoin.Round)
-    )
-}
-
+@Suppress("LongMethod")
 @Composable
 @MaplibreComposable
 private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: OpenHikesVectorPalette) {
@@ -745,8 +783,26 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
     val shelterIcon = image(openHikesIconPainter(OpenHikesIcons.PoiShelter), size = primarySize, drawAsSdf = true)
     val viewpointIcon = image(openHikesIconPainter(OpenHikesIcons.PoiViewpoint), size = primarySize, drawAsSdf = true)
     val parkingIcon = image(openHikesIconPainter(OpenHikesIcons.PoiParking), size = primarySize, drawAsSdf = true)
+    val campIcon = image(openHikesIconPainter(OpenHikesIcons.PoiCamp), size = primarySize, drawAsSdf = true)
+    val hospitalIcon = image(openHikesIconPainter(OpenHikesIcons.PoiHospital), size = primarySize, drawAsSdf = true)
+    val trainIcon = image(openHikesIconPainter(OpenHikesIcons.PoiTrain), size = primarySize, drawAsSdf = true)
     val benchIcon = image(openHikesIconPainter(OpenHikesIcons.PoiBench), size = microSize, drawAsSdf = true)
 
+    SymbolLayer(
+        id = "$idPrefix-micro",
+        source = source,
+        sourceLayer = "pois",
+        minZoom = MICRO_POIS_MIN_ZOOM,
+        filter = switch(
+            input = feature["kind"],
+            case(label = OpenHikesPoiStyle.MICRO_KINDS, output = const(true)),
+            fallback = const(false)
+        ),
+        iconImage = benchIcon,
+        iconColor = const(palette.poiBench),
+        iconHaloColor = const(palette.poiHalo),
+        iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)
+    )
     SymbolLayer(
         id = "$idPrefix-primary",
         source = source,
@@ -764,6 +820,9 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
             case(label = OpenHikesPoiStyle.SHELTER_KINDS, output = shelterIcon),
             case(label = OpenHikesPoiStyle.VIEWPOINT_KINDS, output = viewpointIcon),
             case(label = OpenHikesPoiStyle.PARKING_KINDS, output = parkingIcon),
+            case(label = OpenHikesPoiStyle.CAMP_KINDS, output = campIcon),
+            case(label = OpenHikesPoiStyle.HOSPITAL_KINDS, output = hospitalIcon),
+            case(label = OpenHikesPoiStyle.TRANSIT_STATION_KINDS, output = trainIcon),
             fallback = waterIcon
         ),
         iconColor = switch(
@@ -773,23 +832,57 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
             case(label = OpenHikesPoiStyle.SHELTER_KINDS, output = const(palette.poiShelter)),
             case(label = OpenHikesPoiStyle.VIEWPOINT_KINDS, output = const(palette.poiViewpoint)),
             case(label = OpenHikesPoiStyle.PARKING_KINDS, output = const(palette.poiParking)),
+            case(label = OpenHikesPoiStyle.CAMP_KINDS, output = const(palette.poiCamp)),
+            case(label = OpenHikesPoiStyle.HOSPITAL_KINDS, output = const(palette.poiMedical)),
+            case(label = OpenHikesPoiStyle.TRANSIT_STATION_KINDS, output = const(palette.poiTransit)),
             fallback = const(palette.poiWater)
         ),
         iconHaloColor = const(palette.poiHalo),
         iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)
     )
+}
+
+/**
+ * Pharmacies, bus stops, hotels, restaurants and cafés by icon, in [OpenHikesVectorLayerSlot.DETAILS]
+ * under the hiking routes, so a town's everyday points never take a route sign's place.
+ */
+@Composable
+@MaplibreComposable
+private fun OpenHikesAmenityPoiLayers(source: VectorSource, idPrefix: String, palette: OpenHikesVectorPalette) {
+    val amenitySize = DpSize(AMENITY_POI_ICON_SIZE_DP.dp, AMENITY_POI_ICON_SIZE_DP.dp)
+    val pharmacyIcon = image(openHikesIconPainter(OpenHikesIcons.PoiPharmacy), size = amenitySize, drawAsSdf = true)
+    val busIcon = image(openHikesIconPainter(OpenHikesIcons.PoiBus), size = amenitySize, drawAsSdf = true)
+    val hotelIcon = image(openHikesIconPainter(OpenHikesIcons.PoiHotel), size = amenitySize, drawAsSdf = true)
+    val restaurantIcon = image(openHikesIconPainter(OpenHikesIcons.PoiRestaurant), size = amenitySize, drawAsSdf = true)
+    val cafeIcon = image(openHikesIconPainter(OpenHikesIcons.PoiCafe), size = amenitySize, drawAsSdf = true)
     SymbolLayer(
-        id = "$idPrefix-micro",
+        id = "$idPrefix-amenities",
         source = source,
         sourceLayer = "pois",
-        minZoom = MICRO_POIS_MIN_ZOOM,
+        minZoom = AMENITY_POIS_MIN_ZOOM,
         filter = switch(
             input = feature["kind"],
-            case(label = OpenHikesPoiStyle.MICRO_KINDS, output = const(true)),
+            case(label = OpenHikesPoiStyle.AMENITY_KINDS, output = const(true)),
             fallback = const(false)
         ),
-        iconImage = benchIcon,
-        iconColor = const(palette.poiBench),
+        iconImage = switch(
+            input = feature["kind"],
+            case(label = OpenHikesPoiStyle.PHARMACY_KINDS, output = pharmacyIcon),
+            case(label = OpenHikesPoiStyle.BUS_STOP_KINDS, output = busIcon),
+            case(label = OpenHikesPoiStyle.HOTEL_KINDS, output = hotelIcon),
+            case(label = OpenHikesPoiStyle.RESTAURANT_KINDS, output = restaurantIcon),
+            case(label = OpenHikesPoiStyle.CAFE_KINDS, output = cafeIcon),
+            fallback = restaurantIcon
+        ),
+        iconColor = switch(
+            input = feature["kind"],
+            case(label = OpenHikesPoiStyle.PHARMACY_KINDS, output = const(palette.poiMedical)),
+            case(label = OpenHikesPoiStyle.BUS_STOP_KINDS, output = const(palette.poiTransit)),
+            case(label = OpenHikesPoiStyle.HOTEL_KINDS, output = const(palette.poiLodging)),
+            case(label = OpenHikesPoiStyle.RESTAURANT_KINDS, output = const(palette.poiFood)),
+            case(label = OpenHikesPoiStyle.CAFE_KINDS, output = const(palette.poiFood)),
+            fallback = const(palette.poiFood)
+        ),
         iconHaloColor = const(palette.poiHalo),
         iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)
     )

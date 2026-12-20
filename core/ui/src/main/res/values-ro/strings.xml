@@ -130,6 +130,7 @@
     <string name="activity_walk_permission_denied_body">Permiteți accesul la localizare pentru a continua să urmați acest traseu.</string>
     <string name="activity_walk_permission_precise_title">Este necesară localizarea exactă</string>
     <string name="activity_walk_permission_precise_body">Permiteți accesul la localizarea exactă pentru a urma acest traseu cu precizie.</string>
+    <string name="activity_walk_location_unavailable_body">Localizarea GPS nu este disponibilă pe acest dispozitiv acum. Activați localizarea și încercați din nou.</string>
     <string name="first_run_tip_close_description">Închideți</string>
     <string name="first_run_tip_record_hike_title">Înregistrați o drumeție</string>
     <string name="first_run_tip_record_hike_message">Înregistrați drumeția prin GPS. Înregistrarea continuă și când telefonul este blocat.</string>
@@ -266,4 +267,5 @@
     <string name="place_share_failed">Acest loc nu a putut fi trimis.</string>
     <string name="place_filter_save_dismiss">Închideți</string>
     <string name="place_filter_save_try_again">Reîncercați</string>
+    <string name="community_listing_route_not_loaded">Rută neîncărcată</string>
 </resources>

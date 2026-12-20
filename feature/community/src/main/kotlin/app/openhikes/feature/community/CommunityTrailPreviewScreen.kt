@@ -63,6 +63,7 @@ fun CommunityTrailPreviewRoute(
         ) { factory -> factory.create(listingId) }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(uiState.pendingOpenHikeId) {
@@ -78,7 +79,7 @@ fun CommunityTrailPreviewRoute(
 
     CommunityTrailPreviewScreen(
         uiState = uiState,
-        scrubDistanceProvider = { viewModel.scrubDistanceMeters.value },
+        scrubDistanceProvider = { scrubDistanceState.value },
         onBack = onBack,
         onRetry = viewModel::onRetry,
         onScrubDistance = viewModel::onScrubDistance,
@@ -112,9 +113,11 @@ fun CommunityTrailPreviewScreen(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.COMMUNITY_PREVIEW_SCREEN)
     ) {
+        val showImportAction =
+            uiState.phase == CommunityPreviewPhase.LOADED && listing != null && uiState.route.size >= 2
         CommunityPreviewTopBar(
             title = listing?.title ?: stringResource(R.string.community_section_default_title),
-            showImportAction = uiState.phase == CommunityPreviewPhase.LOADED && listing != null,
+            showImportAction = showImportAction,
             isSaved = uiState.isSaved,
             isImporting = uiState.isImporting,
             onBack = onBack,

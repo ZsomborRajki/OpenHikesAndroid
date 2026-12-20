@@ -35,6 +35,15 @@ class OpenHikesProtectedAreaStyleTest {
     }
 
     @Test
+    fun everydayDetailsGiveWayToHikingRouteSigns() {
+        val slots = OpenHikesVectorLayerSlot.entries
+        val signs = slots.indexOf(OpenHikesVectorLayerSlot.HIKING_ROUTES)
+        // A house number, building name, or restaurant icon at a sign's anchor never takes its place.
+        assertThat(slots.indexOf(OpenHikesVectorLayerSlot.ADDRESSES)).isLessThan(signs)
+        assertThat(slots.indexOf(OpenHikesVectorLayerSlot.DETAILS)).isLessThan(signs)
+    }
+
+    @Test
     fun theBandStaysInsideTheLineItLiesAlong() {
         // A positive offset insets a polygon's line by half the band, so the band's outer side runs
         // along the edge and the whole band lies inside the area.

@@ -12,6 +12,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.model.HikeRecordingControlState
+import app.openhikes.core.model.HikeRecordingTilePresentation
 import app.openhikes.core.model.QuickSettingsToggleOutcome
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -35,6 +36,7 @@ import kotlinx.coroutines.launch
 class HikeRecordingTileService : TileService() {
     private var serviceScope: CoroutineScope? = null
     private var listeningJob: Job? = null
+    private var lastAppliedPresentation: HikeRecordingTilePresentation? = null
     internal var lastClickJob: Job? = null
         private set
 
@@ -59,8 +61,7 @@ class HikeRecordingTileService : TileService() {
         listeningJob = serviceScope?.launch {
             refreshTileFromStore()
             entryPoint.recordingController().state.collect {
-                val stored = entryPoint.widgetSnapshotStore().loadRecording()
-                applyControlState(entryPoint.quickSettingsCoordinator().currentControlState(stored))
+                refreshTileFromStore()
             }
         }
     }
@@ -73,25 +74,39 @@ class HikeRecordingTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        // What the hiker tapped is what was drawn now: the tile may redraw while the device waits
+        // to be unlocked, and a Stop must never act as the Start drawn after it.
+        val presented = lastAppliedPresentation
         if (isLocked) {
-            unlockAndRun { performToggleClick() }
+            unlockAndRun { performToggleClick(presented) }
         } else {
-            performToggleClick()
+            performToggleClick(presented)
         }
     }
 
-    private fun performToggleClick() {
+    private fun performToggleClick(presented: HikeRecordingTilePresentation?) {
         lastClickJob = serviceScope?.launch {
-            handleToggleOutcome(entryPoint.quickSettingsCoordinator().toggleRecording())
+            handleToggleOutcome(
+                entryPoint.quickSettingsCoordinator().toggleRecording(
+                    presentedControlState = presented?.controlState,
+                    presentedSessionId = presented?.sessionId
+                )
+            )
         }
     }
 
     internal suspend fun refreshTileFromStore() {
         val stored = entryPoint.widgetSnapshotStore().loadRecording()
-        applyControlState(entryPoint.quickSettingsCoordinator().currentControlState(stored))
+        applyPresentation(entryPoint.quickSettingsCoordinator().currentPresentation(stored))
     }
 
     internal fun applyControlState(controlState: HikeRecordingControlState) {
+        applyPresentation(HikeRecordingTilePresentation(controlState))
+    }
+
+    internal fun applyPresentation(presentation: HikeRecordingTilePresentation) {
+        lastAppliedPresentation = presentation
+        val controlState = presentation.controlState
         val tile = qsTile ?: return
         when (controlState) {
             HikeRecordingControlState.IDLE -> {
@@ -137,6 +152,7 @@ class HikeRecordingTileService : TileService() {
         when (outcome) {
             is QuickSettingsToggleOutcome.StoppedSaved,
             QuickSettingsToggleOutcome.StoppedEmpty,
+            QuickSettingsToggleOutcome.AlreadyStopped,
             QuickSettingsToggleOutcome.BusyFinishing,
             QuickSettingsToggleOutcome.RecordingChanged,
             is QuickSettingsToggleOutcome.Failed -> refreshTileFromStore()

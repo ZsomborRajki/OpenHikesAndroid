@@ -191,6 +191,7 @@
     <string name="walk_reason_ended">Încheiată</string>
     <string name="walk_error_location_denied">Permiteți accesul la localizare pentru a urma un traseu.</string>
     <string name="walk_error_precise_location_required">Permiteți accesul la localizarea exactă pentru a urma un traseu cu precizie.</string>
+    <string name="walk_error_location_unavailable">Localizarea GPS nu este disponibilă pe acest dispozitiv acum. Activați localizarea și încercați din nou.</string>
     <string name="hikes_open_gpx_failed_title">Fișierul GPX nu a putut fi importat</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
     <string name="hikes_track_choice_title">Importă trasee</string>

@@ -143,6 +143,7 @@
     <string name="activity_walk_permission_denied_body">Allow location access to resume following this trail.</string>
     <string name="activity_walk_permission_precise_title">Precise location needed</string>
     <string name="activity_walk_permission_precise_body">Allow precise location access to follow this trail accurately.</string>
+    <string name="activity_walk_location_unavailable_body">GPS location isn’t available on this device right now. Turn on Location and try again.</string>
 
     <string name="first_run_tip_close_description">Close</string>
     <string name="first_run_tip_record_hike_title">Record a Hike</string>
@@ -279,4 +280,5 @@
     <string name="place_share_failed">This place couldn’t be shared.</string>
     <string name="place_filter_save_dismiss">Dismiss</string>
     <string name="place_filter_save_try_again">Try Again</string>
+    <string name="community_listing_route_not_loaded">Route not loaded</string>
 </resources>

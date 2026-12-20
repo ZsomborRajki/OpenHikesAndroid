@@ -342,11 +342,13 @@ class OfflineCountryOptionSaveTest {
     }
 
     private class NoOpScheduler : OfflineCountryDownloadScheduler {
-        override fun enqueue(countryId: String) = Unit
+        override suspend fun enqueue(countryId: String) = OfflineDownloadEnqueueResult.ENQUEUED
 
-        override fun enqueueContinuation(countryId: String) = Unit
+        override suspend fun enqueueContinuation(countryId: String) = OfflineDownloadEnqueueResult.ENQUEUED
 
-        override fun cancel(countryId: String) = Unit
+        override suspend fun workState(countryId: String) = OfflineDownloadWorkState.MISSING
+
+        override suspend fun cancel(countryId: String) = Unit
     }
 
     private class StaticPolicy : TileNetworkPolicy {

@@ -130,6 +130,7 @@
     <string name="activity_walk_permission_denied_body">Permite el acceso a la ubicación para seguir este sendero.</string>
     <string name="activity_walk_permission_precise_title">Se necesita la ubicación exacta</string>
     <string name="activity_walk_permission_precise_body">Permite el acceso a la ubicación exacta para seguir este sendero con precisión.</string>
+    <string name="activity_walk_location_unavailable_body">La ubicación GPS no está disponible en este dispositivo ahora mismo. Activa la ubicación e inténtalo de nuevo.</string>
     <string name="first_run_tip_close_description">Cerrar</string>
     <string name="first_run_tip_record_hike_title">Grabar una excursión</string>
     <string name="first_run_tip_record_hike_message">Graba tu excursión con GPS. Sigue grabando aunque el teléfono esté bloqueado.</string>
@@ -266,4 +267,5 @@
     <string name="place_share_failed">No se ha podido compartir este lugar.</string>
     <string name="place_filter_save_dismiss">Cerrar</string>
     <string name="place_filter_save_try_again">Reintentar</string>
+    <string name="community_listing_route_not_loaded">Ruta no cargada</string>
 </resources>

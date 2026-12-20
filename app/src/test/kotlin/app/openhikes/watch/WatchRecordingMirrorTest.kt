@@ -23,6 +23,8 @@ import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
+import app.openhikes.core.testing.android.FakeWidgetUpdateDispatcher
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,13 +46,16 @@ class WatchRecordingMirrorTest {
         val clock = object : OpenHikesClock {
             override fun now(): Instant = Instant.ofEpochMilli(BASE_EPOCH_MILLIS + testScheduler.currentTime)
         }
+        val widgetStore = FakeWidgetSnapshotStore()
         WatchRecordingMirror(
             link = link,
             recordingController = recording,
             stopCoordinator = QuickSettingsRecordingCoordinator(
                 recordingController = recording,
                 trailWalkController = FakeTrailWalkController(),
-                launchConfigHolder = LaunchConfigHolder(LaunchConfig(disableAutomaticRecovery = true))
+                launchConfigHolder = LaunchConfigHolder(LaunchConfig(disableAutomaticRecovery = true)),
+                snapshotStore = widgetStore,
+                updateDispatcher = FakeWidgetUpdateDispatcher(widgetStore)
             ),
             userSettingsRepository = settings,
             clock = clock,

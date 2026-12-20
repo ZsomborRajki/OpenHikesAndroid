@@ -48,6 +48,7 @@
     <string name="recording_notice_stationary">Stále na trase – GPS se zjišťuje méně často, aby se šetřila baterie.</string>
     <string name="recording_notice_auto_paused">Při zastavení automaticky pozastaveno. Záznam bude automaticky pokračovat, až vyrazíte dál.</string>
     <string name="recording_failure_location_denied">Pro záznam túry je potřeba oprávnění k poloze.</string>
+    <string name="recording_failure_location_unavailable">Poloha GPS teď v tomto zařízení není k dispozici. Zapněte polohu a zkuste to znovu.</string>
     <string name="recording_failure_precise_required">Pro přesné trasy je potřeba přístup k přesné poloze.</string>
     <string name="recording_failure_too_short">Před uložením túry zaznamenejte alespoň dva body GPS.</string>
     <string name="recording_failure_storage_unavailable">Úložiště teď v tomto zařízení není k dispozici.</string>

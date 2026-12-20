@@ -15,6 +15,7 @@ import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.RecordingNotificationBuilder
+import app.openhikes.core.location.RecordingServicePromotionGate
 import app.openhikes.core.location.TrailArrivalStart
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
@@ -64,6 +65,9 @@ class RecordingForegroundServiceTest {
 
     @Inject
     lateinit var locationFeed: FakeLocationFeed
+
+    @Inject
+    lateinit var promotionGate: RecordingServicePromotionGate
 
     @Inject
     lateinit var notificationPoster: FakeNotificationPoster
@@ -157,6 +161,24 @@ class RecordingForegroundServiceTest {
         assertThat(shadowService.isStoppedBySelf).isTrue()
         serviceController.destroy()
         Unit
+    }
+
+    @Test
+    fun stopHeldBeforePromotionStopsTheServiceOnceItPromotes() {
+        promotionGate.startRequested()
+        assertThat(promotionGate.stopNowOrWhenPromoted()).isFalse()
+
+        val controller = Robolectric.buildService(
+            RecordingForegroundService::class.java,
+            Intent(RecordingForegroundService.ACTION_START)
+        )
+        val shadowService = shadowOf(controller.create().startCommand(0, 0).get())
+
+        assertThat(shadowService.lastForegroundNotificationId)
+            .isEqualTo(RecordingNotificationBuilder.NOTIFICATION_ID)
+        assertThat(shadowService.isForegroundStopped).isTrue()
+        assertThat(shadowService.isStoppedBySelf).isTrue()
+        controller.destroy()
     }
 
     @Test

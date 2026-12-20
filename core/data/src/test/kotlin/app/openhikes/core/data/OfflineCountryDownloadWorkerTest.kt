@@ -3,11 +3,13 @@ package app.openhikes.core.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.BackoffPolicy
+import androidx.work.Configuration
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -42,13 +44,18 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Rule
@@ -301,6 +308,170 @@ class OfflineCountryDownloadWorkerTest {
         }
     }
 
+    @Test
+    fun workManagerSchedulerTracksUniqueWorkStatesAndOperations() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            Configuration.Builder().build(),
+            WorkManagerTestInitHelper.ExecutorsMode.USE_TIME_BASED_SCHEDULING
+        )
+        try {
+            val scheduler = WorkManagerOfflineCountryDownloadScheduler(context)
+            assertThat(scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.MISSING)
+
+            assertThat(scheduler.enqueue("AT")).isEqualTo(OfflineDownloadEnqueueResult.ENQUEUED)
+            assertThat(scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.ENQUEUED)
+
+            assertThat(scheduler.enqueueContinuation("AT")).isEqualTo(OfflineDownloadEnqueueResult.ENQUEUED)
+            assertThat(scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.ENQUEUED)
+
+            scheduler.cancel("AT")
+            assertThat(scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.CANCELLED)
+        } finally {
+            WorkManagerTestInitHelper.closeWorkDatabase()
+        }
+    }
+
+    @Test
+    fun failedContinuationMarksDownloadRecoverablePreservesPartialAndCompletesOnRetry() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val tileBytes = "austria-continuation-failure".encodeToByteArray()
+        val archive = PMTilesWriter.buildArchive(
+            tiles = listOf(PMTilesWriter.TileSpec(z = 14, x = 8_770, y = 5_710, payload = tileBytes))
+        )
+        val sliceBudget = 40L
+        val austria = buildCountry("AT", "20261117", archive)
+        val file = austria.files.single()
+        val server = ScriptedCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(austria)),
+            payloads = mapOf(file.fileName to archive),
+            ioDispatcher = dispatcher
+        )
+        val harness = createWorkerHarness(server, dispatcher, maxAttemptBytes = sliceBudget)
+        try {
+            harness.repository.refreshCatalog()
+            harness.repository.downloadCountry("AT")
+
+            // Slice 1 writes partial bytes, but WorkManager rejects the continuation enqueue.
+            harness.scheduler.nextContinuationResult = OfflineDownloadEnqueueResult.FAILED
+            assertThat(buildWorker(context, "AT", harness.repository, harness.scheduler).doWork())
+                .isEqualTo(ListenableWorker.Result.failure())
+
+            val failed = harness.repository.state.value.downloads["AT"]
+            assertThat(failed?.phase).isEqualTo(OfflineDownloadPhase.FAILED)
+            assertThat(failed?.failure).isEqualTo(OfflineDownloadFailure.CONNECTION)
+            assertThat(failed?.writtenBytes).isEqualTo(sliceBudget)
+            val partialFile = harness.store.partialFileFor(file)
+            assertThat(partialFile.readBytes()).isEqualTo(archive.copyOfRange(0, sliceBudget.toInt()))
+
+            // Retry recovers from the preserved partial bytes once continuation succeeds.
+            harness.scheduler.nextContinuationResult = OfflineDownloadEnqueueResult.ENQUEUED
+            harness.repository.retryDownload("AT")
+            driveWorkerUntilIdle(context, "AT", harness)
+            assertThat(server.recordedStartOffsets.drop(1).first()).isEqualTo(sliceBudget)
+            assertThat(harness.repository.state.value.installed["AT"]?.country?.build).isEqualTo("20261117")
+            assertThat(harness.archives.readBasemapTile(TileAddress(14, 8_770, 5_710))).isEqualTo(tileBytes)
+        } finally {
+            harness.archives.close()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun delayedContinuationEnqueueHonorsCancellationAndNewerBuild() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val v1Archive = PMTilesWriter.buildArchive(
+            listOf(PMTilesWriter.TileSpec(z = 14, x = 8_770, y = 5_710, payload = "v1".encodeToByteArray()))
+        )
+        val v2Archive = PMTilesWriter.buildArchive(
+            listOf(PMTilesWriter.TileSpec(z = 14, x = 8_770, y = 5_710, payload = "v2".encodeToByteArray()))
+        )
+        val v1Country = buildCountry("AT", "20261117", v1Archive)
+        val v2Country = buildCountry("AT", "20261201", v2Archive)
+        val server = ScriptedCountryServer(
+            manifest = OfflineCountryManifest(1, listOf(v1Country)),
+            payloads = mapOf("AT-20261117.pmtiles" to v1Archive, "AT-20261201.pmtiles" to v2Archive),
+            ioDispatcher = dispatcher
+        )
+        val harness = createWorkerHarness(server, dispatcher, maxAttemptBytes = 40L)
+        try {
+            harness.repository.refreshCatalog()
+            harness.repository.downloadCountry("AT")
+
+            // Part 1: Cancellation while the continuation is delayed waits for it, then cancels the chain.
+            val cancelsBefore = harness.scheduler.cancelledIds.size
+            assertThat(cancelDuringDelayedContinuation(context, harness, OfflineDownloadEnqueueResult.ENQUEUED))
+                .isEqualTo(ListenableWorker.Result.success())
+            assertThat(harness.repository.state.value.downloads).isEmpty()
+            assertThat(harness.scheduler.cancelledIds.size).isEqualTo(cancelsBefore + 1)
+            assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.CANCELLED)
+
+            // Part 2: A delayed continuation that fails while cancellation waits leaves nothing behind.
+            harness.scheduler.onEnqueueContinuation = null
+            harness.repository.downloadCountry("AT")
+            assertThat(cancelDuringDelayedContinuation(context, harness, OfflineDownloadEnqueueResult.FAILED))
+                .isEqualTo(ListenableWorker.Result.failure())
+            assertThat(harness.repository.state.value.downloads).isEmpty()
+
+            // Part 3: A v1 worker continuing after v2 started submits nothing and leaves v2's chain alone.
+            harness.scheduler.onEnqueueContinuation = null
+            harness.repository.downloadCountry("AT")
+            val v1AttemptId = harness.repository.state.value.downloads.getValue("AT").attemptId
+            harness.repository.cancelDownload("AT")
+            server.manifest = OfflineCountryManifest(1, listOf(v2Country))
+            harness.repository.refreshCatalog()
+            harness.repository.downloadCountry("AT")
+            harness.scheduler.continuedIds.clear()
+            val stale = harness.repository.continueScheduledDownload("AT", v1AttemptId) {
+                harness.scheduler.enqueueContinuation("AT")
+            }
+            assertThat(stale).isNull()
+            assertThat(harness.scheduler.continuedIds).isEmpty()
+            val live = harness.repository.state.value.downloads["AT"]
+            assertThat(live?.country?.build).isEqualTo("20261201")
+            assertThat(live?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
+            assertThat(harness.scheduler.workState("AT")).isEqualTo(OfflineDownloadWorkState.ENQUEUED)
+
+            driveWorkerUntilIdle(context, "AT", harness)
+            assertThat(harness.repository.state.value.installed["AT"]?.country?.build).isEqualTo("20261201")
+        } finally {
+            harness.archives.close()
+        }
+    }
+
+    /** Cancels AT while its worker's continuation is delayed, then lets it resolve as [outcome]. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun TestScope.cancelDuringDelayedContinuation(
+        context: Context,
+        harness: WorkerHarness,
+        outcome: OfflineDownloadEnqueueResult
+    ): ListenableWorker.Result {
+        val (entered, release) = gateContinuationEnqueue(harness.scheduler)
+        val workerJob = async { buildWorker(context, "AT", harness.repository, harness.scheduler).doWork() }
+        entered.await()
+        val cancelJob = async { harness.repository.cancelDownload("AT") }
+        runCurrent()
+        release.complete(outcome)
+        val result = workerJob.await()
+        cancelJob.await()
+        return result
+    }
+
+    private fun gateContinuationEnqueue(
+        scheduler: StubScheduler
+    ): Pair<CompletableDeferred<Unit>, CompletableDeferred<OfflineDownloadEnqueueResult>> {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<OfflineDownloadEnqueueResult>()
+        scheduler.onEnqueueContinuation = {
+            entered.complete(Unit)
+            release.await()
+        }
+        return entered to release
+    }
+
     private suspend fun driveWorkerUntilIdle(
         context: Context,
         countryId: String,
@@ -471,13 +642,41 @@ class OfflineCountryDownloadWorkerTest {
     }
 
     private class StubScheduler : OfflineCountryDownloadScheduler {
+        val enqueuedIds = mutableListOf<String>()
         val continuedIds = mutableListOf<String>()
-        override fun enqueue(countryId: String) = Unit
-        override fun enqueueContinuation(countryId: String) {
-            continuedIds.add(countryId)
+        val cancelledIds = mutableListOf<String>()
+        val workStates = mutableMapOf<String, OfflineDownloadWorkState>()
+        var nextEnqueueResult: OfflineDownloadEnqueueResult = OfflineDownloadEnqueueResult.ENQUEUED
+        var nextContinuationResult: OfflineDownloadEnqueueResult = OfflineDownloadEnqueueResult.ENQUEUED
+        var onEnqueueContinuation: (suspend (String) -> OfflineDownloadEnqueueResult)? = null
+
+        override suspend fun enqueue(countryId: String): OfflineDownloadEnqueueResult {
+            enqueuedIds.add(countryId)
+            val result = nextEnqueueResult
+            if (result == OfflineDownloadEnqueueResult.ENQUEUED) {
+                workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
+            }
+            return result
         }
 
-        override fun cancel(countryId: String) = Unit
+        override suspend fun enqueueContinuation(countryId: String): OfflineDownloadEnqueueResult {
+            continuedIds.add(countryId)
+            val result = onEnqueueContinuation?.invoke(countryId) ?: nextContinuationResult
+            if (result == OfflineDownloadEnqueueResult.ENQUEUED) {
+                workStates[countryId] = OfflineDownloadWorkState.ENQUEUED
+            } else {
+                workStates[countryId] = OfflineDownloadWorkState.FAILED
+            }
+            return result
+        }
+
+        override suspend fun workState(countryId: String): OfflineDownloadWorkState =
+            workStates[countryId] ?: OfflineDownloadWorkState.MISSING
+
+        override suspend fun cancel(countryId: String) {
+            cancelledIds.add(countryId)
+            workStates[countryId] = OfflineDownloadWorkState.CANCELLED
+        }
     }
 
     private class StubOfflineRepository(var nextResult: OfflineDownloadExecutionResult) : OfflineCountryRepository {

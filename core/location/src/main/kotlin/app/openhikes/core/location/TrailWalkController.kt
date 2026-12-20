@@ -92,11 +92,26 @@ enum class TrailWalkPhaseChange {
 }
 
 /**
- * Location permission condition preventing a trail walk from starting or resuming.
+ * Location condition preventing a trail walk from starting or resuming: a missing permission, or
+ * [LOCATION_UNAVAILABLE] when no enabled provider would take the registration, which the hiker can
+ * fix by turning Location on and trying again.
  */
 enum class TrailWalkPermissionIssue {
     LOCATION_DENIED,
-    PRECISE_LOCATION_REQUIRED
+    PRECISE_LOCATION_REQUIRED,
+    LOCATION_UNAVAILABLE
+}
+
+/** The explanation a refused registration leaves for the hiker, or null when it registered. */
+internal fun LocationRegistrationResult.trailWalkIssue(): TrailWalkPermissionIssue? = when (this) {
+    is LocationRegistrationResult.PermissionDenied ->
+        if (status == LocationPermissionStatus.GRANTED_COARSE) {
+            TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED
+        } else {
+            TrailWalkPermissionIssue.LOCATION_DENIED
+        }
+    is LocationRegistrationResult.ProviderUnavailable -> TrailWalkPermissionIssue.LOCATION_UNAVAILABLE
+    LocationRegistrationResult.Registered -> null
 }
 
 /**

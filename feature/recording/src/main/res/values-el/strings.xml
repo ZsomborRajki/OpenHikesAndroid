@@ -44,6 +44,7 @@
     <string name="recording_notice_stationary">Ακόμη στο μονοπάτι – το GPS ελέγχεται λιγότερο συχνά για εξοικονόμηση μπαταρίας.</string>
     <string name="recording_notice_auto_paused">Αυτόματη παύση ενώ είστε σταματημένοι. Η εγγραφή συνεχίζεται αυτόματα όταν ξεκινήσετε πάλι.</string>
     <string name="recording_failure_location_denied">Για την εγγραφή πεζοπορίας απαιτείται άδεια τοποθεσίας.</string>
+    <string name="recording_failure_location_unavailable">Η τοποθεσία GPS δεν είναι διαθέσιμη σε αυτήν τη συσκευή αυτήν τη στιγμή. Ενεργοποιήστε την Τοποθεσία και δοκιμάστε ξανά.</string>
     <string name="recording_failure_precise_required">Για ακριβή μονοπάτια απαιτείται πρόσβαση στην ακριβή τοποθεσία.</string>
     <string name="recording_failure_too_short">Καταγράψτε τουλάχιστον δύο σημεία GPS πριν αποθηκεύσετε μια πεζοπορία.</string>
     <string name="recording_failure_storage_unavailable">Ο αποθηκευτικός χώρος δεν είναι διαθέσιμος σε αυτήν τη συσκευή αυτήν τη στιγμή.</string>

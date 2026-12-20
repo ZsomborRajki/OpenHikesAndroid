@@ -44,9 +44,9 @@ class HttpNwsWeatherAlertSource @Inject constructor(
             .url(buildRequestUrl(coordinate))
             .header("Accept", "application/geo+json")
             .build()
-        httpClient.newCall(request).execute().use { response ->
+        httpClient.executeCancellably(request) { response ->
             if (response.code == HTTP_BAD_REQUEST && OUT_OF_BOUNDS in response.body.string()) {
-                return@withContext WeatherAlerts.Unavailable
+                return@executeCancellably WeatherAlerts.Unavailable
             }
             if (!response.isSuccessful) {
                 throw IOException("NWS alerts HTTP ${response.code}")

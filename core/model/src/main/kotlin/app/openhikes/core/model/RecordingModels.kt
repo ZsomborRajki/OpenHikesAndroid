@@ -112,6 +112,12 @@ sealed interface RecordingFailure {
 
     data object PreciseLocationRequired : RecordingFailure
 
+    /**
+     * Location updates could not be registered with the platform (no usable provider or the
+     * platform refused registration), distinct from a registered receiver waiting for signal.
+     */
+    data object LocationUnavailable : RecordingFailure
+
     data object TooShort : RecordingFailure
 
     data object StorageUnavailable : RecordingFailure
@@ -247,9 +253,125 @@ data class RecordingStatsSnapshot(
 
 /**
  * Live recorded track geometry pushed to the map surface independently of coarse session state.
+ *
+ * Completed prefixes are stored in immutable [sealedChunks] and shared across snapshots, while
+ * recent appends and live trail-matching revisions update only [tail]. Consumers on hot paths
+ * should read [sealedChunks], [tail], [pointCount], [lastCoordinate], and [revision] rather than
+ * flattening [points].
+ *
+ * Equality is constant-time for snapshots built by [RecordingTraceBuilder]: two of them are equal
+ * when they carry the same [revision]. Snapshots built from a flat point list compare by content.
+ * The two kinds are never equal to each other unless both are empty, which keeps equality
+ * transitive and consistent with [hashCode].
  */
-data class RecordingTraceSnapshot(
-    val hikeId: HikeId? = null,
-    val points: List<RouteCoordinate> = emptyList(),
-    val tintHex: String = RouteTint.DEFAULT_HEX
-)
+class RecordingTraceSnapshot private constructor(
+    val hikeId: HikeId?,
+    val tintHex: String,
+    val sealedChunks: List<RecordingTraceChunk>,
+    val tail: RecordingTraceChunk,
+    val pointCount: Int,
+    val lastCoordinate: GeoCoordinate?,
+    val sealedRevision: Long,
+    val revision: Long
+) {
+    constructor(
+        hikeId: HikeId? = null,
+        points: List<RouteCoordinate> = emptyList(),
+        tintHex: String = RouteTint.DEFAULT_HEX
+    ) : this(
+        hikeId = hikeId,
+        tintHex = tintHex,
+        sealedChunks = emptyList(),
+        tail = if (points.isEmpty()) {
+            RecordingTraceChunk.Empty
+        } else {
+            RecordingTraceChunk.from(id = 0L, points = points.toList(), anchor = null)
+        },
+        pointCount = points.size,
+        lastCoordinate = points.lastOrNull()?.coordinate,
+        sealedRevision = 0L,
+        revision = EXPLICIT_POINTS_REVISION
+    )
+
+    /** Whether this snapshot came from a [RecordingTraceBuilder] and so compares by [revision]. */
+    val isRevisioned: Boolean
+        get() = revision != EXPLICIT_POINTS_REVISION
+
+    private val usesExplicitPointsEquality: Boolean
+        get() = !isRevisioned
+
+    val points: List<RouteCoordinate> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (sealedChunks.isEmpty()) {
+            tail.points
+        } else {
+            val flattened = ArrayList<RouteCoordinate>(pointCount)
+            for (chunk in sealedChunks) {
+                flattened.addAll(chunk.points)
+            }
+            flattened.addAll(tail.points)
+            flattened
+        }
+    }
+
+    fun copy(
+        hikeId: HikeId? = this.hikeId,
+        points: List<RouteCoordinate> = this.points,
+        tintHex: String = this.tintHex
+    ): RecordingTraceSnapshot = RecordingTraceSnapshot(
+        hikeId = hikeId,
+        points = points,
+        tintHex = tintHex
+    )
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is RecordingTraceSnapshot) return false
+        if (hikeId != other.hikeId || tintHex != other.tintHex || pointCount != other.pointCount) {
+            return false
+        }
+        if (pointCount == 0) return true
+        if (usesExplicitPointsEquality != other.usesExplicitPointsEquality) return false
+        return if (usesExplicitPointsEquality) {
+            points == other.points
+        } else {
+            revision == other.revision && sealedRevision == other.sealedRevision
+        }
+    }
+
+    override fun hashCode(): Int {
+        var result = hikeId?.hashCode() ?: 0
+        result = 31 * result + tintHex.hashCode()
+        result = 31 * result + pointCount
+        if (pointCount > 0) {
+            result = if (!usesExplicitPointsEquality) {
+                31 * (31 * result + revision.hashCode()) + sealedRevision.hashCode()
+            } else {
+                31 * result + points.hashCode()
+            }
+        }
+        return result
+    }
+
+    companion object {
+        private const val EXPLICIT_POINTS_REVISION = -1L
+
+        fun chunked(
+            hikeId: HikeId?,
+            tintHex: String = RouteTint.DEFAULT_HEX,
+            sealedChunks: List<RecordingTraceChunk>,
+            tail: RecordingTraceChunk,
+            pointCount: Int,
+            sealedRevision: Long,
+            revision: Long
+        ): RecordingTraceSnapshot = RecordingTraceSnapshot(
+            hikeId = hikeId,
+            tintHex = tintHex,
+            sealedChunks = sealedChunks,
+            tail = tail,
+            pointCount = pointCount,
+            lastCoordinate = tail.lastPoint?.coordinate ?: sealedChunks.lastOrNull()?.lastPoint?.coordinate,
+            sealedRevision = sealedRevision,
+            revision = revision
+        )
+    }
+}

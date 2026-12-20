@@ -195,6 +195,7 @@
     <string name="walk_reason_ended">Zakończono</string>
     <string name="walk_error_location_denied">Zezwól na dostęp do położenia, aby iść szlakiem.</string>
     <string name="walk_error_precise_location_required">Zezwól na dostęp do dokładnego położenia, aby dokładnie iść szlakiem.</string>
+    <string name="walk_error_location_unavailable">Lokalizacja GPS jest teraz niedostępna na tym urządzeniu. Włącz lokalizację i spróbuj ponownie.</string>
     <string name="hikes_open_gpx_failed_title">Nie udało się zaimportować pliku GPX</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
     <string name="hikes_track_choice_title">Importuj ślady</string>

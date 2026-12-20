@@ -65,6 +65,7 @@ internal class RecordingRecoverySupport(
         } catch (_: TrackJournalException) {
             // Unreadable now is not unreadable for good (a version this one cannot read, a storage
             // error): it is kept, for the hiker to discard, never replaced by the next start.
+            runtime.recoverySettled = true
             keep(KeptRecording(sessionId = null, waitsFor = KeptRecordingWait.SAVE_RETRY))
             return
         }
@@ -81,21 +82,31 @@ internal class RecordingRecoverySupport(
                 clearAbsentOrSettledSession(discardJournal = true, libraryDurable = libraryDurable)
             loadedSession.metadata.endedAtEpochMillis != null &&
                 !libraryDurable &&
-                RecordingPreparation.hasDrawableLeg(normalized) -> keep(
-                KeptRecording(
-                    sessionId = loadedSession.metadata.sessionId,
-                    summary = summarize(loadedSession, loadedSession.metadata.title),
-                    waitsFor = KeptRecordingWait.LIBRARY
+                RecordingPreparation.hasDrawableLeg(normalized) -> {
+                runtime.recoverySettled = true
+                keep(
+                    KeptRecording(
+                        sessionId = loadedSession.metadata.sessionId,
+                        summary = summarize(loadedSession, loadedSession.metadata.title),
+                        waitsFor = KeptRecordingWait.LIBRARY
+                    )
                 )
-            )
-            !prepareRecoveredRuntime(loadedSession, libraryDurable) -> keep(
-                KeptRecording(
-                    sessionId = loadedSession.metadata.sessionId,
-                    summary = summarize(loadedSession, loadedSession.metadata.title),
-                    waitsFor = KeptRecordingWait.SAVE_RETRY
+            }
+            !prepareRecoveredRuntime(loadedSession, libraryDurable) -> {
+                runtime.recoverySettled = true
+                keep(
+                    KeptRecording(
+                        sessionId = loadedSession.metadata.sessionId,
+                        summary = summarize(loadedSession, loadedSession.metadata.title),
+                        waitsFor = KeptRecordingWait.SAVE_RETRY
+                    )
                 )
-            )
-            else -> restore(loadedSession, normalized, automaticallyResume)
+            }
+            else -> {
+                runtime.recoverySettled = true
+                runtime.stateFlow.value = runtime.stateFlow.value.copy(recoverySettled = true)
+                restore(loadedSession, normalized, automaticallyResume)
+            }
         }
     }
 
@@ -104,6 +115,7 @@ internal class RecordingRecoverySupport(
         if (libraryDurable) {
             runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = null) }
         }
+        runtime.recoverySettled = true
         runtime.resetSession()
     }
 
@@ -217,28 +229,48 @@ internal class RecordingRecoverySupport(
             phase = phase,
             recoveryState = RecordingRecoveryState.Resumed
         )
-        val profile = runtime.applyEnergyProfile(isAutoPaused = false)
+        val profile = runtime.computeEnergyProfile(isAutoPaused = false)
         if (tryEnsureServiceStarted()) {
-            val carriedElevation = normalized.lastOrNull { it.elevationMeters != null }?.elevationMeters
-            runtime.elevationFilter.restart(elevationMeters = carriedElevation)
-            motionFeed.start()
-            barometerFeed.start()
-            locationFeed.startUpdates(profile)
-            runtime.publishSnapshots()
+            val registrationFailure = locationFeed.startUpdates(profile).toRecordingFailure()
+            if (registrationFailure == null) {
+                runtime.publishEnergyProfile(profile)
+                val carriedElevation = normalized.lastOrNull { it.elevationMeters != null }?.elevationMeters
+                runtime.elevationFilter.restart(elevationMeters = carriedElevation)
+                motionFeed.start()
+                barometerFeed.start()
+                runtime.publishSnapshots()
+            } else {
+                failRecoveryRegistration(registrationFailure, recoveredAtMillis)
+            }
         } else {
             locationFeed.stopUpdates()
             motionFeed.stop()
             barometerFeed.stop()
-            try {
-                journal.pause(recoveredAtMillis)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: TrackJournalException) {
-                // Surface recovered draft as NeedsDecision even if pause metadata write fails.
-            }
+            pauseJournalIgnoringErrors(recoveredAtMillis)
             runtime.pendingResumeFlag = false
             runtime.lastAcceptedPoint = normalized.lastOrNull()
             enterNeedsDecisionRecovery(session, normalized, serviceAlreadyRefused = true)
+        }
+    }
+
+    private suspend fun failRecoveryRegistration(failure: RecordingFailure, recoveredAtMillis: Long) {
+        locationFeed.stopUpdates()
+        motionFeed.stop()
+        barometerFeed.stop()
+        pauseJournalIgnoringErrors(recoveredAtMillis)
+        runtime.stateFlow.value = runtime.stateFlow.value.copy(
+            recoveryState = RecordingRecoveryState.Absent
+        )
+        runtime.fail(failure, endLocationUpdates = true)
+    }
+
+    private suspend fun pauseJournalIgnoringErrors(atEpochMillis: Long) {
+        try {
+            journal.pause(atEpochMillis)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: TrackJournalException) {
+            // Keep the recovered session on disk even if writing the pause interval fails.
         }
     }
 

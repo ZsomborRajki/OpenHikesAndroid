@@ -195,6 +195,7 @@
     <string name="walk_reason_ended">Окончено</string>
     <string name="walk_error_location_denied">Разрешите доступ к геопозиции, чтобы следовать по тропе.</string>
     <string name="walk_error_precise_location_required">Разрешите доступ к точной геопозиции, чтобы точно следовать по тропе.</string>
+    <string name="walk_error_location_unavailable">GPS-геопозиция на этом устройстве сейчас недоступна. Включите геолокацию и попробуйте снова.</string>
     <string name="hikes_open_gpx_failed_title">Не удалось импортировать файл GPX</string>
     <string name="hikes_open_gpx_failed_dismiss">ОК</string>
     <string name="hikes_track_choice_title">Импорт треков</string>

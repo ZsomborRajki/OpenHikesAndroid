@@ -17,7 +17,6 @@ import app.openhikes.core.model.LiveUpdateRunState
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.OffTrailPolicy
 import app.openhikes.core.model.PendingWalkStart
-import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunctionCoverage
@@ -39,9 +38,9 @@ import kotlin.math.roundToInt
 internal class TrailWalkRuntimeState(
     private val hikeRepository: HikeRepository,
     private val weatherRepository: WeatherRepository,
-    private val locationFeed: LocationFeed,
+    locationFeed: LocationFeed,
     private val notificationController: LiveUpdateNotificationController,
-    private val serviceBridge: RecordingServiceBridge,
+    serviceBridge: RecordingServiceBridge,
     private val hikeReminderController: HikeReminderController,
     private val junctionVoice: JunctionVoice,
     private val isRecordingActive: () -> Boolean,
@@ -95,13 +94,12 @@ internal class TrailWalkRuntimeState(
     var lastPersistedRecord: TrailWalkRecord? = null
     var isJunctionWarningsEnabled: Boolean = false
     var distanceUnit: DistanceUnit = DistanceUnit.METRIC
-    var ownsLocationUpdates: Boolean = false
+    val location = TrailWalkLocationSupport(locationFeed, serviceBridge, hikeReminderController, isRecordingActive)
     var startNotice: TrailWalkStartNotice? = null
     var offTrailQuestion: OffTrailQuestion? = null
     var lastEndedWalk: HikeWalk? = null
     var lastJunctionCue: app.openhikes.core.model.JunctionCue? = null
     private var activeCueTarget: PendingJunctionCueTarget? = null
-    var permissionIssue: TrailWalkPermissionIssue? = null
     var followMarkerHikeId: HikeId? = null
     var followMarkerDistanceMeters: Double? = null
     var lastIsOnRoute: Boolean = true
@@ -157,7 +155,7 @@ internal class TrailWalkRuntimeState(
             isJunctionWarningsEnabled = isJunctionWarningsEnabled,
             isJunctionWarningsOffered = record != null,
             lastJunctionCue = lastJunctionCue,
-            permissionIssue = permissionIssue,
+            permissionIssue = location.permissionIssue,
             junctionSpeechStatus = junctionVoice.speechStatus.value,
             junctionCoverage = junctionCoverage,
             hapticCue = hapticCue,
@@ -240,52 +238,9 @@ internal class TrailWalkRuntimeState(
         return WalkTimeLeft.climbAhead(measured, position, record.coverage)?.gainMeters ?: 0.0
     }
 
-    fun syncLocationFeed() {
-        if (isRecordingActive()) {
-            ownsLocationUpdates = false
-            return
-        }
-        val desiredProfile = desiredLocationProfile()
-        if (desiredProfile != null) {
-            val currentProfile = locationFeed.activeProfile.value
-            if (!ownsLocationUpdates || currentProfile == null) {
-                locationFeed.startUpdates(desiredProfile)
-            } else if (currentProfile != desiredProfile) {
-                locationFeed.updateProfile(desiredProfile)
-            }
-            ownsLocationUpdates = true
-        } else if (ownsLocationUpdates) {
-            locationFeed.stopUpdates()
-            ownsLocationUpdates = false
-        }
-    }
+    fun syncLocationFeed(): LocationRegistrationResult? = location.syncLocationFeed(this)
 
-    fun refreshLocationPermission() {
-        locationFeed.refreshPermissionStatus()
-    }
-
-    fun needsPausedWatchLocation(): Boolean = !isRecordingActive() &&
-        locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE &&
-        activeRecord?.phase == TrailWalkPhase.PAUSED &&
-        hikeReminderController.isWatchingPausedWalk
-
-    fun disarmPausedWalkWatch() {
-        hikeReminderController.walkDidResumeOrEnd()
-    }
-
-    private fun desiredLocationProfile(): RecordingEnergyProfile? {
-        if (locationFeed.permissionStatus.value != LocationPermissionStatus.GRANTED_FINE) return null
-        val wantsPrecise = activeRecord?.phase == TrailWalkPhase.FOLLOWING ||
-            arrivalConfirmation != null ||
-            (isAppInForeground && foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true)
-        val wantsPausedWatch = activeRecord?.phase == TrailWalkPhase.PAUSED &&
-            hikeReminderController.isWatchingPausedWalk
-        return when {
-            wantsPrecise -> RecordingEnergyProfile.Precise
-            wantsPausedWatch -> RecordingEnergyProfile.PausedWatch
-            else -> null
-        }
-    }
+    fun needsPausedWatchLocation(): Boolean = location.needsPausedWatchLocation(this)
 
     fun publishLiveUpdate(nowEpochMillis: Long) {
         val record = activeRecord ?: return
@@ -380,9 +335,7 @@ internal class TrailWalkRuntimeState(
                 lastEndedWalk = saved
             }
             notificationController.endFollowing()
-            if (!isRecordingActive()) {
-                serviceBridge.stopService()
-            }
+            location.stopServiceIfUnused()
             syncLocationFeed()
             if (saved != null) TrailWalkEnd.Kept(saved) else TrailWalkEnd.Discarded
         }
@@ -537,43 +490,6 @@ internal class TrailWalkRuntimeState(
                 }
             }
         }
-    }
-
-    fun verifyFineLocationPermission(): Boolean {
-        locationFeed.refreshPermissionStatus()
-        return when (locationFeed.permissionStatus.value) {
-            LocationPermissionStatus.GRANTED_FINE -> {
-                permissionIssue = null
-                true
-            }
-            LocationPermissionStatus.GRANTED_COARSE -> {
-                permissionIssue = TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED
-                false
-            }
-            LocationPermissionStatus.DENIED -> {
-                permissionIssue = TrailWalkPermissionIssue.LOCATION_DENIED
-                false
-            }
-        }
-    }
-
-    fun recordLocationPermissionDenied(hasCoarse: Boolean) {
-        locationFeed.refreshPermissionStatus()
-        val status = locationFeed.permissionStatus.value
-        permissionIssue = if (hasCoarse || status == LocationPermissionStatus.GRANTED_COARSE) {
-            TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED
-        } else {
-            TrailWalkPermissionIssue.LOCATION_DENIED
-        }
-    }
-
-    fun tryEnsureServiceStarted(): Boolean = try {
-        serviceBridge.ensureStarted()
-        true
-    } catch (_: SecurityException) {
-        false
-    } catch (_: IllegalStateException) {
-        false
     }
 
     suspend fun handleOffRouteForActiveWalk(current: TrailWalkRecord, nowEpochMillis: Long) {

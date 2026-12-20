@@ -298,6 +298,34 @@ interface HikeRepository {
         placeId: String? = null
     ): Result<HikePhoto>
 
+    /**
+     * Imports a user's photo-picker selection sequentially for [hikeId], reusing any route index
+     * built for placement across pictures in the selection and revalidating it against fresh route
+     * and walk fingerprints after each suspension. Stops before the next URI when [shouldContinue]
+     * returns `false`.
+     */
+    suspend fun addPickedPhotoUris(
+        hikeId: HikeId,
+        uriStrings: List<String>,
+        placeId: String? = null,
+        fallbackCoordinate: suspend () -> GeoCoordinate? = { null },
+        shouldContinue: () -> Boolean = { true }
+    ): List<Result<HikePhoto>> {
+        val results = ArrayList<Result<HikePhoto>>(uriStrings.size)
+        for (uriString in uriStrings) {
+            if (!shouldContinue()) break
+            results.add(
+                addPickedPhotoUri(
+                    hikeId = hikeId,
+                    uriString = uriString,
+                    fallbackCoordinate = fallbackCoordinate(),
+                    placeId = placeId
+                )
+            )
+        }
+        return results
+    }
+
     suspend fun addDiscoveredPhoto(
         hikeId: HikeId,
         bytes: ByteArray,

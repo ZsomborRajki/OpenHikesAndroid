@@ -115,7 +115,8 @@ internal class RecordingSessionRuntime(
     var currentTrail: RecordingTrailContext? = null
     var isCurrentTrailStale: Boolean = false
     var dominantTrailName: String? = null
-    var displayedRouteProvider: (() -> List<RouteCoordinate>)? = null
+    var displayedTraceProvider: ((HikeId?, String) -> RecordingTraceSnapshot)? = null
+    private var rawTraceDirty: Boolean = true
     var onReset: (() -> Unit)? = null
     var onRecordingEnded: (() -> Unit)? = null
     var hasParkedPausedSensors: Boolean = false
@@ -125,6 +126,9 @@ internal class RecordingSessionRuntime(
 
     /** Published as [RecordingSessionState.keptRecording]; outlives the session it ended. */
     var keptRecording: KeptRecording? = null
+
+    /** Published as [RecordingSessionState.recoverySettled]; once true, stays true for this process. */
+    var recoverySettled: Boolean = false
 
     /**
      * The session came back from its journal on a launch that could not open the library: a draft
@@ -179,22 +183,29 @@ internal class RecordingSessionRuntime(
         return elapsedMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND
     }
 
-    fun applyEnergyProfile(isAutoPaused: Boolean): RecordingEnergyProfile {
-        val profile = RecordingEnergyPolicy.profile(
-            RecordingEnergyPolicy.Conditions(
-                isLowPowerModeEnabled = lastPowerState.isPowerSaveMode,
-                thermalSeverity = lastPowerState.thermalSeverity,
-                isStationary = accumulator.isStationary,
-                isAutoPaused = isAutoPaused
-            )
+    fun computeEnergyProfile(isAutoPaused: Boolean): RecordingEnergyProfile = RecordingEnergyPolicy.profile(
+        RecordingEnergyPolicy.Conditions(
+            isLowPowerModeEnabled = lastPowerState.isPowerSaveMode,
+            thermalSeverity = lastPowerState.thermalSeverity,
+            isStationary = accumulator.isStationary,
+            isAutoPaused = isAutoPaused
         )
+    )
+
+    fun publishEnergyProfile(profile: RecordingEnergyProfile) {
         if (stateFlow.value.energyProfile != profile) {
             stateFlow.value = stateFlow.value.copy(energyProfile = profile)
         }
-        if (stateFlow.value.isCapturingFixes || isAutoPaused) {
-            locationFeed.updateProfile(profile)
-        }
-        return profile
+    }
+
+    fun appendTracePoint(coordinate: RouteCoordinate) {
+        tracePoints.add(coordinate)
+        rawTraceDirty = true
+    }
+
+    fun clearTracePoints() {
+        tracePoints.clear()
+        rawTraceDirty = true
     }
 
     fun rebuildLiveState(points: List<RecordingPoint>) {
@@ -206,6 +217,7 @@ internal class RecordingSessionRuntime(
             tracePoints.add(point.toRouteCoordinate())
             recordRecentPoint(point)
         }
+        rawTraceDirty = true
         lastAcceptedPoint = points.lastOrNull()
         latestHorizontalAccuracyMeters = lastAcceptedPoint?.horizontalAccuracyMeters
         publishSnapshots()
@@ -222,11 +234,21 @@ internal class RecordingSessionRuntime(
             dominantTrailName = dominantTrailName
         )
         statsFlow.value = statsSnapshot
-        traceFlow.value = RecordingTraceSnapshot(
-            hikeId = currentState.sessionId?.let(::HikeId),
-            points = displayedRouteProvider?.invoke() ?: tracePoints.toList(),
-            tintHex = RouteTint.DEFAULT_HEX
-        )
+        val hikeId = currentState.sessionId?.let(::HikeId)
+        val provider = displayedTraceProvider
+        if (provider != null) {
+            traceFlow.value = provider(hikeId, RouteTint.DEFAULT_HEX)
+        } else {
+            val currentTrace = traceFlow.value
+            if (rawTraceDirty || currentTrace.hikeId != hikeId || currentTrace.tintHex != RouteTint.DEFAULT_HEX) {
+                rawTraceDirty = false
+                traceFlow.value = RecordingTraceSnapshot(
+                    hikeId = hikeId,
+                    points = tracePoints.toList(),
+                    tintHex = RouteTint.DEFAULT_HEX
+                )
+            }
+        }
         publishLiveUpdate(currentState, statsSnapshot)
     }
 
@@ -303,6 +325,7 @@ internal class RecordingSessionRuntime(
         latestHorizontalAccuracyMeters = null
         accumulator = RecordingDistanceAccumulator()
         tracePoints.clear()
+        rawTraceDirty = false
         synchronized(recentAcceptedPoints) { recentAcceptedPoints.clear() }
         pendingPreparedSave = null
         lastOfferedTitle = null
@@ -313,7 +336,11 @@ internal class RecordingSessionRuntime(
         if (!preserveCompletedSave) {
             completedSaveFlow.value = null
         }
-        stateFlow.value = RecordingSessionState(libraryUnavailable = libraryUnavailable, keptRecording = keptRecording)
+        stateFlow.value = RecordingSessionState(
+            libraryUnavailable = libraryUnavailable,
+            keptRecording = keptRecording,
+            recoverySettled = recoverySettled
+        )
         statsFlow.value = RecordingStatsSnapshot()
         traceFlow.value = RecordingTraceSnapshot()
         notificationController.endRecording()

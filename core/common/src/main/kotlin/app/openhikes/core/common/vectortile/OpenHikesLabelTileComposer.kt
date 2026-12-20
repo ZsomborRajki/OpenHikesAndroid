@@ -4,7 +4,9 @@ import app.openhikes.core.common.BoundedText
 import app.openhikes.core.model.MapNameLanguage
 import app.openhikes.core.model.TileAddress
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.ln
 
 /**
  * What a name on the OpenHikes map names, in order of importance: where two names would overlap,
@@ -28,6 +30,7 @@ enum class OpenHikesLabelCategory(
     CITY("city", firstZoom = 4),
     TOWN("town", firstZoom = 7),
     VILLAGE("village", firstZoom = 10),
+    STATION("station", firstZoom = 14),
     PEAK("peak", firstZoom = 11, showsHeight = true),
     HUT("hut", firstZoom = 13, showsHeight = true),
     WATER("water", firstZoom = 8),
@@ -35,11 +38,17 @@ enum class OpenHikesLabelCategory(
     SADDLE("saddle", firstZoom = 13, showsHeight = true),
     SUBURB("suburb", firstZoom = 12),
     HAMLET("hamlet", firstZoom = 13),
+    PARK("park", firstZoom = 14),
+    MEDICAL("medical", firstZoom = 15),
     VIEWPOINT("viewpoint", firstZoom = 14),
+    LODGING("lodging", firstZoom = 15),
     SHELTER("shelter", firstZoom = 15, showsHeight = true),
     NEIGHBORHOOD("neighborhood", firstZoom = 14),
     DWELLING("dwelling", firstZoom = 14),
-    LOCALITY("locality", firstZoom = 15);
+    LOCALITY("locality", firstZoom = 15),
+    BUS_STOP("bus_stop", firstZoom = 16),
+    FOOD("food", firstZoom = 16),
+    PARKING("parking", firstZoom = 16);
 
     companion object {
         /** The [lastZoom] of a name written at every zoom from its first. */
@@ -64,17 +73,42 @@ enum class OpenHikesLabelCategory(
             else -> HAMLET
         }
 
-        /** The category of a `pois` point named on the map, or `null` for one drawn by icon alone. */
-        fun poi(kind: String?): OpenHikesLabelCategory? = when (kind) {
-            "peak", "volcano" -> PEAK
-            "saddle", "mountain_pass" -> SADDLE
-            "alpine_hut", "wilderness_hut" -> HUT
-            "shelter" -> SHELTER
-            "viewpoint" -> VIEWPOINT
-            "water", "bay", "strait" -> WATER
-            "glacier" -> GLACIER
-            else -> null
+        private val POI_CATEGORY_BY_KIND: Map<String, OpenHikesLabelCategory> = buildMap {
+            listOf("peak", "volcano").forEach { put(it, PEAK) }
+            listOf("saddle", "mountain_pass").forEach { put(it, SADDLE) }
+            listOf("alpine_hut", "wilderness_hut").forEach { put(it, HUT) }
+            put("shelter", SHELTER)
+            put("viewpoint", VIEWPOINT)
+            listOf("water", "bay", "strait").forEach { put(it, WATER) }
+            put("glacier", GLACIER)
+            listOf("station", "halt", "tram_stop", "bus_station", "ferry_terminal").forEach { put(it, STATION) }
+            listOf("bus_stop", "subway_entrance").forEach { put(it, BUS_STOP) }
+            listOf("hospital", "clinic", "doctors", "pharmacy").forEach { put(it, MEDICAL) }
+            listOf("hotel", "hostel", "guest_house", "motel", "chalet", "camp_site", "caravan_site")
+                .forEach { put(it, LODGING) }
+            listOf("restaurant", "cafe", "pub", "bar", "fast_food", "biergarten").forEach { put(it, FOOD) }
+            put("parking", PARKING)
+            listOf(
+                "park",
+                "garden",
+                "recreation_ground",
+                "forest",
+                "wood",
+                "meadow",
+                "scrub",
+                "heath",
+                "wetland",
+                "nature_reserve",
+                "national_park",
+                "protected_area",
+                "beach",
+                "cemetery",
+                "golf_course"
+            ).forEach { put(it, PARK) }
         }
+
+        /** The category of a `pois` point named on the map, or `null` for one drawn by icon alone. */
+        fun poi(kind: String?): OpenHikesLabelCategory? = kind?.let(POI_CATEGORY_BY_KIND::get)
 
         /**
          * The category of a basemap `water` point, where the archive puts a lake's, a reservoir's or
@@ -144,6 +178,33 @@ object OpenHikesLabelTileComposer {
     private const val ELEVATION_SCALE = 10_000.0
     private const val ZOOM_AND_RANK_SCALE = 20.0
 
+    private const val HOSPITAL_FIRST_ZOOM = 14
+    private const val PARK_LARGE_MIN_ZOOM = 10
+    private const val PARK_MIN_PIXELS = 3000.0
+    private val LN_4 = ln(4.0)
+
+    private val BASEMAP_LAYERS = setOf(
+        LAYER_PLACES,
+        LAYER_POIS,
+        LAYER_WATER,
+        OpenHikesLineLabelComposer.LAYER_ROADS,
+        OpenHikesAddressLabelComposer.LAYER_BUILDINGS
+    )
+
+    private fun readKeys(language: String): Set<String> = setOf(
+        KEY_NAME,
+        MapNameLanguage.nameKey(language),
+        KEY_KIND,
+        KEY_DETAIL,
+        KEY_MIN_ZOOM,
+        KEY_SORT_KEY,
+        KEY_POPULATION_RANK,
+        KEY_ELEVATION,
+        OpenHikesLineLabelComposer.KEY_REF,
+        OpenHikesAreaEdgeComposer.KEY_AREA,
+        OpenHikesAddressLabelComposer.KEY_ADDR_HOUSENUMBER
+    )
+
     fun compose(
         basemapBytes: ByteArray,
         extrasBytes: ByteArray?,
@@ -153,45 +214,38 @@ object OpenHikesLabelTileComposer {
         targetTile: TileAddress? = null,
         tile: TileAddress? = null
     ): ByteArray {
-        val keys = setOf(
-            KEY_NAME,
-            MapNameLanguage.nameKey(language),
-            KEY_KIND,
-            KEY_DETAIL,
-            KEY_MIN_ZOOM,
-            KEY_SORT_KEY,
-            KEY_POPULATION_RANK,
-            KEY_ELEVATION,
-            OpenHikesLineLabelComposer.KEY_REF,
-            OpenHikesAreaEdgeComposer.KEY_AREA
-        )
-        val basemapLayers = setOf(LAYER_PLACES, LAYER_POIS, LAYER_WATER, OpenHikesLineLabelComposer.LAYER_ROADS)
-        val basemap = decode(basemapBytes, basemapLayers, keys)
+        val keys = readKeys(language)
+        val basemap = decode(basemapBytes, BASEMAP_LAYERS, keys)
         // Projected from a shallower extras tile, an area's cut lies inside this tile: no edges then,
         // and none below the zoom they are named from, so the areas, large far out, are not read.
         val edgeTile = tile?.takeIf { extrasTile == targetTile && it.z >= OpenHikesAreaEdgeComposer.FIRST_ZOOM }
         val extrasLayers = setOfNotNull(
             LAYER_POIS,
+            OpenHikesAddressLabelComposer.LAYER_BUILDING_NAMES,
             OpenHikesAreaEdgeComposer.LAYER_PROTECTED_AREAS.takeIf { edgeTile != null }
         )
         val extras = extrasBytes?.let { decode(it, extrasLayers, keys) }
         val extent = basemap?.layers?.values?.firstOrNull()?.extent ?: MapboxVectorTile.DEFAULT_EXTENT
         val projection = ExtrasProjection(extrasTile = extrasTile, targetTile = targetTile, targetExtent = extent)
 
-        val huts = extras?.layers?.get(LAYER_POIS)?.let { hutLabels(it, projection, language, heightText) }.orEmpty()
-        val hutsByName = huts.filter { it.name != null }.groupBy { it.name }
+        val extraPois = extras?.layers?.get(LAYER_POIS)?.let { extraPoiLabels(it, projection, language, heightText) }
+            .orEmpty()
+        val extrasByName = extraPois.filter { it.name != null }.groupBy { it.name }
         // A point in the tile's buffer is the neighboring tile's to name: MapLibre places no
         // name outside its own tile, so keeping one here could only cost a lake its one name.
         val base = basemap?.let { basemapLabels(it, extent, language, heightText) }.orEmpty()
             .filter { it.x in 0 until extent && it.y in 0 until extent }
-        val unsuperseded = base.filterNot { label -> hutsByName[label.name]?.any { it.sameThingAs(label) } == true }
+        val unsuperseded = base.filterNot { label -> extrasByName[label.name]?.any { it.sameThingAs(label) } == true }
 
         val namedWater = HashSet<String>()
-        val labels = (huts + unsuperseded)
+        val labels = (extraPois + unsuperseded)
             .sortedWith(compareBy<Label> { it.sort }.thenBy { it.text }.thenBy { it.x }.thenBy { it.y })
             .filter { it.category != OpenHikesLabelCategory.WATER || namedWater.add(it.text) }
-        val roads = basemap?.layers?.get(OpenHikesLineLabelComposer.LAYER_ROADS)
-        val lineLayers = OpenHikesLineLabelComposer.layers(roads, language)
+        val lineLayers = OpenHikesLineLabelComposer.layers(
+            roads = basemap?.layers?.get(OpenHikesLineLabelComposer.LAYER_ROADS),
+            language = language,
+            water = basemap?.layers?.get(LAYER_WATER)
+        )
         val pointLayer = labels.takeIf { it.isNotEmpty() }?.let { pointLayer(it, extent) }
         val areaEdges = edgeTile?.let { composed ->
             OpenHikesAreaEdgeComposer.layer(
@@ -201,7 +255,22 @@ object OpenHikesLabelTileComposer {
                 language = language
             )
         }
-        val layers = listOfNotNull(pointLayer) + lineLayers + listOfNotNull(areaEdges)
+        val namesByText = labels.mapNotNull { label ->
+            label.name?.let { it to OpenHikesAddressLabelComposer.NamedPoint(label.x, label.y, label.minZoom) }
+        }.groupBy({ it.first }, { it.second })
+        val buildingNames = OpenHikesAddressLabelComposer.buildingNamesLayer(
+            buildingNames = extras?.layers?.get(OpenHikesAddressLabelComposer.LAYER_BUILDING_NAMES),
+            language = language,
+            targetExtent = extent,
+            extrasTile = extrasTile,
+            targetTile = targetTile,
+            existingNamesByText = namesByText
+        )
+        val houseNumbers = OpenHikesAddressLabelComposer.houseNumbersLayer(
+            buildings = basemap?.layers?.get(OpenHikesAddressLabelComposer.LAYER_BUILDINGS),
+            targetExtent = extent
+        )
+        val layers = listOfNotNull(pointLayer) + lineLayers + listOfNotNull(areaEdges, buildingNames, houseNumbers)
         return if (layers.isEmpty()) {
             ByteArray(0)
         } else {
@@ -242,7 +311,11 @@ object OpenHikesLabelTileComposer {
     ): List<Label> {
         val out = ArrayList<Label>()
         for ((layerName, layer) in tile.layers) {
-            if (layerName == OpenHikesLineLabelComposer.LAYER_ROADS) continue
+            if (layerName == OpenHikesLineLabelComposer.LAYER_ROADS ||
+                layerName == OpenHikesAddressLabelComposer.LAYER_BUILDINGS
+            ) {
+                continue
+            }
             val scale = extent.toDouble() / layer.extent
             for (feature in layer.features.filter { it.type == MvtGeometryType.POINT }) {
                 val kind = feature.string(KEY_KIND)
@@ -258,14 +331,14 @@ object OpenHikesLabelTileComposer {
         return out
     }
 
-    private fun hutLabels(
+    private fun extraPoiLabels(
         layer: MvtLayer,
         projection: ExtrasProjection,
         language: String,
         heightText: (Double) -> String
     ): List<Label> = layer.features.flatMap { feature ->
         val category = OpenHikesLabelCategory.poi(feature.string(KEY_KIND))
-        if (feature.type != MvtGeometryType.POINT || category != OpenHikesLabelCategory.HUT) {
+        if (feature.type != MvtGeometryType.POINT || category == null) {
             emptyList()
         } else {
             val points = decodePoints(feature.geometry).mapNotNull { (x, y) -> projection.project(x, y, layer.extent) }
@@ -289,10 +362,26 @@ object OpenHikesLabelTileComposer {
             category == OpenHikesLabelCategory.PEAK && height != null -> height
             else -> null
         } ?: return emptyList()
-        val archiveMinZoom = feature.number(KEY_MIN_ZOOM)?.takeIf { it.isFinite() }?.let { floor(it).toInt() }
-        val minZoom = maxOf(category.firstZoom, archiveMinZoom ?: 0)
+        val minZoom = resolvedMinZoom(feature, category)
         val sort = category.ordinal * CATEGORY_STRIDE + withinCategory(feature, category, elevation)
         return points.map { (x, y) -> Label(category, text, name, minZoom, sort, x, y) }
+    }
+
+    private fun resolvedMinZoom(feature: MvtFeature, category: OpenHikesLabelCategory): Int {
+        val archiveMinZoom = feature.number(KEY_MIN_ZOOM)?.takeIf { it.isFinite() }?.let { floor(it).toInt() }
+        val baseFirstZoom = when {
+            category == OpenHikesLabelCategory.MEDICAL && feature.string(KEY_KIND) == "hospital" -> HOSPITAL_FIRST_ZOOM
+            category == OpenHikesLabelCategory.PARK -> {
+                val area = feature.number(OpenHikesAreaEdgeComposer.KEY_AREA)?.takeIf { it.isFinite() && it > 0.0 }
+                if (area != null) {
+                    ceil(ln(PARK_MIN_PIXELS / area) / LN_4).toInt().coerceIn(PARK_LARGE_MIN_ZOOM, category.firstZoom)
+                } else {
+                    category.firstZoom
+                }
+            }
+            else -> category.firstZoom
+        }
+        return maxOf(baseFirstZoom, archiveMinZoom ?: 0)
     }
 
     /** A value in `[0, 9]`, lower first: a higher summit, then a bigger place, first. */

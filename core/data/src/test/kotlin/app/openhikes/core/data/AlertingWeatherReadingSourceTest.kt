@@ -8,6 +8,7 @@ import app.openhikes.core.testing.FakeWeatherReadingSource
 import app.openhikes.core.testing.WeatherTestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -83,14 +84,73 @@ class AlertingWeatherReadingSourceTest {
 
     @Test
     fun aForecastFailureFailsTheReadingAndCancelsTheWarningRequest() = runTest {
+        val forecastGate = CompletableDeferred<Unit>()
+        val warningStarted = CompletableDeferred<Unit>()
         val warningGate = CompletableDeferred<WeatherAlerts>()
-        val forecast = FakeWeatherReadingSource()
-        forecast.failWith("offline")
-        val warnings = FakeWeatherAlertSource { warningGate.await() }
+        var warningCancelled = false
+        val forecast = FakeWeatherReadingSource {
+            forecastGate.await()
+            WeatherTestFixtures.snapshot()
+        }
+        val warnings = FakeWeatherAlertSource {
+            warningStarted.complete(Unit)
+            try {
+                warningGate.await()
+            } catch (cancelled: CancellationException) {
+                warningCancelled = true
+                throw cancelled
+            }
+        }
 
-        val failure = runCatching { AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee) }
+        val pending = async {
+            runCatching { AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee) }
+        }
+        warningStarted.await()
+        forecastGate.completeExceptionally(IOException("offline"))
 
-        assertThat(failure.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        val failure = pending.await().exceptionOrNull()
+        assertThat(failure).isInstanceOf(IOException::class.java)
+        assertThat(warningCancelled).isTrue()
+        assertThat(warningGate.isCompleted).isFalse()
+    }
+
+    @Test
+    fun callerCancellationCancelsBothRequestsAndPropagatesCancellation() = runTest {
+        val forecastStarted = CompletableDeferred<Unit>()
+        val warningStarted = CompletableDeferred<Unit>()
+        val forecastGate = CompletableDeferred<WeatherSnapshot>()
+        val warningGate = CompletableDeferred<WeatherAlerts>()
+        var forecastCancelled = false
+        var warningCancelled = false
+        val forecast = FakeWeatherReadingSource {
+            forecastStarted.complete(Unit)
+            try {
+                forecastGate.await()
+            } catch (cancelled: CancellationException) {
+                forecastCancelled = true
+                throw cancelled
+            }
+        }
+        val warnings = FakeWeatherAlertSource {
+            warningStarted.complete(Unit)
+            try {
+                warningGate.await()
+            } catch (cancelled: CancellationException) {
+                warningCancelled = true
+                throw cancelled
+            }
+        }
+
+        val pending = async { AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee) }
+        forecastStarted.await()
+        warningStarted.await()
+        pending.cancel()
+
+        val failure = runCatching { pending.await() }.exceptionOrNull()
+        assertThat(failure).isInstanceOf(CancellationException::class.java)
+        assertThat(forecastCancelled).isTrue()
+        assertThat(warningCancelled).isTrue()
+        assertThat(forecastGate.isCompleted).isFalse()
         assertThat(warningGate.isCompleted).isFalse()
     }
 }

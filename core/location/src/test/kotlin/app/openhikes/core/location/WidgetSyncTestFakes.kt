@@ -42,12 +42,27 @@ internal class SyncWidgetStore : WidgetSnapshotStore {
     override suspend fun prunePinnedTrails(validHikeIds: Set<HikeId>) {
         pinned.keys.retainAll(validHikeIds)
     }
-    override suspend fun loadRecording(): SharedRecordingSnapshot? = recording
+    var loadRecordingCalls = 0
+        private set
+    var beforeClearRecording: (suspend () -> Unit)? = null
+
+    override suspend fun loadRecording(): SharedRecordingSnapshot? {
+        loadRecordingCalls += 1
+        return recording
+    }
     override suspend fun saveRecording(snapshot: SharedRecordingSnapshot) {
         recording = snapshot
+        versionFlow.value += 1L
     }
-    override suspend fun clearRecording(sessionId: String?) {
-        if (sessionId == null || recording?.sessionId == sessionId) recording = null
+    override suspend fun clearRecording(sessionId: String?): Boolean {
+        beforeClearRecording?.invoke()
+        val current = recording
+        val canClear = current != null && (sessionId == null || current.sessionId == sessionId)
+        if (canClear) {
+            recording = null
+            versionFlow.value += 1L
+        }
+        return canClear
     }
     override suspend fun loadWeather(): SharedWeatherReading? = weather
     override suspend fun saveWeather(reading: SharedWeatherReading) {

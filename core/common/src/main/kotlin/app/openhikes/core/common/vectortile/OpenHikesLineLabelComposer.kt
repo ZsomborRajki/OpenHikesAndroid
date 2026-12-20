@@ -18,7 +18,10 @@ enum class OpenHikesLineLabelCategory(val key: String, val firstZoom: Int) {
     PATH("path", firstZoom = 15),
 
     /** A track's number, mostly a forest road's. */
-    TRACK_NUMBER("track_number", firstZoom = 15);
+    TRACK_NUMBER("track_number", firstZoom = 15),
+    RIVER("river", firstZoom = 13),
+    CANAL("canal", firstZoom = 14),
+    STREAM("stream", firstZoom = 15);
 
     companion object {
         /**
@@ -37,6 +40,24 @@ enum class OpenHikesLineLabelCategory(val key: String, val firstZoom: Int) {
             }
             "other" -> if (detail == "living_street") MINOR_ROAD else null
             else -> null
+        }
+
+        /**
+         * The category of a basemap `water` line's name (river, canal, stream, drain, ditch), or
+         * `null` for non-waterway lines.
+         */
+        fun waterway(kind: String?, detail: String?): OpenHikesLineLabelCategory? {
+            val resolved = when {
+                kind in OpenHikesWaterTileComposer.WATERWAY_KINDS -> kind
+                detail in OpenHikesWaterTileComposer.WATERWAY_KINDS -> detail
+                else -> null
+            }
+            return when (resolved) {
+                "river" -> RIVER
+                "canal" -> CANAL
+                "stream", "drain", "ditch" -> STREAM
+                else -> null
+            }
         }
 
         /**
@@ -153,11 +174,28 @@ object OpenHikesLineLabelComposer {
     private const val MAX_LABEL_CHARACTERS = OpenHikesLabelTileComposer.MAX_NAME_CHARACTERS
     private const val UTF8_BYTES_PER_CHARACTER = 4
 
-    /** The output layers built from [roads], a basemap tile's `roads` layer; empty where it has none. */
-    fun layers(roads: MvtLayer?, language: String): List<MvtLayer> {
-        if (roads == null) return emptyList()
+    /**
+     * The output layers built from [roads] and optional [water] lines in a basemap tile; empty
+     * where neither has any named or numbered lines.
+     */
+    fun layers(roads: MvtLayer?, language: String, water: MvtLayer? = null): List<MvtLayer> {
+        val extent = roads?.extent ?: water?.extent ?: return emptyList()
         val labels = ArrayList<MvtFeature>()
         val numbers = ArrayList<MvtFeature>()
+        roads?.let { collectRoadLabels(it, language, labels, numbers) }
+        water?.let { collectWaterwayLabels(it, language, extent, labels) }
+        return listOfNotNull(
+            labels.takeIf { it.isNotEmpty() }?.let { MvtLayer(OUTPUT_LINE_LABELS, extent, it) },
+            numbers.takeIf { it.isNotEmpty() }?.let { MvtLayer(OUTPUT_ROAD_NUMBERS, extent, it) }
+        )
+    }
+
+    private fun collectRoadLabels(
+        roads: MvtLayer,
+        language: String,
+        labels: MutableList<MvtFeature>,
+        numbers: MutableList<MvtFeature>
+    ) {
         for (feature in roads.features) {
             if (feature.type != MvtGeometryType.LINE_STRING || feature.geometry.isEmpty()) continue
             val kind = feature.string(KEY_KIND)
@@ -177,11 +215,43 @@ object OpenHikesLineLabelComposer {
                 }
             }
         }
-        return listOfNotNull(
-            labels.takeIf { it.isNotEmpty() }?.let { MvtLayer(OUTPUT_LINE_LABELS, roads.extent, it) },
-            numbers.takeIf { it.isNotEmpty() }?.let { MvtLayer(OUTPUT_ROAD_NUMBERS, roads.extent, it) }
+    }
+
+    /**
+     * The names along [water]'s rivers, canals and streams, their lines brought to the output's
+     * [extent] where the archive wrote the water layer at another, so a name lies on its river.
+     */
+    private fun collectWaterwayLabels(water: MvtLayer, language: String, extent: Int, labels: MutableList<MvtFeature>) {
+        water.features.forEach { feature ->
+            if (feature.type == MvtGeometryType.LINE_STRING && feature.geometry.isNotEmpty()) {
+                val category = OpenHikesLineLabelCategory.waterway(
+                    kind = feature.string(KEY_KIND),
+                    detail = feature.string(KEY_DETAIL)
+                )
+                val name = category?.let { OpenHikesLabelTileComposer.name(feature, language)?.let(::oneLine) }
+                val geometry = if (category != null && !name.isNullOrEmpty()) {
+                    rescaledLines(feature.geometry, from = water.extent, to = extent)
+                } else {
+                    IntArray(0)
+                }
+                if (category != null && !name.isNullOrEmpty() && geometry.isNotEmpty()) {
+                    labels += lineLabel(name, category, geometry)
+                }
+            }
+        }
+    }
+
+    private fun rescaledLines(geometry: IntArray, from: Int, to: Int): IntArray = if (from == to) {
+        geometry
+    } else {
+        MvtGeometryCodec.encodeLines(
+            MvtGeometryCodec.decodeLines(geometry).map { line ->
+                line.map { MvtPoint(rescaled(it.x, from, to), rescaled(it.y, from, to)) }
+            }
         )
     }
+
+    private fun rescaled(value: Int, from: Int, to: Int): Int = Math.round(value.toDouble() * to / from).toInt()
 
     private fun lineLabel(text: String, category: OpenHikesLineLabelCategory, geometry: IntArray) = MvtFeature(
         type = MvtGeometryType.LINE_STRING,
