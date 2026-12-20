@@ -99,6 +99,12 @@ internal class TrailStatsFormat(
         val spokenDetail: List<String>
     )
 
+    // Only an active walk has a deadline. A paused walk keeps its frozen estimate.
+    private fun SharedTrailSnapshot.Walk.currentEstimate(isLive: Boolean, deadline: Long?): Double? {
+        if (state == SharedTrailSnapshot.Walk.State.ACTIVE && deadline == null) return null
+        return secondsLeft?.takeIf { isLive && it.isFinite() && it > 0.0 }
+    }
+
     /**
      * The heading is the time left, or the distance left without an estimate, or the route's length
      * before a fix places the hiker. The distance stands under a time, beside the arrival, and the
@@ -110,7 +116,8 @@ internal class TrailStatsFormat(
             ?: snapshot.remainingDistanceMeters
         // A walk no longer live keeps where it got to, but not what runs on with the clock.
         val isLive = snapshot.isWalkLiveAt(nowEpochMillis)
-        val secondsLeft = walk?.secondsLeft?.takeIf { isLive && it.isFinite() && it > 0.0 }
+        val deadline = snapshot.arrivalEpochMillis?.takeIf { isLive && it > nowEpochMillis }
+        val secondsLeft = walk?.currentEstimate(isLive, deadline)
         val length = distance(snapshot.totalDistanceMeters)
         val spokenLength = spokenDistance(snapshot.totalDistanceMeters)
         val remaining = remainingMeters?.let(::distance)
@@ -119,9 +126,7 @@ internal class TrailStatsFormat(
         val spokenTimeLeft = secondsLeft?.let {
             HikeMetricsFormatter.formatSpokenDuration(WalkTimeLeft.minutesLeft(it) * SECONDS_PER_MINUTE, locale)
         }
-        val arrival = snapshot.arrivalEpochMillis
-            ?.takeIf { isLive && it > nowEpochMillis }
-            ?.let { words.statsArrival(timeOfDay(it)) }
+        val arrival = deadline?.let { words.statsArrival(timeOfDay(it)) }
         val isFinished = walk?.state == SharedTrailSnapshot.Walk.State.FINISHED
         val left = (timeLeft ?: remaining)?.let(words::statsLeft)
         val spokenLeft = (spokenTimeLeft ?: spokenRemaining)?.let(words::statsLeft)
