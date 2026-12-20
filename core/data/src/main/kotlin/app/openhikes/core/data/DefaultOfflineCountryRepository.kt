@@ -654,13 +654,15 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                 val persisted = reconciler.persistPending(persistedDownloads(stateFlow.value.downloads - countryId))
                 if (persisted) {
                     unpersistedDownloadIds.remove(countryId)
-                    work.cancel(countryId)
+                    // A continuation waiting behind cancel can run as soon as the submission
+                    // lock is released. Retire this attempt first so it cannot enqueue again.
                     stateFlow.update { current ->
                         current.copy(
                             downloads = current.downloads - countryId,
                             recovering = current.recovering - countryId
                         )
                     }
+                    work.cancel(countryId)
                     val filesToDelete = (existing?.files.orEmpty() + persistedFiles).distinctBy { it.fileName }
                     if (filesToDelete.isNotEmpty()) {
                         reconciler.deleteStagedFiles(filesToDelete)
