@@ -78,6 +78,7 @@ class RecordingWidgetSync @Inject constructor(
     private var lastPublishedPointCount: Int = 0
     private var lastPublishedDistanceMeters: Double = 0.0
     private var lastPublishedLinePoints: Int = 0
+    private var lastPublishedTraceRevision: Long = 0L
     private var lastSnapshotAtMillis: Long? = null
     private var reconciledSettledIdle: Boolean = false
     private var latestInput: RecordingSyncInput? = null
@@ -135,7 +136,7 @@ class RecordingWidgetSync @Inject constructor(
         val firstPoint = pointCount >= 1 && lastPublishedPointCount == 0
         // The line's points, not the count: the recording updates its figures before its line,
         // so the count reaches two one update before the line has a second point to draw.
-        val linePoints = input.trace.points.size
+        val linePoints = input.trace.pointCount
         val firstLine = linePoints >= 2 && lastPublishedLinePoints < 2
         val firstToDraw = firstPoint || firstLine
         if (phaseChanged || firstToDraw || backstopElapsed(now)) {
@@ -190,7 +191,8 @@ class RecordingWidgetSync @Inject constructor(
 
     private fun hasNewFigures(input: RecordingSyncInput): Boolean = input.stats.pointCount != lastPublishedPointCount ||
         input.stats.distanceMeters != lastPublishedDistanceMeters ||
-        input.trace.points.size != lastPublishedLinePoints
+        input.trace.pointCount != lastPublishedLinePoints ||
+        input.trace.revision != lastPublishedTraceRevision
 
     private fun backstopElapsed(nowEpochMillis: Long): Boolean {
         val previous = lastSnapshotAtMillis ?: return true
@@ -225,7 +227,8 @@ class RecordingWidgetSync @Inject constructor(
         lastPhase = state.phase
         lastPublishedPointCount = input.stats.pointCount
         lastPublishedDistanceMeters = input.stats.distanceMeters
-        lastPublishedLinePoints = input.trace.points.size
+        lastPublishedLinePoints = input.trace.pointCount
+        lastPublishedTraceRevision = input.trace.revision
         lastSnapshotAtMillis = nowEpochMillis
 
         updateDispatcher.requestTrailWidgetUpdate()
@@ -249,6 +252,7 @@ class RecordingWidgetSync @Inject constructor(
         lastPublishedPointCount = 0
         lastPublishedDistanceMeters = 0.0
         lastPublishedLinePoints = 0
+        lastPublishedTraceRevision = 0L
         lastSnapshotAtMillis = null
         latestInput = null
         val settledInactive = isSettledInactive(state)

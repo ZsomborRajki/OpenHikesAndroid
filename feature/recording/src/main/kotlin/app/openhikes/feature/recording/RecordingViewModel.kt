@@ -353,7 +353,7 @@ class RecordingViewModel @Inject constructor(
     private fun observeLiveCameraTracking() {
         viewModelScope.launch {
             recordingController.trace
-                .map { it.points.lastOrNull()?.coordinate }
+                .map { it.lastCoordinate }
                 .distinctUntilChanged()
                 .filterNotNull()
                 .collect { coordinate ->

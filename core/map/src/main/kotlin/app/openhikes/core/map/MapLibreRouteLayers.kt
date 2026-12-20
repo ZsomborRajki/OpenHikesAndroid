@@ -42,15 +42,14 @@ import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.FeatureCollection
-import org.maplibre.spatialk.geojson.MultiLineString
 import org.maplibre.spatialk.geojson.Point
 import org.maplibre.spatialk.geojson.Position
 
-private const val PAUSED_SEGMENT_OPACITY = 0.45f
-private const val PAUSED_DASH_LENGTH = 2.0
-private const val PAUSED_GAP_LENGTH = 2.5
+internal const val PAUSED_SEGMENT_OPACITY = 0.45f
+internal const val PAUSED_DASH_LENGTH = 2.0
+internal const val PAUSED_GAP_LENGTH = 2.5
 private const val SELECTED_WIDTH_BONUS_DP = 1.5f
-private const val SELECTED_OPACITY = 1.0f
+internal const val SELECTED_OPACITY = 1.0f
 private const val UNSELECTED_OPACITY = 0.88f
 private const val LIBRARY_LINE_OPACITY = 0.6f
 private const val LIBRARY_LINE_WIDTH_DP = 3.5f
@@ -465,14 +464,6 @@ private fun PausedRouteLayer(route: MapRouteOverlay, lineColor: Color, widthDp: 
     )
 }
 
-@Composable
-@MaplibreComposable
-internal fun LiveRecordingRouteLayers(liveOverlayState: StateFlow<MapRouteOverlay?>, outline: MapLineOutline) {
-    val liveRoute by liveOverlayState.collectAsStateWithLifecycle()
-    val current = liveRoute ?: return
-    RouteOverlayLayers(routes = listOf(current), outline = outline)
-}
-
 /**
  * How the stretches a walk covered are drawn over its hike's line: in the hike's tint at full
  * strength, on a white casing, both sized from the line as drawn, as the iOS app sizes them. Fixed
@@ -562,17 +553,8 @@ internal fun HighlightMarkerLayers(highlightState: StateFlow<MapRouteHighlight?>
     )
 }
 
-internal fun buildMultiLineFeatureCollection(segments: List<List<GeoCoordinate>>): GeoJsonData {
-    val lines = segments.mapNotNull { segment ->
-        if (segment.size < 2) {
-            null
-        } else {
-            segment.map { Position(longitude = it.longitude, latitude = it.latitude) }
-        }
-    }
-    val geometry = MultiLineString(lines)
-    return GeoJsonData.Features(FeatureCollection(listOf(Feature<MultiLineString, JsonObject?>(geometry, null))))
-}
+internal fun buildMultiLineFeatureCollection(segments: List<List<GeoCoordinate>>): GeoJsonData =
+    toMultiLineGeoJson(toPositionLines(segments))
 
 internal fun parseHexColorOrDefault(hex: String, defaultColor: Color): Color {
     val clean = hex.trim().removePrefix("#")
