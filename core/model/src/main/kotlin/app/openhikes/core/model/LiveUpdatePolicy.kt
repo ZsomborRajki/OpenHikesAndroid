@@ -25,10 +25,7 @@ enum class LiveUpdateRunState {
      * At the armed trail, reached while OpenHikes was closed, waiting for the hiker to set off
      * along it before following starts ([ArrivalConfirmation]). No walk yet, so no figures.
      */
-    NEAR_TRAIL;
-
-    val stopsFixStream: Boolean
-        get() = this == PAUSED || this == AUTO_PAUSED || this == SAVING
+    NEAR_TRAIL
 }
 
 /**
@@ -93,15 +90,14 @@ enum class LiveUpdateDecision {
  * Pure precedence and rate-limit arbiter for Live Updates:
  * - Recording always outranks trail following.
  * - Updates are throttled to at most once every 20 s or 25 m distance delta unless a state change occurs.
- * - Transitions that stop the GPS fix stream bypass throttling; repeating route/state flips share
- *   independent 10 s flip floors.
+ * - Run state, control targets and clock availability change immediately, even without another fix.
+ *   Repeated on/off-route changes have a 10 s floor.
  */
 class LiveUpdateArbiter {
     private var activeRecording: LiveUpdatePayload? = null
     private var activeFollowing: LiveUpdatePayload? = null
     private var displayed: LiveUpdatePayload? = null
     private var lastPostedAtMillis: Long? = null
-    private var lastRunStateFlipAtMillis: Long? = null
     private var lastRouteFlipAtMillis: Long? = null
 
     val activeKind: LiveUpdateKind?
@@ -134,7 +130,6 @@ class LiveUpdateArbiter {
         val restored = if (shouldRestore) {
             displayed = null
             lastPostedAtMillis = null
-            lastRunStateFlipAtMillis = null
             lastRouteFlipAtMillis = null
             activeFollowing?.also { evaluateForDisplay(it, nowEpochMillis) }
         } else {
@@ -148,7 +143,7 @@ class LiveUpdateArbiter {
         val isNewSlot = previous == null || previous.kind != payload.kind || previous.sessionId != payload.sessionId
         return when {
             isNewSlot -> {
-                recordPost(payload, nowEpochMillis, runStateFlipped = false, routeFlipped = false)
+                recordPost(payload, nowEpochMillis, routeFlipped = false)
                 LiveUpdateDecision.POST_IMMEDIATE
             }
             isIdenticalDisplayState(previous, payload) -> LiveUpdateDecision.SUPPRESS
@@ -161,16 +156,16 @@ class LiveUpdateArbiter {
         payload: LiveUpdatePayload,
         nowEpochMillis: Long
     ): LiveUpdateDecision {
-        val runStateFlipped = previous.runState != payload.runState
         val routeFlipped = previous.isOnRoute != payload.isOnRoute
-        val bypassesThrottle = payload.runState.stopsFixStream ||
-            canPostFlip(runStateFlipped, lastRunStateFlipAtMillis, nowEpochMillis) ||
+        val bypassesThrottle = previous.runState != payload.runState ||
+            previous.actionTarget != payload.actionTarget ||
+            timerAvailabilityChanged(previous, payload) ||
             canPostFlip(routeFlipped, lastRouteFlipAtMillis, nowEpochMillis)
         val enoughTimeOrDistance = isDueByIntervalOrDistance(previous, payload, nowEpochMillis)
         return if (!bypassesThrottle && !enoughTimeOrDistance) {
             LiveUpdateDecision.SUPPRESS
         } else {
-            recordPost(payload, nowEpochMillis, runStateFlipped = runStateFlipped, routeFlipped = routeFlipped)
+            recordPost(payload, nowEpochMillis, routeFlipped = routeFlipped)
             LiveUpdateDecision.POST_IMMEDIATE
         }
     }
@@ -194,17 +189,15 @@ class LiveUpdateArbiter {
     }
 
     private fun isIdenticalDisplayState(previous: LiveUpdatePayload, next: LiveUpdatePayload): Boolean =
-        previous.copy(timerStartEpochMillis = next.timerStartEpochMillis) == next
+        !timerAvailabilityChanged(previous, next) &&
+            previous.copy(timerStartEpochMillis = next.timerStartEpochMillis) == next
 
-    private fun recordPost(
-        payload: LiveUpdatePayload,
-        nowEpochMillis: Long,
-        runStateFlipped: Boolean,
-        routeFlipped: Boolean
-    ) {
+    private fun timerAvailabilityChanged(previous: LiveUpdatePayload, next: LiveUpdatePayload): Boolean =
+        (previous.timerStartEpochMillis == null) != (next.timerStartEpochMillis == null)
+
+    private fun recordPost(payload: LiveUpdatePayload, nowEpochMillis: Long, routeFlipped: Boolean) {
         displayed = payload
         lastPostedAtMillis = nowEpochMillis
-        if (runStateFlipped) lastRunStateFlipAtMillis = nowEpochMillis
         if (routeFlipped) lastRouteFlipAtMillis = nowEpochMillis
     }
 

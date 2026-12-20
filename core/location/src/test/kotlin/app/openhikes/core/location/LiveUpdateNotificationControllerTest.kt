@@ -41,6 +41,60 @@ class LiveUpdateNotificationControllerTest {
     }
 
     @Test
+    @Config(sdk = [35, 36])
+    fun rapidResumeAndFirstFixReplaceThePausedControlsWithoutAnotherUpdate() {
+        val active = LiveUpdatePayload(
+            LiveUpdateKind.RECORDING,
+            "rec",
+            "Ridge",
+            LiveUpdateRunState.RECORDING,
+            100.0,
+            timerStartEpochMillis = clock.nowEpochMillis()
+        )
+        controller.onRecordingUpdate(active)
+        for (pause in listOf(LiveUpdateRunState.PAUSED, LiveUpdateRunState.AUTO_PAUSED)) {
+            clock.advanceBy(Duration.ofSeconds(1))
+            controller.onRecordingUpdate(active.copy(runState = pause))
+            assertControls("Resume", ticking = false)
+            clock.advanceBy(Duration.ofSeconds(1))
+            controller.onRecordingUpdate(active)
+            assertControls("Pause", ticking = true)
+        }
+        controller.onRecordingUpdate(active.copy(runState = LiveUpdateRunState.PAUSED))
+        val locating = active.copy(runState = LiveUpdateRunState.FINDING_GPS, timerStartEpochMillis = null)
+        controller.onRecordingUpdate(locating)
+        assertControls("Pause", ticking = false)
+        controller.onRecordingUpdate(active)
+        assertControls("Pause", ticking = true)
+        controller.endRecording()
+        assertThat(poster.cancelCount).isEqualTo(1)
+    }
+
+    @Test
+    fun followingResumeRestoresTheClockAndPauseActionImmediately() {
+        val walking = LiveUpdatePayload(
+            LiveUpdateKind.FOLLOWING,
+            "walk",
+            "Ridge",
+            LiveUpdateRunState.FOLLOWING,
+            100.0,
+            timerStartEpochMillis = clock.nowEpochMillis(),
+            actionTarget = LiveUpdateActionTarget.Walk(HikeId("trail"), 1_000L, "walk")
+        )
+        controller.onFollowingUpdate(walking)
+        controller.onFollowingUpdate(walking.copy(runState = LiveUpdateRunState.PAUSED))
+        assertControls("Resume", ticking = false)
+        controller.onFollowingUpdate(walking)
+        assertControls("Pause", ticking = true)
+    }
+
+    private fun assertControls(action: String, ticking: Boolean) {
+        val notification = poster.posted.last().second
+        assertThat(notification.actions.single().title.toString()).isEqualTo(action)
+        assertThat(notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)).isEqualTo(ticking)
+    }
+
+    @Test
     fun buildsAndroid16ProgressStyleWithPromotedFlagAndNoRemoteViews() {
         controller.onRecordingUpdate(
             LiveUpdatePayload(
