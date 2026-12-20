@@ -298,7 +298,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         mutex.withLock {
             val now = clock.now().toEpochMilli()
             endIfAbandonedLocked(now)
-            if (!runtime.verifyFineLocationPermission()) {
+            if (!runtime.location.verifyFinePermission()) {
                 publishFlowsLocked(now)
                 return@withLock false
             }
@@ -334,7 +334,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 runtime.arrivingHike?.id == current.id -> TrailArrivalStart.CONFIRMING
                 runtime.arrivingHike != null ||
                     !runtime.canAutoStart(current) ||
-                    !runtime.verifyFineLocationPermission() -> {
+                    !runtime.location.verifyFinePermission() -> {
                     publishFlowsLocked(now)
                     TrailArrivalStart.NOT_STARTED
                 }
@@ -353,7 +353,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         runtime.arrivalId = UUID.randomUUID().toString()
         publishFlowsLocked(now)
         runtime.publishArrivalUpdate()
-        val serviceStarted = runtime.tryEnsureServiceStarted()
+        val serviceStarted = runtime.location.tryEnsureServiceStarted()
         val profile = if (serviceStarted) RouteProfile.from(hike.route) else null
         val outcome = when {
             !serviceStarted -> TrailArrivalStart.SERVICE_REFUSED
@@ -474,7 +474,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             val canResume = current != null && current.phase == TrailWalkPhase.PAUSED
             when {
                 !canResume -> false
-                !runtime.verifyFineLocationPermission() -> {
+                !runtime.location.verifyFinePermission() -> {
                     publishFlowsLocked(now)
                     false
                 }
@@ -490,12 +490,12 @@ internal class DefaultTrailWalkController @Inject constructor(
             when {
                 current == null || !current.matches(expectedWalk) || current.phase != TrailWalkPhase.PAUSED ->
                     TrailWalkPhaseChange.STALE
-                !runtime.verifyFineLocationPermission() -> {
+                !runtime.location.verifyFinePermission() -> {
                     publishFlowsLocked(now)
                     TrailWalkPhaseChange.PERMISSION_DENIED
                 }
                 phaseSupport.resumeLocked(current, now) -> TrailWalkPhaseChange.CHANGED
-                runtime.permissionIssue != null -> TrailWalkPhaseChange.PERMISSION_DENIED
+                runtime.location.permissionIssue != null -> TrailWalkPhaseChange.PERMISSION_DENIED
                 else -> TrailWalkPhaseChange.REFUSED
             }
         }
@@ -524,7 +524,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     current == null ||
                         !current.matches(expectedWalk, expectedWalkId) ||
                         current.phase != TrailWalkPhase.PAUSED -> TrailWalkPhaseChange.STALE
-                    !runtime.verifyFineLocationPermission() -> {
+                    !runtime.location.verifyFinePermission() -> {
                         publishFlowsLocked(now)
                         TrailWalkPhaseChange.PERMISSION_DENIED
                     }
@@ -670,11 +670,11 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     override fun onLocationPermissionDenied(hasCoarse: Boolean) = launchLocked {
-        runtime.recordLocationPermissionDenied(hasCoarse)
+        runtime.location.recordLocationPermissionDenied(hasCoarse)
     }
 
     override fun dismissPermissionIssue() = launchLocked {
-        runtime.permissionIssue = null
+        runtime.location.permissionIssue = null
     }
 
     private fun launchLocked(block: suspend () -> Unit) {
@@ -717,7 +717,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 val now = clock.now().toEpochMilli()
                 locationFeed.refreshPermissionStatus()
                 if (locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE) {
-                    runtime.permissionIssue = null
+                    runtime.location.permissionIssue = null
                 }
                 endIfAbandonedLocked(now)
                 if (runtime.isJunctionFeedParked) {
@@ -844,7 +844,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             matchedAt = matchedAt,
             nowEpochMillis = now
         )
-        if (confirmed != null && runtime.verifyFineLocationPermission()) {
+        if (confirmed != null && runtime.location.verifyFinePermission()) {
             activateFollowingWalkLocked(
                 record = confirmed,
                 hike = hike,
@@ -957,7 +957,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         runtime.startNotice = startNotice
         publishFlowsLocked(now)
         runtime.publishLiveUpdate(now)
-        val serviceStarted = serviceRunning || runtime.tryEnsureServiceStarted()
+        val serviceStarted = serviceRunning || runtime.location.tryEnsureServiceStarted()
         val registration = if (serviceStarted) runtime.syncLocationFeed() else null
         val started = serviceStarted && registration is LocationRegistrationResult.Registered
         if (started) {
@@ -983,20 +983,20 @@ internal class DefaultTrailWalkController @Inject constructor(
         byHand: Boolean,
         now: Long
     ) {
-        runtime.recordPermissionIssueFrom(registration)
+        runtime.location.recordPermissionIssueFrom(registration)
         if (hikeRepository.saveWalkInProgress(hike.id, null).isSuccess) {
             runtime.clearActiveWalkState()
             hikeReminderController.walkDidResumeOrEnd()
             hikeReminderController.walkDidStopFollowing()
             notificationController.endFollowing()
-            if (serviceStarted) runtime.stopServiceIfUnused()
+            if (serviceStarted) runtime.location.stopServiceIfUnused()
             runtime.syncLocationFeed()
             publishFlowsLocked(now)
         } else {
             // The first checkpoint can't be taken back, so a relaunch would restore this walk. Keep
             // it, paused like a restored walk whose service can't start, rather than report that it
             // never began.
-            if (serviceStarted) runtime.stopServiceIfUnused()
+            if (serviceStarted) runtime.location.stopServiceIfUnused()
             recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
         }
         if (byHand) feelLocked(ActivityHaptic.FAILED, now)

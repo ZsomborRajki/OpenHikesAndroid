@@ -35,7 +35,7 @@ internal class TrailWalkPhaseSupport(
         runtime.publishLiveUpdate(now)
         // Felt only once the service and location feed are running: the phase above is published
         // first, and taken back below if either fails.
-        val serviceStarted = runtime.tryEnsureServiceStarted()
+        val serviceStarted = runtime.location.tryEnsureServiceStarted()
         val registration = if (serviceStarted) runtime.syncLocationFeed() else null
         return if (serviceStarted && registration is LocationRegistrationResult.Registered) {
             syncJunctionGuide()
@@ -43,14 +43,14 @@ internal class TrailWalkPhaseSupport(
             publishFlows(now)
             true
         } else {
-            runtime.recordPermissionIssueFrom(registration)
+            runtime.location.recordPermissionIssueFrom(registration)
             runtime.signal(ActivityHaptic.FAILED)
             runtime.activeRecord = current
             runtime.persistMilestone(current, now)
-            runtime.disarmPausedWalkWatch()
+            runtime.location.disarmPausedWalkWatch()
             runtime.publishLiveUpdate(now)
             runtime.syncLocationFeed()
-            if (serviceStarted) runtime.stopServiceIfUnused()
+            if (serviceStarted) runtime.location.stopServiceIfUnused()
             publishFlows(now)
             false
         }
