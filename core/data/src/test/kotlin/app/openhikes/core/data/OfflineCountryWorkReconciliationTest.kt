@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -230,10 +231,18 @@ class OfflineCountryWorkReconciliationTest {
             entered2.await()
             val cancelJob2 = async { harness.repository.cancelDownload("AT") }
             runCurrent()
+            // Resume a queued continuation immediately when cancel releases the submission lock.
+            val attemptId = harness.repository.state.value.downloads.getValue("AT").attemptId
+            val continuation = async(UnconfinedTestDispatcher(testScheduler)) {
+                harness.repository.continueScheduledDownload("AT", attemptId) {
+                    harness.scheduler.enqueueContinuation("AT")
+                }
+            }
             val cancelsBeforeLateEnqueue = harness.scheduler.cancelledIds.size
             release2.complete(OfflineDownloadEnqueueResult.ENQUEUED)
             startJob2.await()
             cancelJob2.await()
+            assertThat(continuation.await()).isNull()
             assertThat(harness.repository.state.value.downloads).isEmpty()
             assertThat(harness.scheduler.cancelledIds.size).isEqualTo(cancelsBeforeLateEnqueue + 1)
             assertThat(harness.scheduler.operations.takeLast(2)).containsExactly("enqueue AT", "cancel AT").inOrder()
