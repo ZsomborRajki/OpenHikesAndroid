@@ -81,7 +81,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
     userSettingsRepository: UserSettingsRepository,
     private val recordingController: RecordingController,
     private val trailPointSource: TrailPointSource,
-    private val wikidataPlaceLookup: WikidataPlaceLookup,
+    wikidataPlaceLookup: WikidataPlaceLookup,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val mapCameraTracker: MapCameraTracker,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
@@ -101,7 +101,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
 
     private val searchState = MutableStateFlow(NearbySearchState())
     private val selectedIdState = MutableStateFlow<String?>(null)
-    private val wikidataState = MutableStateFlow<WikidataPlace?>(null)
+    private val selectedWikidata = SelectedPlaceWikidataLookup(viewModelScope, wikidataPlaceLookup)
     private val showSaveRefusalState = MutableStateFlow(false)
     private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
 
@@ -144,7 +144,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
 
     private val selectionBundleFlow = combine(
         selectedIdState,
-        wikidataState,
+        selectedWikidata.place,
         showSaveRefusalState,
         filterSavesFlow
     ) { selectedId, wikidata, refusal, filterState ->
@@ -221,6 +221,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
 
     override fun onCleared() {
         searchJob?.cancel()
+        selectedWikidata.clear()
         trailPlacesOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
     }
@@ -264,19 +265,12 @@ class PlacesNearbyViewModel @AssistedInject constructor(
         selectedIdState.value = placeId
         val place = latestHeldPlaces.firstOrNull { it.id == placeId }
             ?: searchState.value.found.firstOrNull { it.id == placeId }?.place
-        val wikidataItem = place?.osm?.wikidata
-        if (wikidataItem == null) {
-            wikidataState.value = null
-            return
-        }
-        viewModelScope.launch {
-            wikidataState.value = wikidataPlaceLookup.cached(wikidataItem)
-            wikidataState.value = wikidataPlaceLookup.lookup(wikidataItem)
-        }
+        selectedWikidata.select(place?.osm?.wikidata)
     }
 
     fun onCloseCard() {
         selectedIdState.value = null
+        selectedWikidata.clear()
     }
 
     fun onTakeCardPhoto(placeId: String, coordinate: GeoCoordinate) {
