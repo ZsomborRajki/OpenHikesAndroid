@@ -45,6 +45,7 @@ import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.TrailStatsPresentation
 import app.openhikes.core.ui.format.TrailWidgetFormatter
 import app.openhikes.core.ui.format.rememberFormatterWords
+import app.openhikes.core.ui.format.rememberIs24HourClock
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
@@ -64,7 +65,8 @@ internal fun TrailStatsPreviewCard(
     size: DpSize,
     distanceUnit: DistanceUnit,
     zoneId: ZoneId,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    is24Hour: Boolean = rememberIs24HourClock()
 ) {
     val ground = MaterialTheme.colorScheme.surfaceContainerHigh
     Surface(
@@ -73,8 +75,8 @@ internal fun TrailStatsPreviewCard(
         modifier = modifier.size(size)
     ) {
         val words = rememberFormatterWords()
-        val subject = remember(entry, distanceUnit, words, zoneId) {
-            TrailStatsSubject.of(entry, distanceUnit, words, zoneId)
+        val subject = remember(entry, distanceUnit, words, zoneId, is24Hour) {
+            TrailStatsSubject.of(entry, distanceUnit, words, zoneId, is24Hour)
         }
         if (subject == null) {
             PreviewEmptyContent(isPinnedMissing = entry.isPinnedMissing)

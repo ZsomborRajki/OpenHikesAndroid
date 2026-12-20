@@ -182,6 +182,9 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
     private val isReadingElevationState = MutableStateFlow(false)
     private val isRetryingCommunityPhotosState = MutableStateFlow(false)
+
+    /** The 12/24-hour clock the photo pins announce their times on, as the route last saw it. */
+    private val clockPreferenceState = MutableStateFlow(photoPinWords.is24HourClock())
     private var pendingPermissionAction: PendingWalkPermissionAction? = null
     private var askedEndWalkKey: AskedWalkKey? = null
 
@@ -961,23 +964,32 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private fun observePhotoPins() {
         viewModelScope.launch {
-            hikeRepository.observeHike(hikeId)
-                .map { hike -> hike?.let { it.photos to it.tintHex } }
-                .distinctUntilChanged()
+            combine(
+                hikeRepository.observeHike(hikeId)
+                    .map { hike -> hike?.let { it.photos to it.tintHex } }
+                    .distinctUntilChanged(),
+                clockPreferenceState
+            ) { pair, is24Hour -> pair?.let { Triple(it.first, it.second, is24Hour) } }
                 .collect { pair ->
                     if (pair == null || pair.first.isEmpty()) {
                         trailPhotosOverlayState.clearClaim(routeKey)
                     } else {
                         val tint = pair.second.ifBlank { RouteTint.DEFAULT_HEX }
+                        val is24Hour = pair.third
                         val pins = PhotoMapPin.pinsFor(pair.first).map { pin ->
                             MapPhotoPinItem(
                                 pin = pin,
                                 tintHex = tint,
-                                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, photoPinWords),
+                                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(
+                                    pin,
+                                    photoPinWords,
+                                    is24Hour = is24Hour
+                                ),
                                 subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
                                 previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(
                                     pin,
-                                    photoPinWords
+                                    photoPinWords,
+                                    is24Hour = is24Hour
                                 )
                             )
                         }
@@ -1251,6 +1263,11 @@ class HikeDetailViewModel @AssistedInject constructor(
                 tintHex = latestTintHex.ifBlank { RouteTint.DEFAULT_HEX }
             )
         }
+    }
+
+    /** The route's report of the reader's 12/24-hour clock, so the photo pins announce times on it. */
+    fun onClockPreferenceChanged(is24Hour: Boolean) {
+        clockPreferenceState.value = is24Hour
     }
 
     fun onZoomToRoute() {

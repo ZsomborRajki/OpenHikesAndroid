@@ -7,12 +7,15 @@ import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -30,6 +33,8 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWatchTrailSender
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import com.google.common.truth.Truth.assertThat
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -129,6 +134,51 @@ class HikeDetailPinViewModelTest {
         }
     }
 
+    @Test
+    fun photoPinAnnouncementsFollowAChangedClockSetting() = runTest {
+        val capturedAt = ZonedDateTime.of(2026, 6, 15, 15, 5, 0, 0, ZoneId.systemDefault())
+            .toInstant().toEpochMilli()
+        val hike = sampleDetailHike().copy(
+            photos = listOf(
+                HikePhoto(
+                    id = "p1",
+                    hikeId = HikeId("h1"),
+                    capturedAtEpochMillis = capturedAt,
+                    coordinate = GeoCoordinate(47.7190, 12.8310)
+                )
+            )
+        )
+        val photosOverlay = TrailPhotosOverlayState()
+        val viewModel = createViewModel(
+            hike,
+            FakeTrailWalkController(),
+            MapClaimCoordinator(),
+            RouteHighlightState(),
+            photosOverlay
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            viewModel.onClockPreferenceChanged(false)
+            advanceUntilIdle()
+            val twelveHour = photosOverlay.pinFor(hike.id)
+            assertThat(twelveHour.spokenLabel).contains("3:05")
+            assertThat(twelveHour.spokenLabel).doesNotContain("15:05")
+            assertThat(twelveHour.previewAccessibilityLabel).doesNotContain("15:05")
+
+            viewModel.onClockPreferenceChanged(true)
+            advanceUntilIdle()
+            val twentyFourHour = photosOverlay.pinFor(hike.id)
+            assertThat(twentyFourHour.spokenLabel).contains("15:05")
+            assertThat(twentyFourHour.previewAccessibilityLabel).contains("15:05")
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun TrailPhotosOverlayState.pinFor(hikeId: HikeId): MapPhotoPinItem =
+        checkNotNull(claimFor(HikeDetailRoute(hikeId))).overlay.pins.single()
+
     private fun followMarkerAt(hike: Hike, distanceMeters: Double) = TrailWalkProgressState(
         hikeId = hike.id,
         followMarkerHikeId = hike.id,
@@ -139,7 +189,8 @@ class HikeDetailPinViewModelTest {
         hike: Hike,
         walkController: FakeTrailWalkController,
         coordinator: MapClaimCoordinator,
-        highlightState: RouteHighlightState
+        highlightState: RouteHighlightState,
+        photosOverlay: TrailPhotosOverlayState = TrailPhotosOverlayState()
     ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
@@ -151,7 +202,7 @@ class HikeDetailPinViewModelTest {
         mapClaimCoordinator = coordinator,
         routeHighlightState = highlightState,
         trailPlacesOverlayState = TrailPlacesOverlayState(),
-        trailPhotosOverlayState = TrailPhotosOverlayState(),
+        trailPhotosOverlayState = photosOverlay,
         photoCaptureController = PhotoCaptureController(),
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailPointSource = FakeTrailPointSource(),

@@ -87,6 +87,29 @@ class WatchFigureFormatterTest {
         assertThat(nextDay).isEqualTo("15.06.26, 08:10")
     }
 
+    @Test
+    fun timeOfDayHonorsExplicit12And24HourOverridesWhileStopwatchStaysElapsed() {
+        val afternoon = 1_781_535_900_000L // 2026-06-15 15:05 UTC
+        val laterThatDay = afternoon + 600_000L
+        val nextDay = afternoon + 86_400_000L
+
+        assertThat(WatchFigureFormatter.timeOfDay(afternoon, laterThatDay, ZoneOffset.UTC, Locale.US, is24Hour = true))
+            .isEqualTo("15:05")
+        assertThat(
+            WatchFigureFormatter.timeOfDay(afternoon, laterThatDay, ZoneOffset.UTC, Locale.US, is24Hour = false)
+                .replace('\u202F', ' ')
+        ).isEqualTo("3:05 PM")
+        assertThat(
+            WatchFigureFormatter.timeOfDay(afternoon, laterThatDay, ZoneOffset.UTC, Locale.GERMANY, is24Hour = false)
+                .replace('\u202F', ' ')
+        ).isEqualTo("3:05 PM")
+        assertThat(WatchFigureFormatter.timeOfDay(afternoon, nextDay, ZoneOffset.UTC, Locale.US, is24Hour = true))
+            .contains("15:05")
+
+        // Elapsed stopwatch stays elapsed duration, never 12/24-hour clock time.
+        assertThat(WatchFigureFormatter.clock(54_305.0, Locale.US)).isEqualTo("15:05:05")
+    }
+
     /** What TalkBack reads is the figure the screen draws, in the phone's spoken words. */
     @Test
     fun aSpokenFigureIsTheDrawnOneSpelledOut() {

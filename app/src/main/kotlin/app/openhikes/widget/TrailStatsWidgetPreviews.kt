@@ -3,6 +3,7 @@ package app.openhikes.widget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.text.format.DateFormat
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -50,9 +51,10 @@ import kotlinx.coroutines.withContext
  * resolve, as the placed widget's are, so it follows the theme with no new picture.
  *
  * **Published again when what is drawn into it changes.** It holds the language, the distance
- * unit, and this build's look, so it is published at start when the launcher has none, or when
- * one of those differs from the picture last published ([PicturePublisher.publishedKey]): after a
- * change of language, a switch between kilometers and miles, or an update of the app. Android
+ * unit, the 12/24-hour clock, and this build's look, so it is published at start when the launcher
+ * has none, or when one of those differs from the picture last published
+ * ([PicturePublisher.publishedKey]): after a change of language, a switch between kilometers and
+ * miles or between the clocks, or an update of the app. Android
  * limits how often an app may publish one, and nothing else asks. A publish that is refused or
  * fails leaves the picker's last picture, or its plain icon, in place until the next of those tries
  * again: it is a picture, never worth a retry loop.
@@ -94,7 +96,10 @@ class TrailStatsWidgetPreviews @Inject internal constructor(
         }
     }
 
-    /** After a configuration change, or a change of the system language: publishes it again if the language changed. */
+    /**
+     * After a configuration change, a change of the system language, or of the 12/24-hour clock:
+     * publishes it again if either changed.
+     */
     fun onConfigurationChanged() {
         applicationScope.launch(ioDispatcher) { publishIfChanged() }
     }
@@ -123,7 +128,7 @@ class TrailStatsWidgetPreviews @Inject internal constructor(
         /** Whether the launcher holds a picture, or `null` where no launcher knows the widget. */
         fun launcherHasPicture(): Boolean?
 
-        /** What is drawn into the picture: this build, the language, and [unit]. */
+        /** What is drawn into the picture: this build, the language, the 12/24-hour clock, and [unit]. */
         fun pictureKey(unit: DistanceUnit): String
 
         suspend fun publishedKey(): String?
@@ -174,7 +179,12 @@ internal class GlancePicturePublisher @Inject constructor(
         val version = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
         }.getOrDefault(0L)
-        return listOf(version.toString(), context.resources.configuration.locales.toLanguageTags(), unit.name)
+        return listOf(
+            version.toString(),
+            context.resources.configuration.locales.toLanguageTags(),
+            unit.name,
+            if (DateFormat.is24HourFormat(context)) "24h" else "12h"
+        )
             .joinToString(separator = "|")
     }
 

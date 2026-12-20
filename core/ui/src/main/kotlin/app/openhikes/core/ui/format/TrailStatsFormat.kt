@@ -19,7 +19,8 @@ internal class TrailStatsFormat(
     private val unit: DistanceUnit,
     val words: TrailWidgetWords,
     private val locale: Locale,
-    private val zoneId: ZoneId
+    private val zoneId: ZoneId,
+    private val is24Hour: Boolean? = null
 ) {
     fun distance(meters: Double): String = HikeMetricsFormatter.formatDistance(meters, unit, locale)
 
@@ -29,7 +30,8 @@ internal class TrailStatsFormat(
 
     fun spokenElevation(meters: Double): String = HikeMetricsFormatter.formatSpokenElevation(meters, unit, locale)
 
-    fun timeOfDay(epochMillis: Long): String = HikeMetricsFormatter.formatTimeOfDay(epochMillis, locale, zoneId)
+    fun timeOfDay(epochMillis: Long): String =
+        HikeMetricsFormatter.formatTimeOfDay(epochMillis, locale, zoneId, is24Hour)
 
     /** The parts there are, with a dot between them, or `null` for none. */
     fun joined(parts: List<String?>): String? = parts.filterNotNull().reduceOrNull(words::statsJoined)

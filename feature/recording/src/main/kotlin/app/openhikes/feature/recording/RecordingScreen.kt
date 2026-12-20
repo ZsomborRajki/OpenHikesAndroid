@@ -47,6 +47,7 @@ import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RouteSegment
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
+import app.openhikes.core.ui.format.ClockPreferenceEffect
 import app.openhikes.core.ui.share.HikeFileShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +68,7 @@ fun RecordingRoute(
     viewModel: RecordingViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
     RecordingRouteEffects(
         uiState = uiState,
         onPermissionResult = { grantedFine ->

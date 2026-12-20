@@ -35,6 +35,7 @@ import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.ui.components.QuestionWindow
+import app.openhikes.core.ui.format.rememberIs24HourClock
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val DialogTouchTarget = 48.dp
@@ -172,7 +173,9 @@ private fun TrailRestoreFailureDialog(
 private fun drawnTrailPlaceholder(namingStartedAtEpochMillis: Long?): String {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    return remember(namingStartedAtEpochMillis, context, configuration) {
+    // The saved name reads the clock setting at Save, so the offer follows the setting too.
+    val is24Hour = rememberIs24HourClock()
+    return remember(namingStartedAtEpochMillis, context, configuration, is24Hour) {
         namingStartedAtEpochMillis?.let { HikeTitle.drawn(null, it, AndroidHikeTitleWords(context)) }.orEmpty()
     }
 }
