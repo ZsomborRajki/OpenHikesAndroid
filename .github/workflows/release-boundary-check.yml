@@ -102,6 +102,7 @@ jobs:
 
       - name: Install the emulator and set up the managed device (6 GB RAM)
         id: setup
+        shell: bash
         continue-on-error: true
         run: |
           mkdir -p build/emulator-logs
@@ -124,7 +125,6 @@ jobs:
               exit 1
             fi
           fi
-          echo "status=ok" >> "$GITHUB_OUTPUT"
           emulator="${ANDROID_HOME:?}/emulator/emulator"
           mv "$emulator" "$emulator-without-ram-override"
           cat > "$emulator" <<'SH'
@@ -146,6 +146,7 @@ jobs:
           sed -i "s|__LOG_DIR__|$GITHUB_WORKSPACE/build/emulator-logs|" "$emulator"
           chmod +x "$emulator"
           .github/scripts/stop-lingering-emulator.sh --drop-snapshots
+          echo "status=ok" >> "$GITHUB_OUTPUT"
 
       - name: Build the minified benchmarkRelease app and release journey APK
         if: steps.setup.outputs.status == 'ok'
