@@ -72,6 +72,8 @@ class HikeLibraryViewModel @Inject constructor(
         ImportStatus(summary = decodeBatchSummary(savedState.get<String>(BATCH_IN_FLIGHT_KEY)))
     ).also { savedState.remove<String>(BATCH_IN_FLIGHT_KEY) }
     private val trackChoice = GpxTrackChoiceHolder()
+    val isImporting: Boolean get() = importStatus.value.isImporting
+
     private var runningBatch: GpxImportBatch? = null
     private val actionErrorState = MutableStateFlow<String?>(null)
     private val pendingDeleteHikeState = MutableStateFlow<HikeSummary?>(null)
@@ -280,7 +282,7 @@ class HikeLibraryViewModel @Inject constructor(
      * One file says its outcome as a lone import always has; several say theirs in one summary.
      */
     fun onImportGpxUris(uriStrings: List<String>) {
-        if (importStatus.value.isImporting || uriStrings.isEmpty()) return
+        if (isImporting || uriStrings.isEmpty()) return
         val focus = mapFocusGate.claim(
             activityUnderWay(recordingController.state.value, trailWalkController.sessionState.value)
         )

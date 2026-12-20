@@ -15,6 +15,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.PhotoMetadataCodec
+import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.location.HikerPositionFeed
@@ -48,6 +49,7 @@ import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.map.MapTrailDraftOverlay
 import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.MapTrailPlacesOverlay
+import app.openhikes.core.map.MapVisibleRegion
 import app.openhikes.core.map.MapWalkCoverageOverlay
 import app.openhikes.core.map.MapWalkTimeLeft
 import app.openhikes.core.map.PhotoCaptureAlert
@@ -189,7 +191,8 @@ class MapShellViewModel internal constructor(
     mapViewpointRepository: MapViewpointRepository? = null,
     private val communitySessionStore: CommunitySessionStore? = null,
     private val basemapCoordinator: MapBasemapCoordinator? = null,
-    private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE }
+    private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE },
+    private val stagedPlacePhotoStore: StagedPlacePhotoStore? = null
 ) : ViewModel() {
     @Inject
     constructor(
@@ -222,6 +225,7 @@ class MapShellViewModel internal constructor(
         basemapCoordinator: MapBasemapCoordinator,
         libraryStorage: LibraryStorage,
         appReviewPrompt: AppReviewPrompt,
+        stagedPlacePhotoStore: StagedPlacePhotoStore,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -253,7 +257,8 @@ class MapShellViewModel internal constructor(
         mapViewpointRepository = mapViewpointRepository as MapViewpointRepository?,
         communitySessionStore = communitySessionStore as CommunitySessionStore?,
         basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?,
-        libraryStorage = libraryStorage
+        libraryStorage = libraryStorage,
+        stagedPlacePhotoStore = stagedPlacePhotoStore as StagedPlacePhotoStore?
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val temporaryLibraryNotice = MutableStateFlow(false)
@@ -496,6 +501,9 @@ class MapShellViewModel internal constructor(
         )
 
     init {
+        // Add Place drafts a dead process left behind hold nothing of the library, so they go
+        // whether or not this launch opens it; the drafts of this process are marked active.
+        stagedPlacePhotoStore?.let { store -> viewModelScope.launch { store.sweepAbandoned() } }
         viewModelScope.launch {
             val opening = launchCamera.initialCamera.filterNotNull().first()
             if (!hasCameraMoved) {
@@ -1075,6 +1083,7 @@ class MapShellViewModel internal constructor(
 
     internal fun createCameraActions(): ShellMapCameraActions = ShellMapCameraActions(
         onCameraChanged = ::onCameraChanged,
+        onVisibleRegionChanged = ::onVisibleRegionChanged,
         onMapTap = ::onMapTap,
         onCameraCommandHandled = ::onCameraCommandHandled,
         onUserCameraGesture = ::onUserCameraGesture,
@@ -1308,6 +1317,10 @@ class MapShellViewModel internal constructor(
         hasCameraMoved = true
         cameraStateFlow.value = cameraState
         mapCameraTracker.update(cameraState)
+    }
+
+    fun onVisibleRegionChanged(region: MapVisibleRegion?) {
+        mapCameraTracker.updateVisibleRegion(region)
     }
 
     /**

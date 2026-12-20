@@ -359,7 +359,7 @@ private fun ScalingLazyListScope.activeItems(
     item { Header(if (state.isPaused) R.string.watch_paused_title else R.string.record_on_this_watch) }
     item {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            WalkClock(clock = state.clock, nowEpochMillis = nowEpochMillis)
+            WalkClock(walkId = state.walkId, clock = state.clock, nowEpochMillis = nowEpochMillis)
             Distance(state.distanceMeters, state.distanceUnit)
         }
     }

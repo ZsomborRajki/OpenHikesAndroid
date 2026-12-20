@@ -88,7 +88,6 @@ private fun HikeLibraryPreviewSurface(uiState: HikeLibraryUiState, darkTheme: Bo
                 onClearSearch = {},
                 onSearchFocusChanged = {},
                 onOpenSettings = {},
-                onImportGpxClick = {},
                 onOpenHike = {},
                 onRequestDelete = {},
                 onConfirmDelete = {},

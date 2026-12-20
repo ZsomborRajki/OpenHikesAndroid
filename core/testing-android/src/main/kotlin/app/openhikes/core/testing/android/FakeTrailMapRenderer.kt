@@ -21,13 +21,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,6 +51,7 @@ import app.openhikes.core.map.MapRouteOverlay
 import app.openhikes.core.map.MapTrailDraftOverlay
 import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.MapTrailPlacesOverlay
+import app.openhikes.core.map.MapVisibleRegion
 import app.openhikes.core.map.MapWalkCoverageOverlay
 import app.openhikes.core.map.MapWalkTimeLeft
 import app.openhikes.core.map.RouteEditMapInteractionHandler
@@ -55,6 +60,8 @@ import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.map.WalkTimeLeftBubble
+import app.openhikes.core.map.projectCameraVisibleRegion
+import app.openhikes.core.map.visibleSearchPadding
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
@@ -98,9 +105,11 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private val hikerTrackingModeFlow = MutableStateFlow(HikerTrackingMode.FREE)
     private val placeMarkerFlow = MutableStateFlow<MapPlaceMarker?>(null)
     private val walkTimeLeftFlow = MutableStateFlow<MapWalkTimeLeft?>(null)
+    private val visibleRegionFlow = MutableStateFlow<MapVisibleRegion?>(null)
     private val renderCountFlow = MutableStateFlow(0)
 
     val lastCameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
+    val lastVisibleRegion: StateFlow<MapVisibleRegion?> = visibleRegionFlow.asStateFlow()
     val lastOverlayState: StateFlow<MapOverlayState?> = overlayStateFlow.asStateFlow()
     val lastHighlight: StateFlow<MapRouteHighlight?> = highlightStateFlow.asStateFlow()
     val lastLiveRecordingOverlay: StateFlow<MapRouteOverlay?> = liveRecordingOverlayFlow.asStateFlow()
@@ -153,6 +162,15 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
     @Volatile
     private var latestOnCameraChanged: ((MapCameraState) -> Unit)? = null
+
+    @Volatile
+    private var latestOnVisibleRegionChanged: ((MapVisibleRegion?) -> Unit)? = null
+
+    @Volatile
+    private var latestProjectionInputs: ProjectionInputs? = null
+
+    @Volatile
+    private var isProjectionAvailable: Boolean = true
 
     @Volatile
     private var latestOnUserCameraGesture: (() -> Unit)? = null
@@ -213,7 +231,73 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         cameraStateFlow.value = next
         latestOnUserCameraGesture?.invoke()
         latestOnCameraChanged?.invoke(next)
+        publishVisibleRegion(next)
         latestTrailPlacesHandlerProvider()?.onPlacementCoordinateChanged(next.center)
+    }
+
+    /** Lets tests exercise the fallback path when the map's projection is not ready. */
+    fun setProjectionAvailable(available: Boolean) {
+        isProjectionAvailable = available
+        publishVisibleRegion(cameraStateFlow.value)
+    }
+
+    private fun publishVisibleRegion(camera: MapCameraState) {
+        val inputs = latestProjectionInputs
+        val hasArea = inputs != null && inputs.sizePx.width > 0 && inputs.sizePx.height > 0
+        val region = if (!isProjectionAvailable || !hasArea) {
+            null
+        } else {
+            val widthDp = with(inputs.density) { inputs.sizePx.width.toDp() }
+            val heightDp = with(inputs.density) { inputs.sizePx.height.toDp() }
+            val sheetTopPx = sheetTop()
+            val sheetTopDp = if (sheetTopPx.isFinite()) with(inputs.density) { sheetTopPx.toDp() } else null
+            projectCameraVisibleRegion(
+                camera = camera,
+                viewportWidth = widthDp,
+                viewportHeight = heightDp,
+                usablePadding = visibleSearchPadding(
+                    viewportPadding = inputs.viewportPadding,
+                    cameraFocusPadding = inputs.focusPadding,
+                    layoutDirection = inputs.layoutDirection,
+                    viewportHeight = heightDp,
+                    sheetTop = sheetTopDp
+                ),
+                layoutDirection = inputs.layoutDirection
+            )
+        }
+        visibleRegionFlow.value = region
+        latestOnVisibleRegionChanged?.invoke(region)
+    }
+
+    private fun updateProjectionInputs(
+        sizePx: IntSize,
+        viewportPadding: PaddingValues,
+        focusPadding: PaddingValues,
+        density: Density,
+        layoutDirection: LayoutDirection
+    ) {
+        latestProjectionInputs = ProjectionInputs(sizePx, viewportPadding, focusPadding, density, layoutDirection)
+        publishVisibleRegion(cameraStateFlow.value)
+    }
+
+    private fun bindCallbacks(
+        interactions: MapInteractionEvents,
+        routeEditHandlerProvider: () -> RouteEditMapInteractionHandler?,
+        trailDraftHandlerProvider: () -> TrailDraftMapInteractionHandler?,
+        trailPlacesHandlerProvider: () -> TrailPlacesMapInteractionHandler?,
+        trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
+        communityHandlerProvider: () -> CommunityMapInteractionHandler?
+    ) {
+        latestOnMapTap = interactions.onMapTap
+        latestOnMapLongPress = interactions.onMapLongPress
+        latestOnCameraChanged = interactions.onCameraChanged
+        latestOnVisibleRegionChanged = interactions.onVisibleRegionChanged
+        latestOnUserCameraGesture = interactions.onUserCameraGesture
+        latestRouteEditHandlerProvider = routeEditHandlerProvider
+        latestTrailDraftHandlerProvider = trailDraftHandlerProvider
+        latestTrailPlacesHandlerProvider = trailPlacesHandlerProvider
+        latestTrailPhotosHandlerProvider = trailPhotosHandlerProvider
+        latestCommunityHandlerProvider = communityHandlerProvider
     }
 
     fun simulatePlacementCoordinate(coordinate: GeoCoordinate) {
@@ -301,18 +385,18 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         sheetTopProvider: () -> Float,
         walkTimeLeftState: StateFlow<MapWalkTimeLeft?>
     ) {
-        latestOnMapTap = interactions.onMapTap
-        latestOnMapLongPress = interactions.onMapLongPress
-        latestOnCameraChanged = interactions.onCameraChanged
-        latestOnUserCameraGesture = interactions.onUserCameraGesture
-        latestRouteEditHandlerProvider = routeEditHandlerProvider
-        latestTrailDraftHandlerProvider = trailDraftHandlerProvider
-        latestTrailPlacesHandlerProvider = trailPlacesHandlerProvider
-        latestTrailPhotosHandlerProvider = trailPhotosHandlerProvider
-        latestCommunityHandlerProvider = communityHandlerProvider
+        bindCallbacks(
+            interactions = interactions,
+            routeEditHandlerProvider = routeEditHandlerProvider,
+            trailDraftHandlerProvider = trailDraftHandlerProvider,
+            trailPlacesHandlerProvider = trailPlacesHandlerProvider,
+            trailPhotosHandlerProvider = trailPhotosHandlerProvider,
+            communityHandlerProvider = communityHandlerProvider
+        )
 
         val focusPadding = rememberUpdatedState(cameraFocusPadding)
         LaunchedEffect(cameraFocusPadding) { cameraFocusPaddingFlow.value = cameraFocusPadding }
+        ObserveProjectionInputs(viewportPadding = viewportPadding, cameraFocusPadding = cameraFocusPadding)
         SideEffect { sheetTop = sheetTopProvider }
         SideEffect { renderCountFlow.value += 1 }
         ObserveOverlayFlows(
@@ -355,9 +439,33 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             viewportPadding = viewportPadding,
             modifier = modifier.onSizeChanged { size ->
                 if (size != IntSize.Zero) appliedCameraPaddingFlow.value = focusPadding.value
+                onMapSizeChanged(size, viewportPadding, focusPadding.value)
             }
         )
     }
+
+    @Composable
+    private fun ObserveProjectionInputs(viewportPadding: PaddingValues, cameraFocusPadding: PaddingValues) {
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        LaunchedEffect(viewportPadding, cameraFocusPadding, density, layoutDirection) {
+            val sizePx = latestProjectionInputs?.sizePx ?: IntSize.Zero
+            updateProjectionInputs(sizePx, viewportPadding, cameraFocusPadding, density, layoutDirection)
+        }
+    }
+
+    private fun onMapSizeChanged(size: IntSize, viewportPadding: PaddingValues, focusPadding: PaddingValues) {
+        val current = latestProjectionInputs ?: return
+        updateProjectionInputs(size, viewportPadding, focusPadding, current.density, current.layoutDirection)
+    }
+
+    private data class ProjectionInputs(
+        val sizePx: IntSize,
+        val viewportPadding: PaddingValues,
+        val focusPadding: PaddingValues,
+        val density: Density,
+        val layoutDirection: LayoutDirection
+    )
 
     /**
      * Mirrors the production renderer's tracking: records the dot and, while a tracking mode is
@@ -397,6 +505,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                         )
                         cameraStateFlow.value = next
                         latestOnCameraChanged?.invoke(next)
+                        publishVisibleRegion(next)
                     }
             }
         }
@@ -493,7 +602,10 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
         communityOverlayState: StateFlow<MapCommunityOverlay?>
     ) {
-        LaunchedEffect(cameraState) { cameraStateFlow.value = cameraState }
+        LaunchedEffect(cameraState) {
+            cameraStateFlow.value = cameraState
+            publishVisibleRegion(cameraState)
+        }
         LaunchedEffect(highlightState) { highlightState.collect { highlightStateFlow.value = it } }
         LaunchedEffect(liveRecordingOverlayState) {
             liveRecordingOverlayState.collect { liveRecordingOverlayFlow.value = it }
@@ -527,6 +639,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                 appliedCameraPaddingFlow.value = focusPadding.value
             }
             interactions.onCameraChanged(nextCamera)
+            publishVisibleRegion(nextCamera)
             onCameraCommandHandled(command.id)
         }
     }

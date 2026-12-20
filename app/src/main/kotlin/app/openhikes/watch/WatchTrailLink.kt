@@ -14,13 +14,16 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WatchTrailSender
 import app.openhikes.core.location.TrailJunctionProvider
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteProfile
-import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.TrailJunctionCoverage
+import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.WatchTrailPackaging
 import app.openhikes.core.model.WatchTrailPacking
 import app.openhikes.core.model.WatchTrailReceipt
 import app.openhikes.core.model.WatchTrailSendOutcome
+import app.openhikes.core.model.toTrailRuns
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -90,7 +93,7 @@ class WatchTrailLink @Inject constructor(
 
     override suspend fun send(hikeId: HikeId): WatchTrailSendOutcome {
         if (!libraryStorage.isDurable()) return WatchTrailSendOutcome.UNREACHABLE
-        val packing = pack(hikeId, requireJunctions = false)
+        val packing = (pack(hikeId, requireCompleteJunctions = false) as? PackResult.Ready)?.packing
         val trail = (packing as? WatchTrailPacking.Packed)?.trail
         val payload = trail?.let { WatchLinkCodec.encodeTrail(it) }
         return when {
@@ -127,55 +130,95 @@ class WatchTrailLink @Inject constructor(
     private suspend fun answerCheck(nodeId: String, held: List<WatchTrailReceipt>) {
         val gone = mutableListOf<String>()
         for (copy in held) {
-            when (val packing = pack(HikeId(copy.hikeId), requireJunctions = true)) {
-                null -> if (hikeRepository.observeHike(HikeId(copy.hikeId)).first() == null) gone += copy.hikeId
-                WatchTrailPacking.NoLine -> gone += copy.hikeId
-                WatchTrailPacking.TooLong -> Unit
-                is WatchTrailPacking.Packed -> if (packing.trail.revision != copy.revision) {
-                    WatchLinkCodec.encodeTrail(packing.trail, isRefresh = true)?.let { payload ->
-                        link.send(nodeId, WatchLinkPaths.TRAIL, payload)
-                    }
-                }
+            when (val result = pack(HikeId(copy.hikeId), requireCompleteJunctions = true)) {
+                PackResult.Gone -> gone += copy.hikeId
+                PackResult.IncompleteJunctions -> Unit
+                is PackResult.Ready -> handlePackedCheck(nodeId, copy, result.packing, gone)
             }
         }
         if (gone.isNotEmpty()) link.send(nodeId, WatchLinkPaths.TRAIL_GONE, WatchLinkCodec.encodeTrailsGone(gone))
     }
 
-    /**
-     * The hike's trail packed for the watch, or `null` when the hike is gone, or when
-     * [requireJunctions] and its junctions could not be read in time: a refresh never replaces a
-     * kept trail with one that lost its junction warnings to a slow read.
-     */
-    private suspend fun pack(hikeId: HikeId, requireJunctions: Boolean): WatchTrailPacking? {
-        val hike = hikeRepository.observeHike(hikeId).first() ?: return null
-        val unit = runCatching { userSettingsRepository.userSettings.first().distanceUnit }
-            .getOrDefault(DistanceUnit.METRIC)
-        val sentAt = clock.now().toEpochMilli()
-        return withContext(defaultDispatcher) {
-            val profile = RouteProfile.from(hike.route)
-            val junctions = junctionsAlong(profile) ?: if (requireJunctions) return@withContext null else emptyList()
-            WatchTrailPackaging.pack(
-                hikeId = hike.id.value,
-                title = hike.displayTitle,
-                route = hike.route,
-                junctions = junctions,
-                lengthMeters = hike.distanceMeters,
-                sentAtEpochMillis = sentAt,
-                distanceUnit = unit
-            )
+    private suspend fun handlePackedCheck(
+        nodeId: String,
+        copy: WatchTrailReceipt,
+        packing: WatchTrailPacking,
+        gone: MutableList<String>
+    ) {
+        when (packing) {
+            WatchTrailPacking.NoLine -> gone += copy.hikeId
+            WatchTrailPacking.TooLong -> Unit
+            is WatchTrailPacking.Packed -> if (packing.trail.revision != copy.revision) {
+                WatchLinkCodec.encodeTrail(packing.trail, isRefresh = true)?.let { payload ->
+                    link.send(nodeId, WatchLinkPaths.TRAIL, payload)
+                }
+            }
         }
     }
 
     /**
-     * The junctions the phone would warn of on this trail, or `null` when the graph cannot be
-     * read in time. A send then goes without them rather than holding the hiker up.
+     * The hike's trail packed for the watch: [PackResult.Gone] when the hike is no longer in the
+     * library, [PackResult.IncompleteJunctions] when [requireCompleteJunctions] and the trail graph
+     * could not be read in full (timeout, missing graph, or partial coverage) so a refresh never
+     * downgrades a kept trail's junction warnings, or [PackResult.Ready] with the packing outcome.
+     *
+     * A hike deleted while its junctions were being read is [PackResult.Gone]: an incomplete read
+     * looks the hike up again, so the watch hears of the deletion in this answer, not the next one.
      */
-    private suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction>? =
-        if (profile.coordinates.size < 2) {
-            emptyList()
-        } else {
-            withTimeoutOrNull(JUNCTION_READ_TIMEOUT_MILLIS) { junctionProvider.junctionsAlong(profile).junctions }
+    private suspend fun pack(hikeId: HikeId, requireCompleteJunctions: Boolean): PackResult {
+        val hike = hikeRepository.observeHike(hikeId).first() ?: return PackResult.Gone
+        val result = packHike(hike, requireCompleteJunctions)
+        val deletedMeanwhile = result == PackResult.IncompleteJunctions &&
+            hikeRepository.observeHike(hikeId).first() == null
+        return if (deletedMeanwhile) PackResult.Gone else result
+    }
+
+    private suspend fun packHike(hike: Hike, requireCompleteJunctions: Boolean): PackResult {
+        val unit = runCatching { userSettingsRepository.userSettings.first().distanceUnit }
+            .getOrDefault(DistanceUnit.METRIC)
+        val sentAt = clock.now().toEpochMilli()
+        return withContext(defaultDispatcher) {
+            // A line with nothing walked is answered before any graph read, so a refresh reports it
+            // gone even when the graph is missing.
+            if (hike.route.toTrailRuns().walkedRuns.isEmpty()) {
+                return@withContext PackResult.Ready(WatchTrailPacking.NoLine)
+            }
+            val profile = RouteProfile.from(hike.route)
+            val read = junctionsAlong(profile)
+            if (requireCompleteJunctions && read?.coverage != TrailJunctionCoverage.COMPLETE) {
+                PackResult.IncompleteJunctions
+            } else {
+                PackResult.Ready(
+                    WatchTrailPackaging.pack(
+                        hikeId = hike.id.value,
+                        title = hike.displayTitle,
+                        route = hike.route,
+                        junctions = read?.junctions.orEmpty(),
+                        lengthMeters = hike.distanceMeters,
+                        sentAtEpochMillis = sentAt,
+                        distanceUnit = unit
+                    )
+                )
+            }
         }
+    }
+
+    /**
+     * The junctions the phone would warn of on this trail and how much of the line the graph
+     * covered, or `null` when the graph cannot be read in time. An explicit send goes with whatever
+     * was read rather than holding the hiker up; a refresh requires [TrailJunctionCoverage.COMPLETE].
+     */
+    private suspend fun junctionsAlong(profile: RouteProfile): TrailJunctionRead? = if (profile.coordinates.size < 2) {
+        TrailJunctionRead(emptyList())
+    } else {
+        withTimeoutOrNull(JUNCTION_READ_TIMEOUT_MILLIS) { junctionProvider.junctionsAlong(profile) }
+    }
+
+    private sealed interface PackResult {
+        data object Gone : PackResult
+        data object IncompleteJunctions : PackResult
+        data class Ready(val packing: WatchTrailPacking) : PackResult
+    }
 
     private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
 

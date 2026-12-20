@@ -153,9 +153,27 @@ data class TrackJournalMetadata(
      * deleted: a journal that outlives its deletion is then let go of, never saved a second time.
      */
     val savedAtEpochMillis: Long? = null,
+    /**
+     * When the session was intentionally discarded, written just before its journal files are
+     * deleted: a journal that outlives a failed cleanup is then let go of, never resurrected.
+     */
+    val discardedAtEpochMillis: Long? = null,
+    /**
+     * `true` only while a brand-new `TrackJournal.start` is writing its initial pair of files,
+     * before the session is committed: a process death in that window is cleaned up rather than
+     * treated as an incomplete recording.
+     */
+    val isStarting: Boolean = false,
     /** File offset of the next fix after a torn record was removed during recovery. */
     val tornTailBreakOffset: Long? = null
-)
+) {
+    /**
+     * Whether this metadata proves the journal no longer holds an unsaved recording (already saved,
+     * intentionally discarded, or an interrupted brand-new start that never committed).
+     */
+    val isSettled: Boolean
+        get() = savedAtEpochMillis != null || discardedAtEpochMillis != null || isStarting
+}
 
 /**
  * Decoded journal session returned during crash recovery and final save preparation.

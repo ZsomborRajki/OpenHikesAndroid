@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.wear.compose.foundation.AmbientModeManager
+import androidx.wear.compose.foundation.LocalAmbientModeManager
+import androidx.wear.compose.foundation.rememberAmbientModeManager
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.SwipeToDismissBox
 import app.openhikes.core.model.WatchTrail
@@ -45,10 +49,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) openRequest = screenRequested(intent)
         setContent {
-            OpenHikesWatchTheme {
-                AppScaffold {
-                    WatchApp(openRequest = openRequest, onOpenHandled = { openRequest = null })
-                }
+            WatchRoot {
+                WatchApp(openRequest = openRequest, onOpenHandled = { openRequest = null })
             }
         }
     }
@@ -84,6 +86,22 @@ private const val RECORD = "record"
 private const val FOLLOW = "follow"
 private const val TRAIL_PREFIX = "trail:"
 private const val NO_SCREEN = "none"
+
+/**
+ * The watch's theme and scaffold, with the activity's ambient state provided so the recording
+ * clocks drop their seconds when the wrist drops and the scaffold's time of day keeps showing.
+ */
+@Composable
+internal fun WatchRoot(
+    ambientModeManager: AmbientModeManager = rememberAmbientModeManager(),
+    content: @Composable () -> Unit
+) {
+    CompositionLocalProvider(LocalAmbientModeManager provides ambientModeManager) {
+        OpenHikesWatchTheme {
+            AppScaffold { content() }
+        }
+    }
+}
 
 @Composable
 private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel: TrailsViewModel = hiltViewModel()) {

@@ -111,6 +111,7 @@ fun HikeDetailRoute(
             viewModel.onZoomToRoute()
         },
         onShareAction = viewModel::onShareAction,
+        onArchivePromptAction = viewModel::onArchivePromptAction,
         watchSend = viewModel.watchSendControl,
         onOpenRouteStyle = { onOpenRouteStyle(hikeId) },
         onOpenRouteEdit = { onOpenRouteEdit(hikeId) },
@@ -261,6 +262,7 @@ fun HikeDetailScreen(
     activeSecondsProvider: () -> Double = { 0.0 },
     onDismissMessages: () -> Unit = {},
     onControlSaveAction: (HikeControlSaveAction) -> Unit = {},
+    onArchivePromptAction: (HikeArchivePromptAction) -> Unit = {},
     onOfflineAction: (HikeOfflineAction) -> Unit = {},
     onWalkAction: (HikeWalkAction) -> Unit = {},
     onPlaceAction: (HikePlaceAction) -> Unit = {},
@@ -327,6 +329,7 @@ fun HikeDetailScreen(
         uiState = uiState,
         onConfirmDelete = onConfirmDelete,
         onCancelDelete = onCancelDelete,
+        onArchivePromptAction = onArchivePromptAction,
         onOfflineAction = onOfflineAction,
         onWalkAction = onWalkAction
     )
@@ -337,6 +340,7 @@ private fun HikeDetailDialogs(
     uiState: HikeDetailUiState,
     onConfirmDelete: () -> Unit,
     onCancelDelete: () -> Unit,
+    onArchivePromptAction: (HikeArchivePromptAction) -> Unit,
     onOfflineAction: (HikeOfflineAction) -> Unit,
     onWalkAction: (HikeWalkAction) -> Unit
 ) {
@@ -346,6 +350,12 @@ private fun HikeDetailDialogs(
             hikeTitle = hike.displayTitle,
             onConfirm = onConfirmDelete,
             onDismiss = onCancelDelete
+        )
+    }
+    uiState.archivePhotosPrompt?.let { prompt ->
+        HikeArchivePhotosPromptDialog(
+            prompt = prompt,
+            onAction = onArchivePromptAction
         )
     }
     if (uiState.offlineCoverage.showDialog && uiState.offlineCoverage.canOpenDialog) {

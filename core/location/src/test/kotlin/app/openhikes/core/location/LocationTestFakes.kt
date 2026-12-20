@@ -532,10 +532,18 @@ internal class LocalFakeHikeRepository : HikeRepository {
         positionOneBased: Int,
         photo: app.openhikes.core.model.HikePhoto
     ) = error("Unused")
-    override suspend fun exportHikeArchive(hikeId: HikeId) = error("Unused")
-    override suspend fun exportHikeArchiveToUri(hikeId: HikeId, uriString: String) = error("Unused")
-    override suspend fun prepareShareFile(hikeId: HikeId, format: app.openhikes.core.model.HikeExportFormat) =
-        error("Unused")
+    override suspend fun exportHikeArchive(hikeId: HikeId, allowedMissingPhotoIds: Set<String>) = error("Unused")
+    override suspend fun exportHikeArchiveToUri(
+        hikeId: HikeId,
+        uriString: String,
+        allowedMissingPhotoIds: Set<String>,
+        requiredPhotoIds: Set<String>
+    ) = error("Unused")
+    override suspend fun prepareShareFile(
+        hikeId: HikeId,
+        format: app.openhikes.core.model.HikeExportFormat,
+        allowedMissingPhotoIds: Set<String>
+    ) = error("Unused")
     override suspend fun measurePhotoStorageBytes(): Long = 0L
     override suspend fun reclaimOrphanedPhotos(): Result<Int> = Result.success(0)
     override suspend fun saveCustomHikeOrder(orderedIds: List<HikeId>): Result<Unit> = Result.success(Unit)
@@ -612,6 +620,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
             assembly = prepared.assembly,
             notOnFoot = prepared.notOnFoot
         ).takeUnless { it.isEmpty }
+        val existing = getHike(hikeId)
         val finalized = Hike(
             id = hikeId,
             title = title,
@@ -624,7 +633,9 @@ internal class LocalFakeHikeRepository : HikeRepository {
             linePattern = RouteLinePattern.Default,
             routeBorderHex = RouteBorder.NONE_HEX,
             route = prepared.route,
-            routeEdit = initialEdit
+            routeEdit = initialEdit,
+            places = existing?.places.orEmpty(),
+            photos = existing?.photos.orEmpty()
         )
         return if (failure != null) {
             Result.failure(failure)

@@ -33,6 +33,7 @@ class AndroidTestConventionPlugin : Plugin<Project> {
                 defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
                 experimentalProperties["android.experimental.self-instrumenting"] = true
                 defineManagedDevices(this)
+                defineReleaseBoundaryManagedDevices(this)
             }
 
             if (providers.gradleProperty(CONNECTED_DEVICES_PROPERTY).orNull?.toBoolean() != true) {
