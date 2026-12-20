@@ -12,6 +12,7 @@ import app.openhikes.core.common.photos.PhotoByteBudget
 import app.openhikes.core.common.photos.PickedImageLocation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -42,10 +43,22 @@ data class PickedImagePayload(val bytes: ByteArray, val assetLocalIdentifier: St
 }
 
 /**
+ * Outcome of streaming a picked image URI directly into a private temporary file.
+ */
+data class PickedImageFileResult(val byteCount: Long, val assetLocalIdentifier: String?)
+
+/**
  * Injectable seam reading image bytes from content URIs and writing binary ZIP archives.
  */
 interface PhotoFileIo {
     suspend fun readPickedUri(uriString: String): PickedImagePayload?
+
+    /**
+     * Streams the picked image at [uriString] into [destination] up to the per-image byte cap,
+     * returning its byte count and library identity under [PhotoAssetIdentity], or `null` if the
+     * source is unreadable, empty, oversized, or cannot be written (deleting any partial file).
+     */
+    suspend fun copyPickedUriToFile(uriString: String, destination: File): PickedImageFileResult?
 
     suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit>
 
@@ -87,6 +100,16 @@ internal class AndroidPhotoFileIo(
             assetLocalIdentifier = resolveAssetIdentity(uri)
         )
     }
+
+    override suspend fun copyPickedUriToFile(uriString: String, destination: File): PickedImageFileResult? =
+        withContext(ioDispatcher) {
+            val uri = runCatching { uriString.toUri() }.getOrNull() ?: return@withContext null
+            val byteCount = copyBoundedToFile(uri, destination, maxImageBytes) ?: return@withContext null
+            PickedImageFileResult(
+                byteCount = byteCount,
+                assetLocalIdentifier = resolveAssetIdentity(uri)
+            )
+        }
 
     override suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit> =
         writeStreamToUri(uriString) { output ->
@@ -171,6 +194,38 @@ internal class AndroidPhotoFileIo(
         null
     }
 
+    private fun copyBoundedToFile(uri: Uri, destination: File, maxBytes: Int): Long? {
+        var succeeded = false
+        return try {
+            destination.parentFile?.mkdirs()
+            val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destination).use { output ->
+                    copyBoundedStream(input, output, maxBytes)
+                }
+            }
+            if (copied != null && copied > 0L) {
+                succeeded = true
+                copied
+            } else {
+                null
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } finally {
+            if (!succeeded) {
+                runCatching { destination.delete() }
+            }
+        }
+    }
+
     /**
      * Reads the picked image's library identity under [PhotoAssetIdentity]'s rules. The `_id` query
      * runs only for a provider that is neither `MediaStore` nor a document provider.
@@ -199,6 +254,7 @@ internal class AndroidPhotoFileIo(
 
     internal companion object {
         private const val UIDS_PER_USER = 100_000
+        private const val STREAM_BUFFER_SIZE = 8192
         const val MAX_IMAGE_BYTES = PhotoByteBudget.MAX_PHOTO_BYTES
 
         /**
@@ -212,5 +268,24 @@ internal class AndroidPhotoFileIo(
 
         fun readBoundedStream(stream: InputStream, maxBytes: Int): ByteArray? =
             PhotoByteBudget.readBoundedStream(stream = stream, maxBytes = maxBytes)
+
+        fun copyBoundedStream(input: InputStream, output: OutputStream, maxBytes: Int): Long? {
+            val buffer = ByteArray(STREAM_BUFFER_SIZE)
+            var total = 0L
+            val limit = maxBytes.toLong()
+            while (total < limit) {
+                val toRead = minOf(buffer.size.toLong(), limit - total).toInt()
+                val read = input.read(buffer, 0, toRead)
+                if (read <= 0) break
+                output.write(buffer, 0, read)
+                total += read
+            }
+            return if (total == 0L || (total == limit && input.read() != -1)) {
+                null
+            } else {
+                output.flush()
+                total
+            }
+        }
     }
 }

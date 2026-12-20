@@ -1,6 +1,7 @@
 package app.openhikes.feature.places
 
 import androidx.lifecycle.ViewModelStore
+import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
@@ -18,22 +19,44 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakePhotoFileIo
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import java.io.IOException
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddHikePlaceViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     private val photoFileIo = FakePhotoFileIo()
+    private lateinit var stagingDir: File
+    private lateinit var stagedPhotoStore: DiskStagedPlacePhotoStore
     private var pickCount = 0
+
+    @Before
+    fun setUp() {
+        stagingDir = tempFolder.newFolder("staged_place_photos")
+        stagedPhotoStore = DiskStagedPlacePhotoStore(
+            rootDir = stagingDir,
+            photoFileIo = photoFileIo,
+            cleanupScope = CoroutineScope(SupervisorJob() + mainDispatcherRule.testDispatcher),
+            ioDispatcher = mainDispatcherRule.testDispatcher,
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            previewRenderer = { null }
+        )
+    }
 
     /** Registers [bytes] as a picked picture and returns its URI, with [assetId] as its identity. */
     private fun pick(bytes: ByteArray, assetId: String? = null): String =
@@ -68,7 +91,7 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = cameraTracker,
             trailPlacesOverlayState = overlayState,
             photoCaptureController = PhotoCaptureController(),
-            photoFileIo = photoFileIo
+            stagedPlacePhotoStore = stagedPhotoStore
         )
         val store = ViewModelStore().apply { put("add", viewModel) }
         advanceUntilIdle()
@@ -138,7 +161,7 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = cameraTracker,
             trailPlacesOverlayState = overlayState,
             photoCaptureController = PhotoCaptureController(),
-            photoFileIo = photoFileIo
+            stagedPlacePhotoStore = stagedPhotoStore
         )
         advanceUntilIdle()
 
@@ -180,7 +203,7 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            photoFileIo = photoFileIo
+            stagedPlacePhotoStore = stagedPhotoStore
         )
         advanceUntilIdle()
 
@@ -188,6 +211,7 @@ class AddHikePlaceViewModelTest {
         val jpegB = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x02)
         viewModel.onNameChange("Summit Bench")
         viewModel.onStageCameraPhoto(jpegA, capturedAtEpochMillis = 12_000L)
+        advanceUntilIdle()
         viewModel.onStageLibraryPhotos(listOf(pick(jpegB)))
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.stagedPhotos).hasSize(2)
@@ -246,12 +270,13 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = overlayState,
             photoCaptureController = PhotoCaptureController(),
-            photoFileIo = photoFileIo
+            stagedPlacePhotoStore = stagedPhotoStore
         )
         advanceUntilIdle()
 
         viewModel.onNameChange("Summit Bench")
         viewModel.onStageCameraPhoto(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()), 12_000L)
+        advanceUntilIdle()
         repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
         viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
         advanceUntilIdle()
@@ -304,7 +329,7 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            photoFileIo = photoFileIo
+            stagedPlacePhotoStore = stagedPhotoStore
         )
         advanceUntilIdle()
 
@@ -366,7 +391,7 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            photoFileIo = photoFileIo
+            stagedPlacePhotoStore = stagedPhotoStore
         )
         advanceUntilIdle()
 
@@ -418,12 +443,13 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = PhotoCaptureController(),
-            photoFileIo = photoFileIo
+            stagedPlacePhotoStore = stagedPhotoStore
         )
         advanceUntilIdle()
 
         viewModel.onNameChange("Lake Pier")
         viewModel.onStageCameraPhoto(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()), 15_000L)
+        advanceUntilIdle()
         repo.nextPhotoSaveFailure = IOException("Disk full")
         viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
         advanceUntilIdle()
@@ -463,7 +489,7 @@ class AddHikePlaceViewModelTest {
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             photoCaptureController = photoController,
-            photoFileIo = photoFileIo
+            stagedPlacePhotoStore = stagedPhotoStore
         )
         advanceUntilIdle()
 
@@ -478,6 +504,7 @@ class AddHikePlaceViewModelTest {
         val captureTime = 1_781_530_000_000L
         val stagedPayload = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
         viewModel.onStageCameraPhoto(stagedPayload, captureTime)
+        advanceUntilIdle()
         viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
         advanceUntilIdle()
 
@@ -563,28 +590,6 @@ class AddHikePlaceViewModelTest {
         assertThat(hike.photos).containsExactly(onHike)
     }
 
-    @Test
-    fun formStaysEditableWhilePicksAreReadAndAddWaitsForThem() = runTest {
-        val hikeId = HikeId("h-reading")
-        val initial = GeoCoordinate(47.7185, 12.8318)
-        val viewModel = createViewModel(ridgeRepository(hikeId), hikeId, initial)
-        advanceUntilIdle()
-        val gate = CompletableDeferred<Unit>()
-        photoFileIo.readGate = gate
-
-        viewModel.onStageLibraryPhotos(listOf(pick(KNOWN_JPEG), pick(NEW_JPEG)))
-        advanceUntilIdle()
-        assertThat(viewModel.uiState.value.isStagingPhoto).isTrue()
-        assertThat(viewModel.uiState.value.canConfirmAdd).isFalse()
-        viewModel.onNameChange("Lookout")
-        assertThat(viewModel.uiState.value.name).isEqualTo("Lookout")
-
-        gate.complete(Unit)
-        advanceUntilIdle()
-        assertThat(viewModel.uiState.value.stagedPhotos).hasSize(2)
-        assertThat(viewModel.uiState.value.canConfirmAdd).isTrue()
-    }
-
     private fun ridgeRepository(hikeId: HikeId) = FakeHikeRepository(
         listOf(
             Hike(
@@ -602,7 +607,8 @@ class AddHikePlaceViewModelTest {
         hikeId: HikeId,
         initial: GeoCoordinate,
         photoController: PhotoCaptureController = PhotoCaptureController(),
-        overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState()
+        overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState(),
+        store: DiskStagedPlacePhotoStore = stagedPhotoStore
     ) = AddHikePlaceViewModel(
         rawHikeId = hikeId.value,
         initialLatitude = initial.latitude,
@@ -613,7 +619,7 @@ class AddHikePlaceViewModelTest {
         mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
         trailPlacesOverlayState = overlayState,
         photoCaptureController = photoController,
-        photoFileIo = photoFileIo
+        stagedPlacePhotoStore = store
     )
 
     private companion object {

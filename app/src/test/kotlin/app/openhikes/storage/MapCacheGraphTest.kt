@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.MapCacheRepository
+import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.network.CommonsPhotoMetaDir
 import app.openhikes.core.network.ElevationSquaresDir
@@ -114,6 +115,11 @@ class MapCacheGraphTest {
             seed(offlineCountryStore.directory, "index.json", bytes = 400),
             seed(offlineCountryStore.stagingDirectory, "SI-20261117.pmtiles.partial", bytes = 3_000),
             seed(File(context.noBackupFilesDir, HikePhotoStore.DIRECTORY_NAME), "photo.jpg", bytes = 2_048),
+            seed(
+                File(context.noBackupFilesDir, StagedPlacePhotoStore.DIRECTORY_NAME),
+                "staged-draft.img",
+                bytes = 2_048
+            ),
             seed(journalDir, "recording.otrk", bytes = 1_024),
             seed(context.noBackupFilesDir, "openhikes_local.db", bytes = 4_096),
             seed(File(context.noBackupFilesDir, "datastore"), "map_viewpoint.pb", bytes = 32),
