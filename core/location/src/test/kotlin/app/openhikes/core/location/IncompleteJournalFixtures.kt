@@ -71,10 +71,13 @@ internal suspend fun TestScope.assertIncompleteJournalBlockedAcrossStarts(
 ) {
     val relaunched = launchRecordingEngine(UnconfinedTestDispatcher(testScheduler), journalDir, storage, clock, library)
     try {
+        val snapshotStore = SyncWidgetStore()
         val coordinator = QuickSettingsRecordingCoordinator(
             recordingController = relaunched.controller,
             trailWalkController = NoTrailWalk(),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            snapshotStore = snapshotStore,
+            updateDispatcher = SyncWidgetDispatcher(snapshotStore)
         )
         assertWithMessage(context).that(relaunched.controller.hasUnsettledRecording()).isTrue()
         assertThat(coordinator.foregroundStartHandoff()).isEqualTo(RecordingStartHandoff.SHOW_RECORDING)
