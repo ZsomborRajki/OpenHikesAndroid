@@ -46,6 +46,7 @@
     <string name="recording_notice_stationary">Încă pe traseu – GPS mai rar pentru a economisi bateria.</string>
     <string name="recording_notice_auto_paused">Suspendat automat cât stați pe loc. Înregistrarea continuă automat când porniți din nou.</string>
     <string name="recording_failure_location_denied">Pentru a înregistra o drumeție este necesară permisiunea de localizare.</string>
+    <string name="recording_failure_location_unavailable">Localizarea GPS nu este disponibilă pe acest dispozitiv acum. Activați localizarea și încercați din nou.</string>
     <string name="recording_failure_precise_required">Pentru trasee exacte este necesar accesul la localizarea exactă.</string>
     <string name="recording_failure_too_short">Înregistrați cel puțin două puncte GPS înainte de a salva o drumeție.</string>
     <string name="recording_failure_storage_unavailable">Spațiul de stocare nu este disponibil pe acest dispozitiv acum.</string>

@@ -372,6 +372,28 @@ fun WalkPhaseRefusedDialog(requestedPhase: TrailWalkPhase, onDismiss: () -> Unit
 }
 
 /**
+ * Dialog shown when resuming a walk from the Map Activity Capsule finds no location provider that
+ * will take the registration; the walk stays paused until the hiker turns Location on and retries.
+ */
+@Composable
+fun WalkLocationUnavailableDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier.testTag(OpenHikesTestTags.WALK_PERMISSION_DIALOG),
+        title = { Text(text = stringResource(R.string.activity_walk_resume_refused_title)) },
+        text = { Text(text = stringResource(R.string.activity_walk_location_unavailable_body)) },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = DialogButtonMinHeight)
+            ) {
+                Text(text = stringResource(R.string.activity_walk_end_refused_ok))
+            }
+        }
+    )
+}
+
+/**
  * Dialog shown when resuming a walk from the Map Activity Capsule is blocked by missing location
  * or precise-location permissions.
  */

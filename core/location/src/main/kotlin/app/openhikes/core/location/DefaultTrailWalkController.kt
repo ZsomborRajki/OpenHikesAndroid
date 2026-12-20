@@ -21,6 +21,7 @@ import app.openhikes.core.model.TrailArrivalDecision
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -349,6 +350,7 @@ internal class DefaultTrailWalkController @Inject constructor(
      */
     private fun beginArrivalLocked(hike: Hike, now: Long): TrailArrivalStart {
         runtime.arrivingHike = hike
+        runtime.arrivalId = UUID.randomUUID().toString()
         publishFlowsLocked(now)
         runtime.publishArrivalUpdate()
         val serviceStarted = runtime.tryEnsureServiceStarted()
@@ -365,9 +367,12 @@ internal class DefaultTrailWalkController @Inject constructor(
                 )
                 runtime.arrivalProfile = profile
                 runtime.arrivalConfirmation = confirmation
-                runtime.syncLocationFeed()
-                giveUpArrivalLater(confirmation)
-                TrailArrivalStart.CONFIRMING
+                if (runtime.syncLocationFeed() is LocationRegistrationResult.Registered) {
+                    giveUpArrivalLater(confirmation)
+                    TrailArrivalStart.CONFIRMING
+                } else {
+                    TrailArrivalStart.SERVICE_REFUSED
+                }
             }
         }
         if (outcome != TrailArrivalStart.CONFIRMING) endArrivalLocked(now)
@@ -377,6 +382,22 @@ internal class DefaultTrailWalkController @Inject constructor(
     override suspend fun dismissArrival() = withContext(engineContext) {
         mutex.withLock { endArrivalLocked(clock.now().toEpochMilli()) }
     }
+
+    override suspend fun dismissArrival(expectedHikeId: HikeId, expectedArrivalId: String): Boolean =
+        withContext(engineContext) {
+            mutex.withLock {
+                if (
+                    expectedArrivalId.isBlank() ||
+                    runtime.arrivingHike?.id != expectedHikeId ||
+                    runtime.arrivalId != expectedArrivalId
+                ) {
+                    false
+                } else {
+                    endArrivalLocked(clock.now().toEpochMilli())
+                    true
+                }
+            }
+        }
 
     override suspend fun giveUpArrivalIfDue() = withContext(engineContext) {
         mutex.withLock {
@@ -474,10 +495,44 @@ internal class DefaultTrailWalkController @Inject constructor(
                     TrailWalkPhaseChange.PERMISSION_DENIED
                 }
                 phaseSupport.resumeLocked(current, now) -> TrailWalkPhaseChange.CHANGED
+                runtime.permissionIssue != null -> TrailWalkPhaseChange.PERMISSION_DENIED
                 else -> TrailWalkPhaseChange.REFUSED
             }
         }
     }
+
+    override suspend fun pause(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
+        withContext(engineContext) {
+            mutex.withLock {
+                val current = runtime.activeRecord
+                when {
+                    current == null ||
+                        !current.matches(expectedWalk, expectedWalkId) ||
+                        current.phase != TrailWalkPhase.FOLLOWING -> TrailWalkPhaseChange.STALE
+                    phaseSupport.pauseLocked(current, clock.now().toEpochMilli()) -> TrailWalkPhaseChange.CHANGED
+                    else -> TrailWalkPhaseChange.REFUSED
+                }
+            }
+        }
+
+    override suspend fun resume(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
+        withContext(engineContext) {
+            mutex.withLock {
+                val now = clock.now().toEpochMilli()
+                val current = runtime.activeRecord
+                when {
+                    current == null ||
+                        !current.matches(expectedWalk, expectedWalkId) ||
+                        current.phase != TrailWalkPhase.PAUSED -> TrailWalkPhaseChange.STALE
+                    !runtime.verifyFineLocationPermission() -> {
+                        publishFlowsLocked(now)
+                        TrailWalkPhaseChange.PERMISSION_DENIED
+                    }
+                    phaseSupport.resumeLocked(current, now) -> TrailWalkPhaseChange.CHANGED
+                    else -> TrailWalkPhaseChange.REFUSED
+                }
+            }
+        }
 
     override suspend fun endWalk(expectedWalk: AskedWalkKey?): TrailWalkEnd = withContext(engineContext) {
         mutex.withLock {
@@ -508,6 +563,9 @@ internal class DefaultTrailWalkController @Inject constructor(
     private fun TrailWalkRecord?.matches(expectedWalk: AskedWalkKey): Boolean = this != null &&
         HikeId(hikeId) == expectedWalk.hikeId &&
         startedAtEpochMillis == expectedWalk.startedAtEpochMillis
+
+    private fun TrailWalkRecord.matches(expectedWalk: AskedWalkKey, expectedWalkId: String): Boolean =
+        expectedWalkId.isNotBlank() && matches(expectedWalk) && durableWalkId == expectedWalkId
 
     override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Boolean = withContext(engineContext) {
         // The write and its applying are one step, so the walk remembers the value stored last.
@@ -900,32 +958,48 @@ internal class DefaultTrailWalkController @Inject constructor(
         publishFlowsLocked(now)
         runtime.publishLiveUpdate(now)
         val serviceStarted = serviceRunning || runtime.tryEnsureServiceStarted()
-        when {
-            serviceStarted -> {
-                runtime.syncLocationFeed()
-                junctionSupport.syncLocked()
-                feelLocked(ActivityHaptic.BEGAN, now)
-            }
-            hikeRepository.saveWalkInProgress(hike.id, null).isSuccess -> {
-                runtime.clearActiveWalkState()
-                hikeReminderController.walkDidResumeOrEnd()
-                hikeReminderController.walkDidStopFollowing()
-                notificationController.endFollowing()
-                runtime.syncLocationFeed()
-                publishFlowsLocked(now)
-            }
-            // The first checkpoint can't be taken back, so a relaunch would restore this walk. Keep
-            // it, paused like a restored walk whose service can't start, rather than report that it
-            // never began.
-            else -> recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
+        val registration = if (serviceStarted) runtime.syncLocationFeed() else null
+        val started = serviceStarted && registration is LocationRegistrationResult.Registered
+        if (started) {
+            junctionSupport.syncLocked()
+            feelLocked(ActivityHaptic.BEGAN, now)
+        } else {
+            rollbackFailedActivationLocked(record, hike, profile, serviceStarted, registration, byHand, now)
         }
-        if (!serviceStarted && byHand) feelLocked(ActivityHaptic.FAILED, now)
         return when {
-            serviceStarted -> WalkActivation.FOLLOWING
+            started -> WalkActivation.FOLLOWING
             runtime.activeRecord?.hikeId == hike.id.value -> WalkActivation.SERVICE_REFUSED
             // The walk was taken back off disk: for a start by hand, it never began.
             else -> if (byHand) WalkActivation.NOT_STARTED else WalkActivation.SERVICE_REFUSED
         }
+    }
+
+    private suspend fun rollbackFailedActivationLocked(
+        record: TrailWalkRecord,
+        hike: Hike,
+        profile: RouteProfile,
+        serviceStarted: Boolean,
+        registration: LocationRegistrationResult?,
+        byHand: Boolean,
+        now: Long
+    ) {
+        runtime.recordPermissionIssueFrom(registration)
+        if (hikeRepository.saveWalkInProgress(hike.id, null).isSuccess) {
+            runtime.clearActiveWalkState()
+            hikeReminderController.walkDidResumeOrEnd()
+            hikeReminderController.walkDidStopFollowing()
+            notificationController.endFollowing()
+            if (serviceStarted) runtime.stopServiceIfUnused()
+            runtime.syncLocationFeed()
+            publishFlowsLocked(now)
+        } else {
+            // The first checkpoint can't be taken back, so a relaunch would restore this walk. Keep
+            // it, paused like a restored walk whose service can't start, rather than report that it
+            // never began.
+            if (serviceStarted) runtime.stopServiceIfUnused()
+            recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
+        }
+        if (byHand) feelLocked(ActivityHaptic.FAILED, now)
     }
 
     private suspend fun endIfAbandonedLocked(nowEpochMillis: Long) {

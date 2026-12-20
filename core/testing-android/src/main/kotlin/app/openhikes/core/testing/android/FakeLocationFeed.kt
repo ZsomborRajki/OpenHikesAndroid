@@ -2,6 +2,7 @@ package app.openhikes.core.testing.android
 
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
+import app.openhikes.core.location.LocationRegistrationResult
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
@@ -107,16 +108,22 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
         return listeners.all { it.handledThrough >= emitted }
     }
 
+    var nextRegistrationResult: LocationRegistrationResult = LocationRegistrationResult.Registered
+
     override fun refreshPermissionStatus() = Unit
 
-    override fun startUpdates(profile: RecordingEnergyProfile) {
+    override fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult {
         startCount += 1
-        activeProfileFlow.value = profile
+        val result = nextRegistrationResult
+        activeProfileFlow.value = if (result is LocationRegistrationResult.Registered) profile else null
+        return result
     }
 
-    override fun updateProfile(profile: RecordingEnergyProfile) {
+    override fun updateProfile(profile: RecordingEnergyProfile): LocationRegistrationResult {
         updateProfileCount += 1
-        activeProfileFlow.value = profile
+        val result = nextRegistrationResult
+        activeProfileFlow.value = if (result is LocationRegistrationResult.Registered) profile else null
+        return result
     }
 
     override fun stopUpdates() {

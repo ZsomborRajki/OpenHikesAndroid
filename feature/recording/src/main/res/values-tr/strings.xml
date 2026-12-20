@@ -44,6 +44,7 @@
     <string name="recording_notice_stationary">Hâlâ parkurdasınız – pil tasarrufu için GPS sıklığı azaltılıyor.</string>
     <string name="recording_notice_auto_paused">Dururken otomatik duraklatıldı. Yürümeye devam ettiğinizde kayıt kendiliğinden sürer.</string>
     <string name="recording_failure_location_denied">Yürüyüş kaydetmek için konum izni gerekir.</string>
+    <string name="recording_failure_location_unavailable">Bu aygıtta GPS konumu şu anda kullanılamıyor. Konum’u açın ve yeniden deneyin.</string>
     <string name="recording_failure_precise_required">Doğru parkurlar çizmek için hassas konum erişimi gerekir.</string>
     <string name="recording_failure_too_short">Yürüyüşü kaydetmeden önce en az iki GPS noktası kaydedin.</string>
     <string name="recording_failure_storage_unavailable">Bu aygıtta saklama alanı şu anda kullanılamıyor.</string>

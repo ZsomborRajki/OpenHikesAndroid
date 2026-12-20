@@ -130,6 +130,7 @@
     <string name="activity_walk_permission_denied_body">Sta locatietoegang toe om dit pad te blijven volgen.</string>
     <string name="activity_walk_permission_precise_title">Exacte locatie nodig</string>
     <string name="activity_walk_permission_precise_body">Sta toegang tot je exacte locatie toe om dit pad nauwkeurig te volgen.</string>
+    <string name="activity_walk_location_unavailable_body">GPS-locatie is nu niet beschikbaar op dit apparaat. Schakel Locatie in en probeer het opnieuw.</string>
     <string name="first_run_tip_close_description">Sluit</string>
     <string name="first_run_tip_record_hike_title">Neem een wandeling op</string>
     <string name="first_run_tip_record_hike_message">Volg je wandeling met GPS. De opname gaat door terwijl je telefoon vergrendeld is.</string>

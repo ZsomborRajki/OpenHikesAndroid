@@ -39,6 +39,7 @@ internal class RecordingAutoPauseSupport(
     private val scope: CoroutineScope,
     private val onReplayFix: suspend (LocationFix, Long) -> Unit,
     private val onParkPausedSensors: () -> Unit,
+    private val onApplyEnergyProfile: (isAutoPaused: Boolean, pauseJournalOnFailure: Boolean) -> Boolean,
     private val onLiveRebuilt: (List<RecordingPoint>) -> Unit = {}
 ) {
     private data class HeldFix(val fix: LocationFix, val receivedAtMillis: Long)
@@ -223,9 +224,12 @@ internal class RecordingAutoPauseSupport(
             phase = RecordingPhase.PAUSED,
             isAutoPaused = true
         )
-        runtime.applyEnergyProfile(isAutoPaused = true)
-        runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
-        hikeReminderController.recordingDidAutoPause(stoppedAtMillis)
+        // Register the auto-paused profile before truncating: a refusal keeps every accepted fix
+        // and writes a plain pause instead, so the live route and the journal stay alike.
+        if (!onApplyEnergyProfile(true, true)) {
+            needsLiveRebuild = false
+            return
+        }
         journalQueue.enqueue {
             try {
                 journal.pauseDiscardingPointsAfter(
@@ -239,6 +243,8 @@ internal class RecordingAutoPauseSupport(
                 runtime.fail(RecordingFailure.Storage(error.message ?: "Auto-pause journal write failed"))
             }
         }
+        runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
+        hikeReminderController.recordingDidAutoPause(stoppedAtMillis)
         refreshJob?.cancel()
         refreshJob = scope.launch {
             journalQueue.drain()
@@ -284,8 +290,8 @@ internal class RecordingAutoPauseSupport(
             phase = nextPhase,
             isAutoPaused = false
         )
+        if (!onApplyEnergyProfile(false, false)) return
         hikeReminderController.recordingAutoPauseDidEnd()
-        runtime.applyEnergyProfile(isAutoPaused = false)
         journalQueue.enqueue {
             try {
                 journal.resume(resumedAtMillis)

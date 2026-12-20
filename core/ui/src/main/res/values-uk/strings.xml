@@ -130,6 +130,7 @@
     <string name="activity_walk_permission_denied_body">Дозвольте доступ до геопозиції, щоб і далі йти цією стежкою.</string>
     <string name="activity_walk_permission_precise_title">Потрібна точна геопозиція</string>
     <string name="activity_walk_permission_precise_body">Дозвольте доступ до точної геопозиції, щоб точно йти цією стежкою.</string>
+    <string name="activity_walk_location_unavailable_body">GPS-геопозиція на цьому пристрої зараз недоступна. Увімкніть геолокацію та спробуйте ще раз.</string>
     <string name="first_run_tip_close_description">Закрити</string>
     <string name="first_run_tip_record_hike_title">Записати похід</string>
     <string name="first_run_tip_record_hike_message">Записуйте похід за допомогою GPS. Запис триває, навіть коли телефон заблоковано.</string>

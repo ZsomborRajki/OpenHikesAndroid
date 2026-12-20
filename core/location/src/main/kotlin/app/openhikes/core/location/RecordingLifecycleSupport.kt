@@ -51,12 +51,23 @@ internal class RecordingLifecycleSupport(
     private val barometerFeed: BarometerFeed,
     private val journal: TrackJournal,
     private val journalQueue: SerialTaskQueue,
-    private val serviceBridge: RecordingServiceBridge,
+    serviceBridge: RecordingServiceBridge,
     private val hikeReminderController: HikeReminderController,
     private val defaultDispatcher: CoroutineDispatcher,
     private val libraryStorage: LibraryStorage,
     private val keepUntilLibraryOpens: suspend (PendingPreparedSave) -> Result<Hike>
 ) {
+    private val registrationGuard = RecordingRegistrationGuard(
+        runtime = runtime,
+        autoPauseSupport = autoPauseSupport,
+        liveTrailMatcher = liveTrailMatcher,
+        clock = clock,
+        locationFeed = locationFeed,
+        journal = journal,
+        journalQueue = journalQueue,
+        serviceBridge = serviceBridge
+    )
+
     suspend fun activateSessionIfPossible() {
         val current = runtime.stateFlow.value
         if (!runtime.startRequested || current.sessionId != null || runtime.activeActivationId != null) return
@@ -200,13 +211,15 @@ internal class RecordingLifecycleSupport(
         val hasFineLocation = locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE
         if (hasFineLocation && hikeReminderController.isWatchingPausedRecording) {
             val watchProfile = RecordingEnergyProfile.PausedWatch
-            if (runtime.stateFlow.value.energyProfile != watchProfile) {
-                runtime.stateFlow.value = runtime.stateFlow.value.copy(energyProfile = watchProfile)
-            }
-            if (locationFeed.activeProfile.value == null) {
+            val registration = if (locationFeed.activeProfile.value == null) {
                 locationFeed.startUpdates(watchProfile)
             } else {
                 locationFeed.updateProfile(watchProfile)
+            }
+            if (registration is LocationRegistrationResult.Registered) {
+                runtime.publishEnergyProfile(watchProfile)
+            } else {
+                locationFeed.stopUpdates()
             }
         } else {
             locationFeed.stopUpdates()
@@ -255,11 +268,10 @@ internal class RecordingLifecycleSupport(
             recoveryState = RecordingRecoveryState.Absent,
             failure = null
         )
-        if (!startForegroundServiceOrFail(pauseJournalOnFailure = true)) return
+        if (!registrationGuard.startForegroundServiceAndLocation(pauseJournalOnFailure = true)) return
         runtime.elevationFilter.restart(elevationMeters = carriedElevation)
         motionFeed.start()
         barometerFeed.start()
-        locationFeed.startUpdates(runtime.applyEnergyProfile(isAutoPaused = false))
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
     }
 
@@ -611,10 +623,9 @@ internal class RecordingLifecycleSupport(
             recoverySettled = true
         )
         seed?.let(::adoptCarriedSeed)
-        if (!startForegroundServiceOrFail(pauseJournalOnFailure = true)) return
+        if (!registrationGuard.startForegroundServiceAndLocation(pauseJournalOnFailure = true)) return
         motionFeed.start()
         barometerFeed.start()
-        locationFeed.startUpdates(runtime.applyEnergyProfile(isAutoPaused = false))
         runtime.publishSnapshots()
     }
 
@@ -647,37 +658,8 @@ internal class RecordingLifecycleSupport(
         )
     }
 
-    private suspend fun startForegroundServiceOrFail(pauseJournalOnFailure: Boolean): Boolean = try {
-        serviceBridge.ensureStarted()
-        true
-    } catch (error: IllegalStateException) {
-        handleForegroundServiceStartFailure(error, pauseJournalOnFailure)
-        false
-    } catch (error: SecurityException) {
-        handleForegroundServiceStartFailure(error, pauseJournalOnFailure)
-        false
-    }
-
-    private suspend fun handleForegroundServiceStartFailure(error: RuntimeException, pauseJournalOnFailure: Boolean) {
-        liveTrailMatcher.cancelLiveMatching(clearWindow = false)
-        liveTrailMatcher.cancelPrefetches()
-        locationFeed.stopUpdates()
-        motionFeed.stop()
-        barometerFeed.stop()
-        if (pauseJournalOnFailure) {
-            try {
-                journal.pause(clock.now().toEpochMilli())
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: TrackJournalException) {
-                // Keep the draft session on disk even if marking the pause interval fails.
-            }
-        }
-        runtime.fail(
-            RecordingFailure.Storage(error.message ?: "Unable to start location service"),
-            endLocationUpdates = true
-        )
-    }
+    fun applyEnergyProfileChange(isAutoPaused: Boolean, pauseJournalOnFailure: Boolean = true): Boolean =
+        registrationGuard.applyEnergyProfileChange(isAutoPaused, pauseJournalOnFailure)
 
     private fun keepAcceptedPoint(point: RecordingPoint) {
         val previousDistance = runtime.accumulator.distanceMeters
@@ -698,8 +680,6 @@ internal class RecordingLifecycleSupport(
             runtime.stateFlow.value = currentState.copy(phase = RecordingPhase.RECORDING)
         }
         liveTrailMatcher.onAcceptedPoint(point, distanceDelta)
-        runtime.applyEnergyProfile(isAutoPaused = false)
-        runtime.publishSnapshots()
         journalQueue.enqueue {
             try {
                 journal.append(point)
@@ -709,9 +689,106 @@ internal class RecordingLifecycleSupport(
                 runtime.fail(RecordingFailure.Storage(error.message ?: "Failed to journal track point"))
             }
         }
+        if (!applyEnergyProfileChange(isAutoPaused = false)) return
+        runtime.publishSnapshots()
     }
 
     private fun isActivationStillWanted(activationId: String): Boolean = runtime.activeActivationId == activationId &&
         runtime.startRequested &&
         runtime.stateFlow.value.sessionId == null
+}
+
+@Suppress("LongParameterList")
+private class RecordingRegistrationGuard(
+    private val runtime: RecordingSessionRuntime,
+    private val autoPauseSupport: RecordingAutoPauseSupport,
+    private val liveTrailMatcher: RecordingLiveTrailMatcher,
+    private val clock: OpenHikesClock,
+    private val locationFeed: LocationFeed,
+    private val journal: TrackJournal,
+    private val journalQueue: SerialTaskQueue,
+    private val serviceBridge: RecordingServiceBridge
+) {
+    suspend fun startForegroundServiceAndLocation(pauseJournalOnFailure: Boolean): Boolean {
+        val serviceFailure = startForegroundServiceFailure()
+        if (serviceFailure != null) {
+            handleActivationFailure(
+                serviceFailure,
+                pauseJournalOnFailure = pauseJournalOnFailure,
+                resetAutoPause = false
+            )
+            return false
+        }
+        val profile = runtime.computeEnergyProfile(isAutoPaused = false)
+        val registrationFailure = locationFeed.startUpdates(profile).toRecordingFailure()
+        return if (registrationFailure == null) {
+            runtime.publishEnergyProfile(profile)
+            true
+        } else {
+            handleActivationFailure(
+                registrationFailure,
+                pauseJournalOnFailure = pauseJournalOnFailure,
+                resetAutoPause = true
+            )
+            false
+        }
+    }
+
+    fun applyEnergyProfileChange(isAutoPaused: Boolean, pauseJournalOnFailure: Boolean = true): Boolean {
+        val current = runtime.stateFlow.value
+        val active = current.isCapturingFixes || isAutoPaused
+        val profile = runtime.computeEnergyProfile(isAutoPaused)
+        val failure = if (active) locationFeed.updateProfile(profile).toRecordingFailure() else null
+        return if (failure == null) {
+            if (active) runtime.publishEnergyProfile(profile)
+            true
+        } else {
+            resetForLocationFailure(resetAutoPause = true)
+            if (pauseJournalOnFailure) {
+                val pausedAtMillis = clock.now().toEpochMilli()
+                journalQueue.enqueue { journal.pauseSafely(pausedAtMillis) }
+            }
+            runtime.fail(failure, endLocationUpdates = true)
+            false
+        }
+    }
+
+    private fun startForegroundServiceFailure(): RecordingFailure? = try {
+        serviceBridge.ensureStarted()
+        null
+    } catch (error: IllegalStateException) {
+        RecordingFailure.Storage(error.message ?: "Unable to start location service")
+    } catch (error: SecurityException) {
+        RecordingFailure.Storage(error.message ?: "Unable to start location service")
+    }
+
+    private suspend fun handleActivationFailure(
+        failure: RecordingFailure,
+        pauseJournalOnFailure: Boolean,
+        resetAutoPause: Boolean
+    ) {
+        resetForLocationFailure(resetAutoPause)
+        if (pauseJournalOnFailure) journal.pauseSafely(clock.now().toEpochMilli())
+        runtime.fail(failure, endLocationUpdates = true)
+    }
+
+    private fun resetForLocationFailure(resetAutoPause: Boolean) {
+        if (resetAutoPause) {
+            autoPauseSupport.reset()
+            runtime.pendingResumeFlag = true
+            runtime.lastAcceptedPoint = null
+        }
+        liveTrailMatcher.cancelLiveMatching(clearWindow = false)
+        liveTrailMatcher.cancelPrefetches()
+    }
+}
+
+private suspend fun TrackJournal.pauseSafely(atEpochMillis: Long) {
+    try {
+        pause(atEpochMillis)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: TrackJournalException) {
+        // Preserve the recorded draft on disk even if writing the pause interval fails.
+    }
 }

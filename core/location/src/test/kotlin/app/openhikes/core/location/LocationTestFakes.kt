@@ -75,14 +75,23 @@ internal class LocalFakeLocationFeed @Inject constructor() : LocationFeed {
         fixesFlow.emit(fix)
     }
 
+    var startRegistrationResult: (RecordingEnergyProfile) -> LocationRegistrationResult =
+        { LocationRegistrationResult.Registered }
+    var updateRegistrationResult: (RecordingEnergyProfile) -> LocationRegistrationResult =
+        { LocationRegistrationResult.Registered }
+
     override fun refreshPermissionStatus() = Unit
 
-    override fun startUpdates(profile: RecordingEnergyProfile) {
-        activeProfileFlow.value = profile
+    override fun startUpdates(profile: RecordingEnergyProfile): LocationRegistrationResult {
+        val result = startRegistrationResult(profile)
+        activeProfileFlow.value = if (result is LocationRegistrationResult.Registered) profile else null
+        return result
     }
 
-    override fun updateProfile(profile: RecordingEnergyProfile) {
-        activeProfileFlow.value = profile
+    override fun updateProfile(profile: RecordingEnergyProfile): LocationRegistrationResult {
+        val result = updateRegistrationResult(profile)
+        activeProfileFlow.value = if (result is LocationRegistrationResult.Registered) profile else null
+        return result
     }
 
     override fun stopUpdates() {
@@ -95,8 +104,15 @@ internal class LocalFakeLocationFeed @Inject constructor() : LocationFeed {
 internal class LocalFakeMotionFeed @Inject constructor() : MotionFeed {
     private val state = MutableStateFlow(RecordingMotionState.UNKNOWN)
     override val motionState: StateFlow<RecordingMotionState> = state.asStateFlow()
-    override fun start() = Unit
+    var isRunning: Boolean = false
+        private set
+
+    override fun start() {
+        isRunning = true
+    }
+
     override fun stop() {
+        isRunning = false
         state.value = RecordingMotionState.UNKNOWN
     }
 }
@@ -111,6 +127,8 @@ internal class LocalFakeBarometerFeed @Inject constructor() : BarometerFeed {
         private set
     var stopCount: Int = 0
         private set
+    var isRunning: Boolean = false
+        private set
 
     fun emitRelativeMeters(value: Double) {
         relativeFlow.value = value
@@ -118,11 +136,13 @@ internal class LocalFakeBarometerFeed @Inject constructor() : BarometerFeed {
 
     override fun start() {
         startCount += 1
+        isRunning = true
         relativeFlow.value = null
     }
 
     override fun stop() {
         stopCount += 1
+        isRunning = false
         relativeFlow.value = null
     }
 }

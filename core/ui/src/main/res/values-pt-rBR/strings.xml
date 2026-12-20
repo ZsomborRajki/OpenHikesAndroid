@@ -130,6 +130,7 @@
     <string name="activity_walk_permission_denied_body">Permita o acesso à localização para continuar seguindo esta trilha.</string>
     <string name="activity_walk_permission_precise_title">Localização precisa necessária</string>
     <string name="activity_walk_permission_precise_body">Permita o acesso à localização precisa para seguir esta trilha com exatidão.</string>
+    <string name="activity_walk_location_unavailable_body">A localização GPS não está disponível neste dispositivo agora. Ative a localização e tente novamente.</string>
     <string name="first_run_tip_close_description">Fechar</string>
     <string name="first_run_tip_record_hike_title">Gravar uma Trilha</string>
     <string name="first_run_tip_record_hike_message">Acompanhe sua trilha com GPS. A gravação continua com o telefone bloqueado.</string>

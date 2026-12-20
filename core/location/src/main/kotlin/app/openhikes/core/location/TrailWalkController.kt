@@ -32,7 +32,7 @@ data class OpenedTrail(val hike: Hike, val visit: Long)
  * The armed trail the hiker arrived at while OpenHikes was closed, whose walk waits for them to set
  * off along it ([app.openhikes.core.model.ArrivalConfirmation]). Its notification says so.
  */
-data class ArrivingTrail(val hikeId: HikeId, val title: String)
+data class ArrivingTrail(val hikeId: HikeId, val title: String, val arrivalId: String = "")
 
 /** What an arrival at the armed trail, noticed with OpenHikes closed, came to. */
 enum class TrailArrivalStart {
@@ -92,11 +92,26 @@ enum class TrailWalkPhaseChange {
 }
 
 /**
- * Location permission condition preventing a trail walk from starting or resuming.
+ * Location condition preventing a trail walk from starting or resuming: a missing permission, or
+ * [LOCATION_UNAVAILABLE] when no enabled provider would take the registration, which the hiker can
+ * fix by turning Location on and trying again.
  */
 enum class TrailWalkPermissionIssue {
     LOCATION_DENIED,
-    PRECISE_LOCATION_REQUIRED
+    PRECISE_LOCATION_REQUIRED,
+    LOCATION_UNAVAILABLE
+}
+
+/** The explanation a refused registration leaves for the hiker, or null when it registered. */
+internal fun LocationRegistrationResult.trailWalkIssue(): TrailWalkPermissionIssue? = when (this) {
+    is LocationRegistrationResult.PermissionDenied ->
+        if (status == LocationPermissionStatus.GRANTED_COARSE) {
+            TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED
+        } else {
+            TrailWalkPermissionIssue.LOCATION_DENIED
+        }
+    is LocationRegistrationResult.ProviderUnavailable -> TrailWalkPermissionIssue.LOCATION_UNAVAILABLE
+    LocationRegistrationResult.Registered -> null
 }
 
 /**
@@ -108,6 +123,8 @@ data class TrailWalkSessionState(
     val walkedHikeTitle: String = "",
     val phase: TrailWalkPhase? = null,
     val walkStartedAtEpochMillis: Long? = null,
+    /** The durable id of the walk under way ([app.openhikes.core.model.TrailWalkRecord.durableWalkId]). */
+    val walkId: String? = null,
     val startNotice: TrailWalkStartNotice? = null,
     val offTrailQuestion: OffTrailQuestion? = null,
     val lastEndedWalk: HikeWalk? = null,
@@ -214,6 +231,13 @@ interface TrailWalkController {
      */
     suspend fun dismissArrival() = Unit
 
+    /**
+     * Dismisses the arrival waiting for the hiker to set off only if it still matches
+     * [expectedHikeId] and [expectedArrivalId] under the engine lock. Returns `true` when that
+     * arrival was dismissed, `false` when stale or missing.
+     */
+    suspend fun dismissArrival(expectedHikeId: HikeId, expectedArrivalId: String): Boolean = false
+
     /** Ends the arrival waiting for the hiker to set off if its time is up; otherwise nothing. */
     suspend fun giveUpArrivalIfDue() = Unit
 
@@ -228,6 +252,17 @@ interface TrailWalkController {
     suspend fun resume(): Boolean
 
     suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange
+
+    /**
+     * Pauses [expectedWalk] only while the walk under way is that walk with the durable id
+     * [expectedWalkId], checked under the engine lock: a notification action names one exact walk.
+     */
+    suspend fun pause(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
+        TrailWalkPhaseChange.STALE
+
+    /** Resumes only the exact walk [expectedWalk] with the durable id [expectedWalkId]; see [pause]. */
+    suspend fun resume(expectedWalk: AskedWalkKey, expectedWalkId: String): TrailWalkPhaseChange =
+        TrailWalkPhaseChange.STALE
 
     suspend fun endWalk(expectedWalk: AskedWalkKey? = null): TrailWalkEnd
 
