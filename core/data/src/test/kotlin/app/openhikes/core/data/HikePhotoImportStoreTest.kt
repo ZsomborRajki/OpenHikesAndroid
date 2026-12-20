@@ -1,22 +1,16 @@
 package app.openhikes.core.data
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
-import androidx.core.graphics.createBitmap
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.core.common.LaunchConfig
-import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeExportFormat
-import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.HikePhotoSearchPlan
@@ -25,9 +19,7 @@ import app.openhikes.core.model.PhotoLibraryAsset
 import app.openhikes.core.model.PhotoMatchEvidence
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPoint
-import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
-import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -642,55 +634,74 @@ class HikePhotoImportStoreTest {
         }
     }
 
-    private suspend fun assertRejectsTooLarge(
-        repo: OfflineFirstHikeRepository,
-        hikeId: HikeId,
-        uri: String,
-        includeInMemory: Boolean
-    ) {
-        assertThat(repo.prepareHikeArchiveFileName(hikeId).exceptionOrNull())
-            .isInstanceOf(HikeArchiveTooLargeException::class.java)
-        assertThat(repo.exportHikeArchiveToUri(hikeId, uri).exceptionOrNull())
-            .isInstanceOf(HikeArchiveTooLargeException::class.java)
-        if (includeInMemory) {
-            assertThat(repo.exportHikeArchive(hikeId).exceptionOrNull())
-                .isInstanceOf(HikeArchiveTooLargeException::class.java)
-        }
-        assertThat(repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).exceptionOrNull())
-            .isInstanceOf(HikeArchiveTooLargeException::class.java)
-    }
-
-    private fun uncompressedArchiveBytes(zipBytes: ByteArray): Long {
-        var total = 0L
-        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
-            var entry = zis.nextEntry
-            while (entry != null) {
-                total += zis.readBytes().size.toLong()
-                entry = zis.nextEntry
+    @Test
+    fun delayedMirrorWithIntactCaptureLinksAndRemovesDuplicateB() = runTest {
+        withDelayedMirrorRaceHarness(StandardTestDispatcher(testScheduler), localDb) { harness ->
+            val res = harness.runScenario(this, listOf("place-1"), 1, "place-1", "asset-intact") {
+                repo.addPickedPhoto(hikeId, jpeg, "asset-intact", spot, placeId = null).getOrThrow()
             }
+            assertThat(res.captureResult.getOrThrow().assetLocalIdentifier).isEqualTo("asset-intact")
+            harness.assertPersistedOnly(res, res.committedA, expectedPlaceId = "place-1")
         }
-        return total
     }
 
-    private fun createSizedJpeg(width: Int, height: Int): ByteArray {
-        val bitmap = createBitmap(width, height)
-        val out = java.io.ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-        bitmap.recycle()
-        return out.toByteArray()
+    @Test
+    fun delayedMirrorWithDeletedCapturePreservesDuplicateBAndItsOriginal() = runTest {
+        withDelayedMirrorRaceHarness(StandardTestDispatcher(testScheduler), localDb) { harness ->
+            val res = harness.runScenario(this, listOf("place-2"), 2, null, "asset-del") {
+                repo.removePhoto(hikeId, committedA.id).getOrThrow()
+                repo.addPickedPhoto(hikeId, jpeg, "asset-del", spot, placeId = "place-2").getOrThrow()
+            }
+            harness.assertPersistedOnly(res, res.duplicateB, expectedPlaceId = "place-2")
+        }
     }
 
-    private suspend fun importFixtureHike(repo: OfflineFirstHikeRepository): HikeId {
-        val result = repo.importGpxBytes(
-            bytes = TestFixtures.thumseeLoopFastGpxBytes(),
-            fileName = "${TestFixtures.THUMSEE_LOOP_FAST_NAME}.gpx"
-        ) as GpxImportResult.Success
-        return result.importedHikes.first().id
+    @Test
+    fun delayedMirrorCarriesOverValidPlaceWhenOriginalPlaceRemovedOrRefiled() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        withDelayedMirrorRaceHarness(dispatcher, localDb) { harness ->
+            val removed = harness.runScenario(this, listOf("place-1", "place-2"), 3, "place-1", "asset-rm") {
+                repo.removePlace(hikeId, "place-1").getOrThrow()
+                repo.addPickedPhoto(hikeId, jpeg, "asset-rm", spot, placeId = "place-2").getOrThrow()
+            }
+            harness.assertPersistedOnly(removed, removed.committedA, expectedPlaceId = "place-2")
+        }
+        withDelayedMirrorRaceHarness(dispatcher, localDb) { harness ->
+            val refiled = harness.runScenario(this, listOf("place-2", "place-3"), 4, "place-2", "asset-rf") {
+                db.hikePhotoDao().updatePlaceId(hikeId.value, committedA.id, "place-3")
+                repo.addPickedPhoto(hikeId, jpeg, "asset-rf", spot, placeId = null).getOrThrow()
+            }
+            harness.assertPersistedOnly(refiled, refiled.committedA, expectedPlaceId = "place-3")
+        }
+    }
+
+    @Test
+    fun delayedMirrorFailureAfterDuplicateDeleteRollsBackAndKeepsCommittedCapture() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        withDelayedMirrorRaceHarness(dispatcher, localDb) { harness ->
+            val res = harness.runScenario(this, emptyList(), 5, null, "asset-fail", dropFailLinkTrigger = true) {
+                repo.addPickedPhoto(hikeId, jpeg, "asset-fail", spot, placeId = null).getOrThrow()
+                    .also { db.installFailLinkTrigger() }
+            }
+            assertRolledBackBothPhotos(res, expectedAssetId = "asset-fail")
+        }
+        withDelayedMirrorRaceHarness(dispatcher, localDb) { harness ->
+            val res = harness.runScenario(this, emptyList(), 6, null, "asset-zero", useZeroRowLinkDao = true) {
+                repo.addPickedPhoto(hikeId, jpeg, "asset-zero", spot, placeId = null).getOrThrow()
+            }
+            assertRolledBackBothPhotos(res, expectedAssetId = "asset-zero")
+        }
+    }
+
+    @Test
+    fun delayedMirrorPropagatesCancellationWithoutSwallowing() = runTest {
+        val mirror = SuspendingPhotoLibraryMirror()
+        assertDelayedMirrorCancelsCleanly(this, createRepository(StandardTestDispatcher(testScheduler), mirror), mirror)
     }
 
     private fun createRepository(
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
-        mirror: TestPhotoLibraryMirror = TestPhotoLibraryMirror(),
+        mirror: PhotoLibraryMirror = TestPhotoLibraryMirror(),
         photoFileIo: PhotoFileIo = TestPhotoFileIo(),
         clock: TestClock = TestClock(1_780_000_000_000L),
         photoStoreOverride: HikePhotoStore? = null,
@@ -699,38 +710,9 @@ class HikePhotoImportStoreTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val (dir, photoStore) = createTestPhotoStore(dispatcher, context)
         if (!::photosDir.isInitialized) photosDir = dir
-        val resolvedTempStore = cameraCaptureTempStore ?: CameraCaptureTempStore(
-            rootDir = File(context.cacheDir, CameraCaptureTempStore.DIRECTORY_NAME),
-            clock = clock,
-            ioDispatcher = dispatcher
-        )
-        return OfflineFirstHikeRepository(
-            context = context,
-            database = portableDb,
-            hikeDao = portableDb.hikeDao(),
-            trailPointDao = portableDb.trailPointDao(),
-            hikePhotoDao = portableDb.hikePhotoDao(),
-            hikeWalkDao = portableDb.hikeWalkDao(),
-            hikeLocalStateDao = localDb.hikeLocalStateDao(),
-            photoStore = photoStoreOverride ?: photoStore,
-            photoLibraryMirror = mirror,
-            photoFileIo = photoFileIo,
-            commonsPhotoSource = FakeCommonsPhotoSource(),
-            communityStagingManager = createTestStagingManager(dispatcher),
-            gpxFileSource = object : GpxFileSource {
-                override suspend fun read(uriString: String): GpxFilePayload? = null
-            },
-            gpxFileSink = object : GpxFileSink {
-                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
-            },
-            bundledGpxFixtureSource = object : BundledGpxFixtureSource {
-                override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
-            },
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            clock = clock,
-            ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher,
-            cameraCaptureTempStore = resolvedTempStore
+        val store = photoStoreOverride ?: photoStore
+        return createTestHikeRepository(
+            context, portableDb, localDb, store, dispatcher, mirror, photoFileIo, clock, cameraCaptureTempStore
         )
     }
 }

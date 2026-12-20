@@ -212,6 +212,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         defaultDispatcher = defaultDispatcher
     )
     private val hikePhotoImportStore = HikePhotoImportStore(
+        database = database,
         hikeDao = hikeDao,
         trailPointDao = trailPointDao,
         hikeWalkDao = hikeWalkDao,
