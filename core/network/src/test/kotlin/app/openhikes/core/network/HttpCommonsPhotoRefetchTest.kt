@@ -35,6 +35,7 @@ class HttpCommonsPhotoRefetchTest {
     private var imageInfoBody = fileJson(sha1 = "abc123")
     private var revisionsBody = REVISIONS_JSON
     private var thumbnailBytes: ByteArray = CommunityTestFixtures.TINY_JPEG_BYTES
+    private var redirectedThumbnailCode = 200
 
     private val copy = CommonsCopy(
         fileTitle = "Falls.jpg",
@@ -60,6 +61,9 @@ class HttpCommonsPhotoRefetchTest {
                             .code(302)
                             .addHeader("Location", server.url("/thumb/elsewhere.jpg"))
                             .build()
+                    target == "/thumb/elsewhere.jpg" -> MockResponse.Builder().code(redirectedThumbnailCode)
+                        .addHeader("Retry-After", "900")
+                        .body(Buffer().write(thumbnailBytes)).build()
                     target.contains("/thumb/") ->
                         MockResponse.Builder().code(200).body(Buffer().write(thumbnailBytes)).build()
                     else -> MockResponse.Builder().code(404).build()
@@ -158,6 +162,19 @@ class HttpCommonsPhotoRefetchTest {
         assertThat(requests.last()).contains("/thumb/elsewhere.jpg")
     }
 
+    @Test
+    fun aRateLimitFromARejectedRedirectDoesNotHoldCommonsRequests() = runTest {
+        val refetch = refetch()
+        imageInfoBody = fileJson(sha1 = "abc123").replace("/thumb/b/b2/", "/redirect/b/b2/")
+        redirectedThumbnailCode = 429
+
+        assertThat(refetch.picture(copy)).isEqualTo(CommonsPictureAnswer.Unanswered(CommonsRefetchHold.UNANSWERED))
+        assertThat(requests.last()).contains("/thumb/elsewhere.jpg")
+
+        imageInfoBody = fileJson(sha1 = "abc123")
+        assertThat(refetch.picture(copy)).isInstanceOf(CommonsPictureAnswer.Picture::class.java)
+    }
+
     private fun kotlinx.coroutines.test.TestScope.refetch(): HttpCommonsPhotoRefetch {
         val redirectingClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -177,12 +194,13 @@ class HttpCommonsPhotoRefetchTest {
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
                 TileNetworkPolicyEvaluator.evaluate(purpose, this@HttpCommonsPhotoRefetchTest.conditions)
         }
-        return HttpCommonsPhotoRefetch(
-            httpClient = redirectingClient,
-            tileNetworkPolicy = policy,
-            gate = CommonsRequestGate(TestClock(1_780_000_000_000L)),
-            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        val requests = WikimediaRequests(
+            redirectingClient,
+            policy,
+            CommonsRequestGate(TestClock(1_780_000_000_000L)),
+            UnconfinedTestDispatcher(testScheduler)
         )
+        return HttpCommonsPhotoRefetch(requests)
     }
 
     private companion object {

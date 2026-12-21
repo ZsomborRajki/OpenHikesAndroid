@@ -68,6 +68,38 @@ class WikidataPlaceLookupTest {
     }
 
     @Test
+    fun articleStaysCachedAndOnlyItsMissingPhotoIsRetriedOnReopen() = runTest {
+        val complete = FakeWikidataPlaceSource.seededThumseeKopf()
+        val partial = complete.copy(photo = null, isComplete = false)
+        val retries = mutableListOf<Pair<WikidataPlace, String>>()
+        var starts = 0
+        val source = object : WikidataPlaceSource {
+            override suspend fun place(item: String): WikidataFetchResult {
+                starts += 1
+                return WikidataFetchResult.Found(partial, pendingPhotoFileName = "Falls.jpg")
+            }
+
+            override suspend fun retryPhoto(place: WikidataPlace, fileName: String): WikidataFetchResult {
+                retries += place to fileName
+                return if (retries.size == 1) {
+                    WikidataFetchResult.Failed("photo_failed")
+                } else {
+                    WikidataFetchResult.Found(complete)
+                }
+            }
+        }
+        val lookup = WikidataPlaceLookup(source)
+
+        assertThat(lookup.lookup(complete.item)).isEqualTo(partial)
+        assertThat(lookup.lookup(complete.item)).isEqualTo(partial)
+        assertThat(lookup.cached(complete.item)).isEqualTo(partial)
+        assertThat(lookup.lookup(complete.item)).isEqualTo(complete)
+        assertThat(lookup.lookup(complete.item)).isEqualTo(complete)
+        assertThat(starts).isEqualTo(1)
+        assertThat(retries).containsExactly(partial to "Falls.jpg", partial to "Falls.jpg")
+    }
+
+    @Test
     fun evictsOldestEntryWhenExceedingCapacity() = runTest {
         var calls = 0
         val source = object : WikidataPlaceSource {
