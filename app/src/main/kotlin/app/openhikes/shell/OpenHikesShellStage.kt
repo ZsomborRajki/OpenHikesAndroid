@@ -52,6 +52,7 @@ import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.NoSheetTop
 import app.openhikes.core.map.TrailMapHost
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.map.mapMarkerHost
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapPlaceSuggestion
@@ -117,7 +118,6 @@ internal fun OpenHikesShellStage(
     var homeChipsExtent by remember { mutableStateOf(HomeChipRowDefaultExtent) }
     // Updated during composition, so a bar disposed by this same recomposition reads the new state.
     val isHomeCoveredByRoute by rememberUpdatedState(navHostState.coversHome)
-    val showTopSearch = shellLayout.showsTopSearch(navHostState)
     val hikeRow = navHostState.hikeDetailMapActions
     var hikeInset by remember(hikeRow) { mutableStateOf(HomeChipRowDefaultExtent) }
     val bareMapTaps = rememberBareMapTaps(shellLayout, navHostState, cameraActions)
@@ -127,6 +127,7 @@ internal fun OpenHikesShellStage(
         modifier = modifier
             .fillMaxSize()
             .semantics { testTagsAsResourceId = true }
+            .mapMarkerHost()
             .testTag(OpenHikesTestTags.APP_ROOT)
     ) {
         var panelEdge by remember(maxWidth, shellLayout) { mutableStateOf<Dp?>(null) }
@@ -159,7 +160,7 @@ internal fun OpenHikesShellStage(
             onPanelEdgeChanged = { panelEdge = it }
         )
         if (hikeRow != null) HikeMapActionRow(hikeRow, { hikeInset = it }, Modifier.align(Alignment.TopCenter))
-        if (showTopSearch) {
+        if (shellLayout.showsTopSearch(navHostState)) {
             SlidingHomeTopChrome(
                 isVisible = !bareMapTaps.isChromeHidden,
                 navHostState = navHostState,

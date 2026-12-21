@@ -38,17 +38,7 @@ class PhotoPinTargetTest {
 
     @Test
     fun photoPinCutByChromeOrSheetIsOfferedOnlyWhenItsFullTargetIsVisible() {
-        val photo = HikePhoto(
-            id = "photo",
-            hikeId = HikeId("hike"),
-            capturedAtEpochMillis = 0L,
-            coordinate = GeoCoordinate(47.72, 12.82)
-        )
-        val item = MapPhotoPinItem(
-            pin = PhotoMapPin.pinsFor(listOf(photo)).single(),
-            tintHex = "#2E7D32",
-            spokenLabel = "Photo taken here"
-        )
+        val item = photoPin()
         var pinTop by mutableStateOf(120.dp)
         var sheetTop by mutableStateOf(157.dp)
         var taps = 0
@@ -81,5 +71,60 @@ class PhotoPinTargetTest {
 
         pinTop = 50.dp
         pin.assertHasNoClickAction()
+    }
+
+    @Test
+    fun scaleBarOverlappingThePinRemovesItsActionUntilTheBarMovesOrDisappears() {
+        val item = photoPin()
+        var barLeft by mutableStateOf(110.dp)
+        var showBar by mutableStateOf(true)
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                val targets = remember { MapMarkerTargets() }
+                TrackSheetTop(targets, NoSheetTop)
+                Box(modifier = Modifier.size(300.dp).mapMarkerHost()) {
+                    PhotoPinTarget(
+                        item = item,
+                        isSelected = false,
+                        targets = targets,
+                        stackIndex = 0,
+                        usablePadding = PaddingValues(),
+                        onClick = {},
+                        modifier = Modifier.offset(x = 120.dp, y = 120.dp)
+                    )
+                    if (showBar) {
+                        Box(
+                            modifier = Modifier
+                                .offset { IntOffset(barLeft.roundToPx(), 150.dp.roundToPx()) }
+                                .size(width = 96.dp, height = 30.dp)
+                                .mapMarkerObstruction()
+                        )
+                    }
+                }
+            }
+        }
+
+        val pin = composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_PIN, useUnmergedTree = true)
+        pin.assertHasNoClickAction()
+        barLeft = 168.dp
+        pin.assertHasClickAction()
+        barLeft = 110.dp
+        pin.assertHasNoClickAction()
+        showBar = false
+        pin.assertHasClickAction().assertContentDescriptionEquals(item.spokenLabel)
+    }
+
+    private fun photoPin(): MapPhotoPinItem {
+        val photo = HikePhoto(
+            id = "photo",
+            hikeId = HikeId("hike"),
+            capturedAtEpochMillis = 0L,
+            coordinate = GeoCoordinate(47.72, 12.82)
+        )
+        return MapPhotoPinItem(
+            pin = PhotoMapPin.pinsFor(listOf(photo)).single(),
+            tintHex = "#2E7D32",
+            spokenLabel = "Photo taken here"
+        )
     }
 }

@@ -50,6 +50,7 @@ import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapSearchAreaPillState
+import app.openhikes.core.map.mapMarkerObstruction
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapActivityCapsulePolicy
 import app.openhikes.core.model.MapScaleBarPolicy
@@ -353,6 +354,7 @@ private fun BoxScope.MapToolbarAndTips(
             .align(Alignment.TopEnd)
             .padding(top = insets.top, end = insets.end)
             .onGloballyPositioned { onToolbarBottomChanged(it.boundsInParent().bottom) }
+            .mapMarkerObstruction()
     )
     MapTipOverlaySlot(
         slot = tipSlot,
@@ -492,7 +494,8 @@ private fun BoxScope.MapBottomChrome(
                 if (overlayState.attribution.credits.isNotEmpty()) {
                     AttributionPill(
                         compactText = overlayState.attribution.compactText,
-                        onClick = onOpenAttributionDialog
+                        onClick = onOpenAttributionDialog,
+                        modifier = Modifier.mapMarkerObstruction()
                     )
                 }
                 if (!isChromeHidden) RecordTipSlot(slot = tipSlot)
@@ -564,9 +567,9 @@ private fun MapTrailingActions(
     val spacingPx = with(density) { BottomEndStackSpacing.roundToPx() }
     Layout(
         content = {
-            MyLocationButton(chrome = myLocationChrome)
+            MyLocationButton(chrome = myLocationChrome, modifier = Modifier.mapMarkerObstruction())
             if (showRecordButton) {
-                RecordFloatingButton(onOpenRecording = onOpenRecording)
+                RecordFloatingButton(onOpenRecording = onOpenRecording, modifier = Modifier.mapMarkerObstruction())
             }
         },
         modifier = modifier

@@ -11,7 +11,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.SemanticsModifierNode
@@ -40,11 +42,13 @@ import androidx.compose.ui.unit.LayoutDirection
  * insets, which stop at half height while an expanded sheet reaches higher.
  *
  * The markers re-decide once after each layout pass that moves one of them, when the usable
- * padding or the sheet's edge changes, and when markers come or go. The decision is posted to run after the pass,
- * since during it a marker laid out later still reports where it was a frame earlier.
+ * padding or the sheet's edge changes, and when markers or floating controls move, appear or
+ * disappear. The decision runs after the pass, since during it a marker laid out later still
+ * reports where it was a frame earlier.
  */
 internal class MapMarkerTargets {
     private val markers = ArrayList<MapMarkerTargetNode>()
+    private var host: MapMarkerHostNode? = null
     private var view: View? = null
     private var isDecisionPending = false
 
@@ -57,6 +61,10 @@ internal class MapMarkerTargets {
     }
 
     fun add(marker: MapMarkerTargetNode) {
+        if (markers.isEmpty()) {
+            host = marker.markerHost()
+            host?.overlays?.add(this)
+        }
         markers += marker
         view = marker.requireView()
         scheduleDecision()
@@ -64,6 +72,10 @@ internal class MapMarkerTargets {
 
     fun remove(marker: MapMarkerTargetNode) {
         markers -= marker
+        if (markers.isEmpty()) {
+            host?.overlays?.remove(this)
+            host = null
+        }
         scheduleDecision()
     }
 
@@ -82,7 +94,11 @@ internal class MapMarkerTargets {
         markers.sortWith(TopmostFirst)
         for (index in markers.indices) {
             val marker = markers[index]
-            marker.updateAccessible(marker.liesWithinUsableMap() && !isCoveredFromAbove(index))
+            marker.updateAccessible(
+                marker.liesWithinUsableMap() &&
+                    host?.covers(marker.boundsInRoot) != true &&
+                    !isCoveredFromAbove(index)
+            )
         }
     }
 
@@ -171,6 +187,9 @@ internal class MapMarkerTargetNode(
     var isAccessible: Boolean = false
         private set
 
+    var boundsInRoot: Rect = Rect.Zero
+        private set
+
     private var isPositioned = false
     private var left = 0f
     private var top = 0f
@@ -211,6 +230,7 @@ internal class MapMarkerTargetNode(
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         val map = coordinates.parentLayoutCoordinates ?: return
+        boundsInRoot = coordinates.boundsInRoot()
         val topLeft = map.localPositionOf(coordinates, Offset.Zero)
         left = topLeft.x
         top = topLeft.y
