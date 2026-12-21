@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,9 +40,11 @@ import app.openhikes.core.model.OfflineCountryExtra
 import app.openhikes.core.model.OfflineCountryOffer
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
+import app.openhikes.core.ui.components.OfflineDownloadProgress
+import app.openhikes.core.ui.components.OfflineDownloadProgressIndicator
+import app.openhikes.core.ui.components.offlineDownloadProgress
 import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-import kotlin.math.roundToInt
 
 private val RowMinHeight = 60.dp
 private val RowCornerRadius = 18.dp
@@ -56,7 +57,6 @@ private val StopIconSize = 14.dp
 private val CheckIconSize = 20.dp
 private val OfferIconSize = 20.dp
 private const val OFFER_DIVIDER_ALPHA = 0.5f
-private const val PERCENT_MULTIPLIER = 100
 
 /**
  * Interactive row for a single offline country or split-country region, showing size/progress/status,
@@ -86,7 +86,12 @@ internal fun OfflineCountryRow(
 ) {
     val label = if (namesCountry) entry.fullName else entry.displayName
     val hasUpdate = installedRecord != null && entry.country.build > installedRecord.country.build
-    val status = resolveRowStatus(entry, installedRecord, download, needsRepair, hasUpdate)
+    val progress = offlineDownloadProgress(download)
+    val status = if (progress != null) {
+        CountryRowStatus(progress.label, isError = false, maxLines = Int.MAX_VALUE)
+    } else {
+        resolveRowStatus(entry, installedRecord, download, needsRepair, hasUpdate)
+    }
     val containerColor = if (isSelected) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
@@ -116,6 +121,7 @@ internal fun OfflineCountryRow(
                     countryLabel = label,
                     installedRecord = installedRecord,
                     download = download,
+                    progress = progress,
                     needsRepair = needsRepair,
                     hasUpdate = hasUpdate,
                     onDownload = onDownload,
@@ -251,13 +257,13 @@ private fun CountryRowTextBlock(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            maxLines = 2,
+            maxLines = status.maxLines,
             overflow = TextOverflow.Ellipsis
         )
     }
 }
 
-private data class CountryRowStatus(val text: String, val isError: Boolean)
+private data class CountryRowStatus(val text: String, val isError: Boolean, val maxLines: Int = 2)
 
 @Composable
 private fun resolveRowStatus(
@@ -266,57 +272,34 @@ private fun resolveRowStatus(
     download: OfflineCountryDownload?,
     needsRepair: Boolean,
     hasUpdate: Boolean
-): CountryRowStatus {
-    if (download != null) {
-        return when (download.phase) {
-            OfflineDownloadPhase.WAITING_FOR_WIFI ->
-                CountryRowStatus(stringResource(R.string.offline_maps_status_waiting_wifi), isError = false)
+): CountryRowStatus = when {
+    download?.phase == OfflineDownloadPhase.FAILED ->
+        CountryRowStatus(failureMessage(download.failure), isError = true)
 
-            OfflineDownloadPhase.PAUSED_CONSERVING ->
-                CountryRowStatus(stringResource(R.string.offline_maps_status_paused_conserving), isError = false)
+    installedRecord != null && hasUpdate -> CountryRowStatus(
+        text = stringResource(
+            R.string.offline_maps_status_update_available,
+            storageSizeText(entry.byteCount)
+        ),
+        isError = false
+    )
 
-            OfflineDownloadPhase.DOWNLOADING -> CountryRowStatus(
-                text = stringResource(
-                    R.string.offline_maps_status_downloading,
-                    storageSizeText(download.writtenBytes),
-                    storageSizeText(download.totalBytes)
-                ),
-                isError = false
-            )
+    installedRecord != null && needsRepair ->
+        CountryRowStatus(stringResource(R.string.offline_maps_error_damaged), isError = true)
 
-            OfflineDownloadPhase.CHECKING ->
-                CountryRowStatus(stringResource(R.string.offline_maps_status_checking), isError = false)
+    installedRecord != null -> CountryRowStatus(
+        text = stringResource(
+            if (installedRecord.hasElevation) {
+                R.string.offline_maps_status_downloaded_with_elevation
+            } else {
+                R.string.offline_maps_status_downloaded_without_elevation
+            },
+            storageSizeText(installedRecord.byteCount)
+        ),
+        isError = false
+    )
 
-            OfflineDownloadPhase.FAILED ->
-                CountryRowStatus(failureMessage(download.failure), isError = true)
-        }
-    }
-    return when {
-        installedRecord != null && hasUpdate -> CountryRowStatus(
-            text = stringResource(
-                R.string.offline_maps_status_update_available,
-                storageSizeText(entry.byteCount)
-            ),
-            isError = false
-        )
-
-        installedRecord != null && needsRepair ->
-            CountryRowStatus(stringResource(R.string.offline_maps_error_damaged), isError = true)
-
-        installedRecord != null -> CountryRowStatus(
-            text = stringResource(
-                if (installedRecord.hasElevation) {
-                    R.string.offline_maps_status_downloaded_with_elevation
-                } else {
-                    R.string.offline_maps_status_downloaded_without_elevation
-                },
-                storageSizeText(installedRecord.byteCount)
-            ),
-            isError = false
-        )
-
-        else -> CountryRowStatus(storageSizeText(entry.byteCount), isError = false)
-    }
+    else -> CountryRowStatus(storageSizeText(entry.byteCount), isError = false)
 }
 
 @Composable
@@ -333,6 +316,7 @@ private fun CountryRowTrailingActions(
     countryLabel: String,
     installedRecord: InstalledCountryRecord?,
     download: OfflineCountryDownload?,
+    progress: OfflineDownloadProgress?,
     needsRepair: Boolean,
     hasUpdate: Boolean,
     onDownload: () -> Unit,
@@ -343,9 +327,14 @@ private fun CountryRowTrailingActions(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         when {
-            download != null -> DownloadPhaseAction(
+            progress != null -> ActiveDownloadCancelButton(
                 countryId = countryId,
-                download = download,
+                progress = progress,
+                onCancel = onCancel
+            )
+
+            download != null -> FailedDownloadActions(
+                countryId = countryId,
                 onRetry = onRetry,
                 onCancel = onCancel
             )
@@ -442,46 +431,7 @@ private fun DeleteCountryButton(countryId: String, countryLabel: String, onDelet
 }
 
 @Composable
-private fun DownloadPhaseAction(
-    countryId: String,
-    download: OfflineCountryDownload,
-    onRetry: () -> Unit,
-    onCancel: () -> Unit
-) {
-    when (download.phase) {
-        OfflineDownloadPhase.WAITING_FOR_WIFI,
-        OfflineDownloadPhase.PAUSED_CONSERVING,
-        OfflineDownloadPhase.DOWNLOADING -> ActiveDownloadCancelButton(
-            countryId = countryId,
-            download = download,
-            onCancel = onCancel
-        )
-
-        OfflineDownloadPhase.CHECKING -> Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-        ) {
-            CircularProgressIndicator(
-                strokeWidth = ProgressStrokeWidth,
-                modifier = Modifier.size(ProgressSize)
-            )
-        }
-
-        OfflineDownloadPhase.FAILED -> FailedDownloadActions(
-            countryId = countryId,
-            onRetry = onRetry,
-            onCancel = onCancel
-        )
-    }
-}
-
-@Composable
-private fun ActiveDownloadCancelButton(countryId: String, download: OfflineCountryDownload, onCancel: () -> Unit) {
-    val percent = if (download.phase == OfflineDownloadPhase.WAITING_FOR_WIFI) {
-        0
-    } else {
-        (download.progressFraction * PERCENT_MULTIPLIER).roundToInt()
-    }
+private fun ActiveDownloadCancelButton(countryId: String, progress: OfflineDownloadProgress, onCancel: () -> Unit) {
     val cancelLabel = stringResource(R.string.offline_maps_action_cancel)
     IconButton(
         onClick = onCancel,
@@ -489,13 +439,13 @@ private fun ActiveDownloadCancelButton(countryId: String, download: OfflineCount
             .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
             .semantics {
                 contentDescription = cancelLabel
-                stateDescription = "$percent%"
+                stateDescription = progress.label
             }
             .testTag(OpenHikesTestTags.offlineCountryAction(countryId))
     ) {
         Box(contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(
-                progress = { download.progressFraction },
+            OfflineDownloadProgressIndicator(
+                progress = progress,
                 strokeWidth = ProgressStrokeWidth,
                 modifier = Modifier.size(ProgressSize)
             )

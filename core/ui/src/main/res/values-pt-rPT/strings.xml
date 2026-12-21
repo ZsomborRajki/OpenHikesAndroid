@@ -268,4 +268,9 @@
     <string name="place_filter_save_dismiss">Fechar</string>
     <string name="place_filter_save_try_again">Voltar a tentar</string>
     <string name="community_listing_route_not_loaded">Percurso não carregado</string>
+
+    <string name="offline_download_status_waiting_wifi">A aguardar Wi-Fi</string>
+    <string name="offline_download_status_paused_conserving">Em pausa até a Poupança de bateria ser desativada e o dispositivo arrefecer</string>
+    <string name="offline_download_status_downloading">%1$s de %2$s</string>
+    <string name="offline_download_status_checking">A verificar…</string>
 </resources>

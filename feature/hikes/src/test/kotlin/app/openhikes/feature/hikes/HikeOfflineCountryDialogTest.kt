@@ -1,9 +1,15 @@
 package app.openhikes.feature.hikes
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -128,6 +134,80 @@ class HikeOfflineCountryDialogTest {
             .performClick()
         assertThat(opened).isEqualTo(1)
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_STATUS).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "tr-w411dp-h891dp-port", fontScale = 2.0f)
+    fun showsAndSpeaksLocalizedProgressWithACancelActionThroughVerification() {
+        val france = country("FR")
+        var download by mutableStateOf(
+            OfflineCountryDownload(
+                country = france,
+                roles = listOf(OfflineFileRole.BASEMAP),
+                phase = OfflineDownloadPhase.WAITING_FOR_WIFI,
+                totalBytes = 1_000L
+            )
+        )
+        var showDialog by mutableStateOf(false)
+        val canceled = mutableListOf<String>()
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                val coverage = HikeOfflineCoverageState(crossed = listOf(france), activeDownload = download)
+                HikeOfflineCountryButton(coverage = coverage, onClick = { showDialog = true })
+                if (showDialog) {
+                    HikeOfflineCountryDialog(
+                        coverage = coverage,
+                        onDownloadCountry = {},
+                        onRetryCountry = {},
+                        onCancelCountry = { canceled += it },
+                        onDismiss = { showDialog = false }
+                    )
+                }
+            }
+        }
+
+        assertDownloadProgress("Wi-Fi bekleniyor", fraction = 0f)
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.DOWNLOADING) }
+        assertDownloadProgress("%0 · 0 B / 1 KB", fraction = 0f)
+        composeRule.runOnIdle { download = download.copy(writtenBytes = 450L) }
+        assertDownloadProgress("%45 · 450 B / 1 KB", fraction = 0.45f)
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.WAITING_FOR_WIFI) }
+        assertDownloadProgress("%45 · Wi-Fi bekleniyor", fraction = 0.45f)
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.PAUSED_CONSERVING) }
+        assertDownloadProgress(
+            "%45 · Pil Tasarrufu kapanıp cihaz soğuyana kadar duraklatıldı",
+            fraction = 0.45f
+        )
+        composeRule.runOnIdle {
+            download = download.copy(phase = OfflineDownloadPhase.DOWNLOADING, writtenBytes = 700L)
+        }
+        assertDownloadProgress("%70 · 700 B / 1 KB", fraction = 0.70f)
+        composeRule.runOnIdle { download = download.copy(phase = OfflineDownloadPhase.CHECKING, writtenBytes = 1_000L) }
+        assertDownloadProgress("Denetleniyor…", fraction = null)
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON).performClick()
+        composeRule.onNodeWithText("Denetleniyor…").assertIsDisplayed()
+        composeRule.onNodeWithText("İndirmeyi İptal Et").assertIsDisplayed().performClick()
+        assertThat(canceled).containsExactly("FR")
+    }
+
+    private fun assertDownloadProgress(label: String, fraction: Float?) {
+        composeRule.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON)
+            .assertIsDisplayed()
+            .assert(hasClickAction())
+            .assertContentDescriptionEquals("Haritaları çevrimdışı kullanım için kaydet")
+            .assert(stateDescription(label))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
+        val progress = SemanticsProperties.ProgressBarRangeInfo
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(progress)).assertCountEquals(0)
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(progress), useUnmergedTree = true)
+            .assert(
+                SemanticsMatcher.expectValue(
+                    progress,
+                    fraction?.let { ProgressBarRangeInfo(it, 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate
+                )
+            )
     }
 
     private fun assertLastCountryReachable() {

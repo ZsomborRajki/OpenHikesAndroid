@@ -347,7 +347,7 @@ class OfflineMapsScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryCancel("FR")).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryAction("FR"))
             .assertContentDescriptionEquals("Cancel Download")
-            .assertValueEquals("50%")
+            .assertValueEquals("50% · Paused until Battery Saver is off and the device is cool")
             .performClick()
 
         assertThat(clickedActions).containsExactly("cancel:FR")

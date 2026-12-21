@@ -268,4 +268,9 @@
     <string name="place_filter_save_dismiss">Închideți</string>
     <string name="place_filter_save_try_again">Reîncercați</string>
     <string name="community_listing_route_not_loaded">Rută neîncărcată</string>
+
+    <string name="offline_download_status_waiting_wifi">Se așteaptă rețeaua Wi‑Fi</string>
+    <string name="offline_download_status_paused_conserving">Întrerupt până se dezactivează Economisirea bateriei și dispozitivul se răcește</string>
+    <string name="offline_download_status_downloading">%1$s din %2$s</string>
+    <string name="offline_download_status_checking">Se verifică…</string>
 </resources>

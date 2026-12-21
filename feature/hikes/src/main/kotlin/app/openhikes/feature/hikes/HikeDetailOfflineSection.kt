@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -35,14 +34,16 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineRouteSaving
+import app.openhikes.core.ui.components.OfflineDownloadProgressIndicator
+import app.openhikes.core.ui.components.offlineDownloadProgress
 import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-import kotlin.math.roundToInt
 
 private val TouchTargetMinSize = 48.dp
 private val SpinnerSize = 18.dp
@@ -51,7 +52,6 @@ private val StatusHorizontalPadding = 16.dp
 private val StatusVerticalPadding = 8.dp
 private val StatusIconSpacing = 12.dp
 private val StatusIconSize = 24.dp
-private const val PERCENT_MULTIPLIER = 100
 
 /**
  * Hike Detail offline maps action for the countries crossed by this trail. While a crossed country is
@@ -79,8 +79,9 @@ private fun HikeOfflineCountryActionButton(
     modifier: Modifier = Modifier
 ) {
     val activeDownload = coverage.activeDownload
-    val label = resolveButtonLabel(coverage)
-    val stateText = resolveStateDescription(coverage)
+    val progress = offlineDownloadProgress(activeDownload)
+    val label = progress?.label ?: stringResource(R.string.hike_detail_offline_action_label)
+    val stateText = progress?.label ?: resolveStateDescription(coverage)
     val accessibilityLabel = stringResource(R.string.hike_detail_offline_content_description)
 
     OutlinedButton(
@@ -94,8 +95,9 @@ private fun HikeOfflineCountryActionButton(
             }
             .testTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON)
     ) {
-        if (activeDownload != null && activeDownload.phase != OfflineDownloadPhase.FAILED) {
-            CircularProgressIndicator(
+        if (progress != null) {
+            OfflineDownloadProgressIndicator(
+                progress = progress,
                 strokeWidth = SpinnerStrokeWidth,
                 modifier = Modifier.size(SpinnerSize)
             )
@@ -109,7 +111,10 @@ private fun HikeOfflineCountryActionButton(
             )
         }
         Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-        Text(text = label, maxLines = 1)
+        // The action already exposes this status through stateDescription.
+        Box(modifier = Modifier.clearAndSetSemantics {}) {
+            Text(text = label, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -180,7 +185,7 @@ internal fun HikeOfflineCountryDialog(
     val message = when (active?.phase) {
         OfflineDownloadPhase.FAILED -> failureCopy(active.failure)
         OfflineDownloadPhase.PAUSED_CONSERVING -> stringResource(R.string.hike_detail_offline_paused_conserving)
-        else -> stringResource(R.string.hike_detail_offline_dialog_body)
+        else -> offlineDownloadProgress(active)?.label ?: stringResource(R.string.hike_detail_offline_dialog_body)
     }
 
     AlertDialog(
@@ -318,23 +323,9 @@ private fun MissingCountriesDialogActions(
 }
 
 @Composable
-private fun resolveButtonLabel(coverage: HikeOfflineCoverageState): String {
-    val active = coverage.activeDownload
-    return when {
-        active != null && active.phase != OfflineDownloadPhase.FAILED ->
-            "${(active.progressFraction * PERCENT_MULTIPLIER).roundToInt()}%"
-
-        else -> stringResource(R.string.hike_detail_offline_action_label)
-    }
-}
-
-@Composable
 private fun resolveStateDescription(coverage: HikeOfflineCoverageState): String {
     val active = coverage.activeDownload
     return when {
-        active != null && active.phase != OfflineDownloadPhase.FAILED ->
-            "${(active.progressFraction * PERCENT_MULTIPLIER).roundToInt()}%"
-
         active?.phase == OfflineDownloadPhase.FAILED -> failureCopy(active.failure)
         coverage.saving == OfflineRouteSaving.WHOLE -> stringResource(R.string.hike_detail_offline_saved)
         coverage.saving == OfflineRouteSaving.PART -> stringResource(R.string.hike_detail_offline_partly_saved)

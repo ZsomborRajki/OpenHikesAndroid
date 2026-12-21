@@ -272,4 +272,9 @@
     <string name="place_filter_save_dismiss">Zavřít</string>
     <string name="place_filter_save_try_again">Zkusit znovu</string>
     <string name="community_listing_route_not_loaded">Trasa nebyla načtena</string>
+
+    <string name="offline_download_status_waiting_wifi">Čeká se na Wi-Fi</string>
+    <string name="offline_download_status_paused_conserving">Pozastaveno, dokud se nevypne spořič baterie a zařízení nevychladne</string>
+    <string name="offline_download_status_downloading">%1$s z %2$s</string>
+    <string name="offline_download_status_checking">Kontrola…</string>
 </resources>

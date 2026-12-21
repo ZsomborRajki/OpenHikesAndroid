@@ -264,4 +264,9 @@
     <string name="place_filter_save_dismiss">Παράβλεψη</string>
     <string name="place_filter_save_try_again">Νέα δοκιμή</string>
     <string name="community_listing_route_not_loaded">Η διαδρομή δεν φορτώθηκε</string>
+
+    <string name="offline_download_status_waiting_wifi">Αναμονή για Wi-Fi</string>
+    <string name="offline_download_status_paused_conserving">Σε παύση μέχρι να απενεργοποιηθεί η Εξοικονόμηση μπαταρίας και να κρυώσει η συσκευή</string>
+    <string name="offline_download_status_downloading">%1$s από %2$s</string>
+    <string name="offline_download_status_checking">Έλεγχος…</string>
 </resources>
