@@ -269,7 +269,7 @@ be shared” is not sharing either.
 
 | Host | Run by | What can place the hiker | When | Data safety reading | Privacy policy |
 |---|---|---|---|---|---|
-| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker | Whenever the map or an analysis needs them | First party: collected, not shared | §2, §5 |
+| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker, and **the path (routing) squares the hiker is in or next to** while recording | When the map or an analysis needs them. Path squares are fetched **automatically** while recording, on unmetered connections and only when Battery Saver is off and Android reports no severe heat. Other path-square fetches can use metered connections when Data Saver allows them. These cover GPS gaps at Stop, when a later launch or *Try again* saves a stopped recording, or when sharing a kept recording as GPX (before Android’s share sheet opens). They also cover following with *Junction Warnings* on (only after the app comes to the front for walks started in the background), sending a trail to the watch or checking it for updates, opening a community trail or a hike not analyzed yet, difficulty coloring, Edit Route, and Trail Maker. | First party: collected, not shared | §2, §5, §12 |
 | `openhikes.app` | The developer | Nothing: a shared link’s id | When a shared link is opened | Not location | §8 |
 | `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates | Only after the hiker picks the Liberty or OpenStreetMap style; OpenStreetMap’s Map Modes previews show a fixed valley | User-initiated: the hiker chose a style named for its provider. Not shared | §2 |
 | `api.open-meteo.com` | Open-Meteo | **The hiker’s own position**, and places and trails the hiker opens | The hiker’s position **automatically**, at launch and as they move, once location is allowed; a place or trail when the hiker opens it | **Shared**: no action of the hiker asks for the automatic forecast, and no processing terms bind the provider to the developer | §3 |
@@ -380,8 +380,8 @@ Google’s definitions decide each answer (section 12, *Data safety section*):
 
 | Data type | Collected | Shared | Processed ephemerally | Required or optional | Purposes | What, in short | Privacy policy |
 |---|---|---|---|---|---|---|---|
-| Location → Approximate location | Yes | No | No | Optional | App functionality | Map tile and grid-square coordinates, sent to the developer, its processors, and the map providers the hiker picked (section 4). | §2, §5 |
-| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, and Commons searched along a saved hike’s line (section 4). Also shared: the route of each hike written to Health Connect (judgment 6). Collected, not shared: positions sent on the hiker’s own action, and a hike the watch recorded, sent to the phone (judgment 5). | §3, §4, §5, §6, §9, §10, §17 |
+| Location → Approximate location | Yes | No | No | Optional | App functionality | Map tile and grid-square coordinates, sent to the developer, its processors, and the map providers the hiker picked (section 4). They include the path squares around the hiker, fetched automatically while recording, except at very high latitudes (judgment 1). | §2, §5 |
+| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, and Commons searched along a saved hike’s line (section 4). Also shared: the route of each hike written to Health Connect (judgment 6). Collected, not shared: positions sent on the hiker’s own action, a hike the watch recorded and sent to the phone (judgment 5), and path squares smaller than 3 km² at very high latitudes (judgment 1). | §2, §3, §4, §5, §6, §9, §10, §17 |
 | Health and fitness → Fitness info | Yes | Yes | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 5). Shared: hiking sessions written to Health Connect once the hiker turns on *Save Hikes to Health Connect* (judgment 6). | §9, §12, §17 |
 | App activity → Other user-generated content | Yes | No | No | Optional | App functionality | A hike’s title sent to the watch, a trail’s name sent back with a watch hike, and a rating or review written in Google Play’s review card (judgment 8). | §12, §14, §17 |
 
@@ -429,7 +429,12 @@ leaves *data shared*.
    party without the hiker’s choice, so approximate location is not. (A tile at the zoom of a
    trail map covers less than Google’s 3 km², so a map following the hiker also tells the tile
    hosts a precise position. That changes no answer: precise location is already collected and
-   shared, and every tile host is the developer or the hiker’s choice.) Location is *not* ephemeral:
+   shared, and every tile host is the developer or the hiker’s choice.) The path squares fetched
+   around the hiker while recording are zoom 12 tiles. At 45° latitude a square covers about 48 km²
+   and is approximate location under Google’s definition. Near the poles, beyond about 80°
+   latitude, a square can cover less than 3 km² and count as precise location. Each request names
+   the square by its grid coordinates and goes only to the developer’s server. The fetch is
+   automatic and counts as collection. Location is *not* ephemeral:
    Google defines ephemeral as data “only stored in memory and retained for no longer than
    necessary to service the specific request in real-time”, and the developer cannot vouch for
    those providers’ logs or, until the deletion question is answered, its own. The privacy policy
@@ -437,9 +442,11 @@ leaves *data shared*.
    nothing that contradicts this sorting.
 2. **Location is optional.** Location permission is asked for only when the hiker taps My Location,
    starts recording or following on the phone or the watch, or turns on Background Trail Tracking.
-   Commons photos for hikes can be turned off in Settings, and Data Saver or no signal stops every
-   request. Google calls data optional “where a user has control over its collection and can use the
-   app without providing it”.
+   Commons photos for hikes can be turned off in Settings. OpenHikes skips path-square requests
+   when offline or when Data Saver restricts a metered connection. Path squares around a recording
+   have no switch of their own. An installed offline download that covers the area can supply those
+   squares without a request. Google calls data optional
+   “where a user has control over its collection and can use the app without providing it”.
 3. **No purchase history.** The app sells nothing and asks Google Play about no purchase (#398).
 4. **No billing library.** The Play Billing Library, and the logs it uploaded, left the app with
    OpenHikes Pro (#398).
