@@ -28,29 +28,31 @@ import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryRecoveryState
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
-import kotlinx.coroutines.flow.StateFlow
 import app.openhikes.feature.settings.R as SettingsR
+import kotlinx.coroutines.flow.StateFlow
 
 private val TemporaryLibraryTouchTarget = 48.dp
 private val TemporaryLibraryParagraphSpacing = 12.dp
 
+internal class TemporaryLibraryChrome(
+    val showsNotice: StateFlow<Boolean>,
+    val canRecover: StateFlow<Boolean>,
+    val recovery: StateFlow<LibraryRecoveryState>,
+    val onSourcePicked: (String?) -> Unit,
+    val onDismiss: () -> Unit
+)
+
 @Composable
-internal fun TemporaryLibraryNoticeHost(
-    showsNoticeState: StateFlow<Boolean>,
-    canRecoverState: StateFlow<Boolean>,
-    recoveryState: StateFlow<LibraryRecoveryState>,
-    onSourcePicked: (String?) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val showsNotice by showsNoticeState.collectAsStateWithLifecycle()
+internal fun TemporaryLibraryNoticeHost(chrome: TemporaryLibraryChrome) {
+    val showsNotice by chrome.showsNotice.collectAsStateWithLifecycle()
     if (!showsNotice) return
-    val canRecover by canRecoverState.collectAsStateWithLifecycle()
-    val recovery by recoveryState.collectAsStateWithLifecycle()
+    val canRecover by chrome.canRecover.collectAsStateWithLifecycle()
+    val recovery by chrome.recovery.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        onSourcePicked(uri?.toString())
+        chrome.onSourcePicked(uri?.toString())
     }
     TemporaryLibraryDialog(
-        onDismiss = onDismiss,
+        onDismiss = chrome.onDismiss,
         onPickBackup = if (canRecover) {
             { picker.launch(LibraryBackupRepository.pickerTypes()) }
         } else {

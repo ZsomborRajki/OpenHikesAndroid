@@ -494,8 +494,13 @@ class MapShellViewModel internal constructor(
     /** Whether to tell the hiker this launch could not open the library and keeps it in memory. */
     val showsTemporaryLibraryNotice: StateFlow<Boolean> = temporaryLibraryNotice.asStateFlow()
     val canRecoverLibrary: StateFlow<Boolean> = recoverableLibrary.asStateFlow()
-    val libraryRecovery: StateFlow<LibraryRecoveryState> =
-        libraryBackupRepository?.recoveryState ?: MutableStateFlow(LibraryRecoveryState.Idle)
+    internal val temporaryLibraryChrome = TemporaryLibraryChrome(
+        showsNotice = showsTemporaryLibraryNotice,
+        canRecover = canRecoverLibrary,
+        recovery = libraryBackupRepository?.recoveryState ?: MutableStateFlow(LibraryRecoveryState.Idle),
+        onSourcePicked = ::onRecoverySourcePicked,
+        onDismiss = ::onDismissTemporaryLibraryNotice
+    )
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
         .flowOn(defaultDispatcher)

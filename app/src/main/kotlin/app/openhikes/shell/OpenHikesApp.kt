@@ -199,13 +199,7 @@ fun OpenHikesApp(
         showDeniedNotice = state.showMyLocationDeniedNotice,
         callbacks = shellViewModel.createMyLocationPermissionCallbacks()
     )
-    TemporaryLibraryNoticeHost(
-        showsNoticeState = shellViewModel.showsTemporaryLibraryNotice,
-        canRecoverState = shellViewModel.canRecoverLibrary,
-        recoveryState = shellViewModel.libraryRecovery,
-        onSourcePicked = shellViewModel::onRecoverySourcePicked,
-        onDismiss = shellViewModel::onDismissTemporaryLibraryNotice
-    )
+    TemporaryLibraryNoticeHost(shellViewModel.temporaryLibraryChrome)
 
     OpenHikesShellContent(
         trailMapRenderer = trailMapRenderer,
