@@ -278,6 +278,10 @@
     <string name="hike_archive_no_photos_dialog_title">Δεν υπάρχουν διαθέσιμες φωτογραφίες</string>
     <string name="hike_archive_no_photos_save_body">Καμία φωτογραφία αυτής της πεζοπορίας δεν βρίσκεται σε αυτή τη συσκευή. Μπορείτε να αποθηκεύσετε το αρχείο GPX αντί αυτού.</string>
     <string name="hike_archive_no_photos_share_body">Καμία φωτογραφία αυτής της πεζοπορίας δεν βρίσκεται σε αυτή τη συσκευή. Μπορείτε να μοιραστείτε το αρχείο GPX αντί αυτού.</string>
+    <string name="hike_gpx_limit_title">Το GPX υπερβαίνει τα όρια εισαγωγής</string>
+    <string name="hike_gpx_limit_body">Το OpenHikes δεν μπορεί να ανοίξει ξανά αυτό το αρχείο GPX, επειδή υπερβαίνει το όριο μεγέθους αρχείου ή αριθμού σημείων. Μπορείτε να εξαγάγετε ολόκληρο το αρχείο για χρήση αλλού.</string>
+    <string name="hike_gpx_limit_save_full">Αποθήκευση πλήρους GPX</string>
+    <string name="hike_gpx_limit_share_full">Κοινοποίηση πλήρους GPX</string>
     <string name="hike_detail_share_picture">Κοινή χρήση εικόνας</string>
     <string name="hike_detail_share_sheet_title">Κοινοποίηση πεζοπορίας</string>
     <string name="hike_detail_offline_paused_conserving">Η λήψη είναι σε παύση μέχρι να απενεργοποιηθεί η Εξοικονόμηση μπαταρίας και να κρυώσει η συσκευή. Μετά συνεχίζει μόνη της.</string>

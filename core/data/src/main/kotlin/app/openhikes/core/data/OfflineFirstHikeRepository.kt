@@ -352,7 +352,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         return gpxFileSink.write(uriString, exported.xml)
     }
 
-    override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<String> = withHike(hikeId) {
+    override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> = withHike(hikeId) {
         gpxSaveSnapshots.prepare(it, requestId)
     }
 
@@ -814,6 +814,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     ): Result<PreparedShareFile> = withHike(hikeId) {
         hikePhotoImportStore.prepareShareFile(it, format, allowedMissingPhotoIds)
     }
+
+    override suspend fun discardPreparedHikeShare(prepared: PreparedShareFile) =
+        hikePhotoImportStore.discardPreparedHikeShare(prepared)
 
     override suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
         hikePhotoImportStore.prepareGpxShareFile(exported)

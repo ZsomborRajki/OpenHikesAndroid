@@ -15,6 +15,7 @@ import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.HikeArchiveSavePlan
 import app.openhikes.core.data.HikeExportSnapshotExpiredException
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.PreparedGpxSave
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.data.mayCommitGpxImport
 import app.openhikes.core.model.CommonsTrailPhoto
@@ -426,6 +427,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return Result.success(Unit)
     }
 
+    var gpxExportsExceedImportLimits = false
     val preparedGpxSaves = mutableMapOf<String, ExportedGpx>()
     var preparedGpxSaveCalls = 0
         private set
@@ -433,11 +435,11 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         private set
     val emptyExportDocumentCleanupRequests = mutableListOf<String>()
 
-    override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<String> {
+    override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> {
         preparedGpxSaveCalls += 1
         return exportHike(hikeId).map { exported ->
             preparedGpxSaves[requestId] = exported
-            exported.fileName
+            PreparedGpxSave(exported.fileName, gpxExportsExceedImportLimits)
         }
     }
 
@@ -1598,7 +1600,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 val prepared = PreparedShareFile(
                     file = File(File("shared_hikes", UUID.randomUUID().toString()), fileName),
                     displayName = fileName,
-                    mimeType = format.mimeType
+                    mimeType = format.mimeType,
+                    exceedsGpxImportLimits = format == HikeExportFormat.GPX && gpxExportsExceedImportLimits
                 )
                 preparedShares += prepared
                 Result.success(prepared)
@@ -1606,6 +1609,10 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 Result.failure(error)
             }
         }
+    }
+
+    override suspend fun discardPreparedHikeShare(prepared: PreparedShareFile) {
+        preparedShares.remove(prepared)
     }
 
     /** The GPX files [prepareGpxShareFile] was handed, oldest first. */

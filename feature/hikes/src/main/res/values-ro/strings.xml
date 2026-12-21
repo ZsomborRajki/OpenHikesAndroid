@@ -298,6 +298,10 @@
     <string name="hike_archive_no_photos_dialog_title">Nu există fotografii disponibile</string>
     <string name="hike_archive_no_photos_save_body">Nicio fotografie a acestei drumeții nu se află pe acest dispozitiv. Poți salva în continuare fișierul GPX.</string>
     <string name="hike_archive_no_photos_share_body">Nicio fotografie a acestei drumeții nu se află pe acest dispozitiv. Poți partaja în continuare fișierul GPX.</string>
+    <string name="hike_gpx_limit_title">Fișierul GPX depășește limitele de import</string>
+    <string name="hike_gpx_limit_body">OpenHikes nu poate redeschide acest fișier GPX deoarece depășește limita de dimensiune sau de număr de puncte. Poți totuși exporta fișierul complet pentru a-l folosi în altă parte.</string>
+    <string name="hike_gpx_limit_save_full">Salvează fișierul GPX complet</string>
+    <string name="hike_gpx_limit_share_full">Distribuie fișierul GPX complet</string>
     <string name="hike_detail_share_picture">Partajați o imagine</string>
     <string name="hike_detail_share_sheet_title">Distribuie drumeția</string>
     <string name="hike_detail_offline_paused_conserving">Descărcarea este întreruptă până se dezactivează Economisirea bateriei și dispozitivul se răcește, apoi continuă singură.</string>

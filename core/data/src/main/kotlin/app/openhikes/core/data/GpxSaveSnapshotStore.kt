@@ -8,6 +8,8 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** The GPX as it was when Save to Files opened. The private cache may be reclaimed at any time. */
@@ -17,7 +19,7 @@ internal class GpxSaveSnapshotStore(
     private val ioDispatcher: CoroutineDispatcher,
     private val documents: PhotoFileIo
 ) {
-    suspend fun prepare(hike: Hike, requestId: String): Result<String> = withContext(ioDispatcher) {
+    suspend fun prepare(hike: Hike, requestId: String): Result<PreparedGpxSave> = withContext(ioDispatcher) {
         val file = snapshot(requestId)
         val now = clock.nowEpochMillis()
         root.listFiles()?.forEach { old ->
@@ -27,10 +29,14 @@ internal class GpxSaveSnapshotStore(
         try {
             val fileName = GpxExporter.fileName(hike)
             root.mkdirs()
-            file.bufferedWriter().use { writer -> GpxExporter.writeXml(hike, writer) }
+            val context = currentCoroutineContext()
+            val size = file.outputStream().buffered().use { output ->
+                GpxExporter.writePlainGpx(hike, output, context::ensureActive)
+            }
+            context.ensureActive()
             file.setLastModified(now)
             complete = true
-            Result.success(fileName)
+            Result.success(PreparedGpxSave(fileName, size.exceedsImportLimits()))
         } catch (error: IOException) {
             Result.failure(error)
         } finally {

@@ -39,6 +39,18 @@ class ShareFileStoreTest {
     }
 
     @Test
+    fun cancelingAnUnsharedCopyOnlyRemovesThatCopy() = runTest {
+        val store = store()
+        val previous = store.write(GPX_NAME, GPX_MIME) { it.write(1) }.getOrThrow()
+        val canceled = store.write(GPX_NAME, GPX_MIME) { it.write(2) }.getOrThrow()
+
+        store.discard(canceled)
+
+        assertThat(canceled.file.parentFile?.exists()).isFalse()
+        assertThat(previous.file.readBytes()).isEqualTo(byteArrayOf(1))
+    }
+
+    @Test
     fun aNewShareSweepsTheFilesOfSharesPastTheirRetention() = runTest {
         val store = store()
         val old = store.write("Old.gpx", GPX_MIME) { it.write(1) }.getOrThrow()

@@ -20,7 +20,12 @@ import kotlinx.coroutines.withContext
  * `FileProvider` serves it read-only, and is named [displayName], the hike's bounded,
  * grapheme-safe export name. [mimeType] is the type the share intent hands it over with.
  */
-data class PreparedShareFile(val file: File, val displayName: String, val mimeType: String)
+data class PreparedShareFile(
+    val file: File,
+    val displayName: String,
+    val mimeType: String,
+    val exceedsGpxImportLimits: Boolean = false
+)
 
 /**
  * Writes the files handed to Android's share sheet, hikes into `shared_hikes/` and photos into
@@ -88,6 +93,19 @@ internal class ShareFileStore(
             if (!succeeded) {
                 folder.deleteRecursively()
             }
+        }
+    }
+
+    /** Removes an unshared cache copy, leaving any other share's files alone. */
+    suspend fun discard(prepared: PreparedShareFile) {
+        withContext(ioDispatcher) {
+            val file = prepared.file.absoluteFile
+            val folder = file.parentFile ?: return@withContext
+            val root = shareRoot().absoluteFile
+            if (folder.parentFile != root || !isBareFileName(file.name)) return@withContext
+            if (Files.isSymbolicLink(root.toPath()) || Files.isSymbolicLink(folder.toPath())) return@withContext
+            file.delete()
+            folder.delete()
         }
     }
 

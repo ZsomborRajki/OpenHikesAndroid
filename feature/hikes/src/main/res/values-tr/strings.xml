@@ -278,6 +278,10 @@
     <string name="hike_archive_no_photos_dialog_title">Kullanılabilir Fotoğraf Yok</string>
     <string name="hike_archive_no_photos_save_body">Bu yürüyüşün fotoğraflarının hiçbiri bu cihazda değil. Bunun yerine GPX dosyasını kaydetmeye devam edebilirsiniz.</string>
     <string name="hike_archive_no_photos_share_body">Bu yürüyüşün fotoğraflarının hiçbiri bu cihazda değil. Bunun yerine GPX dosyasını paylaşmaya devam edebilirsiniz.</string>
+    <string name="hike_gpx_limit_title">GPX, içe aktarma sınırlarını aşıyor</string>
+    <string name="hike_gpx_limit_body">Bu GPX dosyası, dosya boyutu veya nokta sayısı sınırını aştığı için OpenHikes dosyayı yeniden açamaz. Dosyanın tamamını başka bir yerde kullanmak üzere dışa aktarabilirsiniz.</string>
+    <string name="hike_gpx_limit_save_full">GPX’in Tamamını Kaydet</string>
+    <string name="hike_gpx_limit_share_full">GPX’in Tamamını Paylaş</string>
     <string name="hike_detail_share_picture">Resim Paylaş</string>
     <string name="hike_detail_share_sheet_title">Yürüyüşü paylaş</string>
     <string name="hike_detail_offline_paused_conserving">İndirme, Pil Tasarrufu kapanıp cihaz soğuyana kadar duraklatıldı; ardından kendiliğinden devam eder.</string>

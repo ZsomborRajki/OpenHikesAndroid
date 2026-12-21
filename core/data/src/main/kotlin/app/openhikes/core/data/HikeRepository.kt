@@ -54,6 +54,9 @@ data class PreparedSharePhoto(
     val creditText: String? = null
 )
 
+/** A private GPX snapshot awaiting consent or the document picker. */
+data class PreparedGpxSave(val fileName: String, val exceedsImportLimits: Boolean = false)
+
 /**
  * A photo archive checked before the Save picker opens: its [fileName], and the [photoIds] of the
  * originals it will carry, which the write that follows the picker must still find.
@@ -137,7 +140,7 @@ interface HikeRepository {
     suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit>
 
     /** Prepares one private GPX snapshot, identified by the Save to Files request. */
-    suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<String> =
+    suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<PreparedGpxSave> =
         Result.failure(UnsupportedOperationException("Unused"))
 
     /** Copies and discards the prepared snapshot, or refuses an expired request. */
@@ -395,6 +398,9 @@ interface HikeRepository {
         format: HikeExportFormat,
         allowedMissingPhotoIds: Set<String> = emptySet()
     ): Result<PreparedShareFile>
+
+    /** Discards a prepared hike share that has never been handed to another app. */
+    suspend fun discardPreparedHikeShare(prepared: PreparedShareFile) = Unit
 
     /**
      * Writes [exported], a GPX file made without the library, into the share cache as

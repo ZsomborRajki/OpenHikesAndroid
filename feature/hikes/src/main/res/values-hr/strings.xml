@@ -298,6 +298,10 @@
     <string name="hike_archive_no_photos_dialog_title">Nema dostupnih fotografija</string>
     <string name="hike_archive_no_photos_save_body">Nijedna fotografija ove ture nije na ovom uređaju. Umjesto toga možete spremiti GPX datoteku.</string>
     <string name="hike_archive_no_photos_share_body">Nijedna fotografija ove ture nije na ovom uređaju. Umjesto toga možete podijeliti GPX datoteku.</string>
+    <string name="hike_gpx_limit_title">GPX premašuje ograničenja uvoza</string>
+    <string name="hike_gpx_limit_body">OpenHikes ne može ponovno otvoriti ovaj GPX jer premašuje ograničenje veličine datoteke ili broja točaka. Cijelu datoteku ipak možete izvesti za uporabu drugdje.</string>
+    <string name="hike_gpx_limit_save_full">Spremi cijeli GPX</string>
+    <string name="hike_gpx_limit_share_full">Podijeli cijeli GPX</string>
     <string name="hike_detail_share_picture">Dijeli sliku</string>
     <string name="hike_detail_share_sheet_title">Podijeli turu</string>
     <string name="hike_detail_offline_paused_conserving">Preuzimanje je pauzirano dok se ne isključi štednja baterije i uređaj ne ohladi, a zatim se samo nastavlja.</string>

@@ -298,6 +298,10 @@
     <string name="hike_archive_no_photos_dialog_title">Nessuna foto disponibile</string>
     <string name="hike_archive_no_photos_save_body">Nessuna foto di questa escursione è su questo dispositivo. Puoi comunque salvare il file GPX.</string>
     <string name="hike_archive_no_photos_share_body">Nessuna foto di questa escursione è su questo dispositivo. Puoi comunque condividere il file GPX.</string>
+    <string name="hike_gpx_limit_title">Il GPX supera i limiti di importazione</string>
+    <string name="hike_gpx_limit_body">OpenHikes non può riaprire questo GPX perché supera il limite di dimensione del file o di numero di punti. Puoi comunque esportare il file completo per usarlo altrove.</string>
+    <string name="hike_gpx_limit_save_full">Salva il GPX completo</string>
+    <string name="hike_gpx_limit_share_full">Condividi il GPX completo</string>
     <string name="hike_detail_share_picture">Condividi immagine</string>
     <string name="hike_detail_share_sheet_title">Condividi escursione</string>
     <string name="hike_detail_offline_paused_conserving">Il download è in pausa finché il risparmio energetico non è disattivato e il dispositivo non si raffredda, poi riprende da solo.</string>

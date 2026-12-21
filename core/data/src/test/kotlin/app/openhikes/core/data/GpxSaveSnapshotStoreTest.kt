@@ -78,7 +78,8 @@ class GpxSaveSnapshotStoreTest {
 
         val retry = temp.newFile("retry.gpx").apply { writeText("x".repeat(4_000)) }
         val name = store.prepare(hike, THIRD).getOrThrow()
-        assertThat(name).startsWith("Spring Ridge-")
+        assertThat(name.fileName).startsWith("Spring Ridge-")
+        assertThat(name.exceedsImportLimits).isFalse()
         // A fresh cache reader (as after process recreation) uses the file made before picking.
         store(cache, dispatcher).write(THIRD, Uri.fromFile(retry).toString()).getOrThrow()
         val parsed = (GpxParser.parseSingle(retry.readBytes()) as GpxParseResult.Success).value

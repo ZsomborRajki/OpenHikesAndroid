@@ -59,13 +59,17 @@ class HikeSaveDocumentPickerTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
-    fun freshViewModelUsesOriginalGpxAfterRenameAndConsumesOnlyItsResult() = runTest {
+    fun confirmedLargeGpxSurvivesProcessRecreationAndConsumesOnlyItsResult() = runTest {
+        repo.gpxExportsExceedImportLimits = true
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val original = viewModel(activity.get())
         val registry = PickerRegistry()
         original.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.GPX))
         original.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.GPX))
         advanceUntilIdle()
+        assertThat(original.saveRequest.value).isNull()
+        assertThat(repo.preparedGpxSaveCalls).isEqualTo(1)
+        original.onGpxLimitPromptChoice(confirmed = true)
         val request = checkNotNull(original.saveRequest.value)
         val launcher = registry.registerHikeSave(request, original)
         val launched = registry.launches.single()
@@ -96,6 +100,7 @@ class HikeSaveDocumentPickerTest {
         assertThat(repo.lastExportedUri?.second).doesNotContain("Changed Ridge")
         registration.unregister()
 
+        repo.gpxExportsExceedImportLimits = false
         restored.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.GPX))
         advanceUntilIdle()
         val retry = restoredRegistry.registerHikeSave(checkNotNull(restored.saveRequest.value), restored)
@@ -109,6 +114,38 @@ class HikeSaveDocumentPickerTest {
         assertThat(repo.preparedGpxSaves).isEmpty()
         retry.unregister()
         restoredActivity.pause().stop().destroy()
+    }
+
+    @Test
+    fun cancelAndProcessRecreationBeforeConsentCannotOpenThePicker() = runTest {
+        repo.gpxExportsExceedImportLimits = true
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val original = viewModel(activity.get())
+        val save = HikeShareAction.SaveToFiles(HikeExportFormat.GPX)
+        val observer = backgroundScope.launch { original.uiState.collect {} }
+        original.onShareAction(save)
+        advanceUntilIdle()
+        assertThat(original.uiState.value.gpxLimitPrompt).isEqualTo(HikeGpxLimitPrompt.SAVE)
+        assertThat(original.saveRequest.value).isNull()
+
+        original.onGpxLimitPromptChoice(confirmed = false)
+        advanceUntilIdle()
+        assertThat(original.saveRequest.value).isNull()
+        assertThat(repo.preparedGpxSaves).isEmpty()
+
+        original.onShareAction(save)
+        advanceUntilIdle()
+        assertThat(original.uiState.value.gpxLimitPrompt).isEqualTo(HikeGpxLimitPrompt.SAVE)
+        val saved = Bundle().also { activity.saveInstanceState(it) }
+        observer.cancel()
+        activity.pause().stop().destroy()
+        advanceUntilIdle()
+        assertThat(repo.preparedGpxSaves).isEmpty()
+
+        val restored = Robolectric.buildActivity(ComponentActivity::class.java).setup(saved)
+        assertThat(viewModel(restored.get()).saveRequest.value).isNull()
+        assertThat(repo.gpxSaveWrites).isEqualTo(0)
+        restored.pause().stop().destroy()
     }
 
     @Test

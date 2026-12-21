@@ -278,6 +278,10 @@
     <string name="hike_archive_no_photos_dialog_title">Geen foto’s beschikbaar</string>
     <string name="hike_archive_no_photos_save_body">Geen van de foto’s van deze wandeling staat op dit apparaat. Je kunt wel het GPX-bestand bewaren.</string>
     <string name="hike_archive_no_photos_share_body">Geen van de foto’s van deze wandeling staat op dit apparaat. Je kunt wel het GPX-bestand delen.</string>
+    <string name="hike_gpx_limit_title">GPX overschrijdt de importlimieten</string>
+    <string name="hike_gpx_limit_body">OpenHikes kan dit GPX-bestand niet opnieuw openen omdat het de maximale bestandsgrootte of het maximale aantal punten overschrijdt. Je kunt het volledige bestand wel exporteren voor gebruik elders.</string>
+    <string name="hike_gpx_limit_save_full">Volledig GPX-bestand opslaan</string>
+    <string name="hike_gpx_limit_share_full">Volledig GPX-bestand delen</string>
     <string name="hike_detail_share_picture">Deel afbeelding</string>
     <string name="hike_detail_share_sheet_title">Wandeling delen</string>
     <string name="hike_detail_offline_paused_conserving">De download is gepauzeerd tot Batterijbesparing uit staat en het apparaat is afgekoeld, daarna gaat hij vanzelf verder.</string>
