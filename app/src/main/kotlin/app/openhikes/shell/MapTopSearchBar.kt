@@ -32,11 +32,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -122,15 +125,21 @@ internal fun MapTopSearchBar(
     val textFieldState = rememberTextFieldState(initialText = currentQuery())
     val coroutineScope = rememberCoroutineScope()
     val session = remember { TopSearchSession() }
-    val isExpanded = searchBarState.currentValue == SearchBarValue.Expanded
     val collapse: () -> Unit = { coroutineScope.launch { searchBarState.animateToCollapsed() } }
-    val expandedScope = scope.collapsingOnNavigation {
-        session.keepsQueryOnClose = true
-        collapse()
+    // Remembered, so the bar opening or closing does not rebuild every callback the fields and
+    // the results hold.
+    val expandedScope = remember(scope, collapse) {
+        scope.collapsingOnNavigation {
+            session.keepsQueryOnClose = true
+            collapse()
+        }
     }
     val fields = TopSearchFields(
         textFieldState = textFieldState,
         searchBarState = searchBarState,
+        hasQuery = remember(textFieldState) {
+            derivedStateOf(structuralEqualityPolicy()) { textFieldState.text.isNotEmpty() }
+        },
         queryPush = remember(scope.onSearchQueryChange) { QueryPushTransformation(scope.onSearchQueryChange) },
         onSubmit = { content.onSubmit(expandedScope) },
         onClear = { content.onClear(scope) }
@@ -150,7 +159,7 @@ internal fun MapTopSearchBar(
     SearchBar(
         state = searchBarState,
         inputField = {
-            CollapsedSearchField(fields = fields, isExpanded = isExpanded, onOpenSettings = scope.onOpenSettings)
+            CollapsedSearchField(fields = fields, onOpenSettings = scope.onOpenSettings)
         },
         colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.mapControlSurface),
         shadowElevation = SearchBarShadowElevation,
@@ -174,11 +183,15 @@ internal fun MapTopSearchBar(
 /**
  * Everything both input fields share. The collapsed pill and the expanded full-screen field are
  * two text fields over one [TextFieldState], as the Material search bar requires.
+ *
+ * [hasQuery] changes only when the field empties or stops being empty. Each Clear button reads it
+ * in its trailing slot, and only the expanded field reads it when search is open.
  */
 @Immutable
 private data class TopSearchFields(
     val textFieldState: TextFieldState,
     val searchBarState: SearchBarState,
+    val hasQuery: State<Boolean>,
     val queryPush: InputTransformation,
     val onSubmit: () -> Unit,
     val onClear: () -> Unit
@@ -279,9 +292,8 @@ private fun ShellHomeScope.collapsingOnNavigation(collapse: () -> Unit): ShellHo
 )
 
 @Composable
-private fun CollapsedSearchField(fields: TopSearchFields, isExpanded: Boolean, onOpenSettings: () -> Unit) {
-    val hasQuery = fields.textFieldState.text.isNotEmpty()
-    val textStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp)
+private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> Unit) {
+    val isExpanded = fields.searchBarState.currentValue == SearchBarValue.Expanded
     SearchBarDefaults.InputField(
         textFieldState = fields.textFieldState,
         searchBarState = fields.searchBarState,
@@ -289,15 +301,15 @@ private fun CollapsedSearchField(fields: TopSearchFields, isExpanded: Boolean, o
         // While the full-screen search is open its own field answers to these tags.
         modifier = (if (isExpanded) Modifier else Modifier.testTag(OpenHikesTestTags.MAP_SEARCH))
             .compactSearchField(),
-        textStyle = textStyle,
-        placeholder = { SearchPlaceholder(style = textStyle) },
+        textStyle = pillTextStyle(),
+        placeholder = { SearchPlaceholder(style = pillTextStyle()) },
         colors = SearchBarDefaults.inputFieldColors(
             unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = SEARCH_HINT_ALPHA)
         ),
         leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
         trailingIcon = {
             HomeSearchActions(
-                showClear = hasQuery && !isExpanded,
+                showClear = !isExpanded && fields.hasQuery.value,
                 onClear = fields.onClear,
                 onOpenSettings = onOpenSettings
             )
@@ -306,6 +318,9 @@ private fun CollapsedSearchField(fields: TopSearchFields, isExpanded: Boolean, o
         keyboardOptions = SearchKeyboardOptions
     )
 }
+
+@Composable
+private fun pillTextStyle(): TextStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp)
 
 /**
  * The Material field reserves 16dp above and below the text. Constraining it to 48dp would
@@ -344,7 +359,7 @@ private fun ExpandedSearchField(fields: TopSearchFields, onCollapse: () -> Unit)
             }
         },
         trailingIcon = {
-            if (fields.textFieldState.text.isNotEmpty()) {
+            if (fields.hasQuery.value) {
                 ClearSearchButton(onClear = fields.onClear)
             }
         },
