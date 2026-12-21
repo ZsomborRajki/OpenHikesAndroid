@@ -78,6 +78,30 @@ class RouteReviewSectionAndAssemblyTest {
     }
 
     @Test
+    fun allZeroFixesHaveNoAltitudeOnTheMatchedOrOriginalLine() {
+        val baseMillis = 1_780_000_000_000L
+        val points = reviewableTrace.mapIndexed { index, coordinate ->
+            RecordingPoint(
+                latitude = coordinate.latitude,
+                longitude = coordinate.longitude,
+                timestampEpochMillis = baseMillis + index * 10_000L,
+                horizontalAccuracyMeters = 5.0,
+                elevationMeters = 0.0
+            )
+        }
+        val saved = RecordingPreparation.prepareForSave(
+            points = points,
+            startedAtEpochMillis = baseMillis,
+            graph = ridgeGraph
+        ) as RecordingPreparationResult.Success
+        val prepared = saved.prepared
+        val assembly = requireNotNull(prepared.assembly)
+        assertThat(prepared.route.map { it.elevationMeters }).isEqualTo(List(prepared.route.size) { null })
+        assertThat(prepared.rawRoute.map { it.elevationMeters }).containsExactly(null, null, null)
+        assertThat(assembly.line(saved = prepared.route, raw = prepared.rawRoute).route).isEqualTo(prepared.route)
+    }
+
+    @Test
     fun routeTrimLineMeasuresChecksAndMapsHandleAnchorsAcrossChoiceSwitch() {
         val baseMillis = 1_780_000_000_000L
         val recordedPoints = reviewableTrace.mapIndexed { idx, coord ->

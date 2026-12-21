@@ -83,6 +83,46 @@ class RecordingPreparationTest {
     }
 
     @Test
+    fun phoneAndWatchSavesClearPlaceholderZerosAcrossPauses() {
+        val points = listOf(
+            heightFix(0L, 0.0),
+            heightFix(10L, null),
+            heightFix(600L, -0.0, flags = RecordingPointFlags.RESUMED),
+            heightFix(610L, 0.0)
+        )
+        val expected = points.map { it.toRouteCoordinate().copy(elevationMeters = null) }
+        val phone = RecordingPreparation.prepareForSave(points, baseMillis) as RecordingPreparationResult.Success
+        val watch = RecordingPreparation.prepare(points, baseMillis) as RecordingPreparationResult.Success
+
+        assertThat(phone.prepared.route).isEqualTo(expected)
+        assertThat(watch.prepared.route).isEqualTo(expected)
+        assertThat(phone.prepared.route[2].boundary).isEqualTo(RouteBoundary.PAUSED)
+        assertThat(phone.prepared.elevationGainMeters).isNull()
+        assertThat(watch.prepared.elevationLossMeters).isNull()
+        assertThat(RecordingPreparation.normalizedPoints(points)).isEqualTo(points)
+    }
+
+    @Test
+    fun measuredHeightsAcrossRunsAndSeaLevelCarriedFromTheTrailAreKept() {
+        val mixed = listOf(
+            heightFix(0L, 0.0),
+            heightFix(10L, null),
+            heightFix(600L, -1.5, flags = RecordingPointFlags.RESUMED),
+            heightFix(610L, 0.0)
+        )
+        val mixedSave = RecordingPreparation.prepareForSave(mixed, baseMillis) as RecordingPreparationResult.Success
+        assertThat(mixedSave.prepared.route).isEqualTo(mixed.map { it.toRouteCoordinate() })
+
+        val carried = mixed.toMutableList()
+        carried[0] = carried[0].copy(flags = RecordingPointFlags.CARRIED)
+        carried[2] = carried[2].copy(elevationMeters = 0.0)
+        val carriedSave = RecordingPreparation.prepareForSave(carried, baseMillis) as RecordingPreparationResult.Success
+        assertThat(carriedSave.prepared.route.map { it.elevationMeters })
+            .containsExactly(0.0, null, null, null)
+            .inOrder()
+    }
+
+    @Test
     fun requiresAtLeastOneUnpausedDrawableLegToPrepareOrOfferSave() {
         val first = RecordingPoint(47.71800, 12.83100, baseMillis, 5.0)
         val resumedElsewhere = RecordingPoint(
@@ -112,4 +152,13 @@ class RecordingPreparationTest {
         assertThat(RecordingPreparation.prepare(continuedLeg, baseMillis))
             .isInstanceOf(RecordingPreparationResult.Success::class.java)
     }
+
+    private fun heightFix(seconds: Long, elevation: Double?, flags: Int = RecordingPointFlags.NONE) = RecordingPoint(
+        latitude = 47.71800 + seconds * 0.00001,
+        longitude = 12.83100,
+        timestampEpochMillis = baseMillis + seconds * 1_000L,
+        horizontalAccuracyMeters = 5.0,
+        elevationMeters = elevation,
+        flags = flags
+    )
 }

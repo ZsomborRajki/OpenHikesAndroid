@@ -29,8 +29,7 @@ object TrailStatsFigures {
      * height the hiker is at and the one they are going to, then what is behind them. The route's
      * own climb and descent come last, and are drawn only where a figure before them is missing.
      * With nobody on the trail the heading is its length, climb and descent, so the grid is the two
-     * heights those run between. Heights that stand for none are left out
-     * ([SharedTrailSnapshot.hasPlaceholderHeights]).
+     * heights those run between.
      */
     fun trailGrid(
         snapshot: SharedTrailSnapshot,
@@ -40,16 +39,11 @@ object TrailStatsFigures {
         val candidates = if (snapshot.isUnderWay) {
             listOf(
                 ascentLeftCandidate(snapshot.walk?.ascentLeftMeters),
-                TrailWidgetPolicy.heightCandidate(
-                    snapshot,
+                TrailWidgetPolicy.finiteCandidate(
                     TrailWidgetMetricKind.CURRENT_ELEVATION,
                     snapshot.liveFix?.elevationMeters
                 ),
-                TrailWidgetPolicy.heightCandidate(
-                    snapshot,
-                    TrailWidgetMetricKind.HIGH_POINT,
-                    snapshot.elevationHighMeters
-                ),
+                TrailWidgetPolicy.finiteCandidate(TrailWidgetMetricKind.HIGH_POINT, snapshot.elevationHighMeters),
                 // Time spent runs on with the clock: a walk no longer live has none to state.
                 elapsedCandidate(snapshot.walk?.activeSeconds?.takeIf { isWalkLive }),
                 TrailWidgetPolicy.positiveCandidate(TrailWidgetMetricKind.DISTANCE, snapshot.coveredMeters),
@@ -59,16 +53,8 @@ object TrailStatsFigures {
             )
         } else {
             listOf(
-                TrailWidgetPolicy.heightCandidate(
-                    snapshot,
-                    TrailWidgetMetricKind.HIGH_POINT,
-                    snapshot.elevationHighMeters
-                ),
-                TrailWidgetPolicy.heightCandidate(
-                    snapshot,
-                    TrailWidgetMetricKind.LOW_POINT,
-                    snapshot.elevationLowMeters
-                )
+                TrailWidgetPolicy.finiteCandidate(TrailWidgetMetricKind.HIGH_POINT, snapshot.elevationHighMeters),
+                TrailWidgetPolicy.finiteCandidate(TrailWidgetMetricKind.LOW_POINT, snapshot.elevationLowMeters)
             )
         }
         return TrailWidgetPolicy.selectBand(candidates, limit)
@@ -163,11 +149,10 @@ fun SharedTrailSnapshot.isWalkLiveAt(nowEpochMillis: Long): Boolean =
 
 /**
  * The shape of the route's climb, with the hiker on it while there is a live fix, or `null` for a
- * route with no heights, or heights that stand for none ([SharedTrailSnapshot.hasPlaceholderHeights]):
- * a level line along the floor would say nothing.
+ * route with no heights.
  */
 val SharedTrailSnapshot.statsProfile: TrailStatsProfile?
-    get() = elevationProfileMeters?.takeUnless { hasPlaceholderHeights }?.let { heights ->
+    get() = elevationProfileMeters?.let { heights ->
         TrailStatsProfile.of(
             heights = heights,
             pauseIndices = elevationProfilePauseIndices.orEmpty(),

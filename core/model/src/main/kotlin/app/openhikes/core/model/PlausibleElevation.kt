@@ -14,6 +14,26 @@ object PlausibleElevation {
         ?.takeIf { it.isFinite() && it in MIN_ELEVATION_METERS..MAX_ELEVATION_METERS }
 
     /**
+     * Clears zero readings when the whole line has no other finite elevation. Some loggers
+     * and mock locations write zero for missing altitude. Use this at import or recording
+     * save, where the source is known. [clearElevation] can keep heights carried from a trail.
+     */
+    fun <T> clearingPlaceholderZeros(points: List<T>, elevationOf: (T) -> Double?, clearElevation: (T) -> T): List<T> {
+        var hasZero = false
+        for (point in points) {
+            val elevation = elevationOf(point)
+            if (elevation == null || !elevation.isFinite()) continue
+            if (elevation != 0.0) return points
+            hasZero = true
+        }
+        return if (hasZero) {
+            points.map { point -> if (elevationOf(point) == 0.0) clearElevation(point) else point }
+        } else {
+            points
+        }
+    }
+
+    /**
      * Identifies indices whose elevation reading is an isolated placeholder spike
      * (differing by more than [SPIKE_METERS] from both adjacent measured neighbors when
      * those neighbors are within [SPIKE_METERS] of each other and the step slope exceeds 1:1).
