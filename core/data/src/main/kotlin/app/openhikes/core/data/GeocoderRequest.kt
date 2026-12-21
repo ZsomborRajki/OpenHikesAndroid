@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import android.location.Address
 import android.location.Geocoder
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import java.util.concurrent.atomic.AtomicBoolean
@@ -58,3 +59,13 @@ internal suspend fun TileNetworkPolicy.requestGeocoder(
         }
     }
 } ?: GeocoderAnswer.Error(message = null)
+
+/** Android's address fields can be set even when their values are outside WGS-84. */
+internal fun Address.coordinateOrNull(): GeoCoordinate? {
+    if (!hasLatitude() || !hasLongitude()) return null
+    return try {
+        GeoCoordinate(latitude = latitude, longitude = longitude)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+}

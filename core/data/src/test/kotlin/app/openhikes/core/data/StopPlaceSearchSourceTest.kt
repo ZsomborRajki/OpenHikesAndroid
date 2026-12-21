@@ -68,6 +68,22 @@ class StopPlaceSearchSourceTest {
     }
 
     @Test
+    fun malformedCoordinatesDoNotHideValidStopsInTheSameReply() = runTest {
+        geocoder.addresses = listOf(thumseeAddress().apply { latitude = 91.0 }, thumseeAddress())
+        val source = sourceWith(TestTileNetworkPolicy())
+
+        assertThat(source.search("Thumsee").getOrThrow().map { it.coordinate }).containsExactly(THUMSEE)
+    }
+
+    @Test
+    fun malformedReverseCoordinatesLeaveTheStopNameUnset() = runTest {
+        geocoder.addresses = listOf(thumseeAddress().apply { longitude = Double.POSITIVE_INFINITY })
+        val source = sourceWith(TestTileNetworkPolicy())
+
+        assertThat(source.reverseName(THUMSEE)).isNull()
+    }
+
+    @Test
     fun lookupsQueuedBeforeTheNetworkDropsNeverReachTheGeocoder() = runTest {
         val policy = TestTileNetworkPolicy(TileNetworkConditions(isOnline = true))
         val io = HeldDispatcher()

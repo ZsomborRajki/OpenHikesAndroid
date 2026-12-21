@@ -161,20 +161,16 @@ internal class AndroidMapPlaceSearchSource internal constructor(
     }
 
     private fun Address.toPlaceSuggestionOrNull(index: Int): MapPlaceSuggestion? {
-        val title = if (hasLatitude() && hasLongitude()) {
-            HikeTitle.bounded(featureName)
-                ?: HikeTitle.bounded(thoroughfare)
-                ?: HikeTitle.bounded(locality)
-                ?: HikeTitle.bounded(adminArea)
-                ?: HikeTitle.bounded(countryName)
-                ?: HikeTitle.bounded(getAddressLine(0))
-        } else {
-            null
-        }
+        val coordinate = coordinateOrNull() ?: return null
+        val title = HikeTitle.bounded(featureName)
+            ?: HikeTitle.bounded(thoroughfare)
+            ?: HikeTitle.bounded(locality)
+            ?: HikeTitle.bounded(adminArea)
+            ?: HikeTitle.bounded(countryName)
+            ?: HikeTitle.bounded(getAddressLine(0))
         return title?.let { resolvedTitle ->
             val fullLine = formatFullAddress(this).orEmpty()
             val subtitle = if (fullLine.equals(resolvedTitle, ignoreCase = true)) "" else fullLine
-            val coordinate = GeoCoordinate(latitude = latitude, longitude = longitude)
             MapPlaceSuggestion(
                 id = "place-$index-${coordinate.latitude}-${coordinate.longitude}",
                 title = resolvedTitle,

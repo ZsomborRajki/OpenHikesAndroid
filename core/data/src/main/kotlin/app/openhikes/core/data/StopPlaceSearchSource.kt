@@ -108,30 +108,28 @@ internal class AndroidStopPlaceSearchSource internal constructor(
         tileNetworkPolicy.allowsGeocoderLookup()
 
     private fun Address.toSearchResultOrNull(index: Int): TrailStopSearchResult? {
-        val primaryName = if (hasLatitude() && hasLongitude()) {
-            HikeTitle.bounded(featureName)
-                ?: HikeTitle.bounded(thoroughfare)
-                ?: HikeTitle.bounded(locality)
-                ?: HikeTitle.bounded(getAddressLine(0))
-        } else {
-            null
-        }
+        val coordinate = coordinateOrNull() ?: return null
+        val primaryName = HikeTitle.bounded(featureName)
+            ?: HikeTitle.bounded(thoroughfare)
+            ?: HikeTitle.bounded(locality)
+            ?: HikeTitle.bounded(getAddressLine(0))
         return primaryName?.let { name ->
-            val coord = GeoCoordinate(latitude = latitude, longitude = longitude)
             val fullLine = formatFullAddress(this).orEmpty()
             TrailStopSearchResult(
-                id = "geo-$index-${coord.latitude}-${coord.longitude}",
+                id = "geo-$index-${coordinate.latitude}-${coordinate.longitude}",
                 name = name,
                 subtitle = if (fullLine == name) "" else fullLine,
-                coordinate = coord
+                coordinate = coordinate
             )
         }
     }
 
     private fun formatStopName(address: Address, requested: GeoCoordinate): String? {
         if (address.hasLatitude() && address.hasLongitude()) {
-            val resolved = GeoCoordinate(address.latitude, address.longitude)
-            if (RouteGeometry.distanceMeters(requested, resolved) > FARTHEST_STOP_NAME_METERS) return null
+            val resolved = address.coordinateOrNull()
+            if (resolved == null || RouteGeometry.distanceMeters(requested, resolved) > FARTHEST_STOP_NAME_METERS) {
+                return null
+            }
         }
         val street = address.thoroughfare?.takeIf { it.isNotBlank() }
         val feature = address.featureName?.takeIf { it.isNotBlank() && it != address.postalCode }

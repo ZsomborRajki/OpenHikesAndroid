@@ -134,6 +134,19 @@ class MapPlaceSearchSourceTest {
     }
 
     @Test
+    fun malformedCoordinatesDoNotHideValidPlacesInTheSameReply() = runTest {
+        backend.addresses = listOf(
+            thumseeAddress().apply { latitude = Double.NaN },
+            thumseeAddress().apply { longitude = 181.0 },
+            thumseeAddress()
+        )
+        val source = sourceWith(TestTileNetworkPolicy())
+
+        assertThat(source.suggest("Thumsee").map { it.coordinate }).containsExactly(THUMSEE)
+        assertThat((source.resolve("Thumsee") as MapSearchResult.Found).place.coordinate).isEqualTo(THUMSEE)
+    }
+
+    @Test
     fun androidSourceTimesOutStalledGeocoderIntoRetryableFailureAndRecoversOnRetry() = runTest {
         backend.respondsImmediately = false
         val source = sourceWith(TestTileNetworkPolicy())
