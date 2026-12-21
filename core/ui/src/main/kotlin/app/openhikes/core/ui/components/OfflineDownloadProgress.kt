@@ -1,5 +1,6 @@
 package app.openhikes.core.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
@@ -18,12 +19,15 @@ import app.openhikes.core.ui.format.storageSizeText
 data class OfflineDownloadProgress(val fraction: Float?, val label: String)
 
 @Composable
-fun offlineDownloadProgress(download: OfflineCountryDownload?): OfflineDownloadProgress? = when (download?.phase) {
+fun offlineDownloadProgress(
+    download: OfflineCountryDownload?,
+    @StringRes pausedStatusResource: Int = R.string.offline_download_status_paused_conserving
+): OfflineDownloadProgress? = when (download?.phase) {
     OfflineDownloadPhase.WAITING_FOR_WIFI ->
         download.progressWithStatus(stringResource(R.string.offline_download_status_waiting_wifi))
 
     OfflineDownloadPhase.PAUSED_CONSERVING ->
-        download.progressWithStatus(stringResource(R.string.offline_download_status_paused_conserving))
+        download.progressWithStatus(stringResource(pausedStatusResource))
 
     OfflineDownloadPhase.DOWNLOADING -> download.progressWithStatus(
         stringResource(

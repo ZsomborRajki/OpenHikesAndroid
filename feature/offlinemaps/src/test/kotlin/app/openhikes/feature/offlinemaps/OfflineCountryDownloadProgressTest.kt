@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertValueEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -90,7 +91,8 @@ class OfflineCountryDownloadProgressTest {
     }
 
     private fun assertProgress(label: String, fraction: Float?) {
-        composeRule.onNodeWithText(label).assertIsDisplayed()
+        composeRule.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("FR")).assertTextEquals("France")
         composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryAction("FR"))
             .assertIsDisplayed()
             .assertContentDescriptionEquals("Cancel Download")

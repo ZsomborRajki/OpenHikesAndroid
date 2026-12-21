@@ -185,10 +185,11 @@ internal fun HikeOfflineCountryDialog(
     onDismiss: () -> Unit
 ) {
     val active = coverage.activeDownload
-    val message = when (active?.phase) {
-        OfflineDownloadPhase.FAILED -> failureCopy(active.failure)
-        OfflineDownloadPhase.PAUSED_CONSERVING -> stringResource(R.string.hike_detail_offline_paused_conserving)
-        else -> offlineDownloadProgress(active)?.label ?: stringResource(R.string.hike_detail_offline_dialog_body)
+    val message = if (active?.phase == OfflineDownloadPhase.FAILED) {
+        failureCopy(active.failure)
+    } else {
+        offlineDownloadProgress(active, pausedStatusResource = R.string.hike_detail_offline_paused_conserving)
+            ?.label ?: stringResource(R.string.hike_detail_offline_dialog_body)
     }
 
     AlertDialog(

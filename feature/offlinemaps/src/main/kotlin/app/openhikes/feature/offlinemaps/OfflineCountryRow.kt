@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -88,7 +89,7 @@ internal fun OfflineCountryRow(
     val hasUpdate = installedRecord != null && entry.country.build > installedRecord.country.build
     val progress = offlineDownloadProgress(download)
     val status = if (progress != null) {
-        CountryRowStatus(progress.label, isError = false, maxLines = Int.MAX_VALUE)
+        CountryRowStatus(progress.label, isError = false, isDownloadProgress = true)
     } else {
         resolveRowStatus(entry, installedRecord, download, needsRepair, hasUpdate)
     }
@@ -249,21 +250,25 @@ private fun CountryRowTextBlock(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        Text(
-            text = status.text,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (status.isError) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            maxLines = status.maxLines,
-            overflow = TextOverflow.Ellipsis
-        )
+        // The Cancel action already exposes active progress as its accessibility state.
+        val statusModifier = if (status.isDownloadProgress) Modifier.clearAndSetSemantics {} else Modifier
+        Box(modifier = statusModifier) {
+            Text(
+                text = status.text,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (status.isError) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = if (status.isDownloadProgress) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
-private data class CountryRowStatus(val text: String, val isError: Boolean, val maxLines: Int = 2)
+private data class CountryRowStatus(val text: String, val isError: Boolean, val isDownloadProgress: Boolean = false)
 
 @Composable
 private fun resolveRowStatus(

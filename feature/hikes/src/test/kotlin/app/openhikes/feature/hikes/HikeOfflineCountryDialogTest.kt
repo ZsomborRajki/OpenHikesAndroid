@@ -139,6 +139,29 @@ class HikeOfflineCountryDialogTest {
     }
 
     @Test
+    fun pausedDownloadDialogShowsRetainedProgressAndExplainsAutomaticResume() {
+        val france = country("FR")
+        setDialog(
+            coverage = HikeOfflineCoverageState(
+                crossed = listOf(france),
+                activeDownload = OfflineCountryDownload(
+                    country = france,
+                    roles = listOf(OfflineFileRole.BASEMAP),
+                    phase = OfflineDownloadPhase.PAUSED_CONSERVING,
+                    writtenBytes = 450L,
+                    totalBytes = 1_000L
+                )
+            )
+        )
+
+        composeRule.onNodeWithText(
+            "45% · The download is paused until Battery Saver is off and the device is cool, " +
+                "then it continues on its own."
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel Download").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     @Config(qualifiers = "tr-w411dp-h891dp-port", fontScale = 2.0f)
     fun showsAndSpeaksLocalizedProgressWithACancelActionThroughVerification() {
         val france = country("FR")
