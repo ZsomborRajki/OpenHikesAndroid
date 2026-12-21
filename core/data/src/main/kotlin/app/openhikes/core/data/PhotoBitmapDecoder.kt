@@ -1,0 +1,49 @@
+package app.openhikes.core.data
+
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import java.io.IOException
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+
+/**
+ * Decodes upright software bitmaps for viewers, thumbnails, and sharing. Call off the main thread.
+ */
+object PhotoBitmapDecoder {
+    fun decodeUprightBitmap(bytes: ByteArray, maxEdgePx: Int): Bitmap? {
+        if (bytes.isEmpty()) return null
+        return decodeUprightBitmap(ImageDecoder.createSource(bytes), maxEdgePx)
+    }
+
+    fun decodeUprightBitmap(source: ImageDecoder.Source, maxEdgePx: Int): Bitmap? {
+        if (maxEdgePx <= 0) return null
+        return try {
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                // The header size already accounts for EXIF, as does the decoded bitmap.
+                val width = info.size.width
+                val height = info.size.height
+                val longest = maxOf(width, height)
+                if (longest > maxEdgePx) {
+                    val scale = maxEdgePx.toDouble() / longest
+                    decoder.setTargetSize(
+                        (width * scale).roundToInt().coerceAtLeast(1),
+                        (height * scale).roundToInt().coerceAtLeast(1)
+                    )
+                }
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        }
+    }
+}

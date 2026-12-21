@@ -1,24 +1,15 @@
 package app.openhikes.core.data
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.util.LruCache
-import androidx.core.graphics.scale
-import androidx.exifinterface.media.ExifInterface
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.model.HikePhoto
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.max
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -240,84 +231,5 @@ private object PhotoDiskHelper {
             }
         }
         return removed
-    }
-}
-
-internal object PhotoBitmapEncoder {
-    private const val ROTATE_90 = 90f
-    private const val ROTATE_180 = 180f
-    private const val ROTATE_270 = 270f
-
-    fun bakeOrientationToJpeg(rawBytes: ByteArray, quality: Int): ByteArray? {
-        val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size) ?: return null
-        val orientation = readOrientation(rawBytes)
-        val upright = applyExifOrientation(decoded, orientation)
-        val output = ByteArrayOutputStream()
-        val encoded = upright.compress(Bitmap.CompressFormat.JPEG, quality, output)
-        if (upright !== decoded) upright.recycle()
-        decoded.recycle()
-        return if (encoded) output.toByteArray() else null
-    }
-
-    fun renderThumbnailJpeg(rawBytes: ByteArray, maxEdgePx: Int): ByteArray? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
-        val sampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, maxEdgePx)
-        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, options) ?: return null
-        val oriented = applyExifOrientation(decoded, readOrientation(rawBytes))
-        val longest = max(oriented.width, oriented.height)
-        val scaled = if (longest > maxEdgePx && longest > 0) {
-            val ratio = maxEdgePx.toFloat() / longest.toFloat()
-            val width = (oriented.width * ratio).roundToInt().coerceAtLeast(1)
-            val height = (oriented.height * ratio).roundToInt().coerceAtLeast(1)
-            oriented.scale(width, height)
-        } else {
-            oriented
-        }
-        val output = ByteArrayOutputStream()
-        val encoded = scaled.compress(Bitmap.CompressFormat.JPEG, HikePhotoStore.THUMBNAIL_JPEG_QUALITY, output)
-        if (scaled !== oriented) scaled.recycle()
-        if (oriented !== decoded) oriented.recycle()
-        decoded.recycle()
-        return if (encoded) output.toByteArray() else null
-    }
-
-    private fun readOrientation(rawBytes: ByteArray): Int = runCatching {
-        ExifInterface(ByteArrayInputStream(rawBytes)).getAttributeInt(
-            ExifInterface.TAG_ORIENTATION,
-            ExifInterface.ORIENTATION_NORMAL
-        )
-    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-
-    private fun computeSampleSize(width: Int, height: Int, maxEdgePx: Int): Int {
-        var sample = 1
-        var longest = max(width, height)
-        while (longest / 2 >= maxEdgePx) {
-            sample *= 2
-            longest /= 2
-        }
-        return sample
-    }
-
-    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(ROTATE_90)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(ROTATE_180)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(ROTATE_270)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> {
-                matrix.postRotate(ROTATE_90)
-                matrix.postScale(-1f, 1f)
-            }
-            ExifInterface.ORIENTATION_TRANSVERSE -> {
-                matrix.postRotate(ROTATE_270)
-                matrix.postScale(-1f, 1f)
-            }
-            else -> return bitmap
-        }
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 }
