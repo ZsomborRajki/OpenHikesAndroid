@@ -97,7 +97,7 @@ private data class ShellNavActions(
     val exitSearch: () -> Unit,
     val onSearchFocusChanged: (Boolean) -> Unit,
     val onTopSearchExpandedChange: (Boolean) -> Unit,
-    val onDismissSearchFocus: () -> Unit,
+    val onDetentChange: (SheetDetent) -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenTotals: () -> Unit,
     val onOpenHike: (HikeId) -> Unit,
@@ -168,6 +168,16 @@ internal class ShellNavControllers(
         set(value) {
             isCommunitySelectedState.value = value
         }
+
+    /** Moves the sheet to [next]; a sheet leaving full height ends an open search. */
+    fun changeDetent(next: SheetDetent, exitSearch: () -> Unit, clearFocus: () -> Unit) {
+        sheetDetent = next
+        if (next == SheetDetent.PEEK && isSearchActive) {
+            exitSearch()
+        } else if (next != SheetDetent.EXPANDED && isSearchActive) {
+            dismissSearchFocus(clearFocus)
+        }
+    }
 }
 
 @Composable
@@ -276,7 +286,7 @@ internal fun rememberShellNavigationHost(
     }
     val actions = rememberShellNavActions(
         controllers = controllers,
-        searchQuery = searchQueryState.value,
+        searchQueryState = searchQueryState,
         isRecordingActive = isRecordingActive,
         activeRecordingHikeId = activeRecordingHikeId,
         isWalkActive = isWalkActive,
@@ -291,7 +301,7 @@ internal fun rememberShellNavigationHost(
     CoordinateShellNavigation(
         controllers = controllers,
         showAttributionDialog = showAttributionDialog,
-        searchQuery = searchQueryState.value,
+        searchQueryState = searchQueryState,
         shellLayout = shellLayout,
         openRecordingRequestCount = externalRequests.openRecordingRequestCount,
         openWalkHikeRequest = externalRequests.openWalkHikeRequest,
@@ -380,14 +390,7 @@ private fun buildShellNavigationHostState(
         showAddPlaceButton = showAddPlaceButton,
         isSearchActive = controllers.isSearchActive,
         homeScope = homeScope,
-        onDetentChange = { next ->
-            controllers.sheetDetent = next
-            if (next == SheetDetent.PEEK && controllers.isSearchActive) {
-                actions.exitSearch()
-            } else if (next != SheetDetent.EXPANDED && controllers.isSearchActive) {
-                actions.onDismissSearchFocus()
-            }
-        },
+        onDetentChange = actions.onDetentChange,
         onOpenHike = actions.onOpenHike,
         onOpenRecording = actions.onOpenRecording,
         onOpenActivity = actions.onOpenActivity,
@@ -401,10 +404,15 @@ private fun buildShellNavigationHostState(
     )
 }
 
+/**
+ * The shell's actions, each the same lambda for as long as the shell shows: the sheet, the home
+ * screen, and the map chrome hold them, and would run again whenever one was new. What a caller
+ * builds anew on each pass is therefore read when an action is used, never captured by it.
+ */
 @Composable
 private fun rememberShellNavActions(
     controllers: ShellNavControllers,
-    searchQuery: String,
+    searchQueryState: State<String>,
     isRecordingActive: Boolean,
     activeRecordingHikeId: HikeId?,
     isWalkActive: Boolean,
@@ -416,10 +424,12 @@ private fun rememberShellNavActions(
 ): ShellNavActions {
     val focusManager = LocalFocusManager.current
     val clearFocus = { focusManager.clearFocus(force = true) }
-    val currentSearchQuery by rememberUpdatedState(searchQuery)
     val currentIsRecordingActive by rememberUpdatedState(isRecordingActive)
     val currentActiveRecordingHikeId by rememberUpdatedState(activeRecordingHikeId)
     val currentIsWalkActive by rememberUpdatedState(isWalkActive)
+    val currentDefaultAddPlaceCoordinate by rememberUpdatedState(defaultAddPlaceCoordinateProvider)
+    val currentLatestRecordingCoordinate by rememberUpdatedState(latestRecordingCoordinateProvider)
+    val currentOnRequestEndWalkForRecording by rememberUpdatedState(onRequestEndWalkForRecording)
     val exitSearch = {
         onClearSearch()
         controllers.isSearchActive = false
@@ -432,9 +442,9 @@ private fun rememberShellNavActions(
     }
     return ShellNavActions(
         exitSearch = exitSearch,
-        onSearchFocusChanged = { focused -> controllers.updateSearchFocus(focused, currentSearchQuery) },
+        onSearchFocusChanged = { focused -> controllers.updateSearchFocus(focused, searchQueryState.value) },
         onTopSearchExpandedChange = { expanded -> controllers.isSearchActive = expanded },
-        onDismissSearchFocus = { controllers.dismissSearchFocus(clearFocus) },
+        onDetentChange = { next -> controllers.changeDetent(next, exitSearch, clearFocus) },
         onOpenSettings = { controllers.openSettings(exitSearch) },
         onOpenTotals = { controllers.openTotals(exitSearch, clearFocus) },
         onOpenHike = { hikeId -> controllers.openRouteFromSearch(HikeDetailRoute(hikeId), clearFocus) },
@@ -446,7 +456,7 @@ private fun rememberShellNavActions(
         onOpenCommunityPreview = { id -> controllers.openRouteFromSearch(CommunityTrailPreviewRoute(id), clearFocus) },
         onOpenRecording = {
             if (!currentIsRecordingActive && currentIsWalkActive) {
-                onRequestEndWalkForRecording()
+                currentOnRequestEndWalkForRecording()
             } else {
                 proceedToRecording(null)
             }
@@ -457,8 +467,8 @@ private fun rememberShellNavActions(
             clearFocus()
             controllers.openAddPlace(
                 currentActiveRecordingHikeId,
-                defaultAddPlaceCoordinateProvider,
-                latestRecordingCoordinateProvider
+                { currentDefaultAddPlaceCoordinate(it) },
+                { currentLatestRecordingCoordinate() }
             )
         },
         onProceedToRecording = proceedToRecording,
@@ -530,7 +540,7 @@ private fun KeepPlacementSheetHalfDetent(controllers: ShellNavControllers) {
 private fun CoordinateShellNavigation(
     controllers: ShellNavControllers,
     showAttributionDialog: Boolean,
-    searchQuery: String,
+    searchQueryState: State<String>,
     shellLayout: ShellLayout,
     openRecordingRequestCount: Int,
     openWalkHikeRequest: Pair<Int, HikeId>?,
@@ -565,7 +575,7 @@ private fun CoordinateShellNavigation(
     ShellBackHandlers(
         canPop = controllers.navigator.canPop,
         showAttributionDialog = showAttributionDialog,
-        searchQuery = searchQuery,
+        searchQueryState = searchQueryState,
         isSearchActive = controllers.isSearchActive,
         shellLayout = shellLayout,
         sheetDetent = controllers.sheetDetent,
@@ -632,7 +642,7 @@ private fun rememberNavigationContent(
 private fun ShellBackHandlers(
     canPop: Boolean,
     showAttributionDialog: Boolean,
-    searchQuery: String,
+    searchQueryState: State<String>,
     isSearchActive: Boolean,
     shellLayout: ShellLayout,
     sheetDetent: SheetDetent,
@@ -640,6 +650,8 @@ private fun ShellBackHandlers(
     onExitSearch: () -> Unit,
     onCollapseSheet: () -> Unit
 ) {
+    // Read here and no higher: a read further up runs the whole shell again for every letter typed.
+    val searchQuery = searchQueryState.value
     BackHandler(enabled = !canPop && showAttributionDialog, onBack = onDismissAttributionDialog)
     BackHandler(
         enabled = !canPop && !showAttributionDialog && (isSearchActive || searchQuery.isNotBlank()),
