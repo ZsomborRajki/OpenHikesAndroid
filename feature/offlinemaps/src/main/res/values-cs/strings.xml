@@ -40,9 +40,6 @@
     <string name="offline_maps_removal_failed_advice">Zkontrolujte volné místo a zkuste to znovu.</string>
     <string name="offline_maps_search_empty_title">Žádné výsledky pro „%1$s“</string>
     <string name="offline_maps_search_empty_body">Zkuste hledat podle názvu země nebo regionu.</string>
-    <string name="offline_maps_status_waiting_wifi">Čeká se na Wi-Fi</string>
-    <string name="offline_maps_status_downloading">%1$s z %2$s</string>
-    <string name="offline_maps_status_checking">Kontrola…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Staženo s výškovými daty · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Staženo bez výškových dat · %1$s</string>
     <string name="offline_maps_status_update_available">K dispozici aktualizace · %1$s</string>
@@ -77,5 +74,4 @@
     <string name="offline_maps_refresh_retry_description">Zkusit znovu obnovit země</string>
     <string name="offline_maps_refreshing">Obnovování…</string>
     <string name="offline_maps_refreshing_description">Obnovování zemí</string>
-    <string name="offline_maps_status_paused_conserving">Pozastaveno, dokud se nevypne spořič baterie a zařízení nevychladne</string>
 </resources>

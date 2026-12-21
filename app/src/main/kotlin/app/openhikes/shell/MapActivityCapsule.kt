@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkSessionState
@@ -192,7 +193,7 @@ internal fun MapActivityCapsule(
         val useSingleRow = maxWidth >= singleRowMinWidth
         Surface(
             shape = RoundedCornerShape(CapsuleCornerRadius),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.mapControlSurface,
             contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = CapsuleElevation
         ) {

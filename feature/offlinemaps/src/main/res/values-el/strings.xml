@@ -40,9 +40,6 @@
     <string name="offline_maps_removal_failed_advice">Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
     <string name="offline_maps_search_empty_title">Κανένα αποτέλεσμα για «%1$s»</string>
     <string name="offline_maps_search_empty_body">Δοκιμάστε αναζήτηση με όνομα χώρας ή περιοχής.</string>
-    <string name="offline_maps_status_waiting_wifi">Αναμονή για Wi-Fi</string>
-    <string name="offline_maps_status_downloading">%1$s από %2$s</string>
-    <string name="offline_maps_status_checking">Έλεγχος…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Λήφθηκε με υψόμετρο · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Λήφθηκε χωρίς υψόμετρο · %1$s</string>
     <string name="offline_maps_status_update_available">Διαθέσιμη ενημέρωση · %1$s</string>
@@ -75,5 +72,4 @@
     <string name="offline_maps_refresh_retry_description">Νέα προσπάθεια ανανέωσης χωρών</string>
     <string name="offline_maps_refreshing">Ανανέωση…</string>
     <string name="offline_maps_refreshing_description">Ανανέωση χωρών</string>
-    <string name="offline_maps_status_paused_conserving">Σε παύση μέχρι να απενεργοποιηθεί η Εξοικονόμηση μπαταρίας και να κρυώσει η συσκευή</string>
 </resources>

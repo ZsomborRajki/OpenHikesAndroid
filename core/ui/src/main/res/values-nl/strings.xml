@@ -266,4 +266,9 @@
     <string name="place_filter_save_dismiss">Sluit</string>
     <string name="place_filter_save_try_again">Probeer opnieuw</string>
     <string name="community_listing_route_not_loaded">Route niet geladen</string>
+
+    <string name="offline_download_status_waiting_wifi">Wachten op wifi</string>
+    <string name="offline_download_status_paused_conserving">Gepauzeerd tot Batterijbesparing uit staat en het apparaat is afgekoeld</string>
+    <string name="offline_download_status_downloading">%1$s van %2$s</string>
+    <string name="offline_download_status_checking">Controleren…</string>
 </resources>

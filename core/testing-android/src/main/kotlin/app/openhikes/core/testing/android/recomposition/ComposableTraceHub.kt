@@ -19,7 +19,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 internal object ComposableTraceHub : CompositionTracer {
     /** Told of every composable body that starts and ends, on the thread composing it. */
     interface Listener {
-        fun composableStarted(name: String)
+        /** [dirty1] and [dirty2] are the compiler's change bits for this call. */
+        fun composableStarted(name: String, dirty1: Int, dirty2: Int)
 
         fun composableEnded()
     }
@@ -39,7 +40,7 @@ internal object ComposableTraceHub : CompositionTracer {
     override fun isTraceInProgress(): Boolean = true
 
     override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
-        for (listener in listeners) listener.composableStarted(info)
+        for (listener in listeners) listener.composableStarted(info, dirty1, dirty2)
     }
 
     override fun traceEventEnd() {

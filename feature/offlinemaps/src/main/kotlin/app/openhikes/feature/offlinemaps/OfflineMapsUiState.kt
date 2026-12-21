@@ -1,6 +1,7 @@
 package app.openhikes.feature.offlinemaps
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineCountryEntry
@@ -12,6 +13,7 @@ import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.model.OfflineRemovalKind
+import kotlinx.coroutines.flow.StateFlow
 
 /** A choice on the Offline Maps screen that is saved before it takes effect. */
 enum class OfflineMapsOption {
@@ -36,9 +38,9 @@ data class OfflineRemovalNotice(
 )
 
 /**
- * Immutable UI state rendered by [OfflineMapsScreen].
+ * UI state rendered by [OfflineMapsScreen]. Progress flows are read only in their own rows.
  */
-@Immutable
+@Stable
 data class OfflineMapsUiState(
     val isAvailable: Boolean = true,
     val isPrepared: Boolean = false,
@@ -78,7 +80,8 @@ data class OfflineMapsUiState(
      * Cancels and removals whose latest try could not change the list on disk; what they were
      * about is still there. Oldest first.
      */
-    val failedRemovals: List<OfflineRemovalNotice> = emptyList()
+    val failedRemovals: List<OfflineRemovalNotice> = emptyList(),
+    val downloadWrittenBytes: Map<String, StateFlow<Long>> = emptyMap()
 ) {
     val isSearching: Boolean
         get() = searchQuery.trim().isNotEmpty()
