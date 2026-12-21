@@ -30,18 +30,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.ui.components.HikePhotoStrip
 import app.openhikes.core.ui.components.HikePhotoTileCornerRadius
 import app.openhikes.core.ui.components.HikePhotoTileSize
 import app.openhikes.core.ui.components.HikePhotoTileSpacing
-import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -247,7 +248,7 @@ private fun StagedPhotoTile(staged: StagedPlacePhoto, canRemove: Boolean, onRemo
             null
         } else {
             withContext(Dispatchers.Default) {
-                PhotoBitmapDecoder.decodeUpright(previewBytes, STAGED_TILE_MAX_EDGE_PX)
+                PhotoBitmapDecoder.decodeUprightBitmap(previewBytes, STAGED_TILE_MAX_EDGE_PX)?.asImageBitmap()
             }
         }
     }
