@@ -71,7 +71,7 @@
         <item quantity="other">%1$d régió</item>
     </plurals>
     <string name="offline_maps_refresh_error_title">Nem sikerült frissíteni az országokat</string>
-    <string name="offline_maps_refresh_error_body">Új országok és frissítések hiányozhatnak. Ellenőrizd a kapcsolatot, és próbáld újra.</string>
+    <string name="offline_maps_refresh_error_body">Új országok és frissítések hiányozhatnak. Ellenőrizze a kapcsolatot, és próbálja újra.</string>
     <string name="offline_maps_refresh_retry_description">Országok frissítésének újrapróbálása</string>
     <string name="offline_maps_refreshing">Frissítés…</string>
     <string name="offline_maps_refreshing_description">Országok frissítése</string>
