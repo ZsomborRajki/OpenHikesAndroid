@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -92,7 +91,6 @@ fun WalkShareRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val view = LocalView.current
 
     val libraryPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -109,19 +107,6 @@ fun WalkShareRoute(
         if (!openShareSheet(context, prepared, shareChooserTitle)) {
             viewModel.onAction(WalkShareAction.ShareSheetFailed)
         }
-    }
-
-    LaunchedEffect(uiState.announcementEvent?.token) {
-        val event = uiState.announcementEvent ?: return@LaunchedEffect
-        val message = WalkShareFormatting.spokenPlacement(
-            centerFraction = event.centerFraction,
-            scale = event.scale,
-            canvas = uiState.canvasSize,
-            context = context
-        )
-        @Suppress("DEPRECATION")
-        view.announceForAccessibility(message)
-        viewModel.onAction(WalkShareAction.ConsumeAnnouncement(event.token))
     }
 
     WalkShareScreen(

@@ -35,8 +35,7 @@ internal data class WalkShareSessionData(
     val photoLoadFailed: Boolean = false,
     val isExporting: Boolean = false,
     val exportFailed: Boolean = false,
-    val pendingSharePhoto: PreparedSharePhoto? = null,
-    val announcementEvent: WalkShareAnnouncement? = null
+    val pendingSharePhoto: PreparedSharePhoto? = null
 ) {
     val canFramePicture: Boolean
         get() = picture != null && mapFormat == null
@@ -52,8 +51,7 @@ internal object WalkShareEditorReducer {
     fun reduce(
         session: WalkShareSessionData,
         currentLayout: WalkShareLayout,
-        action: WalkShareAction,
-        nextToken: () -> Long
+        action: WalkShareAction
     ): WalkShareMutation = when (action) {
         is WalkShareAction.SetFormat -> mutateLayout(session, currentLayout) { it.copy(format = action.format) }
         is WalkShareAction.SetCanvasSize -> setCanvasSize(session, action.size)
@@ -66,9 +64,9 @@ internal object WalkShareEditorReducer {
             scale = action.scale,
             boxSize = action.boxSize
         )
-        is WalkShareAction.StepWidget -> stepWidget(session, currentLayout, action, nextToken)
-        is WalkShareAction.CenterWidget -> centerWidget(session, currentLayout, action, nextToken)
-        is WalkShareAction.RescaleWidget -> rescaleWidget(session, currentLayout, action, nextToken)
+        is WalkShareAction.StepWidget -> stepWidget(session, currentLayout, action)
+        is WalkShareAction.CenterWidget -> centerWidget(session, currentLayout, action)
+        is WalkShareAction.RescaleWidget -> rescaleWidget(session, currentLayout, action)
         else -> reduceContent(session, currentLayout, action)
     }
 
@@ -156,42 +154,29 @@ internal object WalkShareEditorReducer {
     private fun stepWidget(
         session: WalkShareSessionData,
         layout: WalkShareLayout,
-        action: WalkShareAction.StepWidget,
-        nextToken: () -> Long
+        action: WalkShareAction.StepWidget
     ): WalkShareMutation {
         val canvas = session.canvasSize
         if (canvas.width <= 0.0 || canvas.height <= 0.0) return WalkShareMutation(session)
         val moved = WalkShareLayout.stepped(layout.placement(action.widget).center, action.step, action.boxSize, canvas)
-        return withSelectionAndAnnouncement(
-            placeAt(session, layout, action.widget, moved),
-            layout,
-            action.widget,
-            nextToken
-        )
+        return placeAt(session.copy(selectedWidget = action.widget), layout, action.widget, moved)
     }
 
     private fun centerWidget(
         session: WalkShareSessionData,
         layout: WalkShareLayout,
-        action: WalkShareAction.CenterWidget,
-        nextToken: () -> Long
+        action: WalkShareAction.CenterWidget
     ): WalkShareMutation {
         val canvas = session.canvasSize
         if (canvas.width <= 0.0 || canvas.height <= 0.0) return WalkShareMutation(session)
         val centered = WalkShareLayout.centered(layout.placement(action.widget).center, action.boxSize, canvas)
-        return withSelectionAndAnnouncement(
-            placeAt(session, layout, action.widget, centered),
-            layout,
-            action.widget,
-            nextToken
-        )
+        return placeAt(session.copy(selectedWidget = action.widget), layout, action.widget, centered)
     }
 
     private fun rescaleWidget(
         session: WalkShareSessionData,
         layout: WalkShareLayout,
-        action: WalkShareAction.RescaleWidget,
-        nextToken: () -> Long
+        action: WalkShareAction.RescaleWidget
     ): WalkShareMutation {
         val before = action.currentScale?.takeIf { it > 0.0 } ?: layout.placement(action.widget).scale
         val proposed = if (action.larger) before * WalkShareLayout.SCALE_STEP else before / WalkShareLayout.SCALE_STEP
@@ -201,29 +186,12 @@ internal object WalkShareEditorReducer {
         val fit = WalkShareLayout.fitFactor(grownBox, session.canvasSize)
         val fittedScale = WalkShareWidgetPlacement.clampedScale(clampedScale * fit)
         val fittedBox = WalkShareSize(width = grownBox.width * fit, height = grownBox.height * fit)
-        val resized = resizeAndSettle(session, layout, action.widget, fittedScale, fittedBox)
-        return withSelectionAndAnnouncement(resized, layout, action.widget, nextToken)
-    }
-
-    private fun withSelectionAndAnnouncement(
-        mutation: WalkShareMutation,
-        previousLayout: WalkShareLayout,
-        widget: WalkShareWidget,
-        nextToken: () -> Long
-    ): WalkShareMutation {
-        val updatedLayout = mutation.persistedLayout ?: mutation.session.layoutOverride ?: previousLayout
-        val placement = updatedLayout.placement(widget)
-        val announcement = WalkShareAnnouncement(
-            token = nextToken(),
-            widget = widget,
-            centerFraction = placement.center,
-            scale = placement.scale
-        )
-        return mutation.copy(
-            session = mutation.session.copy(
-                selectedWidget = widget,
-                announcementEvent = announcement
-            )
+        return resizeAndSettle(
+            session.copy(selectedWidget = action.widget),
+            layout,
+            action.widget,
+            fittedScale,
+            fittedBox
         )
     }
 

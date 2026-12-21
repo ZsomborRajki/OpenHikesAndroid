@@ -1,5 +1,7 @@
 package app.openhikes.releasetest
 
+import kotlin.math.abs
+
 /**
  * The test tags the journeys find the app's screens by, copied from `OpenHikesTestTags` in
  * `:core:ui`.
@@ -59,8 +61,29 @@ object AppMapLook {
     const val DEFAULT_STYLE_LAND_RGB = 0xF2EFE9
 
     /**
-     * The colors the app gives a hike's line (`RouteTint.palette`), as `0xRRGGBB`, in order: a new
-     * hike takes the next one, so the journey's first hike is drawn in one of these.
+     * The base tints the app assigns to new hikes (`RouteTint.palette`), as `0xRRGGBB`, in order.
      */
     val HIKE_LINE_PALETTE_RGB = listOf(0x1B7F3B, 0xD85A17, 0x1E64B4, 0xB92B47, 0xC4820E, 0x7845A8, 0x0E7C7B, 0x3A5199)
+
+    /**
+     * The selected hike's elevation colors from Easiest through Hard (`RouteShade.scale`). The
+     * mock GPS climbs 0.5 m per 2 m, which is Hard, and recorded elevations can flatten that grade.
+     * The near-black Hardest shade could also match antialiasing on the route's black outline.
+     */
+    val ELEVATION_SHADE_PALETTE_RGB = listOf(0x2E9E44, 0xE6C200, 0xF57C00, 0xD93025)
+
+    private val hikeLineColors = HIKE_LINE_PALETTE_RGB + ELEVATION_SHADE_PALETTE_RGB
+
+    /** The hike can render in its base tint while the default elevation coloring is prepared. */
+    fun isHikeLineColor(pixel: Int): Boolean = hikeLineColors.any { rgb -> matchesRgb(pixel, rgb) }
 }
+
+internal fun matchesRgb(pixel: Int, expectedRgb: Int): Boolean = RGB_CHANNEL_SHIFTS.all { shift ->
+    abs((pixel shr shift and RGB_CHANNEL) - (expectedRgb shr shift and RGB_CHANNEL)) <= CHANNEL_TOLERANCE
+}
+
+private val RGB_CHANNEL_SHIFTS = intArrayOf(16, 8, 0)
+private const val RGB_CHANNEL = 0xFF
+
+// Room for rounding in the renderer's color channels.
+private const val CHANNEL_TOLERANCE = 6

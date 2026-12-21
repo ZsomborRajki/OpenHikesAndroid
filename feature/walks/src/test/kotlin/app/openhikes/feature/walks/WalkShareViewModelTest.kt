@@ -339,7 +339,7 @@ class WalkShareViewModelTest {
             assertThat(updated.layout.route.center).isEqualTo(WalkSharePoint(1.0, 0.0))
             assertThat(updated.layout.stats.center).isEqualTo(WalkSharePoint(0.0, 0.5))
             assertThat(updated.photoFrame.zoom).isEqualTo(WalkSharePhotoFrame.MIN_ZOOM)
-            assertThat(updated.announcementEvent).isNotNull()
+            assertThat(updated.selectedWidget).isEqualTo(WalkShareWidget.ROUTE)
 
             first.onAction(WalkShareAction.StepWidget(WalkShareWidget.STATS, WalkShareStep.DOWN, boxSize))
             first.onAction(WalkShareAction.CenterWidget(WalkShareWidget.STATS, boxSize))
