@@ -872,16 +872,21 @@ own crash-safe journal and hands it to the phone's library.
 
 ## Material 3 Expressive component mapping
 
-- **Surface hierarchy:** Separate controls and sheets from the map using M3
-  tonal surface containers (`surfaceContainerLow`..`surfaceContainerHighest`),
-  crisp elevation shadows, and rounded M3 Expressive shapes — no blur/glass.
+- **Surface hierarchy** uses the local M3 scheme’s `mapControlSurface` and
+  `mapSheetSurface`. Light controls and sheets use `surfaceContainerLowest`
+  with shadows to separate them from the map. Dark controls use `surfaceBright`
+  above a `surface` sheet. Floating chips, small map buttons, and the secondary
+  toolbar get a 1dp dark edge where shadows would blend into the map. Selected
+  states and Record keep their accents.
 - **Fallback palette:** High-contrast, outdoor-legible nature palette (forest /
   moss primary, warm trail-blaze tertiary, neutral stone surfaces) used when
   Dynamic Color is off and pinned in screenshot tests.
 - **Expressive widgets:**
-  - `VerticalFloatingToolbar` for secondary map controls (Map Modes, compass
-    while rotated, zoom on side-panel layouts), and `FloatingActionButton`s for
-    My Location and the primary Record action docked above the sheet. The
+  - Map Modes floats in a circle on its own and shares a
+    `VerticalFloatingToolbar` with the compass while rotated and zoom on
+    side-panel layouts. `MapControlButton` gives the small Map Modes, weather
+    and credit surfaces a full 48dp target above the tappable map.
+    `FloatingActionButton`s for My Location and Record dock above the sheet. The
     compass (`MapCompassButton`) is a drawn red-north needle turned against the
     camera bearing in the draw phase, so rotating the map never recomposes it;
     TalkBack hears which of eight points the map faces. In heading-up, My
@@ -889,9 +894,10 @@ own crash-safe journal and hands it to the phone's library.
     alike.
   - `SplitButton` and `ButtonGroup` / shape-morphing toggle buttons for primary
     actions (Record / Follow, Map Modes, route style swatches).
-  - Material 3 `SearchBar` + `ExpandedFullScreenSearchBar` floating over the
-    map on the compact home screen; a docked search field at the top of the
-    side panel on wide windows. Both share one `HomeSearchViewModel`.
+  - Material 3 `SearchBar` and `ExpandedFullScreenSearchBar` float over the
+    map on compact windows. The docked field sits at the top of the side
+    panel on wide windows. Both share one `HomeSearchViewModel` and keep
+    Settings inside the 48dp search pill, which grows with the text.
   - A place picked from search opens `SearchedPlaceRoute` (`:feature:map`):
     `SheetHeader` with the place’s name and address, *Weather* and *Trails
     nearby* chips, and its coordinates. Its ViewModel pins the place through
@@ -900,7 +906,8 @@ own crash-safe journal and hands it to the phone's library.
     stack.
   - `ElevatedFilterChip` / `ElevatedAssistChip` home chips (`HomeChipRow`)
     under the search pill over the map, flat `FilterChip` / `AssistChip` under
-    the docked field in the side panel. The *Community trails* selection is
+    the docked field in the side panel. The pills are 36dp tall at default
+    font scale with 48dp touch targets. The *Community trails* selection is
     shell state (`ShellNavControllers`), so it survives pushed routes, and both
     hosts read it from `ShellHomeScope.chips`. The first-run tip explaining a
     chip sits directly beneath the row: over the map, or at the top of the

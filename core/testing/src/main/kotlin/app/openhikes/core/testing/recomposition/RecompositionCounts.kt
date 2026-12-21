@@ -26,7 +26,9 @@ object RecompositionCounts {
         for (test in trace.tests) {
             for (step in test.steps) {
                 for (count in step.composables) {
-                    val why = count.causes.joinToString("; ") { "${it.reason} ×${it.runs}" }
+                    val why = count.causes.joinToString("; ") {
+                        "${it.reason}${argumentsText(it.arguments)} ×${it.runs}"
+                    }
                     val where = "${step.index} ${step.location}".trim()
                     val fields = listOf(
                         test.name,

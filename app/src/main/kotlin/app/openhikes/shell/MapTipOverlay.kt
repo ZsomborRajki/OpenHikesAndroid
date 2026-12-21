@@ -34,10 +34,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private val MapTipMaxWidth = 360.dp
-private val MapTipToolbarEndClearance = 82.dp
-
-/** Distance from the bottom dock's baseline up to the center of the Record button. */
-private val MapTipRecordButtonCenterAboveBaseline = 28.dp
 private val MapTipSearchPillClearance = 56.dp
 private val MapTipWeatherClearance = 56.dp
 private val MapTipNoticeClearance = 60.dp
@@ -142,7 +138,7 @@ internal fun RecordTipSlot(slot: MapTipSlotState, modifier: Modifier = Modifier)
             tip = FirstRunTip.RECORD_HIKE,
             style = FirstRunTipStyle.MAP_OVERLAY,
             pointerEdge = TipPointerEdge.END_BOTTOM,
-            endPointerBottomPadding = MapTipRecordButtonCenterAboveBaseline - FirstRunTipEndPointerHalfBase,
+            endPointerBottomPadding = MapActionSize / 2 - FirstRunTipEndPointerHalfBase,
             cardTestTag = OpenHikesTestTags.MAP_TIP,
             onDismiss = { slot.tipChrome.onDismissTip(FirstRunTip.RECORD_HIKE) },
             modifier = Modifier.widthIn(max = MapTipMaxWidth)
@@ -230,7 +226,7 @@ private fun BoxScope.HomeChipMapTipOverlay(
     topPadding: Dp,
     onDismiss: () -> Unit
 ) {
-    if (containerWidth - topStartPadding - MapTipToolbarEndClearance < minBubbleWidth) return
+    if (containerWidth - topStartPadding - MapTrailingControlsClearance < minBubbleWidth) return
     val leadingClearance = if (leadingChromeHeight > 0.dp) leadingChromeHeight + MapTipChromeVerticalGap else 0.dp
     Box(
         contentAlignment = Alignment.TopStart,
@@ -240,7 +236,7 @@ private fun BoxScope.HomeChipMapTipOverlay(
             .padding(
                 start = topStartPadding,
                 top = topPadding + leadingClearance,
-                end = MapTipToolbarEndClearance
+                end = MapTrailingControlsClearance
             )
     ) {
         FirstRunTipCard(
@@ -263,7 +259,7 @@ private fun BoxScope.AreaSearchMapTipOverlay(
     topPadding: Dp,
     onDismiss: () -> Unit
 ) {
-    if (containerWidth - topStartPadding - MapTipToolbarEndClearance < minBubbleWidth) return
+    if (containerWidth - topStartPadding - MapTrailingControlsClearance < minBubbleWidth) return
     val baseUnderPill = topPadding + MapTipSearchPillClearance
     val extraTop = when {
         hasNotice -> MapTipNoticeClearance
@@ -278,7 +274,7 @@ private fun BoxScope.AreaSearchMapTipOverlay(
             .padding(
                 start = topStartPadding,
                 top = baseUnderPill + extraTop,
-                end = MapTipToolbarEndClearance
+                end = MapTrailingControlsClearance
             )
     ) {
         FirstRunTipCard(

@@ -2,10 +2,7 @@ package app.openhikes.shell
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -13,19 +10,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -46,13 +39,13 @@ import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapAttributionCredit
+import app.openhikes.core.ui.components.MapControlButton
 import app.openhikes.core.ui.format.creditText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val AttributionTouchTarget = 48.dp
 private val AttributionInnerPaddingHorizontal = 10.dp
 private val AttributionInnerPaddingVertical = 4.dp
-private val AttributionPillElevation = 2.dp
 private val AttributionDialogIconSize = 18.dp
 private val AttributionDialogSpacing = 8.dp
 private val AttributionDialogEdgeFade = 32.dp
@@ -66,43 +59,26 @@ private val AttributionDialogEdgeFade = 32.dp
 @Composable
 internal fun AttributionPill(compactText: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val accessibilityText = stringResource(R.string.map_attribution_button_description, compactText)
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
+    MapControlButton(
+        onClick = onClick,
         contentAlignment = Alignment.BottomStart,
         modifier = modifier
-            .defaultMinSize(minHeight = AttributionTouchTarget)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
-            )
             .semantics { contentDescription = accessibilityText }
             .testTag(OpenHikesTestTags.MAP_ATTRIBUTION)
     ) {
-        // The ripple sits on the content, which the Surface clips to its shape. Clipping the
-        // Surface itself would also cut away the shadow it draws outside that shape.
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = AttributionPillElevation
-        ) {
-            // Credits are Latin names and links: keep them reading left to right, with the ©
-            // first, inside a right-to-left layout too.
-            Text(
-                text = compactText,
-                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .indication(interactionSource, ripple())
-                    .padding(
-                        horizontal = AttributionInnerPaddingHorizontal,
-                        vertical = AttributionInnerPaddingVertical
-                    )
+        // Credits are Latin names and links: keep them reading left to right, with the ©
+        // first, inside a right-to-left layout too.
+        Text(
+            text = compactText,
+            style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Ltr),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(
+                horizontal = AttributionInnerPaddingHorizontal,
+                vertical = AttributionInnerPaddingVertical
             )
-        }
+        )
     }
 }
 
