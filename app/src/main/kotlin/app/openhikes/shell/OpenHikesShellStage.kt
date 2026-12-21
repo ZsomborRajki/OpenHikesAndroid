@@ -113,10 +113,7 @@ internal fun OpenHikesShellStage(
     topSearch: ShellTopSearch,
     modifier: Modifier = Modifier
 ) {
-    var latestSheetTopOffset by remember { mutableStateOf<() -> Float>({ 0f }) }
-    // The sheet hands over a new reader each time its detent or its anchors change. The map and its
-    // chrome get this one for good and call it while placing, so a new reader never runs them again.
-    val sheetTopOffsetProvider: () -> Float = remember { { latestSheetTopOffset() } }
+    var sheetTopOffsetProvider by remember { mutableStateOf<() -> Float>({ 0f }) }
     var topSearchExtent by remember { mutableStateOf(MapTopSearchBarDefaultExtent) }
     var homeChipsExtent by remember { mutableStateOf(HomeChipRowDefaultExtent) }
     // Updated during composition, so a bar disposed by this same recomposition reads the new state.
@@ -159,7 +156,7 @@ internal fun OpenHikesShellStage(
             isSheetHidden = bareMapTaps.isChromeHidden,
             sheetExpandedTop = metrics.sheetExpandedTop,
             homeSheetExpandedTop = metrics.homeSheetExpandedTop,
-            onSheetTopOffsetChange = { latestSheetTopOffset = it },
+            onSheetTopOffsetChange = { sheetTopOffsetProvider = it },
             onPanelEdgeChanged = { panelEdge = it }
         )
         if (hikeRow != null) HikeMapActionRow(hikeRow, { hikeInset = it }, Modifier.align(Alignment.TopCenter))
@@ -351,7 +348,8 @@ private fun ShellFloatingControlsOverlay(
     attributionActions: ShellAttributionActions,
     isChromeHidden: Boolean
 ) {
-    val navigation = chromeBundle.navigation
+    // Read out of the host state, which is new on each pass, so that the Record callback is not.
+    val openRecording = navHostState.onOpenRecording
     val tipChrome = chromeBundle.tipChrome
     MapFloatingControls(
         shellLayout = shellLayout,
@@ -376,9 +374,9 @@ private fun ShellFloatingControlsOverlay(
         myLocationChrome = chromeBundle.myLocationChrome,
         onOpenRecording = {
             tipChrome.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
-            navigation.onOpenRecording()
+            openRecording()
         },
-        onOpenMapModes = navigation.onToggleMapModes,
+        onOpenMapModes = navHostState.onOpenMapModes,
         isChromeHidden = isChromeHidden,
         onOpenAttributionDialog = attributionActions.onOpenAttributionDialog,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,

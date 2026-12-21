@@ -4,7 +4,6 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -48,7 +47,6 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
-import app.openhikes.core.model.MapActivity
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.SharedHikeLinkId
@@ -71,7 +69,6 @@ private val EmptyWalkTimeLeftFlow: StateFlow<MapWalkTimeLeft?> = MutableStateFlo
 
 @Immutable
 internal data class ShellFloatingChromeBundle(
-    val navigation: ShellChromeNavigation,
     val walkChrome: MapWalkChromeState,
     val searchAreaPill: MapSearchAreaPillState?,
     val communityChrome: MapCommunityChromeState,
@@ -443,7 +440,6 @@ internal fun OpenHikesShellContent(
             walkSession = walkSession,
             onDismissWalkStartNotice = onDismissWalkStartNotice,
             navHostState = navHostState,
-            navigation = rememberShellChromeNavigation(navHostState),
             searchAreaPill = placesRuntime.searchAreaPill,
             communityChrome = communityChrome,
             weatherChrome = weatherChrome,
@@ -503,37 +499,15 @@ private fun HandleAddPlaceRequest(
 }
 
 /**
- * What the floating map chrome opens. [ShellNavigationHostState] and its callbacks are built anew
- * whenever the shell runs, which opening a screen or moving the sheet does. The chrome is handed
- * these instead: the same objects for the shell's life, each calling the newest state's callback.
+ * The chrome's state with what it opens filled in. Its callbacks are the shell's own, which stay the
+ * same objects, so the chrome is left alone when the shell runs with nothing new to show.
  */
-@Stable
-internal class ShellChromeNavigation(host: State<ShellNavigationHostState>) {
-    val onOpenHike: (HikeId) -> Unit = { hikeId -> host.value.onOpenHike(hikeId) }
-    val onOpenActivity: (MapActivity) -> Unit = { activity -> host.value.onOpenActivity(activity) }
-    val onOpenRecording: () -> Unit = { host.value.onOpenRecording() }
-    val onOpenWeather: () -> Unit = { host.value.onOpenWeather() }
-    val onOpenOfflineMaps: () -> Unit = { host.value.onOpenOfflineMaps() }
-
-    /** The Map Modes button's: a second tap closes the screen. */
-    val onToggleMapModes: () -> Unit = { host.value.onOpenMapModes() }
-
-    /** The basemap notice's: it only opens the screen, and leaves it open. */
-    val onOpenMapModes: () -> Unit = { host.value.let { if (!it.isMapModesOpen) it.onOpenMapModes() } }
-}
-
-@Composable
-private fun rememberShellChromeNavigation(navHostState: ShellNavigationHostState): ShellChromeNavigation {
-    val latestNavHostState = rememberUpdatedState(navHostState)
-    return remember(latestNavHostState) { ShellChromeNavigation(latestNavHostState) }
-}
-
 @Suppress("LongParameterList")
+@Composable
 private fun buildFloatingChromeBundle(
     walkSession: TrailWalkSessionState,
     onDismissWalkStartNotice: () -> Unit,
     navHostState: ShellNavigationHostState,
-    navigation: ShellChromeNavigation,
     searchAreaPill: MapSearchAreaPillState?,
     communityChrome: MapCommunityChromeState,
     weatherChrome: MapWeatherChromeState,
@@ -542,29 +516,34 @@ private fun buildFloatingChromeBundle(
     tipChrome: MapTipChromeState,
     myLocationChrome: MapMyLocationChromeState,
     cameraChrome: MapCameraChromeState
-): ShellFloatingChromeBundle = ShellFloatingChromeBundle(
-    navigation = navigation,
-    walkChrome = MapWalkChromeState(
-        session = walkSession,
-        onOpenWalkedHike = navigation.onOpenHike,
-        onDismissStartNotice = onDismissWalkStartNotice
-    ),
-    searchAreaPill = searchAreaPill,
-    communityChrome = communityChrome,
-    weatherChrome = weatherChrome.copy(onOpenWeather = navigation.onOpenWeather),
-    basemapChrome = basemapChrome.copy(
-        onOpenOfflineMaps = navigation.onOpenOfflineMaps,
-        onOpenMapModes = navigation.onOpenMapModes
-    ),
-    activityChrome = activityChrome.copy(
-        recordingOnTop = navHostState.isRecordingOnTop,
-        hikeOnTop = navHostState.topHikeId,
-        onOpenActivity = navigation.onOpenActivity
-    ),
-    tipChrome = tipChrome,
-    myLocationChrome = myLocationChrome,
-    cameraChrome = cameraChrome
-)
+): ShellFloatingChromeBundle {
+    // Read out of the host state, which is new on each pass, so that the callback below is not.
+    val isMapModesOpen = navHostState.isMapModesOpen
+    val toggleMapModes = navHostState.onOpenMapModes
+    return ShellFloatingChromeBundle(
+        walkChrome = MapWalkChromeState(
+            session = walkSession,
+            onOpenWalkedHike = navHostState.onOpenHike,
+            onDismissStartNotice = onDismissWalkStartNotice
+        ),
+        searchAreaPill = searchAreaPill,
+        communityChrome = communityChrome,
+        weatherChrome = weatherChrome.copy(onOpenWeather = navHostState.onOpenWeather),
+        basemapChrome = basemapChrome.copy(
+            onOpenOfflineMaps = navHostState.onOpenOfflineMaps,
+            // The floating Map Modes button toggles it; the notice only opens it, and leaves it open.
+            onOpenMapModes = { if (!isMapModesOpen) toggleMapModes() }
+        ),
+        activityChrome = activityChrome.copy(
+            recordingOnTop = navHostState.isRecordingOnTop,
+            hikeOnTop = navHostState.topHikeId,
+            onOpenActivity = navHostState.onOpenActivity
+        ),
+        tipChrome = tipChrome,
+        myLocationChrome = myLocationChrome,
+        cameraChrome = cameraChrome
+    )
+}
 
 /** The requests the activity asked for, with the ones the shell itself raises added. */
 private fun ShellExternalNavRequests.withShellRequests(

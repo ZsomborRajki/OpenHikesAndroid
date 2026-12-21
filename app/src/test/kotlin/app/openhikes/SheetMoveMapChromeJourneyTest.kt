@@ -2,12 +2,18 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Insets
+import android.view.WindowInsets
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.map.TrailMapRenderer
@@ -18,6 +24,7 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
@@ -30,9 +37,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Raising or lowering the sheet moves the map chrome that rests on it. The buttons, badges, and
- * credits themselves show nothing new, and neither does a map framed as it was, nor the home sheet
- * when only the map's credits open.
+ * The buttons and credits that rest on the sheet follow its edge wherever it goes, and do so by
+ * being placed again only. They show nothing new when the sheet moves or a screen opens, and neither
+ * does a map framed as it was, nor the home sheet when only the map's credits open.
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -48,7 +55,7 @@ class SheetMoveMapChromeJourneyTest {
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
 
-    private var shellRuns: ComposableRunWatch? = null
+    private var watches: List<ComposableRunWatch> = emptyList()
 
     @Before
     fun setUp() {
@@ -57,7 +64,7 @@ class SheetMoveMapChromeJourneyTest {
 
     @After
     fun tearDown() {
-        shellRuns?.close()
+        watches.forEach(ComposableRunWatch::close)
     }
 
     @Test
@@ -80,6 +87,7 @@ class SheetMoveMapChromeJourneyTest {
     fun loweringTheSheetLeavesTheButtonsAndBadgesOnTheMapAlone() {
         ActivityScenario.launch<MainActivity>(homeIntent()).use { _ ->
             val halfTop = awaitSheet()
+            val gaps = gapsAboveTheSheet()
 
             val ran = functionsRunWhile {
                 composeRule.runOnIdle { (trailMapRenderer as FakeTrailMapRenderer).simulateMapTap(BARE_MAP) }
@@ -88,11 +96,67 @@ class SheetMoveMapChromeJourneyTest {
 
             assertThat(ran).contains("MapFloatingControls")
             assertThat(ran.intersect(MAP_CHROME_LEAVES)).isEmpty()
+            assertRestOnTheSheet(gaps)
         }
     }
 
     @Test
-    fun openingTheMapCreditsLeavesTheHomeSheetAlone() {
+    fun theButtonsAndCreditsFollowTheSheetThroughADragItsDetentsAndTheKeyboard() {
+        ActivityScenario.launch<MainActivity>(homeIntent()).use { scenario ->
+            val halfTop = awaitSheet()
+            val gaps = gapsAboveTheSheet()
+            val handle = composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE)
+
+            // Still under the finger, between two detents.
+            handle.performTouchInput {
+                down(center)
+                moveBy(Offset(x = 0f, y = DRAG_STEP.toPx()))
+            }
+            composeRule.waitForIdle()
+            val draggedTop = sheetTop()
+            assertThat(draggedTop).isGreaterThan(halfTop)
+            assertRestOnTheSheet(gaps)
+            handle.performTouchInput { moveBy(Offset(x = 0f, y = DRAG_STEP.toPx())) }
+            composeRule.waitForIdle()
+            assertThat(sheetTop()).isGreaterThan(draggedTop)
+            assertRestOnTheSheet(gaps)
+            handle.performTouchInput { up() }
+
+            // The full sheet covers them; they come back on the peeking one.
+            handle.performCustomAccessibilityActionWithLabel("Expand sheet")
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_MILLIS)
+            handle.performCustomAccessibilityActionWithLabel("Collapse sheet")
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_MILLIS)
+            composeRule.waitForIdle()
+            val peekTop = sheetTop()
+            assertThat(peekTop).isGreaterThan(halfTop)
+            assertRestOnTheSheet(gaps)
+
+            scenario.onActivity { activity -> activity.showKeyboardInset() }
+            composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) { sheetTop() < peekTop }
+            composeRule.waitForIdle()
+            assertRestOnTheSheet(gaps)
+        }
+    }
+
+    @Test
+    fun openingAScreenLeavesTheButtonsAndBadgesOnTheMapAlone() {
+        ActivityScenario.launch<MainActivity>(homeIntent()).use { _ ->
+            awaitSheet()
+
+            val ran = functionsRunWhile {
+                composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
+                composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN), WAIT_MILLIS)
+            }
+
+            // The toolbar moves up into the room the search bar leaves.
+            assertThat(ran).contains("MapFloatingControls")
+            assertThat(ran.intersect(MAP_CHROME_LEAVES - "MapSecondaryToolbar")).isEmpty()
+        }
+    }
+
+    @Test
+    fun openingTheMapCreditsLeavesTheHomeSheetAndTheButtonsAlone() {
         ActivityScenario.launch<MainActivity>(homeIntent()).use { _ ->
             awaitSheet()
 
@@ -106,16 +170,42 @@ class SheetMoveMapChromeJourneyTest {
 
             assertThat(ran).contains("OpenHikesShellContent")
             assertThat(ran).containsNoneOf("defaultHomeContent.<anonymous>", "HomeSheetHost")
+            assertThat(ran.intersect(MAP_CHROME_LEAVES)).isEmpty()
         }
     }
 
     private fun functionsRunWhile(action: () -> Unit): Set<String> {
         composeRule.waitForIdle()
-        val shell = ComposableRunWatch.open(SHELL_PACKAGE).also { watch -> shellRuns = watch }
+        // The weather badge comes from its own module.
+        watches = listOf(SHELL_PACKAGE, WEATHER_PACKAGE).map { prefix -> ComposableRunWatch.open(prefix) }
         action()
         composeRule.waitForIdle()
-        shell.close()
-        return shell.runs.map { run -> run.removePrefix(SHELL_PACKAGE).substringBefore(" (") }.toSet()
+        watches.forEach(ComposableRunWatch::close)
+        return watches.flatMap { watch -> watch.runs }
+            .map { run -> run.removePrefix(SHELL_PACKAGE).removePrefix(WEATHER_PACKAGE).substringBefore(" (") }
+            .toSet()
+    }
+
+    /** How far above the sheet's edge each control that rests on it ends. */
+    private fun gapsAboveTheSheet(): Map<String, Float> = DOCKED_TAGS.associateWith { tag ->
+        val control = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        sheetTop() - control.bottom.value
+    }
+
+    private fun assertRestOnTheSheet(expected: Map<String, Float>) {
+        gapsAboveTheSheet().forEach { (tag, gap) ->
+            assertWithMessage(tag).that(gap).isWithin(1f).of(expected.getValue(tag))
+        }
+    }
+
+    private fun MainActivity.showKeyboardInset() {
+        val ime = WindowInsets.Type.ime()
+        window.decorView.dispatchApplyWindowInsets(
+            WindowInsets.Builder()
+                .setInsets(ime, Insets.of(0, 0, 0, KEYBOARD_INSET_PX))
+                .setVisible(ime, true)
+                .build()
+        )
     }
 
     /** The half-height sheet's top edge, once it and the map chrome are up. */
@@ -141,8 +231,17 @@ class SheetMoveMapChromeJourneyTest {
     private companion object {
         const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
         const val SHELL_PACKAGE = "app.openhikes.shell."
+        const val WEATHER_PACKAGE = "app.openhikes.feature.weather."
+        const val KEYBOARD_INSET_PX = 200
+        val DRAG_STEP = 70.dp
+        val DOCKED_TAGS = listOf(
+            OpenHikesTestTags.RECORD_BUTTON,
+            OpenHikesTestTags.MAP_MY_LOCATION_BUTTON,
+            OpenHikesTestTags.MAP_ATTRIBUTION
+        )
         val BARE_MAP = GeoCoordinate(latitude = 47.80, longitude = 12.70)
         val MAP_CHROME_LEAVES = setOf(
+            "WeatherBadgeSlot",
             "MapBasemapNoticeSlot",
             "AttributionPill",
             "MapScaleBarSlot",
