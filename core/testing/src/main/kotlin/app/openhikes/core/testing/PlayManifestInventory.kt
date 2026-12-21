@@ -55,9 +55,7 @@ data class PlayManifestInventory(
         }
 
         fun releaseBuildInventory(): PlayManifestInventory =
-            fromMergedManifest(fileFromProperty(RELEASE_MANIFEST_PROPERTY))
-
-        fun fromMergedManifest(manifest: File): PlayManifestInventory = fromMergedManifest(manifest.readText())
+            fromMergedManifest(fileFromProperty(RELEASE_MANIFEST_PROPERTY).readText())
 
         fun fromMergedManifest(xml: String): PlayManifestInventory {
             val root = DocumentBuilderFactory.newInstance()
