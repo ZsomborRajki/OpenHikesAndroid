@@ -18,6 +18,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeCommonsPhotos
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
@@ -34,6 +35,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -163,7 +165,7 @@ class HikeCommonsPhotoConsentRecoveryTest {
 
             val (legacyRepo, legacySearch) = createProductionPipeline(dispatcher, legacyJob)
             val legacySettings = legacyRepo.userSettings.first()
-            assertThat(legacySettings.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+            assertThat(legacySettings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
             assertThat(legacySettings.commonsPhotosEnabled).isTrue()
             assertThat(legacySearch.search(legacyHikeId, line, keeps = { true })).isTrue()
             assertThat(source.trailRequests).containsExactly(line)
@@ -191,7 +193,11 @@ class HikeCommonsPhotoConsentRecoveryTest {
         dispatcher: CoroutineDispatcher,
         dataStore: DataStore<UserPreferences>
     ): Pair<UserSettingsRepository, HikeCommonsPhotoSearch> {
-        val repo = OfflineFirstUserSettingsRepository(OpenHikesPreferencesDataSource(dataStore), dispatcher)
+        val repo = OfflineFirstUserSettingsRepository(
+            OpenHikesPreferencesDataSource(dataStore),
+            dispatcher,
+            RegionalUnitsSource(flowOf(RegionalUnits()))
+        )
         val (dir, photoStore) = createTestPhotoStore(dispatcher, context)
         if (::photosDir.isInitialized) photosDir.deleteRecursively()
         photosDir = dir

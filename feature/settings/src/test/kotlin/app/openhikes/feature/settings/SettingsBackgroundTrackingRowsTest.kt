@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performScrollTo
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
 import app.openhikes.core.ui.testing.NotificationsOffTestTags
 import com.google.common.truth.Truth.assertThat
@@ -184,15 +185,15 @@ class SettingsBackgroundTrackingRowsTest {
     private fun show(isOn: Boolean, setting: BackgroundTrackingSetting) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = SettingsCategory.NOTIFICATIONS,
                     uiState = SettingsUiState(
                         settings = UserSettings(backgroundTrailTrackingEnabled = isOn),
                         appVersion = "0.1.0 (1)",
                         isLoaded = true,
                         backgroundTracking = setting
                     ),
-                    onClose = {},
-                    onDistanceUnitChange = {},
+                    onBack = {},
                     onAutoPauseChange = {},
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},

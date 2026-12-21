@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Postavke</string>
-    <string name="settings_section_units">Jedinice</string>
-    <string name="settings_unit_metric">Metričke</string>
-    <string name="settings_unit_imperial">Imperijalne</string>
-    <string name="settings_section_recording">Snimanje i staza</string>
+    <string name="settings_hiking">Planinarenje</string>
+    <string name="settings_hiking_summary">Automatska pauza, zaslon</string>
+    <string name="settings_notifications">Obavijesti i praćenje</string>
+    <string name="settings_notifications_summary">Podsjetnici, ažuriranja uživo, lokacija u pozadini</string>
+    <string name="settings_health_photos">Zdravlje i Foto</string>
+    <string name="settings_health_photos_summary">Health Connect, fototeka, Wikimedia</string>
+    <string name="settings_storage_summary">Automatsko spremanje pločica, predmemorija karte, fotografije</string>
+    <string name="settings_backup_menu_summary">Izrada sigurnosne kopije ili vraćanje biblioteke</string>
+    <string name="settings_about_summary">Privatnost, uvjeti, podrška, verzija</string>
     <string name="settings_auto_pause_title">Automatska pauza</string>
     <string name="settings_auto_pause_summary">Pauzira snimanje kad stanete na pet minuta i nastavlja ga kad krenete dalje.</string>
     <string name="settings_motion_sensors_title">Senzori pokreta</string>

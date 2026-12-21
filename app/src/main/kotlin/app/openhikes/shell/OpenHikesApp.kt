@@ -216,7 +216,7 @@ fun OpenHikesApp(
         mapOverlays = shellViewModel.mapOverlays,
         placesRuntime = shellViewModel.createPlacesRuntime(state.searchAreaPill, state.activeRecordingHikeId),
         communityChrome = shellViewModel.createCommunityChrome(state.communitySearchPill),
-        weatherChrome = shellViewModel.createWeatherChrome(),
+        weatherChrome = shellViewModel.createWeatherChrome(state.chromeUiState.temperatureUnit),
         basemapChrome = shellViewModel.createBasemapChrome(),
         activityChrome = shellViewModel.createActivityChrome(state.walkSession),
         tipChrome = tipChrome,

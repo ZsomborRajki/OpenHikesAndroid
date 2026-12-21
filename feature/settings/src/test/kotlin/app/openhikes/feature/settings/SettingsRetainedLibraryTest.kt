@@ -8,11 +8,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToKey
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.RetainedLibraryState
+import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
-import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
 import org.junit.Test
@@ -30,14 +29,14 @@ class SettingsRetainedLibraryTest {
         var removalRequests = 0
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = SettingsCategory.BACKUP,
                     uiState = SettingsUiState(
                         appVersion = "0.1.0 (1)",
                         isLoaded = true,
                         retainedLibrary = retainedLibrary
                     ),
-                    onClose = {},
-                    onDistanceUnitChange = {},
+                    onBack = {},
                     onAutoPauseChange = {},
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
@@ -52,7 +51,6 @@ class SettingsRetainedLibraryTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
         composeRule.onNodeWithTag(LibraryStorageTestTags.REMOVE_RETAINED_LIBRARY).assertDoesNotExist()
         retainedLibrary = RetainedLibraryState(hasFiles = true)
 

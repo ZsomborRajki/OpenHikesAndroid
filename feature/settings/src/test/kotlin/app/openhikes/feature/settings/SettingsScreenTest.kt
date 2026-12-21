@@ -24,10 +24,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToKey
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.AppBuildInfo
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.LegalLinks
 import app.openhikes.core.model.LibraryBackupFailure
@@ -44,6 +42,7 @@ import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.navigation.SettingsCategory
 import app.openhikes.core.ui.testing.BackgroundTrailTrackingTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
@@ -61,22 +60,22 @@ class SettingsScreenTest {
 
     @Test
     fun displaysDefaultTogglesAndFiresCallbacksOnInteraction() {
-        var closed = false
-        var selectedUnit: DistanceUnit? = null
+        var category by mutableStateOf(SettingsCategory.HIKING)
+        var wentBack = false
         var autoPauseChanged: Boolean? = null
         var savePhotosChanged: Boolean? = null
         var commonsPhotosChanged: Boolean? = null
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = category,
                     uiState = SettingsUiState(
                         settings = UserSettings(),
                         appVersion = "0.1.0 (1)",
                         isLoaded = true
                     ),
-                    onClose = { closed = true },
-                    onDistanceUnitChange = { selectedUnit = it },
+                    onBack = { wentBack = true },
                     onAutoPauseChange = { autoPauseChanged = it },
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
@@ -88,18 +87,20 @@ class SettingsScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.DISTANCE_UNIT_METRIC).assertIsOn()
-        composeRule.onNodeWithTag(OpenHikesTestTags.DISTANCE_UNIT_IMPERIAL).assertIsOff()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
+        composeRule.onNodeWithText("Metric").assertDoesNotExist()
+        composeRule.onNodeWithText("Imperial").assertDoesNotExist()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_PAUSE_TOGGLE).assertIsOn().performClick()
         assertThat(autoPauseChanged).isFalse()
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_REMINDERS_TOGGLE).performScrollTo().assertIsOn()
-        composeRule.onNodeWithTag(OpenHikesTestTags.LIVE_UPDATES_TOGGLE).performScrollTo().assertIsOn()
         composeRule.onNodeWithTag(OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE).performScrollTo().assertIsOff()
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+        category = SettingsCategory.NOTIFICATIONS
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_REMINDERS_TOGGLE).performScrollTo().assertIsOn()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIVE_UPDATES_TOGGLE).performScrollTo().assertIsOn()
+
+        category = SettingsCategory.HEALTH_PHOTOS
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE)
             .performScrollTo()
             .assertIsOff()
@@ -113,27 +114,26 @@ class SettingsScreenTest {
             .performClick()
         assertThat(commonsPhotosChanged).isFalse()
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("units")
-        composeRule.onNodeWithTag(OpenHikesTestTags.DISTANCE_UNIT_IMPERIAL).performScrollTo().performClick()
-        assertThat(selectedUnit).isEqualTo(DistanceUnit.IMPERIAL)
+        category = SettingsCategory.HIKING
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLOSE).performClick()
-        assertThat(closed).isTrue()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).performClick()
+        assertThat(wentBack).isTrue()
     }
 
     @Test
     @Config(qualifiers = "w411dp-h3000dp")
     fun offersOnlySwitchesTheAppHonors() {
+        var category by mutableStateOf(SettingsCategory.HIKING)
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = category,
                     uiState = SettingsUiState(
                         settings = UserSettings(),
                         appVersion = "0.1.0 (1)",
                         isLoaded = true
                     ),
-                    onClose = {},
-                    onDistanceUnitChange = {},
+                    onBack = {},
                     onAutoPauseChange = {},
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
@@ -144,19 +144,20 @@ class SettingsScreenTest {
             }
         }
 
-        // The window is tall enough for every section, so the switches found are all there are.
-        composeRule.onNodeWithTag(OpenHikesTestTags.APP_VERSION_ROW).assertExists()
-        val offeredSwitches = composeRule
-            .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
-            .fetchSemanticsNodes()
-            .map { node -> node.config[SemanticsProperties.TestTag] }
+        // A tall viewport includes every switch, even when a page would scroll on the phone.
+        val offeredSwitches = SettingsCategory.entries.flatMap { page ->
+            category = page
+            composeRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .fetchSemanticsNodes()
+                .map { node -> node.config[SemanticsProperties.TestTag] }
+        }
 
         assertThat(offeredSwitches).containsExactly(
             OpenHikesTestTags.AUTO_PAUSE_TOGGLE,
-            OpenHikesTestTags.HIKE_REMINDERS_TOGGLE,
-            BackgroundTrailTrackingTestTags.TOGGLE,
-            OpenHikesTestTags.LIVE_UPDATES_TOGGLE,
             OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE,
+            OpenHikesTestTags.HIKE_REMINDERS_TOGGLE,
+            OpenHikesTestTags.LIVE_UPDATES_TOGGLE,
+            BackgroundTrailTrackingTestTags.TOGGLE,
             OpenHikesTestTags.SAVES_HIKES_TO_HEALTH_CONNECT_TOGGLE,
             OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE,
             OpenHikesTestTags.COMMONS_PHOTOS_TOGGLE,
@@ -170,14 +171,14 @@ class SettingsScreenTest {
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = SettingsCategory.ABOUT,
                     uiState = SettingsUiState(
                         settings = UserSettings(),
                         appVersion = "0.1.0 (1)",
                         isLoaded = true
                     ),
-                    onClose = {},
-                    onDistanceUnitChange = {},
+                    onBack = {},
                     onAutoPauseChange = {},
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
@@ -188,7 +189,6 @@ class SettingsScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("about")
         composeRule.onNodeWithTag(OpenHikesTestTags.PRIVACY_POLICY_LINK).performScrollTo().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.TERMS_LINK).performScrollTo().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.SUPPORT_LINK).performScrollTo()
@@ -219,14 +219,14 @@ class SettingsScreenTest {
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = SettingsCategory.ABOUT,
                     uiState = SettingsUiState(
                         settings = UserSettings(),
                         appVersion = "0.1.0 (1)",
                         isLoaded = true
                     ),
-                    onClose = {},
-                    onDistanceUnitChange = {},
+                    onBack = {},
                     onAutoPauseChange = {},
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
@@ -237,7 +237,6 @@ class SettingsScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("about")
         composeRule.onNodeWithTag(OpenHikesTestTags.PRIVACY_POLICY_LINK).performScrollTo()
             .assertTextEquals("Datenschutzerklärung")
             .performClick()
@@ -266,15 +265,10 @@ class SettingsScreenTest {
                         saveError = SettingsSaveError(id = 1L)
                     ),
                     onClose = {},
-                    onDistanceUnitChange = {},
-                    onAutoPauseChange = {},
-                    onHikeRemindersChange = {},
-                    onLiveUpdatesChange = {},
-                    onKeepScreenAwakeChange = {},
-                    onSavePhotosToLibraryChange = {},
+                    onOpenCategory = {},
+                    onOpenOfflineMaps = {},
                     onRetrySave = { retried = true },
-                    onDismissSaveError = { dismissed = true },
-                    onOpenUrl = {}
+                    onDismissSaveError = { dismissed = true }
                 )
             }
         }
@@ -302,13 +296,8 @@ class SettingsScreenTest {
                         )
                     ),
                     onClose = {},
-                    onDistanceUnitChange = {},
-                    onAutoPauseChange = {},
-                    onHikeRemindersChange = {},
-                    onLiveUpdatesChange = {},
-                    onKeepScreenAwakeChange = {},
-                    onSavePhotosToLibraryChange = {},
-                    onOpenUrl = {}
+                    onOpenCategory = {},
+                    onOpenOfflineMaps = {}
                 )
             }
         }
@@ -336,13 +325,8 @@ class SettingsScreenTest {
                         )
                     ),
                     onClose = {},
-                    onDistanceUnitChange = {},
-                    onAutoPauseChange = {},
-                    onHikeRemindersChange = {},
-                    onLiveUpdatesChange = {},
-                    onKeepScreenAwakeChange = {},
-                    onSavePhotosToLibraryChange = {},
-                    onOpenUrl = {}
+                    onOpenCategory = {},
+                    onOpenOfflineMaps = {}
                 )
             }
         }
@@ -355,6 +339,7 @@ class SettingsScreenTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun keepsFailedWriteBannerAndRetryWorkingAfterDifferentPreferenceSaves() {
+        var category by mutableStateOf(SettingsCategory.HEALTH_PHOTOS)
         val repository = FakeUserSettingsRepository().apply {
             nextWriteFailure = IOException("Disk full")
         }
@@ -374,10 +359,10 @@ class SettingsScreenTest {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 val uiState by viewModel.uiState.collectAsState()
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = category,
                     uiState = uiState,
-                    onClose = {},
-                    onDistanceUnitChange = viewModel::onDistanceUnitChange,
+                    onBack = {},
                     onAutoPauseChange = viewModel::onAutoPauseChange,
                     onHikeRemindersChange = viewModel::onHikeRemindersChange,
                     onLiveUpdatesChange = viewModel::onLiveUpdatesChange,
@@ -390,14 +375,13 @@ class SettingsScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SAVE_ERROR))
         composeRule.onNodeWithText("Couldn’t save “Also Save to Photos”. Check available storage and try again.")
             .assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).assertIsOff()
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("recording")
+        category = SettingsCategory.HIKING
         composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_PAUSE_TOGGLE).performScrollTo().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_PAUSE_TOGGLE).assertIsOff()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SAVE_ERROR).assertIsDisplayed()
@@ -406,7 +390,7 @@ class SettingsScreenTest {
         composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.SETTINGS_SAVE_ERROR))
         composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_PAUSE_TOGGLE).assertIsOff()
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+        category = SettingsCategory.HEALTH_PHOTOS
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().assertIsOn()
     }
 
@@ -416,14 +400,14 @@ class SettingsScreenTest {
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = SettingsCategory.NOTIFICATIONS,
                     uiState = SettingsUiState(
                         settings = UserSettings(liveUpdatesEnabled = true),
                         appVersion = "0.1.0 (1)",
                         isLoaded = true
                     ),
-                    onClose = {},
-                    onDistanceUnitChange = {},
+                    onBack = {},
                     onAutoPauseChange = {},
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = { liveUpdatesChanged = it },
@@ -458,7 +442,6 @@ class SettingsScreenTest {
         var restoreClicks = 0
         setBackupContent(uiState = { uiState }, onBackUp = { backUpClicks += 1 }, onRestore = { restoreClicks += 1 })
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithText("No hikes to back up yet.").assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY).assertIsEnabled().performClick()
@@ -486,7 +469,6 @@ class SettingsScreenTest {
         var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
         var dismissed = 0
         setBackupContent(uiState = { uiState }, onDismiss = { dismissed += 1 })
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
 
         uiState = uiState.copy(
             libraryBackup = LibraryBackupState.Finished(
@@ -549,7 +531,6 @@ class SettingsScreenTest {
     fun backupSectionShowsAccessibleGuidanceForIncompleteBackup() {
         var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
         setBackupContent(uiState = { uiState })
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
 
         uiState = uiState.copy(
             libraryBackup = LibraryBackupState.Finished(
@@ -591,7 +572,6 @@ class SettingsScreenTest {
     fun backupSectionShowsAccessibleGuidanceForMissingOrInvalidRestorePhotos() {
         var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
         setBackupContent(uiState = { uiState })
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
 
         uiState = uiState.copy(
             libraryBackup = LibraryBackupState.Finished(
@@ -640,7 +620,6 @@ class SettingsScreenTest {
     fun backupSectionFormatsIncompleteOutcomesInGermanLocale() {
         var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
         setBackupContent(uiState = { uiState })
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
 
         uiState = uiState.copy(
             libraryBackup = LibraryBackupState.Finished(
@@ -687,10 +666,10 @@ class SettingsScreenTest {
     ) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                SettingsScreen(
+                SettingsCategoryScreen(
+                    category = SettingsCategory.BACKUP,
                     uiState = uiState(),
-                    onClose = {},
-                    onDistanceUnitChange = {},
+                    onBack = {},
                     onAutoPauseChange = {},
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},

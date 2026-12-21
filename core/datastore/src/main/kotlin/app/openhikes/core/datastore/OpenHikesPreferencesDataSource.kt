@@ -1,7 +1,6 @@
 package app.openhikes.core.datastore
 
 import androidx.datastore.core.DataStore
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RouteColoring
@@ -30,17 +29,6 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
             }
         }
         .map { prefs -> prefs.toUserSettings() }
-
-    suspend fun setDistanceUnit(unit: DistanceUnit) {
-        userPreferences.updateData { prefs ->
-            prefs.copy {
-                distanceUnit = when (unit) {
-                    DistanceUnit.METRIC -> DistanceUnitProto.DISTANCE_UNIT_METRIC
-                    DistanceUnit.IMPERIAL -> DistanceUnitProto.DISTANCE_UNIT_IMPERIAL
-                }
-            }
-        }
-    }
 
     suspend fun setShowsHikingRoutes(enabled: Boolean) {
         userPreferences.updateData { prefs ->
@@ -193,15 +181,7 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
     }
 }
 
-private fun DistanceUnitProto.toDistanceUnit(): DistanceUnit = when (this) {
-    DistanceUnitProto.DISTANCE_UNIT_IMPERIAL -> DistanceUnit.IMPERIAL
-    DistanceUnitProto.DISTANCE_UNIT_METRIC,
-    DistanceUnitProto.DISTANCE_UNIT_UNSPECIFIED,
-    DistanceUnitProto.UNRECOGNIZED -> DistanceUnit.METRIC
-}
-
 private fun UserPreferences.toUserSettings(): UserSettings = UserSettings(
-    distanceUnit = distanceUnit.toDistanceUnit(),
     showsHikingRoutes = if (hasShowsHikingRoutes()) {
         showsHikingRoutes
     } else {

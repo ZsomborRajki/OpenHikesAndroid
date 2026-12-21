@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Ajustes</string>
-    <string name="settings_section_units">Unidades</string>
-    <string name="settings_unit_metric">Métrico</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_section_recording">Grabación y sendero</string>
+    <string name="settings_hiking">Senderismo</string>
+    <string name="settings_hiking_summary">Pausa automática, pantalla</string>
+    <string name="settings_notifications">Notificaciones y seguimiento</string>
+    <string name="settings_notifications_summary">Recordatorios, actualizaciones en directo, ubicación en segundo plano</string>
+    <string name="settings_health_photos">Salud y Fotos</string>
+    <string name="settings_health_photos_summary">Health Connect, fototeca, Wikimedia</string>
+    <string name="settings_storage_summary">Guardado automático de teselas, caché del mapa, fotos</string>
+    <string name="settings_backup_menu_summary">Crear o restaurar una copia de la biblioteca</string>
+    <string name="settings_about_summary">Privacidad, condiciones, soporte, versión</string>
     <string name="settings_auto_pause_title">Pausa automática</string>
     <string name="settings_auto_pause_summary">Pausa una grabación cuando te detienes cinco minutos y la reanuda cuando sigues andando.</string>
     <string name="settings_motion_sensors_title">Sensores de movimiento</string>

@@ -94,7 +94,6 @@ class OpenHikesPreferencesDataSourceTest {
         firstSource.setKeepScreenAwake(true)
         firstSource.setAutoSaveTilesEnabled(true)
         firstSource.setSavePhotosToLibrary(true)
-        firstSource.setDistanceUnit(DistanceUnit.IMPERIAL)
         firstSource.setMapStyleId("custom-topo")
         firstSource.setHikeListSort(HikeListSort.HILLIEST)
         firstSource.setRouteColoring(RouteColoring.DIFFICULTY)
@@ -135,7 +134,6 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(reloaded.motionDisclosureAcceptedVersion).isEqualTo(2)
         assertThat(reloaded.commonsPhotosEnabled).isFalse()
         assertThat(reloaded.backgroundTrailTrackingEnabled).isTrue()
-        assertThat(reloaded.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
         assertThat(reloaded.mapStyleId).isEqualTo("custom-topo")
         assertThat(reloaded.hikeListSort).isEqualTo(HikeListSort.HILLIEST)
         assertThat(reloaded.routeColoring).isEqualTo(RouteColoring.DIFFICULTY)
@@ -196,7 +194,7 @@ class OpenHikesPreferencesDataSourceTest {
         )
         val reopenedSource = OpenHikesPreferencesDataSource(reopenedStore)
         assertThat(reopenedSource.userSettings.first()).isEqualTo(UserSettings(commonsPhotosEnabled = false))
-        reopenedSource.setDistanceUnit(DistanceUnit.IMPERIAL)
+        reopenedSource.setKeepScreenAwake(true)
         assertThat(reopenedSource.userSettings.first().commonsPhotosEnabled).isFalse()
 
         // An explicit later opt-in turns Commons back on and persists across reopen.
@@ -210,7 +208,7 @@ class OpenHikesPreferencesDataSourceTest {
         )
         val optedInSettings = OpenHikesPreferencesDataSource(optedInStore).userSettings.first()
         assertThat(optedInSettings.commonsPhotosEnabled).isTrue()
-        assertThat(optedInSettings.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+        assertThat(optedInSettings.keepScreenAwake).isTrue()
     }
 
     @Test
@@ -224,7 +222,7 @@ class OpenHikesPreferencesDataSourceTest {
             produceFile = { file }
         )
         val firstSource = OpenHikesPreferencesDataSource(firstStore)
-        firstSource.setDistanceUnit(DistanceUnit.IMPERIAL)
+        firstSource.setKeepScreenAwake(true)
         assertThat(firstSource.userSettings.first().commonsPhotosEnabled).isFalse()
         firstJob.cancelAndJoin()
 
@@ -234,7 +232,7 @@ class OpenHikesPreferencesDataSourceTest {
         )
         val reopened = OpenHikesPreferencesDataSource(reopenedStore).userSettings.first()
         assertThat(reopened.commonsPhotosEnabled).isFalse()
-        assertThat(reopened.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+        assertThat(reopened.keepScreenAwake).isTrue()
     }
 
     @Test
@@ -249,13 +247,9 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(OpenHikesPreferencesDataSource(freshStore).userSettings.first()).isEqualTo(UserSettings())
         freshJob.cancelAndJoin()
 
-        val legacyProto = UserPreferences.getDefaultInstance().copy {
-            distanceUnit = DistanceUnitProto.DISTANCE_UNIT_IMPERIAL
-            showsHikingRoutes = false
-        }
-        assertThat(legacyProto.hasCommonsPhotosEnabled()).isFalse()
+        // Field 1 used to select Imperial. Field 2 still opts out of hiking routes.
         val legacyFile = tempFolder.newFile("prefs_legacy.pb").apply {
-            outputStream().use { legacyProto.writeTo(it) }
+            writeBytes(byteArrayOf(0x08, 0x02, 0x10, 0x00))
         }
         val legacyStore = DataStoreModule.createUserPreferencesDataStore(
             scope = backgroundScope,
@@ -263,7 +257,7 @@ class OpenHikesPreferencesDataSourceTest {
         )
         val legacySettings = OpenHikesPreferencesDataSource(legacyStore).userSettings.first()
         assertThat(legacySettings.commonsPhotosEnabled).isTrue()
-        assertThat(legacySettings.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+        assertThat(legacySettings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
         assertThat(legacySettings.showsHikingRoutes).isFalse()
     }
 

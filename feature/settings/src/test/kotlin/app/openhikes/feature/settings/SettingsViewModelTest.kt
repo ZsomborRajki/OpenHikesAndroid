@@ -2,10 +2,8 @@ package app.openhikes.feature.settings
 
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
-import app.openhikes.core.data.KeptTileStore
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.AppBuildInfo
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.Hike
@@ -26,6 +24,7 @@ import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.navigation.SettingsCategory
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,9 +56,6 @@ class SettingsViewModelTest {
             assertThat(initial.isLoaded).isTrue()
             assertThat(initial.settings.autoPauseEnabled).isTrue()
             assertThat(initial.settings.savePhotosToLibrary).isFalse()
-
-            viewModel.onDistanceUnitChange(DistanceUnit.IMPERIAL)
-            assertThat(awaitItem().settings.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
 
             viewModel.onAutoPauseChange(false)
             assertThat(awaitItem().settings.autoPauseEnabled).isFalse()
@@ -231,7 +227,7 @@ class SettingsViewModelTest {
     @Test
     fun supersedingFailedPreferenceClearsOnlyThatPreferenceError() = runTest {
         val repository = ControllableUserSettingsRepository()
-        repository.enqueueFailure(SettingsPreference.DISTANCE_UNIT)
+        repository.enqueueFailure(SettingsPreference.KEEP_SCREEN_AWAKE)
         repository.enqueueFailure(SettingsPreference.AUTO_PAUSE)
         val viewModel = createViewModel(repository)
 
@@ -239,16 +235,16 @@ class SettingsViewModelTest {
             awaitItem() // loading
             awaitItem() // loaded
 
-            viewModel.onDistanceUnitChange(DistanceUnit.IMPERIAL)
+            viewModel.onKeepScreenAwakeChange(true)
             awaitItem()
             viewModel.onAutoPauseChange(false)
             val bothFailed = awaitItem()
             assertThat(bothFailed.saveError?.failedPreferences).containsExactly(
-                SettingsPreference.DISTANCE_UNIT,
+                SettingsPreference.KEEP_SCREEN_AWAKE,
                 SettingsPreference.AUTO_PAUSE
             )
 
-            viewModel.onDistanceUnitChange(DistanceUnit.METRIC)
+            viewModel.onKeepScreenAwakeChange(false)
             advanceUntilIdle()
             val afterSupersede = expectMostRecentItem()
             assertThat(afterSupersede.saveError?.failedPreferences)
@@ -258,7 +254,7 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             val settled = expectMostRecentItem()
             assertThat(settled.saveError).isNull()
-            assertThat(settled.settings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
+            assertThat(settled.settings.keepScreenAwake).isFalse()
             assertThat(settled.settings.autoPauseEnabled).isFalse()
 
             cancelAndIgnoreRemainingEvents()
@@ -268,30 +264,30 @@ class SettingsViewModelTest {
     @Test
     fun supersedingFailedPreferenceWithAnotherFailureReplacesItsRetryTarget() = runTest {
         val repository = ControllableUserSettingsRepository()
-        repository.enqueueFailure(SettingsPreference.DISTANCE_UNIT)
-        repository.enqueueFailure(SettingsPreference.DISTANCE_UNIT)
+        repository.enqueueFailure(SettingsPreference.KEEP_SCREEN_AWAKE)
+        repository.enqueueFailure(SettingsPreference.KEEP_SCREEN_AWAKE)
         val viewModel = createViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
             awaitItem() // loaded
 
-            viewModel.onDistanceUnitChange(DistanceUnit.IMPERIAL)
+            viewModel.onKeepScreenAwakeChange(true)
             val firstFailure = awaitItem()
             val firstErrorId = requireNotNull(firstFailure.saveError).id
 
-            viewModel.onDistanceUnitChange(DistanceUnit.METRIC)
+            viewModel.onKeepScreenAwakeChange(false)
             advanceUntilIdle()
             val secondFailure = expectMostRecentItem()
             assertThat(secondFailure.saveError?.failedPreferences)
-                .containsExactly(SettingsPreference.DISTANCE_UNIT)
+                .containsExactly(SettingsPreference.KEEP_SCREEN_AWAKE)
             assertThat(requireNotNull(secondFailure.saveError).id).isGreaterThan(firstErrorId)
 
             viewModel.onRetrySave()
             advanceUntilIdle()
             val settled = expectMostRecentItem()
             assertThat(settled.saveError).isNull()
-            assertThat(settled.settings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
+            assertThat(settled.settings.keepScreenAwake).isFalse()
 
             cancelAndIgnoreRemainingEvents()
         }
@@ -300,8 +296,8 @@ class SettingsViewModelTest {
     @Test
     fun staleSlowWriteCompletionDoesNotOverwriteNewerPreferenceState() = runTest {
         val repository = ControllableUserSettingsRepository()
-        val slowDistanceGate = repository.enqueueGate(SettingsPreference.DISTANCE_UNIT)
-        repository.enqueueFailure(SettingsPreference.DISTANCE_UNIT)
+        val slowScreenGate = repository.enqueueGate(SettingsPreference.KEEP_SCREEN_AWAKE)
+        repository.enqueueFailure(SettingsPreference.KEEP_SCREEN_AWAKE)
         val slowAutoPauseGate = repository.enqueueGate(SettingsPreference.AUTO_PAUSE)
         val viewModel = createViewModel(repository)
 
@@ -309,19 +305,19 @@ class SettingsViewModelTest {
             awaitItem() // loading
             awaitItem() // loaded
 
-            viewModel.onDistanceUnitChange(DistanceUnit.IMPERIAL)
+            viewModel.onKeepScreenAwakeChange(true)
             advanceUntilIdle()
-            viewModel.onDistanceUnitChange(DistanceUnit.METRIC)
+            viewModel.onKeepScreenAwakeChange(false)
             advanceUntilIdle()
             // The newer write waits for the slow one, so nothing has failed yet.
             assertThat(viewModel.uiState.value.saveError).isNull()
 
             // The slow write meets the queued failure, but it is stale, so it stays silent; the
-            // newer Metric write then runs alone and lands last.
-            slowDistanceGate.complete(null)
+            // newer screen preference then runs alone and lands last.
+            slowScreenGate.complete(null)
             advanceUntilIdle()
             assertThat(viewModel.uiState.value.saveError).isNull()
-            assertThat(repository.currentSettings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
+            assertThat(repository.currentSettings.keepScreenAwake).isFalse()
 
             viewModel.onAutoPauseChange(false)
             advanceUntilIdle()
@@ -339,30 +335,30 @@ class SettingsViewModelTest {
     @Test
     fun retainedRetryNeverOverwritesNewerSelectionOfTheSamePreference() = runTest {
         val repository = ControllableUserSettingsRepository()
-        repository.enqueueFailure(SettingsPreference.DISTANCE_UNIT)
+        repository.enqueueFailure(SettingsPreference.KEEP_SCREEN_AWAKE)
         val viewModel = createViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
             awaitItem() // loaded
 
-            viewModel.onDistanceUnitChange(DistanceUnit.IMPERIAL)
+            viewModel.onKeepScreenAwakeChange(true)
             advanceUntilIdle()
             viewModel.onAutoPauseChange(false)
             advanceUntilIdle()
             assertThat(viewModel.uiState.value.saveError?.failedPreferences)
-                .containsExactly(SettingsPreference.DISTANCE_UNIT)
+                .containsExactly(SettingsPreference.KEEP_SCREEN_AWAKE)
 
-            val retryGate = repository.enqueueGate(SettingsPreference.DISTANCE_UNIT)
+            val retryGate = repository.enqueueGate(SettingsPreference.KEEP_SCREEN_AWAKE)
             viewModel.onRetrySave()
             advanceUntilIdle()
-            viewModel.onDistanceUnitChange(DistanceUnit.METRIC)
+            viewModel.onKeepScreenAwakeChange(false)
             advanceUntilIdle()
 
             retryGate.complete(null)
             advanceUntilIdle()
 
-            assertThat(repository.currentSettings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
+            assertThat(repository.currentSettings.keepScreenAwake).isFalse()
             assertThat(viewModel.uiState.value.saveError).isNull()
             cancelAndIgnoreRemainingEvents()
         }
@@ -506,32 +502,29 @@ class SettingsViewModelTest {
             assertThat(expectMostRecentItem().motionSensors.isGranted).isTrue()
 
             // Back from system settings, where the hiker may have changed it.
-            viewModel.onResume()
+            viewModel.onResume(SettingsCategory.HIKING)
             assertThat(access.refreshCount).isEqualTo(2)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
-    @Suppress("LongParameterList")
     private fun createViewModel(
         repository: UserSettingsRepository = FakeUserSettingsRepository(),
         hikeRepository: FakeHikeRepository = FakeHikeRepository(),
         libraryBackupRepository: FakeLibraryBackupRepository = FakeLibraryBackupRepository(),
-        mapCacheRepository: FakeMapCacheRepository = FakeMapCacheRepository(),
         healthConnectGateway: FakeHealthConnectGateway = FakeHealthConnectGateway(),
-        motionSensorAccess: FakeMotionSensorAccess = FakeMotionSensorAccess(),
-        keptTileStore: KeptTileStore = FakeKeptTileStore()
+        motionSensorAccess: FakeMotionSensorAccess = FakeMotionSensorAccess()
     ): SettingsViewModel = SettingsViewModel(
         userSettingsRepository = repository,
         offlineCountryRepository = FakeOfflineCountryRepository(),
         hikeRepository = hikeRepository,
         libraryBackupRepository = libraryBackupRepository,
-        mapCacheRepository = mapCacheRepository,
+        mapCacheRepository = FakeMapCacheRepository(),
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
         healthConnectGateway = healthConnectGateway,
         motionSensorAccess = motionSensorAccess,
         backgroundTrailTracking = FakeBackgroundTrailTracking(),
-        keptTileStore = keptTileStore
+        keptTileStore = FakeKeptTileStore()
     )
 
     @Test
@@ -543,6 +536,7 @@ class SettingsViewModelTest {
             ),
             libraryBackupRepository = backup
         )
+        viewModel.onResume(SettingsCategory.BACKUP)
 
         assertThat(viewModel.backupFileName()).isEqualTo("OpenHikes Library 2026-12-14.zip")
         viewModel.uiState.test {
@@ -579,6 +573,7 @@ class SettingsViewModelTest {
             ),
             libraryBackupRepository = backup
         )
+        viewModel.onResume(SettingsCategory.BACKUP)
 
         viewModel.uiState.test {
             awaitState { it.isLoaded && it.hasHikes }
@@ -593,30 +588,6 @@ class SettingsViewModelTest {
             viewModel.onDismissLibraryBackupOutcome()
             assertThat(awaitState { it.libraryBackup == LibraryBackupState.Idle }.libraryBackup)
                 .isEqualTo(LibraryBackupState.Idle)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun clearIsOfferedOnlyWhileACacheHoldsEntriesNotWhileItsEmptyDatabaseTakesSpace() = runTest {
-        val cache = FakeMapCacheRepository(cachedBytes = 20_480L).apply {
-            bytesWithNoEntries = 8_192L
-            bytesLeftAfterClear = 8_192L
-        }
-        val viewModel = createViewModel(
-            mapCacheRepository = cache
-        )
-
-        viewModel.uiState.test {
-            val measured = awaitState { it.mapCacheBytes == 20_480L }
-            assertThat(measured.canClearMapCache).isTrue()
-
-            viewModel.onClearMapCache()
-            val cleared = awaitState { it.mapCacheBytes == 8_192L }
-            assertThat(cleared.canClearMapCache).isFalse()
-
-            viewModel.onClearMapCache()
-            assertThat(cache.clearCalls).isEqualTo(1)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -717,7 +688,7 @@ class SettingsViewModelTest {
         assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isTrue()
 
         gateway.grantedTypes = emptySet()
-        viewModel.onResume()
+        viewModel.onResume(SettingsCategory.HEALTH_PHOTOS)
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isFalse()
@@ -732,6 +703,7 @@ class SettingsViewModelTest {
             repository = repository,
             healthConnectGateway = gateway
         )
+        viewModel.onResume(SettingsCategory.HEALTH_PHOTOS)
         backgroundScope.launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
         return viewModel

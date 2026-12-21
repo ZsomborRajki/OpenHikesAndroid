@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Налаштування</string>
-    <string name="settings_section_units">Одиниці</string>
-    <string name="settings_unit_metric">Метричні</string>
-    <string name="settings_unit_imperial">Імперські</string>
-    <string name="settings_section_recording">Запис і стежка</string>
+    <string name="settings_hiking">У поході</string>
+    <string name="settings_hiking_summary">Автопауза, екран</string>
+    <string name="settings_notifications">Сповіщення й відстеження</string>
+    <string name="settings_notifications_summary">Нагадування, оновлення в реальному часі, геолокація у фоновому режимі</string>
+    <string name="settings_health_photos">Здоровʼя і Фотографії</string>
+    <string name="settings_health_photos_summary">Health Connect, фототека, Wikimedia</string>
+    <string name="settings_storage_summary">Автозбереження тайлів, кеш карти, фотографії</string>
+    <string name="settings_backup_menu_summary">Резервне копіювання й відновлення бібліотеки</string>
+    <string name="settings_about_summary">Конфіденційність, умови, підтримка, версія</string>
     <string name="settings_auto_pause_title">Автопауза</string>
     <string name="settings_auto_pause_summary">Ставить запис на паузу, коли ви зупиняєтеся на п’ять хвилин, і поновлює його, коли ви йдете далі.</string>
     <string name="settings_motion_sensors_title">Датчики руху</string>

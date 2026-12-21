@@ -3,14 +3,11 @@ syntax = "proto3";
 option java_package = "app.openhikes.core.datastore";
 option java_multiple_files = true;
 
-enum DistanceUnitProto {
-    DISTANCE_UNIT_UNSPECIFIED = 0;
-    DISTANCE_UNIT_METRIC = 1;
-    DISTANCE_UNIT_IMPERIAL = 2;
-}
-
 message UserPreferences {
-    DistanceUnitProto distance_unit = 1;
+    // Older releases stored a manual unit choice. Android's region now owns display units.
+    reserved 1;
+    reserved "distance_unit";
+
     optional bool shows_hiking_routes = 2;
     optional bool auto_pause_enabled = 3;
     optional bool hike_reminders_enabled = 4;

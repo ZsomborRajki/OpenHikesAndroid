@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Instellingen</string>
-    <string name="settings_section_units">Eenheden</string>
-    <string name="settings_unit_metric">Metrisch</string>
-    <string name="settings_unit_imperial">Imperiaal</string>
-    <string name="settings_section_recording">Opname en pad</string>
+    <string name="settings_hiking">Wandelen</string>
+    <string name="settings_hiking_summary">Automatische pauze, scherm</string>
+    <string name="settings_notifications">Meldingen en tracking</string>
+    <string name="settings_notifications_summary">Herinneringen, live-updates, locatie op de achtergrond</string>
+    <string name="settings_health_photos">Gezondheid en Foto’s</string>
+    <string name="settings_health_photos_summary">Health Connect, fotobibliotheek, Wikimedia</string>
+    <string name="settings_storage_summary">Tegels automatisch bewaren, kaartcache, foto’s</string>
+    <string name="settings_backup_menu_summary">Maak een reservekopie of herstel je bibliotheek</string>
+    <string name="settings_about_summary">Privacy, voorwaarden, ondersteuning, versie</string>
     <string name="settings_auto_pause_title">Automatische pauze</string>
     <string name="settings_auto_pause_summary">Pauzeert een opname als je vijf minuten stilstaat, en hervat als je verder loopt.</string>
     <string name="settings_motion_sensors_title">Bewegingssensoren</string>

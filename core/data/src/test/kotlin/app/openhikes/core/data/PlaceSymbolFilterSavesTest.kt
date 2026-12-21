@@ -1,6 +1,5 @@
 package app.openhikes.core.data
 
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -192,7 +191,6 @@ class PlaceSymbolFilterSavesTest {
             }
         }
 
-        override suspend fun setDistanceUnit(unit: DistanceUnit) = Unit
         override suspend fun setShowsHikingRoutes(enabled: Boolean) = Unit
         override suspend fun setAutoPauseEnabled(enabled: Boolean) = Unit
         override suspend fun setHikeRemindersEnabled(enabled: Boolean) = Unit

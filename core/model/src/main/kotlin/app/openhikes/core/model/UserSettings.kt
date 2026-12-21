@@ -3,7 +3,9 @@ package app.openhikes.core.model
 import kotlinx.serialization.Serializable
 
 /**
- * User-configurable preferences persisted locally via Proto DataStore.
+ * Preferences persisted locally via Proto DataStore, plus the system's regional display units.
+ *
+ * @property units Derived from the device’s region and measurement preferences, never stored.
  *
  * @property autoSaveTilesEnabled *Auto-Save Tiles*: keep the map tiles fetched within reach of the
  *   selected hike, so its map draws with no signal (`BrowsedTileKeeper` in `:core:map`). Off by
@@ -11,7 +13,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class UserSettings(
-    val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
+    val units: RegionalUnits = RegionalUnits(),
     val showsHikingRoutes: Boolean = DEFAULT_SHOWS_HIKING_ROUTES,
     val autoPauseEnabled: Boolean = DEFAULT_AUTO_PAUSE_ENABLED,
     val hikeRemindersEnabled: Boolean = DEFAULT_HIKE_REMINDERS_ENABLED,
@@ -58,6 +60,9 @@ data class UserSettings(
      */
     val notificationsDeclined: Boolean = false
 ) {
+    val distanceUnit: DistanceUnit
+        get() = units.distance
+
     val shownSearchPlaceSymbols: Set<TrailPlaceSymbol>
         get() = TrailPointQuery.searchableSymbols.toSet() - hiddenPlaceSymbols
 
