@@ -49,9 +49,23 @@ class PhoneRecordingRepository @Inject constructor(
     private var commandDeadline = 0L
     private var lastRequestAtMonotonicMillis: Long? = null
 
-    // Kept through expiry and disconnection so late or duplicate pushes cannot trigger another send.
-    private var latestActiveAt = Long.MIN_VALUE
-    private var latestEndAt = Long.MIN_VALUE
+    // Kept through expiry and disconnection, with each phone using its own clock.
+    private val readingOrder = mutableMapOf<String, ReadingOrder>()
+    private var heldPhone: String? = null
+
+    private class ReadingOrder {
+        var latestActiveAt = Long.MIN_VALUE
+        private var latestEndAt = Long.MIN_VALUE
+
+        fun isStaleStop(reading: WatchPhoneRecording): Boolean =
+            reading.recordingEnded && reading.updatedAtEpochMillis < latestActiveAt
+
+        fun recordEnd(at: Long): Boolean {
+            if (at < latestActiveAt || at <= latestEndAt) return false
+            latestEndAt = at
+            return true
+        }
+    }
 
     val state: StateFlow<WatchPhoneLinkState> = mutableState.asStateFlow()
 
@@ -92,17 +106,18 @@ class PhoneRecordingRepository @Inject constructor(
         val now = clock.monotonicMillis()
         return when (message.path) {
             WatchLinkPaths.RECORDING -> WatchLinkCodec.decodeRecording(message.payload)?.let { reading ->
-                silenceJob?.cancel()
                 val ended = synchronized(lock) {
+                    val phone = message.sourceNodeId
+                    val order = readingOrder.getOrPut(phone) { ReadingOrder() }
+                    // A late stop must not restore an idle mirror cleared by expiry or link loss.
+                    if (order.isStaleStop(reading)) return false
+                    silenceJob?.cancel()
                     val previous = mutableState.value
+                    val previousOnThisPhone = previous.held.takeIf { heldPhone == phone }
                     val next = previous.received(reading, now)
-                    publishReading(next)
-                    val at = reading.updatedAtEpochMillis
-                    val freshEnd = reading.signalsEnd(previous.held, accepted = next.held?.recording === reading) &&
-                        at >= latestActiveAt &&
-                        at > latestEndAt
-                    if (freshEnd) latestEndAt = at
-                    freshEnd
+                    val accepted = next.held?.recording === reading
+                    publishReading(next, reading, phone)
+                    reading.signalsEnd(previousOnThisPhone, accepted) && order.recordEnd(reading.updatedAtEpochMillis)
                 }
                 scheduleExpiry()
                 ended
@@ -116,7 +131,8 @@ class PhoneRecordingRepository @Inject constructor(
                         if (isPending && now >= commandDeadline) {
                             endUndelivered(outcome.commandId)
                         }
-                        publishReading(mutableState.value.answered(WatchCommandAnswer.Answered(outcome), now))
+                        val next = mutableState.value.answered(WatchCommandAnswer.Answered(outcome), now)
+                        publishReading(next, outcome.recording, message.sourceNodeId)
                         if (isPending && commandJobId == outcome.commandId) {
                             commandJob?.cancel()
                             commandJob = null
@@ -133,9 +149,13 @@ class PhoneRecordingRepository @Inject constructor(
     }
 
     /** Updates the mirror and remembers the latest active reading, under [lock]. */
-    private fun publishReading(next: WatchPhoneLinkState) {
-        next.held?.recording?.takeIf { it.isActive }?.let {
-            latestActiveAt = maxOf(latestActiveAt, it.updatedAtEpochMillis)
+    private fun publishReading(next: WatchPhoneLinkState, reading: WatchPhoneRecording, phone: String) {
+        if (next.held?.recording === reading) {
+            heldPhone = phone
+            if (reading.isActive) {
+                val order = readingOrder.getOrPut(phone) { ReadingOrder() }
+                order.latestActiveAt = maxOf(order.latestActiveAt, reading.updatedAtEpochMillis)
+            }
         }
         mutableState.value = next
     }

@@ -692,8 +692,9 @@ own crash-safe journal and hands it to the phone's library.
   figures at the 20 s floor only while the watch is looking (a 90 s lease the
   app renews every 60 s and a tile glance opens); an unchanged walk every
   5 minutes as a keepalive. A command forgets the baseline. The first idle
-  push after an active reading marks the recording's end in the existing
-  message. Earlier watches read it as an ordinary idle push.
+  push after an active recording marks its end in the existing message, even
+  if the watch missed every active reading. Earlier watches read it as an
+  ordinary idle push.
 - **Watch half:** `:core:wearable`'s `DataLayerListenerService` (Play services'
   bound listener) hands messages to `PhoneLinkReceiver`, which feeds
   `PhoneRecordingRepository`, whose `WatchPhoneLinkState` is the one value

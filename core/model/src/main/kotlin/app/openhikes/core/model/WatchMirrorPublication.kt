@@ -35,12 +35,17 @@ data class WatchMirrorPublication(
     private val lastSentSessionId: String? = null,
     private val lastSentAtMillis: Long? = null,
     private val watchingUntilMillis: Long? = null,
-    private val mustResend: Boolean = false
+    private val mustResend: Boolean = false,
+    private val recordingSinceLastIdlePush: Boolean = false
 ) {
     fun isWatching(nowMillis: Long): Boolean = watchingUntilMillis != null && nowMillis < watchingUntilMillis
 
+    /** Remember an active recording even when its readings cannot reach the watch. */
+    fun observed(reading: WatchPhoneRecording): WatchMirrorPublication =
+        if (reading.isActive && !recordingSinceLastIdlePush) copy(recordingSinceLastIdlePush = true) else this
+
     /** Marks the first idle push after a recording so even a fresh watch process can act on its end. */
-    fun marksRecordingEnd(reading: WatchPhoneRecording): Boolean = lastSent?.isActive == true && !reading.isActive
+    fun marksRecordingEnd(reading: WatchPhoneRecording): Boolean = recordingSinceLastIdlePush && !reading.isActive
 
     fun shouldPublish(
         reading: WatchPhoneRecording,
@@ -51,8 +56,8 @@ data class WatchMirrorPublication(
         val previous = lastSent
         val sentAt = lastSentAtMillis
         return when {
-            trigger == WatchMirrorTrigger.WATCH_REQUEST || mustResend -> true
-            // A watch never told of a recording has nothing to unlearn from an idle phone.
+            trigger == WatchMirrorTrigger.WATCH_REQUEST || mustResend || marksRecordingEnd(reading) -> true
+            // A phone idle since startup has no fresh state to push.
             previous == null || sentAt == null -> reading.isActive
             previous.state != reading.state || lastSentSessionId != sessionId -> true
             !reading.isActive -> false
@@ -70,7 +75,8 @@ data class WatchMirrorPublication(
         lastSent = reading,
         lastSentSessionId = sessionId,
         lastSentAtMillis = nowMillis,
-        mustResend = false
+        mustResend = false,
+        recordingSinceLastIdlePush = reading.isActive
     )
 
     /** The watch asked: it is looking, and it gets the current reading whatever it last saw. */
