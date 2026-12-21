@@ -53,6 +53,7 @@ object PhotoMetadataCodec {
         val originalOffset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
         val capturedAt = if (requireOriginalDate) {
             PhotoCaptureDate.parseExifTimestamp(originalDate, originalOffset, fallbackZone)
+                ?.plus(originalSubsecondMillis(exif))
         } else {
             PhotoCaptureDate.resolveCaptureTimestamp(
                 dateTimeOriginal = originalDate,
@@ -76,6 +77,12 @@ object PhotoMetadataCodec {
         )
     }
 
+    private fun originalSubsecondMillis(exif: ExifInterface): Long {
+        val fraction = exif.getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL)?.trim().orEmpty()
+        if (fraction.isEmpty() || fraction.any { it !in '0'..'9' }) return 0L
+        return fraction.take(MILLISECOND_DIGITS).padEnd(MILLISECOND_DIGITS, '0').toLong()
+    }
+
     /**
      * Stamps capture wall-clock time, offset, and optional GPS coordinates directly into [file]
      * without re-encoding image pixels.
@@ -89,9 +96,15 @@ object PhotoMetadataCodec {
         val exif = ExifInterface(file)
         val wallClock = PhotoCaptureDate.formatExifWallClock(capturedAtEpochMillis, zone)
         val offset = PhotoCaptureDate.formatExifOffset(capturedAtEpochMillis, zone)
+        val fraction = Math.floorMod(capturedAtEpochMillis, MILLIS_PER_SECOND)
+            .toString()
+            .padStart(MILLISECOND_DIGITS, '0')
         exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, wallClock)
         exif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, wallClock)
         exif.setAttribute(ExifInterface.TAG_DATETIME, wallClock)
+        exif.setAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, fraction)
+        exif.setAttribute(ExifInterface.TAG_SUBSEC_TIME_DIGITIZED, fraction)
+        exif.setAttribute(ExifInterface.TAG_SUBSEC_TIME, fraction)
         exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)
         exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_DIGITIZED, offset)
         exif.setAttribute(ExifInterface.TAG_OFFSET_TIME, offset)
@@ -145,6 +158,8 @@ object PhotoMetadataCodec {
         return "$degrees/1,$minutes/1,$secondsScaled/$DMS_SCALE"
     }
 
+    private const val MILLISECOND_DIGITS = 3
+    private const val MILLIS_PER_SECOND = 1_000L
     private const val MINUTES_PER_DEGREE = 60.0
     private const val SECONDS_PER_MINUTE = 60.0
     private const val DMS_SCALE = 10_000L

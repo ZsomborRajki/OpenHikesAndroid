@@ -30,16 +30,21 @@ class PickedPhotoMatchReaderTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun selectedPickerUriUsesOriginalTimeOffsetCoordinatesAndExistingMediaIdentity() = runTest {
+    fun selectedPickerUriUsesOriginalTimeOffsetFractionsCoordinatesAndExistingMediaIdentity() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val user = AndroidPhotoFileIo.currentUserId()
         val authority = PhotoAssetIdentity.PHOTO_PICKER_LOCAL_AUTHORITY
         val uri = Uri.parse("content://media/picker/$user/$authority/media/42")
         val coordinate = GeoCoordinate(latitude = 47.7215, longitude = 12.8345)
-        val captured = Instant.parse("2026-01-02T00:01:00Z").toEpochMilli()
+        val captured = Instant.parse("2026-01-02T00:01:00.500Z").toEpochMilli()
         val file = jpeg()
         assertThat(PhotoMetadataCodec.stampCaptureMetadata(file, captured, coordinate, ZoneOffset.ofHours(-8))).isTrue()
+        ExifInterface(file).apply {
+            assertThat(getAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL)).isEqualTo("500")
+            setAttribute(ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, "5")
+            saveAttributes()
+        }
         val bytes = file.readBytes()
         shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
         val reader = PickedPhotoMatchReader(AndroidPhotoFileIo(context, dispatcher), dispatcher)

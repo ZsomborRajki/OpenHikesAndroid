@@ -173,6 +173,30 @@ class PhotoDiscoveryViewModelTest {
     }
 
     @Test
+    fun repickingAUriReplacesItsPreviewEvenIfItsIdentityChangedOrItNoLongerMatches() = runTest {
+        val viewModel = viewModel()
+        val replaced = "content://picker/replaced"
+        val stable = "content://picker/stable"
+        register(replaced, "old", start + 10_000L)
+        register(stable, "stable", start + 15_000L)
+        advanceUntilIdle()
+
+        viewModel.onAction(PhotoDiscoveryAction.PickedPhotos(listOf(replaced, stable)))
+        advanceUntilIdle()
+        assertThat(viewModel.results().selectedIds).containsExactly("old", "stable")
+
+        register(replaced, "new", start + 20_000L)
+        viewModel.onAction(PhotoDiscoveryAction.PickedPhotos(listOf(replaced)))
+        advanceUntilIdle()
+        assertThat(viewModel.results().selectedIds).containsExactly("new", "stable")
+
+        io.registerPickedUri(replaced, SeededPhotoGenerator.generateJpeg(0), "new")
+        viewModel.onAction(PhotoDiscoveryAction.PickedPhotos(listOf(replaced)))
+        advanceUntilIdle()
+        assertThat(viewModel.results().selectedIds).containsExactly("stable")
+    }
+
+    @Test
     fun routeEditDuringImportRequiresReviewingTheNewPlacement() = runTest {
         val viewModel = viewModel()
         val uri = "content://picker/pending"

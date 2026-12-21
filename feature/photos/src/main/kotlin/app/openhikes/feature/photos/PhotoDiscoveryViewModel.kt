@@ -139,6 +139,8 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val zone = ZoneId.systemDefault()
             for (uri in uris.distinct()) {
+                // A re-picked URI may now resolve to another asset or have lost its capture time.
+                picks.values.removeAll { it.uri == uri }
                 when (val item = reader.inspect(uri, zone)) {
                     is PickedPhotoRead.Candidate -> {
                         picks[item.asset.localIdentifier] = ChosenPhoto(uri, item.asset, item.contentDigest)
