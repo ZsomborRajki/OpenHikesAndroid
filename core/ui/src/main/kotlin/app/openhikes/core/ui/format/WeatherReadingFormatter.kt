@@ -1,6 +1,8 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.PrecipitationUnit
+import app.openhikes.core.model.PressureUnit
 import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherUvCategory
 import app.openhikes.core.model.WeatherUvIndex
@@ -160,12 +162,13 @@ object WeatherReadingFormatter {
         }
     }
 
-    fun formatPressure(hpa: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+    fun formatPressure(hpa: Double?, unit: PressureUnit, locale: Locale = Locale.getDefault()): String {
         if (hpa == null || !hpa.isFinite()) return EM_DASH
         val units = LocaleUnits.of(locale)
         return when (unit) {
-            DistanceUnit.METRIC -> units.hectopascals.format(hpa, maxFractionDigits = 0)
-            DistanceUnit.IMPERIAL -> units.inchesOfMercury.format(hpa * HPA_TO_INHG, maxFractionDigits = INHG_DECIMALS)
+            PressureUnit.HECTOPASCALS -> units.hectopascals.format(hpa, maxFractionDigits = 0)
+            PressureUnit.INCHES_OF_MERCURY ->
+                units.inchesOfMercury.format(hpa * HPA_TO_INHG, maxFractionDigits = INHG_DECIMALS)
         }
     }
 
@@ -185,13 +188,13 @@ object WeatherReadingFormatter {
         }
     }
 
-    fun formatPrecipitation(mmPerHour: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+    fun formatPrecipitation(mmPerHour: Double?, unit: PrecipitationUnit, locale: Locale = Locale.getDefault()): String {
         if (mmPerHour == null || !mmPerHour.isFinite()) return EM_DASH
         val safeMm = mmPerHour.coerceAtLeast(0.0)
         val units = LocaleUnits.of(locale)
         return when (unit) {
-            DistanceUnit.METRIC -> units.millimetersPerHour.format(safeMm, maxFractionDigits = 1)
-            DistanceUnit.IMPERIAL -> units.inchesPerHour.format(safeMm / MM_PER_INCH, maxFractionDigits = 1)
+            PrecipitationUnit.MILLIMETERS_PER_HOUR -> units.millimetersPerHour.format(safeMm, maxFractionDigits = 1)
+            PrecipitationUnit.INCHES_PER_HOUR -> units.inchesPerHour.format(safeMm / MM_PER_INCH, maxFractionDigits = 1)
         }
     }
 

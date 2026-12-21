@@ -11,6 +11,8 @@ import androidx.core.text.util.LocalePreferences
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.PrecipitationUnit
+import app.openhikes.core.model.PressureUnit
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TemperatureUnit
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -60,14 +62,25 @@ private fun systemLocales(context: Context): Flow<Locale> = callbackFlow {
         ?: context.resources.configuration.locales[0]
 }
 
-internal fun regionalUnits(locale: Locale): RegionalUnits = RegionalUnits(
-    distance = regionalDistanceUnit(locale),
-    temperature = if (LocalePreferences.getTemperatureUnit(locale) == LocalePreferences.TemperatureUnit.FAHRENHEIT) {
-        TemperatureUnit.FAHRENHEIT
-    } else {
-        TemperatureUnit.CELSIUS
-    }
-)
+internal fun regionalUnits(locale: Locale): RegionalUnits {
+    val temperature = LocalePreferences.getTemperatureUnit(locale)
+    val pressure = preferredUnit(locale, MeasureUnit.HECTOPASCAL, "baromtrc", STANDARD_PRESSURE)
+    val rainfall = preferredUnit(locale, MillimetersPerHour, "rainfall", SAMPLE_RAIN_RATE)
+    return RegionalUnits(
+        distance = regionalDistanceUnit(locale),
+        temperature = if (temperature == LocalePreferences.TemperatureUnit.FAHRENHEIT) {
+            TemperatureUnit.FAHRENHEIT
+        } else {
+            TemperatureUnit.CELSIUS
+        },
+        pressure = if (pressure == MeasureUnit.INCH_HG) PressureUnit.INCHES_OF_MERCURY else PressureUnit.HECTOPASCALS,
+        precipitation = if (rainfall == InchesPerHour) {
+            PrecipitationUnit.INCHES_PER_HOUR
+        } else {
+            PrecipitationUnit.MILLIMETERS_PER_HOUR
+        }
+    )
+}
 
 /**
  * Honor an explicit Android measurement system first. Otherwise ask ICU which unit the region
@@ -78,13 +91,16 @@ private fun regionalDistanceUnit(locale: Locale): DistanceUnit = when (locale.ge
     "metric" -> DistanceUnit.METRIC
     "ussystem", "uksystem" -> DistanceUnit.IMPERIAL
     else -> {
-        val roadUnit = NumberFormatter.withLocale(locale)
-            .unit(MeasureUnit.METER)
-            .usage("road")
-            .format(ROAD_DISTANCE_METERS)
-            .outputUnit
+        val roadUnit = preferredUnit(locale, MeasureUnit.METER, "road", ROAD_DISTANCE_METERS)
         if (roadUnit == MeasureUnit.MILE) DistanceUnit.IMPERIAL else DistanceUnit.METRIC
     }
 }
 
+private fun preferredUnit(locale: Locale, inputUnit: MeasureUnit, usage: String, sample: Long): MeasureUnit =
+    NumberFormatter.withLocale(locale).unit(inputUnit).usage(usage).format(sample).outputUnit
+
+private val MillimetersPerHour = MeasureUnit.forIdentifier("millimeter-per-hour")
+private val InchesPerHour = MeasureUnit.forIdentifier("inch-per-hour")
+private const val STANDARD_PRESSURE = 1_013L
+private const val SAMPLE_RAIN_RATE = 10L
 private const val ROAD_DISTANCE_METERS = 5_000L

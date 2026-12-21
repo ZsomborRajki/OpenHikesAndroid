@@ -93,9 +93,11 @@ OpenHikesAndroid/
 region, independently of the app language. `RegionalUnitsSource` honors a
 measurement system override, otherwise using ICU’s road distance for miles
 or kilometers. Android’s temperature preference is independent, so a phone
-can show miles and Celsius. Changes reach active collectors without a
-restart. Proto field 1, the former manual distance unit, is reserved and
-ignored. Hike data keeps its original measurements.
+can show miles and Celsius. Weather pressure and rainfall use their own
+ICU conventions, so road miles don’t change those readings to inches.
+Changes reach active collectors without a restart. Proto field 1, the former
+manual distance unit, is reserved and ignored. Hike data keeps its original
+measurements.
 
 ## Storage, backup & device-transfer layout
 

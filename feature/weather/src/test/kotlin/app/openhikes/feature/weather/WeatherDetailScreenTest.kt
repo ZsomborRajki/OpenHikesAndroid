@@ -71,6 +71,33 @@ class WeatherDetailScreenTest {
     private val juneau = GeoCoordinate(latitude = 58.3019, longitude = -134.4197)
 
     @Test
+    fun roadMilesKeepMetricRainfallAndPressureInAUkForecast() {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now).copy(
+            conditions = WeatherTestFixtures.conditions(precipitationMmPerHour = 2.5)
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherDetailScreen(
+                    uiState = WeatherDetailUiState(
+                        badgeState = WeatherBadgeState.Reading(snapshot, WeatherSubject.Me(juneau)),
+                        units = RegionalUnits(distance = DistanceUnit.IMPERIAL),
+                        nowEpochMillis = now
+                    ),
+                    onClose = {},
+                    onRetry = {},
+                    onOpenUrl = {},
+                    locale = Locale.UK
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("6.2 mi").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("1,013 hPa").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("2.5 mm/h").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun talkBackHearsAChangedTownOnceAndNotForOtherUpdatesOrRotation() {
         val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
         val trail = WeatherSubject.Trail(WeatherTestFixtures.THUMSEE_COORDINATE, HikeId("h1"), "Thumsee Loop")

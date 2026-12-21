@@ -6,6 +6,8 @@ import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.PrecipitationUnit
+import app.openhikes.core.model.PressureUnit
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TemperatureUnit
 import com.google.common.truth.Truth.assertThat
@@ -23,6 +25,13 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35, 36])
 class RegionalUnitsSourceTest {
+    private val usUnits = RegionalUnits(
+        distance = DistanceUnit.IMPERIAL,
+        temperature = TemperatureUnit.FAHRENHEIT,
+        pressure = PressureUnit.INCHES_OF_MERCURY,
+        precipitation = PrecipitationUnit.INCHES_PER_HOUR
+    )
+
     @Test
     @Config(qualifiers = "en-rUS")
     fun aRunningObserverFollowsThePhoneRegionEvenWithADifferentAppLanguage() = runTest {
@@ -31,7 +40,7 @@ class RegionalUnitsSourceTest {
         val source = RegionalUnitsSource(germanApp, backgroundScope, StandardTestDispatcher(testScheduler))
 
         source.changes.test {
-            assertThat(awaitItem()).isEqualTo(RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT))
+            assertThat(awaitItem()).isEqualTo(usUnits)
 
             RuntimeEnvironment.setQualifiers("en-rGB")
             app.sendBroadcast(Intent(Intent.ACTION_LOCALE_CHANGED))
@@ -73,11 +82,18 @@ class RegionalUnitsSourceTest {
         assertWithMessage("United Kingdom").that(regionalUnits(Locale.UK))
             .isEqualTo(RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.CELSIUS))
         assertWithMessage("United States").that(regionalUnits(Locale.US))
-            .isEqualTo(RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT))
+            .isEqualTo(usUnits)
         assertWithMessage("Fahrenheit in Germany").that(regionalUnits(Locale.forLanguageTag("de-DE-u-mu-fahrenhe")))
             .isEqualTo(RegionalUnits(DistanceUnit.METRIC, TemperatureUnit.FAHRENHEIT))
         assertWithMessage("Celsius with miles").that(regionalUnits(Locale.forLanguageTag("en-US-u-mu-celsius")))
-            .isEqualTo(RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.CELSIUS))
+            .isEqualTo(usUnits.copy(temperature = TemperatureUnit.CELSIUS))
+    }
+
+    @Test
+    fun barometricPressureAndRainfallFollowRegionIndependentlyOfRoadMiles() {
+        assertThat(regionalUnits(Locale.forLanguageTag("fr-FR-u-rg-gbzzzz")))
+            .isEqualTo(RegionalUnits(distance = DistanceUnit.IMPERIAL))
+        assertThat(regionalUnits(Locale.forLanguageTag("fr-FR-u-rg-uszzzz"))).isEqualTo(usUnits)
     }
 
     private fun assertUnit(tag: String, expected: DistanceUnit) {

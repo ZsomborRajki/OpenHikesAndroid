@@ -1,6 +1,8 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.PrecipitationUnit
+import app.openhikes.core.model.PressureUnit
 import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherUvCategory
 import app.openhikes.core.model.WeatherUvIndex
@@ -68,17 +70,17 @@ class WeatherReadingFormatterTest {
 
     @Test
     fun pressureVisibilityPrecipitationUvAndChanceFloorFormatByUnit() {
-        assertThat(WeatherReadingFormatter.formatPressure(1013.2, DistanceUnit.METRIC, Locale.US))
+        assertThat(WeatherReadingFormatter.formatPressure(1013.2, PressureUnit.HECTOPASCALS, Locale.US))
             .isEqualTo("1,013 hPa")
-        assertThat(WeatherReadingFormatter.formatPressure(1013.2, DistanceUnit.IMPERIAL, Locale.US))
+        assertThat(WeatherReadingFormatter.formatPressure(1013.2, PressureUnit.INCHES_OF_MERCURY, Locale.US))
             .isEqualTo("29.92 inHg")
         assertThat(WeatherReadingFormatter.formatVisibility(10_000.0, DistanceUnit.METRIC, Locale.US))
             .isEqualTo("10 km")
         assertThat(WeatherReadingFormatter.formatVisibility(10_000.0, DistanceUnit.IMPERIAL, Locale.US))
             .isEqualTo("6.2 mi")
-        assertThat(WeatherReadingFormatter.formatPrecipitation(2.5, DistanceUnit.METRIC, Locale.US))
+        assertThat(WeatherReadingFormatter.formatPrecipitation(2.5, PrecipitationUnit.MILLIMETERS_PER_HOUR, Locale.US))
             .isEqualTo("2.5 mm/h")
-        assertThat(WeatherReadingFormatter.formatPrecipitation(25.4, DistanceUnit.IMPERIAL, Locale.US))
+        assertThat(WeatherReadingFormatter.formatPrecipitation(25.4, PrecipitationUnit.INCHES_PER_HOUR, Locale.US))
             .isEqualTo("1 in/h")
         val moderate = WeatherUvIndex(3, WeatherUvCategory.MODERATE)
         assertThat(WeatherReadingFormatter.formatUvIndex(moderate, words, Locale.US))
@@ -86,9 +88,10 @@ class WeatherReadingFormatterTest {
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.04, Locale.US)).isNull()
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(null, Locale.US)).isNull()
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.05, Locale.US)).isEqualTo("5%")
-        assertThat(WeatherReadingFormatter.formatPressure(null, DistanceUnit.METRIC, Locale.US)).isEqualTo("—")
+        assertThat(WeatherReadingFormatter.formatPressure(null, PressureUnit.HECTOPASCALS, Locale.US)).isEqualTo("—")
         assertThat(WeatherReadingFormatter.formatVisibility(null, DistanceUnit.METRIC, Locale.US)).isEqualTo("—")
-        assertThat(WeatherReadingFormatter.formatPrecipitation(null, DistanceUnit.METRIC, Locale.US)).isEqualTo("—")
+        assertThat(WeatherReadingFormatter.formatPrecipitation(null, PrecipitationUnit.MILLIMETERS_PER_HOUR, Locale.US))
+            .isEqualTo("—")
         assertThat(WeatherReadingFormatter.formatPercentage(null, Locale.US)).isEqualTo("—")
     }
 

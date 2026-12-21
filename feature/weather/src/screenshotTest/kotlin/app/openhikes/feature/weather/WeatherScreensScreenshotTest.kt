@@ -13,6 +13,8 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PrecipitationUnit
+import app.openhikes.core.model.PressureUnit
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherAlertSeverity
@@ -160,7 +162,12 @@ fun WeatherDetailStormNightAlertsImperialPreview() {
                     WeatherSubject.Me(PREVIEW_COORD)
                 ),
                 forecastTimeZoneId = PREVIEW_ZONE,
-                units = RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT),
+                units = RegionalUnits(
+                    distance = DistanceUnit.IMPERIAL,
+                    temperature = TemperatureUnit.FAHRENHEIT,
+                    pressure = PressureUnit.INCHES_OF_MERCURY,
+                    precipitation = PrecipitationUnit.INCHES_PER_HOUR
+                ),
                 nowEpochMillis = PREVIEW_NOW_MILLIS
             ),
             onClose = {},

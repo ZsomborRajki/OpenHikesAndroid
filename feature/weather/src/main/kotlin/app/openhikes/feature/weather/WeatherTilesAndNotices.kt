@@ -590,12 +590,12 @@ private fun buildContextTiles(conditions: WeatherConditions, units: RegionalUnit
             conditions.pressureHpa,
             stringResource(R.string.weather_tile_pressure),
             OpenHikesIcons.Speed
-        ) { WeatherReadingFormatter.formatPressure(it, units.distance) },
+        ) { WeatherReadingFormatter.formatPressure(it, units.pressure) },
         spec(
             conditions.precipitationMmPerHour,
             stringResource(R.string.weather_tile_precipitation),
             OpenHikesIcons.Rainy
-        ) { WeatherReadingFormatter.formatPrecipitation(it, units.distance) }
+        ) { WeatherReadingFormatter.formatPrecipitation(it, units.precipitation) }
     )
 }
 
