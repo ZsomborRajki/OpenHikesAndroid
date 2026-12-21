@@ -18,9 +18,14 @@ internal class HikeSaveRequests(hikeId: HikeId, private val savedState: SavedSta
     private val key = "hikeSaveRequest:${hikeId.value}"
     private val current = MutableStateFlow(
         savedState.get<ArrayList<String>>(key)?.takeIf { it.size == SAVED_FIELD_COUNT }?.let { fields ->
-            val (id, formatName, fileName, waiting) = fields
+            val formatName = fields[FORMAT_FIELD]
             val format = HikeExportFormat.entries.firstOrNull { it.name == formatName } ?: return@let null
-            HikeSaveRequest(id, format, fileName, waiting.toBoolean())
+            HikeSaveRequest(
+                id = fields[ID_FIELD],
+                format = format,
+                fileName = fields[FILE_NAME_FIELD],
+                waitingForResult = fields[WAITING_FIELD].toBoolean()
+            )
         }
     )
     val request = current.asStateFlow()
@@ -47,6 +52,10 @@ internal class HikeSaveRequests(hikeId: HikeId, private val savedState: SavedSta
     }
 
     private companion object {
+        const val ID_FIELD = 0
+        const val FORMAT_FIELD = 1
+        const val FILE_NAME_FIELD = 2
+        const val WAITING_FIELD = 3
         const val SAVED_FIELD_COUNT = 4
     }
 }
