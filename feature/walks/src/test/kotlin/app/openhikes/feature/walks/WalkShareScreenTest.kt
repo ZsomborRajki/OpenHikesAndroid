@@ -233,6 +233,36 @@ class WalkShareScreenTest {
     }
 
     @Test
+    fun placementFollowsTheRenderedCenterAtARegionBoundary() {
+        val bitmap = samplePhotoBitmap()
+        val base = sampleEditorState(bitmap)
+        var state by mutableStateOf(base.copy(layout = base.layout.copy(format = WalkShareFormat.SQUARE)))
+        setEditor {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(modifier = Modifier.size(width = 409.dp, height = 700.dp)) {
+                    WalkShareTestScreen(state) { }
+                }
+            }
+        }
+
+        val card = cardBounds()
+        val boundary = card.width.value / 3.0
+        val route = composeRule.onNodeWithTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.ROUTE.rawValue))
+        for (center in listOf(boundary - 0.1, boundary + 0.1)) {
+            composeRule.runOnIdle {
+                val placement = WalkShareWidgetPlacement(WalkSharePoint(center / card.width.value, 0.5), 1.0)
+                state = state.copy(layout = state.layout.withPlacement(WalkShareWidget.ROUTE, placement))
+            }
+            val bounds = route.getUnclippedBoundsInRoot()
+            val renderedCenter = bounds.left.value - card.left.value + bounds.width.value / 2.0
+            val region = if (renderedCenter < boundary) "Left" else "Center"
+            assertThat(route.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+                .isEqualTo("$region, at 100%")
+        }
+        bitmap.recycle()
+    }
+
+    @Test
     fun editorTogglesControlsBesideTheBoxEditsStylesAndEnforcesFigureLimit() {
         val bitmap = samplePhotoBitmap()
         var state by mutableStateOf(sampleEditorState(bitmap))

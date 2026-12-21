@@ -4,12 +4,6 @@ import android.content.Context
 import android.content.res.Resources
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WalkShareFigures
@@ -18,7 +12,6 @@ import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRegion
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStat
-import app.openhikes.core.model.drawnCenter
 import app.openhikes.core.model.region
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.uppercaseForLabel
@@ -151,38 +144,14 @@ object WalkShareFormatting {
         WalkShareStat.menuOrder.associateWith { stat -> context.getString(captionRes(stat)) }
 
     internal fun spokenPlacement(
-        centerFraction: WalkSharePoint,
-        boxSize: WalkShareSize,
+        drawnCenter: WalkSharePoint,
         scale: Double,
         canvas: WalkShareSize,
         resources: Resources
     ): String {
-        val center = WalkShareLayout.drawnCenter(centerFraction, boxSize, canvas)
-        val region = WalkShareLayout.region(center = center, canvas = canvas)
+        val region = WalkShareLayout.region(center = drawnCenter, canvas = canvas)
         val regionLabel = resources.getString(regionRes(region))
         val percent = (scale * PERCENT_SCALE).roundToInt()
         return resources.getString(R.string.walk_share_spoken_placement, regionLabel, percent)
-    }
-}
-
-/** Uses the committed box's fitted dimensions, with the same pixel rounding as its layout. */
-@Composable
-internal fun rememberWalkSharePlacement(
-    centerFraction: WalkSharePoint,
-    drawing: WalkShareBoxDrawing,
-    canvas: WalkShareSize
-): String {
-    val resources = LocalResources.current
-    val configuration = LocalConfiguration.current
-    val density = LocalDensity.current
-    return remember(centerFraction, drawing, canvas, resources, configuration, density) {
-        val unitDp = WalkShareLayout.unit(canvas).toFloat()
-        val boxSize = with(density) {
-            WalkShareSize(
-                width = (drawing.size.width * unitDp).dp.roundToPx().toDp().value.toDouble(),
-                height = (drawing.size.height * unitDp).dp.roundToPx().toDp().value.toDouble()
-            )
-        }
-        WalkShareFormatting.spokenPlacement(centerFraction, boxSize, drawing.metric.toDouble(), canvas, resources)
     }
 }

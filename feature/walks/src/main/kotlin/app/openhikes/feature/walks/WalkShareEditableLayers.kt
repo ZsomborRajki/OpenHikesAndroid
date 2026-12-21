@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -47,13 +46,11 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.model.WalkShareGround
 import app.openhikes.core.model.WalkShareGuides
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePhotoFrame
-import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRect
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStep
@@ -65,9 +62,7 @@ import app.openhikes.core.model.target
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.abs
 import kotlin.math.hypot
-import kotlin.math.roundToInt
 
-private const val HALF_FACTOR = 2.0
 private const val ZOOM_TOLERANCE = 0.005f
 private val GuideLineWidth = 1.dp
 
@@ -442,36 +437,6 @@ private fun otherFrames(
 ): List<WalkShareRect> = WalkShareWidget.entries
     .filter { it != widget && frames.liveFrame(it) != null }
     .mapNotNull { frames.drawnFrame(it, layout, canvas) }
-
-/**
- * Single-pass unconstrained layout measuring a share box at its natural size and clamping its
- * center inside [canvasSize]'s margins and above the wordmark band on the very first pass.
- */
-@Composable
-private fun WalkShareClampedBoxLayout(
-    centerFraction: WalkSharePoint,
-    canvasSize: WalkShareSize,
-    onMeasuredBoxSize: (WalkShareSize) -> Unit,
-    content: @Composable () -> Unit
-) {
-    Layout(
-        content = content,
-        modifier = Modifier.fillMaxSize()
-    ) { measurables, constraints ->
-        val placeable = measurables.first().measure(Constraints())
-        val measuredDp = WalkShareSize(
-            width = (placeable.width / density).toDouble(),
-            height = (placeable.height / density).toDouble()
-        )
-        onMeasuredBoxSize(measuredDp)
-        val clamped = WalkShareLayout.drawnCenter(centerFraction, measuredDp, canvasSize)
-        val leftPx = (clamped.x * density - placeable.width / HALF_FACTOR).roundToInt()
-        val topPx = (clamped.y * density - placeable.height / HALF_FACTOR).roundToInt()
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            placeable.place(leftPx, topPx)
-        }
-    }
-}
 
 private fun commitBoxGesture(commit: BoxGestureCommit, gesture: BoxGesture, onAction: (WalkShareAction) -> Unit) {
     if (gesture.wasTap) {

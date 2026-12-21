@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStat
+import app.openhikes.core.model.drawnCenter
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneId
@@ -112,8 +114,7 @@ class WalkShareFormattingTest {
     @Test
     fun spokenPlacementNamesUsableNinthAndPercentScale() {
         val spoken = WalkShareFormatting.spokenPlacement(
-            centerFraction = WalkSharePoint(x = 60.0 / 400.0, y = 40.0 / 800.0),
-            boxSize = WalkShareSize(50.0, 40.0),
+            drawnCenter = WalkSharePoint(x = 60.0, y = 40.0),
             scale = 1.5,
             canvas = WalkShareSize(width = 400.0, height = 800.0),
             resources = context.resources
@@ -125,12 +126,14 @@ class WalkShareFormattingTest {
 
     @Test
     fun wideBoxesAtEitherBottomAnchorAreReadAsBottom() {
+        val canvas = WalkShareSize(300.0, 300.0)
+        val box = WalkShareSize(240.0, 90.0)
         for (anchor in listOf(0.0, 1.0)) {
+            val drawnCenter = WalkShareLayout.drawnCenter(WalkSharePoint(anchor, 1.0), box, canvas)
             val spoken = WalkShareFormatting.spokenPlacement(
-                centerFraction = WalkSharePoint(anchor, 1.0),
-                boxSize = WalkShareSize(240.0, 90.0),
+                drawnCenter = drawnCenter,
                 scale = 1.25,
-                canvas = WalkShareSize(300.0, 300.0),
+                canvas = canvas,
                 resources = context.resources
             )
 
