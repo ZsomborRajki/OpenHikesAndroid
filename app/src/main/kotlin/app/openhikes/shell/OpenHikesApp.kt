@@ -199,7 +199,7 @@ fun OpenHikesApp(
         showDeniedNotice = state.showMyLocationDeniedNotice,
         callbacks = shellViewModel.createMyLocationPermissionCallbacks()
     )
-    TemporaryLibraryNoticeHost(state.showsTemporaryLibraryNotice, shellViewModel::onDismissTemporaryLibraryNotice)
+    TemporaryLibraryNoticeHost(shellViewModel.temporaryLibraryChrome)
 
     OpenHikesShellContent(
         trailMapRenderer = trailMapRenderer,
@@ -284,8 +284,7 @@ private data class CollectedShellAppState(
     val photoAlert: app.openhikes.core.map.PhotoCaptureAlert?,
     val openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     val myLocationPermissionRequest: Long?,
-    val showMyLocationDeniedNotice: Boolean,
-    val showsTemporaryLibraryNotice: Boolean
+    val showMyLocationDeniedNotice: Boolean
 )
 
 @Composable
@@ -313,8 +312,7 @@ private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedSh
     photoAlert = shellViewModel.photoAlert.collectAsStateWithLifecycle().value,
     openLibraryLineHikeRequest = shellViewModel.openHikeFromMapRequest.collectAsStateWithLifecycle().value,
     myLocationPermissionRequest = shellViewModel.myLocationPermissionRequest.collectAsStateWithLifecycle().value,
-    showMyLocationDeniedNotice = shellViewModel.showMyLocationDeniedNotice.collectAsStateWithLifecycle().value,
-    showsTemporaryLibraryNotice = shellViewModel.showsTemporaryLibraryNotice.collectAsStateWithLifecycle().value
+    showMyLocationDeniedNotice = shellViewModel.showMyLocationDeniedNotice.collectAsStateWithLifecycle().value
 )
 
 @Composable

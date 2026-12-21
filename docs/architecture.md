@@ -158,7 +158,20 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   open to it: `allowDataLossOnRecovery = false` stops the retry-then-delete,
   and `KeepingCallback` answers SQLite's corruption report by closing the file
   rather than deleting it, so a report while opening turns the launch temporary
-  as well.
+  as well. If SQLite confirms corruption and neither file failed to open for
+  another reason, the launch notice offers backup recovery. The existing
+  importer builds a replacement pair and photo directory in isolation. If
+  only the device-local database was damaged, the replacement starts with a
+  copy of the healthy portable library and its photos. If only the portable
+  database was damaged, recovery keeps the device’s Trail Maker drawing, recent
+  stops, and Health Connect links. Hike-local state is rebuilt from the restored
+  trails, and queued Health Connect changes from the damaged library are cleared.
+  OpenHikes opens and checks the replacements before a journaled swap. An
+  interrupted swap rolls back before the next Room open, and a committed swap
+  opens the replacement on the next process launch. Both original databases,
+  their sidecars, and the original photo directory stay together in
+  `noBackupFilesDir/library-recovery/`.
+  Settings offers explicit removal of these files in *Backup*.
   `LibraryStorage` (`:core:common`) answers `TEMPORARY` for such a launch, and
   the map shell shows *Saved Hikes Unavailable*. The empty stand-in is no
   evidence any hike is gone, so every consumer that reconciles against the

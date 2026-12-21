@@ -29,6 +29,9 @@ interface HealthConnectExportDao {
     @Query("DELETE FROM health_connect_export WHERE hike_id = :hikeId AND version = :version")
     suspend fun forget(hikeId: String, version: Long): Int
 
+    @Query("UPDATE health_connect_export SET is_owed = 0 WHERE is_owed = 1")
+    suspend fun clearOwedForRecovery()
+
     /**
      * Files a new owed version for [hikeId], newer than any before it even when the clock reads
      * earlier, keeping whether Health Connect was ever asked.
