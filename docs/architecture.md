@@ -122,7 +122,9 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   file a tile holding the archive it came from and its bytes, written to a
   temporary file and renamed. They expire seven days after they were fetched
   and are trimmed to about 200 MB, the ones fetched longest ago first; Android
-  may clear them sooner, and *Clear Map Cache* does.
+  may clear them sooner, and *Clear Map Cache* does. One writer at a time: a
+  tile asked for before a clear, or from an archive no longer in use, is drawn
+  but not written.
 - **Map tiles kept with hikes (*Auto-Save Tiles*):** `FileKeptTileStore`
   (`:core:data`) keeps them in `noBackupFilesDir/kept-map-tiles/`: each tile once
   under `tiles/<source>/<z>/<x>/<y>.tile`, and each hike's claims in
@@ -515,8 +517,9 @@ decision diverges them:
   nearest parent one does hold, up to four zooms out (`MvtOverzoom`). The live
   map's sources ask for the server's deepest zoom with or without a connection
   and are one and the same through a drop (`OpenHikesVectorSourceSpec`): they
-  are made anew once the connection is back only if a tile was missing or drawn
-  from a parent meanwhile (`MissingMapTiles`). Ground with no tile at all shows
+  are made anew once the connection is back only if a tile they asked for before
+  that was answered by neither a downloaded country nor the archive in use
+  (`MissingMapTiles`). Ground with no tile at all shows
   the palette's `empty` gray, never the water color; the sea is a water polygon
   at every zoom.
 - **Auto-Save Tiles:** while the switch is on and a hike is selected

@@ -152,7 +152,7 @@ class OpenHikesMapResourceProviderTest {
                 reliefSquaresSource = NoReliefSquares,
                 renderer = OpenHikesReliefTileRenderer(),
                 tileNetworkPolicy = policy,
-                missingTiles = MissingMapTiles(),
+                missingTiles = MissingReliefTiles(),
                 defaultDispatcher = dispatcher
             ),
             glyphs = OpenHikesGlyphResourceProvider(rasterizer = { _, _ -> null }, defaultDispatcher = dispatcher),

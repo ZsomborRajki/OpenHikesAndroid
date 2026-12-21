@@ -31,19 +31,20 @@ class TileUnavailableException(message: String) : IOException(message)
 class OpenHikesBasemapTileProvider @Inject constructor(
     offlineArchives: OfflineTileArchiveSource,
     networkClient: VectorTileNetworkClient,
-    keptTiles: KeptVectorTiles,
-    missingTiles: MissingMapTiles
+    keptTiles: KeptVectorTiles
 ) : VectorTileProvider {
     private val resolver = VectorTileResolver(
         source = KeptTileSource.OPENHIKES_BASEMAP,
         readCountry = offlineArchives::readBasemapTile,
         fetch = networkClient::fetchBasemapTile,
         readBrowsed = networkClient::heldBasemapTile,
-        keptTiles = keptTiles,
-        missingTiles = missingTiles
+        keptTiles = keptTiles
     )
 
     override suspend fun loadTile(tile: TileCoordinate): ByteArray = resolver.resolve(tile)
+
+    /** This provider for one set of the live map's sources, noting in [missingTiles] what it could not answer. */
+    internal fun notingIn(missingTiles: MissingMapTiles): VectorTileProvider = resolver.notingIn(missingTiles)
 }
 
 /**
@@ -55,19 +56,20 @@ class OpenHikesBasemapTileProvider @Inject constructor(
 class OpenHikesExtrasTileProvider @Inject constructor(
     offlineArchives: OfflineTileArchiveSource,
     networkClient: VectorTileNetworkClient,
-    keptTiles: KeptVectorTiles,
-    missingTiles: MissingMapTiles
+    keptTiles: KeptVectorTiles
 ) : VectorTileProvider {
     private val resolver = VectorTileResolver(
         source = KeptTileSource.OPENHIKES_EXTRAS,
         readCountry = offlineArchives::readExtrasTile,
         fetch = networkClient::fetchExtrasTile,
         readBrowsed = networkClient::heldExtrasTile,
-        keptTiles = keptTiles,
-        missingTiles = missingTiles
+        keptTiles = keptTiles
     )
 
     override suspend fun loadTile(tile: TileCoordinate): ByteArray = resolver.resolve(tile)
+
+    /** This provider for one set of the live map's sources, noting in [missingTiles] what it could not answer. */
+    internal fun notingIn(missingTiles: MissingMapTiles): VectorTileProvider = resolver.notingIn(missingTiles)
 }
 
 /**
@@ -82,34 +84,43 @@ class OpenHikesExtrasTileProvider @Inject constructor(
  * only a shallower one is held: a country downloaded without its extra detail, or ground looked at
  * or kept only from further out.
  *
- * A tile that is unavailable, or drawn from an ancestor, is noted in [missingTiles], so the map
- * asks for it again once there is a connection.
+ * A tile answered by neither a country nor the archive in use is noted for the live map
+ * ([notingIn]), which asks for it again once there is a connection. A tile kept near a hike is
+ * among them: it answers only where nothing fetched in the last week does, so it may be long out of
+ * date. So is an older archive's copy, and neither is offered for keeping.
  */
 private class VectorTileResolver(
     private val source: KeptTileSource,
     private val readCountry: (TileAddress) -> ByteArray?,
     private val fetch: suspend (TileAddress) -> VectorTileFetchResult,
     private val readBrowsed: suspend (TileAddress) -> ByteArray?,
-    private val keptTiles: KeptVectorTiles,
-    private val missingTiles: MissingMapTiles
+    private val keptTiles: KeptVectorTiles
 ) {
-    suspend fun resolve(tile: TileCoordinate): ByteArray {
+    fun notingIn(missingTiles: MissingMapTiles): VectorTileProvider = object : VectorTileProvider {
+        override suspend fun loadTile(tile: TileCoordinate): ByteArray {
+            val asked = missingTiles.asked()
+            return resolve(tile, onMissing = { missingTiles.note(asked) })
+        }
+    }
+
+    suspend fun resolve(tile: TileCoordinate, onMissing: () -> Unit = {}): ByteArray {
         val address = TileAddress(z = tile.zoomLevel, x = tile.x.toInt(), y = tile.y.toInt())
         if (!address.isValid) return EMPTY_TILE
-        return readCountry(address) ?: when (val fetched = fetch(address)) {
-            is VectorTileFetchResult.Tile -> fetched.bytes.also { keptTiles.offer(keptKey(address), it) }
-            VectorTileFetchResult.Missing -> EMPTY_TILE
-            VectorTileFetchResult.Offline -> keptTiles.read(keptKey(address)) ?: run {
-                missingTiles.note()
-                drawnFromAncestor(address)
-                    ?: throw TileUnavailableException("Offline and nothing on this device holds $address")
-            }
+        readCountry(address)?.let { return it }
+        val fetched = fetch(address)
+        val isCurrent = fetched == VectorTileFetchResult.Missing ||
+            (fetched is VectorTileFetchResult.Tile && !fetched.isOutdated)
+        if (!isCurrent) onMissing()
+        return when (fetched) {
+            is VectorTileFetchResult.Tile ->
+                fetched.bytes.also { if (isCurrent) keptTiles.offer(keptKey(address), it) }
 
-            VectorTileFetchResult.Unavailable, VectorTileFetchResult.Refused ->
-                keptTiles.read(keptKey(address)) ?: run {
-                    missingTiles.note()
-                    throw TileUnavailableException("Transient vector tile failure ($fetched) for $address")
-                }
+            VectorTileFetchResult.Missing -> EMPTY_TILE
+            VectorTileFetchResult.Offline -> keptTiles.read(keptKey(address)) ?: drawnFromAncestor(address)
+                ?: throw TileUnavailableException("Offline and nothing on this device holds $address")
+
+            VectorTileFetchResult.Unavailable, VectorTileFetchResult.Refused -> keptTiles.read(keptKey(address))
+                ?: throw TileUnavailableException("Transient vector tile failure ($fetched) for $address")
         }
     }
 

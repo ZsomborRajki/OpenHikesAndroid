@@ -8,10 +8,11 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The OpenHikes map's tiles the hiker has looked at, so that ground draws again with no signal: the
@@ -32,6 +33,10 @@ import kotlin.math.abs
  * - **An empty tile is kept too.** It is the server's answer for ground it has nothing on, and
  *   without it that ground would count as missing once the signal drops.
  *
+ * One writer at a time: a write with the trim it sets off, or a clear. So a trim never removes a file
+ * written since it listed the directory. A load notes [clears] before it reads or asks for anything,
+ * and what it brings back after a later clear is drawn but not kept.
+ *
  * Reads and writes of the disk block: [VectorTileNetworkClient] makes them on the I/O dispatcher.
  */
 @Singleton
@@ -39,7 +44,8 @@ class BrowsedVectorTiles internal constructor(
     directory: File,
     private val clock: OpenHikesClock,
     private val maxBytes: Long,
-    private val trimAfterBytes: Long
+    private val trimAfterBytes: Long,
+    disk: CacheDisk = SystemCacheDisk
 ) : RefetchableCache {
     @Inject
     constructor(
@@ -47,21 +53,32 @@ class BrowsedVectorTiles internal constructor(
         clock: OpenHikesClock
     ) : this(directory, clock, maxBytes = MAX_BYTES, trimAfterBytes = TRIM_AFTER_BYTES)
 
-    private val files = CacheDirectory(directory, FILE_EXTENSION, clock)
+    private val files = CacheDirectory(directory, FILE_EXTENSION, clock, disk = disk)
     private val onDisk = DirectoryRefetchableCache(directory)
 
+    /** Held by whoever changes the disk. */
+    private val writing = Mutex()
+
     /** Starts at the threshold, so a launch's first write trims what expired since the last. */
-    private val writtenSinceTrim = AtomicLong(trimAfterBytes)
-    private val memory = object : LinkedHashMap<String, ByteArray>(MEMORY_CAPACITY, LOAD_FACTOR, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ByteArray>?): Boolean =
+    private var writtenSinceTrim = trimAfterBytes
+    private val memory = object : LinkedHashMap<String, StoredTile>(MEMORY_CAPACITY, LOAD_FACTOR, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StoredTile>?): Boolean =
             size > MEMORY_CAPACITY
     }
 
-    /** The bytes held in memory for [url], empty for an empty tile, or `null`. */
-    internal fun inMemory(url: String): ByteArray? = synchronized(memory) { memory[url] }
+    /** How often the cache was cleared, changed together with [memory]. */
+    private var clearCount = 0
 
-    internal fun holdInMemory(url: String, bytes: ByteArray) {
-        synchronized(memory) { memory[url] = bytes }
+    /** What a load passes to [holdInMemory] and [write], read before it looks for its tile. */
+    internal fun clears(): Int = synchronized(memory) { clearCount }
+
+    /** The bytes held in memory for [url], empty for an empty tile, or `null` without any under seven days old. */
+    internal fun inMemory(url: String): ByteArray? = synchronized(memory) { memory[url] }
+        ?.takeUnless { isExpired(it.fetchedAtMillis) }?.bytes
+
+    /** Holds [tile] under [url], unless the cache was cleared since [clearsBefore] was read. */
+    internal fun holdInMemory(url: String, tile: StoredTile, clearsBefore: Int) {
+        synchronized(memory) { if (clearsBefore == clearCount) memory[url] = tile }
     }
 
     /** The copy on disk under [name], from whichever archive, or `null` when there is none under seven days old. */
@@ -69,23 +86,34 @@ class BrowsedVectorTiles internal constructor(
         files.open()
         val file = files.file(name)
         return try {
-            val age = clock.nowEpochMillis() - file.lastModified()
-            // A clock set back a little makes a copy look newer than now, which it may well be.
-            if (abs(age) > EXPIRY_MILLIS) null else StoredTile.decode(file.readBytes())
+            val fetchedAt = file.lastModified()
+            if (isExpired(fetchedAt)) null else StoredTile.decode(file.readBytes(), fetchedAt)
         } catch (_: IOException) {
             // No such file, or one cut short.
             null
         }
     }
 
-    internal fun write(name: String, tile: StoredTile) {
+    /**
+     * Keeps [tile] on disk under [name], unless the cache was cleared since [clearsBefore] was read or its
+     * archive is no longer the one in use: a slow answer from an older archive would otherwise
+     * replace the tile the one in use has given since.
+     */
+    internal suspend fun write(name: String, tile: StoredTile, clearsBefore: Int, isArchiveInUse: () -> Boolean) {
         val encoded = tile.encode()
-        if (!files.write(name, encoded)) return
-        // An empty tile's few bytes still take a block of the disk.
-        if (writtenSinceTrim.addAndGet(maxOf(encoded.size.toLong(), DISK_BLOCK_BYTES)) < trimAfterBytes) return
-        writtenSinceTrim.set(0L)
-        files.trim(maxFiles = MAX_FILES, maxBytes = maxBytes, maxAgeMillis = EXPIRY_MILLIS)
+        writing.withLock {
+            if (clearsBefore != clears() || !isArchiveInUse() || !files.write(name, encoded)) return
+            // An empty tile's few bytes still take a block of the disk.
+            writtenSinceTrim += maxOf(encoded.size.toLong(), DISK_BLOCK_BYTES)
+            if (writtenSinceTrim < trimAfterBytes) return
+            writtenSinceTrim = 0L
+            files.trim(maxFiles = MAX_FILES, maxBytes = maxBytes, maxAgeMillis = EXPIRY_MILLIS)
+        }
     }
+
+    /** By how far from now it was fetched: a clock set back a little makes a tile look newer than now. */
+    private fun isExpired(fetchedAtMillis: Long): Boolean =
+        abs(clock.nowEpochMillis() - fetchedAtMillis) > EXPIRY_MILLIS
 
     override suspend fun byteCount(): Long = onDisk.byteCount()
 
@@ -96,12 +124,20 @@ class BrowsedVectorTiles internal constructor(
      * written again, and that ground would be blank at the next launch without a signal.
      */
     override suspend fun clear() {
-        synchronized(memory) { memory.clear() }
-        onDisk.clear()
+        writing.withLock {
+            synchronized(memory) {
+                clearCount++
+                memory.clear()
+            }
+            onDisk.clear()
+        }
     }
 
-    /** One tile as it is on disk: [archiveName], the length of [bytes], and [bytes], empty for an empty tile. */
-    internal class StoredTile(val archiveName: String, val bytes: ByteArray) {
+    /**
+     * One tile, whose [bytes] are empty for an empty tile. On disk it is [archiveName], the length of
+     * [bytes], and [bytes]; [fetchedAtMillis] is the file's own time.
+     */
+    internal class StoredTile(val archiveName: String, val bytes: ByteArray, val fetchedAtMillis: Long) {
         fun encode(): ByteArray = ByteArrayOutputStream(bytes.size + HEADER_ALLOWANCE).also { out ->
             DataOutputStream(out).use { data ->
                 data.writeUTF(archiveName)
@@ -114,12 +150,13 @@ class BrowsedVectorTiles internal constructor(
             private const val HEADER_ALLOWANCE = 64
 
             /** Throws [IOException] on a file cut short, as one written just before a power loss can be. */
-            fun decode(encoded: ByteArray): StoredTile = DataInputStream(encoded.inputStream()).use { data ->
-                val archiveName = data.readUTF()
-                val size = data.readInt()
-                if (size != data.available()) throw IOException("Expected $size bytes, found ${data.available()}")
-                StoredTile(archiveName, data.readBytes())
-            }
+            fun decode(encoded: ByteArray, fetchedAtMillis: Long): StoredTile =
+                DataInputStream(encoded.inputStream()).use { data ->
+                    val archiveName = data.readUTF()
+                    val size = data.readInt()
+                    if (size != data.available()) throw IOException("Expected $size bytes, found ${data.available()}")
+                    StoredTile(archiveName, data.readBytes(), fetchedAtMillis)
+                }
         }
     }
 

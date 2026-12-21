@@ -14,6 +14,7 @@ import app.openhikes.core.common.vectortile.MvtValue
 import app.openhikes.core.data.OfflineCountryArchives
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.InstalledCountryRecord
+import app.openhikes.core.model.KeptTileKey
 import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryFile
@@ -32,6 +33,7 @@ import app.openhikes.core.network.VectorTileNetworkClient
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -119,18 +121,21 @@ class OpenHikesVectorTileProvidersTest {
             val baseUrl = server.url("/").toString().trimEnd('/')
             val policy = SwitchedPolicy(isOnline = true)
             val missingTiles = MissingMapTiles()
-            val provider = createBasemapProvider(stubOfflineSource(), policy, baseUrl, dispatcher, missingTiles)
+            val provider =
+                createBasemapProvider(stubOfflineSource(), policy, baseUrl, dispatcher).notingIn(missingTiles)
             val viewed = TileCoordinate(14, 8_587L, 5_548L)
             assertThat(provider.loadTile(viewed)).isEqualTo(MVT_BYTES)
 
             policy.setOnline(false)
 
             assertThat(provider.loadTile(viewed)).isEqualTo(MVT_BYTES)
-            val relaunched = createBasemapProvider(stubOfflineSource(), policy, baseUrl, dispatcher, missingTiles)
+            val relaunched =
+                createBasemapProvider(stubOfflineSource(), policy, baseUrl, dispatcher).notingIn(missingTiles)
             assertThat(relaunched.loadTile(viewed)).isEqualTo(MVT_BYTES)
             assertThat(server.requestCount).isEqualTo(1)
             // Nothing was missing, so the map has nothing to load anew when the signal is back.
-            assertThat(missingTiles.take()).isFalse()
+            missingTiles.connectionCameBack()
+            assertThat(missingTiles.areDue.value).isFalse()
         } finally {
             server.close()
         }
@@ -145,27 +150,79 @@ class OpenHikesVectorTileProvidersTest {
         }
         try {
             val policy = SwitchedPolicy(isOnline = true)
-            val missingTiles = MissingMapTiles()
             val provider = createBasemapProvider(
                 offlineSource = stubOfflineSource(),
                 policy = policy,
                 serverBaseUrl = server.url("/").toString().trimEnd('/'),
-                dispatcher = dispatcher,
-                missingTiles = missingTiles
+                dispatcher = dispatcher
             )
             provider.loadTile(TileCoordinate(14, 8_587L, 5_548L))
             policy.setOnline(false)
 
-            val cut = MapboxVectorTile.decode(provider.loadTile(TileCoordinate(15, 17_174L, 11_096L)))
+            val cutTiles = MissingMapTiles()
+            val cut = MapboxVectorTile.decode(
+                provider.notingIn(cutTiles).loadTile(TileCoordinate(15, 17_174L, 11_096L))
+            )
 
             assertThat(cut.layers.keys).containsExactly("earth")
-            assertThat(missingTiles.take()).isTrue()
-            val elsewhere = runCatching { provider.loadTile(TileCoordinate(15, 5L, 5L)) }.exceptionOrNull()
-            assertThat(elsewhere).isInstanceOf(TileUnavailableException::class.java)
-            assertThat(missingTiles.take()).isTrue()
+            cutTiles.connectionCameBack()
+            assertThat(cutTiles.areDue.value).isTrue()
+            val blankTiles = MissingMapTiles()
+            val elsewhere = runCatching { provider.notingIn(blankTiles).loadTile(TileCoordinate(15, 5L, 5L)) }
+            assertThat(elsewhere.exceptionOrNull()).isInstanceOf(TileUnavailableException::class.java)
+            blankTiles.connectionCameBack()
+            assertThat(blankTiles.areDue.value).isTrue()
         } finally {
             server.close()
         }
+    }
+
+    @Test
+    fun anOlderArchivesTileIsDrawnWithNoConnectionAndAskedForAgainOnceItIsBack() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = MockWebServer().apply {
+            enqueue(MockResponse.Builder().body(Buffer().write(MVT_BYTES)).build())
+            start()
+        }
+        try {
+            val policy = SwitchedPolicy(isOnline = true)
+            val archives = createArchivesManager(policy, server.url("/").toString().trimEnd('/'), dispatcher)
+            val offered = mutableListOf<KeptTileKey>()
+            val provider = createBasemapProvider(stubOfflineSource(), policy, archives, dispatcher, offeringTo(offered))
+            val viewed = TileCoordinate(14, 8_587L, 5_548L)
+            provider.loadTile(viewed)
+            assertThat(offered).hasSize(1)
+
+            archives.adopt(MOVED_MANIFEST)
+            policy.setOnline(false)
+
+            val missingTiles = MissingMapTiles()
+            assertThat(provider.notingIn(missingTiles).loadTile(viewed)).isEqualTo(MVT_BYTES)
+            assertThat(offered).hasSize(1)
+            assertThat(missingTiles.areDue.value).isFalse()
+            missingTiles.connectionCameBack()
+            assertThat(missingTiles.areDue.value).isTrue()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun aTileKeptNearAHikeIsDrawnWithNoConnectionAndAskedForAgainOnceItIsBack() = runTest {
+        val kept = object : KeptVectorTiles {
+            override fun offer(key: KeptTileKey, bytes: ByteArray) = Unit
+            override suspend fun read(key: KeptTileKey): ByteArray = MVT_BYTES
+        }
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val policy = stubPolicy(isOnline = false)
+        val archives = createArchivesManager(policy, "https://tiles.openhikes.app", dispatcher)
+        val provider = createBasemapProvider(stubOfflineSource(), policy, archives, dispatcher, kept)
+        val missingTiles = MissingMapTiles()
+
+        assertThat(provider.notingIn(missingTiles).loadTile(TileCoordinate(5, 1L, 1L))).isEqualTo(MVT_BYTES)
+
+        missingTiles.connectionCameBack()
+        assertThat(missingTiles.areDue.value).isTrue()
     }
 
     @Test
@@ -225,19 +282,44 @@ class OpenHikesVectorTileProvidersTest {
         offlineSource: OfflineTileArchiveSource,
         policy: TileNetworkPolicy,
         serverBaseUrl: String,
-        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
-        missingTiles: MissingMapTiles = MissingMapTiles()
+        dispatcher: CoroutineDispatcher
+    ): OpenHikesBasemapTileProvider = createBasemapProvider(
+        offlineSource,
+        policy,
+        createArchivesManager(policy, serverBaseUrl, dispatcher),
+        dispatcher
+    )
+
+    private fun createArchivesManager(
+        policy: TileNetworkPolicy,
+        serverBaseUrl: String,
+        dispatcher: CoroutineDispatcher
+    ) = VectorTileArchivesManager(
+        manifestDataSource = object : VectorTileManifestDataSource {
+            override suspend fun fetchManifest(): VectorTileArchiveManifest = error("Unused in test")
+        },
+        tileNetworkPolicy = policy,
+        clock = TestClock(),
+        serverBaseUrl = serverBaseUrl,
+        stateFile = File(tempFolder.root, "archives-${System.nanoTime()}.json"),
+        ioDispatcher = dispatcher
+    )
+
+    private fun offeringTo(offered: MutableList<KeptTileKey>) = object : KeptVectorTiles {
+        override fun offer(key: KeptTileKey, bytes: ByteArray) {
+            offered += key
+        }
+
+        override suspend fun read(key: KeptTileKey): ByteArray? = null
+    }
+
+    private fun TestScope.createBasemapProvider(
+        offlineSource: OfflineTileArchiveSource,
+        policy: TileNetworkPolicy,
+        archivesManager: VectorTileArchivesManager,
+        dispatcher: CoroutineDispatcher,
+        keptTiles: KeptVectorTiles = KeptVectorTiles.None
     ): OpenHikesBasemapTileProvider {
-        val archivesManager = VectorTileArchivesManager(
-            manifestDataSource = object : VectorTileManifestDataSource {
-                override suspend fun fetchManifest(): VectorTileArchiveManifest = error("Unused in test")
-            },
-            tileNetworkPolicy = policy,
-            clock = TestClock(),
-            serverBaseUrl = serverBaseUrl,
-            stateFile = File(tempFolder.root, "archives-${System.nanoTime()}.json"),
-            ioDispatcher = dispatcher
-        )
         val networkClient = VectorTileNetworkClient(
             okHttpClient = OkHttpClient(),
             archivesManager = archivesManager,
@@ -247,7 +329,7 @@ class OpenHikesVectorTileProvidersTest {
             ioDispatcher = dispatcher,
             applicationScope = backgroundScope
         )
-        return OpenHikesBasemapTileProvider(offlineSource, networkClient, KeptVectorTiles.None, missingTiles)
+        return OpenHikesBasemapTileProvider(offlineSource, networkClient, keptTiles)
     }
 
     private fun stubOfflineSource(vararg tiles: Pair<TileAddress, ByteArray>): OfflineTileArchiveSource {
@@ -278,6 +360,15 @@ class OpenHikesVectorTileProvidersTest {
     }
 
     private companion object {
+        val MOVED_MANIFEST = VectorTileArchiveManifest(
+            version = VectorTileArchiveManifest.CURRENT_VERSION,
+            revision = 1_000,
+            basemaps = listOf(
+                VectorTileArchiveManifest.BasemapArchive("planet-20261220", schema = 4, maximumZoom = 15)
+            ),
+            extras = emptyList()
+        )
+
         /** A real MVT covering its tile with earth, so a tile cut from it decodes. */
         val MVT_BYTES: ByteArray = MapboxVectorTile.encode(
             MapboxVectorTile(

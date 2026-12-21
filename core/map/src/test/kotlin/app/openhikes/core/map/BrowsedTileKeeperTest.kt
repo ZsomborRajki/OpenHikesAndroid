@@ -373,8 +373,7 @@ class BrowsedTileKeeperTest {
             ioDispatcher = dispatcher,
             applicationScope = backgroundScope
         )
-        val provider =
-            OpenHikesBasemapTileProvider(stubCountry(country), networkClient, keeper, MissingMapTiles())
+        val provider = OpenHikesBasemapTileProvider(stubCountry(country), networkClient, keeper)
         return KeepingMap(provider, keeper, store)
     }
 

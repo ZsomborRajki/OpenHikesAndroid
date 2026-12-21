@@ -185,7 +185,7 @@ class OpenHikesReliefContourTileProviderTest {
     fun offscreenOrOfflineIncompleteTilesAreNotInvalidated() = runTest {
         val source = FakeReliefSquaresSource { ReliefHeightsAnswer.Unavailable(partial = null) }
         val policy = FakeTileNetworkPolicy(allowInteractive = true)
-        val missingTiles = MissingMapTiles()
+        val missingTiles = MissingReliefTiles()
         val provider = createProvider(source = source, policy = policy, missingTiles = missingTiles)
         var visible = false
         val invalidations = mutableListOf<TileCoordinate>()
@@ -207,9 +207,9 @@ class OpenHikesReliefContourTileProviderTest {
         // made anew with a connection.
         visible = true
         policy.allowed.value = false
-        missingTiles.take()
+        missingTiles.takeNoted()
         provider.loadTile(tileCoordinate)
-        assertThat(missingTiles.take()).isTrue()
+        assertThat(missingTiles.takeNoted()).isTrue()
         advanceTimeBy(ContourTileRetryTracker.INITIAL_BACKOFF_MS)
         runCurrent()
         assertThat(invalidations).isEmpty()
@@ -219,7 +219,7 @@ class OpenHikesReliefContourTileProviderTest {
     private fun TestScope.createProvider(
         source: ReliefSquaresSource,
         policy: TileNetworkPolicy = FakeTileNetworkPolicy(allowInteractive = true),
-        missingTiles: MissingMapTiles = MissingMapTiles()
+        missingTiles: MissingReliefTiles = MissingReliefTiles()
     ): OpenHikesReliefContourTileProvider = OpenHikesReliefContourTileProvider(
         reliefSquaresSource = source,
         tileNetworkPolicy = policy,

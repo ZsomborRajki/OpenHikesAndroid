@@ -480,9 +480,8 @@ class OpenHikesWaterTileProviderTest {
             ioDispatcher = dispatcher,
             applicationScope = backgroundScope
         )
-        val missingTiles = MissingMapTiles()
-        return OpenHikesBasemapTileProvider(offlineArchives, client, KeptVectorTiles.None, missingTiles) to
-            OpenHikesExtrasTileProvider(offlineArchives, client, KeptVectorTiles.None, missingTiles)
+        return OpenHikesBasemapTileProvider(offlineArchives, client, KeptVectorTiles.None) to
+            OpenHikesExtrasTileProvider(offlineArchives, client, KeptVectorTiles.None)
     }
 
     private fun manifestAndTilesDispatcher(

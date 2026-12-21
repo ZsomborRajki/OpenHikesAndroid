@@ -252,8 +252,7 @@ class AndroidMapNetworkPolicyTest {
                 ioDispatcher = dispatcher,
                 applicationScope = backgroundScope
             )
-            val provider =
-                OpenHikesBasemapTileProvider(DownloadedTile, networkClient, KeptVectorTiles.None, MissingMapTiles())
+            val provider = OpenHikesBasemapTileProvider(DownloadedTile, networkClient, KeptVectorTiles.None)
             block(
                 TileFixture(dispatcher, source, tilePolicy, AndroidMapNetworkPolicy(tilePolicy), provider, networkHits)
             )

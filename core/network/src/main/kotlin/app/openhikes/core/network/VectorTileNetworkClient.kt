@@ -27,11 +27,15 @@ import okhttp3.Request
  * Outcome of fetching a single MVT vector tile from `tiles.openhikes.app`.
  */
 sealed interface VectorTileFetchResult {
-    data class Tile(val bytes: ByteArray) : VectorTileFetchResult {
-        override fun equals(other: Any?): Boolean =
-            this === other || (other is Tile && bytes.contentEquals(other.bytes))
+    /**
+     * [isOutdated] when the archive in use could not be asked and this is the copy an older one left.
+     * Only then may [bytes] be empty, for ground the older archive had nothing on.
+     */
+    data class Tile(val bytes: ByteArray, val isOutdated: Boolean = false) : VectorTileFetchResult {
+        override fun equals(other: Any?): Boolean = this === other ||
+            (other is Tile && isOutdated == other.isOutdated && bytes.contentEquals(other.bytes))
 
-        override fun hashCode(): Int = bytes.contentHashCode()
+        override fun hashCode(): Int = 31 * bytes.contentHashCode() + isOutdated.hashCode()
     }
 
     data object Missing : VectorTileFetchResult
@@ -56,7 +60,8 @@ private fun VectorTileSource.requestFor(address: TileAddress, isExtras: Boolean)
     }
 }
 
-private fun ByteArray?.orNullIfEmpty(): ByteArray? = this?.takeIf { it.isNotEmpty() }
+private fun VectorTileSource.uses(archiveUrl: String): Boolean =
+    archiveUrl == basemapUrl || archiveUrl == extras?.archiveUrl
 
 /**
  * Answers OpenHikes Protomaps basemap and extras vector tiles, from the tiles browsed before
@@ -92,10 +97,10 @@ class VectorTileNetworkClient @Inject constructor(
         fetchTile(address = address, isExtras = true)
 
     /** The basemap tile at [address] as last browsed, asking the server nothing; `null` without one. */
-    suspend fun heldBasemapTile(address: TileAddress): ByteArray? = heldTile(address, isExtras = false).orNullIfEmpty()
+    suspend fun heldBasemapTile(address: TileAddress): ByteArray? = heldBytes(address, isExtras = false)
 
     /** The extras tile at [address] as last browsed, asking the server nothing; `null` without one. */
-    suspend fun heldExtrasTile(address: TileAddress): ByteArray? = heldTile(address, isExtras = true).orNullIfEmpty()
+    suspend fun heldExtrasTile(address: TileAddress): ByteArray? = heldBytes(address, isExtras = true)
 
     fun isArchivePaused(archiveUrl: String): Boolean {
         val until = pausedUntilByArchive[archiveUrl] ?: return false
@@ -115,17 +120,22 @@ class VectorTileNetworkClient @Inject constructor(
         return when (result) {
             is VectorTileFetchResult.Tile, VectorTileFetchResult.Missing -> result
             VectorTileFetchResult.Offline, VectorTileFetchResult.Unavailable, VectorTileFetchResult.Refused ->
-                heldTile(address, isExtras)?.let { outcomeOf(it).toResult() } ?: result
+                heldTile(address, isExtras) ?: result
         }
     }
 
-    /** The copy of a tile on this device, of the archive in use or else of an older one, empty for an empty tile. */
-    private suspend fun heldTile(address: TileAddress, isExtras: Boolean): ByteArray? {
-        val request = archivesManager.activeSource.value?.requestFor(address, isExtras)
+    private suspend fun heldBytes(address: TileAddress, isExtras: Boolean): ByteArray? =
+        (heldTile(address, isExtras) as? VectorTileFetchResult.Tile)?.bytes?.takeIf { it.isNotEmpty() }
+
+    /** The copy of a tile on this device, of the archive in use or else of an older one, or `null` without one. */
+    private suspend fun heldTile(address: TileAddress, isExtras: Boolean): VectorTileFetchResult? {
+        val request = archivesManager.activeSource.value?.requestFor(address, isExtras) ?: return null
+        browsedTiles.inMemory(request.url)?.let { return outcomeOf(it).toResult() }
+        val stored = withContext(ioDispatcher) { browsedTiles.read(request.storedName) }
         return when {
-            request == null -> null
-            else -> browsedTiles.inMemory(request.url)
-                ?: withContext(ioDispatcher) { browsedTiles.read(request.storedName)?.bytes }
+            stored == null -> null
+            stored.archiveName == request.archiveName -> outcomeOf(stored.bytes).toResult()
+            else -> VectorTileFetchResult.Tile(stored.bytes, isOutdated = true)
         }
     }
 
@@ -178,9 +188,10 @@ class VectorTileNetworkClient @Inject constructor(
 
     /** From the disk when the archive in use left a copy there, else from the server, keeping what it answers. */
     private suspend fun load(request: TileRequest): FetchOutcome {
+        val clears = browsedTiles.clears()
         val stored = browsedTiles.read(request.storedName)
         if (stored?.archiveName == request.archiveName) {
-            browsedTiles.holdInMemory(request.url, stored.bytes)
+            browsedTiles.holdInMemory(request.url, stored, clears)
             return outcomeOf(stored.bytes)
         }
         val outcome = executeWithSingleConnectionRetry(request.url, request.archiveUrl)
@@ -190,8 +201,11 @@ class VectorTileNetworkClient @Inject constructor(
             FetchOutcome.Retired, FetchOutcome.Unavailable, FetchOutcome.Offline, FetchOutcome.Refused -> null
         }
         if (bytes != null) {
-            browsedTiles.holdInMemory(request.url, bytes)
-            browsedTiles.write(request.storedName, BrowsedVectorTiles.StoredTile(request.archiveName, bytes))
+            val tile = BrowsedVectorTiles.StoredTile(request.archiveName, bytes, clock.nowEpochMillis())
+            browsedTiles.holdInMemory(request.url, tile, clears)
+            browsedTiles.write(request.storedName, tile, clears) {
+                archivesManager.activeSource.value?.uses(request.archiveUrl) == true
+            }
         }
         return outcome
     }

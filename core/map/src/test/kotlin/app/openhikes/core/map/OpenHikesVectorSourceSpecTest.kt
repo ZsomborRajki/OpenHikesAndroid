@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import app.openhikes.core.data.OfflineTileArchiveSource
+import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.VectorTileSource
 import com.google.common.truth.Truth.assertThat
@@ -23,18 +24,22 @@ class OpenHikesVectorSourceSpecTest {
 
     private val activeSource = MutableStateFlow<VectorTileSource?>(sourceOf("planet-20261118"))
     private val archives = Archives()
-    private val missingTiles = MissingMapTiles()
+    private val missingRelief = MissingReliefTiles()
     private var isOnline by mutableStateOf(true)
-    private lateinit var spec: OpenHikesVectorSourceSpec
+    private var reliefStyle by mutableStateOf<MapReliefStyle?>(MapReliefStyle.LIGHT)
+    private lateinit var sources: OpenHikesLiveSources
+    private val spec get() = sources.spec
 
     @Before
     fun setUp() {
         composeRule.setContent {
-            spec = rememberOpenHikesVectorSourceSpec(
+            sources = rememberOpenHikesLiveSources(
                 allowRemoteRequests = isOnline,
                 offlineTileArchives = archives,
                 activeSource = activeSource,
-                missingTiles = missingTiles
+                drawsVector = true,
+                reliefStyle = reliefStyle,
+                missingReliefTiles = missingRelief
             )
         }
         composeRule.waitForIdle()
@@ -55,7 +60,7 @@ class OpenHikesVectorSourceSpecTest {
     fun aTileMissingWithoutAConnectionReplacesTheSourcesOnceItIsBack() {
         val online = spec
         connect(false)
-        missingTiles.note()
+        sources.missingTiles.run { note(asked()) }
         composeRule.waitForIdle()
         assertThat(spec).isEqualTo(online)
 
@@ -67,6 +72,57 @@ class OpenHikesVectorSourceSpecTest {
         connect(false)
         connect(true)
         assertThat(spec).isEqualTo(recovered)
+    }
+
+    @Test
+    fun aTileAskedForWithoutAConnectionAndAnsweredOnceItIsBackReplacesTheSourcesOnce() {
+        connect(false)
+        val beforeReturn = sources
+        val asked = beforeReturn.missingTiles.asked()
+        connect(true)
+        assertThat(spec).isEqualTo(beforeReturn.spec)
+
+        beforeReturn.missingTiles.note(asked)
+        composeRule.waitForIdle()
+        val recovered = spec
+        assertThat(recovered).isNotEqualTo(beforeReturn.spec)
+
+        // Another answer the old sources were still waiting for is no longer on the map.
+        beforeReturn.missingTiles.note(asked)
+        composeRule.waitForIdle()
+        assertThat(spec).isEqualTo(recovered)
+    }
+
+    @Test
+    fun aTileThatFailsWithAConnectionIsNotAskedForInALoop() {
+        connect(false)
+        sources.missingTiles.run { note(asked()) }
+        connect(true)
+        val recovered = spec
+
+        sources.missingTiles.run { note(asked()) }
+        composeRule.waitForIdle()
+        assertThat(spec).isEqualTo(recovered)
+    }
+
+    @Test
+    fun reliefMissingWithoutAConnectionReplacesTheSourcesOnlyWhileItIsDrawn() {
+        val online = spec
+        connect(false)
+        val terrain = missingRelief.live
+        terrain.note(terrain.asked())
+        reliefStyle = null
+        composeRule.waitForIdle()
+        terrain.note(terrain.asked())
+
+        connect(true)
+        assertThat(spec).isEqualTo(online)
+
+        reliefStyle = MapReliefStyle.LIGHT
+        connect(false)
+        missingRelief.live.run { note(asked()) }
+        connect(true)
+        assertThat(spec).isNotEqualTo(online)
     }
 
     @Test
