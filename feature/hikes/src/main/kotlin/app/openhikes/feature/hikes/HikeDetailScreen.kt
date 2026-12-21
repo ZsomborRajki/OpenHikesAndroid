@@ -88,7 +88,13 @@ fun HikeDetailRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrubDistanceState = viewModel.scrubDistanceMeters.collectAsStateWithLifecycle()
     ClockPreferenceEffect(viewModel::onClockPreferenceChanged)
-    HikeSaveDocumentPicker(viewModel)
+    val saveRequest by viewModel.saveRequest.collectAsStateWithLifecycle()
+    HikeSaveDocumentPicker(
+        request = saveRequest,
+        claimLaunch = viewModel::claimSaveDocumentLaunch,
+        onResult = viewModel::onSaveDocumentResult,
+        onLaunchFailed = viewModel::onSaveDocumentLaunchFailed
+    )
     HikeDetailRouteEffects(
         hikeId = hikeId,
         uiState = uiState,

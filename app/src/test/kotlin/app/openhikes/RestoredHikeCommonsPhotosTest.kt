@@ -3,6 +3,7 @@ package app.openhikes
 import android.content.Context
 import android.net.Uri
 import android.os.Looper
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.AppReviewPrompt
@@ -230,6 +231,7 @@ class RestoredHikeCommonsPhotosTest {
      */
     private fun open(hikeId: HikeId) {
         val viewModel = HikeDetailViewModel(
+            savedState = SavedStateHandle(),
             rawHikeId = hikeId.value,
             hikeRepository = hikes,
             userSettingsRepository = settings,
