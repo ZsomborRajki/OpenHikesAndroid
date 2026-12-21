@@ -5,7 +5,7 @@ import app.openhikes.core.testing.recomposition.RecompositionTrace
 import java.util.IdentityHashMap
 
 /** One composable body that ran, and once its scope is left, why. */
-internal class ComposableRun(val name: String, val parent: ComposableRun?) {
+internal class ComposableRun(val name: String, val parent: ComposableRun?, val differing: String) {
     /** The restart scope this body belongs to. A composable that returns a value has none. */
     var scope: Any? = null
     var kind: RecompositionKind? = null
@@ -20,14 +20,19 @@ internal class ComposableRun(val name: String, val parent: ComposableRun?) {
     val enclosing: ComposableRun? get() = defaultArgumentOf ?: parent
 }
 
-/** How often one composable ran in a step for one reason. */
+/**
+ * How often one composable ran in a step for one reason.
+ *
+ * @property arguments which of its arguments differed, for one its parent handed new ones.
+ */
 internal data class RunTally(
     val composable: String,
     val kind: RecompositionKind,
     val cause: String,
     val runs: Int,
     val instances: Int,
-    val hottest: Int
+    val hottest: Int,
+    val arguments: String = ""
 )
 
 /**
@@ -74,10 +79,10 @@ internal class RunLedger(private val packagePrefix: String, private val onPassSt
     private val knownScopes = IdentityHashMap<Any, Unit>()
     private val kept = ArrayList<ComposableRun>()
 
-    override fun composableStarted(name: String) {
+    override fun composableStarted(name: String, differing: String) {
         val stack = threadStacks()
         if (stack.open.isEmpty()) onPassStart()
-        val run = ComposableRun(name, stack.open.lastOrNull())
+        val run = ComposableRun(name, stack.open.lastOrNull(), differing)
         stack.open += run
         if (name.startsWith(packagePrefix)) synchronized(lock) { kept += run }
     }
@@ -154,7 +159,14 @@ internal class RunLedger(private val packagePrefix: String, private val onPassSt
     }
 }
 
-private class Reason(val kind: RecompositionKind, val cause: String, val instance: Any?)
+private class Reason(val kind: RecompositionKind, val cause: String, val instance: Any?, val arguments: String = "")
+
+private data class TallyKey(
+    val composable: String,
+    val kind: RecompositionKind,
+    val cause: String,
+    val arguments: String
+)
 
 private class Count {
     var runs = 0
@@ -162,21 +174,22 @@ private class Count {
 }
 
 private fun tally(runs: List<ComposableRun>): List<RunTally> {
-    val counts = LinkedHashMap<Triple<String, RecompositionKind, String>, Count>()
+    val counts = LinkedHashMap<TallyKey, Count>()
     for (run in runs) {
         val reason = run.reason()
-        val count = counts.getOrPut(Triple(run.name, reason.kind, reason.cause), ::Count)
+        val count = counts.getOrPut(TallyKey(run.name, reason.kind, reason.cause, reason.arguments), ::Count)
         count.runs++
         reason.instance?.let { count.perInstance.merge(it, 1, Int::plus) }
     }
     return counts.map { (key, count) ->
         RunTally(
-            composable = key.first,
-            kind = key.second,
-            cause = key.third,
+            composable = key.composable,
+            kind = key.kind,
+            cause = key.cause,
             runs = count.runs,
             instances = count.perInstance.size,
-            hottest = count.perInstance.values.maxOrNull() ?: 0
+            hottest = count.perInstance.values.maxOrNull() ?: 0,
+            arguments = key.arguments
         )
     }
 }
@@ -194,7 +207,9 @@ private fun ComposableRun.reason(): Reason {
         owner === this && isRebuilt() -> Reason(ownerKind, "$BY_HAND ${startedAbove(enclosing)}".trim(), scope)
         owner === this && ownerKind != RecompositionKind.PARENT -> Reason(ownerKind, cause, scope)
         ownerKind == RecompositionKind.COMPOSED -> Reason(RecompositionKind.COMPOSED, "", owner.scope)
-        else -> Reason(RecompositionKind.PARENT, startedAbove(if (owner === this) enclosing else owner), owner.scope)
+        // Only a composable with a scope of its own could have been skipped, so only its arguments matter.
+        owner === this -> Reason(RecompositionKind.PARENT, startedAbove(enclosing), scope, differing)
+        else -> Reason(RecompositionKind.PARENT, startedAbove(owner), owner.scope)
     }
 }
 

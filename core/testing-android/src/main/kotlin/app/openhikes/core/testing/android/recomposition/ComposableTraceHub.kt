@@ -19,7 +19,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 internal object ComposableTraceHub : CompositionTracer {
     /** Told of every composable body that starts and ends, on the thread composing it. */
     interface Listener {
-        fun composableStarted(name: String)
+        /** @param differing what [differingArguments] read from the change bits of this call. */
+        fun composableStarted(name: String, differing: String)
 
         fun composableEnded()
     }
@@ -39,7 +40,8 @@ internal object ComposableTraceHub : CompositionTracer {
     override fun isTraceInProgress(): Boolean = true
 
     override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
-        for (listener in listeners) listener.composableStarted(info)
+        val differing = differingArguments(dirty1, dirty2)
+        for (listener in listeners) listener.composableStarted(info, differing)
     }
 
     override fun traceEventEnd() {

@@ -92,6 +92,7 @@ class TraceSessionTest {
         assertThat(step.getValue("TracedParent").kind).isEqualTo(RecompositionKind.INVALIDATED)
         assertThat(step.getValue("TracedChild").kind).isEqualTo(RecompositionKind.PARENT)
         assertThat(step.getValue("TracedChild").cause).startsWith("under $PACKAGE" + "TracedParent (")
+        assertThat(step.getValue("TracedChild").arguments).isEqualTo("1")
     }
 
     @Test

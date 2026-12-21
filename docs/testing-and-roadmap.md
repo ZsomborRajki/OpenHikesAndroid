@@ -336,8 +336,9 @@ added to a build, and tests run as they always do.
 - **What it records:** for each statement of each test, every `app.openhikes`
   composable whose body ran, how often, and why: it was newly composed, state
   it reads itself changed (named by the type the state holds, since a state has
-  no name), or a composable above it ran again and could not skip it. A
-  composable Compose skipped is not listed. No test changes: the recorder is
+  no name), or a composable above it ran again and could not skip it, and then
+  which of its arguments differed, by position. A composable Compose skipped is
+  not listed. No test changes: the recorder is
   started by a Robolectric plugin in `:core:testing-android`
   (`RecompositionTraceRecorder`), and finds the statement on the composing
   thread’s stack.
@@ -355,6 +356,16 @@ added to a build, and tests run as they always do.
   nothing to do with it, or once per fix, frame, or keystroke.
   `recompositions.tsv` has the same counts for a spreadsheet or a later
   comparison.
+- **Working on one screen:** read `areas/<area>.md` (`feature.hikes`, `shell`,
+  `core.ui`), which sums every test that showed that part of the app. *Where
+  recompositions start* ranks the composables that read a changed state by how
+  many other bodies each dragged along; *What could not be skipped* lists what
+  they dragged, with the arguments that differed. An argument that differs in a
+  step that did not change it is an equal object built anew on each pass, of a
+  type compared by identity: a lambda whose captures changed, a class with a
+  `var`. Lists compare by equality, so wrapping one in an immutable type gains
+  nothing. `none` is a composition local that changed. Trace the whole tier, not only the feature’s own tests:
+  its `:app` journeys are where the real ViewModels drive it.
 - **Comparing a change:** trace `main` twice and the branch once, and pass
   both `main` files as baselines. Two runs of the same code do not count the
   same: a journey does real work on background threads between the frames of

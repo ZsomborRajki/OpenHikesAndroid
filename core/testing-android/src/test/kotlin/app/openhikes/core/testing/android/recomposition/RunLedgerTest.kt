@@ -280,15 +280,39 @@ class RunLedgerTest {
         assertThat(passes).isEqualTo(2)
     }
 
+    @Test
+    fun onlyABodyItsParentRanAgainSaysWhichOfItsArgumentsDiffer() {
+        val screen = Any()
+        val row = Any()
+        compose(SCREEN, screen, differing = "1") { compose(ROW, row, differing = "1") { body(COLORS, "1") } }
+        ledger.drain()
+
+        compose(SCREEN, screen, cause = "State<Int>", differing = "1") {
+            compose(ROW, row, differing = "2") { body(COLORS, "3") }
+        }
+
+        assertThat(ledger.drain()).containsExactly(
+            tally(SCREEN, RecompositionKind.INVALIDATED, "State<Int>"),
+            tally(ROW, RecompositionKind.PARENT, "under $SCREEN").copy(arguments = "2"),
+            tally(COLORS, RecompositionKind.PARENT, "under $SCREEN")
+        )
+    }
+
     /** A restartable composable: its scope is entered, its body runs unless skipped, its scope is left. */
-    private fun compose(name: String, scope: Any, cause: String? = null, content: () -> Unit = {}) {
+    private fun compose(
+        name: String,
+        scope: Any,
+        cause: String? = null,
+        differing: String = "",
+        content: () -> Unit = {}
+    ) {
         ledger.scopeEntered(scope, cause)
-        body(name, content)
+        body(name, differing, content)
         ledger.scopeExited(scope)
     }
 
-    private fun body(name: String, content: () -> Unit = {}) {
-        ledger.composableStarted(name)
+    private fun body(name: String, differing: String = "", content: () -> Unit = {}) {
+        ledger.composableStarted(name, differing)
         content()
         ledger.composableEnded()
     }

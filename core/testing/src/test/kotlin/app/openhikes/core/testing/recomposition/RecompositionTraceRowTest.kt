@@ -12,6 +12,13 @@ class RecompositionTraceRowTest {
     }
 
     @Test
+    fun theArgumentsThatDifferReadBackAsTheyWereWritten() {
+        val row = traceRow(ROW, RecompositionKind.PARENT, cause = "under $SHELL", arguments = "2, 4")
+
+        assertThat(RecompositionTraceRow.decode(row.encode())?.arguments).isEqualTo("2, 4")
+    }
+
+    @Test
     fun aTabOrLineBreakInATextFieldCannotSplitTheRow() {
         val row = traceRow(SHELL, RecompositionKind.PARENT, cause = "under\ta\nb")
 

@@ -67,6 +67,32 @@ class RecompositionTraceReportTest {
     }
 
     @Test
+    fun aComposableThatCouldNotBeSkippedSaysWhichArgumentsDiffer() {
+        val dragged = RecompositionTrace.of(
+            listOf(
+                traceRow(ROW, RecompositionKind.PARENT, cause = "under $SHELL", arguments = "2, 4"),
+                traceRow(STATS, RecompositionKind.PARENT, cause = "under $SHELL", arguments = "none")
+            ),
+            statements
+        )
+
+        val report = RecompositionTraceReport.render(dragged, comparison = null)
+
+        assertThat(report).contains("| under `shell.OpenHikesApp (OpenHikesApp.kt:185)`, arguments 2, 4 differ |")
+        assertThat(report).contains("| under `shell.OpenHikesApp (OpenHikesApp.kt:185)`, no argument differs |")
+        assertThat(RecompositionCounts.encode(dragged)).contains("under $SHELL, arguments 2, 4 differ ×1")
+    }
+
+    @Test
+    fun theReportNamesTheReportOfEachArea() {
+        val report = RecompositionTraceReport.render(trace, comparison = null)
+
+        assertThat(report).contains("| `areas/shell.md` | 1 | 3 | 8 |")
+        assertThat(report).contains("| `areas/feature.recording.md` | 1 | 2 | 0 |")
+        assertThat(report.indexOf("## Areas")).isLessThan(report.indexOf("## Tests"))
+    }
+
+    @Test
     fun aStepInASetUpMethodSaysSo() {
         val setUp = RecompositionTrace.of(
             listOf(

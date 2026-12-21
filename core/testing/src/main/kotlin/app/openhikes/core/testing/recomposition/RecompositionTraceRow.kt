@@ -31,6 +31,8 @@ enum class RecompositionKind(val code: String) {
  * @property runs how many times the composable ran.
  * @property instances how many places on screen those runs were spread over.
  * @property hottest the most runs any one of those places had.
+ * @property arguments for a composable its parent ran again, which of its arguments differed:
+ * their positions, [RecompositionTrace.NO_ARGUMENT], or empty when that is not known.
  */
 data class RecompositionTraceRow(
     val moduleDirectory: String,
@@ -46,16 +48,17 @@ data class RecompositionTraceRow(
     val cause: String,
     val runs: Int,
     val instances: Int,
-    val hottest: Int
+    val hottest: Int,
+    val arguments: String = ""
 ) {
     fun encode(): String = listOf(
         moduleDirectory, testClass, testMethod, testRun, stepIndex, stepMethod, fileName, line,
-        composable, kind.code, cause, runs, instances, hottest
+        composable, kind.code, cause, runs, instances, hottest, arguments
     ).joinToString(SEPARATOR) { it.toString().replace(unsafe, " ") }
 
     companion object {
         private const val SEPARATOR = "\t"
-        private const val FIELDS = 14
+        private const val FIELDS = 15
         private val unsafe = Regex("[\\t\\r\\n]")
 
         /** Null for a line that is not a row, such as one a killed JVM left half written. */
@@ -78,7 +81,8 @@ data class RecompositionTraceRow(
                     cause = fields[10],
                     runs = fields[11].toInt(),
                     instances = fields[12].toInt(),
-                    hottest = fields[13].toInt()
+                    hottest = fields[13].toInt(),
+                    arguments = fields[14]
                 )
             }.getOrNull()
         }
