@@ -6,7 +6,6 @@ import app.openhikes.core.common.HikeTitleWords
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.PhotoMatchEvidence
-import app.openhikes.core.model.RouteAssembly
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteLinePattern
@@ -46,14 +45,15 @@ object LibraryArchiveSanitizer {
     /**
      * [hike] with every field brought within bounds, or `null` when the record cannot be restored:
      * its id is unsafe, it carries more route points, places, walks, or photos than [limits] allow,
-     * or any of its route lines holds a point off the globe. A route point cannot be dropped the way
+     * any of its route lines holds a point off the globe, or its raw trace is not the
+     * [ArchivedHike.rawRoutePointCount] points it was written with. A route point cannot be dropped the way
      * GPX import drops one: the hike's and its walks' distances, coverage, edit indices, and pause
      * breaks were all measured along the line as saved, so a hole in it would make a transfer look
      * walked. Places off the globe are dropped. A record without a title takes [words]'
      * restored-hike title, in the language of the restore.
      */
     fun sanitize(hike: ArchivedHike, limits: LibraryArchiveLimits, words: HikeTitleWords): ArchivedHike? {
-        if (!isSafeId(hike.id) || !withinItemLimits(hike, limits) || !hike.hasEveryRoutePointOnGlobe()) return null
+        if (!isSafeId(hike.id) || !withinItemLimits(hike, limits) || !hike.hasWholeRouteLines()) return null
         val places = hike.places.mapNotNull(::sanitizePlace)
         val placeIds = places.mapTo(HashSet()) { it.id }
         val sanitizedRoute = sanitizeRoute(hike.route)
@@ -61,7 +61,7 @@ object LibraryArchiveSanitizer {
         val sanitizedRawRoute = sanitizeRoute(hike.rawRoute)
         val routeEdit = hike.routeEdit?.takeIf { raw ->
             val decoded = LibraryArchiveCodec.decodeRouteEdit(raw) ?: return@takeIf false
-            isRouteEditCoherent(decoded, sanitizedRoute, sanitizedOriginalRoute, sanitizedRawRoute)
+            isRouteEditCoherent(decoded, hike)
         }
         return hike.copy(
             title = HikeTitle.bounded(hike.title) ?: words.restoredHike(),
@@ -107,30 +107,13 @@ object LibraryArchiveSanitizer {
     private fun sanitizeRoute(points: List<ArchivedRoutePoint>): List<ArchivedRoutePoint> =
         points.map { point -> point.copy(elevationMeters = point.elevationMeters?.takeIf { it.isFinite() }) }
 
-    private fun isRouteEditCoherent(
-        edit: RouteEdit,
-        route: List<ArchivedRoutePoint>,
-        originalRoute: List<ArchivedRoutePoint>,
-        rawRoute: List<ArchivedRoutePoint>
-    ): Boolean {
-        val assembly = edit.assembly
-        return when {
-            edit.original != null && originalRoute.isEmpty() -> false
-            assembly == null -> true
-            else -> {
-                val savedSize = if (originalRoute.isNotEmpty()) originalRoute.size else route.size
-                val piecesValid = assembly.pieces.all { piece ->
-                    when (piece) {
-                        is RouteAssembly.Piece.Kept -> piece.range.isValidFor(savedSize)
-                        is RouteAssembly.Piece.Check -> true
-                    }
-                }
-                val checksValid = assembly.checks.all { check ->
-                    check.savedRange.isValidFor(savedSize) && check.rawRange.isValidFor(rawRoute.size)
-                }
-                piecesValid && checksValid
-            }
-        }
+    private fun isRouteEditCoherent(edit: RouteEdit, hike: ArchivedHike): Boolean {
+        if (edit.original != null && hike.originalRoute.isEmpty()) return false
+        return edit.assembly?.isWholeWith(
+            savedSize = hike.originalRoute.ifEmpty { hike.route }.size,
+            rawSize = hike.rawRoute.size,
+            keptRawSize = hike.rawRoutePointCount
+        ) ?: true
     }
 
     private fun sanitizeStyle(style: ArchivedRouteStyle): ArchivedRouteStyle = ArchivedRouteStyle(
@@ -219,6 +202,9 @@ private fun sanitizeLicense(license: HikePhotoLicense): HikePhotoLicense? {
         null
     }
 }
+
+private fun ArchivedHike.hasWholeRouteLines(): Boolean =
+    (rawRoutePointCount == null || rawRoutePointCount == rawRoute.size) && hasEveryRoutePointOnGlobe()
 
 private fun ArchivedHike.hasEveryRoutePointOnGlobe(): Boolean = sequenceOf(route, originalRoute, rawRoute)
     .flatMap { it.asSequence() }
