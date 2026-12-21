@@ -3,6 +3,14 @@ package app.openhikes.core.map
 import app.openhikes.core.common.offline.OfflineCountryDigest
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.common.pmtiles.PMTilesWriter
+import app.openhikes.core.common.vectortile.MapboxVectorTile
+import app.openhikes.core.common.vectortile.MvtFeature
+import app.openhikes.core.common.vectortile.MvtGeometryCodec
+import app.openhikes.core.common.vectortile.MvtGeometryType
+import app.openhikes.core.common.vectortile.MvtLayer
+import app.openhikes.core.common.vectortile.MvtPoint
+import app.openhikes.core.common.vectortile.MvtPolygon
+import app.openhikes.core.common.vectortile.MvtValue
 import app.openhikes.core.data.OfflineCountryArchives
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.InstalledCountryRecord
@@ -16,6 +24,7 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.VectorTileArchiveManifest
+import app.openhikes.core.network.BrowsedVectorTiles
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.network.VectorTileManifestDataSource
@@ -33,6 +42,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
+import okio.Buffer
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -99,6 +109,66 @@ class OpenHikesVectorTileProvidersTest {
     }
 
     @Test
+    fun groundLoadedOnlineIsStillDrawnOnceTheSignalDropsAndAfterAnOfflineRelaunch() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = MockWebServer().apply {
+            enqueue(MockResponse.Builder().body(Buffer().write(MVT_BYTES)).build())
+            start()
+        }
+        try {
+            val baseUrl = server.url("/").toString().trimEnd('/')
+            val policy = SwitchedPolicy(isOnline = true)
+            val missingTiles = MissingMapTiles()
+            val provider = createBasemapProvider(stubOfflineSource(), policy, baseUrl, dispatcher, missingTiles)
+            val viewed = TileCoordinate(14, 8_587L, 5_548L)
+            assertThat(provider.loadTile(viewed)).isEqualTo(MVT_BYTES)
+
+            policy.setOnline(false)
+
+            assertThat(provider.loadTile(viewed)).isEqualTo(MVT_BYTES)
+            val relaunched = createBasemapProvider(stubOfflineSource(), policy, baseUrl, dispatcher, missingTiles)
+            assertThat(relaunched.loadTile(viewed)).isEqualTo(MVT_BYTES)
+            assertThat(server.requestCount).isEqualTo(1)
+            // Nothing was missing, so the map has nothing to load anew when the signal is back.
+            assertThat(missingTiles.take()).isFalse()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun withNoConnectionADeeperZoomIsDrawnFromTheTileBrowsedAboveItAndNotedAsMissing() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val server = MockWebServer().apply {
+            enqueue(MockResponse.Builder().body(Buffer().write(MVT_BYTES)).build())
+            start()
+        }
+        try {
+            val policy = SwitchedPolicy(isOnline = true)
+            val missingTiles = MissingMapTiles()
+            val provider = createBasemapProvider(
+                offlineSource = stubOfflineSource(),
+                policy = policy,
+                serverBaseUrl = server.url("/").toString().trimEnd('/'),
+                dispatcher = dispatcher,
+                missingTiles = missingTiles
+            )
+            provider.loadTile(TileCoordinate(14, 8_587L, 5_548L))
+            policy.setOnline(false)
+
+            val cut = MapboxVectorTile.decode(provider.loadTile(TileCoordinate(15, 17_174L, 11_096L)))
+
+            assertThat(cut.layers.keys).containsExactly("earth")
+            assertThat(missingTiles.take()).isTrue()
+            val elsewhere = runCatching { provider.loadTile(TileCoordinate(15, 5L, 5L)) }.exceptionOrNull()
+            assertThat(elsewhere).isInstanceOf(TileUnavailableException::class.java)
+            assertThat(missingTiles.take()).isTrue()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
     fun onlineConfirmedMissingReturnsEmptyTileWhileTransient503ThrowsUnavailable() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val server = MockWebServer().apply {
@@ -155,7 +225,8 @@ class OpenHikesVectorTileProvidersTest {
         offlineSource: OfflineTileArchiveSource,
         policy: TileNetworkPolicy,
         serverBaseUrl: String,
-        dispatcher: kotlinx.coroutines.CoroutineDispatcher
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        missingTiles: MissingMapTiles = MissingMapTiles()
     ): OpenHikesBasemapTileProvider {
         val archivesManager = VectorTileArchivesManager(
             manifestDataSource = object : VectorTileManifestDataSource {
@@ -171,11 +242,12 @@ class OpenHikesVectorTileProvidersTest {
             okHttpClient = OkHttpClient(),
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
+            browsedTiles = BrowsedVectorTiles(File(tempFolder.root, "browsed"), TestClock()),
             clock = TestClock(),
             ioDispatcher = dispatcher,
             applicationScope = backgroundScope
         )
-        return OpenHikesBasemapTileProvider(offlineSource, networkClient, policy, KeptVectorTiles.None)
+        return OpenHikesBasemapTileProvider(offlineSource, networkClient, KeptVectorTiles.None, missingTiles)
     }
 
     private fun stubOfflineSource(vararg tiles: Pair<TileAddress, ByteArray>): OfflineTileArchiveSource {
@@ -190,11 +262,49 @@ class OpenHikesVectorTileProvidersTest {
         }
     }
 
-    private fun stubPolicy(isOnline: Boolean): TileNetworkPolicy = object : TileNetworkPolicy {
-        override val conditions: StateFlow<TileNetworkConditions> =
-            MutableStateFlow(TileNetworkConditions(isOnline = isOnline))
-        override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(isOnline)
+    private fun stubPolicy(isOnline: Boolean): TileNetworkPolicy = SwitchedPolicy(isOnline)
+
+    private class SwitchedPolicy(isOnline: Boolean) : TileNetworkPolicy {
+        override val conditions = MutableStateFlow(TileNetworkConditions(isOnline = isOnline))
+        override val allowsInteractiveRequests = MutableStateFlow(isOnline)
+
         override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
             TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value)
+
+        fun setOnline(isOnline: Boolean) {
+            conditions.value = TileNetworkConditions(isOnline = isOnline)
+            allowsInteractiveRequests.value = isOnline
+        }
+    }
+
+    private companion object {
+        /** A real MVT covering its tile with earth, so a tile cut from it decodes. */
+        val MVT_BYTES: ByteArray = MapboxVectorTile.encode(
+            MapboxVectorTile(
+                mapOf(
+                    "earth" to MvtLayer(
+                        name = "earth",
+                        features = listOf(
+                            MvtFeature(
+                                type = MvtGeometryType.POLYGON,
+                                properties = mapOf("kind" to MvtValue.Text("earth")),
+                                geometry = MvtGeometryCodec.encodePolygons(
+                                    listOf(
+                                        MvtPolygon(
+                                            listOf(
+                                                MvtPoint(0, 0),
+                                                MvtPoint(4_096, 0),
+                                                MvtPoint(4_096, 4_096),
+                                                MvtPoint(0, 4_096)
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
     }
 }

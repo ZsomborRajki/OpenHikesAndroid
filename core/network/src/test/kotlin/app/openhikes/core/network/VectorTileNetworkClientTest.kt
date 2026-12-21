@@ -9,6 +9,7 @@ import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -132,11 +133,107 @@ class VectorTileNetworkClientTest {
         assertThat(server.requestCount).isEqualTo(2)
     }
 
+    @Test
+    fun aTileLoadedOnlineIsAnsweredWithNoConnectionByThisLaunchAndTheNext() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val policy = TestTileNetworkPolicy()
+        val client = tileClient(dispatcher, policy)
+        server.enqueue(MockResponse.Builder().body("ground").build())
+        server.enqueue(MockResponse.Builder().code(204).build())
+        assertThat(client.fetchBasemapTile(GROUND)).isEqualTo(tile("ground"))
+        assertThat(client.fetchExtrasTile(GROUND)).isEqualTo(VectorTileFetchResult.Missing)
+
+        policy.setOnline(false)
+        assertThat(client.fetchBasemapTile(GROUND)).isEqualTo(tile("ground"))
+
+        // A launch of its own: nothing in memory, the same directory.
+        val relaunched = tileClient(dispatcher, policy)
+        assertThat(relaunched.fetchBasemapTile(GROUND)).isEqualTo(tile("ground"))
+        assertThat(relaunched.fetchExtrasTile(GROUND)).isEqualTo(VectorTileFetchResult.Missing)
+        assertThat(relaunched.fetchBasemapTile(NEXT_TO_GROUND)).isEqualTo(VectorTileFetchResult.Offline)
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun aTileBrowsedFromTheArchiveInUseCostsNoRequestUntilItExpires() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val clock = TestClock()
+        server.enqueue(MockResponse.Builder().body("ground").build())
+        server.enqueue(MockResponse.Builder().body("asked again").build())
+        tileClient(dispatcher, clock = clock).fetchBasemapTile(GROUND)
+
+        assertThat(tileClient(dispatcher, clock = clock).fetchBasemapTile(GROUND)).isEqualTo(tile("ground"))
+        assertThat(server.requestCount).isEqualTo(1)
+
+        clock.advanceBy(Duration.ofMillis(BrowsedVectorTiles.EXPIRY_MILLIS + 1L))
+        assertThat(tileClient(dispatcher, clock = clock).fetchBasemapTile(GROUND)).isEqualTo(tile("asked again"))
+    }
+
+    @Test
+    fun anOlderArchivesTileIsReplacedByTheServerAndDrawnOnlyWhenTheServerDoesNotAnswer() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val policy = TestTileNetworkPolicy()
+        browsedTiles(TestClock()).write(
+            "basemap-4-8-5",
+            BrowsedVectorTiles.StoredTile("planet-20261101", "older".encodeToByteArray())
+        )
+
+        policy.setOnline(false)
+        assertThat(tileClient(dispatcher, policy).fetchBasemapTile(GROUND)).isEqualTo(tile("older"))
+        assertThat(tileClient(dispatcher, policy).heldBasemapTile(GROUND)).isEqualTo("older".encodeToByteArray())
+
+        policy.setOnline(true)
+        server.enqueue(MockResponse.Builder().code(503).build())
+        assertThat(tileClient(dispatcher, policy).fetchBasemapTile(GROUND)).isEqualTo(tile("older"))
+
+        server.enqueue(MockResponse.Builder().body("newer").build())
+        assertThat(tileClient(dispatcher, policy).fetchBasemapTile(GROUND)).isEqualTo(tile("newer"))
+        policy.setOnline(false)
+        assertThat(tileClient(dispatcher, policy).fetchBasemapTile(GROUND)).isEqualTo(tile("newer"))
+    }
+
+    @Test
+    fun clearingTheBrowsedTilesLeavesNothingToAnswerWithoutAConnection() = runTest {
+        val policy = TestTileNetworkPolicy()
+        val browsed = browsedTiles(TestClock())
+        val client = tileClient(StandardTestDispatcher(testScheduler), policy, browsed = browsed)
+        server.enqueue(MockResponse.Builder().body("ground").build())
+        client.fetchBasemapTile(GROUND)
+        assertThat(browsed.hasEntries()).isTrue()
+
+        browsed.clear()
+
+        policy.setOnline(false)
+        assertThat(client.fetchBasemapTile(GROUND)).isEqualTo(VectorTileFetchResult.Offline)
+        assertThat(client.heldBasemapTile(GROUND)).isNull()
+        assertThat(browsed.byteCount()).isEqualTo(0L)
+    }
+
+    @Test
+    fun aPausedArchiveIsStillToldApartFromNoConnection() = runTest {
+        val policy = TestTileNetworkPolicy()
+        val client = tileClient(StandardTestDispatcher(testScheduler), policy)
+        server.enqueue(MockResponse.Builder().code(503).build())
+        assertThat(client.fetchBasemapTile(GROUND)).isEqualTo(VectorTileFetchResult.Unavailable)
+        assertThat(client.fetchBasemapTile(NEXT_TO_GROUND)).isEqualTo(VectorTileFetchResult.Unavailable)
+
+        policy.setOnline(false)
+
+        assertThat(client.fetchBasemapTile(NEXT_TO_GROUND)).isEqualTo(VectorTileFetchResult.Offline)
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    private fun tile(content: String) = VectorTileFetchResult.Tile(content.encodeToByteArray())
+
+    private fun browsedTiles(clock: TestClock) =
+        BrowsedVectorTiles(File(tempFolder.root, BrowsedVectorTiles.CACHE_DIR_NAME), clock)
+
     private fun TestScope.tileClient(
         dispatcher: CoroutineDispatcher,
-        policy: TestTileNetworkPolicy = TestTileNetworkPolicy()
+        policy: TestTileNetworkPolicy = TestTileNetworkPolicy(),
+        clock: TestClock = TestClock(),
+        browsed: BrowsedVectorTiles = browsedTiles(clock)
     ): VectorTileNetworkClient {
-        val clock = TestClock()
         val http = OkHttpClient()
         val base = server.url("/").toString().trimEnd('/')
         val manager = VectorTileArchivesManager(
@@ -147,7 +244,7 @@ class VectorTileNetworkClientTest {
             stateFile = File(tempFolder.root, VectorTileArchivesManager.STATE_FILE_NAME),
             ioDispatcher = dispatcher
         )
-        return VectorTileNetworkClient(http, manager, policy, clock, dispatcher, backgroundScope)
+        return VectorTileNetworkClient(http, manager, policy, browsed, clock, dispatcher, backgroundScope)
     }
 
     @Test
@@ -214,6 +311,7 @@ class VectorTileNetworkClientTest {
             okHttpClient = okHttp,
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
+            browsedTiles = browsedTiles(clock),
             clock = clock,
             ioDispatcher = dispatcher,
             applicationScope = backgroundScope
@@ -263,6 +361,7 @@ class VectorTileNetworkClientTest {
             okHttpClient = okHttp,
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
+            browsedTiles = browsedTiles(clock),
             clock = clock,
             ioDispatcher = dispatcher,
             applicationScope = backgroundScope
@@ -296,5 +395,10 @@ class VectorTileNetworkClientTest {
 
         override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
             TileNetworkPolicyEvaluator.evaluate(purpose, conditionsFlow.value)
+    }
+
+    private companion object {
+        val GROUND = TileAddress(4, 8, 5)
+        val NEXT_TO_GROUND = TileAddress(4, 9, 5)
     }
 }

@@ -117,6 +117,12 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   Background Trail Tracking is armed for,
   `datastore/armed_trail.pb`) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
+- **Map tiles browsed:** `BrowsedVectorTiles` (`:core:network`) keeps the
+  OpenHikes map's tiles once fetched in `cacheDir/browsed_vector_tiles/`, one
+  file a tile holding the archive it came from and its bytes, written to a
+  temporary file and renamed. They expire seven days after they were fetched
+  and are trimmed to about 200 MB, the ones fetched longest ago first; Android
+  may clear them sooner, and *Clear Map Cache* does.
 - **Map tiles kept with hikes (*Auto-Save Tiles*):** `FileKeptTileStore`
   (`:core:data`) keeps them in `noBackupFilesDir/kept-map-tiles/`: each tile once
   under `tiles/<source>/<z>/<x>/<y>.tile`, and each hike's claims in
@@ -468,11 +474,11 @@ decision diverges them:
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands
   MapLibre, cleared through MapLibre’s offline storage rather than by deleting
-  the open file) and the square, trail, Overpass, Commons, and map-style preview
-  caches (`NetworkCacheModule`). *Clear Map Cache* empties only those. Never
-  bind a store holding anything that cannot be fetched again (downloaded
-  countries, hikes, photos, journals, drafts, map tiles kept with hikes) as
-  one.
+  the open file) and the browsed-tile, square, trail, Overpass, Commons, and
+  map-style preview caches (`NetworkCacheModule`). *Clear Map Cache* empties
+  only those. Never bind a store holding anything that cannot be fetched again
+  (downloaded countries, hikes, photos, journals, drafts, map tiles kept with
+  hikes) as one.
 - **MapLibre's ambient cache** stores map resources up to
   `MAP_CACHE_BYTE_LIMIT` (50 MiB) and evicts the least recently
   drawn entries when it reaches that limit. The app reads expiry from
@@ -497,10 +503,22 @@ decision diverges them:
     [OpenFreeMap terms](https://openfreemap.org/tos/)
   - For **OpenHikes** (`tiles.openhikes.app`), the vector map and
     downloaded country archives load through the app's own providers and use
-    their own offline policy.
+    their own offline policy (*The OpenHikes map without a signal*, below).
   - **Stadia Maps and Thunderforest** were available in earlier Android versions.
     Entries from earlier versions leave through normal eviction or
     *Clear Map Cache*.
+- **The OpenHikes map without a signal:** `OpenHikesVectorTileProviders` answers
+  each tile from a downloaded country, then from the tiles browsed before
+  (`BrowsedVectorTiles`, memory then disk, asked before the network policy is),
+  then from the server, then from a copy an older archive left, then from the
+  tiles kept with hikes. Offline, a tile none of them holds is drawn from the
+  nearest parent one does hold, up to four zooms out (`MvtOverzoom`). The live
+  map's sources ask for the server's deepest zoom with or without a connection
+  and are one and the same through a drop (`OpenHikesVectorSourceSpec`): they
+  are made anew once the connection is back only if a tile was missing or drawn
+  from a parent meanwhile (`MissingMapTiles`). Ground with no tile at all shows
+  the palette's `empty` gray, never the water color; the sea is a water polygon
+  at every zoom.
 - **Auto-Save Tiles:** while the switch is on and a hike is selected
   (`MapClaimCoordinator`'s top claim), `BrowsedTileKeeper` keeps the tiles the
   map fetches anyway inside that hike's corridor, never one more request. Only
@@ -515,8 +533,7 @@ decision diverges them:
   by `OpenHikesVectorTileProviders`: the map gets each tile first; keeping it is
   queued after, on the keeper's own worker. Nothing reads MapLibre's ambient
   cache: a tile MapLibre draws from it is kept the next time MapLibre asks for
-  it. Offline, an OpenHikes tile not kept is drawn from a kept or downloaded
-  parent up to four zooms out (`MvtOverzoom`) rather than left blank.
+  it.
 - **Attribution:** Render OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0),
   Waymarked Trails style credit, and any enabled optional tile provider
   attributions visibly in map chrome and Map Modes.

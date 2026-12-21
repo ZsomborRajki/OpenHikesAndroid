@@ -33,7 +33,7 @@ data class MapCacheUsage(val bytes: Long, val hasClearableEntries: Boolean)
 
 /**
  * [MapCacheRepository] over every [RefetchableCache] bound into the graph: the map's ambient tile
- * cache from `:core:map` and the square and trail caches from `:core:network`.
+ * cache from `:core:map` and the browsed-tile, square and trail caches from `:core:network`.
  *
  * Downloaded countries, hikes, photos, and recording journals are deliberately not caches here,
  * so no path through this class can reach them. One cache failing to measure or clear never

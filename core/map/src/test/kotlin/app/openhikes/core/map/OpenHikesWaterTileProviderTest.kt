@@ -16,6 +16,7 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.VectorTileArchiveManifest
+import app.openhikes.core.network.BrowsedVectorTiles
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.network.VectorTileManifestDataSource
@@ -474,12 +475,14 @@ class OpenHikesWaterTileProviderTest {
             okHttpClient = okHttp,
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
+            browsedTiles = BrowsedVectorTiles(tempFolder.newFolder(), clock),
             clock = clock,
             ioDispatcher = dispatcher,
             applicationScope = backgroundScope
         )
-        return OpenHikesBasemapTileProvider(offlineArchives, client, policy, KeptVectorTiles.None) to
-            OpenHikesExtrasTileProvider(offlineArchives, client, policy, KeptVectorTiles.None)
+        val missingTiles = MissingMapTiles()
+        return OpenHikesBasemapTileProvider(offlineArchives, client, KeptVectorTiles.None, missingTiles) to
+            OpenHikesExtrasTileProvider(offlineArchives, client, KeptVectorTiles.None, missingTiles)
     }
 
     private fun manifestAndTilesDispatcher(

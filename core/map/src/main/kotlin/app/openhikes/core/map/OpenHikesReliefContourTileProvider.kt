@@ -43,11 +43,13 @@ import org.maplibre.spatialk.geojson.Position
 internal class OpenHikesReliefContourTileProviderFactory @Inject constructor(
     private val reliefSquaresSource: ReliefSquaresSource,
     private val tileNetworkPolicy: TileNetworkPolicy,
+    private val missingTiles: MissingMapTiles,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) {
     fun create(distanceUnit: DistanceUnit): OpenHikesReliefContourTileProvider = OpenHikesReliefContourTileProvider(
         reliefSquaresSource = reliefSquaresSource,
         tileNetworkPolicy = tileNetworkPolicy,
+        missingTiles = missingTiles,
         unit = ReliefContours.Unit.fromDistanceUnit(distanceUnit),
         defaultDispatcher = defaultDispatcher
     )
@@ -56,6 +58,7 @@ internal class OpenHikesReliefContourTileProviderFactory @Inject constructor(
 internal class OpenHikesReliefContourTileProvider(
     private val reliefSquaresSource: ReliefSquaresSource,
     private val tileNetworkPolicy: TileNetworkPolicy,
+    private val missingTiles: MissingMapTiles,
     private val unit: ReliefContours.Unit,
     private val defaultDispatcher: CoroutineDispatcher,
     nowMs: () -> Long = SystemClock::elapsedRealtime
@@ -109,6 +112,7 @@ internal class OpenHikesReliefContourTileProvider(
                 answer.heights
             }
             is ReliefHeightsAnswer.Unavailable -> {
+                missingTiles.note()
                 if (allowNetwork) {
                     retryTracker.markIncomplete(
                         tile = tile,

@@ -32,6 +32,7 @@ import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.MapStyleKind
 import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.model.VectorTileSource
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import javax.inject.Inject
@@ -155,7 +156,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val vectorTileArchivesManager: VectorTileArchivesManager,
     private val hikingRoutesTileProvider: HikingRoutesTileProvider,
     private val basemapCoordinator: MapBasemapCoordinator,
-    private val browsedTileKeeper: BrowsedTileKeeper,
+    private val missingTiles: MissingMapTiles,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -205,9 +206,16 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         val sourceSpec = rememberOpenHikesVectorSourceSpec(
             allowRemoteRequests = allowRemoteRequests,
             offlineTileArchives = offlineTileArchives,
-            vectorTileArchivesManager = vectorTileArchivesManager,
-            keepsTiles = browsedTileKeeper.keepsOpenHikesTiles
+            activeSource = vectorTileArchivesManager.activeSource,
+            missingTiles = missingTiles
         )
+        LaunchedEffect(allowRemoteRequests) {
+            MapConnectivity.mode = if (allowRemoteRequests) {
+                ConnectivityMode.Automatic
+            } else {
+                ConnectivityMode.ForceOffline
+            }
+        }
         val stylePlan = resolveMapStylePlan(
             overlayState = overlayState,
             allowRemoteRequests = allowRemoteRequests,
@@ -394,47 +402,37 @@ private fun StateFlow<MapTrailDraftOverlay?>.isDrawing(): Boolean {
     return drawing
 }
 
+/**
+ * What the live map's OpenHikes sources are made for. They are made anew when the connection comes
+ * back only if a tile was missing without it; ground that stayed drawn stays drawn.
+ */
 @Composable
-private fun rememberOpenHikesVectorSourceSpec(
+internal fun rememberOpenHikesVectorSourceSpec(
     allowRemoteRequests: Boolean,
     offlineTileArchives: OfflineTileArchiveSource,
-    vectorTileArchivesManager: VectorTileArchivesManager,
-    keepsTiles: StateFlow<Boolean>
+    activeSource: StateFlow<VectorTileSource?>,
+    missingTiles: MissingMapTiles
 ): OpenHikesVectorSourceSpec {
-    val keepsOpenHikesTiles by keepsTiles.collectAsStateWithLifecycle()
     val archiveRevision by offlineTileArchives.archiveRevision.collectAsStateWithLifecycle()
-    val offlineBasemapMaxZoom by offlineTileArchives.maximumBasemapZoom.collectAsStateWithLifecycle()
-    val offlineExtrasMaxZoom by offlineTileArchives.maximumExtrasZoom.collectAsStateWithLifecycle()
-    val activeOnlineSource by vectorTileArchivesManager.activeSource.collectAsStateWithLifecycle()
+    val activeOnlineSource by activeSource.collectAsStateWithLifecycle()
     var previousAllowRemote by remember { mutableStateOf(allowRemoteRequests) }
     var onlineRecoveryGeneration by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(allowRemoteRequests) {
-        if (allowRemoteRequests && !previousAllowRemote) {
+        if (allowRemoteRequests && !previousAllowRemote && missingTiles.take()) {
             onlineRecoveryGeneration += 1L
         }
         previousAllowRemote = allowRemoteRequests
-        MapConnectivity.mode = if (allowRemoteRequests) {
-            ConnectivityMode.Automatic
-        } else {
-            ConnectivityMode.ForceOffline
-        }
     }
 
-    val (basemapMaxZoom, extrasMaxZoom) = resolveOpenHikesVectorZooms(
-        allowRemoteRequests = allowRemoteRequests,
-        onlineMaxZoom = activeOnlineSource?.maximumZoom,
-        offlineBasemapMaxZoom = offlineBasemapMaxZoom,
-        offlineExtrasMaxZoom = offlineExtrasMaxZoom,
-        keepsTiles = keepsOpenHikesTiles
-    )
+    val maxZoom = openHikesVectorMaxZoom(activeOnlineSource?.maximumZoom)
     return OpenHikesVectorSourceSpec(
         archiveRevision = archiveRevision,
         onlineRecoveryGeneration = onlineRecoveryGeneration,
         activeBasemapArchive = activeOnlineSource?.basemapArchiveName,
         activeExtrasArchive = activeOnlineSource?.extras?.archiveName,
-        basemapMaxZoom = basemapMaxZoom,
-        extrasMaxZoom = extrasMaxZoom
+        basemapMaxZoom = maxZoom,
+        extrasMaxZoom = maxZoom
     )
 }
 

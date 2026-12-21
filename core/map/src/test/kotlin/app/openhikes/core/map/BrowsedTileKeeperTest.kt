@@ -20,6 +20,7 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.VectorTileArchiveManifest
+import app.openhikes.core.network.BrowsedVectorTiles
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.network.VectorTileManifestDataSource
@@ -216,10 +217,9 @@ class BrowsedTileKeeperTest {
         val root = tempFolder.newFolder("kept")
         val online = map(root, online = true, switchOn = true, selected = hike)
         runCurrent()
-        // Online the OpenHikes sources stop at the server's deepest zoom, 15: a camera at 15 or 16
-        // asks for the same zoom-15 tiles and overzooms them at 16.
-        assertThat(resolveOpenHikesVectorZooms(true, 15, offlineBasemapMaxZoom = 0, offlineExtrasMaxZoom = 0))
-            .isEqualTo(15 to 15)
+        // The OpenHikes sources stop at the server's deepest zoom, 15, online and offline: a camera
+        // at 15 or 16 asks for the same zoom-15 tiles and overzooms them at 16.
+        assertThat(openHikesVectorMaxZoom(serverMaxZoom = 15)).isEqualTo(15)
         val trailReading = tileAt(latitude = 47.01, longitude = 11.0, z = 15)
         online.provider.loadTile(trailReading)
         online.provider.loadTile(nearTile)
@@ -230,17 +230,6 @@ class BrowsedTileKeeperTest {
         val coldOffline = map(root, online = false, switchOn = false, selected = null)
         runCurrent()
 
-        // With tiles kept, the offline sources run to 15 too, so a camera at 15 or 16 reads them.
-        assertThat(coldOffline.keeper.keepsOpenHikesTiles.value).isTrue()
-        assertThat(
-            resolveOpenHikesVectorZooms(
-                allowRemoteRequests = false,
-                onlineMaxZoom = 15,
-                offlineBasemapMaxZoom = 0,
-                offlineExtrasMaxZoom = 0,
-                keepsTiles = coldOffline.keeper.keepsOpenHikesTiles.value
-            )
-        ).isEqualTo(15 to 15)
         assertThat(coldOffline.provider.loadTile(trailReading)).isEqualTo(TILE_BYTES)
         // A zoom-15 tile only ever seen from zoom 14 is cut from its kept parent, never left blank.
         val seenFromFurtherOut = listOf(0L to 0L, 0L to 1L, 1L to 0L, 1L to 1L)
@@ -249,19 +238,6 @@ class BrowsedTileKeeperTest {
         val cut = MapboxVectorTile.decode(coldOffline.provider.loadTile(seenFromFurtherOut))
         assertThat(cut.layers.keys).containsExactly("earth")
         assertThat(server.requestCount).isEqualTo(requestsOnline)
-    }
-
-    @Test
-    fun withNothingKeptTheOfflineSourcesStopWhereTheDownloadsDo() {
-        assertThat(
-            resolveOpenHikesVectorZooms(
-                false,
-                15,
-                offlineBasemapMaxZoom = 0,
-                offlineExtrasMaxZoom = 0,
-                keepsTiles = false
-            )
-        ).isEqualTo(14 to 14)
     }
 
     @Test
@@ -391,11 +367,14 @@ class BrowsedTileKeeperTest {
             okHttpClient = OkHttpClient(),
             archivesManager = archivesManager,
             tileNetworkPolicy = policy,
+            // Each map starts with nothing browsed, so what it draws offline is what was kept.
+            browsedTiles = BrowsedVectorTiles(tempFolder.newFolder(), TestClock()),
             clock = TestClock(),
             ioDispatcher = dispatcher,
             applicationScope = backgroundScope
         )
-        val provider = OpenHikesBasemapTileProvider(stubCountry(country), networkClient, policy, keeper)
+        val provider =
+            OpenHikesBasemapTileProvider(stubCountry(country), networkClient, keeper, MissingMapTiles())
         return KeepingMap(provider, keeper, store)
     }
 

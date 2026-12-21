@@ -7,6 +7,7 @@ import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.MapCacheRepository
 import app.openhikes.core.data.StagedPlacePhotoStore
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.network.BrowsedVectorTilesDir
 import app.openhikes.core.network.CommonsPhotoMetaDir
 import app.openhikes.core.network.ElevationSquaresDir
 import app.openhikes.core.network.HikingRouteSquaresDir
@@ -86,6 +87,10 @@ class MapCacheGraphTest {
     @HikingRouteSquaresDir
     lateinit var hikingRouteSquaresDir: File
 
+    @Inject
+    @BrowsedVectorTilesDir
+    lateinit var browsedVectorTilesDir: File
+
     @Before
     fun setUp() {
         hiltRule.inject()
@@ -108,7 +113,8 @@ class MapCacheGraphTest {
             seed(curatedTrailsDir, "rel_123.json", bytes = 700),
             seed(overpassPlacesDir, "node_456.json", bytes = 300),
             seed(commonsPhotoMetaDir, "page_789.json", bytes = 200),
-            seed(hikingRouteSquaresDir, "N46E010.ohrs", bytes = 4_000)
+            seed(hikingRouteSquaresDir, "N46E010.ohrs", bytes = 4_000),
+            seed(browsedVectorTilesDir, "basemap-14-8587-5548.ohvt", bytes = 110_000)
         )
         val owned = listOf(
             seed(offlineCountryStore.directory, "AT-20261117.pmtiles", bytes = 50_000),

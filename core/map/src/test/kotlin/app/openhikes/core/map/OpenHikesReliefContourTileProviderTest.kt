@@ -185,7 +185,8 @@ class OpenHikesReliefContourTileProviderTest {
     fun offscreenOrOfflineIncompleteTilesAreNotInvalidated() = runTest {
         val source = FakeReliefSquaresSource { ReliefHeightsAnswer.Unavailable(partial = null) }
         val policy = FakeTileNetworkPolicy(allowInteractive = true)
-        val provider = createProvider(source = source, policy = policy)
+        val missingTiles = MissingMapTiles()
+        val provider = createProvider(source = source, policy = policy, missingTiles = missingTiles)
         var visible = false
         val invalidations = mutableListOf<TileCoordinate>()
         val collector = backgroundScope.launch {
@@ -202,10 +203,13 @@ class OpenHikesReliefContourTileProviderTest {
         runCurrent()
         assertThat(invalidations).isEmpty()
 
-        // Tile loaded while offline never schedules a retry timer.
+        // Tile loaded while offline never schedules a retry timer: it is noted for when the map is
+        // made anew with a connection.
         visible = true
         policy.allowed.value = false
+        missingTiles.take()
         provider.loadTile(tileCoordinate)
+        assertThat(missingTiles.take()).isTrue()
         advanceTimeBy(ContourTileRetryTracker.INITIAL_BACKOFF_MS)
         runCurrent()
         assertThat(invalidations).isEmpty()
@@ -214,10 +218,12 @@ class OpenHikesReliefContourTileProviderTest {
 
     private fun TestScope.createProvider(
         source: ReliefSquaresSource,
-        policy: TileNetworkPolicy = FakeTileNetworkPolicy(allowInteractive = true)
+        policy: TileNetworkPolicy = FakeTileNetworkPolicy(allowInteractive = true),
+        missingTiles: MissingMapTiles = MissingMapTiles()
     ): OpenHikesReliefContourTileProvider = OpenHikesReliefContourTileProvider(
         reliefSquaresSource = source,
         tileNetworkPolicy = policy,
+        missingTiles = missingTiles,
         unit = ReliefContours.Unit.METERS,
         defaultDispatcher = StandardTestDispatcher(testScheduler),
         nowMs = { testScheduler.currentTime }

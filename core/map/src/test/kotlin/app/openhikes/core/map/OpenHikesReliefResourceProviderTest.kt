@@ -82,10 +82,12 @@ class OpenHikesReliefResourceProviderTest {
 
             override suspend fun holdsSquares(tile: TileAddress): Boolean = false
         }
+        val missingTiles = MissingMapTiles()
         val provider = OpenHikesReliefResourceProvider(
             reliefSquaresSource = source,
             renderer = OpenHikesReliefTileRenderer(),
             tileNetworkPolicy = policy,
+            missingTiles = missingTiles,
             defaultDispatcher = dispatcher
         )
 
@@ -98,21 +100,25 @@ class OpenHikesReliefResourceProviderTest {
         assertThat((wholeLoad as MapResourceLoad.Bytes).mustRevalidate).isFalse()
         assertThat(wholeLoad.bytes).isNotEmpty()
         assertThat(lastAllowNetwork).isFalse()
+        assertThat(missingTiles.take()).isFalse()
 
         nextAnswer = ReliefHeightsAnswer.Unavailable(partial = heights)
         val partialLoad = provider.loadUrl(shadeUrl)
         assertThat(partialLoad).isInstanceOf(MapResourceLoad.Bytes::class.java)
         assertThat((partialLoad as MapResourceLoad.Bytes).mustRevalidate).isTrue()
         assertThat(partialLoad.expires).isNotNull()
+        assertThat(missingTiles.take()).isTrue()
 
         nextAnswer = ReliefHeightsAnswer.Unavailable(partial = null)
         val failedLoad = provider.loadUrl(shadeUrl)
         assertThat(failedLoad).isInstanceOf(MapResourceLoad.Failed::class.java)
         assertThat((failedLoad as MapResourceLoad.Failed).reason).isEqualTo(MapResourceError.Connection)
+        assertThat(missingTiles.take()).isTrue()
 
         nextAnswer = ReliefHeightsAnswer.Unshaded
         val unshadedLoad = provider.loadUrl(shadeUrl)
         assertThat(unshadedLoad).isInstanceOf(MapResourceLoad.NoContent::class.java)
+        assertThat(missingTiles.take()).isFalse()
     }
 
     private fun syntheticHeights(tile: TileAddress): ReliefHeights {
