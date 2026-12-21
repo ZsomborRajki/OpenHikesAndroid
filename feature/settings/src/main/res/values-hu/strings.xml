@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Beállítások</string>
-    <string name="settings_section_units">Mértékegységek</string>
-    <string name="settings_unit_metric">Metrikus</string>
-    <string name="settings_unit_imperial">Angolszász</string>
-    <string name="settings_section_recording">Rögzítés és útvonal</string>
+    <string name="settings_hiking">Túrázás</string>
+    <string name="settings_hiking_summary">Automatikus szünet, kijelző</string>
+    <string name="settings_notifications">Értesítések és követés</string>
+    <string name="settings_notifications_summary">Emlékeztetők, élő frissítések, helyadatok a háttérben</string>
+    <string name="settings_health_photos">Egészség és Fotók</string>
+    <string name="settings_health_photos_summary">Health Connect, fotókönyvtár, Wikimedia</string>
+    <string name="settings_storage_summary">Csempék automatikus mentése, térkép-gyorsítótár, fotók</string>
+    <string name="settings_backup_menu_summary">A könyvtár mentése vagy visszaállítása</string>
+    <string name="settings_about_summary">Adatvédelem, feltételek, támogatás, verzió</string>
     <string name="settings_auto_pause_title">Automatikus szünet</string>
     <string name="settings_auto_pause_summary">Szünetelteti a rögzítést, ha öt percre megáll, és folytatja, amikor továbbindul.</string>
     <string name="settings_motion_sensors_title">Mozgásérzékelők</string>

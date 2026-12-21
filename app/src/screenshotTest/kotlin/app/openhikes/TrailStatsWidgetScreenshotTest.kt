@@ -14,7 +14,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.widget.TrailStatsGlanceWidget
 import app.openhikes.widget.TrailStatsPreviewCard
@@ -151,7 +153,7 @@ fun TrailStatsNarrowestHotFahrenheitRightToLeftFontScale200Preview() {
             entry = TrailWidgetPreviewData.followedTrailEntry().copy(weather = trailReading(celsius = 40.0)),
             size = NARROWEST_SIZE,
             darkTheme = false,
-            distanceUnit = DistanceUnit.IMPERIAL
+            units = RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT)
         )
     }
 }
@@ -196,7 +198,7 @@ private fun StatsWidgetPreviewHost(
     entry: TrailWidgetEntry,
     size: DpSize,
     darkTheme: Boolean,
-    distanceUnit: DistanceUnit = DistanceUnit.METRIC
+    units: RegionalUnits = RegionalUnits()
 ) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
@@ -204,7 +206,7 @@ private fun StatsWidgetPreviewHost(
                 TrailStatsPreviewCard(
                     entry = entry,
                     size = size,
-                    distanceUnit = distanceUnit,
+                    units = units,
                     zoneId = ZoneOffset.UTC
                 )
             }

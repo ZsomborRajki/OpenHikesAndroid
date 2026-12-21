@@ -35,6 +35,8 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceForecastState
+import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
@@ -159,7 +161,7 @@ class WeatherDetailScreenTest {
                         badgeState = WeatherBadgeState.Reading(snapshot, trail),
                         resolvedCityName = "Bad Reichenhall",
                         forecastTimeZoneId = WeatherTestFixtures.BERLIN_ZONE,
-                        distanceUnit = DistanceUnit.METRIC,
+                        units = RegionalUnits(),
                         nowEpochMillis = now
                     ),
                     onClose = {},
@@ -278,7 +280,7 @@ class WeatherDetailScreenTest {
                     uiState = WeatherDetailUiState(
                         badgeState = WeatherBadgeState.Reading(snapshot(), WeatherSubject.Me(juneau)),
                         forecastTimeZoneId = "America/Juneau",
-                        distanceUnit = DistanceUnit.IMPERIAL,
+                        units = RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT),
                         nowEpochMillis = now
                     ),
                     onClose = {},
@@ -309,7 +311,7 @@ class WeatherDetailScreenTest {
                             WeatherSubject.Place(WeatherTestFixtures.THUMSEE_COORDINATE, "Tromsø")
                         ),
                         forecastTimeZoneId = "Europe/Oslo",
-                        distanceUnit = DistanceUnit.METRIC,
+                        units = RegionalUnits(),
                         nowEpochMillis = now
                     ),
                     onClose = {},
@@ -366,7 +368,7 @@ class WeatherDetailScreenTest {
         val viewModel = PlaceWeatherDetailViewModel(
             place = place,
             weatherRepository = weatherRepo,
-            userSettingsRepository = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.METRIC)),
+            userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
             clock = TestClock(Instant.ofEpochMilli(now))
         )
 
@@ -466,7 +468,7 @@ class WeatherDetailScreenTest {
                                 WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Budapest")
                             ),
                             forecastTimeZoneId = "Europe/Budapest",
-                            distanceUnit = DistanceUnit.METRIC,
+                            units = RegionalUnits(),
                             nowEpochMillis = now,
                             refreshStatus = WeatherRefreshStatus.IDLE
                         ),
@@ -588,7 +590,7 @@ class WeatherDetailScreenTest {
                     uiState = WeatherDetailUiState(
                         badgeState = WeatherBadgeState.Reading(snapshot, tokyo),
                         forecastTimeZoneId = null,
-                        distanceUnit = DistanceUnit.METRIC,
+                        units = RegionalUnits(),
                         nowEpochMillis = now.toEpochMilli()
                     ),
                     onClose = {},
@@ -625,7 +627,7 @@ class WeatherDetailScreenTest {
                     uiState = WeatherDetailUiState(
                         badgeState = WeatherBadgeState.Reading(snapshotWithoutZone, tokyo),
                         forecastTimeZoneId = null,
-                        distanceUnit = DistanceUnit.METRIC,
+                        units = RegionalUnits(),
                         nowEpochMillis = now.toEpochMilli()
                     ),
                     onClose = {},

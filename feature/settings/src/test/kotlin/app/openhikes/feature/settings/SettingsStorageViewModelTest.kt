@@ -3,6 +3,7 @@ package app.openhikes.feature.settings
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import app.openhikes.core.model.AppBuildInfo
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileUsage
 import app.openhikes.core.testing.FakeMotionSensorAccess
@@ -15,14 +16,15 @@ import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeMapCacheRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.navigation.SettingsCategory
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 
-/** Settings' *Auto-Save Tiles* switch and the map tiles hikes kept, as the Storage section shows them. */
-class SettingsKeptTilesViewModelTest {
+/** Storage measures the library and map files only when opened and keeps those figures current. */
+class SettingsStorageViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
@@ -30,6 +32,7 @@ class SettingsKeptTilesViewModelTest {
     fun autoSaveTilesIsOffUntilTheHikerTurnsItOnAndTheChoiceIsSaved() = runTest {
         val repository = FakeUserSettingsRepository()
         val viewModel = createViewModel(settings = repository)
+        viewModel.onResume(SettingsCategory.STORAGE)
 
         viewModel.uiState.test {
             assertThat(awaitState { it.isLoaded }.settings.autoSaveTilesEnabled).isFalse()
@@ -54,6 +57,7 @@ class SettingsKeptTilesViewModelTest {
         )
         val cache = FakeMapCacheRepository(cachedBytes = 20_480L)
         val viewModel = createViewModel(keptTiles = keptTiles, cache = cache)
+        viewModel.onResume(SettingsCategory.STORAGE)
 
         viewModel.uiState.test {
             awaitState { it.keptTileBytes == 64_000L && it.mapCacheBytes == 20_480L }
@@ -79,6 +83,7 @@ class SettingsKeptTilesViewModelTest {
             )
         ).apply { failsReleases = true }
         val viewModel = createViewModel(keptTiles = keptTiles)
+        viewModel.onResume(SettingsCategory.STORAGE)
 
         viewModel.uiState.test {
             assertThat(awaitState { it.keptTileBytes == 64_000L }.keptTilesDeleteFailed).isFalse()
@@ -101,6 +106,7 @@ class SettingsKeptTilesViewModelTest {
     fun keptTilesReadAsMeasuringUntilTheStoreHasLoaded() = runTest {
         val keptTiles = FakeKeptTileStore(KeptTileUsage())
         val viewModel = createViewModel(keptTiles = keptTiles)
+        viewModel.onResume(SettingsCategory.STORAGE)
 
         viewModel.uiState.test {
             assertThat(awaitState { it.isLoaded }.keptTileBytes).isNull()
@@ -112,14 +118,67 @@ class SettingsKeptTilesViewModelTest {
         }
     }
 
+    @Test
+    fun onlyThePagesThatNeedTheLibraryOrHealthConnectStartTheirWork() = runTest {
+        val cache = FakeMapCacheRepository(cachedBytes = 20_480L)
+        val hikes = FakeHikeRepository(
+            listOf(Hike(id = HikeId("ridge"), title = "Ridge", distanceMeters = 1_000.0, dateEpochMillis = 0L))
+        ).apply { simulatedPhotoStorageBytes = 2_048L }
+        val viewModel = createViewModel(hikes = hikes, cache = cache)
+        viewModel.uiState.test {
+            viewModel.onResume(SettingsCategory.HIKING)
+            val hiking = awaitState { it.isLoaded }
+            assertThat(hiking.healthConnect.isLoaded).isFalse()
+            assertThat(cache.measureCalls).isEqualTo(0)
+
+            viewModel.onResume(SettingsCategory.BACKUP)
+            val backup = awaitState { it.hasHikes }
+            assertThat(backup.photoStorageBytes).isNull()
+            assertThat(cache.measureCalls).isEqualTo(0)
+
+            viewModel.onResume(SettingsCategory.STORAGE)
+            awaitState { it.photoStorageBytes == 2_048L && it.mapCacheBytes == 20_480L }
+            viewModel.onResume(SettingsCategory.STORAGE)
+            hikes.simulatedPhotoStorageBytes = 0L
+            hikes.deleteHike(HikeId("ridge")).getOrThrow()
+            awaitState { !it.hasHikes && it.photoStorageBytes == 0L }
+            assertThat(cache.measureCalls).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun clearIsOfferedOnlyWhileACacheHoldsEntriesNotWhileItsEmptyDatabaseTakesSpace() = runTest {
+        val cache = FakeMapCacheRepository(cachedBytes = 20_480L).apply {
+            bytesWithNoEntries = 8_192L
+            bytesLeftAfterClear = 8_192L
+        }
+        val viewModel = createViewModel(cache = cache)
+        viewModel.onResume(SettingsCategory.STORAGE)
+
+        viewModel.uiState.test {
+            val measured = awaitState { it.mapCacheBytes == 20_480L }
+            assertThat(measured.canClearMapCache).isTrue()
+
+            viewModel.onClearMapCache()
+            val cleared = awaitState { it.mapCacheBytes == 8_192L }
+            assertThat(cleared.canClearMapCache).isFalse()
+
+            viewModel.onClearMapCache()
+            assertThat(cache.clearCalls).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun createViewModel(
         settings: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         keptTiles: FakeKeptTileStore = FakeKeptTileStore(),
-        cache: FakeMapCacheRepository = FakeMapCacheRepository()
+        cache: FakeMapCacheRepository = FakeMapCacheRepository(),
+        hikes: FakeHikeRepository = FakeHikeRepository()
     ): SettingsViewModel = SettingsViewModel(
         userSettingsRepository = settings,
         offlineCountryRepository = FakeOfflineCountryRepository(),
-        hikeRepository = FakeHikeRepository(),
+        hikeRepository = hikes,
         libraryBackupRepository = FakeLibraryBackupRepository(),
         mapCacheRepository = cache,
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),

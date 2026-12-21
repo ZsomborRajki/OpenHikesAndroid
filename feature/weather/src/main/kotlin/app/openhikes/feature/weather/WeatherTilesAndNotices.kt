@@ -53,7 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
@@ -166,12 +167,12 @@ internal fun WeatherHero(
     placeName: String?,
     eyebrow: String?,
     today: WeatherDaySummary?,
-    distanceUnit: DistanceUnit,
+    temperatureUnit: TemperatureUnit,
     palette: WeatherSkyPalette,
     modifier: Modifier = Modifier
 ) {
     val locale = LocalLocale.current.platformLocale
-    val copy = buildWeatherHeroCopy(snapshot, placeName, today, distanceUnit)
+    val copy = buildWeatherHeroCopy(snapshot, placeName, today, temperatureUnit)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -232,25 +233,25 @@ private fun buildWeatherHeroCopy(
     snapshot: WeatherSnapshot,
     placeName: String?,
     today: WeatherDaySummary?,
-    distanceUnit: DistanceUnit
+    temperatureUnit: TemperatureUnit
 ): WeatherHeroCopy {
     val conditionText = stringResource(WeatherPresentationMapper.conditionStringRes(snapshot.conditionCode))
-    val tempSpoken = WeatherReadingFormatter.formatTemperatureSpoken(snapshot.temperatureCelsius, distanceUnit)
+    val tempSpoken = WeatherReadingFormatter.formatTemperatureSpoken(snapshot.temperatureCelsius, temperatureUnit)
     val validToday = today?.takeIf {
         it.highTemperatureCelsius.isFinite() && it.lowTemperatureCelsius.isFinite()
     }
     val rangeShort = validToday?.let {
         stringResource(
             R.string.weather_high_low_short,
-            WeatherReadingFormatter.formatTemperatureNarrow(it.highTemperatureCelsius, distanceUnit),
-            WeatherReadingFormatter.formatTemperatureNarrow(it.lowTemperatureCelsius, distanceUnit)
+            WeatherReadingFormatter.formatTemperatureNarrow(it.highTemperatureCelsius, temperatureUnit),
+            WeatherReadingFormatter.formatTemperatureNarrow(it.lowTemperatureCelsius, temperatureUnit)
         )
     }
     val rangeSpoken = validToday?.let {
         stringResource(
             R.string.weather_high_low_spoken,
-            WeatherReadingFormatter.formatTemperatureSpoken(it.highTemperatureCelsius, distanceUnit),
-            WeatherReadingFormatter.formatTemperatureSpoken(it.lowTemperatureCelsius, distanceUnit)
+            WeatherReadingFormatter.formatTemperatureSpoken(it.highTemperatureCelsius, temperatureUnit),
+            WeatherReadingFormatter.formatTemperatureSpoken(it.lowTemperatureCelsius, temperatureUnit)
         )
     }
     val spokenLabel = if (placeName != null) {
@@ -268,7 +269,7 @@ private fun buildWeatherHeroCopy(
     return WeatherHeroCopy(
         titleText = placeName ?: stringResource(R.string.weather_my_location),
         conditionText = conditionText,
-        tempNarrow = WeatherReadingFormatter.formatTemperatureNarrow(snapshot.temperatureCelsius, distanceUnit),
+        tempNarrow = WeatherReadingFormatter.formatTemperatureNarrow(snapshot.temperatureCelsius, temperatureUnit),
         rangeShort = rangeShort,
         spokenLabel = spokenLabel,
         spokenValue = spokenValue
@@ -433,7 +434,7 @@ private val AlertSeverityLabels: Map<WeatherAlertSeverity, Int> = mapOf(
 internal fun WeatherExposureTiles(
     temperatureCelsius: Double,
     conditions: WeatherConditions,
-    distanceUnit: DistanceUnit,
+    temperatureUnit: TemperatureUnit,
     palette: WeatherSkyPalette,
     modifier: Modifier = Modifier
 ) {
@@ -451,11 +452,11 @@ internal fun WeatherExposureTiles(
         apparentCelsius?.let { apparent ->
             { tileModifier ->
                 val caption = feelCaption.orEmpty()
-                val spokenTemp = WeatherReadingFormatter.formatTemperatureSpoken(apparent, distanceUnit)
+                val spokenTemp = WeatherReadingFormatter.formatTemperatureSpoken(apparent, temperatureUnit)
                 WeatherTile(
                     title = stringResource(R.string.weather_tile_feels_like),
                     iconRes = OpenHikesIcons.Thermostat,
-                    value = WeatherReadingFormatter.formatTemperatureNarrow(apparent, distanceUnit),
+                    value = WeatherReadingFormatter.formatTemperatureNarrow(apparent, temperatureUnit),
                     palette = palette,
                     spokenValue = "$spokenTemp, $caption",
                     modifier = tileModifier
@@ -495,11 +496,11 @@ internal fun WeatherExposureTiles(
 @Composable
 internal fun WeatherContextTiles(
     conditions: WeatherConditions,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     palette: WeatherSkyPalette,
     modifier: Modifier = Modifier
 ) {
-    val tiles = buildContextTiles(conditions, distanceUnit)
+    val tiles = buildContextTiles(conditions, units)
     if (tiles.isEmpty()) return
     Column(
         verticalArrangement = Arrangement.spacedBy(WeatherCardSpacing),
@@ -546,7 +547,7 @@ internal fun WeatherContextTiles(
 }
 
 @Composable
-private fun buildContextTiles(conditions: WeatherConditions, distanceUnit: DistanceUnit): List<SimpleTileSpec> {
+private fun buildContextTiles(conditions: WeatherConditions, units: RegionalUnits): List<SimpleTileSpec> {
     fun spec(
         value: Double?,
         title: String,
@@ -573,13 +574,13 @@ private fun buildContextTiles(conditions: WeatherConditions, distanceUnit: Dista
             conditions.dewPointCelsius,
             stringResource(R.string.weather_tile_dew_point),
             OpenHikesIcons.WaterDrop,
-            spoken = { WeatherReadingFormatter.formatTemperatureSpoken(it, distanceUnit) }
-        ) { WeatherReadingFormatter.formatTemperatureNarrow(it, distanceUnit) },
+            spoken = { WeatherReadingFormatter.formatTemperatureSpoken(it, units.temperature) }
+        ) { WeatherReadingFormatter.formatTemperatureNarrow(it, units.temperature) },
         spec(
             conditions.visibilityMeters,
             stringResource(R.string.weather_tile_visibility),
             OpenHikesIcons.Visibility
-        ) { WeatherReadingFormatter.formatVisibility(it, distanceUnit) },
+        ) { WeatherReadingFormatter.formatVisibility(it, units.distance) },
         spec(
             conditions.cloudCoverFraction,
             stringResource(R.string.weather_tile_cloud_cover),
@@ -589,12 +590,12 @@ private fun buildContextTiles(conditions: WeatherConditions, distanceUnit: Dista
             conditions.pressureHpa,
             stringResource(R.string.weather_tile_pressure),
             OpenHikesIcons.Speed
-        ) { WeatherReadingFormatter.formatPressure(it, distanceUnit) },
+        ) { WeatherReadingFormatter.formatPressure(it, units.distance) },
         spec(
             conditions.precipitationMmPerHour,
             stringResource(R.string.weather_tile_precipitation),
             OpenHikesIcons.Rainy
-        ) { WeatherReadingFormatter.formatPrecipitation(it, distanceUnit) }
+        ) { WeatherReadingFormatter.formatPrecipitation(it, units.distance) }
     )
 }
 

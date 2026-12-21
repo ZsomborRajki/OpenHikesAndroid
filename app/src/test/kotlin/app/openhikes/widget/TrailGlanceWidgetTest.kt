@@ -25,7 +25,9 @@ import androidx.glance.text.EmittableText
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherConditions
@@ -61,7 +63,7 @@ class TrailGlanceWidgetTest {
             GlanceTheme {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.followedTrailEntry(),
-                    distanceUnit = DistanceUnit.METRIC,
+                    units = RegionalUnits(),
                     isDarkTheme = false
                 )
             }
@@ -84,7 +86,7 @@ class TrailGlanceWidgetTest {
             GlanceTheme {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.followedTrailEntry(),
-                    distanceUnit = DistanceUnit.METRIC,
+                    units = RegionalUnits(),
                     isDarkTheme = true
                 )
             }
@@ -105,7 +107,7 @@ class TrailGlanceWidgetTest {
             GlanceTheme {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.pausedRecordingEntry(),
-                    distanceUnit = DistanceUnit.METRIC,
+                    units = RegionalUnits(),
                     isDarkTheme = false
                 )
             }
@@ -125,7 +127,7 @@ class TrailGlanceWidgetTest {
             GlanceTheme {
                 TrailGlanceWidgetContent(
                     entry = TrailWidgetPreviewData.emptyEntry(),
-                    distanceUnit = DistanceUnit.METRIC,
+                    units = RegionalUnits(),
                     isDarkTheme = false
                 )
             }
@@ -147,7 +149,7 @@ class TrailGlanceWidgetTest {
                         weather = null,
                         isPinnedMissing = true
                     ),
-                    distanceUnit = DistanceUnit.METRIC,
+                    units = RegionalUnits(),
                     isDarkTheme = false
                 )
             }
@@ -188,7 +190,7 @@ class TrailGlanceWidgetTest {
                         recording = null,
                         weather = widgetWeather
                     ),
-                    distanceUnit = DistanceUnit.METRIC,
+                    units = RegionalUnits(),
                     isDarkTheme = false
                 )
             }
@@ -224,17 +226,20 @@ class TrailGlanceWidgetTest {
             harness.pump(this)
             assertThat(collectTexts(harness.root)).containsAtLeast("Pine Ridge Loop", "14°")
 
+            // A region can pair miles with Celsius and change temperature independently.
+            harness.settings.changeRegionalUnits(RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.CELSIUS))
+            harness.pump(this)
+            assertThat(collectTexts(harness.root)).containsAtLeast("5.2 mi", "14°")
+            harness.settings.changeRegionalUnits(RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT))
+            harness.pump(this)
+            assertThat(collectTexts(harness.root)).containsAtLeast("5.2 mi", "57°")
+
             // 4. Expire weather and bump refresh signal -> drops temperature without restarting session.
             harness.clock.advanceBy(Duration.ofMillis(SharedWeatherReading.MAXIMUM_AGE_MILLIS + 60_000L))
             harness.refreshSignal.bump()
             harness.pump(this)
             assertThat(collectTexts(harness.root)).contains("Pine Ridge Loop")
-            assertThat(collectTexts(harness.root)).doesNotContain("14°")
-
-            // 5. Switch distance unit to Imperial -> updates rendered chips immediately.
-            harness.settings.setDistanceUnit(DistanceUnit.IMPERIAL)
-            harness.pump(this)
-            assertThat(collectTexts(harness.root)).contains("5.2 mi")
+            assertThat(collectTexts(harness.root)).doesNotContain("57°")
         } finally {
             harness.dispose()
         }

@@ -1,6 +1,8 @@
 package app.openhikes.widget
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,7 +23,7 @@ class TrailStatsWidgetPreviewsTest {
 
         previews.start()
         runCurrent()
-        assertThat(publisher.published).containsExactly("1|en-US|METRIC")
+        assertThat(publisher.published).containsExactly("1|en-US|METRIC|CELSIUS")
 
         // The next start of the app, with the launcher holding the picture just published.
         previews().start()
@@ -37,7 +39,9 @@ class TrailStatsWidgetPreviewsTest {
         previews.start()
         runCurrent()
 
-        settings.setDistanceUnit(DistanceUnit.IMPERIAL)
+        settings.changeRegionalUnits(RegionalUnits(distance = DistanceUnit.IMPERIAL))
+        runCurrent()
+        settings.changeRegionalUnits(RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT))
         runCurrent()
         publisher.languageTags = "de-DE"
         previews.onConfigurationChanged()
@@ -48,10 +52,11 @@ class TrailStatsWidgetPreviewsTest {
         runCurrent()
 
         assertThat(publisher.published).containsExactly(
-            "1|en-US|METRIC",
-            "1|en-US|IMPERIAL",
-            "1|de-DE|IMPERIAL",
-            "2|de-DE|IMPERIAL"
+            "1|en-US|METRIC|CELSIUS",
+            "1|en-US|IMPERIAL|CELSIUS",
+            "1|en-US|IMPERIAL|FAHRENHEIT",
+            "1|de-DE|IMPERIAL|FAHRENHEIT",
+            "2|de-DE|IMPERIAL|FAHRENHEIT"
         ).inOrder()
     }
 
@@ -67,7 +72,7 @@ class TrailStatsWidgetPreviewsTest {
         publisher.refuses = false
         previews.onConfigurationChanged()
         runCurrent()
-        assertThat(publisher.published).containsExactly("1|en-US|METRIC")
+        assertThat(publisher.published).containsExactly("1|en-US|METRIC|CELSIUS")
 
         publisher.launcherKnowsWidget = false
         publisher.languageTags = "fr-FR"
@@ -82,7 +87,7 @@ class TrailStatsWidgetPreviewsTest {
         previews.start()
         runCurrent()
         assertThat(publisher.holds).isEqualTo(1)
-        assertThat(publisher.published).containsExactly("1|en-US|METRIC")
+        assertThat(publisher.published).containsExactly("1|en-US|METRIC|CELSIUS")
 
         // The daily check with the picture in place publishes nothing.
         previews.refresh()
@@ -119,7 +124,8 @@ class TrailStatsWidgetPreviewsTest {
 
         override fun launcherHasPicture(): Boolean? = hasPicture.takeIf { launcherKnowsWidget }
 
-        override fun pictureKey(unit: DistanceUnit): String = "$versionCode|$languageTags|${unit.name}"
+        override fun pictureKey(units: RegionalUnits): String =
+            "$versionCode|$languageTags|${units.distance.name}|${units.temperature.name}"
 
         override suspend fun publishedKey(): String? = publishedKey
 

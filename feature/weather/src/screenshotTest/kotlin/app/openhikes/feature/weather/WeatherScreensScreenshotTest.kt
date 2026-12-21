@@ -13,6 +13,8 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
@@ -117,7 +119,7 @@ fun WeatherDetailClearDayMetricPreview() {
                 badgeState = WeatherBadgeState.Reading(previewSnapshot(), trail),
                 resolvedCityName = "Bad Reichenhall",
                 forecastTimeZoneId = PREVIEW_ZONE,
-                distanceUnit = DistanceUnit.METRIC,
+                units = RegionalUnits(),
                 nowEpochMillis = PREVIEW_NOW_MILLIS
             ),
             onClose = {},
@@ -158,7 +160,7 @@ fun WeatherDetailStormNightAlertsImperialPreview() {
                     WeatherSubject.Me(PREVIEW_COORD)
                 ),
                 forecastTimeZoneId = PREVIEW_ZONE,
-                distanceUnit = DistanceUnit.IMPERIAL,
+                units = RegionalUnits(DistanceUnit.IMPERIAL, TemperatureUnit.FAHRENHEIT),
                 nowEpochMillis = PREVIEW_NOW_MILLIS
             ),
             onClose = {},
@@ -182,7 +184,7 @@ fun WeatherDetailStaleRefreshFailedPreview() {
                     WeatherSubject.Place(PREVIEW_COORD, "Budapest")
                 ),
                 forecastTimeZoneId = PREVIEW_ZONE,
-                distanceUnit = DistanceUnit.METRIC,
+                units = RegionalUnits(),
                 nowEpochMillis = PREVIEW_NOW_MILLIS,
                 refreshStatus = WeatherRefreshStatus.FAILED
             ),
@@ -229,7 +231,7 @@ fun WeatherDetailLargeFontPreview() {
             uiState = WeatherDetailUiState(
                 badgeState = WeatherBadgeState.Reading(previewSnapshot(), WeatherSubject.Me(PREVIEW_COORD)),
                 forecastTimeZoneId = PREVIEW_ZONE,
-                distanceUnit = DistanceUnit.METRIC,
+                units = RegionalUnits(),
                 nowEpochMillis = PREVIEW_NOW_MILLIS
             ),
             onClose = {},
@@ -282,5 +284,5 @@ fun WeatherBadgesLightAndDarkPreview() {
 /** A badge read at the previews’ fixed time, whose tap does nothing. */
 @Composable
 private fun PreviewWeatherBadge(state: WeatherBadgeState) {
-    WeatherBadge(state, DistanceUnit.METRIC, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
+    WeatherBadge(state, TemperatureUnit.CELSIUS, onClick = {}, nowEpochMillisProvider = { PREVIEW_NOW_MILLIS })
 }

@@ -227,6 +227,7 @@ class CommunityJourneyTest {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-port")
     @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real pixels, so the drawn cursor can be found.
     fun scrubbingTheElevationChartMovesCursorReadoutSpokenValueAndPinOnCommunityTrailAndSavedHike() {
         ActivityScenario.launch<MainActivity>(
@@ -266,13 +267,12 @@ class CommunityJourneyTest {
                 RouteProfile.from(checkNotNull(hikeRepository.observeHike(saved.id).first()).route)
             }
             val resources = ApplicationProvider.getApplicationContext<Context>().resources
+            val unit = DistanceUnit.IMPERIAL
             for (reading in onPreview + onSavedHike) {
                 val distance = ElevationScrubReadings.distanceUnder(profile, reading.fraction)
-                assertThat(
-                    reading.readout
-                ).isEqualTo(ElevationScrubReadings.readout(profile, distance, DistanceUnit.METRIC))
+                assertThat(reading.readout).isEqualTo(ElevationScrubReadings.readout(profile, distance, unit))
                 assertThat(reading.spoken)
-                    .isEqualTo(ElevationScrubReadings.spokenPosition(resources, profile, distance, DistanceUnit.METRIC))
+                    .isEqualTo(ElevationScrubReadings.spokenPosition(resources, profile, distance, unit))
                 val expectedPin = checkNotNull(profile.coordinateAt(distance))
                 assertThat(reading.pin.latitude).isWithin(DEGREES_TOLERANCE).of(expectedPin.latitude)
                 assertThat(reading.pin.longitude).isWithin(DEGREES_TOLERANCE).of(expectedPin.longitude)

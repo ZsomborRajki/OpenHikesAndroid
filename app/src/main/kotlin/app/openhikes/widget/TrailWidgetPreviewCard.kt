@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
@@ -59,7 +59,7 @@ import kotlin.math.roundToInt
 internal fun TrailWidgetPreviewCard(
     entry: TrailWidgetEntry,
     size: DpSize,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     isDarkTheme: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -78,7 +78,7 @@ internal fun TrailWidgetPreviewCard(
                 weather = entry.weather,
                 size = size,
                 sizeClass = sizeClass,
-                distanceUnit = distanceUnit,
+                units = units,
                 isDarkTheme = isDarkTheme
             )
             trail != null -> PreviewTrailContent(
@@ -86,7 +86,7 @@ internal fun TrailWidgetPreviewCard(
                 weather = entry.weather,
                 size = size,
                 sizeClass = sizeClass,
-                distanceUnit = distanceUnit,
+                units = units,
                 isDarkTheme = isDarkTheme
             )
             else -> PreviewEmptyContent(isPinnedMissing = entry.isPinnedMissing)
@@ -100,19 +100,19 @@ private fun PreviewRecordingContent(
     weather: SharedWeatherReading?,
     size: DpSize,
     sizeClass: TrailWidgetSizeClass,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     isDarkTheme: Boolean
 ) {
     val words = rememberFormatterWords()
-    val metrics = remember(snapshot, sizeClass, distanceUnit, words) {
+    val metrics = remember(snapshot, sizeClass, units, words) {
         TrailWidgetFormatter.formatMetrics(
             candidates = TrailWidgetPolicy.recordingMetrics(snapshot, limit = sizeClass.metricLimit),
-            unit = distanceUnit,
+            unit = units.distance,
             words = words
         )
     }
-    val spoken = remember(snapshot, metrics, weather, distanceUnit, words) {
-        TrailWidgetFormatter.recordingAccessibilityDescription(snapshot, metrics, weather, distanceUnit, words)
+    val spoken = remember(snapshot, metrics, weather, units, words) {
+        TrailWidgetFormatter.recordingAccessibilityDescription(snapshot, metrics, weather, units, words)
     }
     val traceBitmap = rememberPreviewTrailBitmap(
         polyline = snapshot.polyline,
@@ -144,7 +144,7 @@ private fun PreviewRecordingContent(
                 PreviewRecordingLeading(
                     isCapturingFixes = snapshot.isCapturingFixes,
                     weather = weather,
-                    distanceUnit = distanceUnit
+                    units = units
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
@@ -153,11 +153,7 @@ private fun PreviewRecordingContent(
 }
 
 @Composable
-private fun PreviewRecordingLeading(
-    isCapturingFixes: Boolean,
-    weather: SharedWeatherReading?,
-    distanceUnit: DistanceUnit
-) {
+private fun PreviewRecordingLeading(isCapturingFixes: Boolean, weather: SharedWeatherReading?, units: RegionalUnits) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         val icon = if (isCapturingFixes) OpenHikesIcons.Record else OpenHikesIcons.Pause
         val tint = if (isCapturingFixes) {
@@ -174,7 +170,7 @@ private fun PreviewRecordingLeading(
         if (weather != null) {
             Spacer(modifier = Modifier.width(PREVIEW_HEADER_GAP_DP.dp))
             Text(
-                text = TrailWidgetFormatter.temperatureNarrow(weather, distanceUnit),
+                text = TrailWidgetFormatter.temperatureNarrow(weather, units.temperature),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -190,19 +186,19 @@ private fun PreviewTrailContent(
     weather: SharedWeatherReading?,
     size: DpSize,
     sizeClass: TrailWidgetSizeClass,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     isDarkTheme: Boolean
 ) {
     val words = rememberFormatterWords()
-    val metrics = remember(snapshot, sizeClass, distanceUnit, words) {
+    val metrics = remember(snapshot, sizeClass, units, words) {
         TrailWidgetFormatter.formatMetrics(
             candidates = TrailWidgetPolicy.trailMetrics(snapshot, limit = sizeClass.metricLimit),
-            unit = distanceUnit,
+            unit = units.distance,
             words = words
         )
     }
-    val spoken = remember(snapshot, metrics, weather, distanceUnit, words) {
-        TrailWidgetFormatter.trailAccessibilityDescription(snapshot, metrics, weather, distanceUnit, words)
+    val spoken = remember(snapshot, metrics, weather, units, words) {
+        TrailWidgetFormatter.trailAccessibilityDescription(snapshot, metrics, weather, units, words)
     }
     val tintColor = TrailWidgetBitmapRenderer.parseTintHex(snapshot.tintHex)
     val trailBitmap = rememberPreviewTrailBitmap(
@@ -234,7 +230,7 @@ private fun PreviewTrailContent(
             PreviewHeaderRow(metrics = metrics) {
                 if (weather != null) {
                     Text(
-                        text = TrailWidgetFormatter.temperatureNarrow(weather, distanceUnit),
+                        text = TrailWidgetFormatter.temperatureNarrow(weather, units.temperature),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1

@@ -10,7 +10,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.widget.TrailGlanceWidget
 import app.openhikes.widget.TrailWidgetPreviewCard
@@ -86,7 +86,7 @@ private fun WidgetPreviewHost(entry: TrailWidgetEntry, size: DpSize, darkTheme: 
                 TrailWidgetPreviewCard(
                     entry = entry,
                     size = size,
-                    distanceUnit = DistanceUnit.METRIC,
+                    units = RegionalUnits(),
                     isDarkTheme = darkTheme
                 )
             }

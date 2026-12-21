@@ -10,6 +10,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingTraceSnapshot
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WatchCommandOutcome
@@ -40,7 +41,9 @@ class WatchRecordingMirrorTest {
         setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, listOf(WATCH))
     }
     private val recording = FakeRecordingController()
-    private val settings = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL))
+    private val settings = FakeUserSettingsRepository(
+        UserSettings(units = RegionalUnits(distance = DistanceUnit.IMPERIAL))
+    )
 
     private fun TestScope.startMirror() {
         val clock = object : OpenHikesClock {
@@ -102,6 +105,25 @@ class WatchRecordingMirrorTest {
         assertThat(push.state).isEqualTo(WatchPhoneRecordingState.RECORDING)
         assertThat(push.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
         assertThat(link.sent.single().nodeId).isEqualTo(WATCH)
+    }
+
+    @Test
+    fun theNextReadingUsesTheNewRegionWithoutRestartingTheRecording() = runTest {
+        startMirror()
+        recording.start()
+        walk(120.0)
+        runCurrent()
+        assertThat(pushes().last().distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+        link.clearSent()
+
+        settings.changeRegionalUnits(RegionalUnits(distance = DistanceUnit.METRIC))
+        runCurrent()
+        watchLooks()
+        runCurrent()
+
+        val reading = pushes().last()
+        assertThat(reading.distanceUnit).isEqualTo(DistanceUnit.METRIC)
+        assertThat(reading.distanceMeters).isEqualTo(120.0)
     }
 
     @Test

@@ -12,6 +12,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
@@ -247,10 +248,16 @@ class HikerChoicesTest {
 
         assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
         // Read when the distance unit changed, just before warnings were stored on, and delivered after.
-        delivered.value = UserSettings(distanceUnit = DistanceUnit.IMPERIAL, junctionWarningsEnabled = false)
+        delivered.value = UserSettings(
+            units = RegionalUnits(distance = DistanceUnit.IMPERIAL),
+            junctionWarningsEnabled = false
+        )
 
         assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isTrue()
-        delivered.value = UserSettings(distanceUnit = DistanceUnit.IMPERIAL, junctionWarningsEnabled = true)
+        delivered.value = UserSettings(
+            units = RegionalUnits(distance = DistanceUnit.IMPERIAL),
+            junctionWarningsEnabled = true
+        )
         assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isTrue()
     }
 

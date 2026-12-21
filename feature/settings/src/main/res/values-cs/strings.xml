@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Nastavení</string>
-    <string name="settings_section_units">Jednotky</string>
-    <string name="settings_unit_metric">Metrické</string>
-    <string name="settings_unit_imperial">Imperiální</string>
-    <string name="settings_section_recording">Záznam a trasa</string>
+    <string name="settings_hiking">Turistika</string>
+    <string name="settings_hiking_summary">Automatické pozastavení, displej</string>
+    <string name="settings_notifications">Oznámení a sledování</string>
+    <string name="settings_notifications_summary">Připomínky, živé aktualizace, poloha na pozadí</string>
+    <string name="settings_health_photos">Zdraví a Fotky</string>
+    <string name="settings_health_photos_summary">Health Connect, knihovna fotek, Wikimedia</string>
+    <string name="settings_storage_summary">Automatické ukládání dlaždic, mezipaměť map, fotky</string>
+    <string name="settings_backup_menu_summary">Zálohování nebo obnovení knihovny</string>
+    <string name="settings_about_summary">Soukromí, podmínky, podpora, verze</string>
     <string name="settings_auto_pause_title">Automatické pozastavení</string>
     <string name="settings_auto_pause_summary">Pozastaví záznam, když se na pět minut zastavíte, a pokračuje, když vyrazíte dál.</string>
     <string name="settings_motion_sensors_title">Snímače pohybu</string>

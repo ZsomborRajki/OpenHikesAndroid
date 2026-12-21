@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Setări</string>
-    <string name="settings_section_units">Unități</string>
-    <string name="settings_unit_metric">Metric</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_section_recording">Înregistrare și traseu</string>
+    <string name="settings_hiking">Drumeție</string>
+    <string name="settings_hiking_summary">Suspendare automată, ecran</string>
+    <string name="settings_notifications">Notificări și urmărire</string>
+    <string name="settings_notifications_summary">Mementouri, actualizări live, locație în fundal</string>
+    <string name="settings_health_photos">Sănătate și Poze</string>
+    <string name="settings_health_photos_summary">Health Connect, bibliotecă foto, Wikimedia</string>
+    <string name="settings_storage_summary">Salvare automată a dalelor, cache-ul hărții, poze</string>
+    <string name="settings_backup_menu_summary">Creează un backup sau restaurează biblioteca</string>
+    <string name="settings_about_summary">Confidențialitate, termeni, asistență, versiune</string>
     <string name="settings_auto_pause_title">Suspendare automată</string>
     <string name="settings_auto_pause_summary">Suspendă o înregistrare când vă opriți cinci minute și o continuă când porniți din nou.</string>
     <string name="settings_motion_sensors_title">Senzori de mișcare</string>

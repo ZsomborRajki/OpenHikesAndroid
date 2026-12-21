@@ -75,8 +75,8 @@ OpenHikesAndroid/
     │                            #   discard flows, auto-pause UI, live places/photos
     ├── routeedit/               # Route trimmer chart, stretch edits (snap/reverse/
     │                            #   loop/revert), trail-matching review checks
-    ├── settings/                # App settings (units, recording & Live Updates,
-    │                            #   offline/photo storage, auto-save, About)
+    ├── settings/                # Settings menu, hiking, notifications & tracking,
+    │                            #   health & photos, storage, backup, About
     ├── trailmaker/              # Interactive trail planner (stop search & list,
     │                            #   path-snapping routing, elevation/coloring, save)
     ├── walks/                   # Finished walk summary, shareable walk photo card
@@ -86,6 +86,16 @@ OpenHikesAndroid/
 ```
 
 ---
+
+## Regional units
+
+`UserSettingsRepository` combines saved preferences with Android’s system
+region, independently of the app language. `RegionalUnitsSource` honors a
+measurement system override, otherwise using ICU’s road distance for miles
+or kilometers. Android’s temperature preference is independent, so a phone
+can show miles and Celsius. Changes reach active collectors without a
+restart. Proto field 1, the former manual distance unit, is reserved and
+ignored. Hike data keeps its original measurements.
 
 ## Storage, backup & device-transfer layout
 
@@ -208,7 +218,7 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   database work like any other error; nothing deletes it. The full list lives
   in `LibraryStorage`'s KDoc.
 - **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
-  library leaves the phone whole is *Settings → Back Up Library*, which writes
+  library leaves the phone whole is *Settings → Backup → Back Up Library*, which writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*
   reads one back (`OpenDocument`). No account, no server. The format
   (`LibraryArchiveLayout`, version 1) is:
@@ -359,7 +369,7 @@ decision diverges them:
   over a label source composed on-device from the basemap and extras tiles
   (`OpenHikesLabelTileComposer`): places, water, summits, passes and huts in
   the app language (`name:<language>`, then `name`), with heights in the
-  chosen units. Its glyphs are drawn from the phone’s own sans-serif font in
+  regional units. Its glyphs are drawn from the phone’s own sans-serif font in
   process (`openhikes-glyphs://`, `OpenHikesGlyphResourceProvider`), so names
   show offline and no font server is called. The OpenHikes maps’ layers stack
   in the order `OpenHikesVectorLayerSlot` lists, names on top.
@@ -446,7 +456,7 @@ decision diverges them:
   not come back in that showing; closing it keeps it closed for that map this
   session. Nothing drawn or stored changes. The OpenHikes maps' tiles come from OpenHikes's own server through
   `VectorTileNetworkClient`, not MapLibre's requests, and are not watched.
-- **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
+- **Map Cache:** Settings’ *Storage* page sums every `RefetchableCache`
   (`:core:common`) bound into the graph: MapLibre’s ambient cache
   (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands
   MapLibre, cleared through MapLibre’s offline storage rather than by deleting

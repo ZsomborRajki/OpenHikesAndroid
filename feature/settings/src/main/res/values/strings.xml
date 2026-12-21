@@ -1,13 +1,15 @@
 <resources>
     <string name="settings_title">Settings</string>
+    <string name="settings_hiking">Hiking</string>
+    <string name="settings_hiking_summary">Auto-Pause, display</string>
+    <string name="settings_notifications">Notifications &amp; Tracking</string>
+    <string name="settings_notifications_summary">Reminders, Live Updates, background location</string>
+    <string name="settings_health_photos">Health &amp; Photos</string>
+    <string name="settings_health_photos_summary">Health Connect, photo library, Wikimedia</string>
+    <string name="settings_storage_summary">Auto-Save Tiles, map cache, photos</string>
+    <string name="settings_backup_menu_summary">Back up or restore your library</string>
+    <string name="settings_about_summary">Privacy, terms, support, version</string>
 
-    <string name="settings_section_units">Units</string>
-    <string name="settings_unit_metric">Metric</string>
-    <string name="settings_unit_metric_detail" translatable="false">km, m</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_unit_imperial_detail" translatable="false">mi, ft</string>
-
-    <string name="settings_section_recording">Recording &amp; Trail</string>
     <string name="settings_auto_pause_title">Auto-Pause</string>
     <string name="settings_auto_pause_summary">Pauses a recording when you stop for five minutes, and resumes when you walk on.</string>
     <string name="settings_motion_sensors_title">Motion Sensors</string>

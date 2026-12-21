@@ -94,6 +94,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteShadeStretch
 import app.openhikes.core.model.RouteSteepness
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
@@ -147,6 +148,7 @@ import kotlinx.coroutines.withContext
 @Immutable
 data class MapChromeUiState(
     val overlayState: MapOverlayState = MapOverlayState(),
+    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     val showAttributionDialog: Boolean = false
 )
 
@@ -876,6 +878,7 @@ class MapShellViewModel internal constructor(
         )
         MapChromeUiState(
             overlayState = activeClaim?.overlayOverride ?: defaultOverlay,
+            temperatureUnit = settings.units.temperature,
             showAttributionDialog = attributionDialogOpen
         )
     }.stateIn(
@@ -956,7 +959,8 @@ class MapShellViewModel internal constructor(
             onBrowseTrailsAround = { center -> communitySessionStore?.searchAround(center) }
         )
 
-    internal fun createWeatherChrome(): MapWeatherChromeState = MapWeatherChromeState(
+    internal fun createWeatherChrome(temperatureUnit: TemperatureUnit): MapWeatherChromeState = MapWeatherChromeState(
+        temperatureUnit = temperatureUnit,
         badgeStateFlow = weatherBadgeState,
         nowEpochMillisProvider = ::weatherNowEpochMillis
     )

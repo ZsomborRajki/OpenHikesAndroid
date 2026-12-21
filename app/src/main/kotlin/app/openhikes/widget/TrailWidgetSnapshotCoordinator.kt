@@ -6,7 +6,6 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
-import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.core.location.RecordingWidgetSync
@@ -14,7 +13,6 @@ import app.openhikes.core.location.TrailWalkWidgetSync
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedTrailSnapshot
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
@@ -25,11 +23,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -40,7 +36,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * App-scoped coordinator keeping device-local widget snapshots synchronized with live recordings,
- * active trail walks, selected/pinned hike edits, deleted hike pruning, and distance-unit changes.
+ * active trail walks, selected/pinned hike edits, and deleted hike pruning. Glance receives
+ * Android's locale changes directly, so regional units need no snapshot update.
  *
  * On a launch whose library could not be opened ([LibraryStorage]) the selected and pinned trails
  * are left exactly as they are. The empty stand-in would read every pinned hike as deleted, and a
@@ -55,7 +52,6 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     private val recordingWidgetSync: RecordingWidgetSync,
     private val trailWalkWidgetSync: TrailWalkWidgetSync,
     private val hikeRepository: HikeRepository,
-    private val userSettingsRepository: UserSettingsRepository,
     private val snapshotStore: WidgetSnapshotStore,
     private val updateDispatcher: WidgetUpdateDispatcher,
     private val clock: OpenHikesClock,
@@ -73,7 +69,6 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         if (!started.compareAndSet(false, true)) return
         recordingWidgetSync.start()
         trailWalkWidgetSync.start()
-        observeDistanceUnit()
         applicationScope.launch {
             if (!libraryStorage.isDurable()) return@launch
             followStoredSelection()
@@ -180,19 +175,6 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
                 .distinctUntilChanged()
                 .collect { validIds ->
                     pruneDeletedSnapshots(validIds)
-                }
-        }
-    }
-
-    private fun observeDistanceUnit() {
-        applicationScope.launch {
-            userSettingsRepository.userSettings
-                .catch { error -> if (error !is IOException) throw error }
-                .map { it.distanceUnit }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect {
-                    updateDispatcher.requestTrailWidgetUpdate()
                 }
         }
     }

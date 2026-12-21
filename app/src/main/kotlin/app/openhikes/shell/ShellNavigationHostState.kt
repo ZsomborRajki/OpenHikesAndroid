@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreProvider
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -580,12 +581,14 @@ private fun rememberNavigationContent(
     return remember(backStack, navigator, entryProviderInstallers) {
         movableContentOf { homeShortfall: () -> Int ->
             val currentHomeShortfall by rememberUpdatedState(homeShortfall)
+            val stores = rememberViewModelStoreProvider()
             NavDisplay(
                 backStack = backStack,
                 onBack = { navigator.pop() },
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator()
+                    rememberViewModelStoreNavEntryDecorator(stores),
+                    remember(stores) { parentViewModelStoreDecorator(stores) }
                 ),
                 transitionSpec = FullWindowTransitions.push,
                 popTransitionSpec = FullWindowTransitions.pop,

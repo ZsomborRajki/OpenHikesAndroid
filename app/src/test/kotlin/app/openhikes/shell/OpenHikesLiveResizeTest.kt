@@ -14,7 +14,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
@@ -52,10 +51,12 @@ import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWeatherRepository
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
+import app.openhikes.core.ui.navigation.SettingsCategoryRoute
 import app.openhikes.core.ui.navigation.SettingsRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.HikeLibraryScreen
 import app.openhikes.feature.hikes.HikeLibraryUiState
+import app.openhikes.feature.settings.SettingsCategoryScreen
 import app.openhikes.feature.settings.SettingsScreen
 import app.openhikes.feature.settings.SettingsViewModel
 import com.google.common.truth.Truth.assertThat
@@ -123,15 +124,14 @@ class OpenHikesLiveResizeTest {
         windowSizeClass = WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(411f, 891f)
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SHEET))
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().assertIsOn()
     }
 
     private fun toggleSavePhotosSettingInSheet() {
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_HEALTH_PHOTOS).performScrollTo().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE) and isOn())
     }
@@ -170,8 +170,7 @@ class OpenHikesLiveResizeTest {
     private fun assertSidePanelPreservesSettingsAndFitsViewport(fakeRenderer: FakeTrailMapRenderer) {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).assertIsDisplayed()
-        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().assertIsOn()
 
         val rootBounds = composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT).getUnclippedBoundsInRoot()
@@ -200,7 +199,16 @@ class OpenHikesLiveResizeTest {
                 SettingsScreen(
                     uiState = state,
                     onClose = { navigator.pop() },
-                    onDistanceUnitChange = settingsViewModel::onDistanceUnitChange,
+                    onOpenCategory = { category -> navigator.navigate(SettingsCategoryRoute(category)) },
+                    onOpenOfflineMaps = {}
+                )
+            }
+            entry<SettingsCategoryRoute> { page ->
+                val state by settingsViewModel.uiState.collectAsState()
+                SettingsCategoryScreen(
+                    category = page.category,
+                    uiState = state,
+                    onBack = { navigator.pop() },
                     onAutoPauseChange = settingsViewModel::onAutoPauseChange,
                     onHikeRemindersChange = settingsViewModel::onHikeRemindersChange,
                     onLiveUpdatesChange = settingsViewModel::onLiveUpdatesChange,

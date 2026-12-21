@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Definições</string>
-    <string name="settings_section_units">Unidades</string>
-    <string name="settings_unit_metric">Métrico</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_section_recording">Gravação e trilho</string>
+    <string name="settings_hiking">Caminhadas</string>
+    <string name="settings_hiking_summary">Pausa automática, ecrã</string>
+    <string name="settings_notifications">Notificações e seguimento</string>
+    <string name="settings_notifications_summary">Lembretes, atualizações em direto, localização em segundo plano</string>
+    <string name="settings_health_photos">Saúde e Fotografias</string>
+    <string name="settings_health_photos_summary">Health Connect, fototeca, Wikimedia</string>
+    <string name="settings_storage_summary">Gravação automática de blocos, cache do mapa, fotografias</string>
+    <string name="settings_backup_menu_summary">Criar uma cópia de segurança ou restaurar a biblioteca</string>
+    <string name="settings_about_summary">Privacidade, termos, suporte, versão</string>
     <string name="settings_auto_pause_title">Pausa automática</string>
     <string name="settings_auto_pause_summary">Põe uma gravação em pausa quando para durante cinco minutos e retoma-a quando volta a andar.</string>
     <string name="settings_motion_sensors_title">Sensores de movimento</string>

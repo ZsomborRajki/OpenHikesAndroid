@@ -7,10 +7,9 @@ import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
 
 /**
- * Identifies an individual user preference persisted from [SettingsScreen].
+ * Identifies an individual user preference persisted from [SettingsCategoryScreen].
  */
 enum class SettingsPreference {
-    DISTANCE_UNIT,
     AUTO_PAUSE,
     HIKE_REMINDERS,
     LIVE_UPDATES,
@@ -43,7 +42,7 @@ data class HealthConnectSetting(
 
 /**
  * A step the route takes outside the app for *Save Hikes to Health Connect*, consumed once by
- * [SettingsRoute] and reported back through `SettingsViewModel.onHealthConnectPromptHandled`.
+ * [SettingsCategoryRoute] and reported back through `SettingsViewModel.onHealthConnectPromptHandled`.
  */
 @Immutable
 data class HealthConnectPrompt(val id: Long, val kind: Kind) {
@@ -68,7 +67,7 @@ data class BackgroundTrackingSetting(
 )
 
 /**
- * Android's prompts for *Background Trail Tracking*, launched once by [SettingsRoute] and reported
+ * Android's prompts for *Background Trail Tracking*, launched once by [SettingsCategoryRoute] and reported
  * back through `SettingsViewModel.onBackgroundLocationPromptHandled`. The route asks for each one
  * OpenHikes does not hold yet, in this order: location while in use (Android grants all the time
  * only on top of it), notifications (a walk started with the app closed must be seen), then

@@ -64,8 +64,8 @@ import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.location.RecordingWidgetSync
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
@@ -74,6 +74,7 @@ import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.core.model.TrailWidgetMetricKind
 import app.openhikes.core.model.TrailWidgetPolicy
 import app.openhikes.core.model.TrailWidgetSizeClass
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.format.TrailWidgetFormatter
@@ -107,12 +108,12 @@ class TrailGlanceWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        provideTrailWidgetSession(context, id) { entry, distanceUnit, isDarkTheme, _ ->
-            TrailGlanceWidgetContent(entry = entry, distanceUnit = distanceUnit, isDarkTheme = isDarkTheme)
+        provideTrailWidgetSession(context, id) { entry, units, isDarkTheme, _ ->
+            TrailGlanceWidgetContent(entry = entry, units = units, isDarkTheme = isDarkTheme)
         }
     }
 
-    internal data class LoadedWidgetData(val entry: TrailWidgetEntry, val distanceUnit: DistanceUnit)
+    internal data class LoadedWidgetData(val entry: TrailWidgetEntry, val units: RegionalUnits)
 
     internal data class WidgetLoadKey(val pinnedHikeId: HikeId?, val snapshotVersion: Long, val refreshTick: Long)
 
@@ -150,11 +151,11 @@ class TrailGlanceWidget : GlanceAppWidget() {
             val pinnedTrail = pinnedHikeId?.let { snapshotStore.loadPinnedTrail(it) }
             val recording = snapshotStore.loadRecording()
             val weather = snapshotStore.loadWeather()
-            val unit = runCatching { settingsRepository.userSettings.first().distanceUnit }
+            val units = runCatching { settingsRepository.userSettings.first().units }
                 .recoverCatching { error ->
-                    if (error is IOException) DistanceUnit.METRIC else throw error
+                    if (error is IOException) RegionalUnits() else throw error
                 }
-                .getOrDefault(DistanceUnit.METRIC)
+                .getOrDefault(RegionalUnits())
             val entry = TrailWidgetPolicy.resolve(
                 nowEpochMillis = clock.nowEpochMillis(),
                 selectedTrail = selectedTrail,
@@ -163,27 +164,27 @@ class TrailGlanceWidget : GlanceAppWidget() {
                 recording = recording,
                 weather = weather
             )
-            LoadedWidgetData(entry = entry, distanceUnit = unit)
+            LoadedWidgetData(entry = entry, units = units)
         }
     }
 }
 
 /**
  * What a trail widget draws for one entry: the entry the shared policy resolved, the hiker's
- * distance unit, whether the launcher is in a dark theme, and whether Android shows clock times on
+ * regional units, whether the launcher is in a dark theme, and whether Android shows clock times on
  * a 24-hour clock, read again at every redraw.
  */
 internal typealias TrailWidgetDrawing = @Composable (
     entry: TrailWidgetEntry,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     isDarkTheme: Boolean,
     is24Hour: Boolean
 ) -> Unit
 
 /**
  * Runs one placed trail widget's live session: loads its pin and the entry the shared policy
- * resolves, then redraws [content] whenever the pin, a snapshot, the refresh signal or the distance
- * unit changes. The Trail and the Trail Stats widgets both run this, so they show the same subject,
+ * resolves, then redraws [content] whenever the pin, a snapshot, the refresh signal or the regional
+ * units change. The Trail and the Trail Stats widgets both run this, so they show the same subject,
  * and both ask [TrailWidgetRedrawScheduler] to draw them again when what they show next changes by
  * itself.
  */
@@ -254,21 +255,21 @@ internal fun TrailGlanceLiveSession(
     clock: OpenHikesClock,
     ioDispatcher: CoroutineDispatcher,
     scheduleRedraw: (atEpochMillis: Long) -> Unit = {},
-    content: TrailWidgetDrawing = { entry, distanceUnit, isDarkTheme, _ ->
-        TrailGlanceWidgetContent(entry = entry, distanceUnit = distanceUnit, isDarkTheme = isDarkTheme)
+    content: TrailWidgetDrawing = { entry, units, isDarkTheme, _ ->
+        TrailGlanceWidgetContent(entry = entry, units = units, isDarkTheme = isDarkTheme)
     }
 ) {
     val prefs = currentState<Preferences>()
     val pinnedHikeId = prefs[TrailGlanceWidget.PINNED_HIKE_ID_KEY]?.takeIf(String::isNotBlank)?.let(::HikeId)
     val snapshotVersion by snapshotStore.snapshotVersion.collectAsState()
     val refreshTick by refreshSignal.tick.collectAsState()
-    val distanceUnitFlow = remember(settingsRepository) {
+    val unitsFlow = remember(settingsRepository) {
         settingsRepository.userSettings
-            .catch { error -> if (error is IOException) emit(app.openhikes.core.model.UserSettings()) else throw error }
-            .map { it.distanceUnit }
+            .catch { error -> if (error is IOException) emit(UserSettings()) else throw error }
+            .map { it.units }
             .distinctUntilChanged()
     }
-    val distanceUnit by distanceUnitFlow.collectAsState(initial = initialLoaded.distanceUnit)
+    val units by unitsFlow.collectAsState(initial = initialLoaded.units)
     var loaded by remember { mutableStateOf(initialLoaded) }
     var lastLoadedKey by remember { mutableStateOf(initialKey) }
     val currentKey = TrailGlanceWidget.WidgetLoadKey(
@@ -300,7 +301,7 @@ internal fun TrailGlanceLiveSession(
     val is24Hour = LocalContext.current.is24HourClock()
 
     GlanceTheme {
-        content(loaded.entry, distanceUnit, isDarkTheme, is24Hour)
+        content(loaded.entry, units, isDarkTheme, is24Hour)
     }
 }
 
@@ -319,7 +320,7 @@ class TrailGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
 @Composable
 internal fun TrailGlanceWidgetContent(
     entry: TrailWidgetEntry,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     isDarkTheme: Boolean,
     modifier: GlanceModifier = GlanceModifier
 ) {
@@ -341,7 +342,7 @@ internal fun TrailGlanceWidgetContent(
         recording != null -> RecordingGlanceContent(
             snapshot = recording,
             weather = entry.weather,
-            distanceUnit = distanceUnit,
+            units = units,
             size = size,
             sizeClass = sizeClass,
             isDarkTheme = isDarkTheme,
@@ -350,7 +351,7 @@ internal fun TrailGlanceWidgetContent(
         trail != null -> TrailGlanceContent(
             snapshot = trail,
             weather = entry.weather,
-            distanceUnit = distanceUnit,
+            units = units,
             size = size,
             sizeClass = sizeClass,
             isDarkTheme = isDarkTheme,
@@ -367,7 +368,7 @@ internal fun TrailGlanceWidgetContent(
 private fun RecordingGlanceContent(
     snapshot: SharedRecordingSnapshot,
     weather: SharedWeatherReading?,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     size: DpSize,
     sizeClass: TrailWidgetSizeClass,
     isDarkTheme: Boolean,
@@ -376,14 +377,14 @@ private fun RecordingGlanceContent(
     val words = ResourceFormatterWords(LocalContext.current)
     val metrics = TrailWidgetFormatter.formatMetrics(
         candidates = TrailWidgetPolicy.recordingMetrics(snapshot, limit = sizeClass.metricLimit),
-        unit = distanceUnit,
+        unit = units.distance,
         words = words
     )
     val spoken = TrailWidgetFormatter.recordingAccessibilityDescription(
         snapshot = snapshot,
         metrics = metrics,
         weather = weather,
-        unit = distanceUnit,
+        units = units,
         words = words
     )
     val density = LocalContext.current.resources.displayMetrics.density
@@ -417,7 +418,7 @@ private fun RecordingGlanceContent(
                     RecordingHeaderLeading(
                         isCapturingFixes = snapshot.isCapturingFixes,
                         weather = weather,
-                        distanceUnit = distanceUnit
+                        units = units
                     )
                 }
             )
@@ -427,11 +428,7 @@ private fun RecordingGlanceContent(
 }
 
 @Composable
-private fun RecordingHeaderLeading(
-    isCapturingFixes: Boolean,
-    weather: SharedWeatherReading?,
-    distanceUnit: DistanceUnit
-) {
+private fun RecordingHeaderLeading(isCapturingFixes: Boolean, weather: SharedWeatherReading?, units: RegionalUnits) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         val indicatorIcon = if (isCapturingFixes) OpenHikesIcons.Record else OpenHikesIcons.Pause
         val indicatorTint = if (isCapturingFixes) {
@@ -448,7 +445,7 @@ private fun RecordingHeaderLeading(
         if (weather != null) {
             Spacer(modifier = GlanceModifier.width(HEADER_GAP_DP.dp))
             Text(
-                text = TrailWidgetFormatter.temperatureNarrow(weather, distanceUnit),
+                text = TrailWidgetFormatter.temperatureNarrow(weather, units.temperature),
                 style = TextStyle(
                     color = GlanceTheme.colors.onSurface,
                     fontSize = TEMP_FONT_SP.sp,
@@ -464,7 +461,7 @@ private fun RecordingHeaderLeading(
 private fun TrailGlanceContent(
     snapshot: SharedTrailSnapshot,
     weather: SharedWeatherReading?,
-    distanceUnit: DistanceUnit,
+    units: RegionalUnits,
     size: DpSize,
     sizeClass: TrailWidgetSizeClass,
     isDarkTheme: Boolean,
@@ -473,14 +470,14 @@ private fun TrailGlanceContent(
     val words = ResourceFormatterWords(LocalContext.current)
     val metrics = TrailWidgetFormatter.formatMetrics(
         candidates = TrailWidgetPolicy.trailMetrics(snapshot, limit = sizeClass.metricLimit),
-        unit = distanceUnit,
+        unit = units.distance,
         words = words
     )
     val spoken = TrailWidgetFormatter.trailAccessibilityDescription(
         snapshot = snapshot,
         metrics = metrics,
         weather = weather,
-        unit = distanceUnit,
+        units = units,
         words = words
     )
     val density = LocalContext.current.resources.displayMetrics.density
@@ -510,7 +507,7 @@ private fun TrailGlanceContent(
         ) {
             WidgetHeaderRow(
                 metrics = metrics,
-                leading = { GlanceWeatherLabel(weather = weather, distanceUnit = distanceUnit) }
+                leading = { GlanceWeatherLabel(weather = weather, units = units) }
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
             TrailGlanceFooter(
@@ -525,10 +522,10 @@ private fun TrailGlanceContent(
 }
 
 @Composable
-private fun GlanceWeatherLabel(weather: SharedWeatherReading?, distanceUnit: DistanceUnit) {
+private fun GlanceWeatherLabel(weather: SharedWeatherReading?, units: RegionalUnits) {
     if (weather != null) {
         Text(
-            text = TrailWidgetFormatter.temperatureNarrow(weather, distanceUnit),
+            text = TrailWidgetFormatter.temperatureNarrow(weather, units.temperature),
             style = TextStyle(
                 color = GlanceTheme.colors.onSurface,
                 fontSize = TEMP_FONT_SP.sp,

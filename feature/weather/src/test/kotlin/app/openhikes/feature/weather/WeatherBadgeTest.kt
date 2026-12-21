@@ -10,7 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
-import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherConditionCode
 import app.openhikes.core.model.WeatherConditions
@@ -35,7 +35,7 @@ class WeatherBadgeTest {
             OpenHikesTheme(dynamicColor = false) {
                 WeatherBadge(
                     state = WeatherBadgeState.Idle,
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {}
                 )
             }
@@ -54,7 +54,7 @@ class WeatherBadgeTest {
             OpenHikesTheme(dynamicColor = false) {
                 WeatherBadge(
                     state = WeatherBadgeState.Reading(snapshot, subject),
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = { clicks += 1 },
                     nowEpochMillisProvider = { now }
                 )
@@ -88,7 +88,7 @@ class WeatherBadgeTest {
                         staleSnapshot,
                         WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
                     ),
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {},
                     nowEpochMillisProvider = { now }
                 )
@@ -112,7 +112,7 @@ class WeatherBadgeTest {
             OpenHikesTheme(dynamicColor = false) {
                 WeatherBadge(
                     state = WeatherBadgeState.Unavailable(WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)),
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {}
                 )
             }
@@ -142,7 +142,7 @@ class WeatherBadgeTest {
                         snapshot,
                         WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
                     ),
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {},
                     nowEpochMillisProvider = { now }
                 )
@@ -178,7 +178,7 @@ class WeatherBadgeTest {
                         snapshot,
                         WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
                     ),
-                    distanceUnit = DistanceUnit.METRIC,
+                    temperatureUnit = TemperatureUnit.CELSIUS,
                     onClick = {},
                     nowEpochMillisProvider = { now }
                 )
