@@ -19,17 +19,6 @@ class LegalLinksTest {
     }
 
     @Test
-    fun swedishOpensItsPagesByItselfOnceTheAppDeclaresIt() {
-        // The site publishes Swedish already; the app's Swedish strings come later (#308). Until
-        // then a Swedish phone is shown the English strings, so it asks for the English pages.
-        // Once locales_config.xml gains `sv`, the test above holds it as this one does, with no
-        // change here or in LegalLinks.
-        assertOpensItsOwnPages("sv")
-        assertThat(LegalLinks.pageLanguage("sv-FI")).isEqualTo(PageLanguage.SWEDISH)
-        assertThat(LegalLinks.pageLanguage("en-SE")).isEqualTo(PageLanguage.ENGLISH)
-    }
-
-    @Test
     fun everyLanguageTheSitePublishesIsReachable() {
         assertThat(PUBLISHED_PAGES.keys.map(LegalLinks::pageLanguage)).containsExactlyElementsIn(PageLanguage.entries)
     }
@@ -41,6 +30,8 @@ class LegalLinksTest {
         assertThat(LegalLinks.pageLanguage("fr-CA")).isEqualTo(PageLanguage.FRENCH)
         assertThat(LegalLinks.pageLanguage("es-419")).isEqualTo(PageLanguage.SPANISH)
         assertThat(LegalLinks.pageLanguage("nl-BE")).isEqualTo(PageLanguage.DUTCH)
+        assertThat(LegalLinks.pageLanguage("sv-FI")).isEqualTo(PageLanguage.SWEDISH)
+        assertThat(LegalLinks.pageLanguage("en-SE")).isEqualTo(PageLanguage.ENGLISH)
         assertThat(LegalLinks.pageLanguage("en-GB")).isEqualTo(PageLanguage.ENGLISH)
         assertThat(LegalLinks.pageLanguage("ja-JP")).isEqualTo(PageLanguage.JAPANESE)
         assertThat(LegalLinks.pageLanguage("de_AT")).isEqualTo(PageLanguage.GERMAN)

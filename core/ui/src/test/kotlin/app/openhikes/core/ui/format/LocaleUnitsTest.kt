@@ -26,9 +26,7 @@ class LocaleUnitsTest {
     @Test
     fun aPhoneLanguageTheAppDoesNotShipFollowsTheLanguageItsStringsFallBackTo() {
         val finnish = Locale.forLanguageTag("fi-FI")
-        // Strings fall back to English: figures are English too, with the Finnish region's digits.
         assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish))).isEqualTo(Locale.forLanguageTag("en-FI"))
-        // Strings fall down the phone's list to German: so do the figures.
         assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish, Locale.GERMANY)))
             .isEqualTo(Locale.forLanguageTag("de-FI"))
         // Portuguese keeps the country its strings were chosen for.
@@ -54,6 +52,16 @@ class LocaleUnitsTest {
         } finally {
             Locale.setDefault(before)
         }
+    }
+
+    @Test
+    fun aSwedishPhoneReadsSwedishFiguresBesideTheSwedishStrings() {
+        val swedish = Locale.forLanguageTag("sv-SE")
+        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(Locale.US))).isSameInstanceAs(swedish)
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, swedish)).isEqualTo("1 meter")
+        assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, swedish)).isEqualTo("5,4 km")
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, swedish)).isEqualTo("1\u00A0tim 30\u00A0min")
+        assertThat(HikeMetricsFormatter.formatSpokenDuration(5400.0, swedish)).isEqualTo("1 timme 30 minuter")
     }
 
     @Test

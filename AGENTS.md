@@ -435,7 +435,7 @@ contracts across every slice:
   over bespoke widgets. Verify typography up to `200%` font scale; use crisp
   American English copy in `values/strings.xml`, typographic apostrophes (`’`),
   `<plurals>`, and locale-aware unit/number formatting.
-- **Every string ships in all seventeen translations in the same change:** the
+- **Every string ships in all eighteen translations in the same change:** the
   locales in `app/src/main/res/xml/locales_config.xml`, the set the iOS app
   ships. Reuse the iOS String Catalogs’ wording where the English matches, and
   take each language’s form of address, quotes, and words for the app’s things

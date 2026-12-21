@@ -200,7 +200,7 @@ class PhoneRecordingTileDetailFitTest {
         const val FIXTURE_METERS = 5_230.0
         const val JUST_DOES_NOT_FIT = "Kienbergklamm and Ristfeuchthorn huts"
 
-        /** Of the 6,324 lines, 17 languages × 4 screens × 31 names × 3 lines, 3,971 keep their name today. */
+        /** Minimum number of lines that should retain their trail name across the matrix. */
         const val MIN_KEPT_LINES = 3_500
 
         /** Where the line breaker may end a line without cutting a word. */
@@ -226,7 +226,7 @@ class PhoneRecordingTileDetailFitTest {
         /** `app/src/main/res/xml/locales_config.xml`, the languages the watch's strings ship in. */
         val SHIPPED_LOCALES = listOf(
             "en-US", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt-BR",
-            "pt-PT", "ja"
+            "pt-PT", "sv", "ja"
         )
 
         /**

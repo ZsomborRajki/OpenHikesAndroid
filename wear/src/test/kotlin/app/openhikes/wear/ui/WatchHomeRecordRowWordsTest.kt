@@ -136,7 +136,7 @@ class WatchHomeRecordRowWordsTest {
         /** `app/src/main/res/xml/locales_config.xml`, the languages the watch's strings ship in. */
         val SHIPPED_LOCALES = listOf(
             "en-US", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt-BR",
-            "pt-PT", "ja"
+            "pt-PT", "sv", "ja"
         )
 
         val WATCH_STATES = listOf(

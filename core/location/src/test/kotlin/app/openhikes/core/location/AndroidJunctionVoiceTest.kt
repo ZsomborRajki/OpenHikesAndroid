@@ -202,6 +202,26 @@ class AndroidJunctionVoiceTest {
     }
 
     @Test
+    fun swedishUsesSwedishSpeechWithAMatchingInstalledVoice() {
+        val swedishVoice = installedVoice("sv-se", Locale.forLanguageTag("sv-SE"))
+        factory.voicesProvider = { setOf(installedVoice("en-us", Locale.US), swedishVoice) }
+        factory.autoInitStatuses = ArrayDeque(listOf(TextToSpeech.SUCCESS))
+        preferredLocales = listOf(Locale.forLanguageTag("sv-FI"))
+        voice.prepare()
+
+        assertThat(voice.speechStatus.value).isEqualTo(JunctionSpeechStatus.READY)
+        voice.speak(
+            JunctionSpeechPrompt.Cue(
+                cue = JunctionCue(0, JunctionManeuver.TURN_RIGHT, metersAhead = 100.0),
+                distanceUnit = DistanceUnit.METRIC
+            )
+        )
+        val spoken = factory.allSpokenCalls.single()
+        assertThat(spoken.voice).isEqualTo(swedishVoice)
+        assertThat(spoken.text).isEqualTo("Om 100 meter: sväng höger i korsningen")
+    }
+
+    @Test
     fun unsupportedDeviceLocaleFallsBackToEnglishSentenceUnitsAndVoiceTogether() {
         val koVoice = installedVoice("ko-kr", Locale.KOREA)
         val gbVoice = installedVoice("en-gb", Locale.UK)

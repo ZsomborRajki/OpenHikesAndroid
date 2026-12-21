@@ -55,6 +55,7 @@ internal object JunctionSpeechLocaleSelector {
         "cs",
         "pt-BR",
         "pt-PT",
+        "sv",
         "ja"
     )
 
@@ -81,6 +82,7 @@ internal object JunctionSpeechLocaleSelector {
         "el",
         "hu",
         "cs",
+        "sv",
         "ja"
     )
 
