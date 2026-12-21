@@ -40,7 +40,7 @@ class TestClock(initialInstant: Instant = DEFAULT_START_INSTANT) : OpenHikesCloc
     }
 
     /** Restarts the device, off for [offFor] of wall-clock time: elapsed realtime starts again from [upFor]. */
-    fun reboot(offFor: Duration = Duration.ofMinutes(1), upFor: Duration = Duration.ofSeconds(30)) {
+    fun reboot(offFor: Duration, upFor: Duration) {
         currentInstant = currentInstant.plus(offFor).plus(upFor)
         currentMonotonicMillis = upFor.toMillis()
         currentBootCount += 1

@@ -133,7 +133,7 @@ class HikeClockTest {
     fun aWallClockFoundBehindAfterARebootNeverTakesTheHikeBack() {
         clock.hold(HikeClockUse.RECORDING)
         val mark = clock.mark()
-        device.reboot()
+        device.reboot(offFor = Duration.ofMinutes(1), upFor = Duration.ofSeconds(30))
         device.set(Instant.EPOCH)
 
         val nextProcess = HikeClock(device)

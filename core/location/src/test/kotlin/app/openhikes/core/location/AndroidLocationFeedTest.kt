@@ -44,8 +44,8 @@ class AndroidLocationFeedTest {
     private lateinit var shadowLocationManager: ShadowLocationManager
     private lateinit var feed: AndroidLocationFeed
 
-    /** The phone's own clock, as wrong as a test makes it, over the elapsed realtime fixes carry. */
-    private var phoneTime: Instant = Instant.parse("2026-08-14T09:00:00Z")
+    /** What the phone's own clock says, over the elapsed realtime fixes carry. */
+    private val phoneTime: Instant = Instant.parse("2026-08-14T09:00:00Z")
     private val clock = HikeClock(
         object : OpenHikesClock {
             override fun now(): Instant = phoneTime

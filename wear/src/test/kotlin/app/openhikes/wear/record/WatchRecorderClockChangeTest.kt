@@ -115,7 +115,7 @@ class WatchRecorderClockChangeTest {
         assertThat(secondsOf(keptWalk())).containsExactly(5L, 10L, 15L, 20L).inOrder()
     }
 
-    private suspend fun TestScope.recordAndDie() {
+    private fun TestScope.recordAndDie() {
         val watch = process()
         watch.recorder.start()
         runCurrent()
@@ -123,7 +123,7 @@ class WatchRecorderClockChangeTest {
         watch.end()
     }
 
-    private suspend fun TestScope.continueAndStop() {
+    private fun TestScope.continueAndStop() {
         val watch = process()
         watch.recorder.continueInterrupted()
         runCurrent()
@@ -156,7 +156,7 @@ class WatchRecorderClockChangeTest {
         fun end() = scope.cancel()
     }
 
-    private suspend fun TestScope.process(): Process {
+    private fun TestScope.process(): Process {
         val hikeClock = HikeClock(clock)
         val io = UnconfinedTestDispatcher(testScheduler)
         // Ends with the test too, so a failed assertion never leaves its timers running.
