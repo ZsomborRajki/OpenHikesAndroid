@@ -51,6 +51,13 @@ data class RecordingUiState(
 ) {
     val activeHikeId: HikeId?
         get() = session.sessionId?.takeIf { session.isActive }?.let(::HikeId)
+
+    /** The recording under way has a hike photos and places can join. */
+    internal val takesKeepsakes: Boolean
+        get() = activeHikeId != null && !session.libraryUnavailable
+
+    internal val offersMotionSensors: Boolean
+        get() = activeHikeId != null && offerMotionAccess
 }
 
 /**
@@ -118,16 +125,13 @@ sealed interface RecordingAction {
  * so photos and places always have a hike to attach to. A recording on a launch that could not open
  * the hike library has none until a later launch saves it, so it offers neither.
  */
-internal fun RecordingUiState.sheetContextActions(onAction: (RecordingAction) -> Unit): SheetContextActions {
-    val isRecordingHike = activeHikeId != null
-    val takesKeepsakes = isRecordingHike && !session.libraryUnavailable
-    return SheetContextActions(
+internal fun RecordingUiState.sheetContextActions(onAction: (RecordingAction) -> Unit): SheetContextActions =
+    SheetContextActions(
         showPhotoActions = takesKeepsakes,
         onTakePhoto = { onAction(RecordingAction.TakePhoto) },
         onAddPhotosFromLibrary = { onAction(RecordingAction.AddPhotosFromLibrary) },
         showAddPlace = takesKeepsakes,
         onAddPlace = { onAction(RecordingAction.AddPlace) },
-        showMotionSensors = isRecordingHike && offerMotionAccess,
+        showMotionSensors = offersMotionSensors,
         onMotionSensors = { onAction(RecordingAction.OpenMotionAccess) }
     )
-}
