@@ -1,20 +1,13 @@
 package app.openhikes.core.data
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import androidx.core.graphics.scale
-import androidx.exifinterface.media.ExifInterface
+import android.graphics.ImageDecoder
 import app.openhikes.core.common.photos.PhotoByteBudget
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.max
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -111,7 +104,7 @@ class DiskStagedPlacePhotoStore(
             if (copied == null || copied.byteCount <= 0L || copied.byteCount > maxImageBytes.toLong()) {
                 null
             } else {
-                val preview = withContext(defaultDispatcher) { previewRenderer(destination) }
+                val preview = renderPreview(destination)
                 committed = true
                 StagedPhotoFile(
                     id = id,
@@ -149,7 +142,7 @@ class DiskStagedPlacePhotoStore(
             if (!written) {
                 null
             } else {
-                val preview = withContext(defaultDispatcher) { previewRenderer(destination) }
+                val preview = renderPreview(destination)
                 committed = true
                 StagedPhotoFile(
                     id = id,
@@ -171,6 +164,15 @@ class DiskStagedPlacePhotoStore(
                     withContext(ioDispatcher) { runCatching { destination.delete() } }
                 }
             }
+        }
+    }
+
+    private suspend fun renderPreview(file: File): ByteArray? = withContext(defaultDispatcher) {
+        try {
+            previewRenderer(file)
+        } catch (_: OutOfMemoryError) {
+            // The staged original is already on disk. Keep it even if the optional preview cannot be encoded.
+            null
         }
     }
 
@@ -258,80 +260,10 @@ class DiskStagedPlacePhotoStore(
 }
 
 internal object StagedPreviewRenderer {
-    private const val ROTATE_90 = 90f
-    private const val ROTATE_180 = 180f
-    private const val ROTATE_270 = 270f
-
-    /**
-     * Decodes a subsampled upright preview JPEG directly from [file] without reading the full
-     * original into a heap byte array.
-     */
-    fun renderJpegFromFile(file: File): ByteArray? = runCatching {
-        if (!file.isFile || file.length() <= 0L) return@runCatching null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-        val maxEdgePx = StagedPlacePhotoStore.PREVIEW_MAX_EDGE_PX
-        val sampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, maxEdgePx)
-        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return@runCatching null
-        val oriented = applyExifOrientation(decoded, readExifOrientation(file))
-        val longest = max(oriented.width, oriented.height)
-        val scaled = if (longest > maxEdgePx && longest > 0) {
-            val ratio = maxEdgePx.toFloat() / longest.toFloat()
-            val width = (oriented.width * ratio).roundToInt().coerceAtLeast(1)
-            val height = (oriented.height * ratio).roundToInt().coerceAtLeast(1)
-            oriented.scale(width, height)
-        } else {
-            oriented
-        }
-        val output = ByteArrayOutputStream()
-        val encoded = scaled.compress(
-            Bitmap.CompressFormat.JPEG,
-            StagedPlacePhotoStore.PREVIEW_JPEG_QUALITY,
-            output
-        )
-        if (scaled !== oriented) scaled.recycle()
-        if (oriented !== decoded) oriented.recycle()
-        decoded.recycle()
-        if (encoded) output.toByteArray() else null
-    }.getOrNull()
-
-    private fun readExifOrientation(file: File): Int = runCatching {
-        ExifInterface(file.absolutePath).getAttributeInt(
-            ExifInterface.TAG_ORIENTATION,
-            ExifInterface.ORIENTATION_NORMAL
-        )
-    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-
-    private fun computeSampleSize(width: Int, height: Int, maxEdgePx: Int): Int {
-        var sample = 1
-        var longest = max(width, height)
-        while (longest / 2 >= maxEdgePx) {
-            sample *= 2
-            longest /= 2
-        }
-        return sample
-    }
-
-    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(ROTATE_90)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(ROTATE_180)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(ROTATE_270)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> {
-                matrix.postRotate(ROTATE_90)
-                matrix.postScale(-1f, 1f)
-            }
-            ExifInterface.ORIENTATION_TRANSVERSE -> {
-                matrix.postRotate(ROTATE_270)
-                matrix.postScale(-1f, 1f)
-            }
-            else -> return bitmap
-        }
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-    }
+    /** Reads the preview directly from the staged file without buffering the encoded original in a byte array. */
+    fun renderJpegFromFile(file: File): ByteArray? = PhotoBitmapEncoder.renderPreviewJpeg(
+        source = ImageDecoder.createSource(file),
+        maxEdgePx = StagedPlacePhotoStore.PREVIEW_MAX_EDGE_PX,
+        quality = StagedPlacePhotoStore.PREVIEW_JPEG_QUALITY
+    )
 }
