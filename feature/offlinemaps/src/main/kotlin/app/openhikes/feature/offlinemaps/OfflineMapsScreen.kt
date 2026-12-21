@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -467,7 +468,12 @@ private fun BindCountryRow(
 ) {
     val id = entry.country.id
     val installedRecord = uiState.installed[id]
-    val download = uiState.downloads[id]
+    val download = uiState.downloads[id]?.let { download ->
+        val bytes = uiState.downloadWrittenBytes[id] ?: return@let download
+        // A new flow starts with this snapshot's bytes even before its collector runs.
+        val writtenBytes = key(bytes) { bytes.collectAsStateWithLifecycle().value }
+        download.copy(writtenBytes = writtenBytes)
+    }
     val needsRepair = installedRecord != null && uiState.unopenable[id].orEmpty().isNotEmpty()
     OfflineCountryRow(
         entry = entry,
