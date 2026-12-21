@@ -512,9 +512,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
 
     private fun startCommonsPhotoDiscovery(route: List<RouteCoordinate>) {
         photosState.value = PreviewPhotosState(isSearching = true)
+        val dir = stagingManager.newVisitDirectoryPath("preview")
+        visitStagingDir = dir
         commonsJob = viewModelScope.launch {
-            val dir = stagingManager.createVisitDirectory("preview")
-            visitStagingDir = dir
             val landedById = LinkedHashMap<String, CommonsTrailPhoto>()
             val finalPhotos = runCatching {
                 commonsPhotoSource.photosAlongRoute(route, dir.absolutePath) { progress ->

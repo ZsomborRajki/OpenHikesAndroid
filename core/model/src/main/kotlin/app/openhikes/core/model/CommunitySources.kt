@@ -41,9 +41,9 @@ class CommonsRouteUnansweredException : IOException("Wikimedia Commons could not
  */
 interface CommonsPhotoSource {
     /**
-     * Photos along [route], downloaded into [stagingDirectoryPath], in walking order. An empty list
-     * is an answer only when Commons was asked about the whole route: otherwise this throws
-     * [CommonsRouteUnansweredException].
+     * Photos along [route], downloaded into [stagingDirectoryPath], in walking order. The directory
+     * is created as needed. An empty list is an answer only when Commons was asked about the whole
+     * route: otherwise this throws [CommonsRouteUnansweredException].
      */
     suspend fun photosAlongRoute(route: List<RouteCoordinate>, stagingDirectoryPath: String): List<CommonsTrailPhoto>
 
