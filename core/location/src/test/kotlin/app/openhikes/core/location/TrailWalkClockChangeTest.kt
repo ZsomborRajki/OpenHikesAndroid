@@ -21,7 +21,10 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -129,9 +132,10 @@ class TrailWalkClockChangeTest {
         process.controller.attachForegroundHike(hike, profile)
         assertThat(process.controller.startByHand(hike.id)).isTrue()
         process.walkAlong(0.0, 40.0, 80.0)
-        // Leaving the app is what puts the latest match on disk.
+        // Each saves the walk, so the latest match is on disk when the process ends.
         process.controller.pause()
         process.controller.resume()
+        process.scope.cancel()
     }
 
     /** The next process, [secondsAway] after the last, follows the walk four matches more and ends it. */
@@ -151,6 +155,7 @@ class TrailWalkClockChangeTest {
     }
 
     private class Process(
+        val scope: CoroutineScope,
         val hikeClock: HikeClock,
         val controller: DefaultTrailWalkController,
         val locationFeed: LocalFakeLocationFeed
@@ -175,7 +180,11 @@ class TrailWalkClockChangeTest {
 
     private fun TestScope.process(): Process {
         val hikeClock = HikeClock(clock)
-        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val scope = CoroutineScope(
+            backgroundScope.coroutineContext +
+                SupervisorJob(backgroundScope.coroutineContext.job) +
+                UnconfinedTestDispatcher(testScheduler)
+        )
         val settings = LocalFakeUserSettingsRepository()
         val locationFeed = LocalFakeLocationFeed()
         val recordingController = LocalFakeRecordingController()
@@ -203,7 +212,7 @@ class TrailWalkClockChangeTest {
             appReviewPrompt = FakeAppReviewPrompt(),
             applicationScope = scope
         )
-        return Process(hikeClock, controller, locationFeed)
+        return Process(scope, hikeClock, controller, locationFeed)
     }
 
     private object NoJunctions : TrailJunctionProvider {

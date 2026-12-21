@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -158,7 +159,10 @@ class WatchRecorderClockChangeTest {
     private suspend fun TestScope.process(): Process {
         val hikeClock = HikeClock(clock)
         val io = UnconfinedTestDispatcher(testScheduler)
-        val scope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob() + io)
+        // Ends with the test too, so a failed assertion never leaves its timers running.
+        val scope = CoroutineScope(
+            backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext.job) + io
+        )
         val link = FakeWearableMessageLink()
         val location = FakeWatchLocationSource()
         val recorder = WatchRecorder(
