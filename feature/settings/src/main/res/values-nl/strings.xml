@@ -47,7 +47,7 @@
     <string name="settings_github">Project op GitHub</string>
     <string name="settings_open_external_link">Opent in browser</string>
     <string name="settings_version_label">Versie</string>
-    <string name="settings_about_footer">Deel feedback of meld een probleem op GitHub. Vermeld daarbij graag de versie hierboven.</string>
+    <string name="settings_about_footer">Open Ondersteuning als je hulp nodig hebt of feedback wilt geven. Vermeld daarbij graag de versie hierboven.</string>
     <string name="settings_save_error_message">Kon instelling niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
     <string name="settings_save_error_retry">Opnieuw</string>
     <string name="settings_save_error_dismiss">Sluit</string>
@@ -130,6 +130,10 @@
     <string name="settings_restore_error_too_large">Deze reservekopie is te groot om te herstellen. Maak ruimte vrij en probeer het opnieuw.</string>
     <string name="settings_restore_error_unreadable">Deze reservekopie kon niet worden gelezen. Ze is mogelijk beschadigd of onvolledig.</string>
     <string name="settings_restore_error_save">Niet alle herstelde wandelingen konden worden bewaard. Controleer de beschikbare opslag en herstel opnieuw om de rest toe te voegen.</string>
+    <string name="settings_remove_recovery_files">Oorspronkelijke bibliotheekbestanden verwijderen</string>
+    <string name="settings_recovery_files_summary">Deze bestanden zijn bewaard toen je de bibliotheek met een reservekopie herstelde.</string>
+    <string name="settings_remove_recovery_confirm">De oorspronkelijke databases en foto’s die bij het herstellen zijn bewaard definitief verwijderen?</string>
+    <string name="settings_remove_recovery_failed">Niet alle oorspronkelijke bibliotheekbestanden konden worden verwijderd. Probeer het opnieuw.</string>
     <string name="settings_library_unavailable_error">OpenHikes kon zijn bewaarde wandelingen niet openen, dus reservekopieën maken en terugzetten staan voorlopig uit. Je bewaarde wandelingen zijn niet aangeraakt.</string>
     <string name="settings_backup_outcome_dismiss">Sluiten</string>
     <string name="settings_save_error_single_message">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>

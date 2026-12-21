@@ -462,9 +462,17 @@ class TrailWidgetFormatterTest {
     }
 
     @Test
-    fun aRouteWhoseHeightsStandForNoneStatesNoHeightsLikeOneWithNone() {
-        // Every fix reported zero for "no altitude": its lowest, highest and profile are all 0 m.
-        val zeros = walkingTrail.copy(
+    fun trailWidgetsShowSeaLevelAndOmitMissingHeights() {
+        fun stats(snapshot: SharedTrailSnapshot) =
+            TrailWidgetFormatter.trailStats(snapshot, now, DistanceUnit.METRIC, words, Locale.US, utc)
+        fun trailChips(snapshot: SharedTrailSnapshot) = TrailWidgetFormatter.formatMetrics(
+            TrailWidgetPolicy.trailMetrics(snapshot, limit = 3),
+            DistanceUnit.METRIC,
+            words,
+            Locale.US
+        )
+
+        val sea = walkingTrail.copy(
             elevationLowMeters = 0.0,
             elevationHighMeters = 0.0,
             elevationGainMeters = 0.0,
@@ -473,36 +481,49 @@ class TrailWidgetFormatterTest {
             liveFix = walkingTrail.liveFix?.copy(elevationMeters = 0.0),
             walk = walkingTrail.walk?.copy(ascentLeftMeters = 0.0)
         )
-        val idle = zeros.copy(liveFix = null, walk = null)
-        val none = idle.copy(
+        val idle = sea.copy(liveFix = null, walk = null)
+        val idleStats = stats(idle)
+        assertThat(idleStats.lines.map { it.text }).containsExactly("Lowest 0 m · top 0 m")
+        assertThat(idleStats.chips).isEmpty()
+        assertThat(idleStats.grid.map { "${it.spokenLabel} ${it.value}" })
+            .containsExactly("Highest point 0 m", "Lowest point 0 m")
+        assertThat(idleStats.profile?.levels).isEqualTo(List(4) { 0.0 })
+        assertThat(idleStats.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken = null))
+            .isEqualTo("Pine Ridge Loop, 8.4 kilometers long, Lowest 0 meters · top 0 meters")
+
+        val walkingStats = stats(sea)
+        assertThat(walkingStats.lines.map { it.text }).containsExactly("0 m now · top 0 m")
+        assertThat(walkingStats.grid.map { "${it.spokenLabel} ${it.value}" })
+            .containsAtLeast("Elevation 0 m", "Highest point 0 m")
+        assertThat(trailChips(sea).map { it.value }).containsExactly("8.4 km", "0 m").inOrder()
+        assertThat(trailChips(sea).map { it.accessibilityPhrase }).contains("Elevation 0 meters")
+
+        val missing = sea.copy(
             elevationLowMeters = null,
             elevationHighMeters = null,
             elevationGainMeters = null,
             elevationLossMeters = null,
-            elevationProfileMeters = null
+            elevationProfileMeters = null,
+            liveFix = sea.liveFix?.copy(elevationMeters = null),
+            walk = sea.walk?.copy(ascentLeftMeters = null)
         )
+        val idleMissing = stats(missing.copy(liveFix = null, walk = null))
+        assertThat(idleMissing.lines).isEmpty()
+        assertThat(idleMissing.chips).isEmpty()
+        assertThat(idleMissing.grid).isEmpty()
+        assertThat(idleMissing.profile).isNull()
+        assertThat(idleMissing.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken = null))
+            .isEqualTo("Pine Ridge Loop, 8.4 kilometers long")
 
-        for (snapshot in listOf(idle, none)) {
-            val stats = TrailWidgetFormatter.trailStats(snapshot, now, DistanceUnit.METRIC, words, Locale.US, utc)
-            assertThat(stats.lines).isEmpty()
-            assertThat(stats.chips).isEmpty()
-            assertThat(stats.grid).isEmpty()
-            assertThat(stats.profile).isNull()
-            assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.LINES, weatherSpoken = null))
-                .isEqualTo("Pine Ridge Loop, 8.4 kilometers long")
-        }
-        val walking = TrailWidgetFormatter.trailStats(zeros, now, DistanceUnit.METRIC, words, Locale.US, utc)
-        assertThat(walking.lines).isEmpty()
-        assertThat(walking.grid.map { it.spokenLabel }).containsNoneOf("Elevation", "Highest point", "Lowest point")
-        assertThat(walking.profile).isNull()
+        val walkingMissing = stats(missing)
+        assertThat(walkingMissing.lines).isEmpty()
+        assertThat(walkingMissing.grid.map { it.spokenLabel })
+            .containsNoneOf("Elevation", "Highest point", "Lowest point")
+        assertThat(walkingMissing.profile).isNull()
+        assertThat(trailChips(missing).map { it.accessibilityPhrase }).containsExactly("Length 8.4 kilometers")
 
-        // A walk along a real coast keeps its heights, a zero among them too.
-        val coast = idle.copy(elevationLowMeters = 0.0, elevationHighMeters = 2.3)
-        assertThat(
-            TrailWidgetFormatter.trailStats(coast, now, DistanceUnit.METRIC, words, Locale.US, utc).lines.map {
-                it.text
-            }
-        ).containsExactly("Lowest 0 m · top 2 m")
+        val coast = idle.copy(elevationHighMeters = 2.3)
+        assertThat(stats(coast).lines.map { it.text }).containsExactly("Lowest 0 m · top 2 m")
     }
 
     @Test

@@ -8,6 +8,7 @@ import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.common.motion.MotionSensorAccess
 import app.openhikes.core.common.motion.SignificantMotionSensor
 import app.openhikes.core.common.motion.StepCountSensor
+import app.openhikes.core.data.RecordingDraftPlacesJournal
 import app.openhikes.core.location.AndroidArrivalGiveUpAlarm
 import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
@@ -96,6 +97,9 @@ abstract class LocationBindingsModule {
     internal abstract fun bindDistanceEvidence(impl: StepCounterDistanceEvidenceSource): RecordingDistanceEvidenceSource
 
     companion object {
+        @Provides
+        fun provideRecordingDraftPlacesJournal(journal: TrackJournal): RecordingDraftPlacesJournal = journal
+
         @Provides
         @Singleton
         fun provideTrackJournal(

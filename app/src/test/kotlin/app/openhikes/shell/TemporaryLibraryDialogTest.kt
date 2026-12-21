@@ -49,6 +49,24 @@ class TemporaryLibraryDialogTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
 
+        composeRule.onNodeWithTag(LibraryStorageTestTags.PICK_RECOVERY_BACKUP).assertDoesNotExist()
         assertThat(dismissals).isEqualTo(1)
+    }
+
+    @Test
+    fun offersToPickABackupWhenRecoveryIsAvailable() {
+        var picks = 0
+        composeRule.setContent {
+            OpenHikesTheme {
+                TemporaryLibraryDialog(onDismiss = {}, onPickBackup = { picks += 1 })
+            }
+        }
+
+        composeRule.onNodeWithTag(LibraryStorageTestTags.PICK_RECOVERY_BACKUP)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertThat(picks).isEqualTo(1)
     }
 }

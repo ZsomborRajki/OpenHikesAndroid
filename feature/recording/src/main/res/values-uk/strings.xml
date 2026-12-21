@@ -59,6 +59,8 @@
     <string name="recording_kept_unreadable_body">Не вдалося прочитати похід, який чекає на цьому пристрої. Він залишається як є, а OpenHikes пробує знову під час кожного запуску, а також коли ви торкаєтеся «Ще раз». До того часу не можна записати інший похід, бо він замінив би його. Видаліть його, щоб записати новий похід.</string>
     <string name="recording_kept_actions_hint">Надішліть його файлом GPX, щоб одразу зберегти копію; він залишиться тут. Видаліть його, щоб натомість записати новий похід.</string>
     <string name="recording_kept_share_gpx">Надіслати файл GPX</string>
+    <string name="recording_kept_share_without_photos">Файл GPX містить маршрут і доступні місця. Фотографії та місця зйомки до нього не входять.</string>
+    <string name="recording_kept_share_track_only">Файл GPX містить лише маршрут. Місця недоступні. Фотографії та місця зйомки до нього не входять.</string>
     <string name="recording_kept_share_failed">Не вдалося підготувати похід до надсилання. Спробуйте ще раз.</string>
     <string name="recording_kept_discard_title">Видалити цей похід?</string>
     <string name="recording_kept_discard_body">«%1$s» буде видалено з цього пристрою, і він не потрапить до збережених походів. Цю дію не можна відмінити.</string>

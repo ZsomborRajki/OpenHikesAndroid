@@ -4,9 +4,8 @@ import android.content.Context
 import android.location.Address
 import android.location.Geocoder
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.network.TileNetworkPolicy
 import java.util.Locale
-import kotlin.coroutines.resume
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * Seam over Android's reverse [Geocoder], so stop names, place-card addresses, and forecast place
@@ -38,22 +37,15 @@ internal object PlatformReverseGeocoderBackend : ReverseGeocoderBackend {
     }
 }
 
-/** The best address known at [coordinate], or `null` when the lookup found nothing or failed. */
-internal suspend fun ReverseGeocoderBackend.firstAddress(context: Context, coordinate: GeoCoordinate): Address? =
-    suspendCancellableCoroutine { cont ->
-        lookup(
-            context = context,
-            locale = Locale.getDefault(),
-            coordinate = coordinate,
-            maxResults = 1,
-            listener = object : Geocoder.GeocodeListener {
-                override fun onGeocode(addresses: MutableList<Address>) {
-                    if (cont.isActive) cont.resume(addresses.firstOrNull())
-                }
-
-                override fun onError(errorMessage: String?) {
-                    if (cont.isActive) cont.resume(null)
-                }
-            }
-        )
+/** The best address known at [coordinate], or `null` when the lookup is blocked, fails or times out. */
+internal suspend fun ReverseGeocoderBackend.firstAddress(
+    context: Context,
+    coordinate: GeoCoordinate,
+    tileNetworkPolicy: TileNetworkPolicy
+): Address? {
+    val locale = Locale.getDefault()
+    val answer = tileNetworkPolicy.requestGeocoder { listener ->
+        lookup(context, locale, coordinate, maxResults = 1, listener = listener)
     }
+    return (answer as? GeocoderAnswer.Addresses)?.values?.firstOrNull()
+}
