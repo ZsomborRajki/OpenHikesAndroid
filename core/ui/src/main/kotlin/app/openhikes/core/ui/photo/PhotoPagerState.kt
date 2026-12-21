@@ -4,13 +4,14 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -27,15 +28,20 @@ fun rememberPhotoPagerState(pageKeys: List<Any>, currentPage: Int, onPageChange:
     val pageCount by rememberUpdatedState(pageKeys.size)
     val pagerState = rememberPagerState(initialPage = targetPage) { pageCount }
     val latestOnPageChange by rememberUpdatedState(onPageChange)
-    var lastTargetPage by remember { mutableIntStateOf(targetPage) }
-    var lastPageKeys by remember { mutableStateOf(pageKeys) }
+    val lastAsked = remember { LastAskedPage(targetPage, pageKeys) }
     var awaitingPage by remember { mutableStateOf<Int?>(null) }
 
-    if ((targetPage != lastTargetPage || pageKeys != lastPageKeys) && pagerState.currentPage != targetPage) {
-        awaitingPage = targetPage
+    if (targetPage != lastAsked.page || pageKeys != lastAsked.pageKeys) {
+        // Unobserved: this function has no scope of its own, so watching the pager here would run
+        // the whole screen once for the page that shows and again for the state that follows it.
+        val shownPage = Snapshot.withoutReadObservation { pagerState.currentPage }
+        if (shownPage != targetPage) awaitingPage = targetPage
     }
-    lastTargetPage = targetPage
-    lastPageKeys = pageKeys
+    // Only once this composition is applied: an abandoned one has asked the pager for nothing.
+    SideEffect {
+        lastAsked.page = targetPage
+        lastAsked.pageKeys = pageKeys
+    }
 
     LaunchedEffect(targetPage, pageKeys) {
         if (pagerState.currentPage != targetPage && targetPage in pageKeys.indices) {
@@ -56,3 +62,9 @@ fun rememberPhotoPagerState(pageKeys: List<Any>, currentPage: Int, onPageChange:
     }
     return pagerState
 }
+
+/**
+ * The page and list the state last asked for. Plain fields, not snapshot state, which would run the
+ * screen that calls [rememberPhotoPagerState] a second time after every page turn.
+ */
+private class LastAskedPage(var page: Int, var pageKeys: List<Any>)
