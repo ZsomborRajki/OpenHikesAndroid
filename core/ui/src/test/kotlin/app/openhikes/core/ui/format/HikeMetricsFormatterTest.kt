@@ -140,6 +140,18 @@ class HikeMetricsFormatterTest {
     }
 
     @Test
+    fun durationDisplaySecondsUseRoundedSecondsBeforeTheFirstMinuteAndWholeMinutesAfter() {
+        assertThat(HikeMetricsFormatter.durationDisplaySeconds(-2.0)).isEqualTo(0L)
+        assertThat(HikeMetricsFormatter.durationDisplaySeconds(59.4)).isEqualTo(59L)
+        assertThat(HikeMetricsFormatter.durationDisplaySeconds(59.6)).isEqualTo(60L)
+        assertThat(HikeMetricsFormatter.durationDisplaySeconds(119.4)).isEqualTo(60L)
+        assertThat(HikeMetricsFormatter.durationDisplaySeconds(119.6)).isEqualTo(120L)
+        assertThat(HikeMetricsFormatter.durationDisplaySeconds(3_599.6)).isEqualTo(3_600L)
+        assertThat(HikeMetricsFormatter.durationDisplaySeconds(3_659.4)).isEqualTo(3_600L)
+        assertThat(HikeMetricsFormatter.durationDisplaySeconds(3_659.6)).isEqualTo(3_660L)
+    }
+
+    @Test
     fun timeSpentIsInWholeMinutesRoundedDownSoAClockThatStandsStillNeverReadsAhead() {
         assertThat(HikeMetricsFormatter.formatElapsed(0.0, Locale.US)).isEqualTo("0m")
         assertThat(HikeMetricsFormatter.formatElapsed(59.9, Locale.US)).isEqualTo("0m")
