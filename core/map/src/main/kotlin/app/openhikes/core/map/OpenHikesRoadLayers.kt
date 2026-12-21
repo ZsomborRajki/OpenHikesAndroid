@@ -96,7 +96,7 @@ internal fun OpenHikesBasemapRoadLayers(source: VectorSource, palette: OpenHikes
     }
     OpenHikesRailwayLayers(source = source, palette = palette, bridgeFilter = bridgeFilter, idPrefix = idPrefix)
     if (!onBridges) {
-        OpenHikesAerialwayLayers(source = source, palette = palette)
+        OpenHikesAerialwayLayers(source = source, palette = palette, idPrefix = "openhikes-aerialway")
     }
 }
 
@@ -273,10 +273,10 @@ private fun OpenHikesMinorRailwayLayers(
 
 @Composable
 @MaplibreComposable
-private fun OpenHikesAerialwayLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
+internal fun OpenHikesAerialwayLayers(source: VectorSource, palette: OpenHikesVectorPalette, idPrefix: String) {
     val filter = feature["kind"].asString(const("")) eq const("aerialway")
     LineLayer(
-        id = "openhikes-aerialway-cable",
+        id = "$idPrefix-cable",
         source = source,
         sourceLayer = ROADS_LAYER,
         minZoom = OpenHikesRoadStyle.AERIALWAY_MIN_ZOOM.toFloat(),
@@ -287,7 +287,7 @@ private fun OpenHikesAerialwayLayers(source: VectorSource, palette: OpenHikesVec
         join = const(LineJoin.Round)
     )
     LineLayer(
-        id = "openhikes-aerialway-ticks",
+        id = "$idPrefix-ticks",
         source = source,
         sourceLayer = ROADS_LAYER,
         minZoom = OpenHikesRoadStyle.AERIALWAY_MIN_ZOOM.toFloat(),

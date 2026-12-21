@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -63,6 +64,7 @@ private const val LANDUSE_OPACITY = 0.68f
 private const val BUILDINGS_OPACITY = 0.82f
 private const val BOUNDARY_WIDTH_DP = 1.1f
 private const val POI_ICON_SIZE_DP = 16
+private const val LIFT_STATION_SIZE_DP = 6
 private const val SUMMIT_ICON_SIZE_DP = 11
 private const val SUMMITS_MIN_ZOOM = 11f
 private const val POI_HALO_WIDTH_DP = 1.5f
@@ -357,7 +359,7 @@ internal fun OpenHikesVectorBaseLayers(
                     source = extrasSource,
                     palette = palette
                 )
-                OpenHikesVectorLayerSlot.BUILT -> OpenHikesBuiltLayers(basemapSource = basemapSource, palette = palette)
+                OpenHikesVectorLayerSlot.BUILT -> OpenHikesBuiltLayers(basemapSource, extrasSource, palette)
                 OpenHikesVectorLayerSlot.PATHS -> {
                     OpenHikesTreeLayers(source = extrasSource, palette = palette)
                     OpenHikesPathLayers(source = pathSource, palette = palette)
@@ -709,7 +711,11 @@ internal fun OpenHikesReliefContourLabelsLayer(
 
 @Composable
 @MaplibreComposable
-private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikesVectorPalette) {
+internal fun OpenHikesBuiltLayers(
+    basemapSource: VectorSource,
+    extrasSource: VectorSource,
+    palette: OpenHikesVectorPalette
+) {
     FillLayer(
         id = "openhikes-bridge-areas",
         source = basemapSource,
@@ -747,6 +753,9 @@ private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikes
         join = const(LineJoin.Round)
     )
     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = false)
+    // At Chamonix the lifts are in the extras' roads, while the paths below them are in both
+    // archives. Only the lift layers should read roads from the second source.
+    OpenHikesAerialwayLayers(source = extrasSource, palette = palette, idPrefix = "openhikes-extras-aerialway")
     LineLayer(
         id = "openhikes-boundaries",
         source = basemapSource,
@@ -759,7 +768,7 @@ private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikes
 
 @Composable
 @MaplibreComposable
-private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: OpenHikesVectorPalette) {
+internal fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: OpenHikesVectorPalette) {
     val primarySize = DpSize(POI_ICON_SIZE_DP.dp, POI_ICON_SIZE_DP.dp)
     val waterIcon = image(openHikesIconPainter(OpenHikesIcons.PoiWater), size = primarySize, drawAsSdf = true)
     val toiletsIcon = image(openHikesIconPainter(OpenHikesIcons.PoiToilets), size = primarySize, drawAsSdf = true)
@@ -768,6 +777,12 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
     val campIcon = image(openHikesIconPainter(OpenHikesIcons.PoiCamp), size = primarySize, drawAsSdf = true)
     val hospitalIcon = image(openHikesIconPainter(OpenHikesIcons.PoiHospital), size = primarySize, drawAsSdf = true)
     val trainIcon = image(openHikesIconPainter(OpenHikesIcons.PoiTrain), size = primarySize, drawAsSdf = true)
+    // The extras also call a lift terminal a station. Carto marks it with a small square.
+    val liftStation = image(
+        remember { ColorPainter(Color.White) },
+        size = DpSize(LIFT_STATION_SIZE_DP.dp, LIFT_STATION_SIZE_DP.dp),
+        drawAsSdf = true
+    )
 
     SymbolLayer(
         id = "$idPrefix-primary",
@@ -787,7 +802,14 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
             case(label = OpenHikesPoiStyle.VIEWPOINT_KINDS, output = viewpointIcon),
             case(label = OpenHikesPoiStyle.CAMP_KINDS, output = campIcon),
             case(label = OpenHikesPoiStyle.HOSPITAL_KINDS, output = hospitalIcon),
-            case(label = OpenHikesPoiStyle.TRANSIT_STATION_KINDS, output = trainIcon),
+            case(
+                label = OpenHikesPoiStyle.TRANSIT_STATION_KINDS,
+                output = switch(
+                    input = feature["kind_detail"],
+                    case(label = "aerialway", output = liftStation),
+                    fallback = trainIcon
+                )
+            ),
             fallback = waterIcon
         ),
         iconColor = switch(

@@ -1,15 +1,18 @@
 package app.openhikes.core.map
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtFeature
 import app.openhikes.core.common.vectortile.MvtGeometryCodec
@@ -74,6 +77,43 @@ class OpenHikesMapDetailRenderInstrumentedTest {
     }
 
     @Test
+    fun theChairliftsAboveChamonixAreInTheExtrasRoads() {
+        val chair = captureRoad("aerialway", "chair_lift", extras = true)
+        val cable = captureRoad("aerialway", "cable_car")
+        val street = captureRoad("path", "pedestrian", extras = true)
+
+        assertWithMessage("extras chairlift").that(chair.count { it.isRed() }).isGreaterThan(MIN_LINE_INK)
+        assertWithMessage("basemap cable car").that(cable.count { it.isRed() }).isGreaterThan(MIN_LINE_INK)
+        assertWithMessage("no second street").that(street.count { it.isRed() }).isAtMost(MAX_STRAY_INK)
+    }
+
+    @Test
+    fun aLiftTerminalGetsASmallSquareWhileARailwayStationKeepsItsTrain() {
+        fun station(detail: String): PixelMap {
+            val provider = SeededProvider { y ->
+                val station = MvtFeature(
+                    MvtGeometryType.POINT,
+                    mapOf("kind" to MvtValue.Text("station"), "kind_detail" to MvtValue.Text(detail)),
+                    intArrayOf(9, EXTENT, y shl 1)
+                )
+                MvtLayer("pois", EXTENT, listOf(station))
+            }
+            return capture(Color.White, ROAD_ZOOM, Scene(provider, RED_ROADS, Layer.POIS))
+        }
+
+        val lift = station("aerialway")
+        val train = station("railway")
+        val middle = lift.width / 2
+        val outer = (8 * DENSITY).toInt()
+        fun PixelMap.outsideSquare() = (0 until width).any { x ->
+            abs(x - middle) >= outer / 2 && (0 until height).any { y -> this[x, y].isRed() }
+        }
+        assertWithMessage("lift terminal").that(lift[middle, middle].isRed()).isTrue()
+        assertWithMessage("small square").that(lift.outsideSquare()).isFalse()
+        assertWithMessage("full train icon").that(train.outsideSquare()).isTrue()
+    }
+
+    @Test
     fun forestTextureIsDrawnInLightAndDarkBelowAndAboveTheSourcesLastZoom() {
         for (palette in listOf(OpenHikesCartoLightPalette, OpenHikesDarkPalette)) {
             for (zoom in listOf(SOURCE_MAX_ZOOM - 0.5, SOURCE_MAX_ZOOM + 1.5)) {
@@ -117,7 +157,7 @@ class OpenHikesMapDetailRenderInstrumentedTest {
             MvtLayer("trees", EXTENT, listOf(tree, row))
         }
         for (palette in listOf(OpenHikesCartoLightPalette, OpenHikesDarkPalette)) {
-            val scene = Scene(trees, palette, roads = false, trees = true)
+            val scene = Scene(trees, palette, Layer.TREES)
             val near = capture(palette.earth, 17.0, scene)
             val far = capture(palette.earth, 15.0, scene)
             val nearPixels = near.count { it.differsFrom(palette.earth) }
@@ -129,7 +169,7 @@ class OpenHikesMapDetailRenderInstrumentedTest {
         }
     }
 
-    private fun captureRoad(kind: String, detail: String?): PixelMap {
+    private fun captureRoad(kind: String, detail: String?, extras: Boolean = false): PixelMap {
         val properties = buildMap {
             put("kind", MvtValue.Text(kind))
             detail?.let { put("kind_detail", MvtValue.Text(it)) }
@@ -142,7 +182,8 @@ class OpenHikesMapDetailRenderInstrumentedTest {
                 listOf(MvtFeature(MvtGeometryType.LINE_STRING, properties, MvtGeometryCodec.encodeLines(listOf(line))))
             )
         }
-        return capture(background = Color.White, zoom = ROAD_ZOOM, scene = Scene(provider, RED_ROADS, roads = true))
+        val layer = if (extras) Layer.EXTRAS_ROADS else Layer.ROADS
+        return capture(background = Color.White, zoom = ROAD_ZOOM, scene = Scene(provider, RED_ROADS, layer))
     }
 
     private fun capturePattern(palette: OpenHikesVectorPalette, zoom: Double, kind: String): PixelMap {
@@ -160,15 +201,12 @@ class OpenHikesMapDetailRenderInstrumentedTest {
             )
             MvtLayer("landuse", EXTENT, listOf(area))
         }
-        return capture(background = palette.earth, zoom = zoom, scene = Scene(provider, palette, roads = false))
+        return capture(background = palette.earth, zoom = zoom, scene = Scene(provider, palette, Layer.GROUND))
     }
 
-    private class Scene(
-        val provider: VectorTileProvider,
-        val palette: OpenHikesVectorPalette,
-        val roads: Boolean,
-        val trees: Boolean = false
-    )
+    private enum class Layer { ROADS, EXTRAS_ROADS, TREES, GROUND, POIS }
+
+    private class Scene(val provider: VectorTileProvider, val palette: OpenHikesVectorPalette, val layer: Layer)
 
     private fun capture(background: Color, zoom: Double, scene: Scene): PixelMap = runBlocking(Dispatchers.Main) {
         val style = """{"version":8,"sources":{},"layers":[""" +
@@ -223,7 +261,10 @@ class OpenHikesMapDetailRenderInstrumentedTest {
             pedestrianCasing = Color.Red,
             railway = Color.Red,
             railwayDash = Color.Red,
-            railwayMinor = Color.Red
+            railwayMinor = Color.Red,
+            aerialway = Color.Red,
+            aerialwayTick = Color.Red,
+            poiTransit = Color.Red
         )
 
         fun longitude(worldX: Double): Double = worldX * 360.0 - 180.0
@@ -254,12 +295,24 @@ class OpenHikesMapDetailRenderInstrumentedTest {
                 },
                 provider = scene.provider
             )
-            if (scene.trees) {
-                OpenHikesTreeLayers(source = source, palette = scene.palette)
-            } else if (scene.roads) {
-                OpenHikesBasemapRoadLayers(source = source, palette = scene.palette, onBridges = false)
-            } else {
-                OpenHikesGroundPatternLayers(basemapSource = source, palette = scene.palette)
+            when (scene.layer) {
+                Layer.POIS -> {
+                    val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
+                    CompositionLocalProvider(LocalResources provides resources) {
+                        OpenHikesPoiLayers(source = source, idPrefix = "stations", palette = scene.palette)
+                    }
+                }
+                Layer.TREES -> OpenHikesTreeLayers(source = source, palette = scene.palette)
+                Layer.GROUND -> OpenHikesGroundPatternLayers(basemapSource = source, palette = scene.palette)
+                Layer.ROADS, Layer.EXTRAS_ROADS -> {
+                    val empty = rememberCustomVectorTileSource { byteArrayOf() }
+                    val extras = scene.layer == Layer.EXTRAS_ROADS
+                    OpenHikesBuiltLayers(
+                        basemapSource = if (extras) empty else source,
+                        extrasSource = if (extras) source else empty,
+                        palette = scene.palette
+                    )
+                }
             }
         }
     }

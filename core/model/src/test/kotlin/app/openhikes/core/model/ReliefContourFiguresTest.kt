@@ -53,6 +53,33 @@ class ReliefContourFiguresTest {
     }
 
     @Test
+    fun aFigureSlidesAlongItsOwnLineToReadAcrossTheSlopeWhenPossible() {
+        val tile = TileAddress(15, 17_008, 11_665)
+        val mark = checkNotNull(ReliefContourFigures.mark(TileAddress(16, 2 * tile.x, 2 * tile.y)))
+        val side = 512
+        val grid = FloatArray(side * side)
+        val heights = ReliefHeights(tile, side, 0, grid, grid, FloatArray(side) { 1f })
+        fun point(dx: Int, dy: Int) = ReliefContours.Point(mark.x + dx - 0.5f, mark.y + dy - 0.5f)
+        fun place(points: List<ReliefContours.Point>) = ReliefContourFigures.selectPlacements(
+            tile = tile,
+            heights = heights,
+            runs = listOf(ReliefContours.Run(1850.0, isIndex = true, points = points, isClosed = false)),
+            unit = ReliefContours.Unit.METERS,
+            tileSidePx = 512f,
+            labelLengthPx = 24f
+        ).single()
+
+        val vertical = listOf(point(0, -40), point(0, 20))
+        val upright = place(vertical)
+        assertThat(upright.text).isEqualTo("1850")
+        assertThat(upright.points.first().x).isWithin(0.01f).of(mark.x)
+        val across = place(vertical + point(75, 20))
+        assertThat(across.text).isEqualTo("1850")
+        assertThat(across.points.last().x - across.points.first().x).isWithin(0.01f).of(24f)
+        assertThat(across.points.all { it.y == mark.y + 20 }).isTrue()
+    }
+
+    @Test
     fun figuresRespectTheStyleZoomAndBothMarksUseTheOriginalContourGeometry() {
         assertThat(ReliefContourFigures.figure(800.0, ReliefContours.Unit.METERS)).isEqualTo("800")
         assertThat(ReliefContourFigures.figure(609.6, ReliefContours.Unit.FEET)).isEqualTo("2000")

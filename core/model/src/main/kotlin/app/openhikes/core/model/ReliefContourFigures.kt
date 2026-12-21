@@ -13,6 +13,8 @@ private const val MUL_1: ULong = 0xBF58_476D_1CE4_E5B9uL
 private const val MUL_2: ULong = 0x94D0_49BB_1331_11EBuL
 private const val EDGE_INSET_FRACTION = 0.08f
 private const val MAX_BEND_RADIANS = 0.65
+private const val SLIDE_REACH_PX = 48f
+private const val MIN_STEP_PX = 4f
 private const val HALF = 2f
 private const val FULL_TURN_RADIANS = 2.0 * PI
 private const val MIN_CLOSED_POINTS = 3
@@ -175,7 +177,33 @@ object ReliefContourFigures {
 
 private data class ContourFigureCandidate(val runIndex: Int, val along: Float, val rank: Float)
 
-private class LabelSquare(val mark: ReliefContours.Point, val origin: Float, val side: Float)
+private class LabelSquare(val mark: ReliefContours.Point, origin: Float, side: Float) {
+    val scale = side / ReliefContourFigures.BASE_TILE_PX
+    private val inset = side * EDGE_INSET_FRACTION
+    private val min = origin + inset
+    private val max = origin + side - inset
+
+    /**
+     * Try half-label steps either side of the mark, up to the Swift renderer's 48 px reach. Prefer a span
+     * within 60° of horizontal. On a near-vertical slope keep the closest usable span even if
+     * it is steep. Each attempt stays on the same elevation and inside this quarter of the tile.
+     */
+    fun readableSpan(points: List<ReliefContours.Point>, along: Float, length: Float): List<ReliefContours.Point>? {
+        val distances = cumulativeDistances(points)
+        val step = maxOf(length / HALF, MIN_STEP_PX * scale)
+        val steps = (SLIDE_REACH_PX * scale / step).toInt()
+        var fallback: List<ReliefContours.Point>? = null
+        for (attempt in 0..steps * 2) {
+            val offset = if (attempt % 2 == 0) -(attempt / 2) else (attempt + 1) / 2
+            val span = extractLabelSpan(points, distances, along + offset * step, length)
+            if (span == null || !isInsideTile(span, min, max) || !isSmoothEnough(span)) continue
+            val oriented = orientLeftToRight(span)
+            if (oriented.last().x - oriented.first().x >= length / HALF) return oriented
+            if (fallback == null) fallback = oriented
+        }
+        return fallback
+    }
+}
 
 private fun projectRuns(
     eligible: List<ReliefContours.Run>,
@@ -199,11 +227,7 @@ private fun findBestPlacedFigure(
     unit: ReliefContours.Unit,
     labelLengthPx: Float
 ): ReliefContourFigures.PlacedFigure? {
-    val unitRatio = square.side / ReliefContourFigures.BASE_TILE_PX
-    val candidates = rankedContourCandidates(eligible, mapped, square.mark, unitRatio)
-    val inset = square.side * EDGE_INSET_FRACTION
-    val minBound = square.origin + inset
-    val maxBound = square.origin + square.side - inset
+    val candidates = rankedContourCandidates(eligible, mapped, square.mark, square.scale)
     return candidates.firstNotNullOfOrNull { candidate ->
         val run = eligible[candidate.runIndex]
         val rawPoints = mapped[candidate.runIndex]
@@ -212,16 +236,12 @@ private fun findBestPlacedFigure(
         } else {
             rawPoints to candidate.along
         }
-        val span = extractLabelSpan(linePoints, centerAlong, labelLengthPx)
-        val oriented = span?.let(::orientLeftToRight)
-        if (oriented != null && isInsideTile(oriented, minBound, maxBound) && isSmoothEnough(oriented)) {
+        square.readableSpan(linePoints, centerAlong, labelLengthPx)?.let { oriented ->
             ReliefContourFigures.PlacedFigure(
                 text = ReliefContourFigures.figure(run.heightMeters, unit),
                 points = oriented,
                 isIndex = run.isIndex
             )
-        } else {
-            null
         }
     }
 }
@@ -262,10 +282,10 @@ private fun cumulativeDistances(points: List<ReliefContours.Point>): FloatArray 
 
 private fun extractLabelSpan(
     points: List<ReliefContours.Point>,
+    distances: FloatArray,
     centerAlong: Float,
     spanLength: Float
 ): List<ReliefContours.Point>? {
-    val distances = cumulativeDistances(points)
     val total = distances.lastOrNull() ?: 0f
     val start = centerAlong - spanLength / HALF
     val end = centerAlong + spanLength / HALF

@@ -384,8 +384,8 @@ decision diverges them:
   sends `MapLibreNative/1.0` and refuses any other `User-Agent` at the version
   we ship), so nothing goes out through it. `OpenHikesMapResourceProvider`, the
   one `MapResourceProvider` `MapRuntimeConfigurator` hands MapLibre, takes
-  every request: the `openhikes-relief://` and `openhikes-glyphs://` ones are
-  answered in process, and every web request (OpenStreetMap and OpenFreeMap
+  every request. It answers `openhikes-relief://`, `openhikes-glyphs://` and
+  `openhikes-sprites://` in process. Every web request (OpenStreetMap and OpenFreeMap
   tiles, styles, TileJSON, sprites, glyphs) is
   fetched by `MapHttpResources` through `MapHttpFetcher`, on a client derived
   from the `@TileOkHttpClient` (the OpenHikes `User-Agent`, no cache) with
