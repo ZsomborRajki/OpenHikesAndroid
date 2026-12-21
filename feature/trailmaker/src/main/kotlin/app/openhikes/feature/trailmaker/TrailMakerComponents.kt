@@ -186,9 +186,9 @@ internal fun TrailRouteCard(
                 )
             }
             TrailRouteFooter(
-                canBeSaved = uiState.canBeSaved,
+                showEmptyHint = !uiState.canBeSaved && !uiState.drawing,
                 worstLegSnap = uiState.worstLegSnap,
-                followsPathsFromOfflineMaps = uiState.followsPathsFromOfflineMaps
+                fromOfflineMaps = uiState.followsPathsFromOfflineMaps
             )
         }
     }
@@ -545,9 +545,9 @@ private fun TrailAddStopRow(enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TrailRouteFooter(canBeSaved: Boolean, worstLegSnap: TrailLegSnap?, followsPathsFromOfflineMaps: Boolean) {
+private fun TrailRouteFooter(showEmptyHint: Boolean, worstLegSnap: TrailLegSnap?, fromOfflineMaps: Boolean) {
     val noticeText = worstLegSnap?.let { legNoticeText(it) }
-    if (canBeSaved && noticeText == null && !followsPathsFromOfflineMaps) return
+    if (!showEmptyHint && noticeText == null && !fromOfflineMaps) return
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -555,7 +555,7 @@ private fun TrailRouteFooter(canBeSaved: Boolean, worstLegSnap: TrailLegSnap?, f
         verticalArrangement = Arrangement.spacedBy(NoticeSpacing)
     ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        if (!canBeSaved) {
+        if (showEmptyHint) {
             Text(
                 text = stringResource(R.string.trail_draft_empty_hint),
                 style = MaterialTheme.typography.bodySmall,
@@ -563,7 +563,7 @@ private fun TrailRouteFooter(canBeSaved: Boolean, worstLegSnap: TrailLegSnap?, f
                 modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_EMPTY)
             )
         }
-        if (followsPathsFromOfflineMaps) OfflinePathsNotice()
+        if (fromOfflineMaps) OfflinePathsNotice()
         if (noticeText != null) {
             val isWarning = worstLegSnap.isWarning
             Row(

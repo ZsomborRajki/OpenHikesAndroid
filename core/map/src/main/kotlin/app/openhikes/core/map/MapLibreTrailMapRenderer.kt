@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import org.maplibre.compose.camera.CameraAnimation
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraUpdate
@@ -49,6 +50,7 @@ import org.maplibre.compose.interaction.MapInteractions
 import org.maplibre.compose.layers.RasterLayer
 import org.maplibre.compose.map.MapEvent
 import org.maplibre.compose.map.MapState
+import org.maplibre.compose.map.MapUiOptions
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.resource.ConnectivityMode
@@ -321,7 +323,9 @@ private fun TrailMapCanvas(
     modifier: Modifier = Modifier
 ) {
     val mapContentDescription = stringResource(R.string.trail_map_content_description)
+    val drawing = trailDraftOverlayState.isDrawing()
     MaplibreMap(
+        uiOptions = if (drawing) DrawingMapOptions else MapUiOptions.Standard,
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged(onMapSizeChanged)
@@ -335,10 +339,7 @@ private fun TrailMapCanvas(
             onMapLongPress = { interactions().onMapLongPress(it) }
         ),
         overlay = {
-            CommunityInteractiveOverlay(
-                communityOverlayState = communityOverlayState,
-                interactionHandlerProvider = communityHandlerProvider
-            )
+            CommunityInteractiveOverlay(communityOverlayState, communityHandlerProvider)
             RouteEditInteractiveOverlay(
                 mapState = mapState,
                 routeEditOverlayState = routeEditOverlayState,
@@ -376,8 +377,17 @@ private fun TrailMapCanvas(
                 sheetTopProvider = sheetTopProvider
             )
             PlaceMarkerOverlay(placeMarkerState = placeMarkerState)
+            if (drawing) TrailDrawingOverlay(mapState, trailDraftHandlerProvider)
         }
     )
+}
+
+@Composable
+private fun StateFlow<MapTrailDraftOverlay?>.isDrawing(): Boolean {
+    val drawing by remember(this) {
+        map { it?.drawing == true }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
+    return drawing
 }
 
 @Composable
@@ -721,7 +731,7 @@ private fun CameraPosition.toMapCameraState(): MapCameraState = MapCameraState(
     pitch = pitch
 )
 
-private fun Position.toGeoCoordinateOrNull(): GeoCoordinate? {
+internal fun Position.toGeoCoordinateOrNull(): GeoCoordinate? {
     if (!latitude.isFinite() || !longitude.isFinite()) return null
     val clampedLat = latitude.coerceIn(MIN_LATITUDE, MAX_LATITUDE)
     val wrappedLon = normalizeLongitude(longitude)
