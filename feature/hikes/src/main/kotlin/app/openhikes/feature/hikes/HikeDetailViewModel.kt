@@ -146,7 +146,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val photoPinWords: PhotoPinWords,
     private val appReviewPrompt: AppReviewPrompt,
     private val keptTileStore: KeptTileStore,
-    savedState: SavedStateHandle = SavedStateHandle()
+    savedState: SavedStateHandle
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.core.app.ActivityOptionsCompat
@@ -244,3 +245,13 @@ class HikeSaveDocumentPickerTest {
         putPhotoBytesForTest("photo", byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()))
     }
 }
+
+private fun ActivityResultRegistry.registerHikeSave(
+    request: HikeSaveRequest,
+    viewModel: HikeDetailViewModel
+): ActivityResultLauncher<String> = registerHikeSave(
+    request = request,
+    claimLaunch = viewModel::claimSaveDocumentLaunch,
+    onResult = viewModel::onSaveDocumentResult,
+    onLaunchFailed = viewModel::onSaveDocumentLaunchFailed
+)

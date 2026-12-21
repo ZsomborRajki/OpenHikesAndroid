@@ -9,15 +9,25 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.rememberUpdatedState
 
 @Composable
-internal fun HikeSaveDocumentPicker(viewModel: HikeDetailViewModel) {
-    val request by viewModel.saveRequest.collectAsStateWithLifecycle()
+internal fun HikeSaveDocumentPicker(
+    request: HikeSaveRequest?,
+    claimLaunch: (String) -> Boolean,
+    onResult: (String, String?) -> Unit,
+    onLaunchFailed: (String) -> Unit
+) {
     val pending = request ?: return
     val registry = checkNotNull(LocalActivityResultRegistryOwner.current).activityResultRegistry
-    DisposableEffect(registry, viewModel, pending.id) {
-        val launcher = registry.registerHikeSave(pending, viewModel)
+    val latestResult by rememberUpdatedState(onResult)
+    DisposableEffect(registry, pending.id) {
+        val launcher = registry.registerHikeSave(
+            request = pending,
+            claimLaunch = claimLaunch,
+            onResult = { id, uri -> latestResult(id, uri) },
+            onLaunchFailed = onLaunchFailed
+        )
         onDispose { launcher.unregister() }
     }
 }
@@ -28,19 +38,21 @@ internal fun HikeSaveDocumentPicker(viewModel: HikeDetailViewModel) {
  */
 internal fun ActivityResultRegistry.registerHikeSave(
     request: HikeSaveRequest,
-    viewModel: HikeDetailViewModel
+    claimLaunch: (String) -> Boolean,
+    onResult: (String, String?) -> Unit,
+    onLaunchFailed: (String) -> Unit
 ): ActivityResultLauncher<String> {
     val launcher = register(
         "hike-save-${request.format.name}-${request.id}",
         ActivityResultContracts.CreateDocument(request.format.mimeType)
-    ) { uri: Uri? -> viewModel.onSaveDocumentResult(request.id, uri?.toString()) }
-    if (viewModel.claimSaveDocumentLaunch(request.id)) {
+    ) { uri: Uri? -> onResult(request.id, uri?.toString()) }
+    if (claimLaunch(request.id)) {
         try {
             launcher.launch(request.fileName)
         } catch (_: ActivityNotFoundException) {
-            viewModel.onSaveDocumentLaunchFailed(request.id)
+            onLaunchFailed(request.id)
         } catch (_: SecurityException) {
-            viewModel.onSaveDocumentLaunchFailed(request.id)
+            onLaunchFailed(request.id)
         }
     }
     return launcher
