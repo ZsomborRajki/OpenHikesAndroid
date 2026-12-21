@@ -456,11 +456,7 @@ class RouteEditStoreTest {
     )!!
 
     /** Fills in heights the way the hike's page does, from readings that climb along [route]. */
-    private suspend fun fillHeights(
-        repo: OfflineFirstHikeRepository,
-        hikeId: HikeId,
-        route: List<RouteCoordinate>
-    ) {
+    private suspend fun fillHeights(repo: OfflineFirstHikeRepository, hikeId: HikeId, route: List<RouteCoordinate>) {
         val source = FakeRouteElevationSource(
             handler = { asked -> ElevationFetchResult.Heights(asked.indices.map { 500.0 + it * 10.0 }) }
         )

@@ -108,14 +108,13 @@ internal class RouteEditStore(
         val chunks: List<HikeRouteChunkEntity>
     )
 
-    private suspend fun prepareEdit(hikeId: String, edited: EditedLine): PreparedEdit =
-        withContext(defaultDispatcher) {
-            PreparedEdit(
-                edited = edited,
-                stats = HikeRouteStatistics.from(edited.lengthMeters, edited.route),
-                chunks = encodeRouteChunks(hikeId, edited.route)
-            )
-        }
+    private suspend fun prepareEdit(hikeId: String, edited: EditedLine): PreparedEdit = withContext(defaultDispatcher) {
+        PreparedEdit(
+            edited = edited,
+            stats = HikeRouteStatistics.from(edited.lengthMeters, edited.route),
+            chunks = encodeRouteChunks(hikeId, edited.route)
+        )
+    }
 
     /**
      * [prepared] with the heights the stored line has and the edit was made without. Read inside the
