@@ -149,7 +149,7 @@ class TrailMakerJourneyTest {
             }
             val drawn = requireNotNull(renderer.lastTrailDraftOverlay.value).legs.single().coordinates
             assertThat(drawn.size).isGreaterThan(2)
-            assertThat(drawn.map { it.longitude }.distinct()).containsExactly(12.8317)
+            assertThat(drawn.map(GeoCoordinate::longitude).distinct()).containsExactly(12.8317)
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_BACK).performClick()
             openTrailMaker()
             composeRule.waitUntilMainLooperShows {
