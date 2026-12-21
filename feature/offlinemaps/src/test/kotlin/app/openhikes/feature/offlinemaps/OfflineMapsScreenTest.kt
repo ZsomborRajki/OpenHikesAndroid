@@ -341,13 +341,17 @@ class OfflineMapsScreenTest {
         }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("unfinished-FR")
-        composeRule.onNodeWithText("Paused until Battery Saver is off and the device is cool", substring = true)
+        composeRule.onNodeWithText(
+            "Paused until Battery Saver is off and the device is cool",
+            substring = true,
+            useUnmergedTree = true
+        )
             .assertIsDisplayed()
         composeRule.onNodeWithText("Turn off Battery Saver", substring = true).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryCancel("FR")).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryAction("FR"))
             .assertContentDescriptionEquals("Cancel Download")
-            .assertValueEquals("50%")
+            .assertValueEquals("50% · Paused until Battery Saver is off and the device is cool")
             .performClick()
 
         assertThat(clickedActions).containsExactly("cancel:FR")
