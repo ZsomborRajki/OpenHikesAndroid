@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 internal val SidePanelOuterPadding = 12.dp
@@ -59,7 +60,7 @@ fun MapSidePanel(
     ) {
         val panelWidth = calculateSidePanelWidth(maxWidth)
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.mapSheetSurface,
             shape = RoundedCornerShape(PanelCornerRadius),
             shadowElevation = PanelElevation,
             modifier = Modifier

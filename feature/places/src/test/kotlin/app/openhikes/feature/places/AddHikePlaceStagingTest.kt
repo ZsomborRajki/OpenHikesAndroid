@@ -222,7 +222,7 @@ class AddHikePlaceStagingTest {
         assertThat(viewModel.uiState.value.stagedPhotos).hasSize(1)
         assertThat(viewModel.uiState.value.name).isEqualTo("Windy Ridge")
         assertThat(viewModel.uiState.value.note).isEqualTo("Shelter behind the cairn")
-        assertThat(viewModel.uiState.value.coordinate).isEqualTo(panned)
+        assertThat(viewModel.coordinate.value).isEqualTo(panned)
         assertThat(stagingDir.listFiles().orEmpty()).hasLength(1)
 
         // Oversized camera capture surfaces CAMERA_SAVE_FAILED without losing the good pick or form state.
@@ -234,7 +234,7 @@ class AddHikePlaceStagingTest {
         assertThat(viewModel.uiState.value.stagedPhotos).hasSize(1)
         assertThat(viewModel.uiState.value.name).isEqualTo("Windy Ridge")
         assertThat(viewModel.uiState.value.note).isEqualTo("Shelter behind the cairn")
-        assertThat(viewModel.uiState.value.coordinate).isEqualTo(panned)
+        assertThat(viewModel.coordinate.value).isEqualTo(panned)
         assertThat(stagingDir.listFiles().orEmpty()).hasLength(1)
     }
 
