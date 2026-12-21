@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -85,9 +86,7 @@ data class JunctionWarningsAction(
  * adding a place, toggling junction warnings on a followed trail, and offering Auto-Pause's
  * motion sensors to a recording that may not read them yet.
  *
- * They live with the content they act on, in a chip row under the sheet's title, instead of in a
- * toolbar floating over the map. Each screen builds this from its own state and forwards the
- * callbacks to its ViewModel.
+ * Each screen builds this from its own state and forwards the callbacks to its ViewModel.
  */
 @Immutable
 data class SheetContextActions(
@@ -105,34 +104,36 @@ data class SheetContextActions(
 }
 
 /**
- * Horizontally scrolling chip row of [actions], meant to sit directly under a sheet screen's
- * title so it stays reachable at every sheet height. Renders nothing when no action applies.
+ * Horizontally scrolling chip row of [actions]. Over the map, give the chips an opaque surface,
+ * leave pans past the last chip to the map and keep multiline notices in the sheet.
  */
 @Composable
 fun SheetContextActionRow(
     actions: SheetContextActions,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = SheetContextActionRowPadding
+    contentPadding: PaddingValues = SheetContextActionRowPadding,
+    floatsOverMap: Boolean = false
 ) {
     if (actions.isEmpty) return
-    val junctionWarnings = actions.junctionWarnings
+    val chipColor = if (floatsOverMap) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(ActionRowSpacing),
             modifier = Modifier
-                .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(contentPadding)
         ) {
             if (actions.showPhotoActions) {
                 SheetActionChip(
+                    containerColor = chipColor,
                     iconRes = OpenHikesIcons.PhotoCamera,
                     labelRes = R.string.sheet_action_take_photo,
                     testTag = OpenHikesTestTags.MAP_CAMERA_BUTTON,
                     onClick = actions.onTakePhoto
                 )
                 SheetActionChip(
+                    containerColor = chipColor,
                     iconRes = OpenHikesIcons.PhotoLibrary,
                     labelRes = R.string.sheet_action_add_photos,
                     testTag = OpenHikesTestTags.MAP_PHOTO_LIBRARY_BUTTON,
@@ -141,17 +142,19 @@ fun SheetContextActionRow(
             }
             if (actions.showAddPlace) {
                 SheetActionChip(
+                    containerColor = chipColor,
                     iconRes = OpenHikesIcons.AddLocation,
                     labelRes = R.string.sheet_action_add_place,
                     testTag = OpenHikesTestTags.MAP_ADD_PLACE_BUTTON,
                     onClick = actions.onAddPlace
                 )
             }
-            junctionWarnings?.let { action ->
-                JunctionWarningsChip(action = action)
+            actions.junctionWarnings?.let { action ->
+                JunctionWarningsChip(action = action, containerColor = chipColor)
             }
             if (actions.showMotionSensors) {
                 SheetActionChip(
+                    containerColor = chipColor,
                     iconRes = OpenHikesIcons.DirectionsWalk,
                     labelRes = R.string.motion_sensors_action,
                     testTag = OpenHikesTestTags.MOTION_SENSORS_CHIP,
@@ -159,15 +162,21 @@ fun SheetContextActionRow(
                 )
             }
         }
-        junctionWarnings?.let { action -> JunctionWarningsNotice(action = action, contentPadding = contentPadding) }
+        if (!floatsOverMap) {
+            actions.junctionWarnings?.let { JunctionWarningsNotice(action = it, contentPadding = contentPadding) }
+        }
     }
 }
 
 /** What stands between the hiker and a spoken warning: no voice, or no trail data to read forks from. */
 @Composable
-private fun JunctionWarningsNotice(action: JunctionWarningsAction, contentPadding: PaddingValues) {
+fun JunctionWarningsNotice(
+    action: JunctionWarningsAction,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = SheetContextActionRowPadding
+) {
     val layoutDirection = LocalLayoutDirection.current
-    val padding = Modifier.padding(
+    val padding = modifier.padding(
         start = contentPadding.calculateStartPadding(layoutDirection),
         end = contentPadding.calculateEndPadding(layoutDirection),
         top = NoticeSpacing,
@@ -179,8 +188,11 @@ private fun JunctionWarningsNotice(action: JunctionWarningsAction, contentPaddin
             onRetry = action.onRetrySpeech,
             modifier = padding
         )
+    } else {
+        action.coverageNoticeRes?.let { messageRes ->
+            JunctionCoverageNotice(messageRes = messageRes, modifier = padding)
+        }
     }
-    action.coverageNoticeRes?.let { messageRes -> JunctionCoverageNotice(messageRes = messageRes, modifier = padding) }
 }
 
 @Composable
@@ -217,8 +229,9 @@ private fun JunctionCoverageNotice(messageRes: Int, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun SheetActionChip(iconRes: Int, labelRes: Int, testTag: String, onClick: () -> Unit) {
+private fun SheetActionChip(iconRes: Int, labelRes: Int, testTag: String, containerColor: Color, onClick: () -> Unit) {
     AssistChip(
+        colors = AssistChipDefaults.assistChipColors(containerColor = containerColor),
         onClick = onClick,
         label = { Text(text = stringResource(labelRes), maxLines = 1) },
         leadingIcon = {
@@ -235,7 +248,7 @@ private fun SheetActionChip(iconRes: Int, labelRes: Int, testTag: String, onClic
 }
 
 @Composable
-private fun JunctionWarningsChip(action: JunctionWarningsAction) {
+private fun JunctionWarningsChip(action: JunctionWarningsAction, containerColor: Color) {
     val isUnavailable = action.isEnabled && action.speechStatus.isUnavailable
     val unavailableState = stringResource(R.string.sheet_action_junction_warnings_unavailable_state)
     val iconRes = when {
@@ -250,7 +263,7 @@ private fun JunctionWarningsChip(action: JunctionWarningsAction) {
             selectedLeadingIconColor = MaterialTheme.colorScheme.onErrorContainer
         )
     } else {
-        FilterChipDefaults.filterChipColors()
+        FilterChipDefaults.filterChipColors(containerColor = containerColor)
     }
     FilterChip(
         selected = action.isEnabled,

@@ -216,7 +216,8 @@ private fun WatchPhoneRecording.toWire(): RecordingWire = RecordingWire(
     isTrailNameStale = isTrailNameStale,
     isAutoPaused = isAutoPaused,
     updatedAtEpochMillis = updatedAtEpochMillis,
-    recordingToken = recordingToken
+    recordingToken = recordingToken,
+    recordingEnded = recordingEnded
 )
 
 private fun RecordingWire.toModel(): WatchPhoneRecording? {
@@ -242,7 +243,8 @@ private fun RecordingWire.toModel(): WatchPhoneRecording? {
             isTrailNameStale = isTrailNameStale,
             isAutoPaused = isAutoPaused,
             updatedAtEpochMillis = updatedAtEpochMillis,
-            recordingToken = recordingToken
+            recordingToken = recordingToken,
+            recordingEnded = recordingEnded && !resolvedState.isActive
         )
     } else {
         null
@@ -270,7 +272,8 @@ private data class RecordingWire(
     val isTrailNameStale: Boolean = false,
     val isAutoPaused: Boolean = false,
     val updatedAtEpochMillis: Long,
-    val recordingToken: String? = null
+    val recordingToken: String? = null,
+    val recordingEnded: Boolean = false
 )
 
 @Serializable

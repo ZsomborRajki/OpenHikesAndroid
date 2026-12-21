@@ -1,12 +1,12 @@
 package app.openhikes.feature.hikes
 
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteAssembly
 import app.openhikes.core.model.RouteCheck
@@ -78,11 +78,13 @@ private fun HikeDetailCheckRouteHost(darkTheme: Boolean) {
         routeEdit = previewRouteEdit
     )
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
-        Surface {
+        PreviewSheetSurface(hike.id, inSidePanel = false) { mapActions ->
             HikeDetailScreen(
+                mapActions = mapActions,
                 uiState = HikeDetailUiState(
                     hikeId = hike.id,
                     hike = hike,
+                    lineSketch = HikeLineSketch.fitRoute(previewRoute),
                     profile = RouteProfile.from(previewRoute),
                     statistics = HikeRouteStatistics.from(distance, previewRoute),
                     distanceUnit = DistanceUnit.METRIC,

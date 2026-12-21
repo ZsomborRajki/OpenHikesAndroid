@@ -78,6 +78,7 @@
     <string name="hikes_control_save_failed_error">Impossibile salvare «%1$s». Controlla lo spazio disponibile e riprova.</string>
     <string name="hikes_control_save_try_again">Riprova</string>
     <string name="hikes_export_failed_error">Impossibile esportare questo file GPX. Riprova.</string>
+    <string name="hikes_export_expired_error">Questa esportazione è scaduta. Scegli di nuovo Salva su File.</string>
     <string name="hikes_export_success_message">File GPX salvato.</string>
     <string name="hike_detail_not_found">Questa escursione non è più nella tua libreria.</string>
     <string name="hike_detail_zoom_to_route">Zoom sul percorso</string>
@@ -299,6 +300,10 @@
     <string name="hike_archive_no_photos_share_body">Nessuna foto di questa escursione è su questo dispositivo. Puoi comunque condividere il file GPX.</string>
     <string name="hike_detail_share_picture">Condividi immagine</string>
     <string name="hike_detail_share_sheet_title">Condividi escursione</string>
+    <string name="hike_gpx_limit_title">Il GPX supera i limiti di importazione</string>
+    <string name="hike_gpx_limit_body">OpenHikes non può riaprire questo GPX perché supera il limite di dimensione del file o di numero di punti. Puoi comunque esportare il file completo per usarlo altrove.</string>
+    <string name="hike_gpx_limit_save_full">Salva il GPX completo</string>
+    <string name="hike_gpx_limit_share_full">Condividi il GPX completo</string>
     <string name="hike_detail_offline_paused_conserving">Il download è in pausa finché il risparmio energetico non è disattivato e il dispositivo non si raffredda, poi riprende da solo.</string>
     <string name="hike_detail_community_photos_try_again">Riprova</string>
     <plurals name="hike_detail_community_photos_missing">

@@ -192,7 +192,7 @@ class TrailStatsGlanceWidgetTest {
     }
 
     @Test
-    fun aRouteWithHeightsThatStandForNoneDrawsNoLineOfThem() = runGlanceAppWidgetUnitTest {
+    fun aSeaLevelRouteShowsItsZeroHeights() = runGlanceAppWidgetUnitTest {
         setContext(context)
         setAppWidgetSize(TrailStatsGlanceWidget.MEDIUM_SIZE)
         val idle = TrailWidgetPreviewData.idleTrailEntry()
@@ -206,8 +206,7 @@ class TrailStatsGlanceWidgetTest {
         provideComposable { StatsContent(idle.copy(trail = zeros)) }
 
         onNode(hasText("8.4 km")).assertExists()
-        onNode(hasText("Lowest")).assertDoesNotExist()
-        onNode(hasText("0 m")).assertDoesNotExist()
+        onNode(hasText("Lowest 0 m · top 0 m")).assertExists()
     }
 
     @Test

@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -96,6 +97,44 @@ class HikeDetailShareViewModelTest {
     }
 
     @Test
+    fun aLargeGpxIsSharedOnlyAfterConfirmationAndCancelDiscardsTheCopy() = runTest {
+        val hike = sampleDetailHike()
+        val repo = FakeHikeRepository(listOf(hike)).apply { gpxExportsExceedImportLimits = true }
+        val viewModel = createViewModel(hike, repo)
+        val action = HikeShareAction.Share(HikeExportFormat.GPX)
+
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.onShareAction(action)
+            advanceUntilIdle()
+            val warning = expectMostRecentItem()
+            assertThat(warning.gpxLimitPrompt).isEqualTo(HikeGpxLimitPrompt.SHARE)
+            assertThat(warning.share.ready).isNull()
+            assertThat(repo.preparedShareFiles).hasSize(1)
+
+            viewModel.onGpxLimitPromptChoice(confirmed = false)
+            advanceUntilIdle()
+            val canceled = expectMostRecentItem()
+            assertThat(canceled.gpxLimitPrompt).isNull()
+            assertThat(canceled.share.ready).isNull()
+            assertThat(repo.preparedShareFiles).isEmpty()
+
+            viewModel.onShareAction(action)
+            advanceUntilIdle()
+            val fullFile = repo.preparedShareFiles.single()
+            viewModel.onShareAction(action)
+            viewModel.onGpxLimitPromptChoice(confirmed = true)
+            viewModel.onGpxLimitPromptChoice(confirmed = true)
+            advanceUntilIdle()
+            val confirmed = expectMostRecentItem()
+            assertThat(confirmed.gpxLimitPrompt).isNull()
+            assertThat(confirmed.share.ready).isSameInstanceAs(fullFile)
+            assertThat(repo.preparedShareFiles).containsExactly(fullFile)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun aShareThatCannotBeWrittenOrOpenedSaysSo() = runTest {
         val hike = sampleDetailHike()
         val repo = FakeHikeRepository(listOf(hike))
@@ -172,7 +211,7 @@ class HikeDetailShareViewModelTest {
             viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
             advanceUntilIdle()
             val errorState = expectMostRecentItem()
-            assertThat(errorState.pendingArchiveFileName).isNull()
+            assertThat(viewModel.saveRequest.value?.fileName).isNull()
             assertThat(errorState.exportSuccess).isFalse()
             assertThat(errorState.actionError).isEqualTo(HikeDetailError.ARCHIVE_TOO_LARGE)
             assertThat(repo.exportHikeArchiveCalls).isEqualTo(0)
@@ -197,10 +236,10 @@ class HikeDetailShareViewModelTest {
 
             viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().pendingArchiveFileName).isNotNull()
+            assertThat(viewModel.saveRequest.value?.fileName).isNotNull()
 
             repo.putPhotoBytesForTest("p-1", ByteArray(HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES.toInt() + 1))
-            viewModel.onArchiveExportDestinationPicked("content://exports/grew.zip")
+            viewModel.deliverPickedDocument("content://exports/grew.zip")
             advanceUntilIdle()
 
             val afterSave = expectMostRecentItem()
@@ -235,7 +274,7 @@ class HikeDetailShareViewModelTest {
             assertThat(savePrompt?.isPartial).isTrue()
             assertThat(savePrompt?.availability?.includedCount).isEqualTo(1)
             assertThat(savePrompt?.availability?.missingCount).isEqualTo(1)
-            assertThat(savePromptState.pendingArchiveFileName).isNull()
+            assertThat(viewModel.saveRequest.value?.fileName).isNull()
 
             viewModel.onArchivePromptAction(HikeArchivePromptAction.Dismiss)
             advanceUntilIdle()
@@ -247,9 +286,9 @@ class HikeDetailShareViewModelTest {
             advanceUntilIdle()
             viewModel.onArchivePromptAction(HikeArchivePromptAction.Confirm)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().pendingArchiveFileName).isNotNull()
+            assertThat(viewModel.saveRequest.value?.fileName).isNotNull()
 
-            viewModel.onArchiveExportDestinationPicked("content://exports/partial.zip")
+            viewModel.deliverPickedDocument("content://exports/partial.zip")
             advanceUntilIdle()
             assertThat(expectMostRecentItem().exportSuccess).isTrue()
             assertThat(zipEntryNames(repo.lastExportedArchiveUri!!.second))
@@ -296,11 +335,10 @@ class HikeDetailShareViewModelTest {
 
             viewModel.onArchivePromptAction(HikeArchivePromptAction.Confirm)
             advanceUntilIdle()
-            val afterSaveConfirm = expectMostRecentItem()
-            assertThat(afterSaveConfirm.pendingExport?.fileName).endsWith(".gpx")
-            assertThat(afterSaveConfirm.pendingArchiveFileName).isNull()
+            assertThat(viewModel.saveRequest.value?.fileName).endsWith(".gpx")
+            assertThat(viewModel.saveRequest.value?.format).isEqualTo(HikeExportFormat.GPX)
 
-            viewModel.onExportDestinationPicked(null)
+            viewModel.deliverPickedDocument(null)
             advanceUntilIdle()
 
             viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.PHOTO_ARCHIVE))
@@ -361,7 +399,7 @@ class HikeDetailShareViewModelTest {
             advanceUntilIdle()
             val markersState = expectMostRecentItem()
             assertThat(markersState.archivePhotosPrompt?.isPartial).isFalse()
-            assertThat(markersState.pendingArchiveFileName).isNull()
+            assertThat(markersVm.saveRequest.value).isNull()
 
             cancelAndIgnoreRemainingEvents()
         }
@@ -384,11 +422,11 @@ class HikeDetailShareViewModelTest {
 
             viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().pendingArchiveFileName).isNotNull()
+            assertThat(viewModel.saveRequest.value?.fileName).isNotNull()
 
             // Remove p-2 while the Files picker is open: write-time check refuses and re-prompts.
             repo.removePhotoBytesForTest("p-2")
-            viewModel.onArchiveExportDestinationPicked("content://exports/complete.zip")
+            viewModel.deliverPickedDocument("content://exports/complete.zip")
             advanceUntilIdle()
             val afterRemoval = expectMostRecentItem()
             assertThat(afterRemoval.exportSuccess).isFalse()
@@ -404,9 +442,9 @@ class HikeDetailShareViewModelTest {
             advanceUntilIdle()
             val retryState = expectMostRecentItem()
             assertThat(retryState.archivePhotosPrompt).isNull()
-            assertThat(retryState.pendingArchiveFileName).isNotNull()
+            assertThat(viewModel.saveRequest.value?.fileName).isNotNull()
 
-            viewModel.onArchiveExportDestinationPicked("content://exports/complete.zip")
+            viewModel.deliverPickedDocument("content://exports/complete.zip")
             advanceUntilIdle()
             assertThat(expectMostRecentItem().exportSuccess).isTrue()
             assertThat(zipEntryNames(repo.lastExportedArchiveUri!!.second))
@@ -433,11 +471,11 @@ class HikeDetailShareViewModelTest {
 
             viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().pendingArchiveFileName).isNotNull()
+            assertThat(viewModel.saveRequest.value?.fileName).isNotNull()
 
             // The row and its file go while Files is open; the set offered at preflight still counts.
             repo.removePhoto(HikeId("h1"), "p-2").getOrThrow()
-            viewModel.onArchiveExportDestinationPicked("content://exports/complete.zip")
+            viewModel.deliverPickedDocument("content://exports/complete.zip")
             advanceUntilIdle()
             val afterRemoval = expectMostRecentItem()
             assertThat(afterRemoval.exportSuccess).isFalse()
@@ -448,8 +486,8 @@ class HikeDetailShareViewModelTest {
             // Keeping what is available asks for a destination again and saves the one photo left.
             viewModel.onArchivePromptAction(HikeArchivePromptAction.Confirm)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().pendingArchiveFileName).isNotNull()
-            viewModel.onArchiveExportDestinationPicked("content://exports/complete.zip")
+            assertThat(viewModel.saveRequest.value?.fileName).isNotNull()
+            viewModel.deliverPickedDocument("content://exports/complete.zip")
             advanceUntilIdle()
             assertThat(expectMostRecentItem().exportSuccess).isTrue()
             assertThat(zipEntryNames(repo.lastExportedArchiveUri!!.second))
@@ -465,8 +503,6 @@ class HikeDetailShareViewModelTest {
         return listOf("$stem/$stem.gpx") + (1..photoCount).map { "$stem/Photos/photo-$it.jpeg" }
     }
 
-    private fun sampleJpegBytes(): ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
-
     private fun zipEntryNames(bytes: ByteArray): List<String> {
         val names = mutableListOf<String>()
         ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
@@ -481,6 +517,7 @@ class HikeDetailShareViewModelTest {
     }
 
     private fun createViewModel(hike: Hike, repo: FakeHikeRepository): HikeDetailViewModel = HikeDetailViewModel(
+        savedState = SavedStateHandle(),
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
         appReviewPrompt = FakeAppReviewPrompt(),
@@ -517,3 +554,5 @@ class HikeDetailShareViewModelTest {
         )
     )
 }
+
+private fun sampleJpegBytes(): ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())

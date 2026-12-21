@@ -357,10 +357,12 @@ decision diverges them:
     backed by a `CustomGeometrySource` (`OpenHikesReliefContourTileProvider`)
     in the active distance unit.
   - **Contour labels (`OpenHikesReliefContourLabelsLayer`):** Zoom-pinned
-    `RasterLayer` bands (`openhikes-relief-contour-labels-z13`..`z16`, from z13
+    `RasterLayer` bands (`openhikes-relief-contour-labels-z12`..`z16`, from z12
     with canonical tiles up to z16) served in-process over
     `openhikes-relief://labels/...`, drawing curved, haloed contour elevation
-    figures aligned with the contour line source.
+    figures aligned with the contour line source. Each 512 dp source tile
+    covers four 256 dp Carto tiles. The checkerboard marks its northwest and
+    southeast quarters, both drawn from the same contour runs.
 - **Hiking Routes:** drawn by the app from the `routes` squares as MapLibre
   line and symbol layers (a `CustomGeometrySource` whose tiles wait for every
   square they overlap), in Waymarked Trails’ look figure for figure, over
@@ -371,14 +373,18 @@ decision diverges them:
   (`HikingRoutesStyle.OverDarkMap`); a light map draws Waymarked’s figures
   unchanged. Squares are kept in the app’s cache directory and drawn offline
   once seen; the layer is never auto-saved or downloaded with a country.
-- **Names on the OpenHikes maps:** one `SymbolLayer` (`openhikes-name-labels`)
-  over a label source composed on-device from the basemap and extras tiles
-  (`OpenHikesLabelTileComposer`): places, water, summits, passes and huts in
-  the app language (`name:<language>`, then `name`), with heights in the
-  chosen units. Its glyphs are drawn from the phone’s own sans-serif font in
-  process (`openhikes-glyphs://`, `OpenHikesGlyphResourceProvider`), so names
-  show offline and no font server is called. The OpenHikes maps’ layers stack
-  in the order `OpenHikesVectorLayerSlot` lists, names on top.
+- **Names and symbols on the OpenHikes maps:** `OpenHikesLabelTileComposer`
+  combines basemap and extras points on the tile worker. It chooses the app
+  language (`name:<language>`, then `name`) and the hiker’s units. MapLibre
+  places names and icons independently, with everyday points below street
+  names and hiking route signs (`OpenHikesVectorLayerSlot`). A shop’s name
+  can go above its icon if the space below is taken. Glyphs come from the
+  phone’s sans-serif font (`openhikes-glyphs://`). The bundled sprite
+  (`openhikes-sprites://`) carries both Carto palettes and the Android hiking
+  symbols as signed distance fields that the active map palette colors.
+  Both work offline. To refresh the symbols and zoom rules from the CC0
+  OpenStreetMap Carto catalog used by iOS and the app’s vector drawables,
+  see `core/map/tools/carto_points.py`.
 - **Seam:** Expose `MapCameraState`, `MapOverlayState`, `MapInteractionEvents`,
   and `TrailMapHost` from `:core:map`. In JVM/Robolectric UI tests,
   `:core:testing-android` binds a lightweight semantic fake exposing
@@ -397,38 +403,34 @@ decision diverges them:
   sends `MapLibreNative/1.0` and refuses any other `User-Agent` at the version
   we ship), so nothing goes out through it. `OpenHikesMapResourceProvider`, the
   one `MapResourceProvider` `MapRuntimeConfigurator` hands MapLibre, takes
-  every request: the `openhikes-relief://` and `openhikes-glyphs://` ones are
-  answered in process, and every web request (OpenStreetMap and OpenFreeMap
+  every request. It answers `openhikes-relief://`, `openhikes-glyphs://` and
+  `openhikes-sprites://` in process. Every web request (OpenStreetMap and OpenFreeMap
   tiles, styles, TileJSON, sprites, glyphs) is
   fetched by `MapHttpResources` through `MapHttpFetcher`, on a client derived
   from the `@TileOkHttpClient` (the OpenHikes `User-Agent`, no cache) with
   MapLibre's own timeouts (30 s to connect, no read, write or call
   timeout). That client has no HTTP cache, so what it fetches is stored only in
   MapLibre's ambient cache.
-  `MapHttpResources` does what MapLibre's loader did, read from its source: one
-  request per request asked; a copy MapLibre drew while still fresh revalidated
-  only once it expires; validators on every revalidation; statuses and caching
-  headers read as MapLibre reads them (401/403 a refusal, 429 a rate limit, a
-  failed connection a lost connection; `must-revalidate` kept, `no-cache` not a
-  flag); a *not modified* answer for a drawn copy whose server says
-  `must-revalidate` answered in full instead, since MapLibre Compose's
-  `NotModified` cannot carry the flag; styles, TileJSON, sprites and glyphs
-  asked again on MapLibre's own schedule (`http::errorRetryTimeout`, never
-  before a server's `Retry-After` or `x-rate-limit-reset`); a tile asked once;
-  at most 20 in flight, MapLibre's low-priority revalidations after everything
-  else (`MapRequestSlots`); and a request MapLibre drops cancelled, whether it
-  waits or downloads. Nothing is sent while interactive requests are not
-  allowed: `TileNetworkPolicy.decide` is read live immediately before every
-  request (the policy's `WhileSubscribed` flow only wakes a waiting request),
-  and a held request goes out by itself once they are. One
-  thing MapLibre's loader did is not done: it kept an answered style, TileJSON,
-  sprite or glyph request open and asked again at each later expiry while the
-  map lived, and a resource provider answers a request once, so a resource is
-  asked about again only when MapLibre asks for it again (fewer requests, never
-  more). `MapHttpResources` is the one seam to delete once the app runs a
-  MapLibre release whose runtime takes the app's `User-Agent`
+  `MapHttpResources` sends the cached copy's validators and waits until
+  expiry when MapLibre already drew it while fresh. It treats 401 and 403 as
+  refusals and 429 as a rate limit. For a copy that must be revalidated,
+  MapLibre Compose's `NotModified` cannot carry the flag. The app returns the
+  bytes MapLibre gave it or asks for them once without validators. A second
+  304 fails and leaves the cache entry alone. Styles, TileJSON, sprites and
+  glyphs are retried on MapLibre's `http::errorRetryTimeout` schedule, which
+  respects the server's `Retry-After` or `x-rate-limit-reset`. A failed tile
+  request ends the load. `MapRequestSlots` keeps up to 20 requests in flight,
+  with MapLibre's low-priority revalidations last. When MapLibre drops a
+  request, the app cancels its wait or download. The app reads
+  `TileNetworkPolicy.decide` immediately before each request and uses the
+  policy's `WhileSubscribed` flow to wake held requests. The provider answers
+  each request once. Styles, TileJSON, sprites and glyphs are revalidated when
+  MapLibre asks for them again, typically on a new map or style. See the
+  `MapHttpResources` KDoc before switching to a MapLibre runtime that takes
+  the app's `User-Agent`
   (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose
-  0.22.0); its KDoc lists what goes and what stays, refused maps among them.
+  0.22.0). Preserve refused-map reporting and the OpenStreetMap expiry policy
+  when changing loaders.
 - **Refused maps:** a map whose server refuses it (a blocked client, a rate
   limit that does not lift) draws
   nothing new, which looked the same as no signal. `MapHttpFetcher` numbers
@@ -471,29 +473,34 @@ decision diverges them:
   bind a store holding anything that cannot be fetched again (downloaded
   countries, hikes, photos, journals, drafts, map tiles kept with hikes) as
   one.
-- **MapLibre's ambient cache against the tile hosts' terms:** it holds every
-  tile and resource the map fetched, up to `MAP_CACHE_BYTE_LIMIT` (50 MiB,
-  MapLibre Native's default, set by `MapRuntimeConfigurator` so the room it
-  takes is the app's choice), and past that deletes the least recently drawn: by size,
-  never by age. It reads `max-age`, `must-revalidate`, `Expires` and the
-  validators, not `no-store` or `stale-if-error`; draws a stored tile at once
-  unless it expired and must be revalidated; online the app's
-  `MapHttpResources` revalidates it when it expires (at once when it came with
-  no expiry), as the engine's own loader did; and offline it keeps drawing it
-  however old. MapLibre offers no way to drop one provider's tiles or the
-  expired ones, only to resize, clear or expire the whole cache, so what
-  earlier versions cached of the Stadia Maps and Thunderforest maps leaves as
-  size evicts it or the hiker clears the cache. Per host, as read on December
-  19, 2026: OpenFreeMap's terms limit offline downloads and say nothing about a cache of
-  viewed tiles. For OpenStreetMap it is not established: the OSMF policy asks
-  for its caching headers honoured and does not permit offline use, its tiles
-  allow a stale copy for 7 days (`stale-if-error=604800`), and the engine
-  draws one offline however old, until size evicts it: OpenStreetMap sends no
-  `must-revalidate`. The engine's requests now go through the app (see *Map
-  engine requests*), which hands the cache the same expiry and flag the
-  engine's own loader stored, so this is unchanged. The evidence, with the source lines
-  and quotes, is on `useAmbientCache` (`MapLibreAmbientCache.kt`) and the
-  `MapStyleCatalog` entries.
+- **MapLibre's ambient cache** stores map resources up to
+  `MAP_CACHE_BYTE_LIMIT` (50 MiB) and evicts the least recently
+  drawn entries when it reaches that limit. The app reads expiry from
+  `max-age` or `Expires` and keeps the validators. MapLibre can load an
+  expired tile from disk unless it carries `must-revalidate`. A successful
+  online revalidation refreshes the entry. MapLibre can keep an already
+  rendered tile in memory until its renderer reloads it.
+  - **OpenStreetMap** (`tile.openstreetmap.org`) permits re-visits from a cache
+    that honors the response headers and prohibits offline downloads. The app
+    marks this host's raster tiles `must-revalidate`, so a new cache read
+    requires fresh data even when the connection is down. The app uses the
+    server's remaining freshness lifetime, accounting for time already elapsed
+    from `Date` and `Age`. MapLibre uses the same expiry for fresh reads and
+    revalidation, so the app leaves out the seven days in `stale-if-error`.
+    The raster source's fixed local URL fragment gives it a new cache key on
+    upgrade. Tiles refill on demand from the same official URL, with no
+    fragment sent. Normal eviction or *Clear Map Cache* removes old entries.
+    [OSMF tile policy](https://operations.osmfoundation.org/policies/tiles/)
+  - **OpenFreeMap** (`tiles.openfreemap.org`) limits offline downloads. The ambient
+    cache follows the server's expiry and revalidation flag for viewed
+    resources, so a stale copy without that flag can be read offline.
+    [OpenFreeMap terms](https://openfreemap.org/tos/)
+  - For **OpenHikes** (`tiles.openhikes.app`), the vector map and
+    downloaded country archives load through the app's own providers and use
+    their own offline policy.
+  - **Stadia Maps and Thunderforest** were available in earlier Android versions.
+    Entries from earlier versions leave through normal eviction or
+    *Clear Map Cache*.
 - **Auto-Save Tiles:** while the switch is on and a hike is selected
   (`MapClaimCoordinator`'s top claim), `BrowsedTileKeeper` keeps the tiles the
   map fetches anyway inside that hike's corridor, never one more request. Only
@@ -707,7 +714,10 @@ own crash-safe journal and hands it to the phone's library.
 - **When the phone sends (`WatchMirrorPublication`):** state changes at once;
   figures at the 20 s floor only while the watch is looking (a 90 s lease the
   app renews every 60 s and a tile glance opens); an unchanged walk every
-  5 minutes as a keepalive. A command forgets the baseline.
+  5 minutes as a keepalive. A command forgets the baseline. The first idle
+  push after an active recording marks its end in the existing message, even
+  if the watch missed every active reading. Earlier watches read it as an
+  ordinary idle push.
 - **Watch half:** `:core:wearable`'s `DataLayerListenerService` (Play services'
   bound listener) hands messages to `PhoneLinkReceiver`, which feeds
   `PhoneRecordingRepository`, whose `WatchPhoneLinkState` is the one value
@@ -787,9 +797,16 @@ own crash-safe journal and hands it to the phone's library.
   a recomposition or a configuration change), Stop (or Save) on the watch, the
   phone asking (`walk/request`, as its app starts with a durable library), and
   the hiker's Try again. It also runs when nobody asked: the phone coming back
-  in reach (Play services wakes the listener), the process's own retry (60 s,
-  doubling to 30 min, while the process lives), and an attempt of the
-  background retry. The recorder letting go of a walk a round had to leave
+  in reach (Play services wakes the listener), either device stopping its
+  recording, the process's own retry (60 s, doubling to 30 min, while the
+  process lives), and an attempt of the background retry. A watch Stop that
+  saves a hike uses its existing asked-for round. A short or unsaved Stop
+  starts an automatic round for earlier waiting hikes. The phone's marked idle
+  push can start a round even in a fresh watch process. Earlier phones'
+  idle pushes can do the same when they replace a running or paused reading.
+  Order and dedupe use the phone's reading time. An idle refresh without a
+  stop, an expired reading, and a lost connection provide no stop signal.
+  The recorder letting go of a walk a round had to leave
   behind runs that round again, asked for if it was. The watch app's process
   starting is not a reason for a round: the tile, the phone's pushes, and the
   background retry start it far more often than a walk waits.
@@ -816,11 +833,11 @@ own crash-safe journal and hands it to the phone's library.
   process ended mid-attempt. A version of a walk gets at most four, however
   often the retry is armed again and whoever arms it, so a phone whose app
   keeps dying and asking buys no more wake-ups. A walk past its bound is never
-  the reason for an attempt, but still goes in any round that runs, for the
-  next ask. *The schedule:* a round about to offer a walk with attempts left to
-  a phone in reach starts it over just before its first message, so a process
-  that is frozen or ends mid-send, or after a failed send or a lost or
-  `unavailable` answer, still tries again; attempts then come about 5, 15, 35,
+  the reason for a timed attempt, but still goes in any round that runs,
+  including when a recording ends. *The schedule:* a round about to offer a
+  walk with attempts left to a phone in reach starts it over just before its
+  first message, so a process that is frozen or ends mid-send, or after a
+  failed send or a lost or `unavailable` answer, still tries again; attempts then come about 5, 15, 35,
   and 75 minutes in (a 5-minute initial delay, then exponential back-off from
   10 minutes, which WorkManager caps at 5 hours). These are minimums, counted
   from the end of each run, that Doze and the standby bucket stretch. While an
@@ -919,9 +936,11 @@ own crash-safe journal and hands it to the phone's library.
     Map* frames the photo’s spot and closes onto the screen beneath with its
     pin open (`MapClaimCoordinator.claimBeneath`,
     `TrailPhotosOverlayState.openPhotoPin`).
-  - `AssistChip` / `FilterChip` action row (`SheetContextActionRow`) under a
-    sheet screen’s title for contextual map actions. Each screen builds its
-    `SheetContextActions` from its own state and ViewModel; *Add Place* reaches
+  - Each screen builds its `SheetContextActions` from its own state and ViewModel.
+    `SheetContextActionRow` draws them as `AssistChip` / `FilterChip` controls.
+    For compact hike details, `HikeDetailMapActions` lets the top entry supply
+    the shell’s row. Its measured height keeps the camera framing, floating
+    controls, and expanded sheet clear of the chips. *Add Place* reaches
     the shell, which knows where the map is looking, through
     `AddPlaceRequestRelay` (`:core:map`) so `:feature:*` stays independent of
     `:app`.

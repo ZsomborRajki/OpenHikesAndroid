@@ -9,7 +9,6 @@ import app.openhikes.core.model.GpxImportLimits
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.IOException
 import java.io.InputStream
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -111,21 +110,13 @@ internal class AndroidGpxFileSource @Inject constructor(
 }
 
 internal class AndroidGpxFileSink @Inject constructor(
-    @ApplicationContext private val context: Context,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @ApplicationContext context: Context,
+    @IoDispatcher ioDispatcher: CoroutineDispatcher
 ) : GpxFileSink {
-    override suspend fun write(uriString: String, xml: String): Result<Unit> = withContext(ioDispatcher) {
-        runCatching {
-            val uri = uriString.toUri()
-            val stream = context.contentResolver.openOutputStream(uri, "wt")
-                ?: context.contentResolver.openOutputStream(uri)
-                ?: throw IOException("Unable to open output stream for $uriString")
-            stream.use { output ->
-                output.write(xml.toByteArray(Charsets.UTF_8))
-                output.flush()
-            }
-        }
-    }
+    private val documents = ExportDocumentWriter(context, ioDispatcher)
+
+    override suspend fun write(uriString: String, xml: String): Result<Unit> =
+        documents.write(uriString) { output -> output.write(xml.toByteArray(Charsets.UTF_8)) }
 }
 
 internal class AssetBundledGpxFixtureSource @Inject constructor(

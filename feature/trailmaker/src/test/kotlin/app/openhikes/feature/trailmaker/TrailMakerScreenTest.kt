@@ -11,6 +11,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -39,6 +41,34 @@ import org.robolectric.RobolectricTestRunner
 class TrailMakerScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun drawingToggleAnnouncesItsStateAndExplainsHowToMoveTheMap() {
+        var drawing by mutableStateOf(false)
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                TrailMakerScreen(
+                    uiState = TrailMakerUiState(drawing = drawing),
+                    onBack = {},
+                    onCloseRequested = {},
+                    onDiscardTrail = {},
+                    onKeepForLater = {},
+                    onConfirmSave = {},
+                    onRetryClose = {},
+                    onSharePlace = { _, _ -> },
+                    onAction = { if (it == TrailMakerAction.ToggleDrawing) drawing = !drawing }
+                )
+            }
+        }
+        val pencil = composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_DRAW)
+        val hint = composeRule.onNodeWithText("Draw the route with one finger. Move the map with two.")
+        pencil.assertIsOff().performClick()
+        pencil.assertIsOn()
+        hint.assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_EMPTY).assertDoesNotExist()
+        pencil.performClick()
+        hint.assertDoesNotExist()
+    }
 
     @Test
     fun emptyDraftShowsOpenFieldsDisabledSaveAndHidesSnapWhenUnsupported() {

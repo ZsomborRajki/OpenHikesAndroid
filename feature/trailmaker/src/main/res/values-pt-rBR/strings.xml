@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Desenhar Rota</string>
+    <string name="trail_draw_hint">Desenhe a rota com um dedo. Mova o mapa com dois.</string>
     <string name="trail_maker_title">Nova Trilha</string>
     <string name="trail_maker_save_description">Salvar trilha</string>
     <string name="trail_maker_close_description">Fechar o criador de trilhas</string>

@@ -31,6 +31,16 @@ class WatchLinkCodecTest {
     }
 
     @Test
+    fun aStoppedPushUsesAnOptionalFieldOnTheExistingSchema() {
+        val stopped = WatchPhoneRecording.idle(atEpochMillis = 123L).copy(recordingEnded = true)
+        val payload = WatchLinkCodec.encodeRecording(stopped)
+        val legacyPayload = payload.decodeToString().replace(",\"recordingEnded\":true", "").encodeToByteArray()
+
+        assertThat(WatchLinkCodec.decodeRecording(payload)).isEqualTo(stopped)
+        assertThat(WatchLinkCodec.decodeRecording(legacyPayload)).isEqualTo(stopped.copy(recordingEnded = false))
+    }
+
+    @Test
     fun commandAndOutcomeRoundTrip() {
         val command = WatchRecordingCommand(id = "press-1", action = WatchRecordingAction.STOP, recordingToken = "s-1")
         val outcome = WatchCommandOutcome(

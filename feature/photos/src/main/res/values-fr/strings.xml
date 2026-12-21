@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Photos de cette randonnée</string>
     <string name="photo_discovery_add">Ajouter</string>
     <string name="photo_discovery_add_count">Ajouter %1$d</string>
-    <string name="photo_discovery_searching">Recherche dans votre photothèque…</string>
+    <string name="photo_discovery_searching">Association des photos sélectionnées…</string>
     <string name="photo_discovery_importing">Ajout de %1$d sur %2$d…</string>
     <string name="photo_discovery_select_all">Tout sélectionner</string>
     <string name="photo_discovery_deselect_all">Tout désélectionner</string>
@@ -41,18 +41,14 @@
         <item quantity="many">%1$d sur %2$d sélectionnées</item>
         <item quantity="other">%1$d sur %2$d sélectionnées</item>
     </plurals>
-    <string name="photo_discovery_footnote">Associées selon l’heure et le lieu de prise de vue de chaque photo. Rien n’est ajouté tant que vous ne touchez pas « Ajouter ».</string>
+    <string name="photo_discovery_footnote">Les photos sont associées selon l’heure de prise de vue et le lieu, s’il est disponible. Elles ne sont ajoutées que lorsque vous touchez Ajouter.</string>
     <string name="photo_discovery_import_failed">Certaines photos n’ont pas pu être ajoutées. Réessayez de les ajouter.</string>
-    <string name="photo_discovery_empty_title">Aucune photo trouvée</string>
-    <string name="photo_discovery_empty_body">Aucune photo de votre photothèque n’a été prise pendant cette randonnée – ou elles sont toutes déjà ici.</string>
-    <string name="photo_discovery_limited_empty_title">Aucune photo partagée de cette randonnée</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes ne voit que les photos auxquelles vous lui avez donné accès, et aucune n’a été prise pendant cette randonnée. Donnez accès à d’autres photos pour chercher à nouveau.</string>
+    <string name="photo_discovery_empty_title">Aucune photo correspondante</string>
+    <string name="photo_discovery_empty_body">Les photos sélectionnées ne correspondent pas à cette randonnée ou sont déjà ajoutées. Vous pouvez aussi ajouter des photos manuellement depuis la fiche de la randonnée.</string>
+    <string name="photo_discovery_choose_body">Sélectionnez des photos prises pendant cette randonnée. Vous pourrez vérifier lesquelles correspondent avant de les ajouter.</string>
+    <string name="photo_discovery_choose_button">Sélectionner des photos</string>
+    <string name="photo_discovery_picker_failed">Impossible d’ouvrir certaines photos. Essayez de les sélectionner à nouveau.</string>
     <string name="photo_discovery_select_more">Sélectionner plus de photos…</string>
-    <string name="photo_discovery_denied_title">Accès aux photos désactivé</string>
-    <string name="photo_discovery_denied_body">OpenHikes doit accéder à votre photothèque pour trouver les photos prises pendant cette randonnée. Vous pouvez activer cet accès dans les paramètres.</string>
-    <string name="photo_discovery_open_settings">Ouvrir les paramètres</string>
-    <string name="photo_discovery_restricted_title">Accès aux photos indisponible</string>
-    <string name="photo_discovery_restricted_body">L’accès à la photothèque est désactivé sur cet appareil, donc OpenHikes ne peut pas rechercher de photos de cette randonnée.</string>
     <string name="photo_discovery_unsupported_title">Aucun horodatage sur cet itinéraire</string>
     <string name="photo_discovery_unsupported_body">L’itinéraire de cette randonnée n’indique pas quand chaque point a été atteint : les photos ne peuvent donc pas y être associées par l’heure. Faites cette randonnée avec OpenHikes et ce sera possible.</string>
     <string name="photo_discovery_read_failed_title">Recherche impossible</string>
@@ -63,6 +59,5 @@
     <string name="photo_discovery_evidence_time_and_place">associée selon l’heure et le lieu</string>
     <string name="photo_discovery_evidence_walk">placée selon votre progression dans la randonnée</string>
     <string name="photo_discovery_cell_description">Photo prise à %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes ne voit que les photos que vous lui avez partagées. Partagez-en davantage pour en trouver d’autres de cette randonnée.</string>
     <string name="photos_viewer_photograph_description">Photographie</string>
 </resources>
