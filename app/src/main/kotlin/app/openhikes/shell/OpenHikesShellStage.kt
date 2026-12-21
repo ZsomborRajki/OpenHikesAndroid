@@ -113,7 +113,10 @@ internal fun OpenHikesShellStage(
     topSearch: ShellTopSearch,
     modifier: Modifier = Modifier
 ) {
-    var sheetTopOffsetProvider by remember { mutableStateOf<() -> Float>({ 0f }) }
+    var latestSheetTopOffset by remember { mutableStateOf<() -> Float>({ 0f }) }
+    // The sheet hands over a new reader each time its detent or its anchors change. The map and its
+    // chrome get this one for good and call it while placing, so a new reader never runs them again.
+    val sheetTopOffsetProvider: () -> Float = remember { { latestSheetTopOffset() } }
     var topSearchExtent by remember { mutableStateOf(MapTopSearchBarDefaultExtent) }
     var homeChipsExtent by remember { mutableStateOf(HomeChipRowDefaultExtent) }
     // Updated during composition, so a bar disposed by this same recomposition reads the new state.
@@ -156,7 +159,7 @@ internal fun OpenHikesShellStage(
             isSheetHidden = bareMapTaps.isChromeHidden,
             sheetExpandedTop = metrics.sheetExpandedTop,
             homeSheetExpandedTop = metrics.homeSheetExpandedTop,
-            onSheetTopOffsetChange = { sheetTopOffsetProvider = it },
+            onSheetTopOffsetChange = { latestSheetTopOffset = it },
             onPanelEdgeChanged = { panelEdge = it }
         )
         if (hikeRow != null) HikeMapActionRow(hikeRow, { hikeInset = it }, Modifier.align(Alignment.TopCenter))
@@ -348,6 +351,8 @@ private fun ShellFloatingControlsOverlay(
     attributionActions: ShellAttributionActions,
     isChromeHidden: Boolean
 ) {
+    val navigation = chromeBundle.navigation
+    val tipChrome = chromeBundle.tipChrome
     MapFloatingControls(
         shellLayout = shellLayout,
         sheetDetent = navHostState.sheetDetent,
@@ -367,13 +372,13 @@ private fun ShellFloatingControlsOverlay(
         weatherChrome = chromeBundle.weatherChrome,
         basemapChrome = chromeBundle.basemapChrome,
         activityChrome = chromeBundle.activityChrome,
-        tipChrome = chromeBundle.tipChrome,
+        tipChrome = tipChrome,
         myLocationChrome = chromeBundle.myLocationChrome,
         onOpenRecording = {
-            chromeBundle.tipChrome.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
-            navHostState.onOpenRecording()
+            tipChrome.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
+            navigation.onOpenRecording()
         },
-        onOpenMapModes = navHostState.onOpenMapModes,
+        onOpenMapModes = navigation.onToggleMapModes,
         isChromeHidden = isChromeHidden,
         onOpenAttributionDialog = attributionActions.onOpenAttributionDialog,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,

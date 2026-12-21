@@ -1,6 +1,7 @@
 package app.openhikes.shell
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -68,7 +69,8 @@ private val ScaleBarStroke = 1.5.dp
  * on a narrow map beside the side panel the label still matches the line that is drawn.
  *
  * Isolated leaf: it alone collects [readingFlow], which changes on every camera frame, so zooming
- * and panning never recompose the map chrome around it.
+ * and panning never recompose the map chrome around it. Panning changes the scale too, so the leaf
+ * itself reads it only while the bar shows.
  */
 @Composable
 internal fun MapScaleBarSlot(
@@ -91,20 +93,27 @@ internal fun MapScaleBarSlot(
     }
     // Keeps the last bar on screen while it fades, even if the scale has become unknown.
     var lastBar by remember { mutableStateOf<MapScaleBar?>(null) }
+    val visibility = remember { MutableTransitionState(false) }
     BoxWithConstraints(modifier = modifier) {
         val lineRoomDp = if (constraints.hasBoundedWidth) {
             (maxWidth - ScaleBarHorizontalPadding * 2).value.toDouble()
         } else {
             SCALE_BAR_MAX_WIDTH_DP
         }
-        val bar = MapScaleBarPolicy.resolve(
-            metersPerDp = reading.metersPerDp,
-            maxWidthDp = minOf(SCALE_BAR_MAX_WIDTH_DP, lineRoomDp),
-            unit = distanceUnit
-        )
+        // Also read while the bar fades, so its line stays true until it is gone.
+        val bar = if (isZooming || visibility.currentState) {
+            MapScaleBarPolicy.resolve(
+                metersPerDp = reading.metersPerDp,
+                maxWidthDp = minOf(SCALE_BAR_MAX_WIDTH_DP, lineRoomDp),
+                unit = distanceUnit
+            )
+        } else {
+            null
+        }
         if (bar != null) lastBar = bar
 
-        AnimatedVisibility(visible = isZooming && bar != null, enter = fadeIn(), exit = fadeOut()) {
+        visibility.targetState = isZooming && bar != null
+        AnimatedVisibility(visibleState = visibility, enter = fadeIn(), exit = fadeOut()) {
             lastBar?.let { shownBar -> MapScaleBarIndicator(bar = shownBar) }
         }
     }
