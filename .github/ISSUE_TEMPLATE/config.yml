@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: OpenHikes Support
+    url: https://openhikes.app/support/
+    about: Get help without a GitHub account using the contact details on the Support page.

@@ -9,6 +9,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.photos.HikeArchiveLimits
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
@@ -110,7 +111,11 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         clock = clock,
         ioDispatcher = ioDispatcher
     ),
-    shareCache: ShareCache = ShareCache(context, clock, ioDispatcher, sweepScheduler = {})
+    shareCache: ShareCache = ShareCache(context, clock, ioDispatcher, sweepScheduler = {}),
+    recordingDraftPlacesJournal: RecordingDraftPlacesJournal = RecordingDraftPlacesJournal { _, _ ->
+        Result.success(false)
+    },
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : HikeRepository {
     private val hasSeededFixture = AtomicBoolean(false)
     private val hasConsumedFirstSaveFailure = AtomicBoolean(false)
@@ -199,7 +204,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikePhotoDao = hikePhotoDao,
         clock = clock,
         shouldFailFirstSave = shouldFailFirstSave,
-        ioDispatcher = ioDispatcher
+        ioDispatcher = ioDispatcher,
+        recordingJournal = recordingDraftPlacesJournal,
+        libraryStorage = libraryStorage
     )
     private val communityImportStore = CommunityImportStore(
         database = database,

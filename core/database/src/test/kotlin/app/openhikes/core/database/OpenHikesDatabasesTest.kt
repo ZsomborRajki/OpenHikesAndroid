@@ -77,6 +77,7 @@ class OpenHikesDatabasesTest {
         val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
 
         assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isFalse()
         assertThat(library.portable.hikeDao().getHikeById(FrozenLibraryRows.HIKE_ID)).isNull()
         closeAll()
         assertThat(readHikeFile(portableFile)).isEqualTo(HikeFile(olderVersion, listOf(FrozenLibraryRows.HIKE_TITLE)))
@@ -90,6 +91,7 @@ class OpenHikesDatabasesTest {
         val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
 
         assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isFalse()
         closeAll()
         assertThat(readHikeFile(portableFile)).isEqualTo(HikeFile(newerVersion, listOf(FrozenLibraryRows.HIKE_TITLE)))
     }
@@ -107,6 +109,7 @@ class OpenHikesDatabasesTest {
         val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
 
         assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isFalse()
         closeAll()
         assertThat(readHikeFile(portableFile).titles).containsExactly(FrozenLibraryRows.HIKE_TITLE)
     }
@@ -122,10 +125,48 @@ class OpenHikesDatabasesTest {
         val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
 
         assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isTrue()
         assertThat(library.portable.hikeDao().getHikeById(FrozenLibraryRows.HIKE_ID)).isNull()
         closeAll()
         assertThat(portableFile.readBytes()).isEqualTo(damaged)
         assertThat(readVersion(localFile)).isEqualTo(OpenHikesMigrations.LOCAL_FROZEN_VERSION)
+    }
+
+    @Test
+    fun corruptionDoesNotAuthorizeRecoveryIfTheOtherDatabaseWasWrittenByANewerApp() = runTest {
+        writeFrozenLibrary(localVersionOnDisk = OpenHikesMigrations.LOCAL_FROZEN_VERSION + 1)
+        RandomAccessFile(portableFile, "rw").use { file -> file.write(ByteArray(HEADER_BYTES) { 0x5A }) }
+
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isFalse()
+    }
+
+    @Test
+    fun openingACorruptPortableFileDoesNotCreateAMissingLocalFile() = runTest {
+        writeFrozenLibrary()
+        check(localFile.delete())
+        RandomAccessFile(portableFile, "rw").use { file -> file.write(ByteArray(HEADER_BYTES) { 0x5A }) }
+
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isTrue()
+        assertThat(localFile.exists()).isFalse()
+    }
+
+    @Test
+    fun openingACorruptLocalFileDoesNotCreateAMissingPortableFile() = runTest {
+        writeFrozenLibrary()
+        check(portableFile.delete())
+        RandomAccessFile(localFile, "rw").use { file -> file.write(ByteArray(HEADER_BYTES) { 0x5A }) }
+
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isTrue()
+        assertThat(portableFile.exists()).isFalse()
     }
 
     @Test

@@ -57,6 +57,8 @@
     <string name="recording_kept_unreadable_body">OpenHikes n’a pas pu lire la randonnée qui attend sur cet appareil. Elle reste telle quelle, et OpenHikes réessaie à chaque ouverture, ou quand vous touchez Réessayer. D’ici là, aucune autre randonnée ne peut être enregistrée, car elle la remplacerait. Supprimez-la pour enregistrer une nouvelle randonnée.</string>
     <string name="recording_kept_actions_hint">Partagez-la en fichier GPX pour en garder une copie dès maintenant ; elle reste ici. Supprimez-la pour enregistrer une nouvelle randonnée à la place.</string>
     <string name="recording_kept_share_gpx">Partager le fichier GPX</string>
+    <string name="recording_kept_share_without_photos">Le fichier GPX contient l’itinéraire et les lieux disponibles. Les photos et leurs emplacements sont omis.</string>
+    <string name="recording_kept_share_track_only">Le fichier GPX contient uniquement l’itinéraire. Les lieux sont indisponibles. Les photos et leurs emplacements sont omis.</string>
     <string name="recording_kept_share_failed">Impossible de préparer cette randonnée pour le partage. Veuillez réessayer.</string>
     <string name="recording_kept_discard_title">Supprimer cette randonnée ?</string>
     <string name="recording_kept_discard_body">« %1$s » sera supprimée de cet appareil et ne rejoindra pas vos randonnées enregistrées. Cette action est irréversible.</string>

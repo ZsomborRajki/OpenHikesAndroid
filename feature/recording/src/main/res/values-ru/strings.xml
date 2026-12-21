@@ -59,6 +59,8 @@
     <string name="recording_kept_unreadable_body">Не удалось прочитать поход, который ждет на этом устройстве. Он остается как есть, а OpenHikes пробует снова при каждом запуске, а также когда вы нажимаете «Повторить». До тех пор нельзя записать другой поход, потому что он заменил бы его. Удалите его, чтобы записать новый поход.</string>
     <string name="recording_kept_actions_hint">Отправьте его файлом GPX, чтобы сразу сохранить копию; он останется здесь. Удалите его, чтобы вместо этого записать новый поход.</string>
     <string name="recording_kept_share_gpx">Отправить файл GPX</string>
+    <string name="recording_kept_share_without_photos">Файл GPX содержит маршрут и доступные места. Фотографии и места съёмки в него не входят.</string>
+    <string name="recording_kept_share_track_only">Файл GPX содержит только маршрут. Места недоступны. Фотографии и места съёмки в него не входят.</string>
     <string name="recording_kept_share_failed">Не удалось подготовить поход к отправке. Попробуйте снова.</string>
     <string name="recording_kept_discard_title">Удалить этот поход?</string>
     <string name="recording_kept_discard_body">«%1$s» будет удален с этого устройства и не попадет в сохраненные походы. Это действие нельзя отменить.</string>

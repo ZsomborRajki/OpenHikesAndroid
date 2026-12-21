@@ -6,6 +6,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -52,6 +55,7 @@ class RecordingKeptCardTest {
         composeRule.onNodeWithText("added to them by itself", substring = true).assertExists()
         composeRule.onNodeWithText("because it would replace this one", substring = true).assertExists()
         composeRule.onNodeWithText("Share it as a GPX file to keep a copy now", substring = true).assertExists()
+        composeRule.onNodeWithText("Photos and their locations are left out.", substring = true).assertExists()
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_KEPT_TRY_AGAIN_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_START_BUTTON).assertDoesNotExist()
 
@@ -77,6 +81,10 @@ class RecordingKeptCardTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_KEPT_DISCARD_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithText("“Ridge Loop” will be removed from this device", substring = true).assertExists()
         composeRule.onNodeWithText("This can’t be undone.", substring = true).assertExists()
+        composeRule.onNode(
+            hasText("Photos and their locations are left out.", substring = true) and
+                hasAnyAncestor(hasTestTag(OpenHikesTestTags.RECORDING_KEPT_DISCARD_DIALOG))
+        ).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_KEPT_DISCARD_CANCEL_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_KEPT_DISCARD_CONFIRM_BUTTON).performClick()
 
@@ -84,6 +92,15 @@ class RecordingKeptCardTest {
             RecordingAction.DismissDiscardKeptRecording,
             RecordingAction.ConfirmDiscardKeptRecording
         ).inOrder()
+    }
+
+    @Test
+    fun theCardWarnsWhenOnlyTheRouteCanBeShared() {
+        show(KeptRecording(sessionId = "kept", summary = SUMMARY.copy(placesAvailable = false)))
+
+        composeRule.onNodeWithText("The GPX file contains only the route. Places are unavailable.", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
@@ -161,7 +178,8 @@ class RecordingKeptCardTest {
             name = "Ridge Loop",
             startedAtEpochMillis = 1_781_510_400_000L,
             distanceMeters = 8_412.0,
-            recordedSeconds = 9_840.0
+            recordedSeconds = 9_840.0,
+            placesAvailable = true
         )
     }
 }
