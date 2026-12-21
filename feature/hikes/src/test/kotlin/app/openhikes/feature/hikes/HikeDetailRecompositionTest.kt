@@ -6,11 +6,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryDownload
@@ -39,6 +41,7 @@ class HikeDetailRecompositionTest {
     val composeRule = createComposeRule()
 
     private var uiState by mutableStateOf(walkedHikeState())
+    private val walkActions = mutableListOf<HikeWalkAction>()
 
     @Test
     fun aCountryDownloadingRedrawsItsButtonAndNotTheHeaderOrTheWalk() {
@@ -68,6 +71,19 @@ class HikeDetailRecompositionTest {
         assertThat(runs).containsNoneIn(UNCHANGED_SECTIONS)
     }
 
+    @Test
+    fun sharePictureOpensAWalkThatArrivedWhileTheMenuWasOpen() {
+        uiState = uiState.copy(walks = listOf(walk("morning", startedAt = 1_000L)))
+        showScreen()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_PICTURE_BUTTON).assertIsDisplayed()
+
+        uiState = uiState.copy(walks = uiState.walks + walk("evening", startedAt = 2_000L))
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_PICTURE_BUTTON).performClick()
+
+        assertThat(walkActions).containsExactly(HikeWalkAction.OpenWalkShare("evening"))
+    }
+
     private fun showScreen() {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -85,7 +101,8 @@ class HikeDetailRecompositionTest {
                     onCancelRename = {},
                     onRequestDelete = {},
                     onConfirmDelete = {},
-                    onCancelDelete = {}
+                    onCancelDelete = {},
+                    onWalkAction = { walkActions += it }
                 )
             }
         }
@@ -95,9 +112,10 @@ class HikeDetailRecompositionTest {
     /** The functions that ran while [change] took effect, by name alone. */
     private fun runsDuring(change: () -> Unit): List<String> {
         val watch = ComposableRunWatch.open("app.openhikes.")
-        change()
-        composeRule.waitForIdle()
-        watch.close()
+        watch.use {
+            change()
+            composeRule.waitForIdle()
+        }
         return watch.runs.map { it.substringBefore(" (").substringAfterLast('.') }.distinct()
     }
 
@@ -135,6 +153,15 @@ class HikeDetailRecompositionTest {
                 )
             )
         }
+
+        fun walk(id: String, startedAt: Long) = HikeWalk(
+            id = id,
+            hikeId = HikeId("h1"),
+            startedAtEpochMillis = startedAt,
+            endedAtEpochMillis = startedAt + 600L,
+            distanceMeters = 850.0,
+            durationSeconds = 600.0
+        )
 
         fun downloading(writtenBytes: Long): HikeOfflineCoverageState {
             val austria = OfflineCountry(

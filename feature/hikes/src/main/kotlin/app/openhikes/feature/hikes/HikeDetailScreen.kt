@@ -500,9 +500,9 @@ private fun ActiveWalk(uiState: HikeDetailUiState, callbacks: DetailListCallback
 
 private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
     val hike = uiState.hike ?: return
-    // As with headerIndex: the lambda below holds the walk it shares, not the whole state.
-    val latestWalkId = uiState.latestWalkId
     item(key = "actions") {
+        // As with headerIndex: the lambda below holds the walk it shares, not the whole state.
+        val latestWalkId = uiState.latestWalkId
         HikeDetailActionsRow(
             onZoomToRoute = callbacks.onZoomToRoute,
             onShareAction = callbacks.onShareAction,
