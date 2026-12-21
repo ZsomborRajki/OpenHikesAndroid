@@ -26,6 +26,7 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeHikerPositionFeed
+import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakePhotoFileIo
@@ -75,6 +76,28 @@ class MapShellTemporaryLibraryTest {
 
         assertThat(shell.showsTemporaryLibraryNotice.value).isFalse()
         assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun cancellingTheRecoveryPickerLeavesTheNoticeAndNeverStartsRestore() = runTest {
+        val backup = FakeLibraryBackupRepository()
+        val shell = shellViewModel(
+            FakeHikeRepository(),
+            libraryBackupRepository = backup,
+            libraryStorage = object : LibraryStorage {
+                override suspend fun open() = LibraryStorageState.TEMPORARY
+                override suspend fun canRecoverCorruption() = true
+            }
+        )
+        advanceUntilIdle()
+
+        shell.onRecoverySourcePicked(null)
+        assertThat(shell.canRecoverLibrary.value).isTrue()
+        assertThat(shell.showsTemporaryLibraryNotice.value).isTrue()
+        assertThat(backup.recoveryUris).isEmpty()
+
+        shell.onRecoverySourcePicked("content://picked/recovery.zip")
+        assertThat(backup.recoveryUris).containsExactly("content://picked/recovery.zip")
     }
 
     @Test
@@ -168,6 +191,7 @@ class MapShellTemporaryLibraryTest {
         firstRunTips: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
         recording: FakeRecordingController = FakeRecordingController(),
         stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
+        libraryBackupRepository: FakeLibraryBackupRepository? = null,
         libraryStorage: LibraryStorage
     ) = MapShellViewModel(
         userSettingsRepository = FakeUserSettingsRepository(),
@@ -196,6 +220,7 @@ class MapShellTemporaryLibraryTest {
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         appReviewPrompt = FakeAppReviewPrompt(),
         libraryStorage = libraryStorage,
+        libraryBackupRepository = libraryBackupRepository,
         stagedPlacePhotoStore = stagedPlacePhotoStore
     )
 }

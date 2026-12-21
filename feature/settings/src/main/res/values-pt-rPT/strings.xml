@@ -47,7 +47,7 @@
     <string name="settings_github">Projeto no GitHub</string>
     <string name="settings_open_external_link">Abre no navegador</string>
     <string name="settings_version_label">Versão</string>
-    <string name="settings_about_footer">Envie comentários ou comunique um problema no GitHub. Inclua a versão acima.</string>
+    <string name="settings_about_footer">Para obter ajuda ou enviar comentários, abra a secção Suporte. Inclua a versão acima.</string>
     <string name="settings_save_error_message">Não foi possível guardar a definição. Verifique o armazenamento disponível e volte a tentar.</string>
     <string name="settings_save_error_retry">Tentar novamente</string>
     <string name="settings_save_error_dismiss">Fechar</string>
@@ -141,6 +141,10 @@
     <string name="settings_restore_error_too_large">Esta cópia é demasiado grande para restaurar. Liberte espaço e tente novamente.</string>
     <string name="settings_restore_error_unreadable">Não foi possível ler esta cópia. Pode estar danificada ou incompleta.</string>
     <string name="settings_restore_error_save">Não foi possível guardar todas as caminhadas restauradas. Verifique o armazenamento disponível e restaure novamente para adicionar as restantes.</string>
+    <string name="settings_remove_recovery_files">Remover ficheiros originais da biblioteca</string>
+    <string name="settings_recovery_files_summary">Estes ficheiros foram preservados quando recuperou a sua biblioteca de uma cópia de segurança.</string>
+    <string name="settings_remove_recovery_confirm">Remover definitivamente as bases de dados e as fotografias originais guardadas durante a recuperação?</string>
+    <string name="settings_remove_recovery_failed">Não foi possível remover todos os ficheiros originais da biblioteca. Tente novamente.</string>
     <string name="settings_library_unavailable_error">O OpenHikes não conseguiu abrir as caminhadas guardadas, por isso a cópia de segurança e o restauro estão desativados por agora. As suas caminhadas guardadas não foram alteradas.</string>
     <string name="settings_backup_outcome_dismiss">Ignorar</string>
     <string name="settings_save_error_single_message">Não foi possível guardar «%1$s». Verifique o armazenamento disponível e tente novamente.</string>

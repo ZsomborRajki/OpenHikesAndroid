@@ -78,33 +78,6 @@ data class SharedTrailSnapshot(
         get() = TrailRuns(pointCount = polyline.size, pauseIndices = pauseIndices)
 
     /**
-     * Whether this payload's heights stand for none: the route's lowest and highest are both exactly
-     * zero, so every height it has is. A widget states none of them, as it states none for a route
-     * with no heights at all: not the lowest and the highest, not the height the hiker is at, and no
-     * profile (see [TrailStatsFigures] and [TrailWidgetPolicy.trailMetrics]).
-     *
-     * A point with no altitude has no height ([RouteCoordinate.elevationMeters] is `null`: a fix
-     * that reported none, or none to trust, and a GPX point with no `<ele>`), so most routes without
-     * altitude never get here. But some sources write zero for "no altitude": an emulator, a mock
-     * location app, a logger that writes `<ele>0</ele>`. A single zero cannot be told from sea level;
-     * a recorded or logged route can. A walk on a real coast is measured by GPS or a barometer, whose
-     * heights wander by a meter or more from fix to fix, so its lowest and highest are never both
-     * exactly zero and it keeps its heights.
-     *
-     * **Known cost: real zeros from the app's own elevation source are left out too.** That source
-     * answers exactly zero for a square it marks as sea, so a route drawn in Trail Maker, or given
-     * its heights by the elevation fetch, wholly over tidal flats, a sandbar or a beach the elevation
-     * data calls sea has every height a real zero, and the widgets state none of them, while hike
-     * detail and the share card draw them as a level 0 m. Nothing stored with a hike says where its
-     * heights came from, so neither this payload nor the hike it is built from can tell those zeros
-     * from a file's or a fix's. Whether an all-zero track from a file or mock fixes should count as
-     * having no heights where the heights come in, so that every screen and the elevation fetch
-     * agree, is issue #375; until it is decided, the rule lives here, in the widgets alone.
-     */
-    val hasPlaceholderHeights: Boolean
-        get() = elevationHighMeters == 0.0 && (elevationLowMeters ?: 0.0) == 0.0
-
-    /**
      * Fraction of the route completed by position alone, clamped to `[0, 1]`, or `null` when there
      * is no live fix or no positive finite route length.
      */

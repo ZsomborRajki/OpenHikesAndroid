@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.BackgroundTrailTrackingStatus
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.model.RetainedLibraryState
 import app.openhikes.core.model.UserSettings
 
 /**
@@ -108,6 +109,7 @@ data class SettingsUiState(
     val isLoaded: Boolean = false,
     val saveError: SettingsSaveError? = null,
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,
+    val retainedLibrary: RetainedLibraryState = RetainedLibraryState(),
     val hasHikes: Boolean = false,
     val healthConnect: HealthConnectSetting = HealthConnectSetting(),
     val healthConnectPrompt: HealthConnectPrompt? = null,

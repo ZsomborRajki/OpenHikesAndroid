@@ -4,6 +4,7 @@ import android.icu.number.LocalizedNumberFormatter
 import android.icu.number.NumberFormatter
 import android.icu.number.NumberFormatter.UnitWidth
 import android.icu.number.Precision
+import android.icu.text.DecimalFormatSymbols
 import android.icu.text.ListFormatter
 import android.icu.text.MeasureFormat
 import android.icu.util.MeasureUnit
@@ -21,14 +22,25 @@ import java.util.concurrent.ConcurrentHashMap
  * it and kept: the recording clock, GPS fixes and the widget format on every tick, and a tick only
  * formats a number. A change of language arrives as a new [Locale], which gets its own entry.
  *
- * The words are in the language the app's own strings are in ([of] resolves it), never in a phone
- * language the app does not ship: a Swedish phone reads the app in English, and its figures say
- * `1h 30m`, not `1 tim 30 min`.
+ * Unit words follow the app's strings. When the resource language is unsupported, the words
+ * fall back to English and figures keep the requested digits and separators.
  */
-internal class LocaleUnits private constructor(locale: Locale) {
-    private val base: LocalizedNumberFormatter = NumberFormatter.withLocale(locale)
+internal class LocaleUnits private constructor(locales: FormattingLocales) {
+    private val locale = locales.words
+    private val units = NumberFormatter.withLocale(locale)
+    private val figures = NumberFormatter.withLocale(locales.figures)
+    private val usesFallbackWords = locale != locales.figures
+    private val base = if (usesFallbackWords) {
+        units.symbols(DecimalFormatSymbols.getInstance(locales.figures))
+    } else {
+        units
+    }
+    private val unitsInteger = units.precision(Precision.integer())
+    private val unitsTenths = units.precision(Precision.fixedFraction(1))
+    private val figuresTenths = figures.precision(Precision.fixedFraction(1))
+    private val countedUnits = base.precision(Precision.integer())
 
-    val integer: LocalizedNumberFormatter = base.precision(Precision.integer())
+    val integer: LocalizedNumberFormatter = figures.precision(Precision.integer())
     val percent: LocalizedNumberFormatter = integer.unit(MeasureUnit.PERCENT)
 
     val kilometersShort = Fixed(MeasureUnit.KILOMETER, UnitWidth.SHORT)
@@ -44,9 +56,9 @@ internal class LocaleUnits private constructor(locale: Locale) {
     val milesPerHourShort = Fixed(MeasureUnit.MILE_PER_HOUR, UnitWidth.SHORT)
     val milesPerHourWide = Fixed(MeasureUnit.MILE_PER_HOUR, UnitWidth.FULL_NAME)
 
-    val celsiusWide: LocalizedNumberFormatter = integer.unit(MeasureUnit.CELSIUS).unitWidth(UnitWidth.FULL_NAME)
+    val celsiusWide: LocalizedNumberFormatter = countedUnits.unit(MeasureUnit.CELSIUS).unitWidth(UnitWidth.FULL_NAME)
     val fahrenheitWide: LocalizedNumberFormatter =
-        integer.unit(MeasureUnit.FAHRENHEIT).unitWidth(UnitWidth.FULL_NAME)
+        countedUnits.unit(MeasureUnit.FAHRENHEIT).unitWidth(UnitWidth.FULL_NAME)
 
     val hectopascals = UpTo(MeasureUnit.HECTOPASCAL)
     val inchesOfMercury = UpTo(MeasureUnit.INCH_HG)
@@ -102,12 +114,18 @@ internal class LocaleUnits private constructor(locale: Locale) {
 
     /** A unit shown with exactly 0 or 1 decimal: `750 m`, `5.4 km`, `2.0 mi`. */
     inner class Fixed(unit: MeasureUnit, width: UnitWidth) {
-        private val withUnit = base.unit(unit).unitWidth(width)
-        private val whole = withUnit.precision(Precision.integer())
-        private val tenths = withUnit.precision(Precision.fixedFraction(1))
+        private val whole = unitsInteger.unit(unit).unitWidth(width)
+        private val tenths = unitsTenths.unit(unit).unitWidth(width)
 
-        fun format(value: Double, fractionDigits: Int): String =
-            (if (fractionDigits == 0) whole else tenths).format(value).toString()
+        fun format(value: Double, fractionDigits: Int): String {
+            val isWhole = fractionDigits == 0
+            val measurement = (if (isWhole) whole else tenths).format(value).toString()
+            if (!usesFallbackWords) return measurement
+            // Grouping rules belong to the number's locale and are independent of its symbols.
+            val unitsFigure = (if (isWhole) unitsInteger else unitsTenths).format(value).toString()
+            val nativeFigure = (if (isWhole) integer else figuresTenths).format(value).toString()
+            return measurement.replaceFirst(unitsFigure, nativeFigure)
+        }
     }
 
     /** A unit shown with as many decimals as it has, up to two: `10 km`, `6.2 mi`, `29.92 inHg`. */
@@ -122,7 +140,7 @@ internal class LocaleUnits private constructor(locale: Locale) {
 
     /** Whole days, hours, minutes and seconds at one width, each with the plural its number takes. */
     inner class DurationUnits(width: UnitWidth, private val keepFigureWithUnit: Boolean = false) {
-        private val counted = integer.unitWidth(width)
+        private val counted = countedUnits.unitWidth(width)
         private val days = counted.unit(MeasureUnit.DAY)
         private val hours = counted.unit(MeasureUnit.HOUR)
         private val minutes = counted.unit(MeasureUnit.MINUTE)
@@ -158,13 +176,13 @@ internal class LocaleUnits private constructor(locale: Locale) {
 
         fun of(locale: Locale): LocaleUnits = byLocale[locale] ?: run {
             if (byLocale.size >= MAX_CACHED_LOCALES) byLocale.clear()
-            byLocale.computeIfAbsent(locale) { LocaleUnits(appLanguage(it)) }
+            byLocale.computeIfAbsent(locale) { LocaleUnits(FormattingLocales(appLanguage(it), it)) }
         }
 
         /**
          * Android has already matched [locale] to the packaged translations. If it is still an
          * unshipped language, its context uses the default English strings. Keep the region for
-         * the figures, as in English text with a Swedish decimal comma.
+         * English regional spelling. Figures keep the digits and separators of [locale].
          */
         internal fun appLanguage(locale: Locale): Locale = if (locale.language in SHIPPED_LANGUAGES) {
             locale
@@ -173,4 +191,6 @@ internal class LocaleUnits private constructor(locale: Locale) {
                 .getOrDefault(Locale.ENGLISH)
         }
     }
+
+    private data class FormattingLocales(val words: Locale, val figures: Locale)
 }
