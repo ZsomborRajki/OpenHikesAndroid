@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -269,6 +270,8 @@ fun HikeDetailScreen(
     val hike = uiState.hike
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+    // Read out here: a lambda holding the whole state would be a new one each time any of it changed.
+    val headerIndex = if (uiState.showsOverview) 1 else 0
 
     Column(modifier = modifier.fillMaxSize()) {
         HikeDetailTopBar(
@@ -306,9 +309,7 @@ fun HikeDetailScreen(
                     onOpenRouteEdit = onOpenRouteEdit,
                     onStartRename = {
                         onStartRename()
-                        coroutineScope.launch {
-                            listState.animateScrollToItem(if (uiState.showsOverview) 1 else 0)
-                        }
+                        coroutineScope.launch { listState.animateScrollToItem(headerIndex) }
                     },
                     onTitleDraftChange = onTitleDraftChange,
                     onCommitRename = onCommitRename,
@@ -387,6 +388,12 @@ private fun HikeDetailDialogs(
     }
 }
 
+/**
+ * What the list's sections call. [Immutable] so that a lambda written around it is kept while the
+ * callbacks stay equal: the holder is built on every pass, and [walkProgressFlow], an interface,
+ * would otherwise have it compared by identity, and each section handed such a lambda run again.
+ */
+@Immutable
 private data class DetailListCallbacks(
     val scrubDistanceProvider: () -> Double,
     val walkProgressFlow: StateFlow<TrailWalkProgressState>,
@@ -494,6 +501,8 @@ private fun ActiveWalk(uiState: HikeDetailUiState, callbacks: DetailListCallback
 private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
     val hike = uiState.hike ?: return
     item(key = "actions") {
+        // As with headerIndex: the lambda below holds the walk it shares, not the whole state.
+        val latestWalkId = uiState.latestWalkId
         HikeDetailActionsRow(
             onZoomToRoute = callbacks.onZoomToRoute,
             onShareAction = callbacks.onShareAction,
@@ -502,8 +511,8 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
             isPreparingShare = uiState.share.preparing != null || uiState.isPreparingDocument,
             offlineCoverage = uiState.offlineCoverage,
             onOpenOfflineDialog = callbacks.onOpenOfflineDialog,
-            canSharePicture = uiState.latestWalkId != null,
-            onSharePicture = { uiState.latestWalkId?.let { callbacks.onWalkAction(HikeWalkAction.OpenWalkShare(it)) } },
+            canSharePicture = latestWalkId != null,
+            onSharePicture = { latestWalkId?.let { callbacks.onWalkAction(HikeWalkAction.OpenWalkShare(it)) } },
             watchSend = callbacks.watchSend
         )
     }

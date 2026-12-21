@@ -156,7 +156,7 @@ fun CommunityBrowseScreen(
     val isReordering = uiState.isReordering && !isFiltering
     val canReorder = !isFiltering && uiState.listings.size > 1
     ReorderModeExits(isReordering = uiState.isReordering, isFiltering = isFiltering, onExit = onExitReorderMode)
-    val reorderList = rememberReorderListState(listings = displayedListings, isReordering = isReordering)
+    val reorderList = rememberReorderListState(displayedListings, isReordering, onMoveListing)
     LazyColumn(
         state = reorderList.listState,
         contentPadding = PaddingValues(
@@ -199,7 +199,7 @@ fun CommunityBrowseScreen(
             uiState = uiState,
             displayedListings = displayedListings,
             isFiltering = isFiltering,
-            reorder = RowReorder(isReordering, canReorder, onEnterReorderMode, reorderList.tracking(onMoveListing)),
+            reorder = RowReorder(isReordering, canReorder, onEnterReorderMode, reorderList.onMoveRow),
             lines = lines,
             onSelectListing = onSelectListing,
             onRetry = onRetry
@@ -232,6 +232,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems
             )
         }
     } else {
+        // Read here so a row's moves hold it alone, not [reorder], which each run of the list builds.
+        val onMoveListing = reorder.onMoveListing
         itemsIndexed(items = displayedListings, key = { _, listing -> listing.id }) { index, listing ->
             CommunityHikeRow(
                 listing = listing,
@@ -242,8 +244,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems
                 isReordering = reorder.isReordering,
                 canMoveUp = reorder.isReordering && index > 0,
                 canMoveDown = reorder.isReordering && index < displayedListings.lastIndex,
-                onMoveUp = { reorder.onMoveListing(listing.id, -1) },
-                onMoveDown = { reorder.onMoveListing(listing.id, 1) },
+                onMoveUp = { onMoveListing(listing.id, -1) },
+                onMoveDown = { onMoveListing(listing.id, 1) },
                 onRequestReorder = if (reorder.canReorder) reorder.onEnterReorderMode else null,
                 reorderPosition = if (reorder.isReordering) {
                     stringResource(R.string.community_row_position, index + 1, displayedListings.size)
