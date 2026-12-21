@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Fotos dieser Wanderung</string>
     <string name="photo_discovery_add">Hinzufügen</string>
     <string name="photo_discovery_add_count">%1$d hinzufügen</string>
-    <string name="photo_discovery_searching">Deine Mediathek wird durchsucht …</string>
+    <string name="photo_discovery_searching">Ausgewählte Fotos werden zugeordnet …</string>
     <string name="photo_discovery_importing">%1$d von %2$d wird hinzugefügt …</string>
     <string name="photo_discovery_select_all">Alle auswählen</string>
     <string name="photo_discovery_deselect_all">Alle abwählen</string>
@@ -40,18 +40,14 @@
         <item quantity="one">%1$d von %2$d ausgewählt</item>
         <item quantity="other">%1$d von %2$d ausgewählt</item>
     </plurals>
-    <string name="photo_discovery_footnote">Nach Zeit und Ort der Aufnahme jedes Fotos zugeordnet. Nichts wird hinzugefügt, bevor du auf „Hinzufügen“ tippst.</string>
+    <string name="photo_discovery_footnote">Die Fotos werden anhand der Aufnahmezeit und, falls verfügbar, des Aufnahmeorts zugeordnet. Sie werden erst hinzugefügt, wenn du auf Hinzufügen tippst.</string>
     <string name="photo_discovery_import_failed">Einige Fotos konnten nicht hinzugefügt werden. Versuche erneut, sie hinzuzufügen.</string>
-    <string name="photo_discovery_empty_title">Keine Fotos gefunden</string>
-    <string name="photo_discovery_empty_body">Nichts in deiner Mediathek wurde aufgenommen, während du auf dieser Wanderung unterwegs warst – oder alles davon ist bereits hier.</string>
-    <string name="photo_discovery_limited_empty_title">Keine geteilten Fotos dieser Wanderung</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes sieht nur die Fotos, die du freigegeben hast, und keines davon wurde während dieser Wanderung aufgenommen. Gib weitere frei, um erneut zu suchen.</string>
+    <string name="photo_discovery_empty_title">Keine passenden Fotos</string>
+    <string name="photo_discovery_empty_body">Die ausgewählten Fotos passen nicht zu dieser Wanderung oder wurden schon hinzugefügt. Du kannst Fotos auch in den Details der Wanderung manuell hinzufügen.</string>
+    <string name="photo_discovery_choose_body">Wähle Fotos von dieser Wanderung aus. Vor dem Hinzufügen kannst du die passenden Fotos ansehen.</string>
+    <string name="photo_discovery_choose_button">Fotos auswählen</string>
+    <string name="photo_discovery_picker_failed">Einige Fotos konnten nicht geöffnet werden. Versuche, sie erneut auszuwählen.</string>
     <string name="photo_discovery_select_more">Weitere Fotos auswählen …</string>
-    <string name="photo_discovery_denied_title">Fotozugriff aus</string>
-    <string name="photo_discovery_denied_body">OpenHikes muss deine Mediathek lesen, um Bilder zu finden, die während dieser Wanderung aufgenommen wurden. Du kannst das in den Einstellungen aktivieren.</string>
-    <string name="photo_discovery_open_settings">Einstellungen öffnen</string>
-    <string name="photo_discovery_restricted_title">Fotozugriff nicht verfügbar</string>
-    <string name="photo_discovery_restricted_body">Der Zugriff auf die Mediathek ist für dieses Gerät deaktiviert, daher kann OpenHikes nicht nach Bildern dieser Wanderung suchen.</string>
     <string name="photo_discovery_unsupported_title">Keine Zeiten auf dieser Route</string>
     <string name="photo_discovery_unsupported_body">Die Route dieser Wanderung hält nicht fest, wann jeder Punkt erreicht wurde, daher können Fotos ihr nicht nach Zeit zugeordnet werden. Wandere sie mit OpenHikes, dann geht das.</string>
     <string name="photo_discovery_read_failed_title">Suche fehlgeschlagen</string>
@@ -62,6 +58,5 @@
     <string name="photo_discovery_evidence_time_and_place">nach Zeit und Ort zugeordnet</string>
     <string name="photo_discovery_evidence_walk">eingeordnet nach deinem Fortschritt auf der Wanderung</string>
     <string name="photo_discovery_cell_description">Foto, aufgenommen um %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes sieht nur die Fotos, die du freigegeben hast. Gib weitere frei, um andere von dieser Wanderung zu finden.</string>
     <string name="photos_viewer_photograph_description">Fotografie</string>
 </resources>
