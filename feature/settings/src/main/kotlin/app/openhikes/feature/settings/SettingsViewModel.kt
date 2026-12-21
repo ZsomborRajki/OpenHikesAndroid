@@ -87,12 +87,16 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             keptTileStore.load()
         }
+        viewModelScope.launch { libraryBackupRepository.refreshRetainedLibrary() }
         refreshHealthConnect()
     }
 
-    private val libraryBackupState = combine(libraryBackupRepository.state, hasHikesState) { backup, hasHikes ->
-        backup to hasHikes
-    }
+    private val libraryBackupState = combine(
+        libraryBackupRepository.state,
+        hasHikesState,
+        libraryBackupRepository.retainedLibrary,
+        ::Triple
+    )
 
     private val keptTileBytes = combine(keptTileStore.usage, deletingKeptTilesState) { usage, deleting ->
         usage.totalBytes.takeIf { usage.isMeasured && !deleting }
@@ -145,7 +149,7 @@ class SettingsViewModel @Inject constructor(
             saveError,
             (libraryBackupAndHikes, extras)
         ->
-        val (libraryBackup, hasHikes) = libraryBackupAndHikes
+        val (libraryBackup, hasHikes, retainedLibrary) = libraryBackupAndHikes
         SettingsUiState(
             settings = settings,
             appVersion = appBuildInfo.displayVersion,
@@ -158,6 +162,7 @@ class SettingsViewModel @Inject constructor(
             isLoaded = true,
             saveError = saveError,
             libraryBackup = libraryBackup,
+            retainedLibrary = retainedLibrary,
             hasHikes = hasHikes,
             healthConnect = extras.healthConnect,
             healthConnectPrompt = extras.healthConnectPrompt,
@@ -228,6 +233,10 @@ class SettingsViewModel @Inject constructor(
 
     fun onRestoreSourcePicked(uriString: String?) {
         uriString?.let(libraryBackupRepository::startRestore)
+    }
+
+    fun onDeleteRetainedLibrary() {
+        libraryBackupRepository.deleteRetainedLibrary()
     }
 
     fun onDismissLibraryBackupOutcome() {

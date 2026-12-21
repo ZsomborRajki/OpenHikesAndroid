@@ -328,7 +328,7 @@ class DefaultRecordingControllerKeptJournalTest {
 
             assertThat(File(journalDir, missingFileName).delete()).isTrue()
             val incompleteFiles = journalFilesMap(journalDir)
-            assertThat(incompleteFiles).hasSize(1)
+            assertThat(incompleteFiles).isEqualTo(fullFiles - missingFileName)
 
             for (storage in listOf(TEMPORARY_LIBRARY, LibraryStorage.Durable)) {
                 assertIncompleteJournalBlockedAcrossStarts(

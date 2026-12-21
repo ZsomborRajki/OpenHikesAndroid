@@ -5,6 +5,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import app.openhikes.core.common.storage.LibraryStorageState
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 
 /**
  * Opens the portable and the device-local database together: both on disk, or neither.
@@ -22,30 +25,74 @@ import app.openhikes.core.common.storage.LibraryStorageState
  * a walk under way, a recording draft's owner, or a Health Connect filing against hikes that are
  * only out of reach this launch.
  */
-internal class LibraryOpening {
+internal class LibraryOpening(private val beforeOpening: () -> Unit = {}) {
     private val members = ArrayList<KeepingOpenHelper>(2)
 
     @Volatile
-    private var state: LibraryStorageState? = null
+    private var result: LibraryOpenResult? = null
 
     /** Adds a database to open together with the others. Every one is added before any opens. */
     @Synchronized
     fun register(member: KeepingOpenHelper) {
-        check(state == null) { "Every library database is built before any of them opens" }
+        check(result == null) { "Every library database is built before any of them opens" }
         members += member
     }
 
     /** Opens every database if none has been yet, blocking on disk, and answers where they are. */
-    fun open(): LibraryStorageState = state ?: synchronized(this) {
-        state ?: decide().also { state = it }
+    fun open(): LibraryStorageState = outcome().storage
+
+    fun outcome(): LibraryOpenResult = result ?: synchronized(this) {
+        result ?: decide().also { result = it }
     }
 
-    private fun decide(): LibraryStorageState {
-        val opensOnDisk = members.all { it.openOnDisk() }
+    private fun decide(): LibraryOpenResult {
+        val outcomes = try {
+            beforeOpening()
+            openMembers()
+        } catch (_: IOException) {
+            // An interrupted restore could not be rolled back. Opening any part could change it.
+            emptyList()
+        }
+        val opensOnDisk = outcomes.isNotEmpty() && outcomes.all { it == LibraryFileOpenResult.OPEN }
         members.forEach { member -> if (opensOnDisk) member.settleOnDisk() else member.settleTemporary() }
-        return if (opensOnDisk) LibraryStorageState.DURABLE else LibraryStorageState.TEMPORARY
+        return LibraryOpenResult(
+            storage = if (opensOnDisk) LibraryStorageState.DURABLE else LibraryStorageState.TEMPORARY,
+            canRecoverCorruption = LibraryFileOpenResult.CORRUPT in outcomes &&
+                LibraryFileOpenResult.UNAVAILABLE !in outcomes,
+            portableOpened = outcomes.getOrNull(0) == LibraryFileOpenResult.OPEN,
+            localOpened = outcomes.getOrNull(1) == LibraryFileOpenResult.OPEN
+        )
+    }
+
+    private fun openMembers(): List<LibraryFileOpenResult> {
+        val outcomes = ArrayList<LibraryFileOpenResult>(members.size)
+        // Check existing members before creating a missing peer. A damaged or incompatible file
+        // can make this whole launch temporary regardless of which database used to be present.
+        for (member in members) {
+            val outcome = member.openOnDisk(onlyIfPresent = true)
+            outcomes += outcome
+            if (outcome == LibraryFileOpenResult.UNAVAILABLE) break
+        }
+        if (LibraryFileOpenResult.CORRUPT in outcomes || LibraryFileOpenResult.UNAVAILABLE in outcomes) return outcomes
+        for (index in outcomes.indices) {
+            if (outcomes[index] == LibraryFileOpenResult.ABSENT) {
+                val outcome = members[index].openOnDisk(onlyIfPresent = false)
+                outcomes[index] = outcome
+                if (outcome != LibraryFileOpenResult.OPEN) break
+            }
+        }
+        return outcomes
     }
 }
+
+internal data class LibraryOpenResult(
+    val storage: LibraryStorageState,
+    val canRecoverCorruption: Boolean,
+    val portableOpened: Boolean,
+    val localOpened: Boolean
+)
+
+internal enum class LibraryFileOpenResult { OPEN, ABSENT, CORRUPT, UNAVAILABLE }
 
 /**
  * Builds every Room open helper of one [LibraryOpening]: the database file, which nothing in the
@@ -79,7 +126,16 @@ internal class KeepingOpenHelperFactory(
                     .build()
             )
         }
-        return KeepingOpenHelper(onDisk, keeping, temporary, opening).also(opening::register)
+        val file = configuration.name?.let { name ->
+            if (configuration.useNoBackupDirectory) {
+                File(configuration.context.noBackupFilesDir, name)
+            } else {
+                configuration.context.getDatabasePath(name)
+            }
+        }
+        return KeepingOpenHelper(onDisk, keeping, temporary, opening) {
+            file != null && Files.notExists(file.toPath())
+        }.also(opening::register)
     }
 }
 
@@ -132,7 +188,8 @@ internal class KeepingOpenHelper(
     private val onDisk: SupportSQLiteOpenHelper,
     private val callback: KeepingCallback,
     private val makeTemporary: () -> SupportSQLiteOpenHelper,
-    private val opening: LibraryOpening
+    private val opening: LibraryOpening,
+    private val fileIsAbsent: () -> Boolean = { false }
 ) : SupportSQLiteOpenHelper {
     @Volatile
     private var settled: SupportSQLiteOpenHelper? = null
@@ -156,20 +213,25 @@ internal class KeepingOpenHelper(
     }
 
     /**
-     * Opens the file, migrating it if Room can; false, with the file closed as it is, if not. A file
-     * SQLite reported corrupt on the way is not open, even when a second attempt got past it.
+     * Opens the file, migrating it if Room can. A report of corruption rules out an open even
+     * when the helper managed a retry. Other failures never authorize backup recovery.
      */
-    @Suppress("TooGenericExceptionCaught") // Whatever stops the file opening, the answer is the same.
-    fun openOnDisk(): Boolean {
-        val opened = try {
+    @Suppress("TooGenericExceptionCaught") // Room and SQLite use several runtime exceptions when opening.
+    fun openOnDisk(onlyIfPresent: Boolean): LibraryFileOpenResult {
+        // An absent peer gives us nothing to diagnose. Leave its path empty until we know both
+        // members can stay on disk or a verified recovery is ready to install.
+        if (onlyIfPresent && fileIsAbsent()) return LibraryFileOpenResult.ABSENT
+        val outcome = try {
             onDisk.writableDatabase
-            true
+            LibraryFileOpenResult.OPEN
+        } catch (_: SQLiteDatabaseCorruptException) {
+            LibraryFileOpenResult.CORRUPT
         } catch (_: RuntimeException) {
-            false
+            LibraryFileOpenResult.UNAVAILABLE
         }
-        val keptOpen = opened && !callback.reportedCorruption
-        if (!keptOpen) onDisk.close()
-        return keptOpen
+        val result = if (callback.reportedCorruption) LibraryFileOpenResult.CORRUPT else outcome
+        if (result != LibraryFileOpenResult.OPEN) onDisk.close()
+        return result
     }
 
     fun settleOnDisk() {
