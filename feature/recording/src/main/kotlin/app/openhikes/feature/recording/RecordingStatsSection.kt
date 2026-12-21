@@ -12,12 +12,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -31,7 +34,6 @@ import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.HikeSegmentList
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
@@ -184,24 +186,35 @@ private fun RecordingDurationMetricCell(
     modifier: Modifier = Modifier
 ) {
     val isLiveTicking = phase == RecordingPhase.RECORDING || phase == RecordingPhase.WAITING_FOR_FIX
-    var liveElapsedSeconds by remember(phase) {
-        mutableDoubleStateOf(maxOf(elapsedSecondsProvider(), recordedDurationSeconds))
+    val elapsedSeconds by rememberUpdatedState(elapsedSecondsProvider)
+    var liveElapsedSeconds by remember(isLiveTicking) {
+        mutableDoubleStateOf(maxOf(elapsedSeconds(), recordedDurationSeconds))
     }
 
     LaunchedEffect(isLiveTicking, recordedDurationSeconds) {
-        liveElapsedSeconds = maxOf(elapsedSecondsProvider(), recordedDurationSeconds)
+        liveElapsedSeconds = maxOf(elapsedSeconds(), recordedDurationSeconds)
         while (isLiveTicking) {
             delay(TICK_INTERVAL_MILLIS)
-            liveElapsedSeconds = maxOf(elapsedSecondsProvider(), recordedDurationSeconds)
+            liveElapsedSeconds = maxOf(elapsedSeconds(), recordedDurationSeconds)
         }
     }
 
-    val displaySeconds = if (isLiveTicking) liveElapsedSeconds else recordedDurationSeconds
-    val roundedSeconds = displaySeconds.roundToLong().toDouble()
+    // Read the displayed time separately so a tick in the same minute never formats either label.
+    val displaySeconds by remember(isLiveTicking, recordedDurationSeconds) {
+        derivedStateOf {
+            val elapsed = if (isLiveTicking) liveElapsedSeconds else recordedDurationSeconds
+            HikeMetricsFormatter.durationDisplaySeconds(elapsed)
+        }
+    }
+    val configuration = LocalConfiguration.current
+    val (value, spokenValue) = remember(displaySeconds, configuration) {
+        val seconds = displaySeconds.toDouble()
+        HikeMetricsFormatter.formatDuration(seconds) to HikeMetricsFormatter.formatSpokenDuration(seconds)
+    }
     MetricCell(
         label = stringResource(R.string.recording_stat_duration),
-        value = HikeMetricsFormatter.formatDuration(roundedSeconds),
-        spokenValue = HikeMetricsFormatter.formatSpokenDuration(roundedSeconds),
+        value = value,
+        spokenValue = spokenValue,
         modifier = modifier
     )
 }

@@ -38,6 +38,7 @@ import androidx.lifecycle.withStateAtLeast
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.RecordingSessionState
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
@@ -45,6 +46,7 @@ import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RouteSegment
+import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
 import app.openhikes.core.ui.format.ClockPreferenceEffect
@@ -247,6 +249,11 @@ fun RecordingScreen(
     onOpenPhoto: (String) -> Unit = {},
     loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null }
 ) {
+    // The header and the list take only what they draw, so typing in the name question, whose draft
+    // is in uiState, runs the question and not the sheet behind it.
+    val sheetActions = remember(uiState.takesKeepsakes, uiState.offersMotionSensors, onAction) {
+        uiState.sheetContextActions(onAction)
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -256,73 +263,116 @@ fun RecordingScreen(
             RecordingHeaderBar(
                 session = uiState.session,
                 statsFlow = statsFlow,
-                sheetActions = uiState.sheetContextActions(onAction),
+                sheetActions = sheetActions,
                 onBack = onBack
             )
-            LazyColumn(
+            RecordingSheetList(
+                session = uiState.session,
+                keptCard = uiState.keptCard,
+                distanceUnit = uiState.distanceUnit,
+                showAddPlaceTip = uiState.showAddPlaceTip,
+                photos = uiState.photos,
+                places = uiState.places,
+                statsFlow = statsFlow,
+                elapsedSecondsProvider = elapsedSecondsProvider,
+                onAction = onAction,
+                onOpenPlace = onOpenPlace,
+                onOpenPhoto = onOpenPhoto,
+                loadPhotoThumbnailBytes = loadPhotoThumbnailBytes,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                addRecordingCoreItems(
-                    uiState = uiState,
-                    statsFlow = statsFlow,
-                    elapsedSecondsProvider = elapsedSecondsProvider,
-                    onAction = onAction
-                )
-                addRecordingKeepsakeItems(
-                    uiState = uiState,
-                    loadPhotoThumbnailBytes = loadPhotoThumbnailBytes,
-                    onOpenPhoto = onOpenPhoto,
-                    onOpenPlace = onOpenPlace
-                )
-            }
+                    .fillMaxWidth()
+            )
         }
         RecordingDialogs(uiState = uiState, onAction = onAction)
     }
 }
 
+@Suppress("LongParameterList")
+@Composable
+private fun RecordingSheetList(
+    session: RecordingSessionState,
+    keptCard: KeptRecordingCardState,
+    distanceUnit: DistanceUnit,
+    showAddPlaceTip: Boolean,
+    photos: List<HikePhoto>,
+    places: List<TrailPoint>,
+    statsFlow: StateFlow<RecordingStatsSnapshot>,
+    elapsedSecondsProvider: () -> Double,
+    onAction: (RecordingAction) -> Unit,
+    onOpenPlace: (String) -> Unit,
+    onOpenPhoto: (String) -> Unit,
+    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray?,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        addRecordingCoreItems(
+            session = session,
+            keptCard = keptCard,
+            distanceUnit = distanceUnit,
+            showAddPlaceTip = showAddPlaceTip,
+            statsFlow = statsFlow,
+            elapsedSecondsProvider = elapsedSecondsProvider,
+            onAction = onAction
+        )
+        addRecordingKeepsakeItems(
+            photos = photos,
+            places = places,
+            distanceUnit = distanceUnit,
+            loadPhotoThumbnailBytes = loadPhotoThumbnailBytes,
+            onOpenPhoto = onOpenPhoto,
+            onOpenPlace = onOpenPlace
+        )
+    }
+}
+
+@Suppress("LongParameterList")
 private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems(
-    uiState: RecordingUiState,
+    session: RecordingSessionState,
+    keptCard: KeptRecordingCardState,
+    distanceUnit: DistanceUnit,
+    showAddPlaceTip: Boolean,
     statsFlow: StateFlow<RecordingStatsSnapshot>,
     elapsedSecondsProvider: () -> Double,
     onAction: (RecordingAction) -> Unit
 ) {
     item(key = "trail_line") {
-        RecordingTrailLine(phase = uiState.session.phase, statsFlow = statsFlow)
+        RecordingTrailLine(phase = session.phase, statsFlow = statsFlow)
     }
     item(key = "recovery") {
         RecordingRecoveryNotice(
-            recoveryState = uiState.session.recoveryState,
-            distanceUnit = uiState.distanceUnit,
+            recoveryState = session.recoveryState,
+            distanceUnit = distanceUnit,
             onDismiss = { onAction(RecordingAction.DismissRecoveryNotice) }
         )
     }
-    uiState.session.failure?.let { failure ->
+    session.failure?.let { failure ->
         item(key = "failure") {
             RecordingFailureBanner(
                 failure = failure,
-                canRetrySave = uiState.session.canRetrySave,
+                canRetrySave = session.canRetrySave,
                 onAction = onAction
             )
         }
     }
     // Added only when shown: an empty item still takes the list's spacing.
-    if (uiState.session.libraryUnavailable && uiState.session.isActive) {
+    if (session.libraryUnavailable && session.isActive) {
         item(key = "library_unavailable") { RecordingLibraryUnavailableNotice() }
     }
-    item(key = "conditions") { RecordingConditionsNotice(session = uiState.session) }
+    item(key = "conditions") { RecordingConditionsNotice(session = session) }
     item(key = "controls") {
         RecordingControlsBar(
-            session = uiState.session,
-            keptCard = uiState.keptCard,
-            distanceUnit = uiState.distanceUnit,
+            session = session,
+            keptCard = keptCard,
+            distanceUnit = distanceUnit,
             onAction = onAction
         )
     }
-    if (uiState.showAddPlaceTip) {
+    if (showAddPlaceTip) {
         item(key = "add_place_tip") {
             FirstRunTipCard(
                 tip = FirstRunTip.ADD_PLACE,
@@ -330,12 +380,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
             )
         }
     }
-    if (uiState.session.phase != RecordingPhase.IDLE) {
+    if (session.phase != RecordingPhase.IDLE) {
         item(key = "stats") {
             RecordingStatsSection(
-                phase = uiState.session.phase,
+                phase = session.phase,
                 statsFlow = statsFlow,
-                distanceUnit = uiState.distanceUnit,
+                distanceUnit = distanceUnit,
                 elapsedSecondsProvider = elapsedSecondsProvider
             )
         }
@@ -343,25 +393,27 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingKeepsakeItems(
-    uiState: RecordingUiState,
+    photos: List<HikePhoto>,
+    places: List<TrailPoint>,
+    distanceUnit: DistanceUnit,
     loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray?,
     onOpenPhoto: (String) -> Unit,
     onOpenPlace: (String) -> Unit
 ) {
-    if (uiState.photos.isNotEmpty()) {
+    if (photos.isNotEmpty()) {
         item(key = "photos") {
             RecordingPhotosSection(
-                photos = uiState.photos,
+                photos = photos,
                 loadThumbnailBytes = loadPhotoThumbnailBytes,
                 onOpenPhoto = onOpenPhoto
             )
         }
     }
-    if (uiState.places.isNotEmpty()) {
+    if (places.isNotEmpty()) {
         item(key = "places") {
             RecordingPlacesSection(
-                places = uiState.places,
-                distanceUnit = uiState.distanceUnit,
+                places = places,
+                distanceUnit = distanceUnit,
                 onOpenPlace = onOpenPlace
             )
         }
