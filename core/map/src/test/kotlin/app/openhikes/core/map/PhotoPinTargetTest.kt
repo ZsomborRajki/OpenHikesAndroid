@@ -17,6 +17,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
@@ -64,7 +65,7 @@ class PhotoPinTargetTest {
                         stackIndex = 0,
                         usablePadding = PaddingValues(top = 56.dp),
                         onClick = { taps += 1 },
-                        modifier = Modifier.offset(x = 120.dp, y = pinTop)
+                        modifier = Modifier.offset { IntOffset(120.dp.roundToPx(), pinTop.roundToPx()) }
                     )
                 }
             }
