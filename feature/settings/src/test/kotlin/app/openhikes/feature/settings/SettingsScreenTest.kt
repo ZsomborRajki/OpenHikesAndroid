@@ -200,6 +200,8 @@ class SettingsScreenTest {
         composeRule.onNodeWithText(ElevationCredit.NOTICE).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.APP_VERSION_ROW).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("0.1.0 (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("For help or feedback, use Support. Please include the version above.")
+            .performScrollTo().assertIsDisplayed()
 
         assertThat(openedUrls).containsExactly(
             "https://openhikes.app/privacy/",

@@ -19,12 +19,13 @@ import org.maplibre.compose.util.ExperimentalMaplibreComposeApi
 /**
  * MapLibre takes one in-process [MapResourceProvider], and this one answers every request MapLibre
  * makes: the terrain's `openhikes-relief://` tiles from [relief], the OpenHikes styles' glyphs from
- * [glyphs], and every web request through the app's own client from [web]. So no request goes out
- * through MapLibre's own loader, which cannot say it comes from OpenHikes (see [MapHttpFetcher]).
+ * [glyphs], bundled point symbols from [sprites], and every web request through the app's
+ * own client from [web]. MapLibre's own loader cannot identify OpenHikes (see [MapHttpFetcher]).
  */
 internal class OpenHikesMapResourceProvider(
     private val relief: OpenHikesReliefResourceProvider,
     private val glyphs: OpenHikesGlyphResourceProvider,
+    private val sprites: OpenHikesPointSprites,
     private val web: MapHttpResources
 ) : MapResourceProvider {
     override fun accepts(request: MapResourceRequest): Boolean = accepts(request.url)
@@ -40,11 +41,13 @@ internal class OpenHikesMapResourceProvider(
     /** A request to a server, from [web]. */
     suspend fun loadFromWeb(request: MapHttpRequest): MapHttpLoad = web.load(request)
 
-    fun acceptsUrl(url: String): Boolean = relief.acceptsUrl(url) || OpenHikesGlyphs.accepts(url)
+    fun acceptsUrl(url: String): Boolean =
+        relief.acceptsUrl(url) || OpenHikesGlyphs.accepts(url) || OpenHikesPointSprites.acceptsUrl(url)
 
     suspend fun loadUrl(url: String): MapResourceLoad = when {
         relief.acceptsUrl(url) -> relief.loadUrl(url)
         OpenHikesGlyphs.accepts(url) -> glyphs.loadUrl(url)
+        OpenHikesPointSprites.acceptsUrl(url) -> sprites.loadUrl(url)
         else -> MapResourceLoad.NoContent()
     }
 }
@@ -74,6 +77,7 @@ class MapRuntimeConfigurator @Inject internal constructor(
     @ApplicationContext private val context: Context,
     private val reliefResourceProvider: OpenHikesReliefResourceProvider,
     private val glyphResourceProvider: OpenHikesGlyphResourceProvider,
+    private val pointSprites: OpenHikesPointSprites,
     private val mapHttpResources: MapHttpResources
 ) {
     private val configured = AtomicBoolean(false)
@@ -88,6 +92,7 @@ class MapRuntimeConfigurator @Inject internal constructor(
                     resourceProvider = OpenHikesMapResourceProvider(
                         relief = reliefResourceProvider,
                         glyphs = glyphResourceProvider,
+                        sprites = pointSprites,
                         web = mapHttpResources
                     )
                 )

@@ -13,12 +13,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.TrailWalkPhase
@@ -26,6 +28,7 @@ import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.R as HikesR
 import app.openhikes.launch.LaunchConfigReader
@@ -100,19 +103,26 @@ class GpxOpenIntentJourneyTest {
     }
 
     @Test
-    fun coldLaunchFromFilesImportsTheFileAndOpensItsHike() {
+    @Config(qualifiers = "en-rUS-w411dp-h891dp-port") // Figures follow the phone's region: miles here.
+    fun coldLaunchFromFilesImportsTheHikeAndShowsItsSustainedSpeed() {
         // Android maps no MIME type to .gpx, so the system file manager labels one as binary data.
-        val fileUri = registerFile(FILES_DOCUMENT_URI, TestFixtures.thumseeLoopFastGpxBytes())
+        val fileUri = registerFile(FILES_DOCUMENT_URI, TIMED_WALK_GPX.encodeToByteArray())
         val openFromFiles = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(fileUri, "application/octet-stream")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
 
         ActivityScenario.launch<MainActivity>(resolvedToMainActivity(openFromFiles)).use {
-            waitForOpenedHike(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
-            assertThat(libraryTitles()).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+            waitForOpenedHike(TIMED_WALK_TITLE)
+            assertThat(libraryTitles()).containsExactly(TIMED_WALK_TITLE)
             // A file that left nothing out has nothing more to say.
             composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DIALOG).assertDoesNotExist()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("statistics")
+            // The first leg jumps 15 m in two seconds. The three half-minutes sustain about 1.48 m/s.
+            composeRule.onNode(
+                hasText(context.getString(HikesR.string.hike_detail_stat_max_speed)) and
+                    hasText(HikeMetricsFormatter.formatSpeed(1.48, DistanceUnit.IMPERIAL))
+            ).performScrollTo().assertIsDisplayed()
         }
     }
 
@@ -399,14 +409,27 @@ class GpxOpenIntentJourneyTest {
     private companion object {
         const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
         const val FILES_DOCUMENT_URI =
-            "content://com.android.externalstorage.documents/document/primary%3ADownload%2FThumsee.gpx"
+            "content://com.android.externalstorage.documents/document/primary%3ADownload%2FTimedWalk.gpx"
         const val BROKEN_FILE_URI =
             "content://com.android.externalstorage.documents/document/primary%3ADownload%2FBroken.gpx"
         const val CROWDED_DOCUMENT_URI =
             "content://com.android.externalstorage.documents/document/primary%3ADownload%2FCrowded.gpx"
         const val MAIL_ATTACHMENT_URI = "content://com.example.mail.attachments/message/7/attachment/2"
+        const val TIMED_WALK_TITLE = "Timed Walk"
         const val DAY_ONE_TITLE = "Thumsee Traverse Day 1"
         const val DAY_TWO_TITLE = "Thumsee Traverse Day 2"
+        val TIMED_WALK_GPX = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" creator="OpenHikesTests" xmlns="http://www.topografix.com/GPX/1/1">
+              <trk><name>$TIMED_WALK_TITLE</name><trkseg>
+                <trkpt lat="47.000000" lon="12.0"><time>2026-01-01T00:00:00Z</time></trkpt>
+                <trkpt lat="47.000135" lon="12.0"><time>2026-01-01T00:00:02Z</time></trkpt>
+                <trkpt lat="47.000400" lon="12.0"><time>2026-01-01T00:00:30Z</time></trkpt>
+                <trkpt lat="47.000800" lon="12.0"><time>2026-01-01T00:01:00Z</time></trkpt>
+                <trkpt lat="47.001200" lon="12.0"><time>2026-01-01T00:01:30Z</time></trkpt>
+              </trkseg></trk>
+            </gpx>
+        """.trimIndent()
         val TWO_DAY_TRAVERSE_GPX = """
             <?xml version="1.0" encoding="UTF-8"?>
             <gpx version="1.1" creator="OpenHikesTests" xmlns="http://www.topografix.com/GPX/1/1">

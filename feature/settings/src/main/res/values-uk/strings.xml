@@ -52,7 +52,7 @@
     <string name="settings_github">Проєкт на GitHub</string>
     <string name="settings_open_external_link">Відкриється в браузері</string>
     <string name="settings_version_label">Версія</string>
-    <string name="settings_about_footer">Залиште відгук або повідомте про проблему на GitHub. Укажіть, будь ласка, версію, наведену вище.</string>
+    <string name="settings_about_footer">Щоб отримати допомогу або залишити відгук, відкрийте розділ «Підтримка». Укажіть, будь ласка, версію, наведену вище.</string>
     <string name="settings_save_error_message">Не вдалося зберегти налаштування. Перевірте вільне місце й спробуйте ще раз.</string>
     <string name="settings_save_error_retry">Повторити</string>
     <string name="settings_save_error_dismiss">Закрити</string>
@@ -157,6 +157,10 @@
     <string name="settings_restore_error_too_large">Ця резервна копія завелика для відновлення. Звільніть місце й спробуйте ще раз.</string>
     <string name="settings_restore_error_unreadable">Не вдалося прочитати резервну копію. Можливо, вона пошкоджена або неповна.</string>
     <string name="settings_restore_error_save">Не вдалося зберегти всі відновлені походи. Перевірте вільне місце й відновіть знову, щоб додати решту.</string>
+    <string name="settings_remove_recovery_files">Видалити початкові файли бібліотеки</string>
+    <string name="settings_recovery_files_summary">Ці файли було збережено під час відновлення бібліотеки з резервної копії.</string>
+    <string name="settings_remove_recovery_confirm">Назавжди видалити початкові бази даних і фотографії, відкладені під час відновлення?</string>
+    <string name="settings_remove_recovery_failed">Не вдалося видалити всі початкові файли бібліотеки. Спробуйте ще раз.</string>
     <string name="settings_library_unavailable_error">Не вдалося відкрити збережені походи, тому резервне копіювання та відновлення поки вимкнено. Збережені походи не змінено.</string>
     <string name="settings_backup_outcome_dismiss">Закрити</string>
     <string name="settings_save_error_single_message">Не вдалося зберегти «%1$s». Перевірте вільне місце й спробуйте ще раз.</string>

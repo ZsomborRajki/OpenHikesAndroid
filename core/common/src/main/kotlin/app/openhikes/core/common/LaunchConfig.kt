@@ -27,8 +27,6 @@ data class LaunchConfig(
     val trailPointsScenarioName: String? = null,
     val seedPhotoCount: Int = 0,
     val omitSeededPhotoFiles: Boolean = false,
-    val stubPhotoLibraryCount: Int? = null,
-    val stubPhotoLibraryAccess: String? = null,
     val seedHikeCount: Int = 0,
     val seedNearbyTrails: Boolean = false,
     val elevationScenarioName: String? = null,

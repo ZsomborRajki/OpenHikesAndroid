@@ -2,7 +2,6 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.common.places.CommonsApiException
 import app.openhikes.core.common.places.CommonsImageInfoResult
 import app.openhikes.core.common.places.CommonsPhotoQuery
 import app.openhikes.core.model.CommonsAreaPhotoAnswer
@@ -20,10 +19,8 @@ import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
-import app.openhikes.core.model.TileNetworkPurpose
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -43,8 +40,6 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * Process-wide single-flight gate for Wikimedia Commons Action API requests honoring Wikimedia's
@@ -85,9 +80,7 @@ class CommonsRequestGate @Inject constructor(private val clock: OpenHikesClock) 
 @Singleton
 @Suppress("LongParameterList", "TooManyFunctions")
 class HttpCommonsPhotoSource @Inject constructor(
-    @TileOkHttpClient private val httpClient: OkHttpClient,
-    private val tileNetworkPolicy: TileNetworkPolicy,
-    private val gate: CommonsRequestGate,
+    private val wikimedia: WikimediaRequests,
     private val clock: OpenHikesClock,
     @CommonsPhotoMetaDir private val metaCacheDir: File,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
@@ -193,8 +186,8 @@ class HttpCommonsPhotoSource @Inject constructor(
     }
 
     private fun areaRefusal(): PlaceSearchOutage? = when {
-        !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed -> PlaceSearchOutage.OFFLINE
-        gate.isCoolingDown() -> PlaceSearchOutage.RATE_LIMITED
+        !wikimedia.networkDecision().isAllowed -> PlaceSearchOutage.OFFLINE
+        wikimedia.isCommonsCoolingDown() -> PlaceSearchOutage.RATE_LIMITED
         else -> null
     }
 
@@ -264,38 +257,16 @@ class HttpCommonsPhotoSource @Inject constructor(
 
     private suspend fun fetchGeosearch(area: CommunitySearchArea): GeosearchOutcome {
         val url = CommonsPhotoQuery.geosearchUrl(area.center, area.radiusMeters)
-        return gate.withApiPermit {
-            withContext(ioDispatcher) {
-                if (!canIssueNetworkRequest()) {
-                    GeosearchOutcome(emptyList(), reachedCommons = false, answered = false)
-                } else {
-                    executeGeosearch(url)
-                }
-            }
-        }
-    }
-
-    private fun executeGeosearch(url: String): GeosearchOutcome = try {
-        val request = Request.Builder().url(url).header("Accept", "application/json").get().build()
-        httpClient.newCall(request).execute().use { response ->
-            when (response.code) {
-                HTTP_OK -> decodeGeosearch(response.body.bytes())
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
-                    gate.recordRateLimit(response.header(RETRY_AFTER_HEADER))
-                    GeosearchOutcome(emptyList(), reachedCommons = true, answered = false)
-                }
-                else -> GeosearchOutcome(emptyList(), reachedCommons = true, answered = false)
-            }
-        }
-    } catch (_: IOException) {
-        GeosearchOutcome(emptyList(), reachedCommons = false, answered = false)
+        var reachedCommons = false
+        return wikimedia.commonsApi(url) { response ->
+            val bytes = if (response.code == HTTP_OK) response.body.bytes() else null
+            reachedCommons = true
+            bytes?.let(::decodeGeosearch)
+        } ?: GeosearchOutcome(emptyList(), reachedCommons = reachedCommons, answered = false)
     }
 
     private fun decodeGeosearch(bytes: ByteArray): GeosearchOutcome = try {
         GeosearchOutcome(CommonsPhotoQuery.decodeGeosearchCandidates(bytes), reachedCommons = true, answered = true)
-    } catch (apiError: CommonsApiException) {
-        if (apiError.isBusy) gate.recordRateLimit()
-        GeosearchOutcome(emptyList(), reachedCommons = true, answered = false)
     } catch (_: IllegalArgumentException) {
         GeosearchOutcome(emptyList(), reachedCommons = true, answered = false)
     }
@@ -335,34 +306,13 @@ class HttpCommonsPhotoSource @Inject constructor(
 
     private suspend fun fetchImageInfoBatch(pageIds: List<Int>): CommonsImageInfoResult? {
         val url = CommonsPhotoQuery.imageInfoUrl(pageIds) ?: return null
-        return gate.withApiPermit {
-            withContext(ioDispatcher) {
-                if (!canIssueNetworkRequest()) null else executeImageInfo(url)
-            }
+        return wikimedia.commonsApi(url) { response ->
+            if (response.code == HTTP_OK) decodeImageInfo(response.body.bytes()) else null
         }
-    }
-
-    private fun executeImageInfo(url: String): CommonsImageInfoResult? = try {
-        val request = Request.Builder().url(url).header("Accept", "application/json").get().build()
-        httpClient.newCall(request).execute().use { response ->
-            when (response.code) {
-                HTTP_OK -> decodeImageInfo(response.body.bytes())
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
-                    gate.recordRateLimit(response.header(RETRY_AFTER_HEADER))
-                    null
-                }
-                else -> null
-            }
-        }
-    } catch (_: IOException) {
-        null
     }
 
     private fun decodeImageInfo(bytes: ByteArray): CommonsImageInfoResult? = try {
         CommonsPhotoQuery.decodeImageInfo(bytes)
-    } catch (apiError: CommonsApiException) {
-        if (apiError.isBusy) gate.recordRateLimit()
-        null
     } catch (_: IllegalArgumentException) {
         null
     }
@@ -394,20 +344,8 @@ class HttpCommonsPhotoSource @Inject constructor(
     private suspend fun downloadSingle(photo: CommonsTrailPhoto, stagingDir: File): CommonsTrailPhoto? =
         withContext(ioDispatcher) {
             if (!isAllowedImageUrl(photo.thumbnailUrl) || !canIssueNetworkRequest()) return@withContext null
-            val bytes = try {
-                val request = Request.Builder().url(photo.thumbnailUrl).get().build()
-                httpClient.newCall(request).execute().use { response ->
-                    when (response.code) {
-                        HTTP_OK -> response.body.bytes()
-                        RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
-                            gate.recordRateLimit(response.header(RETRY_AFTER_HEADER))
-                            null
-                        }
-                        else -> null
-                    }
-                }
-            } catch (_: IOException) {
-                null
+            val bytes = wikimedia.commonsImage(photo.thumbnailUrl) { response ->
+                if (response.code == HTTP_OK) response.body.bytes() else null
             } ?: return@withContext null
             if (!CommonsPhotoQuery.isValidImageBytes(bytes)) return@withContext null
             currentCoroutineContext().ensureActive()
@@ -476,8 +414,7 @@ class HttpCommonsPhotoSource @Inject constructor(
 
     private fun metaName(pageId: Int): String? = if (pageId > 0) "page_$pageId" else null
 
-    private fun canIssueNetworkRequest(): Boolean =
-        tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed && !gate.isCoolingDown()
+    private fun canIssueNetworkRequest(): Boolean = wikimedia.canSendToCommons()
 
     private data class GeosearchOutcome(
         val candidates: List<CommonsPhotoCandidate>,
@@ -548,7 +485,6 @@ class HttpCommonsPhotoSource @Inject constructor(
         private const val AREA_CANDIDATE_PREFILTER_LIMIT = 50
         private const val META_CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
         private const val META_EXT = ".json"
-        private const val RETRY_AFTER_HEADER = "Retry-After"
         private const val HTTP_OK = 200
 
         internal fun isAllowedImageUrl(raw: String): Boolean {

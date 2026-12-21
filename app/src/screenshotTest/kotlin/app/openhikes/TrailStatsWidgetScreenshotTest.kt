@@ -58,6 +58,17 @@ fun TrailStatsIdleMediumDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Trail Stats Returning Medium Dark", showBackground = true, widthDp = 332, heightDp = 187)
+@Composable
+fun TrailStatsReturningMediumDarkPreview() {
+    StatsWidgetPreviewHost(
+        entry = TrailWidgetPreviewData.returningWalkEntry(),
+        size = TrailStatsGlanceWidget.MEDIUM_SIZE,
+        darkTheme = true
+    )
+}
+
+@PreviewTest
 @Preview(name = "Trail Stats Recording Large Light", showBackground = true, widthDp = 332, heightDp = 352)
 @Composable
 fun TrailStatsRecordingLargeLightPreview() {

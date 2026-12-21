@@ -8,10 +8,14 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import androidx.annotation.ColorInt
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
+import app.openhikes.core.model.DirectedTrailWidgetRuns
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.TrailWidgetPosition
 import app.openhikes.core.model.TrailWidgetProjection
 import app.openhikes.core.model.WalkSharePoint
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -24,8 +28,6 @@ object TrailWidgetBitmapRenderer {
     const val DEFAULT_TRAIL_TINT_ARGB: Int = 0xFF2E7D32.toInt()
 
     private const val PAUSED_ALPHA = 102
-    private const val CASING_LIGHT_ALPHA = 217
-    private const val CASING_DARK_ALPHA = 140
     private const val GRID_ALPHA_LIGHT = 18
     private const val GRID_ALPHA_DARK = 26
     private const val CASING_WIDTH_BONUS = 2.5f
@@ -33,6 +35,7 @@ object TrailWidgetBitmapRenderer {
     private const val DOT_DASH_GAP_FACTOR = 2.0f
     private const val FIX_RING_MULTIPLIER = 2.6f
     private const val FIX_DOT_MULTIPLIER = 1.6f
+    private const val AHEAD_WIDTH_SHARE = 0.52f
     private const val GRID_DIVISIONS = 4
     private const val HEX_LENGTH_RGB = 6
     private const val HEX_LENGTH_RGBA = 8
@@ -84,7 +87,9 @@ object TrailWidgetBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         insetPx: Float,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        markEnds: Boolean = false,
+        position: TrailWidgetPosition? = null
     ): Bitmap {
         val safeWidth = widthPx.coerceAtLeast(MIN_BITMAP_PX)
         val safeHeight = heightPx.coerceAtLeast(MIN_BITMAP_PX)
@@ -99,7 +104,9 @@ object TrailWidgetBitmapRenderer {
             widthPx = safeWidth,
             heightPx = safeHeight,
             insetPx = insetPx,
-            isDarkTheme = isDarkTheme
+            isDarkTheme = isDarkTheme,
+            markEnds = markEnds,
+            position = position
         )
         return bitmap
     }
@@ -119,7 +126,9 @@ object TrailWidgetBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         insetPx: Float,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        markEnds: Boolean = false,
+        position: TrailWidgetPosition? = null
     ) {
         drawSubtleGrid(canvas, widthPx, heightPx, isDarkTheme)
         drawLine(
@@ -132,11 +141,13 @@ object TrailWidgetBitmapRenderer {
             widthPx = widthPx,
             heightPx = heightPx,
             insetPx = insetPx,
-            casingArgb = if (isDarkTheme) {
-                Color.argb(CASING_DARK_ALPHA, 0, 0, 0)
-            } else {
-                Color.argb(CASING_LIGHT_ALPHA, BYTE_MASK, BYTE_MASK, BYTE_MASK)
-            }
+            casingArgb = when {
+                markEnds -> trailCasing(tintColorArgb)
+                isDarkTheme -> DARK_CASING_ARGB
+                else -> LIGHT_CASING_ARGB
+            },
+            markEnds = markEnds,
+            position = position
         )
     }
 
@@ -156,7 +167,9 @@ object TrailWidgetBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         insetPx: Float,
-        @ColorInt casingArgb: Int?
+        @ColorInt casingArgb: Int?,
+        markEnds: Boolean = false,
+        position: TrailWidgetPosition? = null
     ) {
         val projected = TrailWidgetProjection.project(
             polyline = polyline,
@@ -164,14 +177,34 @@ object TrailWidgetBitmapRenderer {
             liveFix = liveFix,
             widthPx = widthPx.toDouble(),
             heightPx = heightPx.toDouble(),
-            insetPx = insetPx.toDouble()
+            insetPx = insetPx.toDouble(),
+            position = position
         ) ?: return
 
         val strokeWidth = max(lineWidthPx, 1.5f)
+        val markGround = if (markEnds) trailMarkGround(tintColorArgb) else Color.WHITE
         drawPausedStretches(canvas, projected.pausedStretches, tintColorArgb, strokeWidth)
-        drawWalkedRuns(canvas, projected.walkedRuns, tintColorArgb, strokeWidth, casingArgb)
+        val directed = projected.directedRuns
+        if (directed == null) {
+            drawWalkedRuns(canvas, projected.walkedRuns, tintColorArgb, strokeWidth, casingArgb)
+        } else {
+            drawDirectedRuns(canvas, directed, tintColorArgb, strokeWidth, casingArgb)
+        }
+        if (markEnds && projected.walkedRuns.isNotEmpty()) {
+            // The hiker's dot covers the end it stands on, all but the corners of the end's mark.
+            val dotRadius = strokeWidth * FIX_RING_MULTIPLIER / 2f
+            val hikerAtEnd = projected.liveFixPoint?.let { it.distanceTo(projected.end) < dotRadius } ?: false
+            drawEndMarks(
+                canvas = canvas,
+                start = projected.start,
+                end = projected.end.takeUnless { hikerAtEnd },
+                width = strokeWidth,
+                tint = tintColorArgb,
+                ground = markGround
+            )
+        }
         projected.liveFixPoint?.let { point ->
-            drawLiveFixDot(canvas, point, tintColorArgb, strokeWidth)
+            drawLiveFixDot(canvas, point, tintColorArgb, strokeWidth, markGround)
         }
     }
 
@@ -286,16 +319,47 @@ object TrailWidgetBitmapRenderer {
         canvas.drawPath(path, linePaint)
     }
 
+    private fun drawDirectedRuns(
+        canvas: Canvas,
+        runs: DirectedTrailWidgetRuns,
+        @ColorInt tint: Int,
+        width: Float,
+        @ColorInt casing: Int?
+    ) {
+        val behind = buildMultiPolylinePath(runs.behind)
+        val ahead = buildMultiPolylinePath(runs.ahead)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        // A translucent tint is composited once where the two widths cross or overlap.
+        fun drawPair(@ColorInt color: Int, extraWidth: Float) {
+            val alpha = Color.alpha(color)
+            val layer = if (alpha < BYTE_MASK) canvas.saveLayerAlpha(null, alpha) else canvas.save()
+            paint.color = color or Color.BLACK
+            paint.strokeWidth = width * AHEAD_WIDTH_SHARE + extraWidth
+            canvas.drawPath(ahead, paint)
+            paint.strokeWidth = width + extraWidth
+            canvas.drawPath(behind, paint)
+            canvas.restoreToCount(layer)
+        }
+        casing?.let { drawPair(it, CASING_WIDTH_BONUS) }
+        drawPair(tint, 0f)
+    }
+
     private fun drawLiveFixDot(
         canvas: Canvas,
         point: WalkSharePoint,
         @ColorInt tintColorArgb: Int,
-        strokeWidth: Float
+        strokeWidth: Float,
+        @ColorInt ground: Int
     ) {
         val ringRadius = strokeWidth * FIX_RING_MULTIPLIER / 2f
         val dotRadius = strokeWidth * FIX_DOT_MULTIPLIER / 2f
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = ground
             style = Paint.Style.FILL
         }
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -318,3 +382,70 @@ object TrailWidgetBitmapRenderer {
         return path
     }
 }
+
+// Each a share of the line's width, from the mark's middle to its edge. The hiker's dot is 1.3, so
+// neither mark outweighs it.
+private const val START_GROUND = 1.25f
+private const val START_RING = 0.95f
+private const val START_HOLE = 0.45f
+private const val END_GROUND = 1.45f
+private const val END_FILL = 0.95f
+
+/** How near its start a line has to end to be a loop, marked once. */
+private const val LOOP_GAP = 3f
+
+private const val LIGHT_CASING_ARGB: Int = 0xD9FFFFFF.toInt()
+private const val DARK_CASING_ARGB: Int = 0x8C000000.toInt()
+private const val MARK_MIN_CONTRAST = 3.0
+
+/** Keeps the thin way ahead visible when the launcher changes the ground behind the bitmap. */
+@ColorInt
+internal fun trailCasing(@ColorInt tint: Int): Int =
+    if (trailMarkGround(tint) == Color.WHITE) LIGHT_CASING_ARGB else DARK_CASING_ARGB
+
+/** Pale route colors supply the light side of the contrast when the casing and marks are dark. */
+@ColorInt
+private fun trailMarkGround(@ColorInt tint: Int): Int =
+    if (ColorUtils.calculateContrast(tint or Color.BLACK, Color.WHITE) >= MARK_MIN_CONTRAST) {
+        Color.WHITE
+    } else {
+        Color.BLACK
+    }
+
+/**
+ * The stored route's start as a ring and its [end] as a square on its corner, on the same
+ * contrasting ground as the hiker's dot. A hiker walking it back to front arrives at the ring.
+ */
+private fun drawEndMarks(
+    canvas: Canvas,
+    start: WalkSharePoint,
+    end: WalkSharePoint?,
+    width: Float,
+    @ColorInt tint: Int,
+    @ColorInt ground: Int
+) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val opaqueTint = tint or Color.BLACK
+    if (end != null && end.distanceTo(start) >= width * LOOP_GAP) {
+        paint.color = ground
+        canvas.drawPath(diamond(end, width * END_GROUND), paint)
+        paint.color = opaqueTint
+        canvas.drawPath(diamond(end, width * END_FILL), paint)
+    }
+    for ((share, color) in listOf(START_GROUND to ground, START_RING to opaqueTint, START_HOLE to ground)) {
+        paint.color = color
+        canvas.drawCircle(start.x.toFloat(), start.y.toFloat(), width * share, paint)
+    }
+}
+
+private fun diamond(center: WalkSharePoint, reach: Float): Path = Path().apply {
+    val x = center.x.toFloat()
+    val y = center.y.toFloat()
+    moveTo(x, y - reach)
+    lineTo(x + reach, y)
+    lineTo(x, y + reach)
+    lineTo(x - reach, y)
+    close()
+}
+
+private fun WalkSharePoint.distanceTo(other: WalkSharePoint): Double = hypot(x - other.x, y - other.y)

@@ -2,15 +2,13 @@ package app.openhikes.feature.weather
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,33 +23,32 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPollingPolicy
 import app.openhikes.core.model.WeatherSubject
+import app.openhikes.core.ui.components.MapControlButton
 import app.openhikes.core.ui.format.WeatherReadingFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
-private val BadgeHorizontalPadding = 14.dp
+private val BadgeHorizontalPadding = 12.dp
 private val BadgeVerticalPadding = 8.dp
 private val BadgeContentSpacing = 8.dp
 private val BadgeIconSize = 20.dp
 private val BadgeProgressSize = 18.dp
 private val BadgeProgressStroke = 2.dp
-private val BadgeTouchTarget = 48.dp
-private val BadgeElevation = 3.dp
+private val BadgeMinHeight = 40.dp
 private const val STALE_CONTENT_ALPHA = 0.45f
 
 /**
@@ -103,7 +100,7 @@ fun WeatherBadge(
         is WeatherBadgeState.Reading -> isStale
         is WeatherBadgeState.Unavailable -> true
     }
-    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val containerColor = MaterialTheme.colorScheme.mapControlSurface
     val contentColor = if (isDimmed) {
         MaterialTheme.colorScheme.onSurface.copy(alpha = STALE_CONTENT_ALPHA).compositeOver(containerColor)
     } else {
@@ -113,16 +110,12 @@ fun WeatherBadge(
     val accessibilityValue = badgeSpokenValue(state, temperatureUnit, isStale, nowEpochMillisProvider)
     val clickHint = stringResource(R.string.weather_badge_click_label)
 
-    Surface(
+    MapControlButton(
         onClick = onClick,
-        shape = CircleShape,
-        color = containerColor,
+        containerColor = containerColor,
         contentColor = contentColor,
-        shadowElevation = BadgeElevation,
         modifier = modifier
-            .defaultMinSize(minWidth = BadgeTouchTarget, minHeight = BadgeTouchTarget)
             .semantics(mergeDescendants = true) {
-                role = Role.Button
                 contentDescription = accessibilityLabel
                 stateDescription = accessibilityValue
                 onClick(label = clickHint, action = null)
@@ -133,6 +126,7 @@ fun WeatherBadge(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(BadgeContentSpacing),
             modifier = Modifier
+                .heightIn(min = BadgeMinHeight)
                 .padding(horizontal = BadgeHorizontalPadding, vertical = BadgeVerticalPadding)
         ) {
             WeatherBadgeContent(state = state, temperatureUnit = temperatureUnit)

@@ -2,11 +2,14 @@ package app.openhikes.core.data
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChoiceQuestion
 import app.openhikes.core.model.GpxTrackChooser
+import app.openhikes.core.model.HikeElevationFill
+import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.TestClock
@@ -126,6 +129,48 @@ class GpxImportStoreTest {
         assertThat(wasAsked).isFalse()
         assertThat(result.importedHikes.map { it.displayTitle }).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
         assertThat(result.offeredTrackCount).isEqualTo(1)
+    }
+
+    @Test
+    fun standaloneImportClearsZerosPerTrackBeforeStoringAndExporting() = runTest {
+        val gpx = """
+            <gpx version="1.1" creator="Logger">
+              <trk><name>Missing heights</name>
+                <trkseg>
+                  <trkpt lat="47.60" lon="12.80"><ele>0</ele><time>2026-06-01T10:00:00Z</time></trkpt>
+                  <trkpt lat="47.61" lon="12.81"/>
+                </trkseg>
+                <trkseg>
+                  <trkpt lat="47.62" lon="12.82"><ele>-0</ele></trkpt>
+                  <trkpt lat="47.63" lon="12.83"><ele>0</ele><time>2026-06-01T10:10:00Z</time></trkpt>
+                </trkseg>
+              </trk>
+              <trk><name>Coast</name>
+                <trkseg><trkpt lat="47.80" lon="12.80"><ele>0</ele></trkpt>
+                  <trkpt lat="47.81" lon="12.81"/></trkseg>
+                <trkseg><trkpt lat="47.82" lon="12.82"><ele>-1.5</ele></trkpt>
+                  <trkpt lat="47.83" lon="12.83"><ele>0</ele></trkpt></trkseg>
+              </trk>
+            </gpx>
+        """.trimIndent().encodeToByteArray()
+        val result = createStore().importFile(gpx, "coast.gpx", GpxTrackChooser.EveryTrack)
+        assertThat(result).isInstanceOf(GpxImportResult.Success::class.java)
+
+        val dao = portableDb.hikeDao()
+        val hikes = dao.observeAllHikes().first().associate { row ->
+            row.title to row.toDomain(dao.getRouteChunks(row.id), emptyList())
+        }
+        val missing = hikes.getValue("Missing heights")
+        val coast = hikes.getValue("Coast")
+        assertThat(missing.route).hasSize(4)
+        assertThat(missing.route.map { it.elevationMeters }).containsExactly(null, null, null, null)
+        assertThat(missing.route[2].boundary).isEqualTo(RouteBoundary.PAUSED)
+        assertThat(HikeElevationFill.canFill(missing)).isTrue()
+        val exported = GpxExporter.exportXml(missing)
+        assertThat(exported).doesNotContain("<ele>")
+        assertThat(exported).contains("<time>2026-06-01T10:00:00Z</time>")
+        assertThat(coast.route.map { it.elevationMeters }).containsExactly(0.0, null, -1.5, 0.0).inOrder()
+        assertThat(HikeElevationFill.canFill(coast)).isFalse()
     }
 
     @Test

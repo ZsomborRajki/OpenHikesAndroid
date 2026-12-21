@@ -40,6 +40,17 @@ fun TrailWidgetMediumDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Trail Widget Returning Compact Light", showBackground = true, widthDp = 187, heightDp = 187)
+@Composable
+fun TrailWidgetReturningCompactLightPreview() {
+    WidgetPreviewHost(
+        entry = TrailWidgetPreviewData.returningWalkEntry(),
+        size = TrailGlanceWidget.COMPACT_SIZE,
+        darkTheme = false
+    )
+}
+
+@PreviewTest
 @Preview(name = "Trail Widget Recording Compact Light", showBackground = true, widthDp = 187, heightDp = 187)
 @Composable
 fun TrailWidgetRecordingCompactLightPreview() {

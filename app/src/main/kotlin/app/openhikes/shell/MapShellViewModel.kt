@@ -12,6 +12,7 @@ import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.PhotoMetadataCodec
@@ -79,6 +80,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeTrailAnalysis
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineHitTest
+import app.openhikes.core.model.LibraryRecoveryState
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapBasemapDecision
 import app.openhikes.core.model.MapBasemapNotice
@@ -190,7 +192,8 @@ class MapShellViewModel internal constructor(
     private val communitySessionStore: CommunitySessionStore? = null,
     private val basemapCoordinator: MapBasemapCoordinator? = null,
     private val libraryStorage: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE },
-    private val stagedPlacePhotoStore: StagedPlacePhotoStore? = null
+    private val stagedPlacePhotoStore: StagedPlacePhotoStore? = null,
+    private val libraryBackupRepository: LibraryBackupRepository? = null
 ) : ViewModel() {
     @Inject
     constructor(
@@ -222,6 +225,7 @@ class MapShellViewModel internal constructor(
         communitySessionStore: CommunitySessionStore,
         basemapCoordinator: MapBasemapCoordinator,
         libraryStorage: LibraryStorage,
+        libraryBackupRepository: LibraryBackupRepository,
         appReviewPrompt: AppReviewPrompt,
         stagedPlacePhotoStore: StagedPlacePhotoStore,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
@@ -256,10 +260,12 @@ class MapShellViewModel internal constructor(
         communitySessionStore = communitySessionStore as CommunitySessionStore?,
         basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?,
         libraryStorage = libraryStorage,
+        libraryBackupRepository = libraryBackupRepository,
         stagedPlacePhotoStore = stagedPlacePhotoStore as StagedPlacePhotoStore?
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val temporaryLibraryNotice = MutableStateFlow(false)
+    private val recoverableLibrary = MutableStateFlow(false)
     private var cameraReadBusyToken: Long? = null
     private val searchQueryState = MutableStateFlow("")
     private val openHikeFromMapRequestState = MutableStateFlow<Pair<Int, HikeId>?>(null)
@@ -489,6 +495,14 @@ class MapShellViewModel internal constructor(
 
     /** Whether to tell the hiker this launch could not open the library and keeps it in memory. */
     val showsTemporaryLibraryNotice: StateFlow<Boolean> = temporaryLibraryNotice.asStateFlow()
+    val canRecoverLibrary: StateFlow<Boolean> = recoverableLibrary.asStateFlow()
+    internal val temporaryLibraryChrome = TemporaryLibraryChrome(
+        showsNotice = showsTemporaryLibraryNotice,
+        canRecover = canRecoverLibrary,
+        recovery = libraryBackupRepository?.recoveryState ?: MutableStateFlow(LibraryRecoveryState.Idle),
+        onSourcePicked = ::onRecoverySourcePicked,
+        onDismiss = ::onDismissTemporaryLibraryNotice
+    )
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
         .flowOn(defaultDispatcher)
@@ -517,6 +531,7 @@ class MapShellViewModel internal constructor(
             // and the first-run tips would take the hiker for a new one, which a tap on Record or
             // Make a Trail would keep for every launch after.
             if (libraryStorage.open() == LibraryStorageState.TEMPORARY) {
+                recoverableLibrary.value = libraryStorage.canRecoverCorruption()
                 temporaryLibraryNotice.value = true
             } else {
                 launch { observeFirstRunTipsLibrary() }
@@ -1249,6 +1264,10 @@ class MapShellViewModel internal constructor(
                 recordingController.photoCoordinateAt(shutterEpochMillis)
             else -> null
         }
+    }
+
+    fun onRecoverySourcePicked(uriString: String?) {
+        if (recoverableLibrary.value && uriString != null) libraryBackupRepository?.startRecovery(uriString)
     }
 
     fun onDismissTemporaryLibraryNotice() {

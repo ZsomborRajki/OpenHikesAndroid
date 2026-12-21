@@ -52,7 +52,7 @@
     <string name="settings_github">Progetto su GitHub</string>
     <string name="settings_open_external_link">Si apre nel browser</string>
     <string name="settings_version_label">Versione</string>
-    <string name="settings_about_footer">Invia un feedback o segnala un problema su GitHub. Indica la versione riportata qui sopra.</string>
+    <string name="settings_about_footer">Per ricevere aiuto o inviare un feedback, apri la sezione Supporto. Indica la versione riportata qui sopra.</string>
     <string name="settings_save_error_message">Impossibile salvare l’impostazione. Controlla lo spazio di archiviazione disponibile e riprova.</string>
     <string name="settings_save_error_retry">Riprova</string>
     <string name="settings_save_error_dismiss">Chiudi</string>
@@ -146,6 +146,10 @@
     <string name="settings_restore_error_too_large">Questo backup è troppo grande da ripristinare. Libera spazio, poi riprova.</string>
     <string name="settings_restore_error_unreadable">Impossibile leggere questo backup. Potrebbe essere danneggiato o incompleto.</string>
     <string name="settings_restore_error_save">Impossibile salvare tutte le escursioni ripristinate. Controlla lo spazio disponibile e ripristina di nuovo per aggiungere le altre.</string>
+    <string name="settings_remove_recovery_files">Rimuovi i file originali della libreria</string>
+    <string name="settings_recovery_files_summary">Questi file sono stati conservati quando hai recuperato la libreria da un backup.</string>
+    <string name="settings_remove_recovery_confirm">Vuoi rimuovere definitivamente i database e le foto originali messi da parte durante il recupero?</string>
+    <string name="settings_remove_recovery_failed">Impossibile rimuovere tutti i file originali della libreria. Riprova.</string>
     <string name="settings_library_unavailable_error">OpenHikes non ha potuto aprire le escursioni salvate, quindi backup e ripristino sono disattivati per ora. Le escursioni salvate non sono state toccate.</string>
     <string name="settings_backup_outcome_dismiss">Chiudi</string>
     <string name="settings_save_error_single_message">Impossibile salvare «%1$s». Controlla lo spazio disponibile e riprova.</string>

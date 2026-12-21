@@ -52,7 +52,7 @@
     <string name="settings_github">Projekt na GitHubie</string>
     <string name="settings_open_external_link">Otwiera się w przeglądarce</string>
     <string name="settings_version_label">Wersja</string>
-    <string name="settings_about_footer">Podziel się opinią lub zgłoś problem na GitHubie. Podaj przy tym wersję widoczną powyżej.</string>
+    <string name="settings_about_footer">Jeśli potrzebujesz pomocy lub chcesz podzielić się opinią, otwórz sekcję Pomoc. Podaj wersję widoczną powyżej.</string>
     <string name="settings_save_error_message">Nie udało się zapisać ustawienia. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
     <string name="settings_save_error_retry">Ponów</string>
     <string name="settings_save_error_dismiss">Zamknij</string>
@@ -157,6 +157,10 @@
     <string name="settings_restore_error_too_large">Ta kopia jest za duża do przywrócenia. Zwolnij miejsce i spróbuj ponownie.</string>
     <string name="settings_restore_error_unreadable">Nie udało się odczytać tej kopii. Może być uszkodzona lub niekompletna.</string>
     <string name="settings_restore_error_save">Nie udało się zapisać wszystkich przywróconych wędrówek. Sprawdź dostępne miejsce i przywróć ponownie, aby dodać resztę.</string>
+    <string name="settings_remove_recovery_files">Usuń oryginalne pliki biblioteki</string>
+    <string name="settings_recovery_files_summary">Te pliki zostały zachowane podczas odzyskiwania biblioteki z kopii zapasowej.</string>
+    <string name="settings_remove_recovery_confirm">Trwale usunąć oryginalne bazy danych i zdjęcia zachowane podczas odzyskiwania?</string>
+    <string name="settings_remove_recovery_failed">Nie udało się usunąć wszystkich oryginalnych plików biblioteki. Spróbuj ponownie.</string>
     <string name="settings_library_unavailable_error">Nie udało się otworzyć zapisanych wędrówek, więc tworzenie i przywracanie kopii zapasowej jest na razie wyłączone. Zapisane wędrówki pozostały nietknięte.</string>
     <string name="settings_backup_outcome_dismiss">Zamknij</string>
     <string name="settings_save_error_single_message">Nie udało się zapisać „%1$s”. Sprawdź dostępne miejsce i spróbuj ponownie.</string>

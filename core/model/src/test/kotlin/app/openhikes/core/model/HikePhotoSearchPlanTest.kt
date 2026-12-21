@@ -58,6 +58,22 @@ class HikePhotoSearchPlanTest {
     }
 
     @Test
+    fun selectedPhotoMatchingRequiresAnActiveCaptureTimeEvenWithAnOnTrailGeotag() {
+        val resume = timedRoute.last().copy(timestampEpochMillis = t0 + 420_000L, boundary = RouteBoundary.PAUSED)
+        val plan = HikePhotoSearchPlan.build(timedRoute + resume, emptyList())
+        val geo = timedRoute.last().coordinate
+        val beforeHike = PhotoLibraryAsset("before", t0 - 1L, geo)
+        val onFix = PhotoLibraryAsset("fix", t0 + 300_000L, geo)
+        val inPause = PhotoLibraryAsset("paused", t0 + 360_000L, geo)
+        val afterHike = PhotoLibraryAsset("after", t0 + 420_001L, geo)
+
+        assertThat(
+            plan.matches(listOf(beforeHike, onFix, inPause, afterHike), emptySet(), requireActiveCaptureTime = true)
+                .map { it.id }
+        ).containsExactly("fix")
+    }
+
+    @Test
     fun untimedRouteMatchesViaWalkAndKeepsDisjointWindowsSeparate() {
         val revision = TrailWalkRecord.routeRevision(untimedRoute)
         val walk1 = HikeWalk(

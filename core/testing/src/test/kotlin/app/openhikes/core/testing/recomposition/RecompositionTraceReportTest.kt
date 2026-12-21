@@ -67,6 +67,52 @@ class RecompositionTraceReportTest {
     }
 
     @Test
+    fun aComposableThatCouldNotBeSkippedSaysWhichArgumentsDiffer() {
+        val dragged = RecompositionTrace.of(
+            listOf(
+                traceRow(ROW, RecompositionKind.PARENT, cause = "under $SHELL", arguments = "2, 4"),
+                traceRow(STATS, RecompositionKind.PARENT, cause = "under $SHELL", arguments = "none")
+            ),
+            statements
+        )
+
+        val report = RecompositionTraceReport.render(dragged, comparison = null)
+
+        assertThat(report).contains("| under `shell.OpenHikesApp (OpenHikesApp.kt:185)`, arguments 2, 4 differ |")
+        assertThat(report).contains("| under `shell.OpenHikesApp (OpenHikesApp.kt:185)`, no argument change reported |")
+        assertThat(RecompositionCounts.encode(dragged)).contains("under $SHELL, arguments 2, 4 differ ×1")
+    }
+
+    @Test
+    fun theOverviewCountsRunsAtOnePlaceAcrossArgumentChanges() {
+        val traced = RecompositionTrace.of(
+            listOf(
+                traceRow(ROW, RecompositionKind.PARENT, runs = 2, hottest = 2, cause = "under $SHELL", arguments = "1")
+                    .copy(hottestForComposable = 3),
+                traceRow(ROW, RecompositionKind.PARENT, cause = "under $SHELL", arguments = "2")
+                    .copy(hottestForComposable = 3)
+            ),
+            statements
+        )
+
+        val report = RecompositionTraceReport.render(traced, comparison = null)
+        val area = RecompositionAreaReport.render(RecompositionAreas.of(traced).single { it.name == "core.ui" })
+
+        assertThat(report).contains("| `core.ui.components.HikeRow (HikeRow.kt:60)` | 3 | 3 |")
+        assertThat(area).contains("| 1 | `shell.OpenHikesApp (OpenHikesApp.kt:185)` | 2 | 1 | 2 |")
+        assertThat(area).contains("| 2 | `shell.OpenHikesApp (OpenHikesApp.kt:185)` | 1 | 1 | 1 |")
+    }
+
+    @Test
+    fun theReportNamesTheReportOfEachArea() {
+        val report = RecompositionTraceReport.render(trace, comparison = null)
+
+        assertThat(report).contains("| `areas/shell.md` | 1 | 3 | 8 |")
+        assertThat(report).contains("| `areas/feature.recording.md` | 1 | 2 | 0 |")
+        assertThat(report.indexOf("## Areas")).isLessThan(report.indexOf("## Tests"))
+    }
+
+    @Test
     fun aStepInASetUpMethodSaysSo() {
         val setUp = RecompositionTrace.of(
             listOf(

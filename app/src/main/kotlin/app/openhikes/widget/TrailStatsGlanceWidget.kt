@@ -53,6 +53,8 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TrailStatsProfile
 import app.openhikes.core.model.TrailWidgetEntry
+import app.openhikes.core.model.TrailWidgetPosition
+import app.openhikes.core.model.widgetPosition
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.format.TrailStatsPresentation
@@ -197,7 +199,9 @@ internal class TrailStatsSubject(val presentation: TrailStatsPresentation, val m
                         polyline = trail.polyline,
                         pauseIndices = trail.pauseIndices,
                         liveFix = trail.liveFix?.coordinate,
-                        tintArgb = TrailWidgetBitmapRenderer.parseTintHex(trail.tintHex)
+                        tintArgb = TrailWidgetBitmapRenderer.parseTintHex(trail.tintHex),
+                        markEnds = true,
+                        position = trail.widgetPosition
                     )
                 )
                 else -> null
@@ -211,8 +215,25 @@ internal data class TrailStatsMap(
     val polyline: List<GeoCoordinate>,
     val pauseIndices: List<Int>,
     val liveFix: GeoCoordinate?,
-    val tintArgb: Int
-)
+    val tintArgb: Int,
+    val markEnds: Boolean = false,
+    val position: TrailWidgetPosition? = null
+) {
+    fun renderLine(layout: TrailStatsLayout, density: Float, widthPx: Int, heightPx: Int) =
+        TrailStatsBitmapRenderer.renderPanelLine(
+            polyline = polyline,
+            pauseIndices = pauseIndices,
+            liveFix = liveFix,
+            tintColorArgb = tintArgb,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            lineWidthPx = TrailStatsLayout.PANEL_LINE_WIDTH_DP * density,
+            insetPx = TrailStatsLayout.PANEL_INSET_DP * density,
+            topPx = layout.panelLineTopDp * density,
+            markEnds = markEnds,
+            position = position
+        )
+}
 
 /** How a placed Trail Stats widget is drawn in its live session, on the clock the session read. */
 internal val TrailStatsDrawing: TrailWidgetDrawing = { entry, units, _, is24Hour ->
@@ -569,17 +590,7 @@ private fun StatsPanelBox(panel: StatsPanel) {
         heightPx = heightPx,
         innerCornerRadiusPx = if (layout.isLarge) TrailStatsLayout.PANEL_INNER_CORNER_DP * density else 0f
     )
-    val line = TrailStatsBitmapRenderer.renderPanelLine(
-        polyline = map.polyline,
-        pauseIndices = map.pauseIndices,
-        liveFix = map.liveFix,
-        tintColorArgb = map.tintArgb,
-        widthPx = widthPx,
-        heightPx = heightPx,
-        lineWidthPx = TrailStatsLayout.PANEL_LINE_WIDTH_DP * density,
-        insetPx = TrailStatsLayout.PANEL_INSET_DP * density,
-        topPx = layout.panelLineTopDp * density
-    )
+    val line = map.renderLine(layout, density, widthPx, heightPx)
     Box(modifier = GlanceModifier.width(layout.panelWidthDp.dp).fillMaxHeight()) {
         Image(
             provider = ImageProvider(field),

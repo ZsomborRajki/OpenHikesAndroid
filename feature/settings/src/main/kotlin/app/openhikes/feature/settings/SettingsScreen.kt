@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.HealthConnectLinks
@@ -124,6 +125,7 @@ internal fun SettingsCategoryRoute(
         onBackUpLibrary = pickers?.backUp ?: {},
         onRestoreLibrary = pickers?.restore ?: {},
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
+        onDeleteRetainedLibrary = viewModel::onDeleteRetainedLibrary,
         onClearMapCache = viewModel::onClearMapCache,
         onAutoSaveTilesChange = viewModel::onAutoSaveTilesChange,
         onDeleteAllKeptTiles = viewModel::onDeleteAllKeptTiles,
@@ -167,26 +169,16 @@ private class BackupPickers(val backUp: () -> Unit, val restore: () -> Unit)
 @Composable
 private fun rememberBackupPickers(viewModel: SettingsViewModel): BackupPickers {
     val backupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(LIBRARY_BACKUP_MIME_TYPE)
+        contract = ActivityResultContracts.CreateDocument(LibraryBackupRepository.MIME_TYPE)
     ) { uri -> viewModel.onBackupDestinationPicked(uri?.toString()) }
     val restoreLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> viewModel.onRestoreSourcePicked(uri?.toString()) }
     return BackupPickers(
         backUp = { backupLauncher.launch(viewModel.backupFileName()) },
-        restore = { restoreLauncher.launch(LIBRARY_BACKUP_PICKER_TYPES) }
+        restore = { restoreLauncher.launch(LibraryBackupRepository.pickerTypes()) }
     )
 }
-
-private const val LIBRARY_BACKUP_MIME_TYPE = "application/zip"
-
-/** Providers label zips inconsistently, so the restore picker accepts the common spellings. */
-private val LIBRARY_BACKUP_PICKER_TYPES = arrayOf(
-    LIBRARY_BACKUP_MIME_TYPE,
-    "application/x-zip-compressed",
-    "application/x-zip",
-    "application/octet-stream"
-)
 
 /**
  * Stateless Material 3 Expressive settings screen used in runtime, previews, and tests.
@@ -209,6 +201,7 @@ fun SettingsCategoryScreen(
     onBackUpLibrary: () -> Unit = {},
     onRestoreLibrary: () -> Unit = {},
     onDismissLibraryBackupOutcome: () -> Unit = {},
+    onDeleteRetainedLibrary: () -> Unit = {},
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
     onClearMapCache: () -> Unit = {},
     onCommonsPhotosChange: (Boolean) -> Unit = {},
@@ -217,13 +210,6 @@ fun SettingsCategoryScreen(
     onMotionSensorsClick: () -> Unit = {},
     backgroundTracking: BackgroundTrackingActions = BackgroundTrackingActions()
 ) {
-    if (category == SettingsCategory.NOTIFICATIONS && uiState.backgroundTracking.showsDisclosure) {
-        BackgroundTrackingDisclosureDialog(
-            optionLabel = backgroundTracking.optionLabel,
-            onContinue = backgroundTracking.onDisclosureContinue,
-            onDismiss = backgroundTracking.onDisclosureDismiss
-        )
-    }
     SettingsPage(
         category = category,
         onNavigate = onBack,
@@ -269,7 +255,9 @@ fun SettingsCategoryScreen(
                 hasHikes = uiState.hasHikes,
                 onBackUpLibrary = onBackUpLibrary,
                 onRestoreLibrary = onRestoreLibrary,
-                onDismissOutcome = onDismissLibraryBackupOutcome
+                onDismissOutcome = onDismissLibraryBackupOutcome,
+                retainedLibrary = uiState.retainedLibrary,
+                onDeleteRetainedLibrary = onDeleteRetainedLibrary
             )
             SettingsCategory.ABOUT -> SettingsAboutSection(uiState.appVersion, onOpenUrl)
         }
@@ -358,6 +346,13 @@ private fun SettingsNotificationsSection(
     onLiveUpdatesChange: (Boolean) -> Unit,
     backgroundTracking: BackgroundTrackingActions
 ) {
+    if (uiState.backgroundTracking.showsDisclosure) {
+        BackgroundTrackingDisclosureDialog(
+            optionLabel = backgroundTracking.optionLabel,
+            onContinue = backgroundTracking.onDisclosureContinue,
+            onDismiss = backgroundTracking.onDisclosureDismiss
+        )
+    }
     val settings = uiState.settings
     SettingsSection {
         SettingsSwitchRow(

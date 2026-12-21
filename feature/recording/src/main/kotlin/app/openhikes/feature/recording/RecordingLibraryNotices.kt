@@ -65,8 +65,8 @@ internal fun RecordingLibraryUnavailableNotice() {
  * Stands where Start would: a stopped hike waits unsaved on this device, and no new recording can
  * begin while it does, since it would replace this one. The header's phase line says the hike is
  * kept; this shows which hike, says why it waits, when it is saved without the hiker doing anything,
- * and what its two actions are for. *Share GPX File* hands over the file its save will make and
- * keeps it; *Discard* deletes it, once confirmed, so a new hike can be recorded. A hike whose save
+ * and what its two actions are for. *Share GPX File* shares the track and available places. *Discard*
+ * deletes the recording once confirmed, so a new hike can be recorded. A hike whose save
  * failed also offers *Try again*. A hike whose journal could not be read can only be tried again or
  * discarded: there is nothing to share.
  */
@@ -93,9 +93,13 @@ internal fun RecordingKeptCard(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag(OpenHikesTestTags.RECORDING_KEPT_NOTICE)
             )
-            if (kept.summary != null) {
+            kept.summary?.let { summary ->
                 Text(
                     text = stringResource(R.string.recording_kept_actions_hint),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = stringResource(keptShareContentsRes(summary)),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -109,6 +113,12 @@ private fun keptBodyRes(kept: KeptRecording): Int = when {
     kept.summary == null -> R.string.recording_kept_unreadable_body
     kept.waitsFor == KeptRecordingWait.SAVE_RETRY -> R.string.recording_kept_retry_body
     else -> R.string.recording_kept_body
+}
+
+private fun keptShareContentsRes(summary: KeptRecordingSummary): Int = if (summary.placesAvailable) {
+    R.string.recording_kept_share_without_photos
+} else {
+    R.string.recording_kept_share_track_only
 }
 
 /** The kept hike's name, then when it began, how far it went and the time it took, read as one. */
@@ -217,18 +227,19 @@ private fun KeptRecordingButtons(
 /** Asks before the kept hike is deleted from this device, naming it, since it cannot come back. */
 @Composable
 internal fun KeptRecordingDiscardDialog(kept: KeptRecording, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val name = kept.summary?.name
+    val summary = kept.summary
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.recording_kept_discard_title)) },
         text = {
-            Text(
-                if (name != null) {
-                    stringResource(R.string.recording_kept_discard_body, name)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (summary != null) {
+                    Text(stringResource(R.string.recording_kept_discard_body, summary.name))
+                    Text(stringResource(keptShareContentsRes(summary)))
                 } else {
-                    stringResource(R.string.recording_kept_discard_body_unreadable)
+                    Text(stringResource(R.string.recording_kept_discard_body_unreadable))
                 }
-            )
+            }
         },
         confirmButton = {
             TextButton(

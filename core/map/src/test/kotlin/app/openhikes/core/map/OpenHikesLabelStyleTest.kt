@@ -23,7 +23,8 @@ class OpenHikesLabelStyleTest {
 
     @Test
     fun writesEveryCategoryInSomeSizeAndInk() {
-        val sized = OpenHikesLabelStyle.SIZE_GROUPS.flatten() + OpenHikesLabelStyle.LANDMARKS
+        val sized = OpenHikesLabelStyle.SIZE_GROUPS.flatten() + OpenHikesLabelStyle.LANDMARKS +
+            OpenHikesLabelStyle.DETAILS
         val inked = OpenHikesLabelStyle.INK_GROUPS.flatten() + OpenHikesLabelStyle.PLACES +
             OpenHikesLabelStyle.MAJOR_PLACES
         for (category in OpenHikesLabelCategory.entries) {

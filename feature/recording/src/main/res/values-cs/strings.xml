@@ -59,6 +59,8 @@
     <string name="recording_kept_unreadable_body">Túru, která čeká v tomto zařízení, se nepodařilo přečíst. Zůstane, jak je, a OpenHikes to zkusí znovu při každém spuštění, nebo když klepnete na Zkusit znovu. Do té doby nelze zaznamenat jinou túru, protože by ji nahradila. Chcete-li zaznamenat novou túru, zahoďte ji.</string>
     <string name="recording_kept_actions_hint">Chcete-li si hned ponechat kopii, sdílejte ji jako soubor GPX; túra tu zůstane. Chcete-li místo toho zaznamenat novou túru, zahoďte ji.</string>
     <string name="recording_kept_share_gpx">Sdílet soubor GPX</string>
+    <string name="recording_kept_share_without_photos">Soubor GPX obsahuje trasu a všechna dostupná místa. Fotky ani jejich polohy neobsahuje.</string>
+    <string name="recording_kept_share_track_only">Soubor GPX obsahuje pouze trasu. Místa nejsou dostupná. Fotky ani jejich polohy nejsou součástí souboru.</string>
     <string name="recording_kept_share_failed">Túru se nepodařilo připravit ke sdílení. Zkuste to prosím znovu.</string>
     <string name="recording_kept_discard_title">Zahodit tuto túru?</string>
     <string name="recording_kept_discard_body">„%1$s“ bude odstraněna z tohoto zařízení a nepřidá se k uloženým túrám. Tuto akci nelze vrátit.</string>

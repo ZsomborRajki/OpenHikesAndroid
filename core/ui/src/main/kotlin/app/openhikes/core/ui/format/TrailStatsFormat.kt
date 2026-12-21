@@ -8,6 +8,7 @@ import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.arrivalEpochMillis
 import app.openhikes.core.model.isWalkLiveAt
 import app.openhikes.core.model.statsProfile
+import app.openhikes.core.model.widgetPosition
 import java.time.ZoneId
 import java.util.Locale
 
@@ -87,7 +88,7 @@ internal class TrailStatsFormat(
             isGridProminent = false,
             spokenLead = listOfNotNull(words.statsPaused().takeIf { isPaused }, way.spokenHeading) +
                 way.spokenDetail +
-                listOfNotNull(spokenProgress)
+                listOfNotNull(spokenProgress, snapshot.widgetPosition?.direction?.let(words::walkDirection))
         )
     }
 
@@ -171,14 +172,10 @@ internal class TrailStatsFormat(
      * The height the hiker is at and the highest the trail reaches, or the two heights the trail
      * runs between where no fix says the first. Each is one sentence, not two halves joined here,
      * because a translation orders the words of a line as a whole.
-     *
-     * No line where the route has no heights, or heights that stand for none
-     * ([SharedTrailSnapshot.hasPlaceholderHeights]): "Lowest 0 m · top 0 m" would be a figure the
-     * widget does not have.
+     * The line is omitted when the route has no heights.
      */
     private fun heightsLine(snapshot: SharedTrailSnapshot): TrailStatsPresentation.Line? {
-        val high = snapshot.elevationHighMeters?.takeIf { it.isFinite() && !snapshot.hasPlaceholderHeights }
-            ?: return null
+        val high = snapshot.elevationHighMeters?.takeIf { it.isFinite() } ?: return null
         val now = snapshot.liveFix?.elevationMeters?.takeIf { it.isFinite() }
         val low = snapshot.elevationLowMeters?.takeIf { it.isFinite() }
         return when {

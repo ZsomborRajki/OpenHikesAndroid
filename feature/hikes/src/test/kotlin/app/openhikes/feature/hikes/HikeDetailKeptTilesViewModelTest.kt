@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -143,6 +144,7 @@ class HikeDetailKeptTilesViewModelTest {
         settings: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         store: FakeKeptTileStore = FakeKeptTileStore()
     ): HikeDetailViewModel = HikeDetailViewModel(
+        savedState = SavedStateHandle(),
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
         keptTileStore = store,

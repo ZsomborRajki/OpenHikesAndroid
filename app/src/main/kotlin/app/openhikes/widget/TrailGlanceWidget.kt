@@ -75,6 +75,7 @@ import app.openhikes.core.model.TrailWidgetMetricKind
 import app.openhikes.core.model.TrailWidgetPolicy
 import app.openhikes.core.model.TrailWidgetSizeClass
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.widgetPosition
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.format.TrailWidgetFormatter
@@ -483,9 +484,7 @@ private fun TrailGlanceContent(
     val density = LocalContext.current.resources.displayMetrics.density
     val tintColor = TrailWidgetBitmapRenderer.parseTintHex(snapshot.tintHex)
     val trailBitmap = renderTrailWidgetBitmap(
-        polyline = snapshot.polyline,
-        pauseIndices = snapshot.pauseIndices,
-        liveFix = snapshot.liveFix?.coordinate,
+        snapshot = snapshot,
         tintColorArgb = tintColor,
         size = size,
         sizeClass = sizeClass,
@@ -536,26 +535,25 @@ private fun GlanceWeatherLabel(weather: SharedWeatherReading?, units: RegionalUn
     }
 }
 
-@Suppress("LongParameterList")
 private fun renderTrailWidgetBitmap(
-    polyline: List<app.openhikes.core.model.GeoCoordinate>,
-    pauseIndices: List<Int>,
-    liveFix: app.openhikes.core.model.GeoCoordinate?,
+    snapshot: SharedTrailSnapshot,
     tintColorArgb: Int,
     size: DpSize,
     sizeClass: TrailWidgetSizeClass,
     density: Float,
     isDarkTheme: Boolean
 ): android.graphics.Bitmap = TrailWidgetBitmapRenderer.renderTrailBitmap(
-    polyline = polyline,
-    pauseIndices = pauseIndices,
-    liveFix = liveFix,
+    polyline = snapshot.polyline,
+    pauseIndices = snapshot.pauseIndices,
+    liveFix = snapshot.liveFix?.coordinate,
     tintColorArgb = tintColorArgb,
     lineWidthPx = sizeClass.routeLineWidthDp * density,
     widthPx = (size.width.value * density).roundToInt(),
     heightPx = (size.height.value * density).roundToInt(),
     insetPx = (sizeClass.paddingDp + CANVAS_EXTRA_INSET_DP) * density,
-    isDarkTheme = isDarkTheme
+    isDarkTheme = isDarkTheme,
+    markEnds = true,
+    position = snapshot.widgetPosition
 )
 
 @Composable

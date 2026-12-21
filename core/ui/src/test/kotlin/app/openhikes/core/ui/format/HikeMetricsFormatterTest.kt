@@ -53,6 +53,25 @@ class HikeMetricsFormatterTest {
     }
 
     @Test
+    fun distanceDrawsAndSpeaksWholeMajorUnitsFromOneHundred() {
+        val metric = DistanceUnit.METRIC
+        val imperial = DistanceUnit.IMPERIAL
+        val locale = Locale.US
+
+        assertThat(HikeMetricsFormatter.formatDistance(99_950.0, metric, locale)).isEqualTo("100.0 km")
+        assertThat(HikeMetricsFormatter.formatSpokenDistance(99_950.0, metric, locale)).isEqualTo("100.0 kilometers")
+        assertThat(HikeMetricsFormatter.formatDistance(100_000.0, metric, locale)).isEqualTo("100 km")
+        assertThat(HikeMetricsFormatter.formatSpokenDistance(100_000.0, metric, locale)).isEqualTo("100 kilometers")
+        assertThat(HikeMetricsFormatter.formatDistance(123_400.0, metric, locale)).isEqualTo("123 km")
+        assertThat(HikeMetricsFormatter.formatSpokenDistance(123_400.0, metric, locale)).isEqualTo("123 kilometers")
+
+        assertThat(HikeMetricsFormatter.formatDistance(160_934.4, imperial, locale)).isEqualTo("100 mi")
+        assertThat(HikeMetricsFormatter.formatSpokenDistance(160_934.4, imperial, locale)).isEqualTo("100 miles")
+        assertThat(HikeMetricsFormatter.formatDistance(200_000.0, imperial, locale)).isEqualTo("124 mi")
+        assertThat(HikeMetricsFormatter.formatSpokenDistance(200_000.0, imperial, locale)).isEqualTo("124 miles")
+    }
+
+    @Test
     fun unitsAndDurationsAreInTheHikersLanguageWithThePluralTheNumberTakes() {
         val russian = Locale.forLanguageTag("ru")
         assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, russian)).isEqualTo("5,4 км")

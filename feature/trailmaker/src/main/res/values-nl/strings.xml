@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Teken route</string>
+    <string name="trail_draw_hint">Teken de route met één vinger. Verplaats de kaart met twee.</string>
     <string name="trail_maker_title">Nieuw pad</string>
     <string name="trail_maker_save_description">Pad bewaren</string>
     <string name="trail_maker_close_description">Padmaker sluiten</string>

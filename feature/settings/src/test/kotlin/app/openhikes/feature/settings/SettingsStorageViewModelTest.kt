@@ -6,6 +6,7 @@ import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.KeptTileUsage
+import app.openhikes.core.model.RetainedLibraryState
 import app.openhikes.core.testing.FakeMotionSensorAccess
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeBackgroundTrailTracking
@@ -148,6 +149,26 @@ class SettingsStorageViewModelTest {
     }
 
     @Test
+    fun onlyBackupLooksForRetainedOriginalsOnceAndItReflectsTheirRemoval() = runTest {
+        val backup = FakeLibraryBackupRepository()
+        val viewModel = createViewModel(backup = backup)
+        viewModel.uiState.test {
+            viewModel.onResume(SettingsCategory.HIKING)
+            awaitState { it.isLoaded }
+            assertThat(backup.retainedLibraryRefreshes).isEqualTo(0)
+
+            viewModel.onResume(SettingsCategory.BACKUP)
+            backup.retainedLibrary.value = RetainedLibraryState(hasFiles = true)
+            awaitState { it.retainedLibrary.hasFiles }
+            viewModel.onResume(SettingsCategory.BACKUP)
+            viewModel.onDeleteRetainedLibrary()
+            awaitState { !it.retainedLibrary.hasFiles }
+            assertThat(backup.retainedLibraryRefreshes).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun clearIsOfferedOnlyWhileACacheHoldsEntriesNotWhileItsEmptyDatabaseTakesSpace() = runTest {
         val cache = FakeMapCacheRepository(cachedBytes = 20_480L).apply {
             bytesWithNoEntries = 8_192L
@@ -174,12 +195,13 @@ class SettingsStorageViewModelTest {
         settings: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         keptTiles: FakeKeptTileStore = FakeKeptTileStore(),
         cache: FakeMapCacheRepository = FakeMapCacheRepository(),
-        hikes: FakeHikeRepository = FakeHikeRepository()
+        hikes: FakeHikeRepository = FakeHikeRepository(),
+        backup: FakeLibraryBackupRepository = FakeLibraryBackupRepository()
     ): SettingsViewModel = SettingsViewModel(
         userSettingsRepository = settings,
         offlineCountryRepository = FakeOfflineCountryRepository(),
         hikeRepository = hikes,
-        libraryBackupRepository = FakeLibraryBackupRepository(),
+        libraryBackupRepository = backup,
         mapCacheRepository = cache,
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
         healthConnectGateway = FakeHealthConnectGateway(),

@@ -41,22 +41,23 @@ class OpenHikesReliefTileRendererTest {
     }
 
     @Test
-    fun renderContourLabelsPngRendersMarkedZoom14TileAndSkipsUnmarkedOrLowZoom() {
-        val markedTile = TileAddress(z = 14, x = 8780, y = 5714) // even sum
-        val unmarkedTile = TileAddress(z = 14, x = 8781, y = 5714) // odd sum
-        val lowZoomTile = TileAddress(z = 12, x = 2194, y = 1428)
+    fun renderContourLabelsPngRendersBothParitiesAndSkipsFlatOrLowZoomTiles() {
+        val evenTile = TileAddress(z = 14, x = 8780, y = 5714) // even sum
+        val oddTile = TileAddress(z = 14, x = 8781, y = 5714) // odd sum
+        val lowZoomTile = TileAddress(z = 11, x = 1097, y = 714)
 
-        val hillside = syntheticHeights(markedTile) { _, row -> 1200f - row * 12f }
+        val hillside = syntheticHeights(evenTile) { _, row -> 1200f - row * 12f }
+        val flat = syntheticHeights(oddTile) { _, _ -> 800f }
 
         assertThat(
             renderer.renderContourLabelsPng(lowZoomTile, hillside, MapReliefStyle.LIGHT, ReliefContours.Unit.METERS)
         ).isNull()
         assertThat(
-            renderer.renderContourLabelsPng(unmarkedTile, hillside, MapReliefStyle.LIGHT, ReliefContours.Unit.METERS)
+            renderer.renderContourLabelsPng(oddTile, flat, MapReliefStyle.LIGHT, ReliefContours.Unit.METERS)
         ).isNull()
 
         val metricPng = checkNotNull(
-            renderer.renderContourLabelsPng(markedTile, hillside, MapReliefStyle.LIGHT, ReliefContours.Unit.METERS)
+            renderer.renderContourLabelsPng(evenTile, hillside, MapReliefStyle.LIGHT, ReliefContours.Unit.METERS)
         )
         val metricBitmap = checkNotNull(BitmapFactory.decodeByteArray(metricPng, 0, metricPng.size))
         assertThat(metricBitmap.width).isEqualTo(OpenHikesReliefTileRenderer.LABEL_TILE_PX)
@@ -65,8 +66,9 @@ class OpenHikesReliefTileRendererTest {
         metricBitmap.getPixels(drawnPixels, 0, metricBitmap.width, 0, 0, metricBitmap.width, metricBitmap.height)
         assertThat(drawnPixels.count { (it ushr 24) > 0 }).isGreaterThan(50)
 
+        val otherSlope = syntheticHeights(oddTile) { _, row -> 1200f - row * 12f }
         val imperialDarkPng = checkNotNull(
-            renderer.renderContourLabelsPng(markedTile, hillside, MapReliefStyle.DARK, ReliefContours.Unit.FEET)
+            renderer.renderContourLabelsPng(oddTile, otherSlope, MapReliefStyle.DARK, ReliefContours.Unit.FEET)
         )
         val imperialBitmap = checkNotNull(BitmapFactory.decodeByteArray(imperialDarkPng, 0, imperialDarkPng.size))
         assertThat(imperialBitmap.width).isEqualTo(OpenHikesReliefTileRenderer.LABEL_TILE_PX)

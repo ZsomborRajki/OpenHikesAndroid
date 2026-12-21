@@ -52,7 +52,7 @@
     <string name="settings_github">Proyecto en GitHub</string>
     <string name="settings_open_external_link">Se abre en el navegador</string>
     <string name="settings_version_label">Versión</string>
-    <string name="settings_about_footer">Danos tu opinión o informa de un problema en GitHub. Indica la versión que aparece arriba.</string>
+    <string name="settings_about_footer">Si necesitas ayuda o quieres enviar comentarios, abre Soporte. Indica la versión que aparece arriba.</string>
     <string name="settings_save_error_message">No se ha podido guardar el ajuste. Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
     <string name="settings_save_error_retry">Reintentar</string>
     <string name="settings_save_error_dismiss">Cerrar</string>
@@ -146,6 +146,10 @@
     <string name="settings_restore_error_too_large">Esta copia de seguridad es demasiado grande para restaurarla. Libera espacio y vuelve a intentarlo.</string>
     <string name="settings_restore_error_unreadable">No se pudo leer esta copia de seguridad. Puede que esté dañada o incompleta.</string>
     <string name="settings_restore_error_save">No se pudieron guardar todas las excursiones restauradas. Comprueba el almacenamiento disponible y vuelve a restaurar para añadir el resto.</string>
+    <string name="settings_remove_recovery_files">Eliminar archivos originales de la biblioteca</string>
+    <string name="settings_recovery_files_summary">Estos archivos se conservaron al recuperar la biblioteca desde una copia de seguridad.</string>
+    <string name="settings_remove_recovery_confirm">¿Eliminar definitivamente las bases de datos y las fotos originales que se conservaron durante la recuperación?</string>
+    <string name="settings_remove_recovery_failed">No se pudieron eliminar todos los archivos originales de la biblioteca. Inténtalo de nuevo.</string>
     <string name="settings_library_unavailable_error">OpenHikes no ha podido abrir sus excursiones guardadas, así que la copia de seguridad y la restauración están desactivadas por ahora. Tus excursiones guardadas no se han modificado.</string>
     <string name="settings_backup_outcome_dismiss">Cerrar</string>
     <string name="settings_save_error_single_message">No se pudo guardar «%1$s». Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>

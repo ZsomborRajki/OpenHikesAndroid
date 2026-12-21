@@ -16,13 +16,16 @@ import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteHeightSamples
 import app.openhikes.core.model.RouteLinePattern
+import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.arrivalEpochMillis
 import app.openhikes.core.model.isWalkLiveAt
+import app.openhikes.core.model.widgetPosition
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeMinuteTicks
@@ -53,7 +56,12 @@ class TrailWidgetSnapshotCoordinatorTest {
         val written = SharedTrailSnapshot.fromHike(hike, updatedAtEpochMillis = harness.clock.nowEpochMillis())
         assertThat(written.elevationProfileMeters).isNotNull()
         harness.snapshotStore.saveSelectedTrail(
-            written.copy(elevationProfileMeters = null, elevationProfilePauseIndices = null)
+            written.copy(
+                elevationProfileMeters = null,
+                elevationProfilePauseIndices = null,
+                polylineDistancesMeters = null,
+                routeRevision = null
+            )
         )
 
         harness.coordinator.start()
@@ -62,6 +70,8 @@ class TrailWidgetSnapshotCoordinatorTest {
         val rewritten = checkNotNull(harness.snapshotStore.loadSelectedTrail())
         assertThat(rewritten.hikeId).isEqualTo(hike.id)
         assertThat(rewritten.elevationProfileMeters).isEqualTo(written.elevationProfileMeters)
+        assertThat(rewritten.polylineDistancesMeters).isEqualTo(written.polylineDistancesMeters)
+        assertThat(rewritten.routeRevision).isEqualTo(written.routeRevision)
         assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isAtLeast(1)
     }
 
@@ -568,6 +578,45 @@ class TrailWidgetSnapshotCoordinatorTest {
         assertThat(refreshed.totalDistanceMeters).isWithin(1e-6).of(RouteGeometry.routeLengthMeters(editedRouteA))
         assertThat(refreshed.walk).isNull()
         assertThat(refreshed.liveFix).isNull()
+    }
+
+    @Test
+    fun editingAnOmittedBendClearsDirectionEvenWhenTheDecimatedLineIsIdentical() = runTest {
+        val original = (0..400).map { index ->
+            RouteCoordinate(if (index == 1) 0.01 else 0.0, index * 0.0001)
+        }
+        val hike = sampleHike("trail", "Trail", "#34C759FF", original)
+        val harness = createHarness(listOf(hike), StandardTestDispatcher(testScheduler), backgroundScope)
+        val now = harness.clock.nowEpochMillis()
+        val matched = RouteProfile.from(original).distances[1]
+        val snapshot = SharedTrailSnapshot.fromHike(
+            hike = hike,
+            updatedAtEpochMillis = now,
+            liveFix = SharedTrailSnapshot.LiveFix(original[1].coordinate, matched, 0.0, now),
+            walk = SharedTrailSnapshot.Walk(
+                state = SharedTrailSnapshot.Walk.State.PAUSED,
+                coveredFraction = 0.4,
+                furthestDistanceMeters = matched,
+                activeSeconds = 600.0,
+                startedAtEpochMillis = now,
+                direction = TrailWalkDirection.TOWARDS_START
+            )
+        )
+        assertThat(snapshot.widgetPosition).isNotNull()
+        harness.snapshotStore.savePinnedTrail(snapshot)
+        harness.coordinator.start()
+        runCurrent()
+
+        val edited = original.toMutableList().apply { this[1] = this[1].copy(latitude = -0.01) }
+        assertThat(harness.repository.applyRouteEdit(hike.id, original, editedLineFor(edited)))
+            .isInstanceOf(RouteEditOutcome.Saved::class.java)
+        runCurrent()
+
+        val refreshed = checkNotNull(harness.snapshotStore.loadPinnedTrail(hike.id))
+        assertThat(refreshed.polyline).isEqualTo(snapshot.polyline)
+        assertThat(refreshed.polylineDistancesMeters).isEqualTo(snapshot.polylineDistancesMeters)
+        assertThat(refreshed.widgetPosition).isNull()
+        assertThat(refreshed.progressFraction).isEqualTo(snapshot.progressFraction)
     }
 
     private fun createHarness(

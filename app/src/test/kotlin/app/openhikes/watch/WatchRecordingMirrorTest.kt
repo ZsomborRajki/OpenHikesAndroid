@@ -5,6 +5,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WearableMessageLink
 import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RecordingPhase
@@ -28,6 +29,7 @@ import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
 import app.openhikes.core.testing.android.FakeWidgetUpdateDispatcher
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -45,13 +47,13 @@ class WatchRecordingMirrorTest {
         UserSettings(units = RegionalUnits(distance = DistanceUnit.IMPERIAL))
     )
 
-    private fun TestScope.startMirror() {
+    private fun TestScope.startMirror(messageLink: WearableMessageLink = link) {
         val clock = object : OpenHikesClock {
             override fun now(): Instant = Instant.ofEpochMilli(BASE_EPOCH_MILLIS + testScheduler.currentTime)
         }
         val widgetStore = FakeWidgetSnapshotStore()
         WatchRecordingMirror(
-            link = link,
+            link = messageLink,
             recordingController = recording,
             stopCoordinator = QuickSettingsRecordingCoordinator(
                 recordingController = recording,
@@ -163,8 +165,59 @@ class WatchRecordingMirrorTest {
         watchLooks()
         runCurrent()
 
-        assertThat(pushes().single().state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        val idle = pushes().single()
+        assertThat(idle.state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        assertThat(idle.recordingEnded).isFalse()
         assertThat(link.sent.single().nodeId).isEqualTo(WATCH)
+    }
+
+    @Test
+    fun aRecordingEndsEvenWhenTheWatchNeverReceivedAnActivePush() = runTest {
+        startMirror()
+        link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, emptyList())
+        recording.start()
+        val session = checkNotNull(recording.state.value.sessionId)
+        runCurrent()
+        assertThat(pushes()).isEmpty()
+
+        link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, listOf(WATCH))
+        recording.discardSession(session)
+        runCurrent()
+
+        val stopped = pushes().single()
+        assertThat(stopped.state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        assertThat(stopped.recordingEnded).isTrue()
+
+        watchLooks()
+        runCurrent()
+        assertThat(pushes().last().recordingEnded).isFalse()
+    }
+
+    @Test
+    fun aStoppedPushDoesNotAnnounceIdleIfThePhoneRestartsWhileFindingTheWatch() = runTest {
+        val peerFound = CompletableDeferred<Unit>()
+        var stallDiscovery = false
+        startMirror(object : WearableMessageLink by link {
+            override suspend fun nearbyPeers(capability: String): List<String> {
+                if (stallDiscovery) peerFound.await()
+                return link.nearbyPeers(capability)
+            }
+        })
+        recording.start()
+        val firstSession = checkNotNull(recording.state.value.sessionId)
+        runCurrent()
+        link.clearSent()
+
+        stallDiscovery = true
+        recording.discardSession(firstSession)
+        runCurrent()
+        recording.start()
+        peerFound.complete(Unit)
+        runCurrent()
+
+        val current = pushes().single()
+        assertThat(current.state).isEqualTo(WatchPhoneRecordingState.RECORDING)
+        assertThat(current.recordingToken).isEqualTo(recording.state.value.sessionId)
     }
 
     @Test
@@ -268,7 +321,14 @@ class WatchRecordingMirrorTest {
         val stopped = outcomes().single()
         assertThat(stopped.refusal).isNull()
         assertThat(stopped.recording.state).isEqualTo(WatchPhoneRecordingState.IDLE)
-        assertThat(pushes().last().state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        val stopPush = pushes().last()
+        assertThat(stopPush.state).isEqualTo(WatchPhoneRecordingState.IDLE)
+        assertThat(stopPush.recordingEnded).isTrue()
+        assertThat(stopped.recording.recordingEnded).isFalse()
+
+        watchLooks()
+        runCurrent()
+        assertThat(pushes().last().recordingEnded).isFalse()
     }
 
     /**

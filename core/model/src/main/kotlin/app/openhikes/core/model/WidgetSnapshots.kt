@@ -31,7 +31,11 @@ data class SharedTrailSnapshot(
     val liveFix: LiveFix? = null,
     val walk: Walk? = null,
     val updatedAtEpochMillis: Long,
-    val schemaVersion: Int = CURRENT_SCHEMA_VERSION
+    val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    /** Original pause-aware distances at retained polyline vertices, present on new snapshots. */
+    val polylineDistancesMeters: List<Double>? = null,
+    /** The full route revision behind the distance axis, including points omitted by decimation. */
+    val routeRevision: String? = null
 ) {
     /**
      * Walk progress snapshot for a trail currently being followed.
@@ -49,7 +53,9 @@ data class SharedTrailSnapshot(
         val startedAtEpochMillis: Long,
         val secondsLeft: Double? = null,
         val metersLeft: Double? = null,
-        val ascentLeftMeters: Double? = null
+        val ascentLeftMeters: Double? = null,
+        /** The walk's decided direction, absent before a decision or in an older snapshot. */
+        val direction: TrailWalkDirection? = null
     ) {
         enum class State(val storageKey: String) {
             ACTIVE("active"),
@@ -76,33 +82,6 @@ data class SharedTrailSnapshot(
 
     val runs: TrailRuns
         get() = TrailRuns(pointCount = polyline.size, pauseIndices = pauseIndices)
-
-    /**
-     * Whether this payload's heights stand for none: the route's lowest and highest are both exactly
-     * zero, so every height it has is. A widget states none of them, as it states none for a route
-     * with no heights at all: not the lowest and the highest, not the height the hiker is at, and no
-     * profile (see [TrailStatsFigures] and [TrailWidgetPolicy.trailMetrics]).
-     *
-     * A point with no altitude has no height ([RouteCoordinate.elevationMeters] is `null`: a fix
-     * that reported none, or none to trust, and a GPX point with no `<ele>`), so most routes without
-     * altitude never get here. But some sources write zero for "no altitude": an emulator, a mock
-     * location app, a logger that writes `<ele>0</ele>`. A single zero cannot be told from sea level;
-     * a recorded or logged route can. A walk on a real coast is measured by GPS or a barometer, whose
-     * heights wander by a meter or more from fix to fix, so its lowest and highest are never both
-     * exactly zero and it keeps its heights.
-     *
-     * **Known cost: real zeros from the app's own elevation source are left out too.** That source
-     * answers exactly zero for a square it marks as sea, so a route drawn in Trail Maker, or given
-     * its heights by the elevation fetch, wholly over tidal flats, a sandbar or a beach the elevation
-     * data calls sea has every height a real zero, and the widgets state none of them, while hike
-     * detail and the share card draw them as a level 0 m. Nothing stored with a hike says where its
-     * heights came from, so neither this payload nor the hike it is built from can tell those zeros
-     * from a file's or a fix's. Whether an all-zero track from a file or mock fixes should count as
-     * having no heights where the heights come in, so that every screen and the elevation fetch
-     * agree, is issue #375; until it is decided, the rule lives here, in the widgets alone.
-     */
-    val hasPlaceholderHeights: Boolean
-        get() = elevationHighMeters == 0.0 && (elevationLowMeters ?: 0.0) == 0.0
 
     /**
      * Fraction of the route completed by position alone, clamped to `[0, 1]`, or `null` when there
@@ -138,11 +117,8 @@ data class SharedTrailSnapshot(
 
     /**
      * Whether this snapshot carries the same persisted trail content (identity, title, tint,
-     * distance, decimated polyline, pause breaks, elevation metrics and profile, and schema
-     * version) as [other], ignoring live walk state and snapshot write timestamps.
-     *
-     * A payload written before the profile existed differs from one built now, so the next pass
-     * over the hike writes the profile in.
+     * geometry and its revision, elevation metrics and profile, and schema version) as [other],
+     * ignoring live walk state and snapshot write timestamps.
      */
     fun hasSameTrailContent(other: SharedTrailSnapshot): Boolean = copy(
         liveFix = null,
@@ -187,7 +163,9 @@ data class SharedTrailSnapshot(
                 elevationProfilePauseIndices = sketch.pauseIndices.takeIf { it.isNotEmpty() },
                 liveFix = liveFix,
                 walk = walk,
-                updatedAtEpochMillis = updatedAtEpochMillis
+                updatedAtEpochMillis = updatedAtEpochMillis,
+                polylineDistancesMeters = decimated.sourceIndices.map { resolvedProfile.distances[it] },
+                routeRevision = TrailWalkRecord.routeRevision(hike.route)
             )
         }
     }

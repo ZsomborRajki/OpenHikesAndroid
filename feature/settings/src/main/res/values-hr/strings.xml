@@ -52,7 +52,7 @@
     <string name="settings_github">Projekt na GitHubu</string>
     <string name="settings_open_external_link">Otvara se u pregledniku</string>
     <string name="settings_version_label">Verzija</string>
-    <string name="settings_about_footer">Podijelite povratne informacije ili prijavite problem na GitHubu. Navedite i verziju iznad.</string>
+    <string name="settings_about_footer">Ako trebate pomoć ili želite poslati povratne informacije, otvorite Podršku. Navedite i verziju iznad.</string>
     <string name="settings_save_error_message">Postavku nije moguće spremiti. Provjerite dostupnu pohranu i pokušajte ponovno.</string>
     <string name="settings_save_error_retry">Pokušaj ponovno</string>
     <string name="settings_save_error_dismiss">Odbaci</string>
@@ -146,6 +146,10 @@
     <string name="settings_restore_error_too_large">Ova sigurnosna kopija je prevelika za vraćanje. Oslobodite prostor pa pokušajte ponovno.</string>
     <string name="settings_restore_error_unreadable">Ovu sigurnosnu kopiju nije moguće pročitati. Možda je oštećena ili nepotpuna.</string>
     <string name="settings_restore_error_save">Nije moguće spremiti sve vraćene ture. Provjerite slobodnu pohranu i ponovno pokrenite vraćanje da dodate ostatak.</string>
+    <string name="settings_remove_recovery_files">Ukloni izvorne datoteke biblioteke</string>
+    <string name="settings_recovery_files_summary">Te su datoteke sačuvane kad ste oporavili biblioteku iz sigurnosne kopije.</string>
+    <string name="settings_remove_recovery_confirm">Trajno ukloniti izvorne baze podataka i fotografije izdvojene tijekom oporavka?</string>
+    <string name="settings_remove_recovery_failed">Nije moguće ukloniti sve izvorne datoteke biblioteke. Pokušajte ponovno.</string>
     <string name="settings_library_unavailable_error">OpenHikes nije mogao otvoriti spremljene ture, pa su sigurnosno kopiranje i vraćanje zasad isključeni. Vaše spremljene ture ostale su netaknute.</string>
     <string name="settings_backup_outcome_dismiss">Zatvori</string>
     <string name="settings_save_error_single_message">Nije moguće spremiti „%1$s”. Provjerite slobodnu pohranu i pokušajte ponovno.</string>

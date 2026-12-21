@@ -57,11 +57,12 @@ internal object OpenHikesGlyphs {
     private const val PBF_SUFFIX = ".pbf"
 
     /**
-     * The empty style the OpenHikes and raster maps are built on, naming only where its glyphs come
+     * The empty style the OpenHikes and raster maps are built on, naming where its glyphs and symbols come
      * from. The OpenHikes layers add every source and layer in composition.
      */
     val baseStyle: BaseStyle = BaseStyle.Json(
-        """{"version":8,"name":"OpenHikes","glyphs":"$GLYPHS_URL","sources":{},"layers":[]}"""
+        """{"version":8,"name":"OpenHikes","glyphs":"$GLYPHS_URL",""" +
+            """"sprite":"${OpenHikesPointSprites.URL}","sources":{},"layers":[]}"""
     )
 
     fun accepts(url: String): Boolean = url.startsWith(SCHEME_PREFIX, ignoreCase = true)
