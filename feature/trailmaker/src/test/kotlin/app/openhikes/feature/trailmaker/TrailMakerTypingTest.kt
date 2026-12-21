@@ -1,11 +1,12 @@
 package app.openhikes.feature.trailmaker
 
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapClaimCoordinator
@@ -30,9 +31,8 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -57,11 +57,14 @@ class TrailMakerTypingTest {
     @get:Rule
     val composeRule = createComposeRule(effectContext = testDispatcher)
 
+    private val hikeRepository = FakeHikeRepository()
+    private val viewModels = ViewModelStore()
     private var runs: ComposableRunWatch? = null
 
     @After
     fun tearDown() {
         runs?.close()
+        viewModels.clear()
     }
 
     @Test
@@ -76,6 +79,11 @@ class TrailMakerTypingTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME).assertTextContains("Ridge")
         assertThat(typed.filter { run -> "NameTrailOverlayContent" in run }).isNotEmpty()
         assertThat(typed.filterNot { run -> "TrailMakerDialogs.kt" in run }).isEmpty()
+
+        // The screen behind did not run for any letter, and Save still keeps the name as typed last.
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE).performClick()
+        advanceUntilIdle()
+        assertThat(hikeRepository.hikes.first().map { it.title }).containsExactly("Ridge")
     }
 
     @Test
@@ -87,9 +95,14 @@ class TrailMakerTypingTest {
 
         val typed = runsWhileTyping(OpenHikesTestTags.TRAIL_STOP_SEARCH_FIELD, "Lists")
 
-        composeRule.onNodeWithText("Listsee").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_FIELD).assertTextContains("Lists")
         assertThat(typed.filter { run -> "TrailStopSearchCard" in run }).isNotEmpty()
         assertThat(typed.filterNot { run -> "TrailMakerSheets.kt" in run }).isEmpty()
+
+        composeRule.onNodeWithText("Listsee").performClick()
+        advanceUntilIdle()
+        assertThat(viewModel.stopSearch.value).isNull()
+        assertThat(viewModel.uiState.value.rows.map { it.name }).contains("Listsee")
     }
 
     /** Types [text] a letter at a time, as a hiker does, and says which of the feature's composables ran. */
@@ -126,24 +139,28 @@ class TrailMakerTypingTest {
         )
         val viewModel = TrailMakerViewModel(
             trailDraftRepository = FakeTrailDraftRepository(initialDraft = StoredTrailDraft(waypoints = stops)),
-            hikeRepository = FakeHikeRepository(),
+            hikeRepository = hikeRepository,
             userSettingsRepository = FakeUserSettingsRepository(),
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             trailLegRouter = FakeTrailLegRouter(),
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
             trailGraphCoverage = FakeTrailGraphCoverage(),
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
-            stopPlaceSearchSource = FakeStopPlaceSearchSource(searchResults = { Result.success(listOf(found)) }),
+            stopPlaceSearchSource = FakeStopPlaceSearchSource(
+                // Only the whole word finds it, so an answer to an earlier letter cannot pass for the last one.
+                searchResults = { query -> Result.success(listOf(found).filter { query == "Lists" }) }
+            ),
             trailStopGround = FakeTrailStopGround(),
             stopWords = EnglishTrailStopWords,
             locationFeed = FakeLocationFeed(),
             clock = TestClock(1_780_000_000_000L),
             mapClaimCoordinator = MapClaimCoordinator(),
             trailDraftOverlayState = TrailDraftOverlayState(),
-            draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
+            draftWriteCoordinator = TrailDraftWriteCoordinator(this),
             placeSources = dormantPlaceSources(),
             defaultDispatcher = testDispatcher
         )
+        viewModels.put("trail-maker", viewModel)
         advanceUntilIdle()
         return viewModel
     }
