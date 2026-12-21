@@ -34,6 +34,7 @@ import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.map.CameraCaptureTarget
 import app.openhikes.core.map.rememberCameraCaptureLauncher
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.components.SheetHeader
@@ -62,6 +63,7 @@ fun AddHikePlaceRoute(
     }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val coordinate = viewModel.coordinate.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val photoLaunchers = rememberPlacePhotoStagingLaunchers(
         ownerKey = "${hikeId.value}:$initialLatitude:$initialLongitude",
@@ -80,6 +82,7 @@ fun AddHikePlaceRoute(
 
     AddHikePlaceScreen(
         uiState = uiState,
+        coordinateProvider = { coordinate.value },
         onNameChange = viewModel::onNameChange,
         onSymbolChange = { next ->
             val prevLabel = uiState.symbol?.let { resources.getString(it.labelRes()) }.orEmpty()
@@ -187,6 +190,7 @@ private fun rememberPlaceLibraryStagingAction(
 @Composable
 fun AddHikePlaceScreen(
     uiState: AddHikePlaceUiState,
+    coordinateProvider: () -> GeoCoordinate,
     onNameChange: (String) -> Unit,
     onSymbolChange: (TrailPlaceSymbol?) -> Unit,
     onNoteChange: (String) -> Unit,
@@ -219,6 +223,7 @@ fun AddHikePlaceScreen(
         )
         AddPlaceFormContent(
             uiState = uiState,
+            coordinateProvider = coordinateProvider,
             headerTitle = headerTitle,
             namePlaceholder = namePlaceholder,
             onNameChange = onNameChange,
@@ -286,6 +291,7 @@ private fun PlacePhotoAttachFailureDialog(
 @Composable
 private fun AddPlaceFormContent(
     uiState: AddHikePlaceUiState,
+    coordinateProvider: () -> GeoCoordinate,
     headerTitle: String,
     namePlaceholder: String,
     onNameChange: (String) -> Unit,
@@ -330,15 +336,21 @@ private fun AddPlaceFormContent(
             onAddPhotos = onAddPhotos,
             onRemoveStagedPhoto = onRemoveStagedPhoto
         )
-        TrailPlaceFactsAndLocationSection(
-            facts = emptyList(),
-            coordinate = uiState.coordinate,
-            distanceUnit = DistanceUnit.METRIC,
-            openStreetMapUrl = null,
-            wikidataPlace = null,
-            onOpenUrl = {}
-        )
+        AddPlaceLocationSection(coordinateProvider = coordinateProvider)
     }
+}
+
+/** Reads the coordinate itself, so a pan runs this section every frame and not the form around it. */
+@Composable
+private fun AddPlaceLocationSection(coordinateProvider: () -> GeoCoordinate) {
+    TrailPlaceFactsAndLocationSection(
+        facts = emptyList(),
+        coordinate = coordinateProvider(),
+        distanceUnit = DistanceUnit.METRIC,
+        openStreetMapUrl = null,
+        wikidataPlace = null,
+        onOpenUrl = {}
+    )
 }
 
 /**

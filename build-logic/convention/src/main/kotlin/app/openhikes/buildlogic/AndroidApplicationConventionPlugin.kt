@@ -13,6 +13,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             extensions.configure<ApplicationExtension> {
                 configureKotlinAndroid(this)
                 defaultConfig.targetSdk = libs.findVersion("targetSdk").get().requiredVersion.toInt()
+                configureShippedLocaleFilters(this)
                 configureGradleManagedDevices(this)
                 configureReleaseVersion(this, FormFactor.PHONE)
                 configureUploadSigning(this)
