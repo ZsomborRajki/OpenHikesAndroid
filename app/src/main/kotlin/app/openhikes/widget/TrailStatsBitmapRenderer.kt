@@ -11,6 +11,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailStatsProfile
+import app.openhikes.core.model.TrailWidgetPosition
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -49,8 +50,10 @@ internal object TrailStatsBitmapRenderer {
     /**
      * The trail's line on the panel, its paused stretches and the hiker's fix, fitted on nothing to
      * the panel under its top [topPx], [insetPx] in from every side of that box: the panel's
-     * temperature stands in the band above it ([TrailStatsLayout.panelLineTopDp]). The field under
-     * it is a plain tone, so the line needs no casing to stand out.
+     * temperature stands in the band above it ([TrailStatsLayout.panelLineTopDp]).
+     *
+     * Trail lines have a border that contrasts with their tint across both light and dark fields.
+     * The launcher can change the field without redrawing this bitmap.
      */
     @Suppress("LongParameterList")
     fun renderPanelLine(
@@ -62,7 +65,9 @@ internal object TrailStatsBitmapRenderer {
         heightPx: Int,
         lineWidthPx: Float,
         insetPx: Float,
-        topPx: Float = 0f
+        topPx: Float = 0f,
+        markEnds: Boolean = false,
+        position: TrailWidgetPosition? = null
     ): Bitmap {
         val width = widthPx.coerceAtLeast(MIN_BITMAP_PX)
         val height = heightPx.coerceAtLeast(MIN_BITMAP_PX)
@@ -81,7 +86,9 @@ internal object TrailStatsBitmapRenderer {
             widthPx = width,
             heightPx = height - top,
             insetPx = insetPx,
-            casingArgb = null
+            casingArgb = if (markEnds) trailCasing(tintColorArgb) else null,
+            markEnds = markEnds,
+            position = position
         )
         return bitmap
     }

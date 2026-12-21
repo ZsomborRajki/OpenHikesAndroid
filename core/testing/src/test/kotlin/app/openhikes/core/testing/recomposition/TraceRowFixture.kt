@@ -14,7 +14,8 @@ internal fun traceRow(
     testClass: String = "app.openhikes.WalkJourneyTest",
     testRun: Int = 1,
     stepMethod: String = testMethod,
-    fileName: String = "app/openhikes/WalkJourneyTest.kt"
+    fileName: String = "app/openhikes/WalkJourneyTest.kt",
+    arguments: String = ""
 ) = RecompositionTraceRow(
     moduleDirectory = "/repo/app",
     testClass = testClass,
@@ -29,7 +30,8 @@ internal fun traceRow(
     cause = cause,
     runs = runs,
     instances = 1,
-    hottest = hottest
+    hottest = hottest,
+    arguments = arguments
 )
 
 internal const val SHELL = "app.openhikes.shell.OpenHikesApp (OpenHikesApp.kt:185)"

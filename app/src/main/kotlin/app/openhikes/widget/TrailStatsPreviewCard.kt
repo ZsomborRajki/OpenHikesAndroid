@@ -401,17 +401,7 @@ private fun PreviewPanelBox(panel: PreviewPanel) {
             heightPx = heightPx,
             innerCornerRadiusPx = if (layout.isLarge) TrailStatsLayout.PANEL_INNER_CORNER_DP * density else 0f
         )
-        val line = TrailStatsBitmapRenderer.renderPanelLine(
-            polyline = map.polyline,
-            pauseIndices = map.pauseIndices,
-            liveFix = map.liveFix,
-            tintColorArgb = map.tintArgb,
-            widthPx = widthPx,
-            heightPx = heightPx,
-            lineWidthPx = TrailStatsLayout.PANEL_LINE_WIDTH_DP * density,
-            insetPx = TrailStatsLayout.PANEL_INSET_DP * density,
-            topPx = layout.panelLineTopDp * density
-        )
+        val line = map.renderLine(layout, density, widthPx, heightPx)
         TrailStatsBitmapRenderer.flatten(
             groundArgb = panel.ground.toArgb(),
             layers = listOf(

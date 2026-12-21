@@ -291,10 +291,10 @@ class MapTipOverlayTest {
     }
 
     private companion object {
-        const val RECORD_POINTER_CENTER_ABOVE_CARD_BOTTOM = 28f
+        const val RECORD_POINTER_CENTER_ABOVE_CARD_BOTTOM = 24f
 
         /** Height of the search bar and home chips the shell draws above the controls. */
-        val TOP_CHROME_INSET = 120.dp
+        val TOP_CHROME_INSET = MapTopSearchBarDefaultExtent + HomeChipRowDefaultExtent
     }
 
     private fun freshEmptyLibraryTipsState() = FirstRunTipsState(

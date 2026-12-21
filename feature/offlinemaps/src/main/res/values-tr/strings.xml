@@ -40,9 +40,6 @@
     <string name="offline_maps_removal_failed_advice">Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
     <string name="offline_maps_search_empty_title">“%1$s” için Sonuç Yok</string>
     <string name="offline_maps_search_empty_body">Ülke veya bölge adıyla aramayı deneyin.</string>
-    <string name="offline_maps_status_waiting_wifi">Wi-Fi bekleniyor</string>
-    <string name="offline_maps_status_downloading">%1$s / %2$s</string>
-    <string name="offline_maps_status_checking">Denetleniyor…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Yükseklikle indirildi · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Yükseklik olmadan indirildi · %1$s</string>
     <string name="offline_maps_status_update_available">Güncelleme var · %1$s</string>
@@ -75,5 +72,4 @@
     <string name="offline_maps_refresh_retry_description">Ülkeleri yenilemeyi yeniden dene</string>
     <string name="offline_maps_refreshing">Yenileniyor…</string>
     <string name="offline_maps_refreshing_description">Ülkeler yenileniyor</string>
-    <string name="offline_maps_status_paused_conserving">Pil Tasarrufu kapanıp cihaz soğuyana kadar duraklatıldı</string>
 </resources>
