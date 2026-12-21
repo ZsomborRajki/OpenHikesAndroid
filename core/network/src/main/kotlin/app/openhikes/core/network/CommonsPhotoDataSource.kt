@@ -423,29 +423,28 @@ class HttpCommonsPhotoSource @Inject constructor(
         photo: CommonsTrailPhoto,
         stagingDir: File,
         onStaged: (CommonsTrailPhoto) -> Unit = {}
-    ): CommonsTrailPhoto? =
-        withContext(ioDispatcher) {
-            if (!isAllowedImageUrl(photo.thumbnailUrl) || !canIssueNetworkRequest()) return@withContext null
-            val bytes = try {
-                val request = Request.Builder().url(photo.thumbnailUrl).get().build()
-                httpClient.executeCancellably(request) { response ->
-                    when (response.code) {
-                        HTTP_OK -> response.body.bytes()
-                        RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
-                            gate.recordRateLimit(response.header(RETRY_AFTER_HEADER))
-                            null
-                        }
-                        else -> null
+    ): CommonsTrailPhoto? = withContext(ioDispatcher) {
+        if (!isAllowedImageUrl(photo.thumbnailUrl) || !canIssueNetworkRequest()) return@withContext null
+        val bytes = try {
+            val request = Request.Builder().url(photo.thumbnailUrl).get().build()
+            httpClient.executeCancellably(request) { response ->
+                when (response.code) {
+                    HTTP_OK -> response.body.bytes()
+                    RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
+                        gate.recordRateLimit(response.header(RETRY_AFTER_HEADER))
+                        null
                     }
+                    else -> null
                 }
-            } catch (_: IOException) {
-                null
-            } ?: return@withContext null
-            if (!CommonsPhotoQuery.isValidImageBytes(bytes)) return@withContext null
-            currentCoroutineContext().ensureActive()
-            val target = writeStagedImage(stagingDir, photo.pageId, bytes) ?: return@withContext null
-            photo.copy(localFilePath = target.absolutePath).also(onStaged)
-        }
+            }
+        } catch (_: IOException) {
+            null
+        } ?: return@withContext null
+        if (!CommonsPhotoQuery.isValidImageBytes(bytes)) return@withContext null
+        currentCoroutineContext().ensureActive()
+        val target = writeStagedImage(stagingDir, photo.pageId, bytes) ?: return@withContext null
+        photo.copy(localFilePath = target.absolutePath).also(onStaged)
+    }
 
     private fun writeStagedImage(stagingDir: File, pageId: Int, bytes: ByteArray): File? {
         if (pageId <= 0) return null

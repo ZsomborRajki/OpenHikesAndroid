@@ -113,17 +113,17 @@ class HttpCommonsPhotoSourceTest {
 
     @Test
     fun deliversTheFirstPhotoWhileTheLastThumbnailIsHeld() = runTest(timeout = 15.seconds) {
-        checkHeldThumbnail(heldFile = "Falls.jpg", firstPage = 9001, remainingPages = listOf(9002))
+        checkHeldThumbnail(heldFile = "Gorge.jpg", firstPage = 9002, walkingOrder = listOf(9002, 9001))
     }
 
     @Test
     fun reportsReversedCompletionsButReturnsWalkingOrder() = runTest(timeout = 15.seconds) {
-        checkHeldThumbnail(heldFile = "Gorge.jpg", firstPage = 9002, remainingPages = listOf(9001))
+        checkHeldThumbnail(heldFile = "Falls.jpg", firstPage = 9001, walkingOrder = listOf(9002, 9001))
     }
 
     @Test
     fun keepsTheSuccessfulThumbnailWhenTheOtherFails() = runTest(timeout = 15.seconds) {
-        checkHeldThumbnail(heldFile = "Gorge.jpg", firstPage = 9002, remainingPages = emptyList(), heldCode = 500)
+        checkHeldThumbnail(heldFile = "Gorge.jpg", firstPage = 9002, walkingOrder = listOf(9002), heldCode = 500)
     }
 
     @Test
@@ -178,7 +178,7 @@ class HttpCommonsPhotoSourceTest {
     private suspend fun checkHeldThumbnail(
         heldFile: String,
         firstPage: Int,
-        remainingPages: List<Int>,
+        walkingOrder: List<Int>,
         heldCode: Int = 200
     ) = coroutineScope {
         val held = HeldThumbnail(heldFile, heldCode)
@@ -188,7 +188,7 @@ class HttpCommonsPhotoSourceTest {
         Executors.newFixedThreadPool(2).asCoroutineDispatcher().use { io ->
             val search = async {
                 createSource(allowsNetwork = true, ioDispatcher = io)
-                    .photosAlongRoute(ROUTE, staging.absolutePath) { progress.send(it) }
+                    .photosAlongRoute(ROUTE.asReversed(), staging.absolutePath) { progress.send(it) }
             }
             try {
                 assertThat(progress.receive()).isEqualTo(CommonsRouteProgress.Picked(2))
@@ -201,10 +201,10 @@ class HttpCommonsPhotoSourceTest {
                 held.release.countDown()
             }
             val finalPages = search.await().map { it.pageId }
-            assertThat(finalPages).containsExactlyElementsIn((remainingPages + firstPage).sorted()).inOrder()
+            assertThat(finalPages).containsExactlyElementsIn(walkingOrder).inOrder()
             val otherEvents = generateSequence { progress.tryReceive().getOrNull() }
                 .map { (it as CommonsRouteProgress.Landed).photo.pageId }.toList()
-            assertThat(otherEvents).containsExactlyElementsIn(remainingPages).inOrder()
+            assertThat(otherEvents).containsExactlyElementsIn(walkingOrder.filterNot { it == firstPage }).inOrder()
         }
     }
 
