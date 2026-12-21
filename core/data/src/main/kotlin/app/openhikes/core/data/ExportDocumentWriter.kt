@@ -38,6 +38,8 @@ internal class ExportDocumentWriter(private val context: Context, private val io
             Result.failure(error)
         } catch (error: IllegalArgumentException) {
             Result.failure(error)
+        } catch (error: UnsupportedOperationException) {
+            Result.failure(error)
         } finally {
             if (!complete) {
                 if (opened) delete(uri) else deleteEmptyDocument(uri)

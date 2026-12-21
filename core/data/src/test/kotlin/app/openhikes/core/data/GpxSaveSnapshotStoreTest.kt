@@ -105,6 +105,26 @@ class GpxSaveSnapshotStoreTest {
     }
 
     @Test
+    fun unsupportedWriteModeFailsAndOnlyCleansUpTheEmptyDestination() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = store(temp.newFolder("staged"), dispatcher)
+        val empty = temp.newFile("new.gpx")
+        val existing = temp.newFile("existing.gpx").apply { writeText("previous file") }
+        val failure = UnsupportedOperationException("Provider refused the truncating write mode")
+
+        for ((requestId, target) in listOf(FIRST to empty, SECOND to existing)) {
+            val uri = Uri.fromFile(target)
+            shadowOf(context.contentResolver).registerOutputStreamSupplier(uri) { throw failure }
+            store.prepare(hike, requestId).getOrThrow()
+
+            assertThat(store.write(requestId, uri.toString()).exceptionOrNull()).isSameInstanceAs(failure)
+        }
+
+        assertThat(empty.exists()).isFalse()
+        assertThat(existing.readText()).isEqualTo("previous file")
+    }
+
+    @Test
     fun anExpiredSnapshotDeletesOnlyAConfirmedEmptyDocument() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val store = store(temp.newFolder("staged"), dispatcher)
