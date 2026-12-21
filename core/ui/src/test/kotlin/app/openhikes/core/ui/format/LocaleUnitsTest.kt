@@ -25,35 +25,27 @@ class LocaleUnitsTest {
 
     @Test
     fun aPhoneLanguageTheAppDoesNotShipFollowsTheLanguageItsStringsFallBackTo() {
-        val swedish = Locale.forLanguageTag("sv-SE")
-        // Strings fall back to English: figures are English too, with the Swedish region's digits.
-        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish))).isEqualTo(Locale.forLanguageTag("en-SE"))
-        // Strings fall down the phone's list to German: so do the figures.
-        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish, Locale.GERMANY)))
-            .isEqualTo(Locale.forLanguageTag("de-SE"))
+        val finnish = Locale.forLanguageTag("fi-FI")
+        assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish))).isEqualTo(Locale.forLanguageTag("en-FI"))
+        assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish, Locale.GERMANY)))
+            .isEqualTo(Locale.forLanguageTag("de-FI"))
         // Portuguese keeps the country its strings were chosen for.
         val japanese = Locale.JAPAN
         assertThat(LocaleUnits.appLanguage(japanese, LocaleList(japanese, Locale.forLanguageTag("pt-PT"))))
             .isEqualTo(Locale.forLanguageTag("pt-PT"))
         // A changed phone list is read again.
-        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish, Locale.FRANCE)))
-            .isEqualTo(Locale.forLanguageTag("fr-SE"))
+        assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish, Locale.FRANCE)))
+            .isEqualTo(Locale.forLanguageTag("fr-FI"))
     }
 
     @Test
-    fun aSwedishPhoneReadsEnglishFiguresBesideTheAppsEnglishStrings() {
+    fun aSwedishPhoneReadsSwedishFiguresBesideTheSwedishStrings() {
         val swedish = Locale.forLanguageTag("sv-SE")
-        val before = Locale.getDefault()
-        try {
-            Locale.setDefault(swedish)
-            assertThat(HikeMetricsFormatter.formatDuration(5400.0, swedish)).isEqualTo("1h 30m")
-            // English as the Swedish region writes it: international spelling, Swedish decimal comma.
-            assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, swedish))
-                .isEqualTo("1 metre")
-            assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, swedish)).isEqualTo("5,4 km")
-        } finally {
-            Locale.setDefault(before)
-        }
+        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(Locale.US))).isSameInstanceAs(swedish)
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, swedish)).isEqualTo("1 meter")
+        assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, swedish)).isEqualTo("5,4 km")
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, swedish)).isEqualTo("1\u00A0tim 30\u00A0min")
+        assertThat(HikeMetricsFormatter.formatSpokenDuration(5400.0, swedish)).isEqualTo("1 timme 30 minuter")
     }
 
     @Test

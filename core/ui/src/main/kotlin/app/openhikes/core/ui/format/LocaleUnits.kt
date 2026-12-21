@@ -21,9 +21,8 @@ import java.util.concurrent.ConcurrentHashMap
  * it and kept: the recording clock, GPS fixes and the widget format on every tick, and a tick only
  * formats a number. A change of language arrives as a new [Locale], which gets its own entry.
  *
- * The words are in the language the app's own strings are in ([of] resolves it), never in a phone
- * language the app does not ship: a Swedish phone reads the app in English, and its figures say
- * `1h 30m`, not `1 tim 30 min`.
+ * The words are in the language the app's own strings are in ([of] resolves it), falling back
+ * with the strings when the phone uses a language the app does not ship.
  */
 internal class LocaleUnits private constructor(locale: Locale) {
     private val base: LocalizedNumberFormatter = NumberFormatter.withLocale(locale)
@@ -58,8 +57,9 @@ internal class LocaleUnits private constructor(locale: Locale) {
     /**
      * `1h`, `30m`, `45s`: the compact clock of the stats and notifications. ICU's narrowest units,
      * except where they stop being words: Ukrainian narrow minutes are a bare `х`, and Turkish
-     * narrow hours are `s`, the letter its seconds start with (`2s 5d`), so those two take ICU's
-     * short units (`1 год 30 хв`, `2 sa. 5 dk.`), as clear as the iOS app's.
+     * narrow hours are `s`, the letter its seconds start with (`2s 5d`). Swedish narrow minutes
+     * use `m`, also the symbol for meters. These languages take ICU's short units:
+     * `1 год 30 хв`, `2 sa. 5 dk.`, and `1 tim 30 min`.
      *
      * A figure keeps its unit on its line: a stat at 200% font wraps `10 Std. 30 Min.` between the
      * hours and the minutes, never between `30` and `Min.`.
@@ -151,10 +151,10 @@ internal class LocaleUnits private constructor(locale: Locale) {
          * declares them (`LocaleUnitsTest` holds the two together).
          */
         internal val SHIPPED_LANGUAGES = setOf(
-            "en", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt"
+            "en", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt", "sv"
         )
 
-        private val SHORT_COMPACT_CLOCK_LANGUAGES = setOf("uk", "tr")
+        private val SHORT_COMPACT_CLOCK_LANGUAGES = setOf("uk", "tr", "sv")
 
         private val byLocale = ConcurrentHashMap<Locale, LocaleUnits>()
         private val resolved = ConcurrentHashMap<Locale, Resolution>()

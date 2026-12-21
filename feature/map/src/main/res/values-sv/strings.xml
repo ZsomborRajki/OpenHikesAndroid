@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Kartlägen</string>
+    <string name="map_modes_style_openhikes_summary">Data från OpenStreetMap, ritade av OpenHikes. Länder kan hämtas för offlineanvändning.</string>
+    <string name="map_modes_style_openhikes_dark_summary">OpenHikes-kartan i mörka färger. Länder du hämtar ritas också på den.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">OpenHikes-kartan med skuggade berg och höjdkurvor. Länder du hämtar ritas också på den.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">OpenHikes-kartan i mörka färger, med skuggade berg och höjdkurvor. Länder du hämtar ritas också på den.</string>
+    <string name="map_modes_style_openfreemap_summary">Vektorkarta över gator och friluftsområden från OpenFreeMap. Kräver internetanslutning och går inte att spara för offlineanvändning.</string>
+    <string name="map_modes_style_osm_raster_summary">Standardkartan som den visas på openstreetmap.org. Kräver internetanslutning för att läsa in kartbilder.</string>
+    <string name="map_modes_clean_map">Ren karta</string>
+    <string name="map_modes_hiking_routes">Vandringsleder</string>
+    <string name="map_modes_hiking_routes_caption">Markerade leder från OpenStreetMap, ritade över valfri karta i Waymarked Trails stil.</string>
+    <string name="map_modes_offline_maps_title">Offlinekartor</string>
+    <string name="map_modes_offline_maps_empty_summary">Hämta ett land för att använda OpenHikes-kartan utan täckning.</string>
+    <string name="map_modes_save_error_message">Det gick inte att spara din kartinställning.</string>
+    <string name="map_modes_save_error_dismiss">Stäng</string>
+    <string name="map_modes_open_credit_action">Öppna %1$s</string>
+    <string name="map_search_section_your_hikes">Dina vandringar</string>
+    <string name="map_search_section_community">Communityvandringar</string>
+    <string name="map_search_section_maps">Kartor</string>
+    <string name="map_search_section_near_here">Här i närheten</string>
+    <string name="map_search_fallback_title">Sök efter ”%1$s” i Kartor</string>
+    <string name="map_search_osm_credit">Ledrutter från OpenStreetMap-bidragsgivare.</string>
+    <string name="map_search_saved_badge">Sparad</string>
+    <string name="map_search_error_no_results_title">Inga platser matchade sökningen.</string>
+    <string name="map_search_error_no_results_body">Prova ett annat namn, eller en ort i närheten.</string>
+    <string name="map_search_error_failed_title">Det gick inte att söka efter platser.</string>
+    <string name="map_search_error_offline_body">Du verkar vara offline. Sparade vandringar och hämtade kartor fungerar fortfarande.</string>
+    <string name="map_search_error_throttled_body">Kartsökningstjänsten är upptagen. Försök igen om en stund.</string>
+    <string name="map_search_error_unavailable_body">Försök igen om en stund.</string>
+    <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">Väder</string>
+    <string name="searched_place_trails_nearby">Leder i närheten</string>
+    <string name="searched_place_coordinates_label">Koordinater</string>
+    <string name="map_modes_downloaded_map_note">%1$s kan inte läsas in just nu. Din hämtade OpenHikes-karta visas tills den går att läsa in igen.</string>
+</resources>

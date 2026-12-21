@@ -57,7 +57,8 @@ class WatchLanguageTest {
     fun aWatchReadsTheAppInItsFirstShippedLanguageThroughout() {
         val lists = mapOf(
             listOf("ja-JP", "de-DE") to "de-DE",
-            listOf("sv-SE", "fr-CH") to "fr-CH",
+            listOf("fi-FI", "fr-CH") to "fr-CH",
+            listOf("fi-FI", "sv-FI", "fr-CH") to "sv-FI",
             listOf("zh-CN", "ko-KR", "it-IT") to "it-IT",
             listOf("ar-EG", "pt-BR") to "pt-BR",
             listOf("ja-JP") to "en-JP"
@@ -74,6 +75,12 @@ class WatchLanguageTest {
         }
         assertThat(tile(resources("ja-JP", "de-DE")).spoken)
             .isEqualTo("Aufzeichnung auf deinem Telefon, 1 Stunde, 2 Minuten, 5,2 Kilometer, Thumsee Loop")
+
+        val swedish = tile(resources("sv-SE", "en-US"))
+        assertThat(swedish.headline).isEqualTo("1\u00A0tim 02\u00A0min")
+        assertThat(swedish.detail).isEqualTo("5,2\u00A0km")
+        assertThat(swedish.spoken)
+            .isEqualTo("Spelar in på telefonen, 1 timme 2 minuter, 5,2 kilometer, Thumsee Loop")
     }
 
     private fun tile(resources: Resources): PhoneRecordingTileContent = PhoneRecordingTileContent.from(
