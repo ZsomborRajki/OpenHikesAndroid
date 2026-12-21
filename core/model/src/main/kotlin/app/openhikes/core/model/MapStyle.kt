@@ -31,6 +31,9 @@ enum class MapChrome {
     }
 }
 
+/** MapLibre uses 512 dp per tile. The same ground scale on Carto’s 256 px tiles is one zoom deeper. */
+const val CARTO_ZOOM_OFFSET = 1
+
 /**
  * Vector color palette selected for an OpenHikes vector style.
  */

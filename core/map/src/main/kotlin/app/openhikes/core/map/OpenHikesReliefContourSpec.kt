@@ -1,5 +1,6 @@
 package app.openhikes.core.map
 
+import app.openhikes.core.model.CARTO_ZOOM_OFFSET
 import app.openhikes.core.model.ReliefContourFigures
 import app.openhikes.core.model.ReliefContours
 import app.openhikes.core.model.ReliefHeights
@@ -23,7 +24,7 @@ internal object OpenHikesReliefContourSpec {
     const val CONTOUR_TILE_SIZE = 512
     const val CONTOURS_MIN_ZOOM = 12
     const val CONTOURS_MAX_ZOOM = 16
-    const val LABELS_MIN_ZOOM = ReliefContourFigures.INDEX_ZOOM
+    const val LABELS_MIN_ZOOM = ReliefContourFigures.INDEX_ZOOM - CARTO_ZOOM_OFFSET
     val LABEL_ZOOM_RANGE: IntRange = LABELS_MIN_ZOOM..CONTOURS_MAX_ZOOM
     const val MAX_LAYER_ZOOM = 24f
 

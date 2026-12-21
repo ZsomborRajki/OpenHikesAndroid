@@ -77,7 +77,7 @@ class OpenHikesMapDetailRenderInstrumentedTest {
     fun forestTextureIsDrawnInLightAndDarkBelowAndAboveTheSourcesLastZoom() {
         for (palette in listOf(OpenHikesCartoLightPalette, OpenHikesDarkPalette)) {
             for (zoom in listOf(SOURCE_MAX_ZOOM - 0.5, SOURCE_MAX_ZOOM + 1.5)) {
-                val image = captureForest(palette, zoom)
+                val image = capturePattern(palette, zoom, "forest")
                 val earth = palette.earth
                 val inked = image.count { it.differsFrom(earth) }
                 val total = image.width * image.height
@@ -86,6 +86,46 @@ class OpenHikesMapDetailRenderInstrumentedTest {
                 // A pattern, not a flat fill: some ground still shows between the trees.
                 assertWithMessage(message).that(inked).isLessThan(total - total / MIN_TEXTURE_DIVISOR)
             }
+        }
+    }
+
+    @Test
+    fun openGrasslandHasSparseBladesAndGardensStayPlain() {
+        for (palette in listOf(OpenHikesCartoLightPalette, OpenHikesDarkPalette)) {
+            val meadow = capturePattern(palette, ROAD_ZOOM, "grassland")
+            val garden = capturePattern(palette, ROAD_ZOOM, "garden")
+            val ink = meadow.count { it.differsFrom(palette.earth) }
+            assertWithMessage("grassland blades").that(ink).isGreaterThan(MIN_LINE_INK)
+            assertWithMessage("open ground").that(ink).isLessThan(meadow.width * meadow.height / 4)
+            assertWithMessage("garden").that(garden.count { it.differsFrom(palette.earth) }).isAtMost(MAX_STRAY_INK)
+        }
+    }
+
+    @Test
+    fun mappedTreesAndRowsGrowWithTheCameraBeyondTheArchiveZoom() {
+        val trees = SeededProvider { y ->
+            val tree = MvtFeature(
+                MvtGeometryType.POINT,
+                mapOf("kind" to MvtValue.Text("tree")),
+                intArrayOf(9, EXTENT, y shl 1)
+            )
+            val row = MvtFeature(
+                MvtGeometryType.LINE_STRING,
+                mapOf("kind" to MvtValue.Text("tree_row")),
+                MvtGeometryCodec.encodeLines(listOf(listOf(MvtPoint(0, y + BUFFER), MvtPoint(EXTENT, y + BUFFER))))
+            )
+            MvtLayer("trees", EXTENT, listOf(tree, row))
+        }
+        for (palette in listOf(OpenHikesCartoLightPalette, OpenHikesDarkPalette)) {
+            val scene = Scene(trees, palette, roads = false, trees = true)
+            val near = capture(palette.earth, 17.0, scene)
+            val far = capture(palette.earth, 15.0, scene)
+            val nearPixels = near.count { it.differsFrom(palette.earth) }
+            assertWithMessage("larger crowns").that(nearPixels)
+                .isGreaterThan(far.count { it.differsFrom(palette.earth) } * 2)
+            assertWithMessage("individual tree").that(near[near.width / 2, near.height / 2].differsFrom(palette.earth))
+                .isTrue()
+            assertWithMessage("row").that(nearPixels).isGreaterThan(near.width * 4)
         }
     }
 
@@ -105,7 +145,7 @@ class OpenHikesMapDetailRenderInstrumentedTest {
         return capture(background = Color.White, zoom = ROAD_ZOOM, scene = Scene(provider, RED_ROADS, roads = true))
     }
 
-    private fun captureForest(palette: OpenHikesVectorPalette, zoom: Double): PixelMap {
+    private fun capturePattern(palette: OpenHikesVectorPalette, zoom: Double, kind: String): PixelMap {
         val provider = SeededProvider { _ ->
             val ring = listOf(
                 MvtPoint(-BUFFER, -BUFFER),
@@ -113,18 +153,22 @@ class OpenHikesMapDetailRenderInstrumentedTest {
                 MvtPoint(EXTENT + BUFFER, EXTENT + BUFFER),
                 MvtPoint(-BUFFER, EXTENT + BUFFER)
             )
-            val forest = MvtFeature(
+            val area = MvtFeature(
                 MvtGeometryType.POLYGON,
-                mapOf("kind" to MvtValue.Text("forest")),
+                mapOf("kind" to MvtValue.Text(kind)),
                 MvtGeometryCodec.encodePolygons(listOf(MvtPolygon(ring)))
             )
-            MvtLayer("landuse", EXTENT, listOf(forest))
+            MvtLayer("landuse", EXTENT, listOf(area))
         }
         return capture(background = palette.earth, zoom = zoom, scene = Scene(provider, palette, roads = false))
     }
 
-    /** The seeded tiles, drawn through the road layers or else the ground patterns. */
-    private class Scene(val provider: VectorTileProvider, val palette: OpenHikesVectorPalette, val roads: Boolean)
+    private class Scene(
+        val provider: VectorTileProvider,
+        val palette: OpenHikesVectorPalette,
+        val roads: Boolean,
+        val trees: Boolean = false
+    )
 
     private fun capture(background: Color, zoom: Double, scene: Scene): PixelMap = runBlocking(Dispatchers.Main) {
         val style = """{"version":8,"sources":{},"layers":[""" +
@@ -210,7 +254,9 @@ class OpenHikesMapDetailRenderInstrumentedTest {
                 },
                 provider = scene.provider
             )
-            if (scene.roads) {
+            if (scene.trees) {
+                OpenHikesTreeLayers(source = source, palette = scene.palette)
+            } else if (scene.roads) {
                 OpenHikesBasemapRoadLayers(source = source, palette = scene.palette, onBridges = false)
             } else {
                 OpenHikesGroundPatternLayers(basemapSource = source, palette = scene.palette)

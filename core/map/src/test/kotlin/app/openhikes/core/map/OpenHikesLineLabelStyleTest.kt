@@ -30,6 +30,10 @@ class OpenHikesLineLabelStyleTest {
         val lines = slots.indexOf(OpenHikesVectorLayerSlot.LINE_LABELS)
         // MapLibre places the top layer's symbols first: every later slot wins its room.
         assertThat(lines).isGreaterThan(slots.indexOf(OpenHikesVectorLayerSlot.PATHS))
+        assertThat(lines).isGreaterThan(slots.indexOf(OpenHikesVectorLayerSlot.DETAILS))
+        assertThat(lines).isLessThan(slots.indexOf(OpenHikesVectorLayerSlot.DETAIL_ICONS))
+        assertThat(slots.indexOf(OpenHikesVectorLayerSlot.DETAIL_ICONS))
+            .isLessThan(slots.indexOf(OpenHikesVectorLayerSlot.HIKING_ROUTES))
         assertThat(lines).isLessThan(slots.indexOf(OpenHikesVectorLayerSlot.HIKING_ROUTES))
         assertThat(lines).isLessThan(slots.indexOf(OpenHikesVectorLayerSlot.POI_ICONS))
         assertThat(lines).isLessThan(slots.indexOf(OpenHikesVectorLayerSlot.NAME_LABELS))

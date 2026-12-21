@@ -1,5 +1,6 @@
 package app.openhikes.core.common.vectortile
 
+import app.openhikes.core.model.CARTO_ZOOM_OFFSET
 import app.openhikes.core.model.TileAddress
 import kotlin.math.hypot
 
@@ -31,11 +32,11 @@ object OpenHikesAddressLabelComposer {
     const val KIND_ADDRESS = "address"
 
     /** Carto writes house numbers from zoom 17. */
-    const val HOUSE_NUMBER_MIN_ZOOM = 17
+    const val HOUSE_NUMBER_MIN_ZOOM = 17 - CARTO_ZOOM_OFFSET
 
     /** Carto writes large building names from zoom 14 and every named building from zoom 17. */
-    const val BUILDING_NAME_MIN_ZOOM = 14
-    const val BUILDING_NAME_EVERY_ZOOM = 17
+    const val BUILDING_NAME_MIN_ZOOM = 14 - CARTO_ZOOM_OFFSET
+    const val BUILDING_NAME_EVERY_ZOOM = 17 - CARTO_ZOOM_OFFSET
     const val BUILDING_MIN_PIXELS = 3000.0
 
     /**
@@ -44,7 +45,7 @@ object OpenHikesAddressLabelComposer {
      */
     const val DEDUP_REACH_STYLE_PX = 48.0
 
-    private const val STYLE_TILE_PX = 256.0
+    private const val MAP_TILE_DP = 512.0
     private const val LONGEST_UNSHORTENED = 10
     private val LIST_SEPARATORS = charArrayOf(',', ';')
 
@@ -72,13 +73,13 @@ object OpenHikesAddressLabelComposer {
 
     /**
      * First zoom in `[BUILDING_NAME_MIN_ZOOM, BUILDING_NAME_EVERY_ZOOM]` at which a building with
-     * world-tile [area] exceeds [BUILDING_MIN_PIXELS] square pixels (`area * 4^z > 3000`).
+     * world-tile [area] exceeds [BUILDING_MIN_PIXELS] square pixels (`area * 4^cartoZoom > 3000`).
      */
     fun buildingNameMinZoom(area: Double?): Int {
         if (area == null || !area.isFinite() || area <= 0.0) return BUILDING_NAME_EVERY_ZOOM
         // Test the three possible thresholds directly. Equality still belongs to the next zoom.
         return (BUILDING_NAME_MIN_ZOOM until BUILDING_NAME_EVERY_ZOOM).firstOrNull { zoom ->
-            Math.scalb(area, 2 * zoom) > BUILDING_MIN_PIXELS
+            Math.scalb(area, 2 * (zoom + CARTO_ZOOM_OFFSET)) > BUILDING_MIN_PIXELS
         } ?: BUILDING_NAME_EVERY_ZOOM
     }
 
@@ -153,7 +154,7 @@ object OpenHikesAddressLabelComposer {
         targetTile: TileAddress?,
         existingNamesByText: Map<String, List<NamedPoint>>
     ): List<BuildingNameCandidate> {
-        val reachUnits = DEDUP_REACH_STYLE_PX * (targetExtent / STYLE_TILE_PX)
+        val reachUnits = DEDUP_REACH_STYLE_PX * (targetExtent / MAP_TILE_DP)
         val candidates = buildingNames.features.flatMap { feature ->
             candidatesForFeature(
                 feature = feature,
@@ -190,7 +191,7 @@ object OpenHikesAddressLabelComposer {
         } else {
             null
         } ?: return emptyList()
-        val area = feature.numberValue(KEY_AREA)?.takeIf { it.isFinite() && it >= 0.0 }
+        val area = feature.number(KEY_AREA)?.takeIf { it.isFinite() && it >= 0.0 }
         val minZoom = buildingNameMinZoom(area)
         val areaScore = area ?: 0.0
         val existingPoints = existingNamesByText[name].orEmpty()
@@ -282,12 +283,3 @@ private fun encodePoint(x: Int, y: Int): IntArray =
     intArrayOf(MvtGeometryCodec.command(ADDRESS_MOVE_TO, 1), zigZagEncode(x), zigZagEncode(y))
 
 private fun zigZagEncode(value: Int): Int = (value shl 1) xor (value shr Int.SIZE_BITS - 1)
-
-private fun MvtFeature.numberValue(key: String): Double? = when (val value = properties[key]) {
-    is MvtValue.DoubleNum -> value.value
-    is MvtValue.FloatNum -> value.value.toDouble()
-    is MvtValue.IntNum -> value.value.toDouble()
-    is MvtValue.UintNum -> value.value.toDouble()
-    is MvtValue.SintNum -> value.value.toDouble()
-    else -> null
-}
