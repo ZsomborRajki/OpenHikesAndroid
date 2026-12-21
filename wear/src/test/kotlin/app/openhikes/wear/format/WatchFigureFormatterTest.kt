@@ -129,6 +129,49 @@ class WatchFigureFormatterTest {
             .isEqualTo("3.2 miles")
     }
 
+    @Test
+    fun distanceDrawsAndSpeaksWholeMajorUnitsFromOneHundred() {
+        val english = resources(Locale.US)
+        val metric = DistanceUnit.METRIC
+        val imperial = DistanceUnit.IMPERIAL
+        val distances = listOf(
+            Triple(99_950.0, metric, "100.0\u00A0km" to "100.0 kilometers"),
+            Triple(100_000.0, metric, "100\u00A0km" to "100 kilometers"),
+            Triple(123_400.0, metric, "123\u00A0km" to "123 kilometers"),
+            Triple(160_934.4, imperial, "100\u00A0mi" to "100 miles"),
+            Triple(200_000.0, imperial, "124\u00A0mi" to "124 miles")
+        )
+        for ((meters, unit, expected) in distances) {
+            assertThat(WatchFigureFormatter.distance(english, meters, unit)).isEqualTo(expected.first)
+            assertThat(WatchFigureFormatter.spokenDistance(english, meters, unit)).isEqualTo(expected.second)
+        }
+    }
+
+    @Test
+    fun anUnshippedLanguageKeepsItsDigitsAndPercentBesideEnglishWords() {
+        val arabic = resources(Locale.forLanguageTag("ar-EG"))
+        val locale = arabic.figureLocale
+        val afternoon = 1_781_535_900_000L // 2026-06-15 15:05 UTC
+
+        assertThat(arabic.getString(R.string.tile_open)).isEqualTo("Open")
+        assertThat(WatchFigureFormatter.clock(3_754.0, locale)).isEqualTo("١:٠٢:٣٤")
+        assertThat(WatchFigureFormatter.percent(0.25, locale)).isEqualTo("٢٥٪\u061C")
+        assertThat(
+            WatchFigureFormatter.timeOfDay(afternoon, afternoon, ZoneOffset.UTC, locale, is24Hour = false)
+                .replace('\u202F', ' ')
+                .replace('\u00A0', ' ')
+        ).isEqualTo("٣:٠٥ PM")
+    }
+
+    @Test
+    fun fallbackDistancesKeepTheConfiguredGrouping() {
+        val bulgarian = resources(Locale.forLanguageTag("bg-BG"))
+        assertThat(WatchFigureFormatter.distance(bulgarian, 1_234_000.0, DistanceUnit.METRIC))
+            .isEqualTo("1234\u00A0km")
+        assertThat(WatchFigureFormatter.spokenDistance(bulgarian, 1_234_000.0, DistanceUnit.METRIC))
+            .isEqualTo("1234 kilometers")
+    }
+
     /** Every language rounds its spoken figure as it draws it, and speaks a unit's name, not its symbol. */
     @Test
     fun everyLanguageSpeaksTheFigureItDraws() {
@@ -178,8 +221,7 @@ class WatchFigureFormatterTest {
 
     /**
      * A figure half-way between the two it could round to is drawn and spoken as the same one, in
-     * every language and unit: the formatter rounds it once, so neither number engine rounds it again
-     * its own way. Half-way goes to the even neighbor, as a device's engines round.
+     * every language and unit. Half-way goes to the even neighbor.
      */
     @Test
     fun aHalfWayFigureIsDrawnAndSpokenAsOneValue() {
