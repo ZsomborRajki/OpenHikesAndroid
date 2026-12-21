@@ -26,23 +26,36 @@ internal class RecordingJournalPlaces(directory: File) {
             FilePresence.PRESENT -> json.decodeFromString<TrackJournalMetadata>(metadataFile.readText())
         }
         if (current.sessionId != hikeId.value || current.isSettled) return@runCatching false
-        if (places == null) clear() else write(current.sessionId, places)
+        if (places == null) clear() else write(current, places)
         true
     }
 
-    fun read(sessionId: String): List<GpxWaypoint>? = runCatching {
+    /** A failure to create the optional copy leaves the new track journal usable on its own. */
+    fun initialize(owner: TrackJournalMetadata) {
+        runCatching {
+            clear()
+            write(owner, emptyList())
+        }
+    }
+
+    fun read(owner: TrackJournalMetadata): List<GpxWaypoint>? = runCatching {
         val bytes = file.inputStream().use { it.readNBytes(MAX_BYTES + 1) }
         if (bytes.size > MAX_BYTES) return null
         json.decodeFromString<Snapshot>(bytes.toString(Charsets.UTF_8))
-            .takeIf { it.sessionId == sessionId && it.places.size <= MAX_PLACES }
+            .takeIf {
+                it.sessionId == owner.sessionId &&
+                    it.startedAtEpochMillis == owner.startedAtEpochMillis &&
+                    it.places.size <= MAX_PLACES
+            }
             ?.places
     }.getOrNull()
 
-    fun write(sessionId: String, places: List<GpxWaypoint>) {
+    fun write(owner: TrackJournalMetadata, places: List<GpxWaypoint>) {
         // The edit invalidated the previous copy first. A large snapshot stays unavailable rather
         // than being shared with only some of its waypoints.
         if (places.size > MAX_PLACES) return
-        val bytes = json.encodeToString(Snapshot(sessionId, places)).toByteArray(Charsets.UTF_8)
+        val snapshot = Snapshot(owner.sessionId, owner.startedAtEpochMillis, places)
+        val bytes = json.encodeToString(snapshot).toByteArray(Charsets.UTF_8)
         if (bytes.size <= MAX_BYTES) writeAtomicFile(file, bytes)
     }
 
@@ -54,7 +67,7 @@ internal class RecordingJournalPlaces(directory: File) {
     }
 
     @Serializable
-    private data class Snapshot(val sessionId: String, val places: List<GpxWaypoint>)
+    private data class Snapshot(val sessionId: String, val startedAtEpochMillis: Long, val places: List<GpxWaypoint>)
 
     companion object {
         const val FILE_NAME = "recording-places.json"

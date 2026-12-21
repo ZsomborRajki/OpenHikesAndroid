@@ -87,15 +87,7 @@ internal class HikePlaceStore(
         if (shouldFailFirstSave()) {
             return@writePlace Result.failure(IOException("Simulated place edit failure"))
         }
-        try {
-            writePlaceEdit(hikeId, placeId, name, symbol, note, coordinate)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: SQLException) {
-            Result.failure(error)
-        } catch (error: IllegalStateException) {
-            Result.failure(error)
-        }
+        writePlaceEdit(hikeId, placeId, name, symbol, note, coordinate)
     }
 
     /** `success(false)` when the place is gone, not the hiker's own, or no row changed. */
@@ -147,22 +139,24 @@ internal class HikePlaceStore(
      */
     private suspend fun <T> writePlace(hikeId: HikeId, write: suspend () -> Result<T>): Result<T> =
         withContext(ioDispatcher) {
-            if (!libraryStorage.isDurable()) return@withContext Result.failure(LibraryUnavailableException())
-            placeWriteMutex.withLock {
-                val draft = hikeDao.getHikeById(hikeId.value)?.isRecording == true
-                if (!draft) return@withLock write()
-                val refresh = recordingJournal.replace(hikeId, null).getOrElse { error ->
-                    return@withLock Result.failure(error)
+            storageResult {
+                if (!libraryStorage.isDurable()) return@storageResult Result.failure(LibraryUnavailableException())
+                placeWriteMutex.withLock {
+                    val draft = hikeDao.getHikeById(hikeId.value)?.isRecording == true
+                    if (!draft) return@withLock write()
+                    val refresh = recordingJournal.replace(hikeId, null).getOrElse { error ->
+                        return@withLock Result.failure(error)
+                    }
+                    val result = write()
+                    if (refresh) refreshJournal(hikeId)
+                    result
                 }
-                val result = write()
-                if (refresh) refreshJournal(hikeId)
-                result
             }
         }
 
     private suspend fun refreshJournal(hikeId: HikeId) {
-        val waypoints = try {
-            trailPointDao.getByHikeId(hikeId.value).map { entity ->
+        val waypoints = storageResult {
+            val places = trailPointDao.getByHikeId(hikeId.value).map { entity ->
                 val place = entity.toDomain()
                 GpxWaypoint(
                     coordinate = place.coordinate,
@@ -173,9 +167,18 @@ internal class HikePlaceStore(
                     osm = place.osm?.copy(facts = emptyList(), wikidata = null)
                 )
             }
-        } catch (_: SQLException) {
-            return // The library edit succeeded. The journal still marks the places unavailable.
-        }
+            Result.success(places)
+        }.getOrNull() ?: return // The library edit succeeded. Places remain unavailable for sharing.
         recordingJournal.replace(hikeId, waypoints)
+    }
+
+    private suspend fun <T> storageResult(block: suspend () -> Result<T>): Result<T> = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: SQLException) {
+        Result.failure(error)
+    } catch (error: IllegalStateException) {
+        Result.failure(error)
     }
 }

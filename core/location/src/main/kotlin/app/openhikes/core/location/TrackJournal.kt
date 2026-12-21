@@ -104,7 +104,6 @@ class TrackJournal(
                     throw TrackJournalException.Io("Failed to delete previous journal metadata file")
                 }
 
-                placesFile.clear()
                 val nowMillis = clock.now().toEpochMilli()
                 val newMetadata = TrackJournalMetadata(
                     sessionId = sessionId,
@@ -139,8 +138,7 @@ class TrackJournal(
                     lastFlushAtMonotonicMillis = clock.monotonicMillis()
                     cancelScheduledFlush()
                     writeMetadata(newMetadata)
-                    // If the optional snapshot cannot be created, the track is still recording.
-                    runCatching { placesFile.write(sessionId, emptyList()) }
+                    placesFile.initialize(newMetadata)
                     committed = true
                 } finally {
                     if (!committed) cleanupAbortedStart()
@@ -366,7 +364,7 @@ class TrackJournal(
                 TrackJournalSession(
                     metadata = loadedMeta,
                     points = decodeValidatedPoints(journalFile, loadedMeta),
-                    sharePlaces = if (loadedMeta.isSettled) null else placesFile.read(loadedMeta.sessionId)
+                    sharePlaces = if (loadedMeta.isSettled) null else placesFile.read(loadedMeta)
                 )
             }
         }
@@ -634,10 +632,9 @@ class TrackJournal(
     }
 
     /**
-     * Lets go of the session in memory first, so nothing later written from memory (a pause, a
-     * finish) can put back the metadata the discard marks, then marks it discarded on disk and
-     * deletes the track before its metadata: a deletion that fails partway leaves either a settled
-     * pair the next launch lets go of, or a lone file it keeps for the hiker, never a recording.
+     * Lets go of the session in memory first, so later writes cannot undo the discard, then marks
+     * it discarded on disk. Removes the track before cleaning up its waypoint copy, and removes
+     * the settled metadata last so a later launch can retry incomplete cleanup.
      */
     private fun discardInternal() {
         cancelScheduledFlush()
@@ -645,10 +642,10 @@ class TrackJournal(
         resetOpenSession()
         handle?.close()
         markMetadataDiscarded()
-        placesFile.clear()
         if (!deleteIfPresent(journalFile)) {
             throw TrackJournalException.Io("Failed to delete track journal file")
         }
+        placesFile.clear()
         if (!deleteIfPresent(metadataFile)) {
             throw TrackJournalException.Io("Failed to delete journal metadata file")
         }

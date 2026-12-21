@@ -96,7 +96,7 @@ internal class KeptRecordingSupport(
     suspend fun export(kept: KeptRecording): Result<ExportedGpx> {
         val pending = try {
             journal.loadSession()
-                ?.takeIf { it.metadata.sessionId == kept.sessionId }
+                ?.takeIf { it.metadata.sessionId == kept.sessionId && !it.metadata.isSettled }
                 ?.let { found ->
                     val metadata = found.metadata
                     prepareSave(
@@ -138,8 +138,8 @@ internal class KeptRecordingSupport(
     /**
      * Deletes the kept hike's journal, as the hiker asked, and lets recording start again. A draft it
      * may have in a library this launch can open goes too; one in a library it cannot open is left to
-     * the orphaned-draft sweep of the next launch that can. A saved hike is never touched. A journal
-     * that cannot be deleted keeps the hike as it was.
+     * the orphaned-draft sweep of the next launch that can. A saved hike is never touched.
+     * Incomplete journal cleanup is reported so it can be retried.
      */
     suspend fun discard(kept: KeptRecording): Boolean {
         try {
