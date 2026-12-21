@@ -26,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
+import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
 import com.google.common.truth.Truth.assertThat
@@ -83,7 +84,7 @@ class WatchHomeRecordRowWordsTest {
             }
         }
 
-        val misfits = SHIPPED_LOCALES.flatMap { tag ->
+        val misfits = declaredAppLocaleTags().flatMap { tag ->
             WATCH_STATES.flatMap { watch ->
                 shown = Shown(Locale.forLanguageTag(tag), watch)
                 composeRule.waitForIdle()
@@ -132,12 +133,6 @@ class WatchHomeRecordRowWordsTest {
     private companion object {
         /** The largest of Wear OS's font sizes. */
         const val LARGEST_FONT_SCALE = 1.24f
-
-        /** `app/src/main/res/xml/locales_config.xml`, the languages the watch's strings ship in. */
-        val SHIPPED_LOCALES = listOf(
-            "en-US", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt-BR",
-            "pt-PT", "sv", "ja"
-        )
 
         val WATCH_STATES = listOf(
             WatchRecordingState.Idle(),

@@ -333,16 +333,16 @@ fun PhotoDiscoveryResultsLightPreview() {
                 loadThumbnailBytes = { null },
                 onAction = {},
                 onDone = {},
-                onOpenAppSettings = {}
+                onChoosePhotos = {}
             )
         }
     }
 }
 
 @PreviewTest
-@Preview(name = "Photo Discovery Limited Results Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Preview(name = "Photo Discovery Partial Results Dark", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
-fun PhotoDiscoveryLimitedResultsDarkPreview() {
+fun PhotoDiscoveryPartialResultsDarkPreview() {
     val matches = sampleMatches()
     OpenHikesTheme(darkTheme = true, dynamicColor = false) {
         Surface {
@@ -351,13 +351,13 @@ fun PhotoDiscoveryLimitedResultsDarkPreview() {
                     phase = PhotoDiscoveryPhase.Results(
                         matches = matches,
                         selectedIds = setOf("preview-asset-1", "preview-asset-3"),
-                        isLimitedAccess = true
+                        photoReadFailed = true
                     )
                 ),
                 loadThumbnailBytes = { null },
                 onAction = {},
                 onDone = {},
-                onOpenAppSettings = {}
+                onChoosePhotos = {}
             )
         }
     }
@@ -371,12 +371,12 @@ fun PhotoDiscoveryEmptyDarkPreview() {
         Surface {
             PhotoDiscoveryScreen(
                 uiState = PhotoDiscoveryUiState(
-                    phase = PhotoDiscoveryPhase.Empty(isLimitedAccess = true)
+                    phase = PhotoDiscoveryPhase.Empty()
                 ),
                 loadThumbnailBytes = { null },
                 onAction = {},
                 onDone = {},
-                onOpenAppSettings = {}
+                onChoosePhotos = {}
             )
         }
     }
@@ -405,7 +405,7 @@ fun PhotoDiscoveryLargeFontPreview() {
                 loadThumbnailBytes = { null },
                 onAction = {},
                 onDone = {},
-                onOpenAppSettings = {}
+                onChoosePhotos = {}
             )
         }
     }
@@ -413,29 +413,22 @@ fun PhotoDiscoveryLargeFontPreview() {
 
 @PreviewTest
 @Preview(
-    name = "Photo Discovery Limited Results Large Font 200%",
+    name = "Photo Discovery Chooser Large Font 200%",
     showBackground = true,
     widthDp = 411,
     heightDp = 891,
     fontScale = 2.0f
 )
 @Composable
-fun PhotoDiscoveryLimitedResultsLargeFontPreview() {
-    val matches = sampleMatches()
+fun PhotoDiscoveryChooserLargeFontPreview() {
     OpenHikesTheme(darkTheme = false, dynamicColor = false) {
         Surface {
             PhotoDiscoveryScreen(
-                uiState = PhotoDiscoveryUiState(
-                    phase = PhotoDiscoveryPhase.Results(
-                        matches = matches,
-                        selectedIds = setOf("preview-asset-1"),
-                        isLimitedAccess = true
-                    )
-                ),
+                uiState = PhotoDiscoveryUiState(phase = PhotoDiscoveryPhase.Choose),
                 loadThumbnailBytes = { null },
                 onAction = {},
                 onDone = {},
-                onOpenAppSettings = {}
+                onChoosePhotos = {}
             )
         }
     }

@@ -20,11 +20,14 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeElevationFill
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
+import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.testing.FakeCommonsPhotoRefetchSource
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
@@ -101,6 +104,40 @@ class HikeArchiveImportStoreTest {
             .isEqualTo(source.repo.readPhotoBytes(unanchored))
         assertThat(restoredUnanchored.capturedAtEpochMillis).isEqualTo(restored.dateEpochMillis)
         assertThat(restoredDevice.repo.readPhotoThumbnailBytes(restoredUnanchored)).isNotEmpty()
+    }
+
+    @Test
+    fun aDrawnSeaLevelRouteKeepsItsHeightsThroughAPhotoArchive() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val route = listOf(
+            RouteCoordinate(47.60, 12.80, elevationMeters = 0.0),
+            RouteCoordinate(47.61, 12.81, elevationMeters = 0.0),
+            RouteCoordinate(47.62, 12.82, elevationMeters = 0.0, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(47.63, 12.83, elevationMeters = 0.0)
+        )
+        val saved = source.repo.saveDrawnTrail(
+            title = "Tidal Flats",
+            distanceMeters = RouteGeometry.routeLengthMeters(route),
+            route = route,
+            madeOnEpochMillis = FIXTURE_START_MILLIS
+        ).getOrThrow()
+        source.repo.addCameraPhoto(
+            hikeId = saved.id,
+            rawBytes = SeededPhotoGenerator.generateJpeg(1),
+            capturedAtEpochMillis = FIXTURE_START_MILLIS,
+            coordinate = route.first().coordinate
+        ).getOrThrow()
+        val original = checkNotNull(source.repo.observeHike(saved.id).first())
+
+        assertThat(original.route.map { it.elevationMeters }).containsExactly(0.0, 0.0, 0.0, 0.0)
+        assertThat(source.repo.exportHike(saved.id).getOrThrow().xml).contains("<ele>0.00</ele>")
+        val target = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to source.exportArchive(saved.id)))
+        val restored = target.singleRestoredHike(target.repo.importGpxUri(ARCHIVE_URI))
+
+        assertThat(restored.route.map { it.elevationMeters }).containsExactly(0.0, 0.0, 0.0, 0.0)
+        assertThat(restored.route[2].boundary).isEqualTo(RouteBoundary.PAUSED)
+        assertThat(HikeElevationFill.canFill(restored)).isFalse()
     }
 
     @Test

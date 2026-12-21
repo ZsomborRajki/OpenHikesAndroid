@@ -6,9 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.OPENHIKES_KEPT_MAX_ZOOM
@@ -57,17 +55,11 @@ private const val BUILDINGS_OUTLINE_MIN_ZOOM = 15f
 private const val BUILDINGS_OUTLINE_WIDTH_DP = 0.5f
 private const val BRIDGE_AREAS_MIN_ZOOM = 12f
 private const val PRIMARY_POIS_MIN_ZOOM = 14f
-private const val AMENITY_POIS_MIN_ZOOM = 15f
-private const val MICRO_POIS_MIN_ZOOM = 15f
 private const val PARKS_OPACITY = 0.28f
 private const val LANDCOVER_OPACITY = 0.85f
 private const val LANDUSE_OPACITY = 0.68f
 private const val BUILDINGS_OPACITY = 0.82f
 private const val BOUNDARY_WIDTH_DP = 1.1f
-private const val POI_ICON_SIZE_DP = 16
-private const val AMENITY_POI_ICON_SIZE_DP = 14
-private const val MICRO_POI_ICON_SIZE_DP = 14
-private const val SUMMIT_ICON_SIZE_DP = 11
 private const val SUMMITS_MIN_ZOOM = 11f
 private const val POI_HALO_WIDTH_DP = 1.5f
 private const val BOUNDARY_DASH = 3.0
@@ -131,29 +123,19 @@ internal fun resolveOpenHikesVectorZooms(
 internal object OpenHikesPoiStyle {
     val WATER_KINDS: List<String> = listOf("drinking_water", "spring", "water_well", "fountain")
     val TOILET_KINDS: List<String> = listOf("toilets")
-    val BENCH_KINDS: List<String> = listOf("bench", "picnic_table")
     val SHELTER_KINDS: List<String> = listOf("shelter", "alpine_hut", "wilderness_hut")
     val VIEWPOINT_KINDS: List<String> = listOf("viewpoint")
     val PEAK_KINDS: List<String> = listOf("peak", "volcano")
     val SADDLE_KINDS: List<String> = listOf("saddle", "mountain_pass")
-    val PARKING_KINDS: List<String> = listOf("parking", "bicycle_parking")
     val CAMP_KINDS: List<String> = listOf("camp_site", "caravan_site")
     val HOSPITAL_KINDS: List<String> = listOf("hospital", "clinic", "doctors")
-    val PHARMACY_KINDS: List<String> = listOf("pharmacy")
     val TRANSIT_STATION_KINDS: List<String> =
         listOf("station", "halt", "tram_stop", "bus_station", "subway_entrance", "ferry_terminal")
-    val BUS_STOP_KINDS: List<String> = listOf("bus_stop")
-    val HOTEL_KINDS: List<String> = listOf("hotel", "hostel", "guest_house", "motel", "chalet")
-    val RESTAURANT_KINDS: List<String> = listOf("restaurant", "pub", "bar", "fast_food", "biergarten")
-    val CAFE_KINDS: List<String> = listOf("cafe")
 
     val PRIMARY_KINDS: List<String> =
-        WATER_KINDS + TOILET_KINDS + SHELTER_KINDS + VIEWPOINT_KINDS + PARKING_KINDS +
+        WATER_KINDS + TOILET_KINDS + SHELTER_KINDS + VIEWPOINT_KINDS +
             CAMP_KINDS + HOSPITAL_KINDS + TRANSIT_STATION_KINDS
-    val AMENITY_KINDS: List<String> =
-        PHARMACY_KINDS + BUS_STOP_KINDS + HOTEL_KINDS + RESTAURANT_KINDS + CAFE_KINDS
     val SUMMIT_KINDS: List<String> = PEAK_KINDS + SADDLE_KINDS
-    val MICRO_KINDS: List<String> = BENCH_KINDS
 }
 
 private object OpenHikesGroundKinds {
@@ -236,8 +218,8 @@ internal enum class OpenHikesVectorLayerSlot {
     BUILT,
 
     /**
-     * Paths, tracks and steps ([OpenHikesPathLayers]), from the extras or, where they are missing,
-     * the basemap; then the roads on bridges, which pass over the paths under them.
+     * Trees and tree rows, then paths, tracks and steps ([OpenHikesPathLayers]) from the extras
+     * or the basemap. Roads on bridges pass over the paths under them.
      */
     PATHS,
 
@@ -253,19 +235,18 @@ internal enum class OpenHikesVectorLayerSlot {
      */
     AREA_NAMES,
 
+    /** Names of everyday points, then benches and gates in whatever room is left. */
+    DETAILS,
+
+    /** A business keeps its icon ahead of its name, leaving street names and route signs clear. */
+    DETAIL_ICONS,
+
     /**
      * Names and numbers along roads and paths, main roads' plates, and one-way arrows
      * ([OpenHikesLineLabelLayers]): placed after every slot above them, so they give way to a
-     * route's sign, a point's icon and a place's name.
+     * route's sign, a trail landmark's icon and a place's name.
      */
     LINE_LABELS,
-
-    /**
-     * The town's everyday points: pharmacies, bus stops, hotels, restaurants and cafés by icon
-     * ([OpenHikesAmenityPoiLayers]), and the names of those and of hospitals, camps and car parks
-     * ([OpenHikesDetailLabelLayers]). Under the hiking routes, so none takes a route sign's place.
-     */
-    DETAILS,
 
     /** The hiking routes and their signs, when shown. */
     HIKING_ROUTES,
@@ -372,8 +353,9 @@ internal fun OpenHikesVectorBaseLayers(
                     source = extrasSource,
                     palette = palette
                 )
-                OpenHikesVectorLayerSlot.BUILT -> OpenHikesBuiltLayers(basemapSource = basemapSource, palette = palette)
+                OpenHikesVectorLayerSlot.BUILT -> OpenHikesBuiltLayers(basemapSource, extrasSource, palette)
                 OpenHikesVectorLayerSlot.PATHS -> {
+                    OpenHikesTreeLayers(source = extrasSource, palette = palette)
                     OpenHikesPathLayers(source = pathSource, palette = palette)
                     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = true)
                 }
@@ -385,24 +367,23 @@ internal fun OpenHikesVectorBaseLayers(
                     source = labelSource,
                     palette = palette
                 )
+                OpenHikesVectorLayerSlot.DETAILS -> {
+                    OpenHikesCatalogIcons(
+                        source = labelSource,
+                        dark = palette.isDark,
+                        lowPriority = true
+                    )
+                    OpenHikesDetailLabelLayers(source = labelSource, palette = palette)
+                }
+                OpenHikesVectorLayerSlot.DETAIL_ICONS -> OpenHikesCatalogIcons(
+                    source = labelSource,
+                    dark = palette.isDark
+                )
                 OpenHikesVectorLayerSlot.LINE_LABELS -> OpenHikesLineLabelLayers(
                     labelSource = labelSource,
                     extrasSource = extrasSource,
                     palette = palette
                 )
-                OpenHikesVectorLayerSlot.DETAILS -> {
-                    OpenHikesAmenityPoiLayers(
-                        source = basemapSource,
-                        idPrefix = "openhikes-basemap-pois",
-                        palette = palette
-                    )
-                    OpenHikesAmenityPoiLayers(
-                        source = extrasSource,
-                        idPrefix = "openhikes-extras-pois",
-                        palette = palette
-                    )
-                    OpenHikesDetailLabelLayers(source = labelSource, palette = palette)
-                }
                 OpenHikesVectorLayerSlot.HIKING_ROUTES -> hikingRoutes?.let {
                     HikingRoutesLayers(provider = it, lines = hikingRoutesLines)
                 }
@@ -692,7 +673,7 @@ private fun ContourTileInvalidationEffect(
 
 @Composable
 @MaplibreComposable
-private fun OpenHikesReliefContourLabelsLayer(
+internal fun OpenHikesReliefContourLabelsLayer(
     reliefStyle: MapReliefStyle,
     distanceUnit: DistanceUnit,
     revision: String
@@ -724,7 +705,11 @@ private fun OpenHikesReliefContourLabelsLayer(
 
 @Composable
 @MaplibreComposable
-private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikesVectorPalette) {
+internal fun OpenHikesBuiltLayers(
+    basemapSource: VectorSource,
+    extrasSource: VectorSource,
+    palette: OpenHikesVectorPalette
+) {
     FillLayer(
         id = "openhikes-bridge-areas",
         source = basemapSource,
@@ -762,6 +747,9 @@ private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikes
         join = const(LineJoin.Round)
     )
     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = false)
+    // At Chamonix the lifts are in the extras' roads, while the paths below them are in both
+    // archives. Only the lift layers should read roads from the second source.
+    OpenHikesAerialwayLayers(source = extrasSource, palette = palette, idPrefix = "openhikes-extras-aerialway")
     LineLayer(
         id = "openhikes-boundaries",
         source = basemapSource,
@@ -772,37 +760,11 @@ private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikes
     )
 }
 
-@Suppress("LongMethod")
 @Composable
 @MaplibreComposable
-private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: OpenHikesVectorPalette) {
-    val primarySize = DpSize(POI_ICON_SIZE_DP.dp, POI_ICON_SIZE_DP.dp)
-    val microSize = DpSize(MICRO_POI_ICON_SIZE_DP.dp, MICRO_POI_ICON_SIZE_DP.dp)
-    val waterIcon = image(openHikesIconPainter(OpenHikesIcons.PoiWater), size = primarySize, drawAsSdf = true)
-    val toiletsIcon = image(openHikesIconPainter(OpenHikesIcons.PoiToilets), size = primarySize, drawAsSdf = true)
-    val shelterIcon = image(openHikesIconPainter(OpenHikesIcons.PoiShelter), size = primarySize, drawAsSdf = true)
-    val viewpointIcon = image(openHikesIconPainter(OpenHikesIcons.PoiViewpoint), size = primarySize, drawAsSdf = true)
-    val parkingIcon = image(openHikesIconPainter(OpenHikesIcons.PoiParking), size = primarySize, drawAsSdf = true)
-    val campIcon = image(openHikesIconPainter(OpenHikesIcons.PoiCamp), size = primarySize, drawAsSdf = true)
-    val hospitalIcon = image(openHikesIconPainter(OpenHikesIcons.PoiHospital), size = primarySize, drawAsSdf = true)
-    val trainIcon = image(openHikesIconPainter(OpenHikesIcons.PoiTrain), size = primarySize, drawAsSdf = true)
-    val benchIcon = image(openHikesIconPainter(OpenHikesIcons.PoiBench), size = microSize, drawAsSdf = true)
-
-    SymbolLayer(
-        id = "$idPrefix-micro",
-        source = source,
-        sourceLayer = "pois",
-        minZoom = MICRO_POIS_MIN_ZOOM,
-        filter = switch(
-            input = feature["kind"],
-            case(label = OpenHikesPoiStyle.MICRO_KINDS, output = const(true)),
-            fallback = const(false)
-        ),
-        iconImage = benchIcon,
-        iconColor = const(palette.poiBench),
-        iconHaloColor = const(palette.poiHalo),
-        iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)
-    )
+internal fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: OpenHikesVectorPalette) {
+    // Both archives use the same named SDF sprites. Repeated off-screen captures with
+    // asynchronously registered painters could put the toilets symbol on a water point.
     SymbolLayer(
         id = "$idPrefix-primary",
         source = source,
@@ -815,15 +777,20 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
         ),
         iconImage = switch(
             input = feature["kind"],
-            case(label = OpenHikesPoiStyle.WATER_KINDS, output = waterIcon),
-            case(label = OpenHikesPoiStyle.TOILET_KINDS, output = toiletsIcon),
-            case(label = OpenHikesPoiStyle.SHELTER_KINDS, output = shelterIcon),
-            case(label = OpenHikesPoiStyle.VIEWPOINT_KINDS, output = viewpointIcon),
-            case(label = OpenHikesPoiStyle.PARKING_KINDS, output = parkingIcon),
-            case(label = OpenHikesPoiStyle.CAMP_KINDS, output = campIcon),
-            case(label = OpenHikesPoiStyle.HOSPITAL_KINDS, output = hospitalIcon),
-            case(label = OpenHikesPoiStyle.TRANSIT_STATION_KINDS, output = trainIcon),
-            fallback = waterIcon
+            case(label = OpenHikesPoiStyle.TOILET_KINDS, output = image("openhikes-toilets")),
+            case(label = OpenHikesPoiStyle.SHELTER_KINDS, output = image("openhikes-shelter")),
+            case(label = OpenHikesPoiStyle.VIEWPOINT_KINDS, output = image("openhikes-viewpoint")),
+            case(label = OpenHikesPoiStyle.CAMP_KINDS, output = image("openhikes-camp")),
+            case(label = OpenHikesPoiStyle.HOSPITAL_KINDS, output = image("openhikes-hospital")),
+            case(
+                label = OpenHikesPoiStyle.TRANSIT_STATION_KINDS,
+                output = switch(
+                    input = feature["kind_detail"],
+                    case(label = "aerialway", output = image("openhikes-lift")),
+                    fallback = image("openhikes-train")
+                )
+            ),
+            fallback = image("openhikes-water")
         ),
         iconColor = switch(
             input = feature["kind"],
@@ -831,57 +798,10 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
             case(label = OpenHikesPoiStyle.TOILET_KINDS, output = const(palette.poiToilets)),
             case(label = OpenHikesPoiStyle.SHELTER_KINDS, output = const(palette.poiShelter)),
             case(label = OpenHikesPoiStyle.VIEWPOINT_KINDS, output = const(palette.poiViewpoint)),
-            case(label = OpenHikesPoiStyle.PARKING_KINDS, output = const(palette.poiParking)),
             case(label = OpenHikesPoiStyle.CAMP_KINDS, output = const(palette.poiCamp)),
             case(label = OpenHikesPoiStyle.HOSPITAL_KINDS, output = const(palette.poiMedical)),
             case(label = OpenHikesPoiStyle.TRANSIT_STATION_KINDS, output = const(palette.poiTransit)),
             fallback = const(palette.poiWater)
-        ),
-        iconHaloColor = const(palette.poiHalo),
-        iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)
-    )
-}
-
-/**
- * Pharmacies, bus stops, hotels, restaurants and cafés by icon, in [OpenHikesVectorLayerSlot.DETAILS]
- * under the hiking routes, so a town's everyday points never take a route sign's place.
- */
-@Composable
-@MaplibreComposable
-private fun OpenHikesAmenityPoiLayers(source: VectorSource, idPrefix: String, palette: OpenHikesVectorPalette) {
-    val amenitySize = DpSize(AMENITY_POI_ICON_SIZE_DP.dp, AMENITY_POI_ICON_SIZE_DP.dp)
-    val pharmacyIcon = image(openHikesIconPainter(OpenHikesIcons.PoiPharmacy), size = amenitySize, drawAsSdf = true)
-    val busIcon = image(openHikesIconPainter(OpenHikesIcons.PoiBus), size = amenitySize, drawAsSdf = true)
-    val hotelIcon = image(openHikesIconPainter(OpenHikesIcons.PoiHotel), size = amenitySize, drawAsSdf = true)
-    val restaurantIcon = image(openHikesIconPainter(OpenHikesIcons.PoiRestaurant), size = amenitySize, drawAsSdf = true)
-    val cafeIcon = image(openHikesIconPainter(OpenHikesIcons.PoiCafe), size = amenitySize, drawAsSdf = true)
-    SymbolLayer(
-        id = "$idPrefix-amenities",
-        source = source,
-        sourceLayer = "pois",
-        minZoom = AMENITY_POIS_MIN_ZOOM,
-        filter = switch(
-            input = feature["kind"],
-            case(label = OpenHikesPoiStyle.AMENITY_KINDS, output = const(true)),
-            fallback = const(false)
-        ),
-        iconImage = switch(
-            input = feature["kind"],
-            case(label = OpenHikesPoiStyle.PHARMACY_KINDS, output = pharmacyIcon),
-            case(label = OpenHikesPoiStyle.BUS_STOP_KINDS, output = busIcon),
-            case(label = OpenHikesPoiStyle.HOTEL_KINDS, output = hotelIcon),
-            case(label = OpenHikesPoiStyle.RESTAURANT_KINDS, output = restaurantIcon),
-            case(label = OpenHikesPoiStyle.CAFE_KINDS, output = cafeIcon),
-            fallback = restaurantIcon
-        ),
-        iconColor = switch(
-            input = feature["kind"],
-            case(label = OpenHikesPoiStyle.PHARMACY_KINDS, output = const(palette.poiMedical)),
-            case(label = OpenHikesPoiStyle.BUS_STOP_KINDS, output = const(palette.poiTransit)),
-            case(label = OpenHikesPoiStyle.HOTEL_KINDS, output = const(palette.poiLodging)),
-            case(label = OpenHikesPoiStyle.RESTAURANT_KINDS, output = const(palette.poiFood)),
-            case(label = OpenHikesPoiStyle.CAFE_KINDS, output = const(palette.poiFood)),
-            fallback = const(palette.poiFood)
         ),
         iconHaloColor = const(palette.poiHalo),
         iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)
@@ -903,9 +823,6 @@ private fun OpenHikesSummitLayer(
     minZoom: Float,
     palette: OpenHikesVectorPalette
 ) {
-    val summitSize = DpSize(SUMMIT_ICON_SIZE_DP.dp, SUMMIT_ICON_SIZE_DP.dp)
-    val peakIcon = image(openHikesIconPainter(OpenHikesIcons.PoiPeak), size = summitSize, drawAsSdf = true)
-    val saddleIcon = image(openHikesIconPainter(OpenHikesIcons.PoiSaddle), size = summitSize, drawAsSdf = true)
     SymbolLayer(
         id = "$idPrefix-summits",
         source = source,
@@ -921,8 +838,8 @@ private fun OpenHikesSummitLayer(
         ),
         iconImage = switch(
             input = feature["kind"],
-            case(label = OpenHikesPoiStyle.SADDLE_KINDS, output = saddleIcon),
-            fallback = peakIcon
+            case(label = OpenHikesPoiStyle.SADDLE_KINDS, output = image("openhikes-saddle")),
+            fallback = image("openhikes-peak")
         ),
         iconColor = const(palette.labelLandmark),
         iconHaloColor = const(palette.poiHalo),

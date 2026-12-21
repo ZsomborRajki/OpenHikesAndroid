@@ -12,6 +12,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchWalkClock
 import com.google.common.truth.Truth.assertThat
@@ -56,7 +57,7 @@ class PhoneRecordingTileTitleFitTest {
 
     @Test
     fun everyTitleFitsOneLineOnASmallWatchInEveryLanguage() {
-        val misfits = SHIPPED_LOCALES.flatMap { tag ->
+        val misfits = declaredAppLocaleTags().flatMap { tag ->
             listOf(DEFAULT_FONT_SCALE, LARGEST_FONT_SCALE).flatMap { fontScale ->
                 val resources = configured(Locale.forLanguageTag(tag), fontScale).resources
                 val phone = STATES.map { PhoneRecordingTileContent.from(resources, it, nowMonotonicMillis = 0L) }
@@ -105,12 +106,6 @@ class PhoneRecordingTileTitleFitTest {
         const val TITLE_WIDTH = 110
         const val DEFAULT_FONT_SCALE = 1f
         const val LARGEST_FONT_SCALE = 1.24f
-
-        /** `app/src/main/res/xml/locales_config.xml`, the languages the watch's strings ship in. */
-        val SHIPPED_LOCALES = listOf(
-            "en-US", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt-BR",
-            "pt-PT", "sv", "ja"
-        )
 
         private fun hike(state: WatchPhoneRecordingState) = WatchPhoneLinkState().received(
             WatchPhoneRecording(

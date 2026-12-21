@@ -38,8 +38,8 @@ import androidx.glance.unit.ColorProvider
 import androidx.glance.unit.ResourceColorProvider
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.MainActivity
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RegionalUnits
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.core.model.TrailWidgetPolicy
@@ -110,7 +110,8 @@ class TrailStatsGlanceWidgetTest {
         // TalkBack hears every line, the one the size dropped too.
         onNode(
             hasContentDescription(
-                "62 percent hiked, 95 meters still to climb, 945 meters now · top 1,040 meters, 14 degrees Celsius"
+                "62 percent hiked, Toward the trail end, 95 meters still to climb, " +
+                    "945 meters now · top 1,040 meters, 14 degrees Celsius"
             )
         ).assertExists()
     }
@@ -192,7 +193,7 @@ class TrailStatsGlanceWidgetTest {
     }
 
     @Test
-    fun aRouteWithHeightsThatStandForNoneDrawsNoLineOfThem() = runGlanceAppWidgetUnitTest {
+    fun aSeaLevelRouteShowsItsZeroHeights() = runGlanceAppWidgetUnitTest {
         setContext(context)
         setAppWidgetSize(TrailStatsGlanceWidget.MEDIUM_SIZE)
         val idle = TrailWidgetPreviewData.idleTrailEntry()
@@ -206,8 +207,7 @@ class TrailStatsGlanceWidgetTest {
         provideComposable { StatsContent(idle.copy(trail = zeros)) }
 
         onNode(hasText("8.4 km")).assertExists()
-        onNode(hasText("Lowest")).assertDoesNotExist()
-        onNode(hasText("0 m")).assertDoesNotExist()
+        onNode(hasText("Lowest 0 m · top 0 m")).assertExists()
     }
 
     @Test
@@ -383,6 +383,19 @@ class TrailStatsGlanceWidgetTest {
     }
 
     @Test
+    fun aSystemRegionChangeReachesBothWidgetsEvenWhenNoSessionIsRunning() {
+        val receivers = context.packageManager.queryBroadcastReceivers(
+            Intent(Intent.ACTION_LOCALE_CHANGED).setPackage(context.packageName),
+            0
+        )
+
+        assertThat(receivers.map { it.activityInfo.name }).containsAtLeast(
+            TrailGlanceWidgetReceiver::class.java.name,
+            TrailStatsWidgetReceiver::class.java.name
+        )
+    }
+
+    @Test
     fun androidsClockSettingBroadcastReachesTheTrailStatsWidget() {
         val receivers = context.packageManager.queryBroadcastReceivers(
             Intent(Intent.ACTION_TIME_CHANGED).setPackage(context.packageName),
@@ -461,7 +474,7 @@ class TrailStatsGlanceWidgetTest {
     @androidx.compose.runtime.Composable
     private fun StatsContent(entry: TrailWidgetEntry, is24Hour: Boolean = false) {
         GlanceTheme {
-            TrailStatsWidgetContent(entry = entry, distanceUnit = DistanceUnit.METRIC, is24Hour = is24Hour)
+            TrailStatsWidgetContent(entry = entry, units = RegionalUnits(), is24Hour = is24Hour)
         }
     }
 

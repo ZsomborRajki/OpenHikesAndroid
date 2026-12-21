@@ -11,6 +11,7 @@ import android.os.LocaleList
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.R
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -38,7 +39,7 @@ class WatchFigureFormatterTest {
      */
     @Test
     fun everyLanguageKeepsAFigureWithItsUnit() {
-        for (tag in SHIPPED_LOCALES) {
+        for (tag in declaredAppLocaleTags()) {
             val resources = resources(Locale.forLanguageTag(tag))
             val figures = listOf(
                 WatchFigureFormatter.distance(resources, 140.0, DistanceUnit.METRIC),
@@ -129,10 +130,53 @@ class WatchFigureFormatterTest {
             .isEqualTo("3.2 miles")
     }
 
+    @Test
+    fun distanceDrawsAndSpeaksWholeMajorUnitsFromOneHundred() {
+        val english = resources(Locale.US)
+        val metric = DistanceUnit.METRIC
+        val imperial = DistanceUnit.IMPERIAL
+        val distances = listOf(
+            Triple(99_950.0, metric, "100.0\u00A0km" to "100.0 kilometers"),
+            Triple(100_000.0, metric, "100\u00A0km" to "100 kilometers"),
+            Triple(123_400.0, metric, "123\u00A0km" to "123 kilometers"),
+            Triple(160_934.4, imperial, "100\u00A0mi" to "100 miles"),
+            Triple(200_000.0, imperial, "124\u00A0mi" to "124 miles")
+        )
+        for ((meters, unit, expected) in distances) {
+            assertThat(WatchFigureFormatter.distance(english, meters, unit)).isEqualTo(expected.first)
+            assertThat(WatchFigureFormatter.spokenDistance(english, meters, unit)).isEqualTo(expected.second)
+        }
+    }
+
+    @Test
+    fun anUnshippedLanguageKeepsItsDigitsAndPercentBesideEnglishWords() {
+        val arabic = resources(Locale.forLanguageTag("ar-EG"))
+        val locale = arabic.figureLocale
+        val afternoon = 1_781_535_900_000L // 2026-06-15 15:05 UTC
+
+        assertThat(arabic.getString(R.string.tile_open)).isEqualTo("Open")
+        assertThat(WatchFigureFormatter.clock(3_754.0, locale)).isEqualTo("١:٠٢:٣٤")
+        assertThat(WatchFigureFormatter.percent(0.25, locale)).isEqualTo("٢٥٪\u061C")
+        assertThat(
+            WatchFigureFormatter.timeOfDay(afternoon, afternoon, ZoneOffset.UTC, locale, is24Hour = false)
+                .replace('\u202F', ' ')
+                .replace('\u00A0', ' ')
+        ).isEqualTo("٣:٠٥ PM")
+    }
+
+    @Test
+    fun fallbackDistancesKeepTheConfiguredGrouping() {
+        val bulgarian = resources(Locale.forLanguageTag("bg-BG"))
+        assertThat(WatchFigureFormatter.distance(bulgarian, 1_234_000.0, DistanceUnit.METRIC))
+            .isEqualTo("1234\u00A0km")
+        assertThat(WatchFigureFormatter.spokenDistance(bulgarian, 1_234_000.0, DistanceUnit.METRIC))
+            .isEqualTo("1234 kilometers")
+    }
+
     /** Every language rounds its spoken figure as it draws it, and speaks a unit's name, not its symbol. */
     @Test
     fun everyLanguageSpeaksTheFigureItDraws() {
-        for (tag in SHIPPED_LOCALES) {
+        for (tag in declaredAppLocaleTags()) {
             val locale = Locale.forLanguageTag(tag)
             val resources = resources(locale)
             for ((meters, unit) in listOf(140.0 to DistanceUnit.METRIC, 5_449.0 to DistanceUnit.METRIC)) {
@@ -184,8 +228,7 @@ class WatchFigureFormatterTest {
 
     /**
      * A figure half-way between the two it could round to is drawn and spoken as the same one, in
-     * every language and unit: the formatter rounds it once, so neither number engine rounds it again
-     * its own way. Half-way goes to the even neighbor, as a device's engines round.
+     * every language and unit. Half-way goes to the even neighbor.
      */
     @Test
     fun aHalfWayFigureIsDrawnAndSpokenAsOneValue() {
@@ -209,7 +252,7 @@ class WatchFigureFormatterTest {
         val halfWays = expected.keys.map { it to DistanceUnit.METRIC } +
             listOf(1.05, 1.15, 1.95, 9.95, 99.95).map { it * METERS_PER_MILE to DistanceUnit.IMPERIAL } +
             listOf(140.5, 141.5, 527.5).map { it / FEET_PER_METER to DistanceUnit.IMPERIAL }
-        for (tag in SHIPPED_LOCALES) {
+        for (tag in declaredAppLocaleTags()) {
             val resources = resources(Locale.forLanguageTag(tag))
             for ((meters, unit) in halfWays) {
                 val drawn = WatchFigureFormatter.distance(resources, meters, unit).substringBefore('\u00A0')
@@ -232,7 +275,7 @@ class WatchFigureFormatterTest {
         }
         assertThat(WatchFigureFormatter.minutes(english, 7_199.0)).isEqualTo("1\u00A0h 59\u00A0min")
         assertThat(WatchFigureFormatter.spokenMinutes(english, 7_199.0)).isEqualTo("1 hour 59 minutes")
-        for (tag in SHIPPED_LOCALES) {
+        for (tag in declaredAppLocaleTags()) {
             val locale = Locale.forLanguageTag(tag)
             val resources = resources(locale)
             val wide = MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.WIDE)
@@ -255,11 +298,5 @@ class WatchFigureFormatterTest {
     private companion object {
         const val METERS_PER_MILE = 1609.344
         const val FEET_PER_METER = 3.280839895
-
-        /** `app/src/main/res/xml/locales_config.xml`, the languages the watch's strings ship in. */
-        val SHIPPED_LOCALES = listOf(
-            "en-US", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt-BR",
-            "pt-PT", "sv", "ja"
-        )
     }
 }

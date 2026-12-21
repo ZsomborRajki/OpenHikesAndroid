@@ -4,11 +4,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ElevatedAssistChip
@@ -27,23 +27,27 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapControlBorder
+import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.R as HikesR
 
-private val HomeChipSpacing = 8.dp
+private val HomeChipSpacing = 6.dp
+private val HomeChipElevation = 2.dp
+private val HomeChipRowTopPadding = 6.dp
 
-/** Chips are 32dp tall by default; hikers tap these with gloves, on the move. */
-private val HomeChipMinHeight = 48.dp
-private val HomeChipRowVerticalPadding = 4.dp
+// A 20dp label plus padding makes a 36dp pill. Material reserves a 48dp touch target around
+// it, and the pill grows with the label at large font scales.
+private val HomeChipContentPadding = PaddingValues(start = 10.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
 
 /**
  * Height the chip row takes at default font scale. Only a first-frame estimate: the row reports
  * its measured height, because chips grow with the hiker's font scale.
  */
-internal val HomeChipRowDefaultExtent = HomeChipMinHeight + HomeChipRowVerticalPadding * 2
+internal val HomeChipRowDefaultExtent = 48.dp + HomeChipRowTopPadding
 
 /** Insets of the chip row where it floats over the map, lined up with the search pill above. */
-internal val HomeChipRowOverMapPadding = PaddingValues(horizontal = 12.dp, vertical = HomeChipRowVerticalPadding)
+internal val HomeChipRowOverMapPadding = PaddingValues(start = 12.dp, top = HomeChipRowTopPadding, end = 12.dp)
 
 /**
  * The home screen's shortcut chips: *Community trails* switches the sheet and the map between the
@@ -82,7 +86,7 @@ internal fun HomeChipRow(
     chips: HomeChipsState,
     floatsOverMap: Boolean,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(vertical = HomeChipRowVerticalPadding)
+    contentPadding: PaddingValues = PaddingValues(vertical = 4.dp)
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(HomeChipSpacing),
@@ -134,17 +138,21 @@ private fun CommunityChip(isSelected: Boolean, floatsOverMap: Boolean, onToggle:
             modifier = Modifier.size(FilterChipDefaults.IconSize)
         )
     }
-    val chipModifier = Modifier
-        .defaultMinSize(minHeight = HomeChipMinHeight)
-        .testTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY)
+    val chipModifier = Modifier.testTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY)
     if (floatsOverMap) {
         ElevatedFilterChip(
             selected = isSelected,
             onClick = onToggle,
             label = label,
             leadingIcon = leadingIcon,
+            shape = CircleShape,
+            contentPadding = HomeChipContentPadding,
+            elevation = FilterChipDefaults.elevatedFilterChipElevation(elevation = HomeChipElevation),
+            border = MaterialTheme.colorScheme.mapControlBorder,
             colors = FilterChipDefaults.elevatedFilterChipColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                containerColor = MaterialTheme.colorScheme.mapControlSurface,
+                labelColor = MaterialTheme.colorScheme.onSurface,
+                iconColor = MaterialTheme.colorScheme.onSurfaceVariant
             ),
             modifier = chipModifier
         )
@@ -154,6 +162,8 @@ private fun CommunityChip(isSelected: Boolean, floatsOverMap: Boolean, onToggle:
             onClick = onToggle,
             label = label,
             leadingIcon = leadingIcon,
+            shape = CircleShape,
+            contentPadding = HomeChipContentPadding,
             modifier = chipModifier
         )
     }
@@ -175,20 +185,31 @@ private fun HomeShortcutChip(
             modifier = Modifier.size(AssistChipDefaults.IconSize)
         )
     }
-    val chipModifier = Modifier
-        .defaultMinSize(minHeight = HomeChipMinHeight)
-        .testTag(testTag)
+    val chipModifier = Modifier.testTag(testTag)
     if (floatsOverMap) {
         ElevatedAssistChip(
             onClick = onClick,
             label = label,
             leadingIcon = leadingIcon,
+            shape = CircleShape,
+            contentPadding = HomeChipContentPadding,
+            elevation = AssistChipDefaults.elevatedAssistChipElevation(elevation = HomeChipElevation),
+            border = MaterialTheme.colorScheme.mapControlBorder,
             colors = AssistChipDefaults.elevatedAssistChipColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                containerColor = MaterialTheme.colorScheme.mapControlSurface,
+                labelColor = MaterialTheme.colorScheme.onSurface,
+                leadingIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant
             ),
             modifier = chipModifier
         )
     } else {
-        AssistChip(onClick = onClick, label = label, leadingIcon = leadingIcon, modifier = chipModifier)
+        AssistChip(
+            onClick = onClick,
+            label = label,
+            leadingIcon = leadingIcon,
+            shape = CircleShape,
+            contentPadding = HomeChipContentPadding,
+            modifier = chipModifier
+        )
     }
 }

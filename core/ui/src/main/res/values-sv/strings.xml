@@ -189,6 +189,8 @@
     <string name="trail_widget_walk_paused">Pausad · %1$s vandrat</string>
     <string name="trail_widget_walk_left">%1$s vandrat · %2$s kvar</string>
     <string name="trail_widget_walk_paused_left">Pausad · %1$s vandrat · %2$s kvar</string>
+    <string name="trail_widget_toward_start">Mot ledens början</string>
+    <string name="trail_widget_toward_end">Mot ledens slut</string>
     <string name="trail_widget_trail_left">%1$s · %2$s kvar</string>
     <string name="trail_widget_recording">Spelar in vandring</string>
     <string name="trail_widget_recording_paused">Inspelningen pausad</string>
@@ -262,4 +264,8 @@
     <string name="place_filter_save_dismiss">Stäng</string>
     <string name="place_filter_save_try_again">Försök igen</string>
     <string name="community_listing_route_not_loaded">Rutten har inte lästs in</string>
+    <string name="offline_download_status_waiting_wifi">Väntar på Wi-Fi</string>
+    <string name="offline_download_status_paused_conserving">Pausad tills Batterisparläge är av och enheten har svalnat</string>
+    <string name="offline_download_status_downloading">%1$s av %2$s</string>
+    <string name="offline_download_status_checking">Kontrollerar…</string>
 </resources>

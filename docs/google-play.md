@@ -81,9 +81,8 @@ sensitive-permission declarations are missing.
    `ACCESS_BACKGROUND_LOCATION`.
 4. **The foreground service started from the background** (section 5.12.4, the arrival check).
    Recommendation: declare it as Geofencing, as written. It is an approval risk.
-5. **Photo access** (sections 5.12.3 and 7). Recommendation: move *Find Photos of This Hike* to the
-   Photo Picker before the first closed test. The record holds the strongest honest declaration
-   for the app as it is.
+5. **Photo access** (sections 5.12.3 and 7). The phone uses Android’s Photo Picker for
+   *Find Photos of This Hike*. The release does not need a photo permission declaration.
 6. **Recording on the watch** (sections 5.12.1, 5.12.4, 8 and 9). Recommendation: declare it as a
    task of the `location` foreground service, as written, with a video recorded on a watch, and
    name it in the listing.
@@ -192,9 +191,6 @@ Console form, if any, asks about it. `GooglePlayRecordTest` reads only the rows 
 |---|---|---|
 | Permission | `android.permission.INTERNET` | Maps, weather, places, photos and shared links (section 4). No form. |
 | Permission | `android.permission.ACCESS_NETWORK_STATE` | Checks for offline and Data Saver before any request. No form. |
-| Permission | `android.permission.READ_MEDIA_IMAGES` | *Find Photos of This Hike*. Photo and video permissions declaration (sections 5.12.3 and 7). |
-| Permission | `android.permission.READ_MEDIA_VISUAL_USER_SELECTED` | Android’s *Select photos* (partial access) for the same screen. Covered by the same declaration. |
-| Permission | `android.permission.ACCESS_MEDIA_LOCATION` | Reads the EXIF location of photos that screen finds, on the phone. Covered by the same declaration. |
 | Permission | `android.permission.health.WRITE_EXERCISE` | *Save Hikes to Health Connect*: the hiking session. Health apps declaration (section 5.10). |
 | Permission | `android.permission.health.WRITE_EXERCISE_ROUTE` | The session’s route. Health apps declaration. |
 | Permission | `android.permission.health.WRITE_DISTANCE` | The hike’s distance. Health apps declaration. |
@@ -273,7 +269,7 @@ be shared” is not sharing either.
 
 | Host | Run by | What can place the hiker | When | Data safety reading | Privacy policy |
 |---|---|---|---|---|---|
-| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed | Whenever the map or an analysis needs them | First party: collected, not shared | §2, §5 |
+| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker, and **the path (routing) squares the hiker is in or next to** while recording | When the map or an analysis needs them. Path squares are fetched **automatically** while recording, on unmetered connections and only when Battery Saver is off and Android reports no severe heat. Other path-square fetches can use metered connections when Data Saver allows them. These cover GPS gaps at Stop, when a later launch or *Try again* saves a stopped recording, or when sharing a kept recording as GPX (before Android’s share sheet opens). They also cover following with *Junction Warnings* on (only after the app comes to the front for walks started in the background), sending a trail to the watch or checking it for updates, opening a community trail or a hike not analyzed yet, difficulty coloring, Edit Route, and Trail Maker. | First party: collected, not shared | §2, §5, §12 |
 | `openhikes.app` | The developer | Nothing: a shared link’s id | When a shared link is opened | Not location | §8 |
 | `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates | Only after the hiker picks the Liberty or OpenStreetMap style; OpenStreetMap’s Map Modes previews show a fixed valley | User-initiated: the hiker chose a style named for its provider. Not shared | §2 |
 | `api.open-meteo.com` | Open-Meteo | **The hiker’s own position**, and places and trails the hiker opens | The hiker’s position **automatically**, at launch and as they move, once location is allowed; a place or trail when the hiker opens it | **Shared**: no action of the hiker asks for the automatic forecast, and no processing terms bind the provider to the developer | §3 |
@@ -384,8 +380,8 @@ Google’s definitions decide each answer (section 12, *Data safety section*):
 
 | Data type | Collected | Shared | Processed ephemerally | Required or optional | Purposes | What, in short | Privacy policy |
 |---|---|---|---|---|---|---|---|
-| Location → Approximate location | Yes | No | No | Optional | App functionality | Map tile and grid-square coordinates, sent to the developer, its processors, and the map providers the hiker picked (section 4). | §2, §5 |
-| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, and Commons searched along a saved hike’s line (section 4). Also shared: the route of each hike written to Health Connect (judgment 6). Collected, not shared: positions sent on the hiker’s own action, and a hike the watch recorded, sent to the phone (judgment 5). | §3, §4, §5, §6, §9, §10, §17 |
+| Location → Approximate location | Yes | No | No | Optional | App functionality | Map tile and grid-square coordinates, sent to the developer, its processors, and the map providers the hiker picked (section 4). They include the path squares around the hiker, fetched automatically while recording, except at very high latitudes (judgment 1). | §2, §5 |
+| Location → Precise location | Yes | Yes | No | Optional | App functionality | Shared: the automatic forecast for the hiker’s position, and Commons searched along a saved hike’s line (section 4). Also shared: the route of each hike written to Health Connect (judgment 6). Collected, not shared: positions sent on the hiker’s own action, a hike the watch recorded and sent to the phone (judgment 5), and path squares smaller than 3 km² at very high latitudes (judgment 1). | §2, §3, §4, §5, §6, §9, §10, §17 |
 | Health and fitness → Fitness info | Yes | Yes | No | Optional | App functionality | Collected: a phone recording’s time and distance, sent to the hiker’s watch, and a hike the watch recorded, sent to the phone (judgment 5). Shared: hiking sessions written to Health Connect once the hiker turns on *Save Hikes to Health Connect* (judgment 6). | §9, §12, §17 |
 | App activity → Other user-generated content | Yes | No | No | Optional | App functionality | A hike’s title sent to the watch, a trail’s name sent back with a watch hike, and a rating or review written in Google Play’s review card (judgment 8). | §12, §14, §17 |
 
@@ -432,7 +428,12 @@ leaves *data shared*.
    party without the hiker’s choice, so approximate location is not. (A tile at the zoom of a
    trail map covers less than Google’s 3 km², so a map following the hiker also tells the tile
    hosts a precise position. That changes no answer: precise location is already collected and
-   shared, and every tile host is the developer or the hiker’s choice.) Location is *not* ephemeral:
+   shared, and every tile host is the developer or the hiker’s choice.) The path squares fetched
+   around the hiker while recording are zoom 12 tiles. At 45° latitude a square covers about 48 km²
+   and is approximate location under Google’s definition. Near the poles, beyond about 80°
+   latitude, a square can cover less than 3 km² and count as precise location. Each request names
+   the square by its grid coordinates and goes only to the developer’s server. The fetch is
+   automatic and counts as collection. Location is *not* ephemeral:
    Google defines ephemeral as data “only stored in memory and retained for no longer than
    necessary to service the specific request in real-time”, and the developer cannot vouch for
    those providers’ logs or, until the deletion question is answered, its own. The privacy policy
@@ -440,16 +441,19 @@ leaves *data shared*.
    nothing that contradicts this sorting.
 2. **Location is optional.** Location permission is asked for only when the hiker taps My Location,
    starts recording or following on the phone or the watch, or turns on Background Trail Tracking.
-   Commons photos for hikes can be turned off in Settings, and Data Saver or no signal stops every
-   request. Google calls data optional “where a user has control over its collection and can use the
-   app without providing it”.
+   Commons photos for hikes can be turned off in Settings. OpenHikes skips path-square requests
+   when offline or when Data Saver restricts a metered connection. Path squares around a recording
+   have no switch of their own. An installed offline download that covers the area can supply those
+   squares without a request. Google calls data optional
+   “where a user has control over its collection and can use the app without providing it”.
 3. **No purchase history.** The app sells nothing and asks Google Play about no purchase (#398).
 4. **No billing library.** The Play Billing Library, and the logs it uploaded, left the app with
    OpenHikes Pro (#398).
 5. **The watch link counts as collection, not sharing.** Messages leave the device they start on,
-   in both directions: the phone sends a recording’s figures and trails to the watch (§12), and the
-   watch sends a hike it recorded on its own, with every kept position, its times and its pause
-   marks, to the phone (§17). They go only to the hiker’s own nearby device, never to the developer
+   in both directions: the phone sends a recording’s figures and state (including when it ends)
+   and trails to the watch (§12), and the watch sends a hike it recorded on its own, with every
+   kept position, its times and its pause marks, to the phone (§17). They go only to the hiker’s
+   own nearby device, never to the developer
    or a server. Google defines collection as transmitting data off the device, and its only
    exemption for data that leaves it is end-to-end encryption, where “the encrypted data must not be
    readable by any intermediary entity”, which a link relayed by Google Play services is not. So
@@ -664,7 +668,7 @@ description. The proposed full description in section 9 carries the disclosure�
 
 **Video (Owner),** 30 seconds or less, on YouTube:
 
-1. Settings → *Recording & Trail* → turn on **Background Trail Tracking**.
+1. Settings → *Notifications & Tracking* → turn on **Background Trail Tracking**.
 2. The in-app disclosure appears. Tap **Continue**.
 3. Android’s while-in-use location prompt.
 4. Android’s notifications prompt.
@@ -677,14 +681,9 @@ description. The proposed full description in section 9 carries the disclosure�
 
 #### 5.12.3 Photo and video permissions
 
-This is written for the app as it is. Section 7 covers whether Play is likely to accept it, and the
-alternative.
-
-- **Core feature that needs the permission:** *Find Photos of This Hike*, on a hike’s screen and on
-  a finished walk.
-- **Why the Photo Picker is not enough:**
-
-  > OpenHikes pins a hiker’s photos to where on the trail they were taken. Find Photos of This Hike looks through the device’s photo library for the photos taken during a recorded hike’s hours. It places each photo on the route by its capture time, and checks it against its EXIF location when there is one. The Android Photo Picker cannot do this. An app cannot ask it for photos taken in a time window, it removes the EXIF location unless the user opts in (and only on newer Android versions), and the hiker would have to find a six-hour hike’s photos among thousands by hand, which is the work this feature saves. Access is read-only, on the device, and happens only when the hiker opens the screen. Nothing is uploaded or added until the hiker taps Add. Partial access (“Select photos”) works, and the screen offers “Select More Photos…”. A hiker who declines can still add photos with the Photo Picker from the hike’s Add Photos action.
+No declaration is needed. The phone accesses user-selected images through Android’s Photo Picker
+(§7). Both release bundles are checked for storage, broad and selected media, and media-location
+permissions before upload.
 
 #### 5.12.4 Foreground service: `location`
 
@@ -730,46 +729,14 @@ payments profile and no subscription, and the release manifest holds no billing 
 
 ## 7. Find Photos of This Hike and the photo permissions policy
 
-**What the feature does today:**
+The hiker chooses candidate images in Android’s Photo Picker. OpenHikes matches those images to
+the saved hike or its finished walks on the device, using the embedded capture time and camera
+location when Android provides it. The hiker reviews the matches and taps **Add** to attach the
+selected ones. **Add Photos** on the hike offers manual attachment.
 
-- It asks for `READ_MEDIA_IMAGES`, `READ_MEDIA_VISUAL_USER_SELECTED` and `ACCESS_MEDIA_LOCATION`
-  (`PhotoDiscoveryScreen`).
-- It queries `MediaStore` for photos taken in the hike’s time window and reads their EXIF location
-  (`AndroidPhotoLibrarySource`).
-- It matches them to the route by time and place on the phone (`LibraryPhotoMatcher`).
-- It adds only the photos the hiker selects.
-- With *Select photos* it searches only what the hiker shared, and offers “Select More Photos…”.
-- If access is denied, the screen points to Settings. The picker stays available elsewhere on the
-  hike (*Add Photos*).
-
-**Policy:** Google allows `READ_MEDIA_IMAGES` only when system pickers cannot provide the app’s core
-functionality, for “apps whose core functionality revolves around broad access to Photos and
-Videos”. One-time or infrequent access should use the picker. The declaration has to explain why the
-picker won’t do.
-
-**Assessment: Play is unlikely to accept this.** OpenHikes’s core functionality is maps, recording
-and trails. Finding a hike’s photos is a secondary feature, used once per hike, which is the kind of
-infrequent use the policy sends to the picker. The declaration in section 5.12.3 makes the strongest
-honest case: matching by time and place is something the picker cannot do. But a rejection is the
-likely outcome. Internal testing may skip review, so the first internal build could go out with the
-feature as it is, but closed testing and production will be reviewed.
-
-**What a picker-only version would cost:**
-
-- No automatic search: the hiker picks the hike’s photos themselves in the picker.
-- The picker can highlight a day’s photos (`setHighlightSearchResultsParams`), but only on API
-  36.1, or with SDK extension 19, and later. Dates and places are searchable only through a cloud media
-  provider such as Google Photos, and there is no date-range filter.
-- Photo location reaches the app only if the hiker allows it in the picker, and only on API 37.1,
-  or with SDK extension 23, and later.
-- Picked photos could still be placed on the route by their capture time (the picker removes only
-  the location), but the app does not do that today.
-- Removing the permission would drop all three photo permissions from the manifest, the photo
-  declaration, and the *Photo Access Off* states.
-
-**Recommendation:** move *Find Photos of This Hike* to the picker before the first closed test, and
-place picked photos by capture time. The choice is the owner’s. This pull request does not change
-the feature.
+The picker grants access to the chosen images without a photo or media-location permission. This
+follows Google Play’s approach for occasional access to photos. See [Android Photo Picker](https://developer.android.com/training/data-storage/shared/photo-picker)
+and [Google Play’s photo and video permissions policy](https://support.google.com/googleplay/android-developer/answer/16935362).
 
 ## 8. Wear OS
 
@@ -943,8 +910,8 @@ All pages were read on **December 19, 2026**.
 | [Precise location: minimum scope and the location button](https://support.google.com/googleplay/android-developer/answer/17033915) | The precise location declaration and its dates |
 | [Background location](https://support.google.com/googleplay/android-developer/answer/9799150) | One feature, the disclosure template, the benefits, the video |
 | [Foreground service types](https://support.google.com/googleplay/android-developer/answer/13392821) | The declaration fields and use cases |
-| [Photo and video permissions](https://support.google.com/googleplay/android-developer/answer/14115180) and [the policy](https://support.google.com/googleplay/android-developer/answer/13986130) | Section 7 and the declaration |
-| [Android Photo Picker](https://developer.android.com/training/data-storage/shared/photo-picker) | What a picker-only version could do |
+| [Photo and video permissions](https://support.google.com/googleplay/android-developer/answer/16935362) and [the policy](https://support.google.com/googleplay/android-developer/answer/13986130) | Section 7 |
+| [Android Photo Picker](https://developer.android.com/training/data-storage/shared/photo-picker) | Section 7 |
 | [Health apps declaration](https://support.google.com/googleplay/android-developer/answer/14738291), [health-related permissions](https://support.google.com/googleplay/android-developer/answer/13996367), [Health Connect uses](https://support.google.com/googleplay/android-developer/answer/12991134) | Section 5.10 |
 | [Declare Health Connect access](https://developer.android.com/health-and-fitness/guides/health-connect/publish/declare-access) | Section 5.10 |
 | [In-App Review: data safety](https://developer.android.com/guide/playcore/in-app-review) | Data safety judgment 8 |

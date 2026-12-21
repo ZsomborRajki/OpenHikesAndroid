@@ -7,6 +7,7 @@ import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.model.TrailStroke
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,7 @@ data class MapTrailDraftOverlay(
     val previewCoordinates: List<GeoCoordinate> = emptyList(),
     val routeTimeBubble: MapTrailDraftTimeBubble? = null,
     val snapsToPaths: Boolean = true,
+    val drawing: Boolean = false,
     val draggedPinIndex: Int? = null,
     val draggedCoordinate: GeoCoordinate? = null,
     val shadedStretches: List<RouteShadeStretch> = emptyList(),
@@ -97,6 +99,8 @@ data class MapTrailDraftOverlay(
  * Callbacks bridging map long-presses, pin drags, pin taps, and alternative taps into Trail Maker.
  */
 interface TrailDraftMapInteractionHandler {
+    fun onStroke(stroke: TrailStroke) = Unit
+
     fun onDropPin(coordinate: GeoCoordinate, legEnds: TrailLegEnds?)
 
     fun onTapStopPin(waypointId: String)

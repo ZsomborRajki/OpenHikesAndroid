@@ -5,10 +5,6 @@ plugins {
     id("openhikes.android.screenshot")
 }
 
-// The languages the apps ship, the one list of them (TranslationCatalogTest holds every module's
-// strings to it).
-val localesConfig: File = rootProject.file("app/src/main/res/xml/locales_config.xml")
-
 android {
     namespace = "app.openhikes.wear"
 
@@ -27,15 +23,6 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
-    }
-
-    // The APK carries the shipped languages' resources and no others. The libraries bring about
-    // eighty, and Android picks a language from a watch's list by the resources the APK has: with
-    // Korean in it, a watch set to Korean, then German, takes the app's words from the default,
-    // English, where German is shipped and listed. Filtered, it takes German, for every word and
-    // figure (WatchLanguageTest).
-    androidResources {
-        localeFilters += shippedLocaleFilters(localesConfig)
     }
 
     // The tile is ProtoLayout, not Compose: the screenshot engine renders its tile previews through
@@ -88,20 +75,7 @@ dependencies {
 // WatchLanguageTest reads the locales the app declares, so a locale added there runs it again rather
 // than passing from the build cache.
 tasks.withType<Test>().configureEach {
-    inputs.file(localesConfig)
+    inputs.file(rootProject.file("app/src/main/res/xml/locales_config.xml"))
         .withPropertyName("localesConfig")
         .withPathSensitivity(PathSensitivity.RELATIVE)
 }
-
-/**
- * The resource qualifiers of the locales [config] (a `locales_config.xml`) lists, `pt-BR` as
- * `pt-rBR`, so that a language added there is packaged without a second list to keep in step.
- */
-fun shippedLocaleFilters(config: File): List<String> = Regex("""<locale\s+android:name="([^"]+)"""")
-    .findAll(config.readText())
-    .map { match ->
-        val (language, region) = match.groupValues[1].split('-').let { it.first() to it.getOrNull(1) }
-        if (region == null) language else "$language-r$region"
-    }
-    .toList()
-    .also { check(it.isNotEmpty()) { "$config lists no locale" } }

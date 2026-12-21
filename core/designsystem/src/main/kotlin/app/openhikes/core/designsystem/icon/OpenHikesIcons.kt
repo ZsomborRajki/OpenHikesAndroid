@@ -13,6 +13,10 @@ object OpenHikesIcons {
 
     @DrawableRes val Settings: Int = R.drawable.ic_settings_24
 
+    @DrawableRes val Notifications: Int = R.drawable.ic_notifications_24
+
+    @DrawableRes val Storage: Int = R.drawable.ic_storage_24
+
     @DrawableRes val ArrowBack: Int = R.drawable.ic_arrow_back_24
 
     @DrawableRes val Add: Int = R.drawable.ic_add_24

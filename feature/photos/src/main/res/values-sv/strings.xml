@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Bilder från den här vandringen</string>
     <string name="photo_discovery_add">Lägg till</string>
     <string name="photo_discovery_add_count">Lägg till %1$d</string>
-    <string name="photo_discovery_searching">Letar igenom ditt bildbibliotek…</string>
+    <string name="photo_discovery_searching">Matchar dina valda bilder…</string>
     <string name="photo_discovery_importing">Lägger till %1$d av %2$d…</string>
     <string name="photo_discovery_select_all">Markera alla</string>
     <string name="photo_discovery_deselect_all">Avmarkera alla</string>
@@ -40,19 +40,14 @@
         <item quantity="one">%1$d av %2$d markerade</item>
         <item quantity="other">%1$d av %2$d markerade</item>
     </plurals>
-    <string name="photo_discovery_footnote">Matchade efter tid och plats då varje bild togs. Inget läggs till förrän du trycker på Lägg till.</string>
+    <string name="photo_discovery_footnote">Matchas efter när bilden togs och efter plats när den finns. Bilder läggs till först när du trycker på Lägg till.</string>
     <string name="photo_discovery_import_failed">Vissa bilder kunde inte läggas till. Försök att lägga till dem igen.</string>
-    <string name="photo_discovery_empty_title">Inga bilder hittades</string>
-    <string name="photo_discovery_empty_body">Inget i ditt bildbibliotek togs medan du var ute på den här vandringen – eller så finns allt som togs redan här.</string>
-    <string name="photo_discovery_limited_empty_title">Inga delade bilder från den här vandringen</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes kan bara se bilderna du har delat med appen, och ingen av dem togs under den här vandringen. Dela fler för att leta igen.</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes kan bara se de bilder du har delat med appen. Dela fler för att leta efter andra bilder från den här vandringen.</string>
+    <string name="photo_discovery_empty_title">Inga matchande bilder</string>
+    <string name="photo_discovery_empty_body">De valda bilderna matchar inte den här vandringen eller har redan lagts till. Du kan också lägga till bilder manuellt från vandringen.</string>
+    <string name="photo_discovery_choose_body">Välj bilder som du tog på den här vandringen. Du kan granska matchningarna innan du lägger till dem.</string>
+    <string name="photo_discovery_choose_button">Välj bilder</string>
+    <string name="photo_discovery_picker_failed">Vissa bilder kunde inte öppnas. Försök att välja dem igen.</string>
     <string name="photo_discovery_select_more">Välj fler bilder…</string>
-    <string name="photo_discovery_denied_title">Bildåtkomst av</string>
-    <string name="photo_discovery_denied_body">OpenHikes behöver läsa ditt bildbibliotek för att hitta bilder som togs under den här vandringen. Du kan slå på det i Inställningar.</string>
-    <string name="photo_discovery_open_settings">Öppna Inställningar</string>
-    <string name="photo_discovery_restricted_title">Bildåtkomst inte tillgänglig</string>
-    <string name="photo_discovery_restricted_body">Åtkomst till bildbiblioteket är avstängd för den här enheten, så OpenHikes kan inte leta efter bilder från den här vandringen.</string>
     <string name="photo_discovery_unsupported_title">Inga tider på den här rutten</string>
     <string name="photo_discovery_unsupported_body">Den här vandringens rutt registrerar inte när varje punkt nåddes, så bilder kan inte matchas mot den efter tid. Vandra den med OpenHikes så går det.</string>
     <string name="photo_discovery_read_failed_title">Det gick inte att söka</string>

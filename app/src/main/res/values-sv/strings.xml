@@ -50,6 +50,9 @@
     <string name="library_storage_temporary_body">OpenHikes kunde inte öppna sina sparade vandringar. Den här starten använder tillfällig lagring, så ändringar finns inte kvar efter en omstart. Befintliga data har inte rörts.</string>
     <string name="library_storage_temporary_recording">Det finns ett undantag. Om du spelar in en vandring nu finns den kvar på enheten och läggs till automatiskt när OpenHikes kan öppna dina sparade vandringar igen. Bara en vandring kan vänta åt gången. Du kan spela in en ny när den har sparats eller när du har raderat den.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
+    <string name="library_recovery_offer">Biblioteksfilen är skadad. Välj en säkerhetskopia från OpenHikes för att återställa dina vandringar. Du kan ta bort originalfilerna senare i Inställningar.</string>
+    <string name="library_recovery_ready">Säkerhetskopian har återställts. Dina vandringar visas nästa gång OpenHikes startas.</string>
+    <string name="library_recovery_failed">Det gick inte att återställa biblioteket. Originalfilerna finns kvar.</string>
     <string name="map_search_area_label">Sök i det här området</string>
     <string name="map_search_area_searching">Söker…</string>
     <string name="walk_started_pill_label">Vandringen startade på %1$s</string>

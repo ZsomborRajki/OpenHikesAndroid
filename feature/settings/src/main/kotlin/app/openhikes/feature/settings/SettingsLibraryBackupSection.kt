@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -16,6 +17,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -32,6 +38,8 @@ import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.model.RetainedLibraryState
+import app.openhikes.core.ui.testing.LibraryStorageTestTags
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ActionRowMinHeight = 56.dp
@@ -51,11 +59,12 @@ internal fun SettingsLibraryBackupSection(
     hasHikes: Boolean,
     onBackUpLibrary: () -> Unit,
     onRestoreLibrary: () -> Unit,
-    onDismissOutcome: () -> Unit
+    onDismissOutcome: () -> Unit,
+    retainedLibrary: RetainedLibraryState = RetainedLibraryState(),
+    onDeleteRetainedLibrary: () -> Unit = {}
 ) {
     val isIdle = state !is LibraryBackupState.Running
     SettingsSection(
-        title = stringResource(R.string.settings_section_backup),
         footer = stringResource(R.string.settings_backup_footer)
     ) {
         when (state) {
@@ -80,6 +89,50 @@ internal fun SettingsLibraryBackupSection(
             enabled = isIdle,
             onClick = onRestoreLibrary,
             testTag = OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY
+        )
+        if (retainedLibrary.hasFiles) {
+            SectionDivider()
+            RetainedLibraryAction(retainedLibrary, enabled = isIdle, onDelete = onDeleteRetainedLibrary)
+        }
+    }
+}
+
+@Composable
+private fun RetainedLibraryAction(state: RetainedLibraryState, enabled: Boolean, onDelete: () -> Unit) {
+    var asksToDelete by rememberSaveable { mutableStateOf(false) }
+    val summary = if (state.deleteFailed) {
+        R.string.settings_remove_recovery_failed
+    } else {
+        R.string.settings_recovery_files_summary
+    }
+    LibraryBackupActionRow(
+        title = stringResource(R.string.settings_remove_recovery_files),
+        summary = stringResource(summary),
+        enabled = enabled && !state.isDeleting,
+        onClick = { asksToDelete = true },
+        testTag = LibraryStorageTestTags.REMOVE_RETAINED_LIBRARY
+    )
+    if (asksToDelete) {
+        AlertDialog(
+            onDismissRequest = { asksToDelete = false },
+            title = { Text(text = stringResource(R.string.settings_remove_recovery_files)) },
+            text = { Text(text = stringResource(R.string.settings_remove_recovery_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        asksToDelete = false
+                        onDelete()
+                    },
+                    modifier = Modifier.testTag(LibraryStorageTestTags.CONFIRM_REMOVE_RETAINED_LIBRARY)
+                ) {
+                    Text(text = stringResource(R.string.settings_delete_saved_tiles_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { asksToDelete = false }) {
+                    Text(text = stringResource(R.string.settings_delete_saved_tiles_cancel))
+                }
+            }
         )
     }
 }
@@ -125,11 +178,11 @@ private fun LibraryBackupActionRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
+@ReadOnlyComposable
+internal fun backupProgressLabel(state: LibraryBackupState.Running): String {
     val total = state.totalHikes
-    val label = when (state.operation) {
+    return when (state.operation) {
         LibraryBackupOperation.BACK_UP -> if (total == null) {
             stringResource(R.string.settings_backup_running)
         } else {
@@ -141,6 +194,11 @@ private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
             pluralStringResource(R.plurals.settings_restore_progress, total, state.completedHikes, total)
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -148,7 +206,7 @@ private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
         verticalArrangement = Arrangement.spacedBy(StatusSpacing)
     ) {
         Text(
-            text = label,
+            text = backupProgressLabel(state),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }

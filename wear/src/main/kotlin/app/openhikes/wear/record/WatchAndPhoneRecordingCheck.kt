@@ -27,9 +27,11 @@ class WatchAndPhoneRecordingCheck @Inject constructor(
     private val recorder: Provider<WatchRecorder>,
     private val phone: PhoneRecordingRepository
 ) : WatchWalkRecordingCheck {
-    override suspend fun isRecording(): Boolean = recorder.get().state.value.needsService || isPhoneRecording()
+    override fun mayBeRecording(): Boolean =
+        recorder.get().state.value.needsService || phone.state.value.display != WatchPhoneRecordingDisplay.NotRecording
 
-    private suspend fun isPhoneRecording(): Boolean {
+    override suspend fun refreshIfUnknown() {
+        if (recorder.get().state.value.needsService) return
         val known = phone.state.value.display
         if (known == WatchPhoneRecordingDisplay.Checking || known == WatchPhoneRecordingDisplay.OutOfReach) {
             // Not heard in this process, or heard of as gone while the link has it in reach.
@@ -38,7 +40,6 @@ class WatchAndPhoneRecordingCheck @Inject constructor(
                 phone.state.first { it.display != WatchPhoneRecordingDisplay.Checking }
             }
         }
-        return phone.state.value.display is WatchPhoneRecordingDisplay.Active
     }
 
     private companion object {

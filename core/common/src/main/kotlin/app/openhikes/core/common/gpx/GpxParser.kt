@@ -5,6 +5,8 @@ import app.openhikes.core.model.GpxFileTrack
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.GpxTrack
+import app.openhikes.core.model.PlausibleElevation
+import app.openhikes.core.model.RouteCoordinate
 import java.io.ByteArrayInputStream
 import java.io.StringReader
 import javax.xml.XMLConstants
@@ -50,6 +52,31 @@ object GpxParser {
             is GpxParseResult.Failure -> result
             is GpxParseResult.Success -> GpxParseResult.Success(
                 result.value.keeping(result.value.tracks.indices.toList(), limits)
+            )
+        }
+
+    /**
+     * A standalone GPX import treats all-zero track heights as missing. Archives use the
+     * regular parser to round-trip the exported heights, including sea-level elevations.
+     */
+    fun parseContentsForImport(bytes: ByteArray): GpxParseResult<GpxFileContents> =
+        when (val parsed = parseContents(bytes)) {
+            is GpxParseResult.Failure -> parsed
+            is GpxParseResult.Success -> GpxParseResult.Success(
+                parsed.value.copy(
+                    tracks = parsed.value.tracks.map { fileTrack ->
+                        val route = fileTrack.track.route
+                        val cleaned = PlausibleElevation.clearingPlaceholderZeros(
+                            route,
+                            RouteCoordinate::elevationMeters
+                        ) { it.copy(elevationMeters = null) }
+                        if (cleaned === route) {
+                            fileTrack
+                        } else {
+                            fileTrack.copy(track = fileTrack.track.copy(route = cleaned))
+                        }
+                    }
+                )
             )
         }
 

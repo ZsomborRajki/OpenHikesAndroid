@@ -5,6 +5,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWidgetEntry
 
 /**
@@ -13,6 +14,9 @@ import app.openhikes.core.model.TrailWidgetEntry
  */
 object TrailWidgetPreviewData {
     internal const val PREVIEW_EPOCH_MILLIS = 1_781_510_400_000L
+
+    /** How much of the placeholder loop is a trail whose two ends are apart. */
+    private const val OPEN_TRAIL_POINTS = 6
 
     val placeholderPolyline: List<GeoCoordinate> = listOf(
         GeoCoordinate(47.6300, 12.8600),
@@ -41,6 +45,7 @@ object TrailWidgetPreviewData {
         tintHex = "#2E7D32FF",
         totalDistanceMeters = 8_400.0,
         polyline = placeholderPolyline,
+        polylineDistancesMeters = listOf(0.0, 1_500.0, 3_900.0, 5_200.0, 5_200.0, 6_300.0, 7_200.0, 8_400.0),
         pauseIndices = listOf(4),
         elevationLowMeters = 620.0,
         elevationHighMeters = 1_040.0,
@@ -62,7 +67,8 @@ object TrailWidgetPreviewData {
             startedAtEpochMillis = PREVIEW_EPOCH_MILLIS - 3_900_000L,
             secondsLeft = 2_400.0,
             metersLeft = 3_200.0,
-            ascentLeftMeters = 95.0
+            ascentLeftMeters = 95.0,
+            direction = TrailWalkDirection.TOWARDS_END
         ),
         updatedAtEpochMillis = PREVIEW_EPOCH_MILLIS
     )
@@ -137,6 +143,28 @@ object TrailWidgetPreviewData {
         ),
         recording = null,
         weather = null
+    )
+
+    /** The placeholder trail cut short of its loop, so its two ends are apart, walked back to its start. */
+    fun returningWalkEntry(): TrailWidgetEntry = TrailWidgetEntry(
+        dateEpochMillis = PREVIEW_EPOCH_MILLIS,
+        trail = followedTrailSnapshot.copy(
+            title = "Pine Ridge",
+            totalDistanceMeters = 6_300.0,
+            polyline = placeholderPolyline.take(OPEN_TRAIL_POINTS),
+            polylineDistancesMeters = followedTrailSnapshot.polylineDistancesMeters?.take(OPEN_TRAIL_POINTS),
+            liveFix = followedTrailSnapshot.liveFix?.copy(
+                coordinate = placeholderPolyline[2],
+                distanceAlongRouteMeters = 3_900.0
+            ),
+            walk = followedTrailSnapshot.walk?.copy(
+                coveredFraction = 0.38,
+                metersLeft = 3_900.0,
+                direction = TrailWalkDirection.TOWARDS_START
+            )
+        ),
+        recording = null,
+        weather = trailWeather
     )
 
     fun emptyEntry(): TrailWidgetEntry = TrailWidgetEntry(

@@ -77,6 +77,7 @@
     <string name="hikes_control_save_failed_error">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
     <string name="hikes_control_save_try_again">Probeer opnieuw</string>
     <string name="hikes_export_failed_error">Kon dit GPX-bestand niet exporteren. Probeer het opnieuw.</string>
+    <string name="hikes_export_expired_error">Deze export is verlopen. Kies opnieuw Bewaar in Bestanden.</string>
     <string name="hikes_export_success_message">GPX-bestand bewaard.</string>
     <string name="hike_detail_not_found">Deze wandeling staat niet meer in je bibliotheek.</string>
     <string name="hike_detail_zoom_to_route">Zoom in op route</string>
@@ -279,6 +280,10 @@
     <string name="hike_archive_no_photos_share_body">Geen van de foto’s van deze wandeling staat op dit apparaat. Je kunt wel het GPX-bestand delen.</string>
     <string name="hike_detail_share_picture">Deel afbeelding</string>
     <string name="hike_detail_share_sheet_title">Wandeling delen</string>
+    <string name="hike_gpx_limit_title">GPX overschrijdt de importlimieten</string>
+    <string name="hike_gpx_limit_body">OpenHikes kan dit GPX-bestand niet opnieuw openen omdat het de maximale bestandsgrootte of het maximale aantal punten overschrijdt. Je kunt het volledige bestand wel exporteren voor gebruik elders.</string>
+    <string name="hike_gpx_limit_save_full">Volledig GPX-bestand opslaan</string>
+    <string name="hike_gpx_limit_share_full">Volledig GPX-bestand delen</string>
     <string name="hike_detail_offline_paused_conserving">De download is gepauzeerd tot Batterijbesparing uit staat en het apparaat is afgekoeld, daarna gaat hij vanzelf verder.</string>
     <string name="hike_detail_community_photos_try_again">Opnieuw proberen</string>
     <plurals name="hike_detail_community_photos_missing">

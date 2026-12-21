@@ -194,11 +194,11 @@ private fun formats(text: String, locale: String, placeholders: List<String>): B
     }
 }
 
-private fun repositoryRoot(): File =
+internal fun repositoryRoot(): File =
     generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
         .first { File(it, "settings.gradle.kts").isFile }
 
-private fun declaredLocales(config: File): List<String> = parse(config).getElementsByTagName("locale").let { nodes ->
+internal fun declaredLocales(config: File): List<String> = parse(config).getElementsByTagName("locale").let { nodes ->
     (0 until nodes.length).map { (nodes.item(it) as Element).getAttribute("android:name") }
 }
 

@@ -27,8 +27,6 @@ object LaunchConfigReader {
     const val EXTRA_TRAIL_POINTS = "ui_test_trail_points"
     const val EXTRA_SEED_PHOTO_COUNT = "ui_test_seed_photo_count"
     const val EXTRA_OMIT_SEEDED_PHOTO_FILES = "ui_test_omit_seeded_photo_files"
-    const val EXTRA_STUB_PHOTO_LIBRARY_COUNT = "ui_test_stub_photo_library_count"
-    const val EXTRA_STUB_PHOTO_LIBRARY_ACCESS = "ui_test_stub_photo_library_access"
     const val EXTRA_SEED_HIKES = "ui_test_seed_hikes"
     const val EXTRA_SEED_NEARBY_TRAILS = "ui_test_seed_nearby_trails"
     const val EXTRA_ELEVATION = "ui_test_elevation"
@@ -74,8 +72,6 @@ object LaunchConfigReader {
             trailPointsScenarioName = sanitizeFixtureName(arguments[EXTRA_TRAIL_POINTS]),
             seedPhotoCount = parseNonNegativeInt(arguments[EXTRA_SEED_PHOTO_COUNT]) ?: 0,
             omitSeededPhotoFiles = arguments.boolFlag(EXTRA_OMIT_SEEDED_PHOTO_FILES),
-            stubPhotoLibraryCount = parseNonNegativeInt(arguments[EXTRA_STUB_PHOTO_LIBRARY_COUNT]),
-            stubPhotoLibraryAccess = sanitizeFixtureName(arguments[EXTRA_STUB_PHOTO_LIBRARY_ACCESS]),
             seedHikeCount = parseNonNegativeInt(arguments[EXTRA_SEED_HIKES]) ?: 0,
             seedNearbyTrails = arguments.boolFlag(EXTRA_SEED_NEARBY_TRAILS),
             elevationScenarioName = sanitizeFixtureName(arguments[EXTRA_ELEVATION]),
@@ -121,8 +117,6 @@ object LaunchConfigReader {
         trailGraphFixtureName = override.trailGraphFixtureName ?: base.trailGraphFixtureName,
         trailPointsScenarioName = override.trailPointsScenarioName ?: base.trailPointsScenarioName,
         seedPhotoCount = override.seedPhotoCount.takeIf { it > 0 } ?: base.seedPhotoCount,
-        stubPhotoLibraryCount = override.stubPhotoLibraryCount ?: base.stubPhotoLibraryCount,
-        stubPhotoLibraryAccess = override.stubPhotoLibraryAccess ?: base.stubPhotoLibraryAccess,
         seedHikeCount = override.seedHikeCount.takeIf { it > 0 } ?: base.seedHikeCount
     )
 

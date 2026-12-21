@@ -7,6 +7,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.waitForStable
 
 /**
  * Drives the installed OpenHikes app from outside, through what is on screen, the way a hiker
@@ -227,7 +228,11 @@ class OpenHikesDevice(
     /** Opens [title] from My Hikes and verifies its details screen loads with that title. */
     fun openHikeFromMyHikes(title: String) {
         awaitHikeInMyHikes(title)
-        awaitObject(By.text(title)).click()
+        val row = By.clickable(true).hasAncestor(By.res(AppTestTags.HIKE_LIST)).hasDescendant(By.text(title))
+        // The title can appear while the sheet is still settling and intercepting touches.
+        val result = awaitObject(row).waitForStable(STEP_TIMEOUT_MILLIS, requireStableScreenshot = false)
+        check(!result.isTimeout) { "The My Hikes row for $title did not settle$failureNotes" }
+        awaitObject(row).click()
         awaitTag(AppTestTags.HIKE_DETAIL_SCREEN)
         await("hike detail title to show $title") {
             device.findObject(By.res(AppTestTags.HIKE_DETAIL_TITLE))?.text?.contains(title) == true
@@ -251,11 +256,9 @@ class OpenHikesDevice(
 
     /** Waits until what [band] of the map shows is [accepted], saying what it last showed if it never is. */
     private fun awaitMapBand(what: String, band: Rect, accepted: (BandColors) -> Boolean) {
-        val background = AppMapLook.DEFAULT_STYLE_BACKGROUND_RGB
-        val hikeLine = AppMapLook.HIKE_LINE_PALETTE_RGB
         var last: BandColors? = null
         val met = errorDialogs.waitFor(LAUNCH_TIMEOUT_MILLIS) {
-            val colors = ScreenColors.inBand(instrumentation.uiAutomation, band, background, hikeLine)
+            val colors = ScreenColors.inBand(instrumentation.uiAutomation, band)
             last = colors
             accepted(colors)
         }

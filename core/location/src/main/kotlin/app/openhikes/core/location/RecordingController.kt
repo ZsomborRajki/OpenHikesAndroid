@@ -101,7 +101,9 @@ data class KeptRecordingSummary(
     val startedAtEpochMillis: Long,
     val distanceMeters: Double,
     /** The time recorded, pauses left out, or `null` for a recording too short to time. */
-    val recordedSeconds: Double?
+    val recordedSeconds: Double?,
+    /** Whether the journal contains a complete copy of the places, which may be empty. */
+    val placesAvailable: Boolean = false
 )
 
 /** What a [KeptRecording] waits for; see there. */
@@ -213,8 +215,8 @@ interface RecordingController {
     suspend fun recoverOpenSession(automaticallyResume: Boolean = true)
 
     /**
-     * The kept hike ([RecordingSessionState.keptRecording]) as the GPX file its save will make, built
-     * from its journal without the library. Fails when no readable hike is kept or nothing is
+     * The kept hike’s track and available places ([RecordingSessionState.keptRecording]) as GPX,
+     * built from its journal without the library. Fails when no readable hike is kept or nothing is
      * idle. Changes nothing: sharing a kept hike does not discard it.
      */
     suspend fun exportKeptRecording(): Result<ExportedGpx> = Result.failure(IllegalStateException("No kept recording"))

@@ -1,11 +1,8 @@
 package app.openhikes.feature.photos
 
-import android.Manifest
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import androidx.activity.compose.LocalActivity
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,21 +17,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.components.SheetHeader
@@ -43,9 +37,10 @@ import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val DiscoveryTouchTarget = 48.dp
+private const val MAX_PICKED_PHOTOS = 10
 
 /**
- * Stateful route binding [PhotoDiscoveryViewModel] and Android media-read permission launchers to
+ * Stateful route binding [PhotoDiscoveryViewModel] and the system Photo Picker to
  * [PhotoDiscoveryScreen].
  */
 @Composable
@@ -58,42 +53,15 @@ fun PhotoDiscoveryRoute(
     ) { factory -> factory.create(hikeId.value) }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    ObserveDiscoveryLifecycle(
-        onPaused = { viewModel.onAction(PhotoDiscoveryAction.LifecyclePaused) },
-        onResumed = { viewModel.onAction(PhotoDiscoveryAction.LifecycleResumed) }
-    )
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        viewModel.onAction(PhotoDiscoveryAction.PermissionResultReceived)
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(MAX_PICKED_PHOTOS)
+    ) { uris ->
+        pickerOpen = false
+        viewModel.onAction(PhotoDiscoveryAction.PickedPhotos(uris.map { it.toString() }))
     }
-
     LaunchedEffect(uiState.shouldClose) {
         if (uiState.shouldClose) onDone()
-    }
-    LaunchedEffect(uiState.shouldRequestPermissionsToken) {
-        if (uiState.shouldRequestPermissionsToken > 0L) {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.READ_MEDIA_IMAGES,
-                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
-                    Manifest.permission.ACCESS_MEDIA_LOCATION
-                )
-            )
-            viewModel.onAction(PhotoDiscoveryAction.ConsumePermissionRequest)
-        }
-    }
-    LaunchedEffect(uiState.shouldRequestLimitedMoreToken) {
-        if (uiState.shouldRequestLimitedMoreToken > 0L) {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.READ_MEDIA_IMAGES,
-                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-                )
-            )
-            viewModel.onAction(PhotoDiscoveryAction.ConsumeLimitedMoreRequest)
-        }
     }
 
     PhotoDiscoveryScreen(
@@ -101,43 +69,19 @@ fun PhotoDiscoveryRoute(
         loadThumbnailBytes = viewModel::loadDiscoveryThumbnail,
         onAction = viewModel::onAction,
         onDone = onDone,
-        onOpenAppSettings = {
-            runCatching {
-                val intent = Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.fromParts("package", context.packageName, null)
-                ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                context.startActivity(intent)
+        onChoosePhotos = {
+            if (!pickerOpen) {
+                pickerOpen = true
+                try {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                } catch (_: ActivityNotFoundException) {
+                    pickerOpen = false
+                    viewModel.onAction(PhotoDiscoveryAction.PickerUnavailable)
+                }
             }
         },
         modifier = modifier
     )
-}
-
-/**
- * Forwards pauses and resumes so discovery looks at the library again on the way back, as Android’s
- * partial photo access guidance asks. A pause for a configuration change is not forwarded, since the
- * activity comes straight back to the same library. Every resume is, the first one included: a hiker
- * who left the app can come back to an activity recreated while they were away, and the view model
- * ignores a resume with nothing to look at.
- */
-@Composable
-private fun ObserveDiscoveryLifecycle(onPaused: () -> Unit, onResumed: () -> Unit) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val activity = LocalActivity.current
-    val currentOnPaused by rememberUpdatedState(onPaused)
-    val currentOnResumed by rememberUpdatedState(onResumed)
-    DisposableEffect(lifecycleOwner, activity) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> if (activity?.isChangingConfigurations != true) currentOnPaused()
-                Lifecycle.Event.ON_RESUME -> currentOnResumed()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 }
 
 /**
@@ -149,7 +93,7 @@ fun PhotoDiscoveryScreen(
     loadThumbnailBytes: suspend (String) -> ByteArray?,
     onAction: (PhotoDiscoveryAction) -> Unit,
     onDone: () -> Unit,
-    onOpenAppSettings: () -> Unit,
+    onChoosePhotos: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -174,7 +118,7 @@ fun PhotoDiscoveryScreen(
                     phase = uiState.phase,
                     loadThumbnailBytes = loadThumbnailBytes,
                     onAction = onAction,
-                    onOpenAppSettings = onOpenAppSettings
+                    onChoosePhotos = onChoosePhotos
                 )
             }
             val results = uiState.phase as? PhotoDiscoveryPhase.Results

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Útvonal rajzolása</string>
+    <string name="trail_draw_hint">Az útvonalat egy ujjal rajzolja. A térképet kettővel mozgassa.</string>
     <string name="trail_maker_title">Új útvonal</string>
     <string name="trail_maker_save_description">Útvonal mentése</string>
     <string name="trail_maker_close_description">Útvonalkészítő bezárása</string>
@@ -70,13 +72,13 @@
     <string name="trail_alternative_spoken">Alternatív útvonal, %1$s</string>
     <string name="trail_return_to_start">Vissza a kezdőpontra</string>
     <string name="trail_return_to_start_action">Az útvonal ott érjen véget, ahol kezdődik</string>
-    <string name="trail_maker_coloring_save_error">Nem sikerült menteni a színezést, ezért a térkép az utolsó választásodat tartja meg. Ellenőrizd a szabad tárhelyet, és próbáld újra.</string>
+    <string name="trail_maker_coloring_save_error">Nem sikerült menteni a színezést, ezért a térképen a legutóbb kiválasztott színezés marad. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="trail_close_failure_keep_title">Nem sikerült megtartani ezt az útvonalat későbbre.</string>
-    <string name="trail_close_failure_keep_message">A rajzod még itt van. Ellenőrizd, hogy van-e szabad tárhely az eszközön, majd próbáld újra.</string>
+    <string name="trail_close_failure_keep_message">A rajza még itt van. Ellenőrizze, hogy van-e szabad tárhely a készüléken, majd próbálja újra.</string>
     <string name="trail_close_failure_discard_title">Nem sikerült elvetni ezt az útvonalat.</string>
-    <string name="trail_close_failure_discard_message">Még mentve van ezen az eszközön, és visszatér, amikor legközelebb útvonalat készítesz. Próbáld újra elvetni.</string>
+    <string name="trail_close_failure_discard_message">A rajz még ezen a készüléken van, és újra megjelenik, amikor legközelebb útvonalat készít. Próbálja újra elvetni.</string>
     <string name="trail_close_failure_saved_title">Az útvonal mentve, de a rajzát nem sikerült törölni.</string>
-    <string name="trail_close_failure_saved_message">Megtalálod a Saját túrák között. Próbáld újra törölni a rajzot, különben visszatér, amikor legközelebb útvonalat készítesz.</string>
+    <string name="trail_close_failure_saved_message">Megtalálja a Saját túrák között. Próbálja újra törölni a rajzot, különben újra megjelenik, amikor legközelebb útvonalat készít.</string>
     <string name="trail_place_close_loop">Kör bezárása</string>
     <string name="trail_place_new_end">Az útvonal új vége</string>
     <string name="trail_place_before_return">Utolsó megálló a visszaút előtt</string>

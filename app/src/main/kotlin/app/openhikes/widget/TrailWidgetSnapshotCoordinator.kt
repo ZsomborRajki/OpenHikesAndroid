@@ -6,7 +6,6 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
-import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.core.location.RecordingWidgetSync
@@ -14,7 +13,6 @@ import app.openhikes.core.location.TrailWalkWidgetSync
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedTrailSnapshot
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
@@ -25,11 +23,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -40,7 +36,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * App-scoped coordinator keeping device-local widget snapshots synchronized with live recordings,
- * active trail walks, selected/pinned hike edits, deleted hike pruning, and distance-unit changes.
+ * active trail walks, selected/pinned hike edits, and deleted hike pruning. Glance receives
+ * Android's locale changes directly, so regional units need no snapshot update.
  *
  * On a launch whose library could not be opened ([LibraryStorage]) the selected and pinned trails
  * are left exactly as they are. The empty stand-in would read every pinned hike as deleted, and a
@@ -55,7 +52,6 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     private val recordingWidgetSync: RecordingWidgetSync,
     private val trailWalkWidgetSync: TrailWalkWidgetSync,
     private val hikeRepository: HikeRepository,
-    private val userSettingsRepository: UserSettingsRepository,
     private val snapshotStore: WidgetSnapshotStore,
     private val updateDispatcher: WidgetUpdateDispatcher,
     private val clock: OpenHikesClock,
@@ -73,7 +69,6 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         if (!started.compareAndSet(false, true)) return
         recordingWidgetSync.start()
         trailWalkWidgetSync.start()
-        observeDistanceUnit()
         applicationScope.launch {
             if (!libraryStorage.isDurable()) return@launch
             followStoredSelection()
@@ -184,31 +179,15 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         }
     }
 
-    private fun observeDistanceUnit() {
-        applicationScope.launch {
-            userSettingsRepository.userSettings
-                .catch { error -> if (error !is IOException) throw error }
-                .map { it.distanceUnit }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect {
-                    updateDispatcher.requestTrailWidgetUpdate()
-                }
-        }
-    }
-
     private suspend fun buildTrailSnapshot(
         hike: Hike,
         preserved: SharedTrailSnapshot?,
         nowEpochMillis: Long
     ): SharedTrailSnapshot = withContext(defaultDispatcher) {
         trailWalkWidgetSync.buildSnapshotIfActiveWalk(hike = hike, nowEpochMillis = nowEpochMillis)
-            ?: SharedTrailSnapshot.fromHike(
-                hike = hike,
-                updatedAtEpochMillis = preserved?.takeIf { it.hasWalkProgress }?.updatedAtEpochMillis ?: nowEpochMillis,
-                liveFix = preserved?.liveFix,
-                walk = preserved?.walk
-            )
+            ?: SharedTrailSnapshot.fromHike(hike = hike, updatedAtEpochMillis = nowEpochMillis).let { candidate ->
+                if (preserved == null) candidate else candidate.retainingProgressOf(preserved)
+            }
     }
 
     private suspend fun publishSelectedTrailSnapshot(hike: Hike) {
@@ -283,13 +262,19 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     private fun SharedTrailSnapshot.withRouteContentOver(current: SharedTrailSnapshot?): SharedTrailSnapshot? = when {
         current == null -> this
         current.hasSameTrailContent(this) -> null
-        else -> copy(
-            liveFix = current.liveFix,
-            walk = current.walk,
-            updatedAtEpochMillis = if (current.hasWalkProgress) current.updatedAtEpochMillis else updatedAtEpochMillis
-        )
+        else -> retainingProgressOf(current)
     }
-
-    private val SharedTrailSnapshot.hasWalkProgress: Boolean
-        get() = walk != null || liveFix != null
 }
+
+private fun SharedTrailSnapshot.retainingProgressOf(current: SharedTrailSnapshot): SharedTrailSnapshot {
+    val sameLine = routeRevision != null && routeRevision == current.routeRevision
+    return copy(
+        liveFix = current.liveFix,
+        // A match on the route before an edit cannot place a direction cue on the new line.
+        walk = current.walk?.let { if (sameLine) it else it.copy(direction = null) },
+        updatedAtEpochMillis = if (current.hasWalkProgress) current.updatedAtEpochMillis else updatedAtEpochMillis
+    )
+}
+
+private val SharedTrailSnapshot.hasWalkProgress: Boolean
+    get() = walk != null || liveFix != null

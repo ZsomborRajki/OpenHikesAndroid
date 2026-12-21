@@ -150,6 +150,23 @@ fun TrailMakerLightEmptyPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Trail Maker Drawing", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun TrailMakerDrawingPreview() {
+    TrailMakerPreviewHost(
+        darkTheme = false,
+        uiState = TrailMakerUiState(
+            drawing = true,
+            rows = emptyPreviewRows(),
+            canBeSaved = false,
+            isEmpty = true,
+            canSnapToPaths = true,
+            snapsToPaths = true
+        )
+    )
+}
+
+@PreviewTest
 @Preview(name = "Trail Maker Light Stops Follow Paths", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
 fun TrailMakerLightStopsPreview() {

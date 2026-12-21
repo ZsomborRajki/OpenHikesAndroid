@@ -45,10 +45,6 @@
     <string name="offline_maps_removal_failed_advice">Kontrollera det lediga lagringsutrymmet och försök igen.</string>
     <string name="offline_maps_search_empty_title">Inga resultat för ”%1$s”</string>
     <string name="offline_maps_search_empty_body">Prova att söka på ett land eller en region.</string>
-    <string name="offline_maps_status_waiting_wifi">Väntar på Wi-Fi</string>
-    <string name="offline_maps_status_paused_conserving">Pausad tills Batterisparläge är av och enheten har svalnat</string>
-    <string name="offline_maps_status_downloading">%1$s av %2$s</string>
-    <string name="offline_maps_status_checking">Kontrollerar…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Hämtad med höjddata · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Hämtad utan höjddata · %1$s</string>
     <string name="offline_maps_status_update_available">Uppdatering tillgänglig · %1$s</string>

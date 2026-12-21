@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Inställningar</string>
-    <string name="settings_section_units">Enheter</string>
-    <string name="settings_unit_metric">Metriska</string>
-    <string name="settings_unit_imperial">Brittiska och amerikanska</string>
-    <string name="settings_section_recording">Inspelning och led</string>
+    <string name="settings_hiking">Vandring</string>
+    <string name="settings_hiking_summary">Autopaus, skärm</string>
+    <string name="settings_notifications">Aviseringar och spårning</string>
+    <string name="settings_notifications_summary">Påminnelser, realtidsuppdateringar, plats i bakgrunden</string>
+    <string name="settings_health_photos">Hälsa och Bilder</string>
+    <string name="settings_health_photos_summary">Health Connect, bildbibliotek, Wikimedia</string>
+    <string name="settings_storage_summary">Spara kartrutor automatiskt, kartcache, bilder</string>
+    <string name="settings_backup_menu_summary">Säkerhetskopiera eller återställ biblioteket</string>
+    <string name="settings_about_summary">Integritet, villkor, support, version</string>
     <string name="settings_auto_pause_title">Autopaus</string>
     <string name="settings_auto_pause_summary">Pausar inspelningen när du står stilla i fem minuter och återupptar den när du börjar gå igen.</string>
     <string name="settings_motion_sensors_title">Rörelsesensorer</string>
@@ -49,7 +54,7 @@
     <string name="settings_map_cache_title">Kartcache</string>
     <string name="settings_clear_map_cache">Rensa kartcache</string>
     <string name="settings_map_cache_footer">Kartcachen innehåller kartor och leddata som du nyligen visat. De läses in igen när du är online. Offlinekartor, bilder och vandringar påverkas inte när du rensar cachen.</string>
-    <string name="settings_save_photos_title">Spara även i Bilder</string>
+    <string name="settings_save_photos_title">Spara även i bildbiblioteket</string>
     <string name="settings_save_photos_summary">Bilderna sparas alltid med varje vandring. Aktivera inställningen om du också vill spara en kopia i enhetens bildbibliotek.</string>
     <string name="settings_commons_photos_title">Lägg till bilder från Wikimedia Commons</string>
     <string name="settings_commons_photos_summary">Första gången du öppnar en vandring utan bilder lägger OpenHikes till fritt licensierade bilder som tagits längs dess rutt.</string>
@@ -117,6 +122,10 @@
     <string name="settings_restore_error_too_large">Säkerhetskopian är för stor för att återställa. Frigör lagringsutrymme och försök igen.</string>
     <string name="settings_restore_error_unreadable">Det gick inte att läsa säkerhetskopian. Den kan vara skadad eller ofullständig.</string>
     <string name="settings_restore_error_save">Det gick inte att spara alla återställda vandringar. Kontrollera det lediga lagringsutrymmet och återställ igen för att lägga till resten.</string>
+    <string name="settings_remove_recovery_files">Ta bort bibliotekets originalfiler</string>
+    <string name="settings_recovery_files_summary">Filerna sparades när du återställde biblioteket från en säkerhetskopia.</string>
+    <string name="settings_remove_recovery_confirm">Vill du permanent ta bort originaldatabaserna och bilderna som lades undan vid återställningen?</string>
+    <string name="settings_remove_recovery_failed">Det gick inte att ta bort alla bibliotekets originalfiler. Försök igen.</string>
     <string name="settings_library_unavailable_error">OpenHikes kunde inte öppna dina sparade vandringar. Säkerhetskopiering och återställning är därför tillfälligt avstängda. Dina sparade vandringar finns kvar.</string>
     <string name="settings_backup_outcome_dismiss">Stäng</string>
     <string name="settings_section_about">Om</string>
@@ -128,7 +137,7 @@
     <string name="settings_github">Projektet på GitHub</string>
     <string name="settings_open_external_link">Öppnas i webbläsaren</string>
     <string name="settings_version_label">Version</string>
-    <string name="settings_about_footer">Ge feedback eller rapportera ett problem på GitHub. Ange gärna versionen ovan.</string>
+    <string name="settings_about_footer">Öppna Support om du behöver hjälp eller vill ge feedback. Ange gärna versionen ovan.</string>
     <string name="settings_save_error_message">Det gick inte att spara inställningen. Kontrollera det lediga lagringsutrymmet och försök igen.</string>
     <string name="settings_save_error_single_message">Det gick inte att spara ”%1$s”. Kontrollera det lediga lagringsutrymmet och försök igen.</string>
     <plurals name="settings_save_error_multiple_message">
@@ -145,5 +154,5 @@
     <string name="settings_delete_saved_tiles_dialog_message">Dina vandringar förlorar sina offlinekartor, och kartcachen rensas också. Kartrutorna hämtas igen när du tittar på kartor online.</string>
     <string name="settings_delete_saved_tiles_confirm">Radera alla</string>
     <string name="settings_delete_saved_tiles_cancel">Avbryt</string>
-    <string name="settings_delete_saved_tiles_failed">Vissa sparade kartbilder kunde inte raderas. Under Kartor sparade med vandringar kan du se vad som finns kvar.</string>
+    <string name="settings_delete_saved_tiles_failed">Vissa sparade kartrutor kunde inte raderas. Under Kartor sparade med vandringar kan du se vad som finns kvar.</string>
 </resources>

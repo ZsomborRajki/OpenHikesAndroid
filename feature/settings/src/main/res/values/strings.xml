@@ -1,13 +1,15 @@
 <resources>
     <string name="settings_title">Settings</string>
+    <string name="settings_hiking">Hiking</string>
+    <string name="settings_hiking_summary">Auto-Pause, display</string>
+    <string name="settings_notifications">Notifications &amp; Tracking</string>
+    <string name="settings_notifications_summary">Reminders, Live Updates, background location</string>
+    <string name="settings_health_photos">Health &amp; Photos</string>
+    <string name="settings_health_photos_summary">Health Connect, photo library, Wikimedia</string>
+    <string name="settings_storage_summary">Auto-Save Tiles, map cache, photos</string>
+    <string name="settings_backup_menu_summary">Back up or restore your library</string>
+    <string name="settings_about_summary">Privacy, terms, support, version</string>
 
-    <string name="settings_section_units">Units</string>
-    <string name="settings_unit_metric">Metric</string>
-    <string name="settings_unit_metric_detail" translatable="false">km, m</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_unit_imperial_detail" translatable="false">mi, ft</string>
-
-    <string name="settings_section_recording">Recording &amp; Trail</string>
     <string name="settings_auto_pause_title">Auto-Pause</string>
     <string name="settings_auto_pause_summary">Pauses a recording when you stop for five minutes, and resumes when you walk on.</string>
     <string name="settings_motion_sensors_title">Motion Sensors</string>
@@ -126,6 +128,10 @@
     <string name="settings_restore_error_too_large">This backup is too large to restore. Free up some space, then try again.</string>
     <string name="settings_restore_error_unreadable">Couldn’t read this backup. It may be damaged or incomplete.</string>
     <string name="settings_restore_error_save">Couldn’t save every restored hike. Check available storage, then restore again to add the rest.</string>
+    <string name="settings_remove_recovery_files">Remove Original Library Files</string>
+    <string name="settings_recovery_files_summary">These files were kept when you recovered your library from a backup.</string>
+    <string name="settings_remove_recovery_confirm">Permanently remove the original databases and photos set aside during recovery?</string>
+    <string name="settings_remove_recovery_failed">Couldn’t remove all the original library files. Try again.</string>
     <string name="settings_library_unavailable_error">OpenHikes couldn’t open its saved hikes, so backing up and restoring are off for now. Your saved hikes were left untouched.</string>
     <string name="settings_backup_outcome_dismiss">Dismiss</string>
 
@@ -138,7 +144,7 @@
     <string name="settings_github">Project on GitHub</string>
     <string name="settings_open_external_link">Opens in browser</string>
     <string name="settings_version_label">Version</string>
-    <string name="settings_about_footer">Share feedback or report an issue on GitHub. Please include the version above.</string>
+    <string name="settings_about_footer">For help or feedback, use Support. Please include the version above.</string>
 
     <string name="settings_save_error_message">Couldn’t save setting. Check available storage and try again.</string>
     <string name="settings_save_error_single_message">Couldn’t save “%1$s”. Check available storage and try again.</string>

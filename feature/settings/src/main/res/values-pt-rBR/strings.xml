@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Configurações</string>
-    <string name="settings_section_units">Unidades</string>
-    <string name="settings_unit_metric">Métrico</string>
-    <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_section_recording">Gravação e Trilha</string>
+    <string name="settings_hiking">Trilhas</string>
+    <string name="settings_hiking_summary">Pausa automática, tela</string>
+    <string name="settings_notifications">Notificações e Rastreamento</string>
+    <string name="settings_notifications_summary">Lembretes, atualizações ao vivo, localização em segundo plano</string>
+    <string name="settings_health_photos">Saúde e Fotos</string>
+    <string name="settings_health_photos_summary">Health Connect, fototeca, Wikimedia</string>
+    <string name="settings_storage_summary">Salvamento automático de blocos, cache do mapa, fotos</string>
+    <string name="settings_backup_menu_summary">Fazer backup ou restaurar a biblioteca</string>
+    <string name="settings_about_summary">Privacidade, termos, suporte, versão</string>
     <string name="settings_auto_pause_title">Pausa Automática</string>
     <string name="settings_auto_pause_summary">Pausa uma gravação quando você para por cinco minutos e retoma quando você volta a andar.</string>
     <string name="settings_motion_sensors_title">Sensores de Movimento</string>
@@ -47,7 +52,7 @@
     <string name="settings_github">Projeto no GitHub</string>
     <string name="settings_open_external_link">Abre no navegador</string>
     <string name="settings_version_label">Versão</string>
-    <string name="settings_about_footer">Envie comentários ou relate um problema no GitHub. Inclua a versão acima.</string>
+    <string name="settings_about_footer">Para obter ajuda ou enviar comentários, abra a seção Suporte. Inclua a versão acima.</string>
     <string name="settings_save_error_message">Não foi possível salvar o ajuste. Verifique o armazenamento disponível e tente novamente.</string>
     <string name="settings_save_error_retry">Tentar Novamente</string>
     <string name="settings_save_error_dismiss">Fechar</string>
@@ -141,6 +146,10 @@
     <string name="settings_restore_error_too_large">Este backup é grande demais para restaurar. Libere espaço e tente de novo.</string>
     <string name="settings_restore_error_unreadable">Não foi possível ler este backup. Ele pode estar danificado ou incompleto.</string>
     <string name="settings_restore_error_save">Não foi possível salvar todas as trilhas restauradas. Verifique o armazenamento disponível e restaure de novo para adicionar o restante.</string>
+    <string name="settings_remove_recovery_files">Remover arquivos originais da biblioteca</string>
+    <string name="settings_recovery_files_summary">Esses arquivos foram preservados quando você recuperou sua biblioteca de um backup.</string>
+    <string name="settings_remove_recovery_confirm">Remover permanentemente os bancos de dados e as fotos originais separados durante a recuperação?</string>
+    <string name="settings_remove_recovery_failed">Não foi possível remover todos os arquivos originais da biblioteca. Tente novamente.</string>
     <string name="settings_library_unavailable_error">O OpenHikes não conseguiu abrir as trilhas salvas, então o backup e a restauração estão desativados por enquanto. Suas trilhas salvas não foram alteradas.</string>
     <string name="settings_backup_outcome_dismiss">Dispensar</string>
     <string name="settings_save_error_single_message">Não foi possível salvar “%1$s”. Verifique o armazenamento disponível e tente de novo.</string>

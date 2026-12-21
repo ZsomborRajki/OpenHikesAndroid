@@ -1,17 +1,19 @@
 package app.openhikes.core.map
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtGeometryCodec
 import app.openhikes.core.common.weather.OpenMeteoResponseDecoder
 import app.openhikes.core.location.RecordingNotificationBuilder
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.RouteShade
 import app.openhikes.core.model.RouteTint
+import app.openhikes.core.model.TemperatureUnit
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.network.HttpOpenMeteoWeatherDataSource
 import app.openhikes.core.network.VectorTileArchivesManager
-import app.openhikes.core.ui.format.WeatherReadingFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.releasetest.AppMapLook
 import app.openhikes.releasetest.AppRecordingNotification
@@ -69,6 +71,32 @@ class ReleaseJourneyContractTest {
         val tints = RouteTint.palette.map { hex -> hex.removePrefix("#").toInt(radix = 16) }
 
         assertThat(AppMapLook.HIKE_LINE_PALETTE_RGB).containsExactlyElementsIn(tints).inOrder()
+        assertThat(tints.all(AppMapLook::isHikeLineColor)).isTrue()
+    }
+
+    @Test
+    fun theJourneyRecognizesTheAppsElevationShadesForTheMockWalk() {
+        val shades = RouteShade.scale.take(RouteShade.HARD.step + 1)
+            .map { shade -> shade.hexColor.removePrefix("#").toInt(radix = 16) }
+
+        assertThat(AppMapLook.ELEVATION_SHADE_PALETTE_RGB).containsExactlyElementsIn(shades).inOrder()
+        assertThat(shades.all(AppMapLook::isHikeLineColor)).isTrue()
+    }
+
+    @Test
+    fun theJourneyDoesNotCountBackgroundLandCasingOrHikerDotAsHikeLine() {
+        val paletteId = checkNotNull(MapStyleCatalog.default.vectorPalette) { "The default style has no palette" }
+        val palette = openHikesVectorPaletteFor(paletteId)
+        val foregrounds = listOf(MapLineOutline.OverLightMap.color, HikerDotColor)
+
+        for (background in listOf(palette.water, palette.earth)) {
+            for (foreground in foregrounds) {
+                for (coverage in 0..MAX_CHANNEL) {
+                    val antialiased = foreground.copy(alpha = coverage.toFloat() / MAX_CHANNEL)
+                    assertNotHikeLine(antialiased.compositeOver(background))
+                }
+            }
+        }
     }
 
     @Test
@@ -122,8 +150,8 @@ class ReleaseJourneyContractTest {
         val snapshot = OpenMeteoResponseDecoder.decode(ServedForecast.json(now))
         // What formatTemperatureNarrow shows on the journey's English device: the rounded figure and
         // a degree sign. Its locale's number format needs Android's ICU, which this JVM test lacks.
-        val readings = DistanceUnit.entries.map { unit ->
-            "${WeatherReadingFormatter.roundedTemperatureDegrees(snapshot.temperatureCelsius, unit)}°"
+        val readings = TemperatureUnit.entries.map { unit ->
+            "${unit.roundedDegrees(snapshot.temperatureCelsius)}°"
         }
 
         assertThat(snapshot.capturedAtEpochMillis).isEqualTo(now * MILLIS_PER_SECOND)
@@ -175,6 +203,12 @@ class ReleaseJourneyContractTest {
         assertThat(ServedPlan.acceptsGzip(null)).isFalse()
     }
 
+    private fun assertNotHikeLine(color: Color) {
+        val argb = color.toArgb()
+        assertWithMessage("Map pixel 0x${(argb and RGB).toString(16)} should not count as a hike line")
+            .that(AppMapLook.isHikeLineColor(argb)).isFalse()
+    }
+
     private fun bundledManifest(): VectorTileArchiveManifest {
         val bundled = checkNotNull(VectorTileArchivesManager::class.java.getResourceAsStream(BUNDLED_MANIFEST)) {
             "No bundled manifest at $BUNDLED_MANIFEST"
@@ -187,6 +221,7 @@ class ReleaseJourneyContractTest {
 
     private companion object {
         const val RGB = 0xFFFFFF
+        const val MAX_CHANNEL = 255
         const val MILLIS_PER_SECOND = 1_000L
         const val BUNDLED_MANIFEST = "/manifests/VectorTileArchiveManifest.json"
         val MANIFEST_JSON = Json { ignoreUnknownKeys = true }

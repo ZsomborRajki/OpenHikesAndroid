@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Gepauzeerd · %1$s gewandeld</string>
     <string name="trail_widget_walk_left">%1$s gewandeld · nog %2$s</string>
     <string name="trail_widget_walk_paused_left">Gepauzeerd · %1$s gewandeld · nog %2$s</string>
+    <string name="trail_widget_toward_start">Naar het begin van de route</string>
+    <string name="trail_widget_toward_end">Naar het einde van de route</string>
     <string name="trail_widget_trail_left">%1$s · nog %2$s</string>
     <string name="trail_widget_recording">Wandeling wordt opgenomen</string>
     <string name="trail_widget_recording_paused">Opname gepauzeerd</string>
@@ -264,4 +266,9 @@
     <string name="place_filter_save_dismiss">Sluit</string>
     <string name="place_filter_save_try_again">Probeer opnieuw</string>
     <string name="community_listing_route_not_loaded">Route niet geladen</string>
+
+    <string name="offline_download_status_waiting_wifi">Wachten op wifi</string>
+    <string name="offline_download_status_paused_conserving">Gepauzeerd tot Batterijbesparing uit staat en het apparaat is afgekoeld</string>
+    <string name="offline_download_status_downloading">%1$s van %2$s</string>
+    <string name="offline_download_status_checking">Controleren…</string>
 </resources>

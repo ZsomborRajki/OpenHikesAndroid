@@ -153,6 +153,23 @@ class WalkSharePlacementTest {
     }
 
     @Test
+    fun aWideBoxHeldAgainstEitherSideIsDrawnInTheBottomMiddle() {
+        val square = WalkShareSize(300.0, 300.0)
+        val wide = WalkShareSize(240.0, 90.0)
+        val centersByAnchor = mapOf(0.0 to 133.5, 1.0 to 166.5)
+
+        for ((anchor, drawnX) in centersByAnchor) {
+            val stored = WalkSharePoint(anchor, 1.0)
+            val settled = WalkShareLayout.settledCenter(stored, wide, square)
+            val drawn = WalkShareLayout.drawnCenter(settled, wide, square)
+
+            assertThat(settled).isEqualTo(stored)
+            assertThat(drawn).isEqualTo(WalkSharePoint(drawnX, 231.0))
+            assertThat(WalkShareLayout.region(drawn, square)).isEqualTo(WalkShareRegion.BOTTOM)
+        }
+    }
+
+    @Test
     fun stepsMoveByStepFractionStopAtTheMarginsAndDoNotSnap() {
         val center = WalkSharePoint(0.5, 0.5)
         for (direction in WalkShareStep.entries) {

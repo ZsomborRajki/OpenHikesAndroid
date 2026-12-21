@@ -1,14 +1,19 @@
 package app.openhikes.core.common.gpx
 
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.GpxImportFailure
+import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import com.google.common.truth.Truth.assertThat
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.time.ZoneOffset
 import java.util.Locale
 import org.junit.Test
@@ -189,5 +194,102 @@ class GpxExporterTest {
         assertThat(GpxExporter.exportUtf8Bounded(hike, maxBytes = expected.size.toLong() - 1L)).isNull()
         assertThat(GpxExporter.fitsUtf8Bytes(hike, maxBytes = expected.size.toLong())).isTrue()
         assertThat(GpxExporter.fitsUtf8Bytes(hike, maxBytes = expected.size.toLong() - 1L)).isFalse()
+    }
+
+    @Test
+    fun plainExportMatchesReaderAtExactAndJustOverByteAndPointLimits() {
+        val note = "x".repeat(4_080) + "🥾 & <crête>"
+        val hike = samplePausedHikeWithSpecialChars().copy(
+            trackDescription = note,
+            photos = listOf(
+                HikePhoto(
+                    id = "anchored",
+                    hikeId = HikeId("h1"),
+                    capturedAtEpochMillis = 1_767_225_600_000L,
+                    coordinate = GeoCoordinate(47.7185, 12.8318)
+                ),
+                HikePhoto(id = "unanchored", hikeId = HikeId("h1"), capturedAtEpochMillis = 1_767_225_600_000L)
+            )
+        )
+        val output = ByteArrayOutputStream()
+        val size = GpxExporter.writePlainGpx(hike, output)
+        val bytes = output.toByteArray()
+        val expected = GpxExporter.exportXml(hike)
+        val exact = GpxImportLimits(maxFileSizeBytes = bytes.size, maxPointCount = 6)
+        val below = listOf(exact.copy(maxFileSizeBytes = bytes.size - 1), exact.copy(maxPointCount = 5))
+
+        assertThat(bytes).isEqualTo(expected.encodeToByteArray())
+        assertThat(output.toString(Charsets.UTF_8)).contains("🥾 &amp; &lt;crête&gt;")
+        assertThat(size.utf8Bytes).isEqualTo(bytes.size.toLong())
+        assertThat(size.utf8Bytes).isGreaterThan(expected.length.toLong())
+        assertThat(size.pointCount).isEqualTo(6L)
+        assertThat(size.exceedsImportLimits(exact)).isFalse()
+        val reopened = (GpxParser.parseSingle(bytes, exact) as GpxParseResult.Success).value
+        assertThat(reopened.trackDescription).isEqualTo(note)
+        assertThat(reopened.route[2].boundary).isEqualTo(RouteBoundary.PAUSED)
+        assertThat(reopened.photos).hasSize(1)
+        for (limit in below) {
+            assertThat(size.exceedsImportLimits(limit)).isTrue()
+            assertThat(GpxParser.parseSingle(bytes, limit))
+                .isEqualTo(GpxParseResult.Failure(GpxImportFailure.TOO_LARGE))
+        }
+    }
+
+    @Test
+    fun aLongTimedTrackExceedsTheDefaultByteLimitBeforeThePointLimit() {
+        val start = 1_700_000_000_000L
+        val route = List(260_000) { index ->
+            RouteCoordinate(
+                latitude = 47 + index * 0.000001,
+                longitude = 11.0,
+                elevationMeters = 820.0,
+                timestampEpochMillis = start + index * 1_000L
+            )
+        }
+        val hike = Hike(
+            id = HikeId("long"),
+            title = "Hill",
+            dateEpochMillis = start,
+            distanceMeters = 28_000.0,
+            route = route
+        )
+
+        val size = OutputStream.nullOutputStream().use { GpxExporter.writePlainGpx(hike, it) }
+
+        assertThat(size.utf8Bytes).isGreaterThan(GpxImportLimits.STANDARD_MAX_FILE_SIZE_BYTES.toLong())
+        assertThat(size.pointCount).isEqualTo(260_000L)
+        assertThat(size.exceedsImportLimits()).isTrue()
+    }
+
+    @Test
+    fun compactImportCanExpandPastTheByteLimitWhileRemainingUnderThePointLimit() {
+        val compactPoints = List(48) { index ->
+            "<trkpt lat='47.$index' lon='11'><ele>820</ele><time>2023-11-14T22:13:00Z</time></trkpt>"
+        }
+        val compact = compactPoints.chunked(24).joinToString(
+            separator = "",
+            prefix = "<gpx><trk>",
+            postfix = "</trk></gpx>"
+        ) { segment -> segment.joinToString("", prefix = "<trkseg>", postfix = "</trkseg>") }.encodeToByteArray()
+        val limits = GpxImportLimits(maxFileSizeBytes = compact.size, maxPointCount = 48)
+        val track = (GpxParser.parseSingle(compact, limits) as GpxParseResult.Success).value
+        val hike = Hike(
+            id = HikeId("compact"),
+            title = "Hill",
+            dateEpochMillis = 1_700_000_000_000L,
+            distanceMeters = track.distanceMeters,
+            route = track.route
+        )
+        val output = ByteArrayOutputStream()
+
+        val size = GpxExporter.writePlainGpx(hike, output)
+        val bytes = output.toByteArray()
+
+        assertThat(size.pointCount).isEqualTo(48L)
+        assertThat(size.exceedsImportLimits(limits)).isTrue()
+        assertThat(GpxParser.parseSingle(bytes, limits)).isEqualTo(GpxParseResult.Failure(GpxImportFailure.TOO_LARGE))
+        val full = (GpxParser.parseSingle(bytes) as GpxParseResult.Success).value
+        assertThat(full.route).isEqualTo(track.route)
+        assertThat(full.route[24].boundary).isEqualTo(RouteBoundary.PAUSED)
     }
 }

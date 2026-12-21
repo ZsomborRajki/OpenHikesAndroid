@@ -176,8 +176,9 @@ time, and only in that build. Two journeys therefore launch it.
   stops and saves the hike under a title, and turns the phone on its side and
   back with the hike's details open (the activity is recreated and the back
   stack's route keys are serialized and read back); on its side it waits until
-  the map beside the panel shows the hike's line, in one of the app's route
-  tints (`RouteTint.palette`), drawn over that background. It closes the
+  the map beside the panel shows the hike's line over that background. The
+  line can show its base tint (`RouteTint.palette`) or the default elevation
+  shading (`RouteShade.scale`) once grades are available. The test closes the
   details via Back, finds the hike in My Hikes, force-stops the app, launches
   it cold, verifies offline map redraw, reopens the saved route from My Hikes
   (verifying its title, rotation/resize, and Back), hosts the app's trail
@@ -336,8 +337,9 @@ added to a build, and tests run as they always do.
 - **What it records:** for each statement of each test, every `app.openhikes`
   composable whose body ran, how often, and why: it was newly composed, state
   it reads itself changed (named by the type the state holds, since a state has
-  no name), or a composable above it ran again and could not skip it. A
-  composable Compose skipped is not listed. No test changes: the recorder is
+  no name), or a composable above it ran again and could not skip it, and then
+  which of its arguments differed, by position. A composable Compose skipped is
+  not listed. No test changes: the recorder is
   started by a Robolectric plugin in `:core:testing-android`
   (`RecompositionTraceRecorder`), and finds the statement on the composing
   thread’s stack.
@@ -355,6 +357,17 @@ added to a build, and tests run as they always do.
   nothing to do with it, or once per fix, frame, or keystroke.
   `recompositions.tsv` has the same counts for a spreadsheet or a later
   comparison.
+- **Working on one screen:** read `areas/<area>.md` (`feature.hikes`, `shell`,
+  `core.ui`), which sums every test that showed that part of the app. *Where
+  recompositions start* ranks the composables that read a changed state by how
+  many other bodies each dragged along; *What could not be skipped* lists what
+  they dragged, with the arguments that differed. For an unstable type such as
+  a class with a `var`, a new instance can differ even when its value is equal.
+  A lambda can also change when its captures change. `none` means the compiler
+  reported no change in the first 20
+  arguments it exposes to the tracer. A composition local change can cause
+  such a run. Trace the whole tier to include the `:app` journeys where real
+  ViewModels drive the screen.
 - **Comparing a change:** trace `main` twice and the branch once, and pass
   both `main` files as baselines. Two runs of the same code do not count the
   same: a journey does real work on background threads between the frames of
@@ -616,7 +629,7 @@ recorded in the git log; never add a phase here.
       place removal, `DiskHikePhotoStore` (`noBackupFilesDir/hike_photos/`,
       512 px thumbnails, 32 MiB LRU cache, EXIF orientation baking, orphan
       reclamation), lossless `PhotoMetadataCodec` EXIF time/GPS/Commons credit
-      stamping, `AndroidPhotoLibrarySource` with launch-config test stubbing,
+      stamping,
       `MediaStorePhotoLibraryMirror` (`Pictures/OpenHikes`),
       `HikePhotoImportStore` (disk-first durability, dedupe/refiling, fingerprint
       guard), and 30-minute recording shutter-time anchoring across
@@ -629,7 +642,7 @@ recorded in the git log; never add a phase here.
       paging, Show on Map & tap-to-re-expand, Share, confirmed Delete with
       auto-close on last photo, Commons license credit dialog, unavailable
       recovery views) and *Find Photos of This Hike* discovery (untimed guard,
-      limited-access *Select More Photos*, live route-fingerprint refresh,
+      since #419, review of system Photo Picker selections, live route-fingerprint refresh,
       sequential import with partial-failure retry).
     - Integrated across `:feature:hikes` (Photos section, *Share Hike with
       Photos* `.zip`, map photo pins persisting across History tab),

@@ -19,6 +19,8 @@ package app.openhikes.core.common.storage
  *   kept one, and writing or deleting it would reach the kept file;
  * - the recording engine, which records into its journal alone, sweeps no draft, and keeps a
  *   stopped recording in the journal, untouched, until a launch whose library is durable saves it;
+ * - place edits, which never replace the recording journal’s shareable waypoint snapshot from the
+ *   stand-in;
  * - Health Connect, which is neither filed with nor written to from the stand-in;
  * - the Trail widget's selected and pinned snapshots, which are neither pruned nor replaced;
  * - the launcher's recent-hike shortcuts, which are neither reordered, removed, nor disabled;
@@ -27,7 +29,8 @@ package app.openhikes.core.common.storage
  * - the walks a paired watch recorded on its own, which are neither stored nor acknowledged: an
  *   acknowledgment lets the watch delete its only copy, so it keeps each and offers it again;
  * - library backup and restore: a backup of the stand-in could replace a real one, and a restore
- *   keeps the archive's photo IDs, which are the kept library's own photo files;
+ *   keeps the archive's photo IDs, which are the kept library's own photo files. Recovery from
+ *   confirmed corruption imports into its own files and keeps the original library and photos;
  * - *Background Trail Tracking*, which neither forgets its armed trail because the hike reads as
  *   gone, nor arms another, nor confirms an arrival at the line, so it starts no walk on a hike the
  *   stand-in lacks;
@@ -68,7 +71,12 @@ fun interface LibraryStorage {
      */
     suspend fun open(): LibraryStorageState
 
+    /** Whether SQLite reported corruption and recovery from a verified backup is available. */
+    suspend fun canRecoverCorruption(): Boolean = false
+
     companion object {
+        const val PHOTO_DIRECTORY_NAME = "hike_photos"
+
         /** A library that is always on disk: the default of a component's tests. */
         val Durable: LibraryStorage = LibraryStorage { LibraryStorageState.DURABLE }
     }

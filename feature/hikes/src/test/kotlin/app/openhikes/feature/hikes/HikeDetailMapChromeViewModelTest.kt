@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -64,6 +65,7 @@ class HikeDetailMapChromeViewModelTest {
 
     private fun createViewModel(hike: Hike, settings: FakeUserSettingsRepository): HikeDetailViewModel =
         HikeDetailViewModel(
+            savedState = SavedStateHandle(),
             rawHikeId = hike.id.value,
             photoPinWords = EnglishPhotoPinWords,
             hikeRepository = FakeHikeRepository(listOf(hike)),

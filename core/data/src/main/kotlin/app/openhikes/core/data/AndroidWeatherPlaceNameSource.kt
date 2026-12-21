@@ -6,7 +6,6 @@ import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.WeatherPlaceDescription
 import app.openhikes.core.model.WeatherPlaceNameSource
 import app.openhikes.core.network.TileNetworkPolicy
@@ -47,18 +46,15 @@ internal class AndroidWeatherPlaceNameSource internal constructor(
     )
 
     override suspend fun resolvePlace(coordinate: GeoCoordinate): WeatherPlaceDescription? {
-        if (launchConfigHolder.current.value.isUiTesting || !geocoder.isPresent() || !networkAllows()) return null
+        val canLookUp = !launchConfigHolder.current.value.isUiTesting &&
+            geocoder.isPresent() &&
+            tileNetworkPolicy.allowsGeocoderLookup()
+        if (!canLookUp) return null
         return withContext(ioDispatcher) {
-            // The network may have changed while this waited for an IO thread.
-            if (!networkAllows()) return@withContext null
-            val address = runCatching { geocoder.firstAddress(context, coordinate) }
-                .getOrNull()
-                ?: return@withContext null
+            val address = geocoder.firstAddress(context, coordinate, tileNetworkPolicy) ?: return@withContext null
             val city = HikeTitle.bounded(address.locality?.takeIf { it.isNotBlank() })
                 ?: HikeTitle.bounded(address.subAdminArea?.takeIf { it.isNotBlank() })
             if (city == null) null else WeatherPlaceDescription(cityName = city, timeZoneId = null)
         }
     }
-
-    private fun networkAllows(): Boolean = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
 }

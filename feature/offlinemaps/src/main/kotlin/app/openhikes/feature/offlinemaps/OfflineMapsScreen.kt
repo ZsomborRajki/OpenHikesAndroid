@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDirectoryItem
 import app.openhikes.core.model.OfflineDirectorySection
 import app.openhikes.core.model.OfflineDirectorySectionKind
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalPadding = 16.dp
@@ -59,6 +61,7 @@ fun OfflineMapsRoute(
 
     OfflineMapsScreen(
         uiState = uiState,
+        navigation = if (overMap) SheetHeaderNavigation.CLOSE else SheetHeaderNavigation.BACK,
         onBack = onBack,
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onClearSearch = { viewModel.onSearchQueryChange("") },
@@ -111,6 +114,7 @@ fun OfflineMapsScreen(
     onTrim: (String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    navigation: SheetHeaderNavigation = SheetHeaderNavigation.CLOSE,
     onSearchFocusChanged: (Boolean) -> Unit = {},
     onRetryFailedOptions: () -> Unit = {},
     onDismissFailedOptions: () -> Unit = {},
@@ -123,7 +127,7 @@ fun OfflineMapsScreen(
     val failedOptions = heldWhileTouched(uiState.failedOptions, fingersDown)
     val failedRemovals = heldWhileTouched(uiState.failedRemovals, fingersDown)
     Column(modifier = modifier.fillMaxSize().watchFingers(fingersDown)) {
-        OfflineMapsTopBar(onBack = onBack)
+        OfflineMapsTopBar(onBack = onBack, navigation = navigation)
 
         if (uiState.showsSearchAndSortBar) {
             OfflineMapsSearchAndSortBar(
@@ -464,7 +468,12 @@ private fun BindCountryRow(
 ) {
     val id = entry.country.id
     val installedRecord = uiState.installed[id]
-    val download = uiState.downloads[id]
+    val download = uiState.downloads[id]?.let { download ->
+        val bytes = uiState.downloadWrittenBytes[id] ?: return@let download
+        // A new flow starts with this snapshot's bytes even before its collector runs.
+        val writtenBytes = key(bytes) { bytes.collectAsStateWithLifecycle().value }
+        download.copy(writtenBytes = writtenBytes)
+    }
     val needsRepair = installedRecord != null && uiState.unopenable[id].orEmpty().isNotEmpty()
     OfflineCountryRow(
         entry = entry,

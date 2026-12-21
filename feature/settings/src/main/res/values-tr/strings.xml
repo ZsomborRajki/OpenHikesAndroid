@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Ayarlar</string>
-    <string name="settings_section_units">Birimler</string>
-    <string name="settings_unit_metric">Metrik</string>
-    <string name="settings_unit_imperial">Emperyal</string>
-    <string name="settings_section_recording">Kayıt ve Parkur</string>
+    <string name="settings_hiking">Yürüyüş</string>
+    <string name="settings_hiking_summary">Otomatik duraklatma, ekran</string>
+    <string name="settings_notifications">Bildirimler ve Takip</string>
+    <string name="settings_notifications_summary">Hatırlatmalar, canlı güncellemeler, arka planda konum</string>
+    <string name="settings_health_photos">Sağlık ve Fotoğraflar</string>
+    <string name="settings_health_photos_summary">Health Connect, fotoğraf arşivi, Wikimedia</string>
+    <string name="settings_storage_summary">Karoları otomatik kaydetme, harita önbelleği, fotoğraflar</string>
+    <string name="settings_backup_menu_summary">Kitaplığı yedekleyin veya geri yükleyin</string>
+    <string name="settings_about_summary">Gizlilik, koşullar, destek, sürüm</string>
     <string name="settings_auto_pause_title">Otomatik Duraklatma</string>
     <string name="settings_auto_pause_summary">Beş dakika durduğunuzda kaydı duraklatır, yürümeye devam ettiğinizde sürdürür.</string>
     <string name="settings_motion_sensors_title">Hareket Sensörleri</string>
@@ -47,7 +52,7 @@
     <string name="settings_github">GitHub’daki proje</string>
     <string name="settings_open_external_link">Tarayıcıda açılır</string>
     <string name="settings_version_label">Sürüm</string>
-    <string name="settings_about_footer">GitHub’da geri bildirim paylaşın ya da sorun bildirin. Lütfen yukarıdaki sürümü ekleyin.</string>
+    <string name="settings_about_footer">Yardım almak veya geri bildirim göndermek için Destek bölümünü açın. Lütfen yukarıdaki sürümü belirtin.</string>
     <string name="settings_save_error_message">Ayar kaydedilemedi. Kullanılabilir saklama alanını denetleyip yeniden deneyin.</string>
     <string name="settings_save_error_retry">Yeniden Dene</string>
     <string name="settings_save_error_dismiss">Kapat</string>
@@ -130,6 +135,10 @@
     <string name="settings_restore_error_too_large">Bu yedek geri yüklenemeyecek kadar büyük. Biraz yer açıp yeniden deneyin.</string>
     <string name="settings_restore_error_unreadable">Bu yedek okunamadı. Hasarlı veya eksik olabilir.</string>
     <string name="settings_restore_error_save">Geri yüklenen yürüyüşlerin hepsi kaydedilemedi. Kullanılabilir depolamayı kontrol edip kalanları eklemek için yeniden geri yükleyin.</string>
+    <string name="settings_remove_recovery_files">Özgün kitaplık dosyalarını kaldır</string>
+    <string name="settings_recovery_files_summary">Bu dosyalar, kitaplığınızı bir yedekten kurtardığınızda saklandı.</string>
+    <string name="settings_remove_recovery_confirm">Kurtarma sırasında ayrılan özgün veri tabanları ve fotoğraflar kalıcı olarak kaldırılsın mı?</string>
+    <string name="settings_remove_recovery_failed">Özgün kitaplık dosyalarının tümü kaldırılamadı. Tekrar deneyin.</string>
     <string name="settings_library_unavailable_error">OpenHikes kayıtlı yürüyüşlerini açamadı, bu yüzden yedekleme ve geri yükleme şimdilik kapalı. Kayıtlı yürüyüşlerinize dokunulmadı.</string>
     <string name="settings_backup_outcome_dismiss">Kapat</string>
     <string name="settings_save_error_single_message">“%1$s” kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>

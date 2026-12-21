@@ -22,6 +22,7 @@ import app.openhikes.core.model.WatchPhoneReach
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingAction
+import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.R
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.record.WatchWalkClock
@@ -54,7 +55,7 @@ class PhoneRecordingTileSpokenTest {
 
     @Test
     fun everyStateIsReadAsOneDescriptionInEveryLanguage() {
-        for (tag in SHIPPED_LOCALES) {
+        for (tag in declaredAppLocaleTags()) {
             val locale = Locale.forLanguageTag(tag)
             val resources = resources(locale)
             for (state in TileState.entries) {
@@ -128,6 +129,24 @@ class PhoneRecordingTileSpokenTest {
             .isEqualTo("Enregistrement sur votre téléphone, 1\u00A0heure 2 minutes, 5,2\u00A0kilomètres, $LONG_NAME")
         assertThat(french[TileState.WATCH_PAUSED])
             .isEqualTo("En pause sur cette montre, 1\u00A0heure 2 minutes, 3,2\u00A0miles, $LONG_NAME")
+    }
+
+    @Test
+    fun theTileDrawsAndSpeaksTheConfiguredFiguresWhenItsWordsFallBackToEnglish() {
+        val arabic = TileState.PHONE_RECORDING.content(resources(Locale.forLanguageTag("ar-EG")))
+        val serbian = TileState.PHONE_RECORDING.content(resources(Locale.forLanguageTag("sr-RS")))
+        val localArabicWalk = TileState.WATCH_PAUSED.content(resources(Locale.forLanguageTag("ar-EG")))
+
+        assertThat(arabic.headline).isEqualTo("١\u00A0h ٠٢\u00A0min")
+        assertThat(arabic.detail).isEqualTo("٥٫٢\u00A0km")
+        assertThat(arabic.spoken).isEqualTo("Recording on your phone, ١ hour ٢ minutes, ٥٫٢ kilometers, $LONG_NAME")
+        val layout = build(arabic)
+        assertThat(layout.drawnTexts()).containsAtLeast(arabic.headline, arabic.detail)
+        assertThat(layout.describedAround(arabic.headline)?.description).isEqualTo(arabic.spoken)
+        assertThat(serbian.detail).isEqualTo("5,2\u00A0km")
+        assertThat(serbian.spoken).isEqualTo("Recording on your phone, 1 hour 2 minutes, 5,2 kilometers, $LONG_NAME")
+        assertThat(localArabicWalk.detail).isEqualTo("٣٫٢\u00A0mi")
+        assertThat(localArabicWalk.spoken).isEqualTo("Paused on this watch, ١ hour ٢ minutes, ٣٫٢ miles, $LONG_NAME")
     }
 
     /** A name is read as stored, but for what has to be flattened to be read: breaks and invisible marks. */
@@ -301,11 +320,5 @@ class PhoneRecordingTileSpokenTest {
 
         /** Longer than the detail line has room for on any watch: drawn nowhere, read everywhere. */
         const val LONG_NAME = "Kienbergklamm and Ristfeuchthorn ridge via the Thumsee shore"
-
-        /** `app/src/main/res/xml/locales_config.xml`, the languages the watch's strings ship in. */
-        val SHIPPED_LOCALES = listOf(
-            "en-US", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt-BR",
-            "pt-PT", "sv", "ja"
-        )
     }
 }

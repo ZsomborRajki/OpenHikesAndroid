@@ -4,7 +4,7 @@
     <string name="weather_badge_label_place">Väder i %1$s</string>
     <string name="weather_badge_label_trail">Väder längs leden</string>
     <string name="weather_badge_loading">Läser in</string>
-    <string name="weather_badge_unavailable">Inte tillgänglig</string>
+    <string name="weather_badge_unavailable">Inte tillgängligt</string>
     <string name="weather_badge_stale_value">%1$s, %2$s, senast uppdaterad för %3$s sedan</string>
     <string name="weather_badge_click_label">Visa prognosen och väderuppgifter</string>
     <string name="weather_my_location">Min plats</string>
@@ -36,7 +36,7 @@
     <string name="weather_hour_now">Nu</string>
     <string name="weather_precip_chance_spoken">%1$s, %2$s risk för nederbörd</string>
     <string name="weather_section_daily">Kommande dagar</string>
-    <string name="weather_day_today">I dag</string>
+    <string name="weather_day_today">Idag</string>
     <string name="weather_tile_feels_like">Känns som</string>
     <string name="weather_feel_colder">Kallare än den faktiska temperaturen.</string>
     <string name="weather_feel_similar">Ungefär som den faktiska temperaturen.</string>

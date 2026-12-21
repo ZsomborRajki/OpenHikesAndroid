@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,6 +27,7 @@ import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.HikeRouteStatistics
@@ -84,8 +86,13 @@ class HikeDetailScreenTest {
         }
 
         val list = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
-        composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
-        // The sheet's action row sits under the title, so the list starts a little lower.
+        val chart = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val toggle = composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).getUnclippedBoundsInRoot()
+        val line = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_LINE).assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertThat(chart.top).isAtLeast(toggle.bottom)
+        assertThat(line.top).isAtLeast(chart.bottom)
         list.performScrollToKey("actions")
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ZOOM_BUTTON).performClick()
         assertThat(zoomed).isTrue()
@@ -152,15 +159,19 @@ class HikeDetailScreenTest {
         composeRule.onNodeWithText("Resume Hike").assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
         assertThat(toggledWalk).isTrue()
+        val list = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PROGRESS).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_CONTROLS).assertIsDisplayed()
 
+        list.performScrollToKey("segment_tabs")
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SEGMENT_HISTORY).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_CONTROLS).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("w1")
         composeRule.onNodeWithTag(OpenHikesTestTags.walkRow("w1")).assertIsDisplayed().performClick()
         assertThat(openedWalkId).isEqualTo("w1")
 
+        list.performScrollToKey("active_walk")
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_CONTROLS).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_END_DIALOG).assertIsDisplayed()
     }
@@ -376,7 +387,8 @@ class HikeDetailScreenTest {
         }
 
         composeRule.onNodeWithText(
-            "The download is paused until Battery Saver is off and the device is cool, then it continues on its own."
+            "40% · The download is paused until Battery Saver is off and the device is cool, " +
+                "then it continues on its own."
         ).assertIsDisplayed()
         composeRule.onNodeWithText("Try Again").assertDoesNotExist()
         composeRule.onNodeWithText("Cancel Download").assertIsDisplayed().performClick()
@@ -629,6 +641,7 @@ class HikeDetailScreenTest {
             hikeId = hike.id,
             hike = hike,
             profile = RouteProfile.from(route),
+            lineSketch = HikeLineSketch.fitRoute(route),
             statistics = HikeRouteStatistics.from(hike.distanceMeters, route),
             isLoaded = true
         )

@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Foto di questa escursione</string>
     <string name="photo_discovery_add">Aggiungi</string>
     <string name="photo_discovery_add_count">Aggiungi %1$d</string>
-    <string name="photo_discovery_searching">Ricerca nella libreria foto…</string>
+    <string name="photo_discovery_searching">Abbinamento delle foto selezionate…</string>
     <string name="photo_discovery_importing">Aggiunta in corso: %1$d di %2$d…</string>
     <string name="photo_discovery_select_all">Seleziona tutto</string>
     <string name="photo_discovery_deselect_all">Deseleziona tutto</string>
@@ -41,18 +41,14 @@
         <item quantity="many">%1$d di %2$d selezionate</item>
         <item quantity="other">%1$d di %2$d selezionate</item>
     </plurals>
-    <string name="photo_discovery_footnote">Abbinate in base all’ora e al luogo in cui è stata scattata ciascuna foto. Non viene aggiunto nulla finché non tocchi «Aggiungi».</string>
+    <string name="photo_discovery_footnote">Le foto vengono abbinate in base all’ora dello scatto e alla posizione, se disponibile. Le foto vengono aggiunte solo quando tocchi Aggiungi.</string>
     <string name="photo_discovery_import_failed">Impossibile aggiungere alcune foto. Prova ad aggiungerle di nuovo.</string>
-    <string name="photo_discovery_empty_title">Nessuna foto trovata</string>
-    <string name="photo_discovery_empty_body">Nella tua libreria foto non ci sono foto scattate durante questa escursione, oppure sono già tutte qui.</string>
-    <string name="photo_discovery_limited_empty_title">Nessuna foto condivisa di questa escursione</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes può vedere solo le foto a cui le hai dato accesso, e nessuna di queste è stata scattata durante questa escursione. Consenti l’accesso ad altre foto per cercare di nuovo.</string>
+    <string name="photo_discovery_empty_title">Nessuna foto corrispondente</string>
+    <string name="photo_discovery_empty_body">Le foto selezionate non corrispondono a questa escursione o sono già state aggiunte. Puoi anche aggiungere foto manualmente dalla scheda dell’escursione.</string>
+    <string name="photo_discovery_choose_body">Seleziona le foto scattate durante questa escursione. Puoi controllare quelle corrispondenti prima di aggiungerle.</string>
+    <string name="photo_discovery_choose_button">Seleziona foto</string>
+    <string name="photo_discovery_picker_failed">Impossibile aprire alcune foto. Prova a selezionarle di nuovo.</string>
     <string name="photo_discovery_select_more">Seleziona altre foto…</string>
-    <string name="photo_discovery_denied_title">Accesso alle foto disattivato</string>
-    <string name="photo_discovery_denied_body">OpenHikes deve leggere la tua libreria foto per trovare le immagini scattate durante questa escursione. Puoi attivare l’accesso in Impostazioni.</string>
-    <string name="photo_discovery_open_settings">Apri Impostazioni</string>
-    <string name="photo_discovery_restricted_title">Accesso alle foto non disponibile</string>
-    <string name="photo_discovery_restricted_body">L’accesso alla libreria foto è disattivato per questo dispositivo, quindi OpenHikes non può cercare immagini di questa escursione.</string>
     <string name="photo_discovery_unsupported_title">Nessun orario su questo percorso</string>
     <string name="photo_discovery_unsupported_body">Il percorso di questa escursione non registra quando è stato raggiunto ogni punto, quindi le foto non possono essere abbinate in base all’ora. Percorrilo con OpenHikes e sarà possibile.</string>
     <string name="photo_discovery_read_failed_title">Impossibile eseguire la ricerca</string>
@@ -63,6 +59,5 @@
     <string name="photo_discovery_evidence_time_and_place">abbinata in base a ora e luogo</string>
     <string name="photo_discovery_evidence_walk">collocata in base a quanto avevi percorso</string>
     <string name="photo_discovery_cell_description">Foto scattata alle %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes vede solo le foto che hai condiviso con l’app. Condividine altre per cercarne di questa escursione.</string>
     <string name="photos_viewer_photograph_description">Fotografia</string>
 </resources>

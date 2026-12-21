@@ -251,6 +251,10 @@ class WatchRecorder @Inject constructor(
         session = null
         unwrittenPause = null
         keep(walk.finish(clock.nowEpochMillis()), walk.distanceMeters)
+        val outcome = (state.value as? WatchRecordingState.Stopped)?.outcome
+        // A successful save already asks to send. A short or unsaved Stop can still release
+        // earlier waiting hikes, through the ordinary check on the phone's recording.
+        if (outcome !is WatchStopOutcome.Kept) sender.recordingEnded()
     }
 
     /** Carries an interrupted walk on from now; the time it was not recording is a pause. */
