@@ -55,6 +55,8 @@
     <string name="recording_kept_unreadable_body">OpenHikes kunde inte läsa vandringen som väntar på enheten. Den har lämnats kvar. Appen försöker igen när den öppnas eller när du trycker på Försök igen. En ny inspelning skulle ersätta den här. Radera den för att spela in en ny vandring.</string>
     <string name="recording_kept_actions_hint">Dela vandringen som GPX-fil om du vill ha en kopia nu. Originalet finns kvar här. Radera den om du vill spela in en ny vandring i stället.</string>
     <string name="recording_kept_share_gpx">Dela GPX-fil</string>
+    <string name="recording_kept_share_without_photos">GPX-filen innehåller rutten och de platser som är tillgängliga. Bilderna och platserna där de togs ingår inte.</string>
+    <string name="recording_kept_share_track_only">GPX-filen innehåller bara rutten. Platser är inte tillgängliga. Bilderna och platserna där de togs ingår inte.</string>
     <string name="recording_kept_share_failed">Det gick inte att förbereda vandringen för delning. Försök igen.</string>
     <string name="recording_kept_discard_title">Vill du kasta den här vandringen?</string>
     <string name="recording_kept_discard_body">”%1$s” tas bort från enheten och läggs inte till bland dina sparade vandringar. Det går inte att ångra.</string>

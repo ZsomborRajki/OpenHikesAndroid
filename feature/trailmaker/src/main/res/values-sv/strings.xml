@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Rita rutt</string>
+    <string name="trail_draw_hint">Rita rutten med ett finger. Flytta kartan med två.</string>
     <string name="trail_maker_title">Ny led</string>
     <string name="trail_maker_save_description">Spara leden</string>
     <string name="trail_maker_close_description">Stäng ledritningen</string>

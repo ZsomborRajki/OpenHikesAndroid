@@ -143,6 +143,7 @@
     <string name="hikes_control_save_failed_error">Det gick inte att spara ”%1$s”. Kontrollera det lediga lagringsutrymmet och försök igen.</string>
     <string name="hikes_control_save_try_again">Försök igen</string>
     <string name="hikes_export_failed_error">Det gick inte att exportera GPX-filen. Försök igen.</string>
+    <string name="hikes_export_expired_error">Exporten har gått ut. Välj att spara som fil igen.</string>
     <string name="hikes_export_success_message">GPX-filen sparades.</string>
     <string name="hikes_share_failed_error">Det gick inte att förbereda vandringen för delning. Försök igen.</string>
     <string name="hikes_archive_too_large_error">Vandringen är för stor för att exporteras med bilder i ett enda arkiv. Exportera GPX-filen eller dela bilderna separat.</string>
@@ -171,6 +172,10 @@
     <string name="hike_archive_no_photos_share_body">Inga bilder från vandringen finns på enheten. Du kan ändå dela GPX-filen.</string>
     <string name="hike_detail_share_picture">Dela bild</string>
     <string name="hike_detail_share_sheet_title">Dela vandring</string>
+    <string name="hike_gpx_limit_title">GPX-filen överskrider importgränserna</string>
+    <string name="hike_gpx_limit_body">OpenHikes kan inte öppna den här GPX-filen igen eftersom den överskrider gränsen för filstorlek eller antal punkter. Du kan ändå exportera hela filen och använda den någon annanstans.</string>
+    <string name="hike_gpx_limit_save_full">Spara hela GPX-filen</string>
+    <string name="hike_gpx_limit_share_full">Dela hela GPX-filen</string>
     <string name="hike_detail_offline_action_label">Offline</string>
     <string name="hike_detail_offline_saved">Sparad</string>
     <string name="hike_detail_offline_partly_saved">Delvis sparad</string>
