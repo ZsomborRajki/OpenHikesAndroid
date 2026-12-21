@@ -9,6 +9,8 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -47,6 +49,25 @@ class ShareFileStoreTest {
         store.discard(canceled)
 
         assertThat(canceled.file.parentFile?.exists()).isFalse()
+        assertThat(previous.file.readBytes()).isEqualTo(byteArrayOf(1))
+    }
+
+    @Test
+    fun cancellationBeforeReceivingPreparedShareRemovesCompletedCopy() = runTest {
+        val previous = store().write(GPX_NAME, GPX_MIME) { it.write(1) }.getOrThrow()
+        lateinit var preparation: Job
+        val store = ShareFileStore(
+            shareRoot = { shareRoot },
+            clock = clock,
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            onWritten = { preparation.cancel() }
+        )
+
+        preparation = launch { store.write(GPX_NAME, GPX_MIME) { it.write(2) } }
+        preparation.join()
+
+        assertThat(preparation.isCancelled).isTrue()
+        assertThat(shareRoot.listFiles().orEmpty().toList()).containsExactly(previous.file.parentFile)
         assertThat(previous.file.readBytes()).isEqualTo(byteArrayOf(1))
     }
 
