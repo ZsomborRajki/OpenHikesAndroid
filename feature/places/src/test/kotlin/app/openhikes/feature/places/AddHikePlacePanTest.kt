@@ -3,6 +3,7 @@ package app.openhikes.feature.places
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.openhikes.core.data.DiskStagedPlacePhotoStore
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapCameraState
@@ -43,11 +44,9 @@ class AddHikePlacePanTest {
 
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val overlayState = TrailPlacesOverlayState()
-    private var placesRuns: ComposableRunWatch? = null
 
     @After
     fun tearDown() {
-        placesRuns?.close()
         cleanupScope.cancel()
     }
 
@@ -57,39 +56,45 @@ class AddHikePlacePanTest {
         composeRule.waitForIdle()
         val handler = requireNotNull(overlayState.claims.value.values.single().handler)
 
-        val places = ComposableRunWatch.open(PLACES_PACKAGE).also { watch -> placesRuns = watch }
-        composeRule.runOnUiThread { handler.onPlacementCoordinateChanged(PANNED) }
-        composeRule.waitForIdle()
-        places.close()
+        val runs = ComposableRunWatch.open(PLACES_PACKAGE).use { watch ->
+            composeRule.runOnUiThread { handler.onPlacementCoordinateChanged(PANNED) }
+            composeRule.waitForIdle()
+            watch.runs
+        }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_COORDINATES)
             .assertTextContains("47.72120", substring = true)
-        val ran = places.runs.map { run -> run.removePrefix(PLACES_PACKAGE).substringBefore(" (").substringBefore('.') }
+        val ran = runs.map { run -> run.removePrefix(PLACES_PACKAGE).substringBefore(" (").substringBefore('.') }
         assertThat(ran.toSet())
             .containsExactly("AddPlaceLocationSection", "TrailPlaceFactsAndLocationSection", "PlaceLocationCard")
     }
 
     private fun showAddPlace() {
-        val viewModel = AddHikePlaceViewModel(
-            rawHikeId = HIKE_ID.value,
-            initialLatitude = INITIAL.latitude,
-            initialLongitude = INITIAL.longitude,
-            hikeRepository = FakeHikeRepository(),
-            userSettingsRepository = FakeUserSettingsRepository(),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = INITIAL, zoom = 15.0)) },
-            trailPlacesOverlayState = overlayState,
-            photoCaptureController = PhotoCaptureController(),
-            stagedPlacePhotoStore = DiskStagedPlacePhotoStore(
-                rootDir = tempFolder.newFolder("staged_place_photos"),
-                photoFileIo = FakePhotoFileIo(),
-                cleanupScope = cleanupScope,
-                ioDispatcher = Dispatchers.Main,
-                defaultDispatcher = Dispatchers.Main
-            )
+        val stagedPlacePhotoStore = DiskStagedPlacePhotoStore(
+            rootDir = tempFolder.newFolder("staged_place_photos"),
+            photoFileIo = FakePhotoFileIo(),
+            cleanupScope = cleanupScope,
+            ioDispatcher = Dispatchers.Main,
+            defaultDispatcher = Dispatchers.Main
         )
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
+                val viewModel = viewModel {
+                    AddHikePlaceViewModel(
+                        rawHikeId = HIKE_ID.value,
+                        initialLatitude = INITIAL.latitude,
+                        initialLongitude = INITIAL.longitude,
+                        hikeRepository = FakeHikeRepository(),
+                        userSettingsRepository = FakeUserSettingsRepository(),
+                        mapClaimCoordinator = MapClaimCoordinator(),
+                        mapCameraTracker = MapCameraTracker().apply {
+                            update(MapCameraState(center = INITIAL, zoom = 15.0))
+                        },
+                        trailPlacesOverlayState = overlayState,
+                        photoCaptureController = PhotoCaptureController(),
+                        stagedPlacePhotoStore = stagedPlacePhotoStore
+                    )
+                }
                 AddHikePlaceRoute(
                     hikeId = HIKE_ID,
                     initialLatitude = INITIAL.latitude,
