@@ -12,7 +12,9 @@ verification commands live in [AGENTS.md](AGENTS.md).
 - **Private Google Play feedback.** If the Play Store shows **Private feedback
   to developer** on your tester listing for OpenHikes, tap **Write feedback**
   there. To find the listing, open the Play Store and go to **Profile → Manage
-  apps & devices → Beta → OpenHikes**. [Google Play Help](https://support.google.com/googleplay/answer/7003180?hl=en)
+  apps & devices → Beta → OpenHikes**. Add a star rating and a note, then tap
+  **Post**. If private feedback is unavailable, use OpenHikes Support.
+  [Google Play Help](https://support.google.com/googleplay/answer/7003180?hl=en)
 - **Public bug reports.** Search [open and closed issues](https://github.com/ZsomborRajki/OpenHikesAndroid/issues?q=is%3Aissue)
   first, then use the [bug report form](https://github.com/ZsomborRajki/OpenHikesAndroid/issues/new?template=bug-report.yml)
   if you don’t find a match. Filing requires a GitHub account. Issues, comments,
@@ -22,10 +24,12 @@ verification commands live in [AGENTS.md](AGENTS.md).
   files, photos, screenshots that identify you, backups, exact locations, device
   identifiers, and raw logs.
 
-For any report, include the app version and build from **Settings → About →
-Version**, your Android or Wear OS version, and whether you used a phone,
-tablet, foldable, or watch. Include connectivity and permission settings when
-they affect the steps. Describe what you expected and what actually happened.
+For any report, include your Android or Wear OS version and whether you used a
+phone, tablet, foldable, or watch. The phone app’s version and build are under
+**Settings → About → Version**. For a watch issue, include the watch app’s
+version and build if you know them, and the phone app’s version and build if it
+was involved. Include connectivity and permission settings when they affect the
+steps. Describe what you expected and what actually happened.
 
 ### Example using synthetic data
 

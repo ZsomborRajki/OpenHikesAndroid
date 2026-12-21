@@ -13,7 +13,10 @@ body:
     id: version
     attributes:
       label: OpenHikes version and build
-      description: Copy the value from Settings → About → Version. For a paired watch issue, include both builds if known. Enter “unknown” if you can’t find it.
+      description: >-
+        In the phone app, copy Settings → About → Version. For Wear OS, include
+        the watch app’s version and build if known, and the phone app’s version
+        and build if it was involved. Enter “unknown” if you can’t find either.
       placeholder: 0.1.0 (123)
     validations:
       required: true
