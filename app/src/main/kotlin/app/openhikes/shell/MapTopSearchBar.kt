@@ -294,7 +294,6 @@ private fun ShellHomeScope.collapsingOnNavigation(collapse: () -> Unit): ShellHo
 @Composable
 private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> Unit) {
     val isExpanded = fields.searchBarState.currentValue == SearchBarValue.Expanded
-    val textStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp)
     SearchBarDefaults.InputField(
         textFieldState = fields.textFieldState,
         searchBarState = fields.searchBarState,
@@ -302,8 +301,8 @@ private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> 
         // While the full-screen search is open its own field answers to these tags.
         modifier = (if (isExpanded) Modifier else Modifier.testTag(OpenHikesTestTags.MAP_SEARCH))
             .compactSearchField(),
-        textStyle = textStyle,
-        placeholder = { SearchPlaceholder(style = textStyle) },
+        textStyle = pillTextStyle(),
+        placeholder = { SearchPlaceholder(style = pillTextStyle()) },
         colors = SearchBarDefaults.inputFieldColors(
             unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = SEARCH_HINT_ALPHA)
         ),
@@ -319,6 +318,9 @@ private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> 
         keyboardOptions = SearchKeyboardOptions
     )
 }
+
+@Composable
+private fun pillTextStyle(): TextStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp)
 
 /**
  * The Material field reserves 16dp above and below the text. Constraining it to 48dp would
