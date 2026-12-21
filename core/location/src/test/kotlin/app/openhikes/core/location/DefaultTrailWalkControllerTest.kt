@@ -16,6 +16,7 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkCoverage
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkPolicy
@@ -136,6 +137,7 @@ class DefaultTrailWalkControllerTest {
         emitCoordinate(TestFixtures.TRAIL_POINTS[0], stepMillis = 2_000L)
         val initialMarker = controller.progressState.value.followMarkerDistanceMeters
         assertThat(initialMarker).isNotNull()
+        assertThat(controller.progressState.value.direction).isNull()
 
         // Turn Follow This Trail OFF: chart marker must stay parked while coverage & metersLeft still advance.
         controller.setAutoFollowEnabled(hike.id, false)
@@ -145,6 +147,11 @@ class DefaultTrailWalkControllerTest {
         assertThat(controller.progressState.value.metersLeft).isLessThan(beforeLeft)
         assertThat(controller.progressState.value.followMarkerDistanceMeters).isEqualTo(initialMarker)
         assertThat(controller.progressState.value.timeLeftMark).isNotNull()
+        assertThat(controller.progressState.value.direction).isEqualTo(TrailWalkDirection.TOWARDS_END)
+
+        emitCoordinate(TestFixtures.TRAIL_POINTS[0], stepMillis = 2_000L)
+        assertThat(controller.progressState.value.direction).isEqualTo(TrailWalkDirection.TOWARDS_START)
+        assertThat(controller.progressState.value.routeRevision).isEqualTo(TrailWalkRecord.routeRevision(hike.route))
     }
 
     @Test

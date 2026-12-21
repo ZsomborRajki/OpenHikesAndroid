@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Pauzirano · Prepješačeno: %1$s</string>
     <string name="trail_widget_walk_left">Prepješačeno: %1$s · još %2$s</string>
     <string name="trail_widget_walk_paused_left">Pauzirano · Prepješačeno: %1$s · još %2$s</string>
+    <string name="trail_widget_toward_start">Prema početku staze</string>
+    <string name="trail_widget_toward_end">Prema kraju staze</string>
     <string name="trail_widget_trail_left">%1$s · još %2$s</string>
     <string name="trail_widget_recording">Snimanje ture</string>
     <string name="trail_widget_recording_paused">Snimanje pauzirano</string>

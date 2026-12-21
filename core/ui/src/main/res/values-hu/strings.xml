@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Szüneteltetve · Bejárva: %1$s</string>
     <string name="trail_widget_walk_left">Bejárva: %1$s · még %2$s</string>
     <string name="trail_widget_walk_paused_left">Szüneteltetve · Bejárva: %1$s · még %2$s</string>
+    <string name="trail_widget_toward_start">Az útvonal kezdőpontja felé</string>
+    <string name="trail_widget_toward_end">Az útvonal végpontja felé</string>
     <string name="trail_widget_trail_left">%1$s · még %2$s</string>
     <string name="trail_widget_recording">Túra rögzítése folyamatban</string>
     <string name="trail_widget_recording_paused">Rögzítés szüneteltetve</string>

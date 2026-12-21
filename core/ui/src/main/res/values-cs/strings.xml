@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Pozastaveno · Ujito %1$s</string>
     <string name="trail_widget_walk_left">Ujito %1$s · zbývá %2$s</string>
     <string name="trail_widget_walk_paused_left">Pozastaveno · Ujito %1$s · zbývá %2$s</string>
+    <string name="trail_widget_toward_start">Směrem k začátku trasy</string>
+    <string name="trail_widget_toward_end">Směrem ke konci trasy</string>
     <string name="trail_widget_trail_left">%1$s · zbývá %2$s</string>
     <string name="trail_widget_recording">Probíhá záznam túry</string>
     <string name="trail_widget_recording_paused">Záznam pozastaven</string>
