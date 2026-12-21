@@ -130,6 +130,10 @@
     <string name="settings_restore_error_too_large">Αυτό το αντίγραφο είναι πολύ μεγάλο για επαναφορά. Ελευθερώστε χώρο και δοκιμάστε ξανά.</string>
     <string name="settings_restore_error_unreadable">Δεν ήταν δυνατή η ανάγνωση του αντιγράφου. Μπορεί να είναι κατεστραμμένο ή ελλιπές.</string>
     <string name="settings_restore_error_save">Δεν αποθηκεύτηκαν όλες οι πεζοπορίες που επαναφέρθηκαν. Ελέγξτε τον διαθέσιμο χώρο και κάντε ξανά επαναφορά για να προσθέσετε τις υπόλοιπες.</string>
+    <string name="settings_remove_recovery_files">Αφαίρεση αρχικών αρχείων βιβλιοθήκης</string>
+    <string name="settings_recovery_files_summary">Αυτά τα αρχεία διατηρήθηκαν όταν ανακτήσατε τη βιβλιοθήκη σας από αντίγραφο ασφαλείας.</string>
+    <string name="settings_remove_recovery_confirm">Να αφαιρεθούν οριστικά οι αρχικές βάσεις δεδομένων και οι φωτογραφίες που διατηρήθηκαν κατά την ανάκτηση;</string>
+    <string name="settings_remove_recovery_failed">Δεν ήταν δυνατή η αφαίρεση όλων των αρχικών αρχείων της βιβλιοθήκης. Δοκιμάστε ξανά.</string>
     <string name="settings_library_unavailable_error">Το OpenHikes δεν μπόρεσε να ανοίξει τις αποθηκευμένες πεζοπορίες του, οπότε η δημιουργία και η επαναφορά αντιγράφων ασφαλείας είναι προς το παρόν απενεργοποιημένες. Οι αποθηκευμένες πεζοπορίες σας δεν άλλαξαν.</string>
     <string name="settings_backup_outcome_dismiss">Παράβλεψη</string>
     <string name="settings_save_error_single_message">Δεν ήταν δυνατή η αποθήκευση του «%1$s». Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
