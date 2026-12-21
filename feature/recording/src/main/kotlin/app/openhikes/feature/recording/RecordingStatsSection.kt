@@ -12,12 +12,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -196,12 +198,22 @@ private fun RecordingDurationMetricCell(
         }
     }
 
-    val displaySeconds = if (isLiveTicking) liveElapsedSeconds else recordedDurationSeconds
-    val roundedSeconds = displaySeconds.roundToLong().toDouble()
+    // The clock ticks every second, but past the first minute its words turn only once a minute:
+    // derived, so the cell runs when they change and not on every tick.
+    val configuration = LocalConfiguration.current
+    val words by remember(phase, recordedDurationSeconds, configuration) {
+        derivedStateOf {
+            val displaySeconds = if (isLiveTicking) liveElapsedSeconds else recordedDurationSeconds
+            val roundedSeconds = displaySeconds.roundToLong().toDouble()
+            HikeMetricsFormatter.formatDuration(roundedSeconds) to
+                HikeMetricsFormatter.formatSpokenDuration(roundedSeconds)
+        }
+    }
+    val (value, spokenValue) = words
     MetricCell(
         label = stringResource(R.string.recording_stat_duration),
-        value = HikeMetricsFormatter.formatDuration(roundedSeconds),
-        spokenValue = HikeMetricsFormatter.formatSpokenDuration(roundedSeconds),
+        value = value,
+        spokenValue = spokenValue,
         modifier = modifier
     )
 }
