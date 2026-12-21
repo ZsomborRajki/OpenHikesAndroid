@@ -33,7 +33,7 @@
     <string name="photo_discovery_add">Add</string>
     <string name="photo_discovery_add_count">Add %1$d</string>
     <string name="photo_discovery_add_label_compact" translatable="false">+ %1$d</string>
-    <string name="photo_discovery_searching">Looking through your photo library…</string>
+    <string name="photo_discovery_searching">Matching your selected photos…</string>
     <string name="photo_discovery_importing">Adding %1$d of %2$d…</string>
     <string name="photo_discovery_select_all">Select All</string>
     <string name="photo_discovery_deselect_all">Deselect All</string>
@@ -41,19 +41,14 @@
         <item quantity="one">%1$d of %2$d selected</item>
         <item quantity="other">%1$d of %2$d selected</item>
     </plurals>
-    <string name="photo_discovery_footnote">Matched by the time and place each photo was taken. Nothing is added until you tap Add.</string>
+    <string name="photo_discovery_footnote">Matched by capture time and location when available. Photos are added only when you tap Add.</string>
     <string name="photo_discovery_import_failed">Some photos couldn’t be added. Try adding them again.</string>
-    <string name="photo_discovery_empty_title">No Photos Found</string>
-    <string name="photo_discovery_empty_body">Nothing in your photo library was taken while you were out on this hike — or everything that was is already here.</string>
-    <string name="photo_discovery_limited_empty_title">No Shared Photos From This Hike</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes can only see the photos you’ve shared with it, and none of those were taken during this hike. Share more to look again.</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes can only see the photos you’ve shared with it. Share more to look for others from this hike.</string>
+    <string name="photo_discovery_empty_title">No Matching Photos</string>
+    <string name="photo_discovery_empty_body">The selected photos don’t match this hike or are already added. You can also add photos manually from the hike.</string>
+    <string name="photo_discovery_choose_body">Choose photos you took on this hike. You can review the matches before adding them.</string>
+    <string name="photo_discovery_choose_button">Choose Photos</string>
+    <string name="photo_discovery_picker_failed">Some photos couldn’t be opened. Try choosing them again.</string>
     <string name="photo_discovery_select_more">Select More Photos…</string>
-    <string name="photo_discovery_denied_title">Photo Access Off</string>
-    <string name="photo_discovery_denied_body">OpenHikes needs to read your photo library to find pictures taken during this hike. You can turn that on in Settings.</string>
-    <string name="photo_discovery_open_settings">Open Settings</string>
-    <string name="photo_discovery_restricted_title">Photo Access Unavailable</string>
-    <string name="photo_discovery_restricted_body">Photo library access is turned off for this device, so OpenHikes can’t look for pictures of this hike.</string>
     <string name="photo_discovery_unsupported_title">No Times on This Route</string>
     <string name="photo_discovery_unsupported_body">This hike’s route doesn’t record when each point was reached, so photos can’t be matched to it by time. Hike it with OpenHikes and they can.</string>
     <string name="photo_discovery_read_failed_title">Couldn’t Search</string>

@@ -50,10 +50,12 @@ data class PlayManifestInventory(
          * and every row is still in the manifest.
          */
         fun releaseBuildDifferences(section: String): List<String> {
-            val manifest = fileFromProperty(RELEASE_MANIFEST_PROPERTY)
             val record = fileFromProperty(RECORD_PROPERTY)
-            return fromMergedManifest(manifest).differencesFrom(fromRecord(record.readText(), section))
+            return releaseBuildInventory().differencesFrom(fromRecord(record.readText(), section))
         }
+
+        fun releaseBuildInventory(): PlayManifestInventory =
+            fromMergedManifest(fileFromProperty(RELEASE_MANIFEST_PROPERTY))
 
         fun fromMergedManifest(manifest: File): PlayManifestInventory = fromMergedManifest(manifest.readText())
 

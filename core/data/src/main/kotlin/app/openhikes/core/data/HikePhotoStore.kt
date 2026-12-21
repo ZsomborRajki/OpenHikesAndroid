@@ -242,7 +242,7 @@ private object PhotoDiskHelper {
     }
 }
 
-private object PhotoBitmapEncoder {
+internal object PhotoBitmapEncoder {
     private const val ROTATE_90 = 90f
     private const val ROTATE_180 = 180f
     private const val ROTATE_270 = 270f
