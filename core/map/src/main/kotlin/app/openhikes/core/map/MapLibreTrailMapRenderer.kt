@@ -29,6 +29,7 @@ import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.MapStyleKind
 import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.network.VectorTileArchivesManager
@@ -115,7 +116,12 @@ internal fun resolveMapStylePlan(
         }
 
         MapStyleKind.RASTER_TILES -> {
-            val rasterUrl = if (remoteAllowed) style.urlTemplate else null
+            val template = if (style.id == MapStyleId.OSM_RASTER) {
+                OPEN_STREET_MAP_AMBIENT_TILE_TEMPLATE
+            } else {
+                style.urlTemplate
+            }
+            val rasterUrl = template?.takeIf { remoteAllowed }
             MapStylePlan(
                 // The same base as the OpenHikes maps, so switching between them keeps the style
                 // and only swaps layers, as it did before the OpenHikes maps named glyphs.

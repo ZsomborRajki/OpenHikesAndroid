@@ -22,13 +22,13 @@ import org.maplibre.compose.resource.MapResourceKind
  * Taking a request over from MapLibre Native's own loader (`OnlineFileSource`), this does what that
  * loader did, read from its source at the version this build runs:
  *
- * - one request for one request asked, with the cached copy's validators. A copy MapLibre drew from
- *   its cache while still fresh is asked about only once it expires, as that loader waited for the
- *   expiry; never answered *not modified* early, since that answer cannot carry a server's
- *   `must-revalidate` (see [notModified]) and would let the copy draw offline past its expiry;
+ * - send the cached copy's validators and wait until expiry when MapLibre already drew it while
+ *   fresh. A 304 for a copy that must be revalidated needs a full answer (see [notModified]).
  * - a status read as that loader reads it, so the map tells a refusal (401, 403: a failure that is
  *   not retried) from a rate limit (429, with when to ask again) and from a lost connection, and
- *   caching headers read as it reads them: `must-revalidate` is kept, `no-cache` is not a flag.
+ *   caching headers read as it reads them. OpenStreetMap raster tiles also carry
+ *   `must-revalidate` so their copies cannot be loaded from cache after expiry (see
+ *   [useAmbientCache]).
  *   Each status is also told to [MapTileRefusalWatch] (by [MapHttpFetcher]), which tells the hiker
  *   when the map drawn is refused, something MapLibre's own loader never could;
  * - while requests are not allowed (no connection, or Data Saver on a metered one) nothing is sent:
@@ -49,16 +49,16 @@ import org.maplibre.compose.resource.MapResourceKind
  * asked about again only when MapLibre asks for it again (a new map, or a new style). That asks
  * the provider less, never more; a hiker sees a changed style at the next map rather than mid-walk.
  *
- * **When to remove this.** It exists only because MapLibre's own loader at the version this build
+ * **When to remove this.** MapLibre's own loader at the version this build
  * runs (maplibre-compose 0.20.0 on maplibre-native-ffi 0.202610.0) sends `MapLibreNative/1.0` and
  * refuses another `User-Agent`. Once the app runs a release whose runtime takes the app's
  * `User-Agent` (maplibre-native-ffi 0.202612 or later, first used by maplibre-compose 0.22.0), and
  * a test at the `:core:map` seam shows MapLibre's own requests carrying it, delete this class and
  * its test, [MapHttpFetcher] and its [MapRequestSlots], and the `web` route of
  * [OpenHikesMapResourceProvider] (which then declines every web request, so MapLibre fetches it
- * itself), and set the `User-Agent` in `MapRuntimeConfigurator`. Before deleting it, find another
- * way for [MapTileRefusalWatch] to hear a refused map's statuses (MapLibre Compose's map events
- * report no failed request at 0.20.0): without one, a refused map no longer tells the hiker.
+ * itself), and set the `User-Agent` in `MapRuntimeConfigurator`. Before deleting it, preserve
+ * OpenStreetMap's expiry policy and find another way for [MapTileRefusalWatch] to hear a refused
+ * map's statuses. MapLibre Compose's map events at 0.20.0 give it no failed request to report.
  */
 @Singleton
 internal class MapHttpResources @Inject constructor(
@@ -77,12 +77,13 @@ internal class MapHttpResources @Inject constructor(
     }
 
     private suspend fun fetchUntilAnswered(request: MapHttpRequest): MapHttpLoad {
+        val conditional = request.priorEtag != null || request.priorModified != null
         var failures = 0
-        var load = fetchOnce(request, conditional = true)
+        var load = fetchOnce(request, conditional)
         var wait = retryWait(request, load, ++failures)
         while (wait != null) {
             backOff(wait, load)
-            load = fetchOnce(request, conditional = true)
+            load = fetchOnce(request, conditional)
             wait = retryWait(request, load, ++failures)
         }
         return load
@@ -140,18 +141,21 @@ internal class MapHttpResources @Inject constructor(
         return read(request, response, conditional)
     }
 
-    private suspend fun read(request: MapHttpRequest, response: MapHttpResponse, conditional: Boolean): MapHttpLoad =
-        when (response.code) {
+    private suspend fun read(request: MapHttpRequest, response: MapHttpResponse, conditional: Boolean): MapHttpLoad {
+        val isOpenStreetMapTile =
+            request.kind == MapResourceKind.Tile && request.url.toHttpUrlOrNull()?.host == OPEN_STREET_MAP_TILE_HOST
+        val mustRevalidate = response.mustRevalidate || isOpenStreetMapTile
+        return when (response.code) {
             MapHttpResponse.HTTP_OK, MapHttpResponse.HTTP_PARTIAL -> MapHttpLoad.Bytes(
                 bytes = response.bytes ?: ByteArray(0),
                 etag = response.etag,
-                mustRevalidate = response.mustRevalidate,
+                mustRevalidate = mustRevalidate,
                 modified = response.modified,
                 expires = response.expires
             )
 
             MapHttpResponse.HTTP_NO_CONTENT -> MapHttpLoad.NoContent(response.modified, response.expires)
-            MapHttpResponse.HTTP_NOT_MODIFIED -> notModified(request, response, conditional)
+            MapHttpResponse.HTTP_NOT_MODIFIED -> notModified(request, response, conditional, mustRevalidate)
             // A tile the server has none of is drawn empty, as MapLibre's own loader draws it.
             MapHttpResponse.HTTP_NOT_FOUND -> if (request.kind == MapResourceKind.Tile) {
                 MapHttpLoad.NoContent(response.modified, response.expires)
@@ -167,36 +171,36 @@ internal class MapHttpResources @Inject constructor(
 
             else -> MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "HTTP ${response.code}")
         }
+    }
 
     /**
      * A 304. MapLibre's ambient cache stores a *not modified* answer's `must-revalidate` with it,
      * but MapLibre Compose's [org.maplibre.compose.resource.MapResourceLoad.NotModified] cannot
-     * carry the flag (MapLibre's C API could), so the cache would store it cleared, and a copy its
-     * server said must be revalidated would draw offline past its expiry. Such a copy is answered in
-     * full instead, as MapLibre's own loader's answer would have stored it: with the cached bytes
-     * when MapLibre handed them over, else with the bytes asked for again without validators, one
-     * more request. OpenStreetMap and OpenFreeMap never say `must-revalidate` (their headers, read
-     * December 19, 2026), so this costs them nothing.
+     * carry the flag. When revalidation is required, answer in full with the cached bytes if
+     * MapLibre handed them over, or ask once more without validators. A 304 to that full request
+     * is invalid and cannot update the cache.
      */
     private suspend fun notModified(
         request: MapHttpRequest,
         response: MapHttpResponse,
-        conditional: Boolean
+        conditional: Boolean,
+        mustRevalidate: Boolean
     ): MapHttpLoad {
         val modified = response.modified ?: request.priorModified
         val priorData = request.priorData
         return when {
+            !conditional -> MapHttpLoad.Failed(MapHttpLoad.Reason.OTHER, "HTTP 304 without a validator")
             // MapLibre gave the cached bytes back because it could not draw them; a bare "not
             // modified" would leave the map empty there, so they go back with the new expiry.
             priorData != null -> MapHttpLoad.Bytes(
                 bytes = priorData,
                 etag = response.etag ?: request.priorEtag,
-                mustRevalidate = response.mustRevalidate,
+                mustRevalidate = mustRevalidate,
                 modified = modified,
                 expires = response.expires
             )
 
-            response.mustRevalidate && conditional -> fetchOnce(request, conditional = false)
+            mustRevalidate -> fetchOnce(request, conditional = false)
             else -> MapHttpLoad.NotModified(modified = modified, expires = response.expires)
         }
     }
@@ -238,6 +242,7 @@ internal class MapHttpResources @Inject constructor(
     }
 
     private companion object {
+        const val OPEN_STREET_MAP_TILE_HOST = "tile.openstreetmap.org"
         const val SERVER_QUICK_RETRIES = 3
 
         /** MapLibre Native caps its doubling at 2^31 seconds. */

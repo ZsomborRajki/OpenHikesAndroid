@@ -211,7 +211,8 @@ internal class MapHttpFetcher(
     fun now(): Instant = Instant.fromEpochMilliseconds(clock.nowEpochMillis())
 
     private fun MapHttpRequest.toOkHttpRequest(conditional: Boolean): Request {
-        val builder = Request.Builder().url(url)
+        // The ambient cache can use a fragment in its tile template. HTTP requests never need it.
+        val builder = Request.Builder().url(url.substringBefore('#'))
         range?.let { builder.header("Range", "bytes=${it.first}-${it.last}") }
         // One validator, as MapLibre's own transport sends: the ETag when there is one, else the date.
         if (conditional) {
