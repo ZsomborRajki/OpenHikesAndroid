@@ -298,6 +298,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
 }
 
 @Composable
+@Suppress("LongMethod") // Keep the map overlay draw order together.
 private fun TrailMapCanvas(
     mapState: MapState,
     viewportPadding: PaddingValues,
@@ -365,7 +366,10 @@ private fun TrailMapCanvas(
             )
             TrailPhotosInteractiveOverlay(
                 trailPhotosOverlayState = trailPhotosOverlayState,
-                interactionHandlerProvider = trailPhotosHandlerProvider
+                interactionHandlerProvider = trailPhotosHandlerProvider,
+                viewportPadding = viewportPadding,
+                cameraFocusPadding = cameraFocusPadding,
+                sheetTopProvider = sheetTopProvider
             )
             WalkTimeLeftOverlay(
                 mapState = mapState,

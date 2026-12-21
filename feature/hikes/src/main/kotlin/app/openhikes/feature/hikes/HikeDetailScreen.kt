@@ -48,6 +48,7 @@ import app.openhikes.core.ui.components.HikeSegmentList
 import app.openhikes.core.ui.components.TrailDifficultySection
 import app.openhikes.core.ui.components.TrailSurfaceSection
 import app.openhikes.core.ui.format.ClockPreferenceEffect
+import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,6 +73,7 @@ fun HikeDetailRoute(
     onHikeDeleted: (HikeId) -> Unit,
     onCollapseSheet: () -> Unit,
     modifier: Modifier = Modifier,
+    mapActions: HikeDetailMapActions? = null,
     onOpenRouteEdit: (HikeId) -> Unit = {},
     onOpenPlace: (HikeId, String) -> Unit = { _, _ -> },
     onOpenPlacesAround: (HikeId) -> Unit = {},
@@ -109,6 +111,7 @@ fun HikeDetailRoute(
 
     HikeDetailScreen(
         uiState = uiState,
+        mapActions = mapActions,
         scrubDistanceProvider = { scrubDistanceState.value },
         onScrubDistance = viewModel::onScrubDistance,
         onBack = onBack,
@@ -247,6 +250,7 @@ fun HikeDetailScreen(
     onConfirmDelete: () -> Unit,
     onCancelDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    mapActions: HikeDetailMapActions? = null,
     onOpenRouteEdit: () -> Unit = {},
     walkProgressFlow: StateFlow<TrailWalkProgressState> = EmptyWalkProgressFlow,
     activeSecondsProvider: () -> Double = { 0.0 },
@@ -267,6 +271,7 @@ fun HikeDetailScreen(
     Column(modifier = modifier.fillMaxSize()) {
         HikeDetailTopBar(
             uiState = uiState,
+            mapActions = mapActions,
             sheetActions = uiState.sheetContextActions(onWalkAction, onPlaceAction, onPhotoAction),
             onBack = onBack,
             onToggleWalk = { onWalkAction(HikeWalkAction.ToggleWalk) }
@@ -299,7 +304,9 @@ fun HikeDetailScreen(
                     onOpenRouteEdit = onOpenRouteEdit,
                     onStartRename = {
                         onStartRename()
-                        coroutineScope.launch { listState.animateScrollToItem(0) }
+                        coroutineScope.launch {
+                            listState.animateScrollToItem(if (uiState.showsOverview) 1 else 0)
+                        }
                     },
                     onTitleDraftChange = onTitleDraftChange,
                     onCommitRename = onCommitRename,
@@ -406,6 +413,7 @@ private fun HikeDetailContentList(
     modifier: Modifier = Modifier
 ) {
     val hike = uiState.hike ?: return
+    ShowRouteOverviewWhenWalkStarts(uiState, listState)
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -418,9 +426,20 @@ private fun HikeDetailContentList(
         ),
         verticalArrangement = Arrangement.spacedBy(DetailSectionSpacing)
     ) {
+        // Keep one stable first item. Inserting a card before the chart would leave the list
+        // anchored on the chart and hide progress and End Hike when the walk starts.
+        if (uiState.showsOverview) {
+            item(key = "elevation") {
+                Column(verticalArrangement = Arrangement.spacedBy(DetailSectionSpacing)) {
+                    if (uiState.isWalkingThisHike) ActiveWalk(uiState, callbacks)
+                    if (hike.route.size > 1) HikeRouteOverview(uiState, callbacks)
+                }
+            }
+        }
         item(key = "header") {
             HikeDetailHeader(
                 hike = hike,
+                lineSketch = uiState.lineSketch,
                 isRenaming = uiState.isRenaming,
                 titleDraft = uiState.titleDraft,
                 onTitleDraftChange = callbacks.onTitleDraftChange,
@@ -434,7 +453,13 @@ private fun HikeDetailContentList(
                 onSelectTab = { callbacks.onWalkAction(HikeWalkAction.SelectTab(it)) }
             )
         }
-        addWalkStatusItem(uiState = uiState, callbacks = callbacks)
+        if (uiState.isWalkingOtherHike) {
+            item(key = "other_walk_notice") {
+                WalkOtherHikeNotice(otherHikeTitle = uiState.walkSession.walkedHikeTitle)
+            }
+        } else if (uiState.selectedTab == HikeDetailTab.HISTORY && uiState.isWalkingThisHike) {
+            item(key = "active_walk") { ActiveWalk(uiState, callbacks) }
+        }
         when (uiState.selectedTab) {
             HikeDetailTab.DETAILS -> addDetailTabItems(uiState = uiState, callbacks = callbacks)
             HikeDetailTab.HISTORY -> addHistoryTabItems(
@@ -445,40 +470,24 @@ private fun HikeDetailContentList(
     }
 }
 
-private fun LazyListScope.addWalkStatusItem(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
+private val HikeDetailUiState.showsOverview: Boolean
+    get() = selectedTab == HikeDetailTab.DETAILS && (isWalkingThisHike || (hike?.route?.size ?: 0) > 1)
+
+@Composable
+private fun ActiveWalk(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
     val hike = uiState.hike ?: return
-    val walkPhase = uiState.walkSession.phase
-    if (uiState.isWalkingThisHike && walkPhase != null) {
-        item(key = "active_walk") {
-            HikeActiveWalkCard(
-                phase = walkPhase,
-                tintHex = hike.tintHex,
-                distanceUnit = uiState.distanceUnit,
-                walkProgressFlow = callbacks.walkProgressFlow,
-                activeSecondsProvider = callbacks.activeSecondsProvider,
-                onRequestEndWalk = { callbacks.onWalkAction(HikeWalkAction.RequestEndWalk) }
-            )
-        }
-    } else if (uiState.isWalkingOtherHike) {
-        item(key = "other_walk_notice") {
-            WalkOtherHikeNotice(otherHikeTitle = uiState.walkSession.walkedHikeTitle)
-        }
-    }
+    HikeActiveWalkCard(
+        phase = uiState.walkSession.phase ?: return,
+        tintHex = hike.tintHex,
+        distanceUnit = uiState.distanceUnit,
+        walkProgressFlow = callbacks.walkProgressFlow,
+        activeSecondsProvider = callbacks.activeSecondsProvider,
+        onRequestEndWalk = { callbacks.onWalkAction(HikeWalkAction.RequestEndWalk) }
+    )
 }
 
 private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
     val hike = uiState.hike ?: return
-    val routeEdit = hike.routeEdit
-    if (routeEdit != null && routeEdit.isOwedALook && hike.route.size > 1) {
-        item(key = "route_check_notice") {
-            HikeRouteCheckNoticeCard(
-                routeEdit = routeEdit,
-                distanceUnit = uiState.distanceUnit,
-                onClick = callbacks.onOpenRouteEdit
-            )
-        }
-    }
-    addElevationItem(uiState = uiState, callbacks = callbacks)
     item(key = "actions") {
         HikeDetailActionsRow(
             onZoomToRoute = callbacks.onZoomToRoute,
@@ -521,26 +530,32 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
     addDetailSecondaryItems(uiState = uiState, callbacks = callbacks)
 }
 
-private fun LazyListScope.addElevationItem(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
+@Composable
+private fun HikeRouteOverview(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
     val hike = uiState.hike ?: return
+    // A just-saved trace that needs review must say so even in the half-height sheet.
+    val routeEdit = hike.routeEdit
+    if (routeEdit != null && routeEdit.isOwedALook) {
+        HikeRouteCheckNoticeCard(
+            routeEdit = routeEdit,
+            distanceUnit = uiState.distanceUnit,
+            onClick = callbacks.onOpenRouteEdit
+        )
+    }
     val profile = uiState.profile
     if (profile != null && profile.samples.size > 1) {
-        item(key = "elevation") {
-            ElevationProfileChart(
-                profile = profile,
-                distanceUnit = uiState.distanceUnit,
-                tintHex = hike.tintHex,
-                scrubDistanceProvider = callbacks.scrubDistanceProvider,
-                onScrubDistance = callbacks.onScrubDistance
-            )
-        }
-    } else if (hike.route.size > 1) {
-        item(key = "elevation") {
-            ElevationPlaceholderCard(
-                tintHex = hike.tintHex,
-                isReading = uiState.isReadingElevation
-            )
-        }
+        ElevationProfileChart(
+            profile = profile,
+            distanceUnit = uiState.distanceUnit,
+            tintHex = hike.tintHex,
+            scrubDistanceProvider = callbacks.scrubDistanceProvider,
+            onScrubDistance = callbacks.onScrubDistance
+        )
+    } else {
+        ElevationPlaceholderCard(
+            tintHex = hike.tintHex,
+            isReading = uiState.isReadingElevation
+        )
     }
 }
 

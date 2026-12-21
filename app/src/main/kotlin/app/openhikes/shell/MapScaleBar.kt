@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
+import app.openhikes.core.map.mapMarkerObstruction
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapScaleBar
 import app.openhikes.core.model.MapScaleBarPolicy
@@ -123,6 +124,7 @@ internal fun MapScaleBarIndicator(bar: MapScaleBar, modifier: Modifier = Modifie
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 2.dp,
         modifier = modifier
+            .mapMarkerObstruction()
             .testTag(OpenHikesTestTags.MAP_SCALE_BAR)
             .semantics(mergeDescendants = true) { contentDescription = description }
     ) {

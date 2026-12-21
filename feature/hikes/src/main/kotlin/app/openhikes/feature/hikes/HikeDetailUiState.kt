@@ -9,6 +9,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeWalk
@@ -70,6 +71,7 @@ data class HikeDetailUiState(
     val hikeId: HikeId,
     val hike: Hike? = null,
     val profile: RouteProfile? = null,
+    val lineSketch: HikeLineSketch? = null,
     val statistics: HikeRouteStatistics? = null,
     val routeSegments: List<RouteSegment> = emptyList(),
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
@@ -240,7 +242,7 @@ sealed interface HikePlaceAction {
     data class SetShowPlacePins(val enabled: Boolean) : HikePlaceAction
     data object OpenPlacesAround : HikePlaceAction
 
-    /** Start placing a new place where the map is looking, from the sheet's action row. */
+    /** Start placing a new place where the map is looking, from the hike’s action row. */
     data object AddPlaceOnMap : HikePlaceAction
 }
 

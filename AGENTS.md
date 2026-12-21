@@ -276,7 +276,7 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
   theme (never Google’s branding, colors, or icons):
   - **Search** is a pill floating over the top of the map on the compact home
     screen that opens the Material 3 full-screen search; on side-panel layouts
-    it docks at the top of the panel. Pushed routes keep the whole map.
+    it docks at the top of the panel. Pushed routes hide search.
   - **Home chips** (Community trails, Make a trail, Import GPX, Offline maps) sit in one
     row directly under search in both layouts. *Community trails* is a toggle
     that switches the home sheet and the map between My Hikes and community
@@ -292,8 +292,10 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     hand-rolled one: a trailing Close button on sheets that show something (a
     hike, a place, a list, settings), and a leading Back arrow on steps inside
     a task with its own outcome (editing a route, drawing a trail, recording).
-  - **Contextual actions** (photos, Add Place, junction warnings) live in a chip
-    row under the sheet screen’s title, never in chrome floating over the map.
+  - **Contextual actions** live in a chip row under the sheet screen’s title.
+    Only hike details on the compact bottom-sheet layout move the photo,
+    Add Place, and junction warning chips to the top of the map. Side panels
+    keep the row under the title. Share, Edit, and Delete stay in the sheet.
   - A **tap on bare map** on the compact home screen lowers a raised sheet to
     its peek, then hides the sheet and floating chrome until the next tap or
     Back. The map credits and an activity under way stay, and the camera never

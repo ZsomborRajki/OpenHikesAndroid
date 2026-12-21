@@ -936,9 +936,11 @@ own crash-safe journal and hands it to the phone's library.
     Map* frames the photo’s spot and closes onto the screen beneath with its
     pin open (`MapClaimCoordinator.claimBeneath`,
     `TrailPhotosOverlayState.openPhotoPin`).
-  - `AssistChip` / `FilterChip` action row (`SheetContextActionRow`) under a
-    sheet screen’s title for contextual map actions. Each screen builds its
-    `SheetContextActions` from its own state and ViewModel; *Add Place* reaches
+  - Each screen builds its `SheetContextActions` from its own state and ViewModel.
+    `SheetContextActionRow` draws them as `AssistChip` / `FilterChip` controls.
+    For compact hike details, `HikeDetailMapActions` lets the top entry supply
+    the shell’s row. Its measured height keeps the camera framing, floating
+    controls, and expanded sheet clear of the chips. *Add Place* reaches
     the shell, which knows where the map is looking, through
     `AddPlaceRequestRelay` (`:core:map`) so `:feature:*` stays independent of
     `:app`.

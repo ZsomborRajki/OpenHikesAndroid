@@ -109,6 +109,7 @@ object OpenHikesTestTags {
     const val HIKE_DETAIL_SCREEN = "hike-detail-screen"
     const val HIKE_DETAIL_BACK = "hike-detail-back"
     const val HIKE_DETAIL_TITLE = "hike-detail-title"
+    const val HIKE_DETAIL_LINE = "hike-detail-line"
     const val HIKE_RENAME_BUTTON = "hike-rename-button"
     const val HIKE_RENAME_SAVE_BUTTON = "hike-rename-save-button"
     const val HIKE_RENAME_CANCEL_BUTTON = "hike-rename-cancel-button"
