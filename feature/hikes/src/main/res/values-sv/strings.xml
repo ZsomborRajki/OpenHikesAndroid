@@ -318,7 +318,7 @@
     <string name="shared_hike_adding">Lägger till i Mina vandringar…</string>
     <string name="hike_detail_offline_tiles">Offlinekartrutor</string>
     <string name="hike_detail_delete_offline_tiles">Radera den här vandringens offlinekartrutor</string>
-    <string name="hike_detail_delete_offline_tiles_failed">Det gick inte att radera de sparade kartbilderna för vandringen. Försök igen.</string>
+    <string name="hike_detail_delete_offline_tiles_failed">Det gick inte att radera de sparade kartrutorna för vandringen. Försök igen.</string>
     <string name="hike_detail_auto_saving_tiles">Sparar kartrutor nära leden automatiskt medan du bläddrar (%1$s hittills).</string>
     <plurals name="hike_detail_auto_saved_tiles_at_cap">
         <item quantity="one">Sparade automatiskt %1$s kartruta nära leden – lagringsgränsen är nådd.</item>

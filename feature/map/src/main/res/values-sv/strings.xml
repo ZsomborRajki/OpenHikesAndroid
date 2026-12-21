@@ -17,9 +17,9 @@
     <string name="map_modes_open_credit_action">Öppna %1$s</string>
     <string name="map_search_section_your_hikes">Dina vandringar</string>
     <string name="map_search_section_community">Communityvandringar</string>
-    <string name="map_search_section_maps">Kartor</string>
+    <string name="map_search_section_maps">På kartan</string>
     <string name="map_search_section_near_here">Här i närheten</string>
-    <string name="map_search_fallback_title">Sök efter ”%1$s” i Kartor</string>
+    <string name="map_search_fallback_title">Sök efter ”%1$s” på kartan</string>
     <string name="map_search_osm_credit">Ledrutter från OpenStreetMap-bidragsgivare.</string>
     <string name="map_search_saved_badge">Sparad</string>
     <string name="map_search_error_no_results_title">Inga platser matchade sökningen.</string>

@@ -12,16 +12,14 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.testing.declaredAppLocaleTags
 import app.openhikes.wear.tile.PhoneRecordingTileContent
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import java.io.File
 import java.util.Locale
-import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import org.w3c.dom.Element
 
 /**
  * The languages the watch app is packaged with, and what a watch set to several languages reads.
@@ -39,7 +37,7 @@ class WatchLanguageTest {
 
     @Test
     fun theAppCarriesTheShippedLanguagesAndNoOthers() {
-        val declared = declaredLocales()
+        val declared = declaredAppLocaleTags().map(Locale::forLanguageTag)
         val translations = declared.filterNot { it.language == ENGLISH }
         val packaged = context.assets.packagedLocales().map(Locale::forLanguageTag)
 
@@ -112,17 +110,6 @@ class WatchLanguageTest {
     @Suppress("UNCHECKED_CAST")
     private fun AssetManager.packagedLocales(): List<String> =
         (javaClass.getMethod("getNonSystemLocales").invoke(this) as Array<String>).toList()
-
-    /** The locales `app/src/main/res/xml/locales_config.xml` ships. */
-    private fun declaredLocales(): List<Locale> {
-        val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
-            .first { File(it, "settings.gradle.kts").isFile && File(it, "app").isDirectory }
-        val config = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(File(root, "app/src/main/res/xml/locales_config.xml"))
-        val nodes = config.getElementsByTagName("locale")
-        return (0 until nodes.length)
-            .map { Locale.forLanguageTag((nodes.item(it) as Element).getAttribute("android:name")) }
-    }
 
     private companion object {
         const val ENGLISH = "en"

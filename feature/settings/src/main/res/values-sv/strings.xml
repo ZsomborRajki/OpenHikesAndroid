@@ -49,7 +49,7 @@
     <string name="settings_map_cache_title">Kartcache</string>
     <string name="settings_clear_map_cache">Rensa kartcache</string>
     <string name="settings_map_cache_footer">Kartcachen innehåller kartor och leddata som du nyligen visat. De läses in igen när du är online. Offlinekartor, bilder och vandringar påverkas inte när du rensar cachen.</string>
-    <string name="settings_save_photos_title">Spara även i Bilder</string>
+    <string name="settings_save_photos_title">Spara även i bildbiblioteket</string>
     <string name="settings_save_photos_summary">Bilderna sparas alltid med varje vandring. Aktivera inställningen om du också vill spara en kopia i enhetens bildbibliotek.</string>
     <string name="settings_commons_photos_title">Lägg till bilder från Wikimedia Commons</string>
     <string name="settings_commons_photos_summary">Första gången du öppnar en vandring utan bilder lägger OpenHikes till fritt licensierade bilder som tagits längs dess rutt.</string>
@@ -145,5 +145,5 @@
     <string name="settings_delete_saved_tiles_dialog_message">Dina vandringar förlorar sina offlinekartor, och kartcachen rensas också. Kartrutorna hämtas igen när du tittar på kartor online.</string>
     <string name="settings_delete_saved_tiles_confirm">Radera alla</string>
     <string name="settings_delete_saved_tiles_cancel">Avbryt</string>
-    <string name="settings_delete_saved_tiles_failed">Vissa sparade kartbilder kunde inte raderas. Under Kartor sparade med vandringar kan du se vad som finns kvar.</string>
+    <string name="settings_delete_saved_tiles_failed">Vissa sparade kartrutor kunde inte raderas. Under Kartor sparade med vandringar kan du se vad som finns kvar.</string>
 </resources>
