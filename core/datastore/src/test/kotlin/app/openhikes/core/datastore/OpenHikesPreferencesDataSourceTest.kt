@@ -62,6 +62,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(settings.commonsPhotosEnabled).isTrue()
         assertThat(settings.motionAccessAsked).isFalse()
         assertThat(settings.motionDisclosureAcceptedVersion).isEqualTo(0)
+        assertThat(settings.notificationsDeclined).isFalse()
         assertThat(settings.backgroundTrailTrackingEnabled).isFalse()
     }
 
@@ -88,6 +89,7 @@ class OpenHikesPreferencesDataSourceTest {
         firstSource.setCommonsPhotosEnabled(false)
         firstSource.setMotionAccessAsked(true)
         firstSource.setMotionDisclosureAccepted(2)
+        firstSource.setNotificationsDeclined(true)
         firstSource.setBackgroundTrailTrackingEnabled(true)
         val customLayout = WalkShareLayout.Standard
             .copy(
@@ -118,6 +120,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(reloaded.savePhotosToLibrary).isTrue()
         assertThat(reloaded.motionAccessAsked).isTrue()
         assertThat(reloaded.motionDisclosureAcceptedVersion).isEqualTo(2)
+        assertThat(reloaded.notificationsDeclined).isTrue()
         assertThat(reloaded.commonsPhotosEnabled).isFalse()
         assertThat(reloaded.backgroundTrailTrackingEnabled).isTrue()
         assertThat(reloaded.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)

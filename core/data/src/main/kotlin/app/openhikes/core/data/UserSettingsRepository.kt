@@ -58,6 +58,9 @@ interface UserSettingsRepository {
     /** See [app.openhikes.core.model.UserSettings.motionDisclosureAcceptedVersion]. */
     suspend fun setMotionDisclosureAccepted(version: Int)
 
+    /** See [app.openhikes.core.model.UserSettings.notificationsDeclined]. */
+    suspend fun setNotificationsDeclined(declined: Boolean)
+
     suspend fun setHikeListSort(sort: HikeListSort)
 
     suspend fun setRouteColoring(coloring: RouteColoring)

@@ -211,6 +211,7 @@ class PlaceSymbolFilterSavesTest {
         override suspend fun setTrailPhotosShown(shown: Boolean) = Unit
         override suspend fun setMotionAccessAsked(asked: Boolean) = Unit
         override suspend fun setMotionDisclosureAccepted(version: Int) = Unit
+        override suspend fun setNotificationsDeclined(declined: Boolean) = Unit
         override suspend fun setHikeListSort(sort: HikeListSort) = Unit
         override suspend fun setRouteColoring(coloring: RouteColoring) = Unit
         override suspend fun setWalkShareLayout(layout: WalkShareLayout) = Unit

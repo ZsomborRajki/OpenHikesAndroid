@@ -15,6 +15,7 @@
     <string name="settings_motion_sensors_open_system_settings">Otvara se u postavkama sustava</string>
     <string name="settings_hike_reminders_title">Podsjetnici za ture</string>
     <string name="settings_hike_reminders_summary">Obavještava vas kad krenete dok je tura pauzirana, kad stanete na 15 minuta tijekom snimanja ili na 30 minuta uz Automatsku pauzu, kad napustite stazu koju pratite ili kad biste mogli završiti po mraku.</string>
+    <string name="settings_notifications_off">Android ne dopušta da OpenHikes prikazuje sve obavijesti, pa biste mogli propustiti napredak ture ili podsjetnike. Ture i dalje rade kao i inače.</string>
     <string name="settings_background_tracking_title">Praćenje staze u pozadini</string>
     <string name="settings_background_tracking_summary">OpenHikes može povremeno provjeravati vašu lokaciju dok je aplikacija zatvorena kako bi počeo pratiti stazu koju ste zadnju otvorili čim krenete njome.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes nema dopuštenje stalno koristiti vašu lokaciju, pa se ovo ne može izvoditi.</string>

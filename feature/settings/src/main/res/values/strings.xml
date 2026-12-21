@@ -18,6 +18,7 @@
     <string name="settings_motion_sensors_open_system_settings">Opens system settings</string>
     <string name="settings_hike_reminders_title">Hike Reminders</string>
     <string name="settings_hike_reminders_summary">Notifies you when you set off while a hike is paused, stop for 15 minutes while recording or 30 minutes on Auto-Pause, leave the trail you’re following, or may finish after dark.</string>
+    <string name="settings_notifications_off">Android isn’t letting OpenHikes show all its notifications, so you may miss a hike’s progress or reminders. Hikes still run as usual.</string>
     <string name="settings_live_updates_title">Live Updates</string>
     <string name="settings_live_updates_summary">Asks Android 16+ to promote your hike notification to the status bar and lock screen while recording or following. When turned off or unavailable, a regular ongoing notification still shows distance, time, and progress.</string>
     <string name="settings_background_tracking_title">Background Trail Tracking</string>

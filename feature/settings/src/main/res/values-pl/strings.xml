@@ -15,6 +15,7 @@
     <string name="settings_motion_sensors_open_system_settings">Otwiera się w ustawieniach systemu</string>
     <string name="settings_hike_reminders_title">Przypomnienia podczas wędrówki</string>
     <string name="settings_hike_reminders_summary">Powiadamia, gdy ruszysz w drogę przy wstrzymanej wędrówce, zatrzymasz się na 15 minut podczas nagrywania lub na 30 minut przy automatycznej przerwie, zejdziesz ze szlaku, którym idziesz, albo gdy możesz skończyć po zmroku.</string>
+    <string name="settings_notifications_off">Android nie pozwala aplikacji OpenHikes wyświetlać wszystkich powiadomień, więc możesz przeoczyć postępy wędrówki lub przypomnienia. Wędrówki nadal działają jak zwykle.</string>
     <string name="settings_background_tracking_title">Śledzenie szlaku w tle</string>
     <string name="settings_background_tracking_summary">OpenHikes może co jakiś czas sprawdzać Twoje położenie, gdy aplikacja jest zamknięta, aby zacząć prowadzić ostatnio otwartym szlakiem, gdy nim wyruszysz.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes nie może stale korzystać z Twojego położenia, więc ta funkcja nie może działać.</string>

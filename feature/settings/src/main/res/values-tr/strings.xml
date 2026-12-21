@@ -15,6 +15,7 @@
     <string name="settings_motion_sensors_open_system_settings">Sistem ayarlarında açılır</string>
     <string name="settings_hike_reminders_title">Yürüyüş Hatırlatmaları</string>
     <string name="settings_hike_reminders_summary">Bir yürüyüş duraklatılmışken yola koyulduğunuzda, kayıt sırasında 15 dakika ya da Otomatik Duraklatma’dayken 30 dakika durduğunuzda, takip ettiğiniz parkurdan ayrıldığınızda ya da hava karardıktan sonra bitirebilecekseniz size bildirir.</string>
+    <string name="settings_notifications_off">Android, OpenHikes’ın tüm bildirimlerini göstermesine izin vermiyor; bu yüzden bir yürüyüşün ilerlemesini veya hatırlatmalarını kaçırabilirsiniz. Yürüyüşler her zamanki gibi çalışmaya devam eder.</string>
     <string name="settings_background_tracking_title">Arka Planda Parkur Takibi</string>
     <string name="settings_background_tracking_summary">OpenHikes, kapalıyken konumunuzu ara sıra kontrol ederek son açtığınız parkurda yola çıktığınızda onu takip etmeye başlayabilir.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes’ın konumunuzu her zaman kullanma izni yok, bu yüzden bu çalışamaz.</string>

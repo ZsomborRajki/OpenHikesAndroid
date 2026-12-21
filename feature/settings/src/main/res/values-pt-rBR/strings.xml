@@ -15,6 +15,7 @@
     <string name="settings_motion_sensors_open_system_settings">Abre nas configurações do sistema</string>
     <string name="settings_hike_reminders_title">Lembretes de Trilha</string>
     <string name="settings_hike_reminders_summary">Avisa quando você sai andando com a trilha em pausa, para por 15 minutos durante a gravação ou 30 minutos na Pausa Automática, sai da trilha que está seguindo ou pode terminar depois de escurecer.</string>
+    <string name="settings_notifications_off">O Android não permite que o OpenHikes mostre todas as notificações, então você pode perder o progresso ou os lembretes de uma trilha. As trilhas continuam funcionando normalmente.</string>
     <string name="settings_background_tracking_title">Acompanhamento da Trilha em Segundo Plano</string>
     <string name="settings_background_tracking_summary">O OpenHikes pode verificar sua localização de vez em quando enquanto está fechado, para começar a seguir a última trilha que você abriu assim que você parte por ela.</string>
     <string name="settings_background_tracking_needs_all_the_time">O OpenHikes não tem permissão para usar sua localização o tempo todo, então isto não pode ser executado.</string>

@@ -88,6 +88,25 @@ class LiveUpdateNotificationControllerTest {
         assertControls("Pause", ticking = true)
     }
 
+    @Test
+    fun allowingNotificationsPartwayPostsTheHikeAgainAndNothingWithoutOne() {
+        controller.onNotificationsAllowed()
+        assertThat(poster.posted).isEmpty()
+
+        val active = LiveUpdatePayload(LiveUpdateKind.RECORDING, "rec", "Ridge", LiveUpdateRunState.RECORDING, 100.0)
+        controller.onRecordingUpdate(active)
+        controller.onRecordingUpdate(active)
+        assertThat(poster.posted).hasSize(1)
+
+        controller.onNotificationsAllowed()
+        assertThat(poster.posted).hasSize(2)
+        assertThat(poster.posted.last().first).isEqualTo(RecordingNotificationBuilder.NOTIFICATION_ID)
+
+        controller.endRecording()
+        controller.onNotificationsAllowed()
+        assertThat(poster.posted).hasSize(2)
+    }
+
     private fun assertControls(action: String, ticking: Boolean) {
         val notification = poster.posted.last().second
         assertThat(notification.actions.single().title.toString()).isEqualTo(action)

@@ -15,6 +15,7 @@
     <string name="settings_motion_sensors_open_system_settings">Opent in systeeminstellingen</string>
     <string name="settings_hike_reminders_title">Wandelherinneringen</string>
     <string name="settings_hike_reminders_summary">Stuurt je een melding als je vertrekt terwijl een wandeling gepauzeerd is, 15 minuten stilstaat tijdens een opname of 30 minuten met ‘Automatische pauze’, het pad verlaat dat je volgt, of misschien pas na donker aankomt.</string>
+    <string name="settings_notifications_off">Android laat OpenHikes niet alle meldingen tonen, dus je kunt de voortgang of herinneringen van een wandeling missen. Wandelingen werken gewoon door.</string>
     <string name="settings_background_tracking_title">Padvolging op achtergrond</string>
     <string name="settings_background_tracking_summary">OpenHikes kan af en toe je locatie controleren terwijl de app gesloten is, zodat het het pad dat je het laatst hebt geopend gaat volgen zodra je erover op pad gaat.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes mag je locatie niet altijd gebruiken, dus dit kan niet werken.</string>

@@ -161,6 +161,21 @@ class LiveUpdateNotificationController @Inject constructor(
         poster.post(RecordingNotificationBuilder.NOTIFICATION_ID, notification)
     }
 
+    /**
+     * Shows the running hike's notification once the hiker allows notifications partway: Android
+     * dropped what was posted before, and the next update may be a while off for a hiker at rest.
+     */
+    fun onNotificationsAllowed() {
+        val (payload, unit, promoted) = synchronized(lock) {
+            Triple(
+                lastDisplayedPayload ?: return,
+                distanceUnit,
+                liveUpdatesEnabled && poster.canPostPromotedNotifications()
+            )
+        }
+        poster.post(RecordingNotificationBuilder.NOTIFICATION_ID, builder.build(payload, unit, promoted))
+    }
+
     fun endRecording() {
         end(LiveUpdateKind.RECORDING)
     }

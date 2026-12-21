@@ -65,7 +65,9 @@ data class HealthConnectPrompt(val id: Long, val kind: Kind) {
 data class BackgroundTrackingSetting(
     val status: BackgroundTrailTrackingStatus = BackgroundTrailTrackingStatus.OFF,
     val watchedTrailTitle: String? = null,
-    val showsDisclosure: Boolean = false
+    val showsDisclosure: Boolean = false,
+    /** Whether Android lets OpenHikes show a hike's notifications, asked with the switch off too. */
+    val notificationsAllowed: Boolean = true
 )
 
 /**

@@ -131,6 +131,19 @@ class SettingsBackgroundTrackingViewModelTest {
     }
 
     @Test
+    fun notificationsOffIsKnownWithTheSwitchOffToo() = runTest {
+        val viewModel = observedViewModel()
+        assertThat(viewModel.uiState.value.backgroundTracking.notificationsAllowed).isTrue()
+
+        tracking.setArming(
+            TrailArming(allowances = BackgroundAllowances(notifications = false, batteryUnrestricted = true))
+        )
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.backgroundTracking.notificationsAllowed).isFalse()
+    }
+
+    @Test
     fun turningItOffStoresItOffAtOnce() = runTest {
         repository.setBackgroundTrailTrackingEnabled(true)
         val viewModel = observedViewModel()

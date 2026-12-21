@@ -458,6 +458,9 @@ private fun SettingsRecordingSection(
             onCheckedChange = onHikeRemindersChange,
             testTag = OpenHikesTestTags.HIKE_REMINDERS_TOGGLE
         )
+        if (!uiState.backgroundTracking.notificationsAllowed) {
+            NotificationsOffWarning(onOpenNotificationSettings = backgroundTracking.onOpenNotificationSettings)
+        }
         SectionDivider()
         BackgroundTrailTrackingRows(
             isOn = settings.backgroundTrailTrackingEnabled,

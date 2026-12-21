@@ -15,6 +15,7 @@
     <string name="settings_motion_sensors_open_system_settings">Se abre en los ajustes del sistema</string>
     <string name="settings_hike_reminders_title">Recordatorios de excursión</string>
     <string name="settings_hike_reminders_summary">Te avisa si te pones en marcha con una excursión en pausa, si te detienes 15 minutos mientras grabas o 30 en pausa automática, si te sales del sendero que sigues o si puedes terminar de noche.</string>
+    <string name="settings_notifications_off">Android no permite que OpenHikes muestre todas sus notificaciones, así que puedes perderte el progreso o los recordatorios de una excursión. Las excursiones siguen funcionando como siempre.</string>
     <string name="settings_background_tracking_title">Seguimiento del sendero en segundo plano</string>
     <string name="settings_background_tracking_summary">OpenHikes puede comprobar tu ubicación de vez en cuando mientras la app está cerrada, para empezar a seguir el último sendero que abriste en cuanto echas a andar por él.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes no tiene permiso para usar tu ubicación todo el tiempo, así que esto no puede funcionar.</string>

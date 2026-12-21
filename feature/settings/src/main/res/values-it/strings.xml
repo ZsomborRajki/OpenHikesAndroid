@@ -15,6 +15,7 @@
     <string name="settings_motion_sensors_open_system_settings">Si apre nelle impostazioni di sistema</string>
     <string name="settings_hike_reminders_title">Promemoria per le escursioni</string>
     <string name="settings_hike_reminders_summary">Ti avvisa quando riparti mentre un’escursione è in pausa, quando ti fermi per 15 minuti durante una registrazione o per 30 in pausa automatica, quando lasci il sentiero che stai seguendo o quando potresti arrivare con il buio.</string>
+    <string name="settings_notifications_off">Android non consente a OpenHikes di mostrare tutte le sue notifiche, quindi potresti perderti i progressi o i promemoria di un’escursione. Le escursioni funzionano comunque come sempre.</string>
     <string name="settings_background_tracking_title">Monitoraggio del sentiero in background</string>
     <string name="settings_background_tracking_summary">OpenHikes può controllare la tua posizione ogni tanto mentre è chiusa, per iniziare a seguire l’ultimo sentiero che hai aperto appena ti ci incammini.</string>
     <string name="settings_background_tracking_needs_all_the_time">OpenHikes non è autorizzata a usare sempre la tua posizione, quindi questa funzione non può essere eseguita.</string>

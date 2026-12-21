@@ -350,6 +350,10 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
         state.update { it.copy(motionDisclosureAcceptedVersion = version) }
     }
 
+    override suspend fun setNotificationsDeclined(declined: Boolean) {
+        state.update { it.copy(notificationsDeclined = declined) }
+    }
+
     override suspend fun setPlaceSymbolVisible(symbol: app.openhikes.core.model.TrailPlaceSymbol, visible: Boolean) {
         state.update { current ->
             val next = if (visible) current.hiddenPlaceSymbols - symbol else current.hiddenPlaceSymbols + symbol

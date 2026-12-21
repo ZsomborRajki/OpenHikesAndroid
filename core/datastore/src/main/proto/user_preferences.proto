@@ -34,4 +34,5 @@ message UserPreferences {
     // Off until the hiker turns it on: it is what asks for location all the time.
     bool background_trail_tracking_enabled = 22;
     int32 motion_disclosure_accepted_version = 23;
+    bool notifications_declined = 24;
 }
