@@ -315,7 +315,7 @@ class WatchRecorder @Inject constructor(
             mutableState.value = when (current) {
                 is WatchRecordingState.Interrupted -> current.copy(discardFailed = true)
                 is WatchRecordingState.Unsaved -> current.copy(discardFailed = true)
-                else -> WatchRecordingState.Unreadable(discardFailed = true)
+                is WatchRecordingState.Unreadable -> current.copy(discardFailed = true)
             }
         }
     }
@@ -388,7 +388,8 @@ class WatchRecorder @Inject constructor(
         val read = try {
             withContext(ioDispatcher) { journal.read() }
         } catch (_: IOException) {
-            WatchJournalRead.Unreadable
+            mutableState.value = WatchRecordingState.Unreadable(mayBeSettled = true)
+            return
         }
         val recovered = (read as? WatchJournalRead.Entries)?.let { WatchRecordingSession.replay(it.entries) }
         mutableState.value = when {
@@ -415,7 +416,7 @@ class WatchRecorder @Inject constructor(
         } catch (_: IOException) {
             // A temporary listing/read error is not proof there is no queued version: keep the
             // journal and hold the queue until the outbox can be checked again.
-            return WatchRecordingState.Unreadable()
+            return WatchRecordingState.Unreadable(mayBeSettled = true)
         }
         return if (coveredBy != null) {
             // Stopped and kept, then the process died before the journal went: it is done. Until it

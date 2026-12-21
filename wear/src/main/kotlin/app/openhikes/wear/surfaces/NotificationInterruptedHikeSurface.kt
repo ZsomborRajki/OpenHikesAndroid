@@ -43,14 +43,14 @@ class NotificationInterruptedHikeSurface @Inject constructor(
 ) : InterruptedHikeSurface {
     private val notifications = NotificationManagerCompat.from(context)
 
-    override suspend fun show(waiting: WatchRecordingState) {
+    override suspend fun show(waiting: WatchRecordingState): Boolean {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
+            PackageManager.PERMISSION_GRANTED ||
+            !ensureChannel()
         ) {
-            return
+            return false
         }
         val hasAlerted = withContext(ioDispatcher) { alertedFile().exists() }
-        ensureChannel()
         notifications.notify(NOTIFICATION_ID, notification(waiting, isSilent = hasAlerted))
         withContext(ioDispatcher) {
             try {
@@ -59,6 +59,7 @@ class NotificationInterruptedHikeSurface @Inject constructor(
                 // The watch's storage is full: the next process alerts again, which loses nothing.
             }
         }
+        return true
     }
 
     override suspend fun hide() {
@@ -106,13 +107,19 @@ class NotificationInterruptedHikeSurface @Inject constructor(
         is24Hour = DateFormat.is24HourFormat(context)
     )
 
-    /** Its own channel, which may alert: the recording's is a quiet one, for what the hiker knows. */
-    private fun ensureChannel() {
+    /**
+     * Its own channel, which may alert: the recording's is a quiet one, for what the hiker knows.
+     * `false` when the hiker turned it off: a post would be dropped, and must not count as the hike's
+     * alert.
+     */
+    private fun ensureChannel(): Boolean {
         notifications.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                 .setName(context.getString(R.string.record_interrupted_title))
                 .build()
         )
+        val importance = notifications.getNotificationChannelCompat(CHANNEL_ID)?.importance
+        return importance != NotificationManagerCompat.IMPORTANCE_NONE
     }
 
     companion object {

@@ -289,7 +289,7 @@ class WatchRecorderRecoveryTest {
         recorder.load()
         runCurrent()
 
-        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable())
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable(mayBeSettled = true))
         assertThat(journal.bytes).isNotNull()
         assertThat(phone.offered).isEmpty()
 
@@ -298,7 +298,7 @@ class WatchRecorderRecoveryTest {
         recorder.retryRead()
         runCurrent()
 
-        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable())
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable(mayBeSettled = true))
         assertThat(journal.bytes).isNotNull()
         assertThat(phone.offered).isEmpty()
 
@@ -466,6 +466,32 @@ class WatchRecorderRecoveryTest {
         startedProcess(notification)
         assertThat(notification.current).isInstanceOf(WatchRecordingState.Interrupted::class.java)
         assertThat(notification.shown).hasSize(2)
+    }
+
+    @Test
+    fun noNotificationClaimsAHikeWhileTheDiskLeavesOpenWhetherOneWaits() = runTest {
+        interruptedJournal()
+        val notification = FakeInterruptedHikeSurface()
+        journal.failReads = true
+        val recorder = startedProcess(notification)
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable(mayBeSettled = true))
+
+        // The journal reads, but not whether its walk is kept already.
+        journal.failReads = false
+        outbox.failListing = true
+        recorder.retryRead()
+        runCurrent()
+        assertThat(recorder.state.value).isEqualTo(WatchRecordingState.Unreadable(mayBeSettled = true))
+        journal.failRemove = true
+        recorder.discard()
+        runCurrent()
+        assertThat(notification.shown).isEmpty()
+        assertThat(notification.hideCount).isEqualTo(0)
+
+        outbox.failListing = false
+        recorder.retryRead()
+        runCurrent()
+        assertThat(notification.current).isInstanceOf(WatchRecordingState.Interrupted::class.java)
     }
 
     /** A start of the app's process, as the app makes it: the surfaces first, then the journal. */

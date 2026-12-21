@@ -17,6 +17,7 @@ import app.openhikes.wear.record.WatchStopOutcome
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -202,16 +203,88 @@ class WatchSurfacesSyncTest {
         assertThat(interrupted.hideCount).isEqualTo(0)
     }
 
+    @Test
+    fun allowingNotificationsPostsTheHikeThatStillWaitsOnce() = runTest {
+        val walk = WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L)
+        val watch = MutableStateFlow<WatchRecordingState>(walk)
+        val interrupted = FakeInterruptedHikeSurface().apply { isAllowed = false }
+        val sync = syncKeeping(interrupted, watch)
+        sync.retryNotification()
+        runCurrent()
+        assertThat(interrupted.shown).isEmpty()
+
+        interrupted.isAllowed = true
+        sync.retryNotification()
+        runCurrent()
+        assertThat(interrupted.current).isEqualTo(walk)
+
+        // Swiped away since: opening the app again does not bring it back.
+        sync.retryNotification()
+        runCurrent()
+        assertThat(interrupted.shown).containsExactly(walk)
+    }
+
+    @Test
+    fun allowingNotificationsPostsNothingForAHikeSettledMeanwhileOrNotReadYet() = runTest {
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Loading)
+        val interrupted = FakeInterruptedHikeSurface().apply { isAllowed = false }
+        val sync = syncKeeping(interrupted, watch)
+        sync.retryNotification()
+        runCurrent()
+        assertThat(interrupted.hideCount).isEqualTo(0)
+
+        watch.value = WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L)
+        runCurrent()
+        interrupted.isAllowed = true
+        // The answer and the hiker's choice land together.
+        sync.retryNotification()
+        watch.value = WatchRecordingState.Stopped(WatchStopOutcome.TooShort)
+        runCurrent()
+        sync.retryNotification()
+        runCurrent()
+
+        assertThat(interrupted.shown).isEmpty()
+    }
+
+    @Test
+    fun aHikeSettledWhileItsNotificationWaitsOnTheDiskIsNeverPosted() = runTest {
+        val disk = CompletableDeferred<Unit>()
+        val posted = FakeInterruptedHikeSurface()
+        val slow = object : InterruptedHikeSurface by posted {
+            override suspend fun show(waiting: WatchRecordingState): Boolean {
+                disk.await()
+                return posted.show(waiting)
+            }
+        }
+        val watch = MutableStateFlow<WatchRecordingState>(
+            WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L)
+        )
+        syncKeeping(slow, watch)
+
+        watch.value = WatchRecordingState.Idle()
+        runCurrent()
+        disk.complete(Unit)
+        runCurrent()
+
+        assertThat(posted.shown).isEmpty()
+        assertThat(posted.hideCount).isEqualTo(1)
+    }
+
     private fun TestScope.interruptedSurfaceKeptWith(
         watch: MutableStateFlow<WatchRecordingState>
-    ): FakeInterruptedHikeSurface {
+    ): FakeInterruptedHikeSurface = FakeInterruptedHikeSurface().also { syncKeeping(it, watch) }
+
+    private fun TestScope.syncKeeping(
+        interrupted: InterruptedHikeSurface,
+        watch: MutableStateFlow<WatchRecordingState>
+    ): WatchSurfacesSync {
         val clock = object : OpenHikesClock {
             override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
         }
         val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
-        val interrupted = FakeInterruptedHikeSurface()
-        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), interrupted, {}, backgroundScope).start()
+        val sync = WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), interrupted, {}, backgroundScope)
+        sync.start()
         runCurrent()
-        return interrupted
+        return sync
     }
 }

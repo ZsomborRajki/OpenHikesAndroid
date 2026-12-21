@@ -867,7 +867,9 @@ own crash-safe journal and hands it to the phone's library.
   request in a fresh process reads the journal first. It is also in a
   notification that opens the Record screen (`NotificationInterruptedHikeSurface`),
   up until the hiker has chosen: it alerts once for each such walk, and a later
-  process start puts it back silently. `InterruptedHikeCheckReceiver` starts the
+  process start puts it back silently. While a failing disk leaves open whether
+  the walk is settled already, none is posted; one the hiker did not allow is
+  posted once they do. `InterruptedHikeCheckReceiver` starts the
   process for it after a restart of the watch and after an app update. No
   ongoing activity is posted for such a walk: nothing records.
 

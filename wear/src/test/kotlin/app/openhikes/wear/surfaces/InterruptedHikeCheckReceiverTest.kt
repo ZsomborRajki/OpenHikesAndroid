@@ -20,8 +20,11 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -84,7 +87,39 @@ class InterruptedHikeCheckReceiverTest {
         assertThat(isFinished(receiver)).isTrue()
     }
 
-    private fun TestScope.receiverInAProcessJustStarted(): InterruptedHikeCheckReceiver {
+    @Test
+    fun aJournalReadThatStallsEndsTheBroadcastInTimeAndIsStillToldWhenItCompletes() = runTest {
+        val receiver = receiverInAProcessJustStarted()
+
+        receive(receiver, Intent.ACTION_BOOT_COMPLETED)
+        advanceTimeBy(BROADCAST_LIMIT_MILLIS / 2 + 1)
+        assertThat(isFinished(receiver)).isTrue()
+        assertThat(interrupted.shown).isEmpty()
+
+        val hike = WatchRecordingState.Interrupted(1_260.0, DistanceUnit.METRIC, START_MILLIS)
+        watch.value = hike
+        runCurrent()
+        assertThat(interrupted.current).isEqualTo(hike)
+    }
+
+    @Test
+    fun aWaitThatIsCancelledEndsTheBroadcastToo() = runTest {
+        val scope = CoroutineScope(coroutineContext + Job())
+        val waiting = receiverInAProcessJustStarted(scope)
+        receive(waiting, Intent.ACTION_BOOT_COMPLETED)
+        assertThat(isFinished(waiting)).isFalse()
+        scope.cancel()
+        runCurrent()
+        assertThat(isFinished(waiting)).isTrue()
+
+        val late = receiverInAProcessJustStarted(scope)
+        receive(late, Intent.ACTION_BOOT_COMPLETED)
+        assertThat(isFinished(late)).isTrue()
+    }
+
+    private fun TestScope.receiverInAProcessJustStarted(
+        waitScope: CoroutineScope = backgroundScope
+    ): InterruptedHikeCheckReceiver {
         val phone = PhoneRecordingRepository(link, TestClock(START_MILLIS), backgroundScope)
         val ongoing = object : OngoingRecordingSurface {
             override fun show(active: WatchPhoneRecordingDisplay.Active) = Unit
@@ -97,7 +132,7 @@ class InterruptedHikeCheckReceiverTest {
         val graph = object : InterruptedHikeCheckEntryPoint {
             override fun surfacesSync(): WatchSurfacesSync = sync
 
-            override fun applicationScope(): CoroutineScope = backgroundScope
+            override fun applicationScope(): CoroutineScope = waitScope
         }
         return InterruptedHikeCheckReceiver { graph }
     }
@@ -116,4 +151,9 @@ class InterruptedHikeCheckReceiverTest {
 
     private fun isFinished(receiver: BroadcastReceiver): Boolean =
         shadowOf(shadowOf(receiver).originalPendingResult).future.isDone
+
+    private companion object {
+        /** The shortest time Android gives a receiver before it reports the app as not responding. */
+        const val BROADCAST_LIMIT_MILLIS = 10_000L
+    }
 }

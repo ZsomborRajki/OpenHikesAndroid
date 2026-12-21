@@ -3,19 +3,25 @@ package app.openhikes.wear.surfaces
 import android.Manifest
 import android.app.Application
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WatchPhoneRecordingDisplay
+import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.core.testing.TestClock
+import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.WatchRecordingFixtures.START_MILLIS
 import app.openhikes.wear.record.WatchRecordingState
 import app.openhikes.wear.ui.MainActivity
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,13 +105,47 @@ class NotificationInterruptedHikeSurfaceTest {
     }
 
     @Test
-    fun withoutNotificationPermissionNothingIsPostedAndTheFirstPostAfterItIsGrantedAlerts() = runTest {
+    fun aHikeFoundBeforeNotificationsAreAllowedIsToldInTheSameProcessOnceTheyAre() = runTest {
         shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        surface().show(interrupted)
+        val sync = processWithAHikeWaiting()
         assertThat(shadowOf(manager).allNotifications).isEmpty()
 
         shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        surface().show(interrupted)
+        sync.retryNotification()
+        runCurrent()
+
         assertThat(posted().isSilent).isFalse()
+    }
+
+    @Test
+    fun aChannelTheHikerTurnedOffPostsNothingAndLeavesTheHikesAlertForWhenItIsOnAgain() = runTest {
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val channel = NotificationInterruptedHikeSurface.CHANNEL_ID
+        manager.createNotificationChannel(
+            NotificationChannel(channel, "Hike interrupted", NotificationManager.IMPORTANCE_NONE)
+        )
+        val sync = processWithAHikeWaiting()
+        assertThat(shadowOf(manager).allNotifications).isEmpty()
+
+        // As the watch's settings turn it on: an app cannot raise its own channel.
+        manager.getNotificationChannel(channel).importance = NotificationManager.IMPORTANCE_DEFAULT
+        sync.retryNotification()
+        runCurrent()
+
+        assertThat(posted().isSilent).isFalse()
+    }
+
+    /** The app's process with [interrupted] found in its journal, and the real notification. */
+    private fun TestScope.processWithAHikeWaiting(): WatchSurfacesSync {
+        val ongoing = object : OngoingRecordingSurface {
+            override fun show(active: WatchPhoneRecordingDisplay.Active) = Unit
+
+            override fun hide() = Unit
+        }
+        val phone = PhoneRecordingRepository(FakeWearableMessageLink(), TestClock(START_MILLIS), backgroundScope)
+        val sync = WatchSurfacesSync(phone, MutableStateFlow(interrupted), ongoing, surface(), {}, backgroundScope)
+        sync.start()
+        runCurrent()
+        return sync
     }
 }

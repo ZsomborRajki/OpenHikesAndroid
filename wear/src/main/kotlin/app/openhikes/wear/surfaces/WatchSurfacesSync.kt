@@ -9,14 +9,16 @@ import app.openhikes.wear.tile.PhoneRecordingTileContent.Companion.needsHiker
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.reflect.KClass
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -33,8 +35,11 @@ interface OngoingRecordingSurface {
  * it: posted, reworded, or withdrawn.
  */
 interface InterruptedHikeSurface {
-    /** [waiting] is an interrupted, unreadable, or unsaved hike ([needsHiker]). */
-    suspend fun show(waiting: WatchRecordingState)
+    /**
+     * [waiting] is an interrupted, unreadable, or unsaved hike ([needsHiker]). `false` when the hiker
+     * does not let the app post it, so nothing was said.
+     */
+    suspend fun show(waiting: WatchRecordingState): Boolean
 
     suspend fun hide()
 }
@@ -76,12 +81,19 @@ class WatchSurfacesSync(
 
     private val started = AtomicBoolean(false)
     private val journalShown = CompletableDeferred<Unit>()
+    private val retries = MutableStateFlow(0)
 
     /**
      * Returns once this process has read the journal, and the notification says whether a walk in it
-     * waits on the hiker.
+     * waits on the hiker, or cannot say.
      */
     suspend fun awaitJournalShown() = journalShown.await()
+
+    /**
+     * Posts the notification of a hike that still waits, when the hiker did not allow it before:
+     * they may just have allowed it, here or in the watch's settings. One already posted is left alone.
+     */
+    fun retryNotification() = retries.update { it + 1 }
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -107,16 +119,39 @@ class WatchSurfacesSync(
                 .drop(1)
                 .collect { tileRefresher.requestUpdate() }
         }
-        scope.launch {
-            // Until the journal is read, a notification an earlier process left stays as it is. After
-            // that, only which kind of walk waits rewords it, not a Continue that is refused.
-            watchRecording
-                .filter { it != WatchRecordingState.Loading }
-                .distinctUntilChangedBy { watch -> watch.takeIf { it.needsHiker }?.let { it::class } }
-                .collect { watch ->
-                    if (watch.needsHiker) interrupted.show(watch) else interrupted.hide()
-                    journalShown.complete(Unit)
+        scope.launch { keepNotification() }
+    }
+
+    /**
+     * Until the journal is read, or while the disk leaves open whether its walk is settled, a
+     * notification an earlier process left stays as it is. After that, only which kind of walk waits
+     * rewords it, not a Continue that is refused. A walk settled while its notification is on the way
+     * calls it off.
+     */
+    private suspend fun keepNotification() {
+        // What the notification says now: the kind of walk that waits, or `null` when it is down.
+        var said: KClass<out WatchRecordingState>? = NOT_SAID
+        combine(watchRecording, retries) { _, _ -> }.collectLatest { _ ->
+            val watch = watchRecording.value
+            if (watch == WatchRecordingState.Loading) return@collectLatest
+            val waiting = watch.takeIf { it.needsHiker }?.let { it::class }
+            val mayBeSettled = watch is WatchRecordingState.Unreadable && watch.mayBeSettled
+            if (!mayBeSettled && waiting != said) {
+                // Either call may be cut short by the next change, which then has to look again.
+                said = NOT_SAID
+                if (waiting == null) {
+                    interrupted.hide()
+                    said = null
+                } else if (interrupted.show(watch)) {
+                    said = waiting
                 }
+            }
+            journalShown.complete(Unit)
         }
+    }
+
+    private companion object {
+        /** No walk that waits is of this kind, so the next look says what it finds. */
+        val NOT_SAID = WatchRecordingState.Loading::class
     }
 }
