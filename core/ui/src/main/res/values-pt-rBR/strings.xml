@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Pausada · %1$s percorridos</string>
     <string name="trail_widget_walk_left">%1$s percorridos · faltam %2$s</string>
     <string name="trail_widget_walk_paused_left">Pausada · %1$s percorridos · faltam %2$s</string>
+    <string name="trail_widget_toward_start">Em direção ao início da trilha</string>
+    <string name="trail_widget_toward_end">Em direção ao fim da trilha</string>
     <string name="trail_widget_trail_left">%1$s · faltam %2$s</string>
     <string name="trail_widget_recording">Gravando Trilha</string>
     <string name="trail_widget_recording_paused">Gravação Pausada</string>
@@ -268,4 +270,9 @@
     <string name="place_filter_save_dismiss">Fechar</string>
     <string name="place_filter_save_try_again">Tentar Novamente</string>
     <string name="community_listing_route_not_loaded">Rota não carregada</string>
+
+    <string name="offline_download_status_waiting_wifi">Aguardando Wi-Fi</string>
+    <string name="offline_download_status_paused_conserving">Pausado até a Economia de bateria ser desativada e o aparelho esfriar</string>
+    <string name="offline_download_status_downloading">%1$s de %2$s</string>
+    <string name="offline_download_status_checking">Verificando…</string>
 </resources>

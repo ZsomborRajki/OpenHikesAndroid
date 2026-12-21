@@ -37,6 +37,8 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -345,7 +347,7 @@ internal class HikePhotoImportStore(
         format: HikeExportFormat,
         allowedMissingPhotoIds: Set<String> = emptySet()
     ): Result<PreparedShareFile> = when (format) {
-        HikeExportFormat.GPX -> prepareGpxShareFile(withContext(defaultDispatcher) { GpxExporter.export(hike) })
+        HikeExportFormat.GPX -> preparePlainGpxShare(hike)
 
         HikeExportFormat.PHOTO_ARCHIVE -> withContext(ioDispatcher) {
             runPhotoCatching {
@@ -355,7 +357,17 @@ internal class HikePhotoImportStore(
         }
     }
 
-    /** Writes [exported] into the share cache under its file name, as a hike's GPX share is written. */
+    private suspend fun preparePlainGpxShare(hike: Hike): Result<PreparedShareFile> {
+        val context = currentCoroutineContext()
+        var exceedsImportLimits = false
+        return shareFiles.write(GpxExporter.fileName(hike), HikeExportFormat.GPX.mimeType) { output ->
+            exceedsImportLimits = GpxExporter.writePlainGpx(hike, output, context::ensureActive).exceedsImportLimits()
+        }.map { it.copy(exceedsGpxImportLimits = exceedsImportLimits) }
+    }
+
+    suspend fun discardPreparedHikeShare(prepared: PreparedShareFile) = shareFiles.discard(prepared)
+
+    /** Writes the kept recording's GPX into the share cache under its file name. */
     suspend fun prepareGpxShareFile(exported: ExportedGpx): Result<PreparedShareFile> =
         shareFiles.write(exported.fileName, HikeExportFormat.GPX.mimeType) { output ->
             output.write(exported.xml.toByteArray(Charsets.UTF_8))

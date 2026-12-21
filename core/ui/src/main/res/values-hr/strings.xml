@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Pauzirano · Prepješačeno: %1$s</string>
     <string name="trail_widget_walk_left">Prepješačeno: %1$s · još %2$s</string>
     <string name="trail_widget_walk_paused_left">Pauzirano · Prepješačeno: %1$s · još %2$s</string>
+    <string name="trail_widget_toward_start">Prema početku staze</string>
+    <string name="trail_widget_toward_end">Prema kraju staze</string>
     <string name="trail_widget_trail_left">%1$s · još %2$s</string>
     <string name="trail_widget_recording">Snimanje ture</string>
     <string name="trail_widget_recording_paused">Snimanje pauzirano</string>
@@ -268,4 +270,9 @@
     <string name="place_filter_save_dismiss">Odbaci</string>
     <string name="place_filter_save_try_again">Pokušaj ponovno</string>
     <string name="community_listing_route_not_loaded">Ruta nije učitana</string>
+
+    <string name="offline_download_status_waiting_wifi">Čeka se Wi‑Fi</string>
+    <string name="offline_download_status_paused_conserving">Pauzirano dok se ne isključi štednja baterije i uređaj ne ohladi</string>
+    <string name="offline_download_status_downloading">%1$s od %2$s</string>
+    <string name="offline_download_status_checking">Provjera…</string>
 </resources>

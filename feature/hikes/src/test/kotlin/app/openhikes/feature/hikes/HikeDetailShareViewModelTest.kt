@@ -97,6 +97,44 @@ class HikeDetailShareViewModelTest {
     }
 
     @Test
+    fun aLargeGpxIsSharedOnlyAfterConfirmationAndCancelDiscardsTheCopy() = runTest {
+        val hike = sampleDetailHike()
+        val repo = FakeHikeRepository(listOf(hike)).apply { gpxExportsExceedImportLimits = true }
+        val viewModel = createViewModel(hike, repo)
+        val action = HikeShareAction.Share(HikeExportFormat.GPX)
+
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.onShareAction(action)
+            advanceUntilIdle()
+            val warning = expectMostRecentItem()
+            assertThat(warning.gpxLimitPrompt).isEqualTo(HikeGpxLimitPrompt.SHARE)
+            assertThat(warning.share.ready).isNull()
+            assertThat(repo.preparedShareFiles).hasSize(1)
+
+            viewModel.onGpxLimitPromptChoice(confirmed = false)
+            advanceUntilIdle()
+            val canceled = expectMostRecentItem()
+            assertThat(canceled.gpxLimitPrompt).isNull()
+            assertThat(canceled.share.ready).isNull()
+            assertThat(repo.preparedShareFiles).isEmpty()
+
+            viewModel.onShareAction(action)
+            advanceUntilIdle()
+            val fullFile = repo.preparedShareFiles.single()
+            viewModel.onShareAction(action)
+            viewModel.onGpxLimitPromptChoice(confirmed = true)
+            viewModel.onGpxLimitPromptChoice(confirmed = true)
+            advanceUntilIdle()
+            val confirmed = expectMostRecentItem()
+            assertThat(confirmed.gpxLimitPrompt).isNull()
+            assertThat(confirmed.share.ready).isSameInstanceAs(fullFile)
+            assertThat(repo.preparedShareFiles).containsExactly(fullFile)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun aShareThatCannotBeWrittenOrOpenedSaysSo() = runTest {
         val hike = sampleDetailHike()
         val repo = FakeHikeRepository(listOf(hike))
@@ -465,8 +503,6 @@ class HikeDetailShareViewModelTest {
         return listOf("$stem/$stem.gpx") + (1..photoCount).map { "$stem/Photos/photo-$it.jpeg" }
     }
 
-    private fun sampleJpegBytes(): ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
-
     private fun zipEntryNames(bytes: ByteArray): List<String> {
         val names = mutableListOf<String>()
         ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
@@ -518,3 +554,5 @@ class HikeDetailShareViewModelTest {
         )
     )
 }
+
+private fun sampleJpegBytes(): ByteArray = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())

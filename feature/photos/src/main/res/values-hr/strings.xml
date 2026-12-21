@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Fotografije ove ture</string>
     <string name="photo_discovery_add">Dodaj</string>
     <string name="photo_discovery_add_count">Dodaj %1$d</string>
-    <string name="photo_discovery_searching">Pretraživanje vaše medijateke…</string>
+    <string name="photo_discovery_searching">Povezivanje odabranih fotografija…</string>
     <string name="photo_discovery_importing">Dodavanje %1$d od %2$d…</string>
     <string name="photo_discovery_select_all">Odaberi sve</string>
     <string name="photo_discovery_deselect_all">Odznači sve</string>
@@ -41,18 +41,14 @@
         <item quantity="few">Odabrano %1$d od %2$d</item>
         <item quantity="other">Odabrano %1$d od %2$d</item>
     </plurals>
-    <string name="photo_discovery_footnote">Usklađeno prema vremenu i mjestu snimanja svake fotografije. Ništa se ne dodaje dok ne dodirnete “Dodaj”.</string>
+    <string name="photo_discovery_footnote">Fotografije se povezuju prema vremenu snimanja i, ako je dostupna, lokaciji. Dodaju se tek kad dodirnete Dodaj.</string>
     <string name="photo_discovery_import_failed">Neke fotografije nisu se mogle dodati. Pokušajte ih ponovno dodati.</string>
-    <string name="photo_discovery_empty_title">Nisu pronađene fotografije</string>
-    <string name="photo_discovery_empty_body">Ništa u vašoj medijateci nije snimljeno dok ste bili na ovoj turi – ili je sve što jest već ovdje.</string>
-    <string name="photo_discovery_limited_empty_title">Nema podijeljenih fotografija s ove ture</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes vidi samo fotografije koje ste s njim podijelili, a nijedna od njih nije snimljena tijekom ove ture. Podijelite više kako biste ponovno pretražili.</string>
+    <string name="photo_discovery_empty_title">Nema podudarnih fotografija</string>
+    <string name="photo_discovery_empty_body">Odabrane fotografije ne odgovaraju ovoj turi ili su već dodane. Fotografije možete dodati i ručno u detaljima ture.</string>
+    <string name="photo_discovery_choose_body">Odaberite fotografije snimljene na ovoj turi. Prije dodavanja možete pregledati one koje odgovaraju.</string>
+    <string name="photo_discovery_choose_button">Odaberi fotografije</string>
+    <string name="photo_discovery_picker_failed">Neke se fotografije nisu mogle otvoriti. Pokušajte ih ponovno odabrati.</string>
     <string name="photo_discovery_select_more">Odaberi još fotografija…</string>
-    <string name="photo_discovery_denied_title">Pristup fotografijama isključen</string>
-    <string name="photo_discovery_denied_body">OpenHikes treba čitati vašu medijateku kako bi pronašao slike snimljene tijekom ove ture. To možete uključiti u Postavkama.</string>
-    <string name="photo_discovery_open_settings">Otvori Postavke</string>
-    <string name="photo_discovery_restricted_title">Pristup fotografijama nije dostupan</string>
-    <string name="photo_discovery_restricted_body">Pristup medijateci isključen je za ovaj uređaj, pa OpenHikes ne može tražiti slike s ove ture.</string>
     <string name="photo_discovery_unsupported_title">Ova ruta nema vremenskih oznaka</string>
     <string name="photo_discovery_unsupported_body">Ruta ove ture ne bilježi kada je koja točka dosegnuta, pa se fotografije ne mogu uskladiti s njom prema vremenu. Prođite je s OpenHikesom i moći će.</string>
     <string name="photo_discovery_read_failed_title">Pretraživanje nije uspjelo</string>
@@ -63,6 +59,5 @@
     <string name="photo_discovery_evidence_time_and_place">usklađeno prema vremenu i mjestu</string>
     <string name="photo_discovery_evidence_walk">postavljeno prema tome dokle je tura stigla</string>
     <string name="photo_discovery_cell_description">Fotografija snimljena u %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes vidi samo fotografije koje ste mu dopustili. Dopustite još da pronađete druge s ove ture.</string>
     <string name="photos_viewer_photograph_description">Fotografija</string>
 </resources>

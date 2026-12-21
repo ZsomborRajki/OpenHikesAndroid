@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -19,6 +20,8 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarState
@@ -39,31 +42,38 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.sp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapControlSurface
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.launch
 
 private val SearchBarTopMargin = 8.dp
 private val SearchBarHorizontalMargin = 12.dp
-private val SearchBarShadowElevation = 3.dp
+private val SearchBarShadowElevation = 5.dp
 private val SearchBarTouchTarget = 48.dp
+private const val SEARCH_HINT_ALPHA = 0.7f
 
 /**
  * Vertical space the top search bar takes below the status bar at default font scale, its top
  * margin included. Only a first-frame estimate: the bar reports its measured extent through
  * `onExtentChanged`, because it grows with the hiker's font scale.
  */
-internal val MapTopSearchBarDefaultExtent = SearchBarTopMargin + SearchBarDefaults.InputFieldHeight
+internal val MapTopSearchBarDefaultExtent = SearchBarTopMargin + SearchBarTouchTarget
 
 /**
  * Stateful pieces the top search bar needs from the app: what happens when it opens or closes,
@@ -151,6 +161,7 @@ internal fun MapTopSearchBar(
         inputField = {
             CollapsedSearchField(fields = fields, onOpenSettings = scope.onOpenSettings)
         },
+        colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.mapControlSurface),
         shadowElevation = SearchBarShadowElevation,
         modifier = modifier
             .fillMaxWidth()
@@ -162,6 +173,7 @@ internal fun MapTopSearchBar(
     )
     ExpandedFullScreenSearchBar(
         state = searchBarState,
+        colors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.mapSheetSurface),
         inputField = { ExpandedSearchField(fields = fields, onCollapse = collapse) }
     ) {
         content.results(this, expandedScope)
@@ -282,36 +294,46 @@ private fun ShellHomeScope.collapsingOnNavigation(collapse: () -> Unit): ShellHo
 @Composable
 private fun CollapsedSearchField(fields: TopSearchFields, onOpenSettings: () -> Unit) {
     val isExpanded = fields.searchBarState.currentValue == SearchBarValue.Expanded
+    val textStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp)
     SearchBarDefaults.InputField(
         textFieldState = fields.textFieldState,
         searchBarState = fields.searchBarState,
         onSearch = { fields.onSubmit() },
         // While the full-screen search is open its own field answers to these tags.
-        modifier = if (isExpanded) Modifier else Modifier.testTag(OpenHikesTestTags.MAP_SEARCH),
-        placeholder = { SearchPlaceholder() },
+        modifier = (if (isExpanded) Modifier else Modifier.testTag(OpenHikesTestTags.MAP_SEARCH))
+            .compactSearchField(),
+        textStyle = textStyle,
+        placeholder = { SearchPlaceholder(style = textStyle) },
+        colors = SearchBarDefaults.inputFieldColors(
+            unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = SEARCH_HINT_ALPHA)
+        ),
         leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
         trailingIcon = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!isExpanded && fields.hasQuery.value) {
-                    ClearSearchButton(onClear = fields.onClear)
-                }
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = SearchBarTouchTarget, minHeight = SearchBarTouchTarget)
-                        .testTag(OpenHikesTestTags.SETTINGS_BUTTON)
-                ) {
-                    Icon(
-                        painter = painterResource(OpenHikesIcons.Settings),
-                        contentDescription = stringResource(R.string.home_settings_description)
-                    )
-                }
-            }
+            HomeSearchActions(
+                showClear = !isExpanded && fields.hasQuery.value,
+                onClear = fields.onClear,
+                onOpenSettings = onOpenSettings
+            )
         },
         inputTransformation = fields.queryPush,
         keyboardOptions = SearchKeyboardOptions
     )
 }
+
+/**
+ * The Material field reserves 16dp above and below the text. Constraining it to 48dp would
+ * squeeze the text into 16dp. Let it measure its full line, then trim just the spare padding
+ * inside the pill, preserving both the 48dp targets and any growth at larger font scales. The
+ * full-screen field gets the pill's exact height from Material, so it needs the same space back.
+ */
+internal fun Modifier.compactSearchField(): Modifier = heightIn(min = SearchBarTouchTarget)
+    .layout { measurable, constraints ->
+        val trim = (SearchBarDefaults.InputFieldHeight - SearchBarTouchTarget).roundToPx()
+        val field = measurable.measure(constraints.offset(vertical = trim))
+        layout(field.width, field.height - trim) {
+            field.placeRelative(0, -trim / 2)
+        }
+    }
 
 @Composable
 private fun ExpandedSearchField(fields: TopSearchFields, onCollapse: () -> Unit) {
@@ -319,7 +341,7 @@ private fun ExpandedSearchField(fields: TopSearchFields, onCollapse: () -> Unit)
         textFieldState = fields.textFieldState,
         searchBarState = fields.searchBarState,
         onSearch = { fields.onSubmit() },
-        modifier = Modifier.testTag(OpenHikesTestTags.MAP_SEARCH),
+        modifier = Modifier.testTag(OpenHikesTestTags.MAP_SEARCH).compactSearchField(),
         placeholder = { SearchPlaceholder() },
         leadingIcon = {
             IconButton(
@@ -345,12 +367,31 @@ private fun ExpandedSearchField(fields: TopSearchFields, onCollapse: () -> Unit)
 }
 
 @Composable
-private fun SearchPlaceholder() {
+internal fun SearchPlaceholder(style: TextStyle = LocalTextStyle.current) {
     Text(
         text = stringResource(R.string.home_search_placeholder),
+        style = style,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
+}
+
+@Composable
+internal fun HomeSearchActions(showClear: Boolean, onClear: () -> Unit, onOpenSettings: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (showClear) ClearSearchButton(onClear = onClear)
+        IconButton(
+            onClick = onOpenSettings,
+            modifier = Modifier
+                .defaultMinSize(minWidth = SearchBarTouchTarget, minHeight = SearchBarTouchTarget)
+                .testTag(OpenHikesTestTags.SETTINGS_BUTTON)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Settings),
+                contentDescription = stringResource(R.string.home_settings_description)
+            )
+        }
+    }
 }
 
 @Composable

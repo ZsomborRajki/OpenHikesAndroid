@@ -320,6 +320,10 @@
     <string name="hike_archive_no_photos_share_body">Žádná z fotek této túry není v tomto zařízení. Místo toho můžete sdílet soubor GPX.</string>
     <string name="hike_detail_share_picture">Sdílet obrázek</string>
     <string name="hike_detail_share_sheet_title">Sdílet túru</string>
+    <string name="hike_gpx_limit_title">GPX překračuje limity importu</string>
+    <string name="hike_gpx_limit_body">OpenHikes nemůže tento soubor GPX znovu otevřít, protože překračuje limit velikosti souboru nebo počtu bodů. Úplný soubor můžete přesto exportovat pro použití jinde.</string>
+    <string name="hike_gpx_limit_save_full">Uložit úplný soubor GPX</string>
+    <string name="hike_gpx_limit_share_full">Sdílet úplný soubor GPX</string>
     <string name="hike_detail_offline_paused_conserving">Stahování je pozastaveno, dokud se nevypne spořič baterie a zařízení nevychladne. Pak bude pokračovat samo.</string>
     <string name="hike_detail_community_photos_try_again">Zkusit znovu</string>
     <plurals name="hike_detail_community_photos_missing">

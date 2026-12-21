@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Fotos Desta Trilha</string>
     <string name="photo_discovery_add">Adicionar</string>
     <string name="photo_discovery_add_count">Adicionar %1$d</string>
-    <string name="photo_discovery_searching">Procurando na sua fototeca…</string>
+    <string name="photo_discovery_searching">Associando as fotos selecionadas…</string>
     <string name="photo_discovery_importing">Adicionando %1$d de %2$d…</string>
     <string name="photo_discovery_select_all">Selecionar Tudo</string>
     <string name="photo_discovery_deselect_all">Desmarcar Tudo</string>
@@ -41,18 +41,14 @@
         <item quantity="many">%1$d de %2$d selecionadas</item>
         <item quantity="other">%1$d de %2$d selecionadas</item>
     </plurals>
-    <string name="photo_discovery_footnote">Associadas pela hora e pelo lugar em que cada foto foi tirada. Nada é adicionado até você tocar em Adicionar.</string>
+    <string name="photo_discovery_footnote">A associação usa o horário em que a foto foi tirada e a localização, quando disponível. As fotos só são adicionadas quando você toca em Adicionar.</string>
     <string name="photo_discovery_import_failed">Algumas fotos não puderam ser adicionadas. Tente adicioná-las novamente.</string>
-    <string name="photo_discovery_empty_title">Nenhuma Foto Encontrada</string>
-    <string name="photo_discovery_empty_body">Nada na sua fototeca foi tirado enquanto você estava nesta trilha — ou tudo o que foi já está aqui.</string>
-    <string name="photo_discovery_limited_empty_title">Nenhuma Foto Compartilhada Desta Trilha</string>
-    <string name="photo_discovery_limited_empty_body">O OpenHikes só vê as fotos que você compartilhou com ele, e nenhuma delas foi tirada durante esta trilha. Compartilhe mais para procurar novamente.</string>
+    <string name="photo_discovery_empty_title">Nenhuma foto correspondente</string>
+    <string name="photo_discovery_empty_body">As fotos selecionadas não correspondem a esta trilha ou já foram adicionadas. Você também pode adicionar fotos manualmente na tela da trilha.</string>
+    <string name="photo_discovery_choose_body">Selecione fotos tiradas nesta trilha. Você pode conferir quais correspondem antes de adicioná-las.</string>
+    <string name="photo_discovery_choose_button">Selecionar fotos</string>
+    <string name="photo_discovery_picker_failed">Não foi possível abrir algumas fotos. Tente selecioná-las novamente.</string>
     <string name="photo_discovery_select_more">Selecionar Mais Fotos…</string>
-    <string name="photo_discovery_denied_title">Acesso às Fotos Desativado</string>
-    <string name="photo_discovery_denied_body">O OpenHikes precisa ler sua fototeca para encontrar fotos tiradas durante esta trilha. Você pode ativar isso nas Configurações.</string>
-    <string name="photo_discovery_open_settings">Abrir Configurações</string>
-    <string name="photo_discovery_restricted_title">Acesso às Fotos Indisponível</string>
-    <string name="photo_discovery_restricted_body">O acesso à fototeca está desativado neste dispositivo, então o OpenHikes não pode procurar fotos desta trilha.</string>
     <string name="photo_discovery_unsupported_title">Sem Horários Nesta Rota</string>
     <string name="photo_discovery_unsupported_body">A rota desta trilha não registra quando cada ponto foi alcançado, então as fotos não podem ser associadas a ela pelo horário. Percorra-a com o OpenHikes e elas poderão.</string>
     <string name="photo_discovery_read_failed_title">Não foi possível buscar</string>
@@ -63,6 +59,5 @@
     <string name="photo_discovery_evidence_time_and_place">associada por hora e lugar</string>
     <string name="photo_discovery_evidence_walk">posicionada pelo quanto sua trilha tinha avançado</string>
     <string name="photo_discovery_cell_description">Foto tirada em %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">O OpenHikes só vê as fotos que você compartilhou com ele. Compartilhe mais para procurar outras desta trilha.</string>
     <string name="photos_viewer_photograph_description">Fotografia</string>
 </resources>

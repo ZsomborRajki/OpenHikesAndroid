@@ -12,7 +12,11 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -20,7 +24,12 @@ import kotlinx.coroutines.withContext
  * `FileProvider` serves it read-only, and is named [displayName], the hike's bounded,
  * grapheme-safe export name. [mimeType] is the type the share intent hands it over with.
  */
-data class PreparedShareFile(val file: File, val displayName: String, val mimeType: String)
+data class PreparedShareFile(
+    val file: File,
+    val displayName: String,
+    val mimeType: String,
+    val exceedsGpxImportLimits: Boolean = false
+)
 
 /**
  * Writes the files handed to Android's share sheet, hikes into `shared_hikes/` and photos into
@@ -61,16 +70,37 @@ internal class ShareFileStore(
         mimeType: String,
         finish: (File) -> Unit = {},
         writeContent: (OutputStream) -> Unit
-    ): Result<PreparedShareFile> = withContext(ioDispatcher) {
+    ): Result<PreparedShareFile> {
         if (!isBareFileName(fileName)) {
-            return@withContext Result.failure(IllegalArgumentException("Not a file name: $fileName"))
+            return Result.failure(IllegalArgumentException("Not a file name: $fileName"))
         }
+        var prepared: PreparedShareFile? = null
+        return try {
+            withContext(ioDispatcher) {
+                writeFile(fileName, mimeType, finish, writeContent).onSuccess {
+                    prepared = it
+                    currentCoroutineContext().ensureActive()
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            // The caller can be cancelled on the way back from IO, before receiving the file.
+            prepared?.let { withContext(NonCancellable) { discard(it) } }
+            throw cancelled
+        }
+    }
+
+    private fun writeFile(
+        fileName: String,
+        mimeType: String,
+        finish: (File) -> Unit,
+        writeContent: (OutputStream) -> Unit
+    ): Result<PreparedShareFile> {
         val root = shareRoot()
         val nowMillis = clock.nowEpochMillis()
         sweep(root, nowMillis)
         val folder = File(root, "$nowMillis-${UUID.randomUUID()}")
         var succeeded = false
-        try {
+        return try {
             if (!folder.mkdirs()) throw IOException("Unable to create a share folder")
             val target = File(folder, fileName)
             target.outputStream().buffered().use { output -> writeContent(output) }
@@ -82,12 +112,27 @@ internal class ShareFileStore(
             Result.success(PreparedShareFile(file = target, displayName = fileName, mimeType = mimeType))
         } catch (error: IOException) {
             Result.failure(error)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: IllegalStateException) {
             Result.failure(error)
         } finally {
             if (!succeeded) {
                 folder.deleteRecursively()
             }
+        }
+    }
+
+    /** Removes an unshared cache copy, leaving any other share's files alone. */
+    suspend fun discard(prepared: PreparedShareFile) {
+        withContext(ioDispatcher) {
+            val file = prepared.file.absoluteFile
+            val folder = file.parentFile ?: return@withContext
+            val root = shareRoot().absoluteFile
+            if (folder.parentFile != root || !isBareFileName(file.name)) return@withContext
+            if (Files.isSymbolicLink(root.toPath()) || Files.isSymbolicLink(folder.toPath())) return@withContext
+            file.delete()
+            folder.delete()
         }
     }
 

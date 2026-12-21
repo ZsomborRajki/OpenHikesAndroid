@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Fotky z této túry</string>
     <string name="photo_discovery_add">Přidat</string>
     <string name="photo_discovery_add_count">Přidat %1$d</string>
-    <string name="photo_discovery_searching">Prohledává se vaše knihovna fotek…</string>
+    <string name="photo_discovery_searching">Přiřazují se vybrané fotky…</string>
     <string name="photo_discovery_importing">Přidávání %1$d z %2$d…</string>
     <string name="photo_discovery_select_all">Vybrat vše</string>
     <string name="photo_discovery_deselect_all">Odznačit vše</string>
@@ -42,18 +42,14 @@
         <item quantity="many">Vybráno %1$d z %2$d</item>
         <item quantity="other">Vybráno %1$d z %2$d</item>
     </plurals>
-    <string name="photo_discovery_footnote">Přiřazeno podle času a místa pořízení každé fotky. Dokud neklepnete na Přidat, nic se nepřidá.</string>
+    <string name="photo_discovery_footnote">Fotky se přiřazují podle času pořízení a dostupné polohy. Přidají se až po klepnutí na Přidat.</string>
     <string name="photo_discovery_import_failed">Některé fotky se nepodařilo přidat. Zkuste je přidat znovu.</string>
-    <string name="photo_discovery_empty_title">Nenalezeny žádné fotky</string>
-    <string name="photo_discovery_empty_body">Ve vaší knihovně fotek není nic pořízeného během této túry – nebo už je tu všechno, co bylo.</string>
-    <string name="photo_discovery_limited_empty_title">Z této túry nejsou žádné sdílené fotky</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes vidí jen fotky, které jste jí zpřístupnili, a žádná z nich nebyla pořízena během této túry. Zpřístupněte další a hledejte znovu.</string>
+    <string name="photo_discovery_empty_title">Žádné odpovídající fotky</string>
+    <string name="photo_discovery_empty_body">Vybrané fotky neodpovídají této túře nebo už jsou přidané. Fotky můžete také přidat ručně v detailu túry.</string>
+    <string name="photo_discovery_choose_body">Vyberte fotky z této túry. Před přidáním se můžete podívat, které z nich odpovídají.</string>
+    <string name="photo_discovery_choose_button">Vybrat fotky</string>
+    <string name="photo_discovery_picker_failed">Některé fotky se nepodařilo otevřít. Zkuste je vybrat znovu.</string>
     <string name="photo_discovery_select_more">Vybrat další fotky…</string>
-    <string name="photo_discovery_denied_title">Přístup k fotkám vypnutý</string>
-    <string name="photo_discovery_denied_body">OpenHikes potřebuje číst vaši knihovnu fotek, aby našla snímky pořízené během této túry. Můžete to zapnout v Nastavení.</string>
-    <string name="photo_discovery_open_settings">Otevřít Nastavení</string>
-    <string name="photo_discovery_restricted_title">Přístup k fotkám není k dispozici</string>
-    <string name="photo_discovery_restricted_body">Přístup ke knihovně fotek je v tomto zařízení vypnutý, takže OpenHikes nemůže hledat snímky z této túry.</string>
     <string name="photo_discovery_unsupported_title">Tato trasa nemá časové údaje</string>
     <string name="photo_discovery_unsupported_body">Trasa této túry nezaznamenává, kdy byl dosažen který bod, takže k ní fotky nelze přiřadit podle času. Ujděte ji s OpenHikes a půjde to.</string>
     <string name="photo_discovery_read_failed_title">Hledání se nezdařilo</string>
@@ -64,6 +60,5 @@
     <string name="photo_discovery_evidence_time_and_place">přiřazeno podle času i místa</string>
     <string name="photo_discovery_evidence_walk">umístěno podle toho, kam až jste na túře došli</string>
     <string name="photo_discovery_cell_description">Fotka pořízená v %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes vidí jen fotky, které jste mu zpřístupnili. Zpřístupněte další, abyste našli jiné z této túry.</string>
     <string name="photos_viewer_photograph_description">Fotografie</string>
 </resources>

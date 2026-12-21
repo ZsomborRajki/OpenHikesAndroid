@@ -40,9 +40,6 @@
     <string name="offline_maps_removal_failed_advice">Verificați spațiul disponibil și reîncercați.</string>
     <string name="offline_maps_search_empty_title">Niciun rezultat pentru „%1$s”</string>
     <string name="offline_maps_search_empty_body">Încercați să căutați după numele țării sau al regiunii.</string>
-    <string name="offline_maps_status_waiting_wifi">Se așteaptă rețeaua Wi‑Fi</string>
-    <string name="offline_maps_status_downloading">%1$s din %2$s</string>
-    <string name="offline_maps_status_checking">Se verifică…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Descărcată cu date de altitudine · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Descărcată fără date de altitudine · %1$s</string>
     <string name="offline_maps_status_update_available">Actualizare disponibilă · %1$s</string>
@@ -76,5 +73,4 @@
     <string name="offline_maps_refresh_retry_description">Încearcă din nou reîmprospătarea țărilor</string>
     <string name="offline_maps_refreshing">Se reîmprospătează…</string>
     <string name="offline_maps_refreshing_description">Se reîmprospătează țările</string>
-    <string name="offline_maps_status_paused_conserving">Întrerupt până se dezactivează Economisirea bateriei și dispozitivul se răcește</string>
 </resources>
