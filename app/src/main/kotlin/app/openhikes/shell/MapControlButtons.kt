@@ -1,10 +1,16 @@
 package app.openhikes.shell
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,9 +26,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapControlBorder
+import app.openhikes.core.designsystem.theme.mapControlSurface
+import app.openhikes.core.ui.components.MapControlButton
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
-private val ControlTouchTarget = 48.dp
+internal val MapActionSize = 48.dp
+private val ToolbarElevation = 1.dp
 
 /**
  * Short vertical toolbar of secondary map controls at the top trailing edge.
@@ -43,10 +53,29 @@ internal fun MapSecondaryToolbar(
     modifier: Modifier = Modifier
 ) {
     val isMapRotated by cameraChrome.isRotatedFlow.collectAsStateWithLifecycle()
+    val colors = MaterialTheme.colorScheme
+    // On a north-up phone Map Modes stands alone in a 40dp circle.
+    if (!isMapRotated && !showZoomButtons) {
+        MapControlButton(
+            onClick = onOpenMapModes,
+            containerColor = if (isMapModesOpen) colors.secondaryContainer else colors.mapControlSurface,
+            contentColor = if (isMapModesOpen) colors.onSecondaryContainer else colors.onSurface,
+            shadowElevation = ToolbarElevation,
+            modifier = modifier.testTag(OpenHikesTestTags.MAP_MODES_BUTTON)
+        ) { MapModesIcon(modifier = Modifier.padding(8.dp)) }
+        return
+    }
+    val border = colors.mapControlBorder
     VerticalFloatingToolbar(
         expanded = true,
-        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+            toolbarContainerColor = colors.mapControlSurface
+        ),
+        contentPadding = PaddingValues(0.dp),
+        expandedShadowElevation = ToolbarElevation,
         modifier = modifier
+            .width(MapActionSize)
+            .then(if (border == null) Modifier else Modifier.border(border, FloatingToolbarDefaults.ContainerShape))
     ) {
         MapModesToolbarButton(isOpen = isMapModesOpen, onClick = onOpenMapModes)
         if (isMapRotated) {
@@ -61,9 +90,6 @@ internal fun MapSecondaryToolbar(
 /**
  * Primary action over the map: starts (or returns to) recording a hike. Hidden while a recording
  * is under way, when the activity capsule takes over.
- *
- * Keeps the standard 56dp floating action button size, which the Record tip's pointer offset
- * relies on. A smaller `defaultMinSize` here would override that default and shrink the button.
  */
 @Composable
 internal fun RecordFloatingButton(onOpenRecording: () -> Unit, modifier: Modifier = Modifier) {
@@ -71,7 +97,8 @@ internal fun RecordFloatingButton(onOpenRecording: () -> Unit, modifier: Modifie
         onClick = onOpenRecording,
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        modifier = modifier.testTag(OpenHikesTestTags.RECORD_BUTTON)
+        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+        modifier = modifier.size(MapActionSize).testTag(OpenHikesTestTags.RECORD_BUTTON)
     ) {
         Icon(
             painter = painterResource(OpenHikesIcons.Record),
@@ -98,19 +125,21 @@ private fun ColumnScope.MapZoomToolbarButtons(onZoomIn: () -> Unit, onZoomOut: (
 
 @Composable
 private fun MapModesToolbarButton(isOpen: Boolean, onClick: () -> Unit) {
-    val label = stringResource(R.string.action_map_modes)
-    val buttonModifier = Modifier
-        .defaultMinSize(minWidth = ControlTouchTarget, minHeight = ControlTouchTarget)
-        .testTag(OpenHikesTestTags.MAP_MODES_BUTTON)
+    val buttonModifier = Modifier.size(MapActionSize).testTag(OpenHikesTestTags.MAP_MODES_BUTTON)
     if (isOpen) {
-        FilledTonalIconButton(onClick = onClick, modifier = buttonModifier) {
-            Icon(painter = painterResource(OpenHikesIcons.Layers), contentDescription = label)
-        }
+        FilledTonalIconButton(onClick = onClick, modifier = buttonModifier) { MapModesIcon() }
     } else {
-        IconButton(onClick = onClick, modifier = buttonModifier) {
-            Icon(painter = painterResource(OpenHikesIcons.Layers), contentDescription = label)
-        }
+        IconButton(onClick = onClick, modifier = buttonModifier) { MapModesIcon() }
     }
+}
+
+@Composable
+private fun MapModesIcon(modifier: Modifier = Modifier) {
+    Icon(
+        painter = painterResource(OpenHikesIcons.Layers),
+        contentDescription = stringResource(R.string.action_map_modes),
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -124,7 +153,7 @@ private fun MapToolbarIconButton(
     IconButton(
         onClick = onClick,
         modifier = modifier
-            .defaultMinSize(minWidth = ControlTouchTarget, minHeight = ControlTouchTarget)
+            .defaultMinSize(minWidth = MapActionSize, minHeight = MapActionSize)
             .testTag(testTag)
     ) {
         Icon(

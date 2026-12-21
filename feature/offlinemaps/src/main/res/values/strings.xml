@@ -45,10 +45,6 @@
     <string name="offline_maps_removal_failed_advice">Check available storage and try again.</string>
     <string name="offline_maps_search_empty_title">No Results for “%1$s”</string>
     <string name="offline_maps_search_empty_body">Try searching by country or region name.</string>
-    <string name="offline_maps_status_waiting_wifi">Waiting for Wi-Fi</string>
-    <string name="offline_maps_status_paused_conserving">Paused until Battery Saver is off and the device is cool</string>
-    <string name="offline_maps_status_downloading">%1$s of %2$s</string>
-    <string name="offline_maps_status_checking">Checking…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Downloaded with elevation · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Downloaded without elevation · %1$s</string>
     <string name="offline_maps_status_update_available">Update available · %1$s</string>

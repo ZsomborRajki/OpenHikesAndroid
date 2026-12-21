@@ -8,8 +8,9 @@ private const val BASELINE_OPTION = "--baseline"
 private const val BAD_ARGUMENTS = 2
 
 /**
- * Turns the raw traces the test JVMs of a run left in `<trace>/raw` into `<trace>/report.md` and
- * `<trace>/recompositions.tsv`. Run by the `recompositionTraceReport` Gradle task:
+ * Turns the raw traces the test JVMs of a run left in `<trace>/raw` into `<trace>/report.md`,
+ * `<trace>/recompositions.tsv` and one `<trace>/areas/<area>.md` for each part of the app. Run by
+ * the `recompositionTraceReport` Gradle task:
  *
  * ```
  * --trace <folder> [--baseline <recompositions.tsv of another run>[,<of a second run>…]]
@@ -45,8 +46,16 @@ fun main(arguments: Array<String>) {
     }
     val report = File(directory, "report.md").apply { writeText(RecompositionTraceReport.render(trace, comparison)) }
     File(directory, "recompositions.tsv").writeText(RecompositionCounts.encode(trace))
+    writeAreas(File(directory, "areas"), RecompositionAreas.of(trace))
     val hotSpots = RecompositionHotSpots.of(trace).size
     val changed = comparison?.let { ", ${it.changes.size} composables outside the baseline" }.orEmpty()
     println("Recomposition trace: ${trace.tests.size} tests, $hotSpots hot spots$changed.")
     println("  ${report.absolutePath}")
+}
+
+/** One file an area, without those an earlier run left for areas this one did not reach. */
+private fun writeAreas(directory: File, areas: List<RecompositionArea>) {
+    directory.mkdirs()
+    directory.listFiles { file -> file.extension == "md" }.orEmpty().forEach { it.delete() }
+    for (area in areas) File(directory, "${area.name}.md").writeText(RecompositionAreaReport.render(area))
 }
