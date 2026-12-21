@@ -376,7 +376,8 @@ class HikeDetailScreenTest {
         }
 
         composeRule.onNodeWithText(
-            "The download is paused until Battery Saver is off and the device is cool, then it continues on its own."
+            "40% · The download is paused until Battery Saver is off and the device is cool, " +
+                "then it continues on its own."
         ).assertIsDisplayed()
         composeRule.onNodeWithText("Try Again").assertDoesNotExist()
         composeRule.onNodeWithText("Cancel Download").assertIsDisplayed().performClick()
