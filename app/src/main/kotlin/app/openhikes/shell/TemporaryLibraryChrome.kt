@@ -28,22 +28,29 @@ import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryRecoveryState
 import app.openhikes.core.ui.testing.LibraryStorageTestTags
+import kotlinx.coroutines.flow.StateFlow
 import app.openhikes.feature.settings.R as SettingsR
 
 private val TemporaryLibraryTouchTarget = 48.dp
 private val TemporaryLibraryParagraphSpacing = 12.dp
 
 @Composable
-internal fun TemporaryLibraryNoticeHost(viewModel: MapShellViewModel) {
-    val showsNotice by viewModel.showsTemporaryLibraryNotice.collectAsStateWithLifecycle()
+internal fun TemporaryLibraryNoticeHost(
+    showsNoticeState: StateFlow<Boolean>,
+    canRecoverState: StateFlow<Boolean>,
+    recoveryState: StateFlow<LibraryRecoveryState>,
+    onSourcePicked: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val showsNotice by showsNoticeState.collectAsStateWithLifecycle()
     if (!showsNotice) return
-    val canRecover by viewModel.canRecoverLibrary.collectAsStateWithLifecycle()
-    val recovery by viewModel.libraryRecovery.collectAsStateWithLifecycle()
+    val canRecover by canRecoverState.collectAsStateWithLifecycle()
+    val recovery by recoveryState.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        viewModel.onRecoverySourcePicked(uri?.toString())
+        onSourcePicked(uri?.toString())
     }
     TemporaryLibraryDialog(
-        onDismiss = viewModel::onDismissTemporaryLibraryNotice,
+        onDismiss = onDismiss,
         onPickBackup = if (canRecover) {
             { picker.launch(LibraryBackupRepository.pickerTypes()) }
         } else {
