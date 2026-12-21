@@ -47,7 +47,7 @@
     <string name="settings_github">Proyecto en GitHub</string>
     <string name="settings_open_external_link">Se abre en el navegador</string>
     <string name="settings_version_label">Versión</string>
-    <string name="settings_about_footer">Danos tu opinión o informa de un problema en GitHub. Indica la versión que aparece arriba.</string>
+    <string name="settings_about_footer">Si necesitas ayuda o quieres enviar comentarios, abre Soporte. Indica la versión que aparece arriba.</string>
     <string name="settings_save_error_message">No se ha podido guardar el ajuste. Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
     <string name="settings_save_error_retry">Reintentar</string>
     <string name="settings_save_error_dismiss">Cerrar</string>

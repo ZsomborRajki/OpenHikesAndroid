@@ -47,7 +47,7 @@
     <string name="settings_github">Το έργο στο GitHub</string>
     <string name="settings_open_external_link">Ανοίγει στο πρόγραμμα περιήγησης</string>
     <string name="settings_version_label">Έκδοση</string>
-    <string name="settings_about_footer">Μοιραστείτε σχόλια ή αναφέρετε ένα πρόβλημα στο GitHub. Συμπεριλάβετε την παραπάνω έκδοση.</string>
+    <string name="settings_about_footer">Για βοήθεια ή σχόλια, ανοίξτε την επιλογή «Υποστήριξη». Συμπεριλάβετε την παραπάνω έκδοση.</string>
     <string name="settings_save_error_message">Αδυναμία αποθήκευσης της ρύθμισης. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
     <string name="settings_save_error_retry">Επανάληψη</string>
     <string name="settings_save_error_dismiss">Παράβλεψη</string>

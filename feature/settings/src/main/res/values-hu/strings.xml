@@ -47,7 +47,7 @@
     <string name="settings_github">A projekt a GitHubon</string>
     <string name="settings_open_external_link">Böngészőben nyílik meg</string>
     <string name="settings_version_label">Verzió</string>
-    <string name="settings_about_footer">Visszajelzést küldhet vagy hibát jelenthet a GitHubon. Kérjük, adja meg a fenti verziót.</string>
+    <string name="settings_about_footer">Ha segítségre van szüksége, vagy visszajelzést szeretne küldeni, válassza a Támogatás lehetőséget. Kérjük, adja meg a fenti verziót.</string>
     <string name="settings_save_error_message">Nem sikerült menteni a beállítást. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="settings_save_error_retry">Újra</string>
     <string name="settings_save_error_dismiss">Bezárás</string>

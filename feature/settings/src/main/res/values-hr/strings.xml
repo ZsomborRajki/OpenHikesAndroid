@@ -47,7 +47,7 @@
     <string name="settings_github">Projekt na GitHubu</string>
     <string name="settings_open_external_link">Otvara se u pregledniku</string>
     <string name="settings_version_label">Verzija</string>
-    <string name="settings_about_footer">Podijelite povratne informacije ili prijavite problem na GitHubu. Navedite i verziju iznad.</string>
+    <string name="settings_about_footer">Ako trebate pomoć ili želite poslati povratne informacije, otvorite Podršku. Navedite i verziju iznad.</string>
     <string name="settings_save_error_message">Postavku nije moguće spremiti. Provjerite dostupnu pohranu i pokušajte ponovno.</string>
     <string name="settings_save_error_retry">Pokušaj ponovno</string>
     <string name="settings_save_error_dismiss">Odbaci</string>

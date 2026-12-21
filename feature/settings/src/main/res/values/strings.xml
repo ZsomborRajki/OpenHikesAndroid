@@ -142,7 +142,7 @@
     <string name="settings_github">Project on GitHub</string>
     <string name="settings_open_external_link">Opens in browser</string>
     <string name="settings_version_label">Version</string>
-    <string name="settings_about_footer">Share feedback or report an issue on GitHub. Please include the version above.</string>
+    <string name="settings_about_footer">For help or feedback, use Support. Please include the version above.</string>
 
     <string name="settings_save_error_message">Couldn’t save setting. Check available storage and try again.</string>
     <string name="settings_save_error_single_message">Couldn’t save “%1$s”. Check available storage and try again.</string>

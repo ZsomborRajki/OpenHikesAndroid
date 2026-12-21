@@ -47,7 +47,7 @@
     <string name="settings_github">Proiectul pe GitHub</string>
     <string name="settings_open_external_link">Se deschide în browser</string>
     <string name="settings_version_label">Versiune</string>
-    <string name="settings_about_footer">Trimiteți feedback sau raportați o problemă pe GitHub. Includeți versiunea de mai sus.</string>
+    <string name="settings_about_footer">Pentru ajutor sau feedback, deschideți secțiunea Asistență. Includeți versiunea de mai sus.</string>
     <string name="settings_save_error_message">Setarea nu a putut fi salvată. Verificați spațiul de stocare disponibil și reîncercați.</string>
     <string name="settings_save_error_retry">Reîncercați</string>
     <string name="settings_save_error_dismiss">Închideți</string>

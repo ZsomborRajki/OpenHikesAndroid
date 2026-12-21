@@ -47,7 +47,7 @@
     <string name="settings_github">GitHub’daki proje</string>
     <string name="settings_open_external_link">Tarayıcıda açılır</string>
     <string name="settings_version_label">Sürüm</string>
-    <string name="settings_about_footer">GitHub’da geri bildirim paylaşın ya da sorun bildirin. Lütfen yukarıdaki sürümü ekleyin.</string>
+    <string name="settings_about_footer">Yardım almak veya geri bildirim göndermek için Destek bölümünü açın. Lütfen yukarıdaki sürümü belirtin.</string>
     <string name="settings_save_error_message">Ayar kaydedilemedi. Kullanılabilir saklama alanını denetleyip yeniden deneyin.</string>
     <string name="settings_save_error_retry">Yeniden Dene</string>
     <string name="settings_save_error_dismiss">Kapat</string>

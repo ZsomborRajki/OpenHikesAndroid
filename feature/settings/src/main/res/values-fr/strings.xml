@@ -47,7 +47,7 @@
     <string name="settings_github">Projet sur GitHub</string>
     <string name="settings_open_external_link">S’ouvre dans le navigateur</string>
     <string name="settings_version_label">Version</string>
-    <string name="settings_about_footer">Donnez votre avis ou signalez un problème sur GitHub. Merci d’indiquer la version ci-dessus.</string>
+    <string name="settings_about_footer">Pour obtenir de l’aide ou donner votre avis, ouvrez la rubrique Assistance. Merci d’indiquer la version ci-dessus.</string>
     <string name="settings_save_error_message">Impossible d’enregistrer le réglage. Vérifiez l’espace de stockage disponible et réessayez.</string>
     <string name="settings_save_error_retry">Réessayer</string>
     <string name="settings_save_error_dismiss">Fermer</string>
