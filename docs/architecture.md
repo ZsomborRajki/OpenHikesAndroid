@@ -158,7 +158,20 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   open to it: `allowDataLossOnRecovery = false` stops the retry-then-delete,
   and `KeepingCallback` answers SQLite's corruption report by closing the file
   rather than deleting it, so a report while opening turns the launch temporary
-  as well.
+  as well. If SQLite confirms corruption and neither file failed to open for
+  another reason, the launch notice offers backup recovery. The existing
+  importer builds a replacement pair and photo directory in isolation. If
+  only the device-local database was damaged, the replacement starts with a
+  copy of the healthy portable library and its photos. If only the portable
+  database was damaged, recovery keeps the device’s Trail Maker drawing, recent
+  stops, and Health Connect links. Hike-local state is rebuilt from the restored
+  trails, and queued Health Connect changes from the damaged library are cleared.
+  OpenHikes opens and checks the replacements before a journaled swap. An
+  interrupted swap rolls back before the next Room open, and a committed swap
+  opens the replacement on the next process launch. Both original databases,
+  their sidecars, and the original photo directory stay together in
+  `noBackupFilesDir/library-recovery/`.
+  Settings offers explicit removal of these files in *Backup*.
   `LibraryStorage` (`:core:common`) answers `TEMPORARY` for such a launch, and
   the map shell shows *Saved Hikes Unavailable*. The empty stand-in is no
   evidence any hike is gone, so every consumer that reconciles against the
@@ -198,10 +211,13 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   the hiker's *Try again*. Nothing but its save or the hiker's *Discard*
   overwrites or deletes it, and `TrackJournal.start` refuses to. The kept
   hike's card on the recording screen shows its name, date, distance and time,
-  shares it with *Share GPX File* (the file its save will make, built from the
-  journal by `RecordedHike.gpx` and written by `prepareGpxShareFile` into the
-  share cache, the library untouched) and deletes it with *Discard* behind a
-  question that names it. A save marks the journal saved (`markSaved`) before
+  shares its GPX with *Share GPX File* (built from the journal, with no library
+  access) and deletes it with *Discard* behind a question that names it. A
+  separate, bounded file in the same no-backup directory holds the recording’s
+  GPX waypoint details. Each draft place edit clears that copy before writing
+  to the library, then writes a new copy of the committed places. A missing,
+  oversized, invalidated, or unreadable copy leaves the route shareable on its
+  own. The journal drops the copy when it is saved or discarded. A save marks the journal saved (`markSaved`) before
   deleting it, so a journal whose deletion fails is let go of at the next
   launch, never saved again over the hiker's rename or deletion. SQLite's corruption report later in a launch
   that opened the files on disk closes the file and fails that launch's

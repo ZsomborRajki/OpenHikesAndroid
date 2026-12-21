@@ -1,6 +1,5 @@
 package app.openhikes.core.data
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.database.SQLException
 import app.openhikes.core.common.ApplicationScope
@@ -8,11 +7,10 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.backup.LibraryArchiveLimits
-import app.openhikes.core.common.backup.LibraryArchiveReadResult
-import app.openhikes.core.common.backup.LibraryArchiveReader
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.database.OpenHikesDatabase
+import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikePhotoDao
@@ -22,12 +20,13 @@ import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.model.LibraryRecoveryState
+import app.openhikes.core.model.RetainedLibraryState
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,6 +34,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,6 +50,8 @@ import kotlinx.coroutines.withContext
  */
 interface LibraryBackupRepository {
     val state: StateFlow<LibraryBackupState>
+    val recoveryState: StateFlow<LibraryRecoveryState>
+    val retainedLibrary: StateFlow<RetainedLibraryState>
 
     /** File name offered in the system save dialog, for example `OpenHikes Library 2026-12-14.zip`. */
     fun backupFileName(): String
@@ -59,8 +62,29 @@ interface LibraryBackupRepository {
     /** Starts merging the backup at [uriString] into the library; `false` if an operation is already running. */
     fun startRestore(uriString: String): Boolean
 
+    /** Replaces confirmed corrupt storage with the verified backup; live this launch stays temporary. */
+    fun startRecovery(uriString: String): Boolean
+
+    /** Refreshes whether original files kept by recovery are available to remove. */
+    suspend fun refreshRetainedLibrary()
+
+    /** Deletes only originals kept by a completed recovery. */
+    fun deleteRetainedLibrary()
+
     /** Returns a [LibraryBackupState.Finished] state to idle once the hiker has seen its outcome. */
     fun dismissOutcome()
+
+    companion object {
+        const val MIME_TYPE = "application/zip"
+
+        /** Document providers label zip files inconsistently. */
+        fun pickerTypes(): Array<String> = arrayOf(
+            MIME_TYPE,
+            "application/x-zip-compressed",
+            "application/x-zip",
+            "application/octet-stream"
+        )
+    }
 }
 
 @Singleton
@@ -78,16 +102,19 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     private val clock: OpenHikesClock,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
-    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable,
+    private val recoveryDatabases: OpenHikesDatabases? = null
 ) : LibraryBackupRepository {
-    private val stagingRoot = File(context.cacheDir, STAGING_DIR_NAME)
+    private val restoreStaging = LibraryRestoreStaging(File(context.cacheDir, "library_restore"), fileIo, ioDispatcher)
     private val titleWords = AndroidHikeTitleWords(context)
     private val busy = AtomicBoolean(false)
 
     /** Archive bounds enforced by both backup and restore; tests lower them to exercise limits. */
     internal var archiveLimits: LibraryArchiveLimits = LibraryArchiveLimits()
     private val mutableState = MutableStateFlow<LibraryBackupState>(LibraryBackupState.Idle)
+    private val mutableRecovery = MutableStateFlow<LibraryRecoveryState>(LibraryRecoveryState.Idle)
+    private val mutableRetainedLibrary = MutableStateFlow(RetainedLibraryState())
     private val exporter = LibraryArchiveExporter(
         database = database,
         hikeDao = hikeDao,
@@ -111,6 +138,8 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     )
 
     override val state: StateFlow<LibraryBackupState> = mutableState.asStateFlow()
+    override val recoveryState: StateFlow<LibraryRecoveryState> = mutableRecovery.asStateFlow()
+    override val retainedLibrary: StateFlow<RetainedLibraryState> = mutableRetainedLibrary.asStateFlow()
 
     override fun backupFileName(): String {
         val date = DateTimeFormatter.ISO_LOCAL_DATE.format(clock.now().atZone(ZoneId.systemDefault()))
@@ -135,6 +164,49 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
 
     override fun startRestore(uriString: String): Boolean = launchExclusive(LibraryBackupOperation.RESTORE) {
         if (libraryStorage.isDurable()) restore(uriString) else libraryUnavailable(LibraryBackupOperation.RESTORE)
+    }
+
+    override fun startRecovery(uriString: String): Boolean {
+        if (mutableRecovery.value is LibraryRecoveryState.Ready || !busy.compareAndSet(false, true)) return false
+        mutableRecovery.value = LibraryRecoveryState.Restoring
+        applicationScope.launch {
+            try {
+                val result = recover(uriString)
+                refreshRetainedLibrary()
+                mutableRecovery.value = result
+            } finally {
+                mutableRecovery.update { current ->
+                    if (current == LibraryRecoveryState.Restoring) LibraryRecoveryState.Idle else current
+                }
+                busy.set(false)
+            }
+        }
+        return true
+    }
+
+    override suspend fun refreshRetainedLibrary() = withContext(ioDispatcher) {
+        val hasFiles = recoveryDatabases?.recovery?.hasRetainedLibrary() == true
+        mutableRetainedLibrary.update { it.copy(hasFiles = hasFiles) }
+    }
+
+    override fun deleteRetainedLibrary() {
+        val recovery = recoveryDatabases?.recovery ?: return
+        if (!busy.compareAndSet(false, true)) return
+        mutableRetainedLibrary.update { it.copy(isDeleting = true, deleteFailed = false) }
+        applicationScope.launch {
+            try {
+                withContext(ioDispatcher) {
+                    val deleted = recovery.deleteRetainedLibraries()
+                    mutableRetainedLibrary.value = RetainedLibraryState(
+                        hasFiles = recovery.hasRetainedLibrary(),
+                        deleteFailed = !deleted
+                    )
+                }
+            } finally {
+                mutableRetainedLibrary.update { it.copy(isDeleting = false) }
+                busy.set(false)
+            }
+        }
     }
 
     private fun libraryUnavailable(operation: LibraryBackupOperation) =
@@ -191,59 +263,67 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
      * Stages the backup at [uriString] within [LibraryArchiveLimits] (total bytes also capped by the
      * free space under the cache directory) and merges its hikes into the library.
      */
-    suspend fun restore(uriString: String): LibraryBackupOutcome = withContext(ioDispatcher) {
-        // A restore the process did not live to finish may have left staged files behind.
-        stagingRoot.deleteRecursively()
-        val stagingDir = File(stagingRoot, UUID.randomUUID().toString())
-        try {
-            if (!stagingDir.mkdirs()) throw IOException("Unable to stage the backup")
-            val configured = archiveLimits
-            val limits = configured.copy(maxTotalBytes = minOf(configured.maxTotalBytes, stagingBudgetBytes()))
-            when (val read = readStaged(uriString, stagingDir, limits)) {
-                is LibraryArchiveReadResult.Failure -> restoreFailure(read.reason)
-                is LibraryArchiveReadResult.Staged -> mergeStaged(read, limits)
+    suspend fun restore(uriString: String): LibraryBackupOutcome =
+        restoreStaging.read(uriString, archiveLimits, ::restoreFailure) { staged, limits ->
+            try {
+                importer.restore(staged.hikes, limits, titleWords) { completed, total ->
+                    report(LibraryBackupOperation.RESTORE, completed, total)
+                }
+            } catch (_: IOException) {
+                restoreFailure(LibraryBackupFailure.SAVE_FAILED)
+            } catch (_: SQLException) {
+                restoreFailure(LibraryBackupFailure.SAVE_FAILED)
             }
-        } catch (_: IOException) {
-            restoreFailure(LibraryBackupFailure.UNREADABLE)
-        } finally {
-            withContext(NonCancellable) { stagingDir.deleteRecursively() }
         }
-    }
 
-    private suspend fun readStaged(
-        uriString: String,
-        stagingDir: File,
-        limits: LibraryArchiveLimits
-    ): LibraryArchiveReadResult = try {
-        fileIo.read(uriString) { input -> LibraryArchiveReader.read(input, stagingDir, limits) }
-    } catch (_: IOException) {
-        LibraryArchiveReadResult.Failure(LibraryBackupFailure.UNREADABLE)
-    } catch (_: SecurityException) {
-        LibraryArchiveReadResult.Failure(LibraryBackupFailure.UNREADABLE)
-    }
-
-    private suspend fun mergeStaged(staged: LibraryArchiveReadResult.Staged, limits: LibraryArchiveLimits) = try {
-        importer.restore(staged.hikes, limits, titleWords) { completed, total ->
-            report(LibraryBackupOperation.RESTORE, completed, total)
+    private suspend fun recover(uriString: String): LibraryRecoveryState {
+        val recovery = recoveryDatabases?.recovery
+        if (recovery == null || !libraryStorage.canRecoverCorruption()) {
+            return LibraryRecoveryState.Failed(LibraryBackupFailure.LIBRARY_UNAVAILABLE)
         }
-    } catch (_: IOException) {
-        restoreFailure(LibraryBackupFailure.SAVE_FAILED)
-    } catch (_: SQLException) {
-        restoreFailure(LibraryBackupFailure.SAVE_FAILED)
+        return restoreStaging.read(uriString, archiveLimits, LibraryRecoveryState::Failed) { staged, limits ->
+            try {
+                recovery.withStage { stage ->
+                    val database = stage.databases.portable
+                    val hikes = database.hikeDao()
+                    val importer = LibraryArchiveImporter(
+                        database = database,
+                        hikeDao = hikes,
+                        trailPointDao = database.trailPointDao(),
+                        hikeWalkDao = database.hikeWalkDao(),
+                        hikePhotoDao = database.hikePhotoDao(),
+                        localStateRepairer = HikeLocalStateRepairer(
+                            hikes,
+                            stage.databases.local.hikeLocalStateDao(),
+                            ioDispatcher,
+                            defaultDispatcher
+                        ),
+                        photoStore = DiskHikePhotoStore(stage.photoDirectory, ioDispatcher, defaultDispatcher),
+                        defaultDispatcher = defaultDispatcher
+                    )
+                    val outcome = importer.restore(staged.hikes, limits, titleWords) { _, _ -> }
+                    // Ordinary restore can skip an unreadable record. Recovery replaces the active
+                    // library, so require a readable archive with at least one usable hike.
+                    if (outcome.unreadableCount > 0 || outcome.restoredHikeCount + outcome.alreadyPresentCount == 0) {
+                        LibraryRecoveryState.Failed(LibraryBackupFailure.UNREADABLE)
+                    } else {
+                        currentCoroutineContext().ensureActive()
+                        withContext(NonCancellable) {
+                            stage.install()
+                            LibraryRecoveryState.Ready(outcome)
+                        }
+                    }
+                }
+            } catch (_: IOException) {
+                LibraryRecoveryState.Failed(LibraryBackupFailure.SAVE_FAILED)
+            } catch (_: SQLException) {
+                LibraryRecoveryState.Failed(LibraryBackupFailure.SAVE_FAILED)
+            }
+        }
     }
 
     private fun restoreFailure(reason: LibraryBackupFailure) =
         LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, reason)
-
-    /**
-     * Free space is a ceiling on what a zip may decompress to, not an allocation: the staged files
-     * are deleted after the restore, so asking the system to clear other apps' caches would be wrong.
-     */
-    @SuppressLint("UsableSpace")
-    private fun stagingBudgetBytes(): Long {
-        val usable = stagingRoot.parentFile?.usableSpace ?: 0L
-        return (usable - FREE_SPACE_RESERVE_BYTES).coerceIn(0L, LibraryArchiveLimits.STANDARD_MAX_TOTAL_BYTES)
-    }
 
     private fun report(operation: LibraryBackupOperation, completed: Int, total: Int) {
         mutableState.value = LibraryBackupState.Running(operation, completedHikes = completed, totalHikes = total)
@@ -263,10 +343,5 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
             }
         }
         return true
-    }
-
-    private companion object {
-        const val STAGING_DIR_NAME = "library_restore"
-        const val FREE_SPACE_RESERVE_BYTES = 256L * 1024L * 1024L
     }
 }

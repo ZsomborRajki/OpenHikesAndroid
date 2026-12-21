@@ -166,4 +166,7 @@ interface HikeLocalStateDao {
 
     @Query("DELETE FROM hike_local_state WHERE hike_id = :hikeId")
     suspend fun deleteByHikeId(hikeId: String): Int
+
+    @Query("DELETE FROM hike_local_state")
+    suspend fun clearForRecovery()
 }
