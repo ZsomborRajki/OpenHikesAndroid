@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -80,12 +81,14 @@ class BareMapTapJourneyTest {
         ActivityScenario.launch<MainActivity>(homeIntent(expandedSheet = true)).use { _ ->
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
             val halfTop = sheetTop()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertIsDisplayed()
 
             tapBareMap()
 
             composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) { sheetTop() > halfTop }
             composeRule.waitForIdle()
             assertThat(sheetTop()).isLessThan(rootBottom())
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertIsNotDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).assertIsDisplayed()
         }

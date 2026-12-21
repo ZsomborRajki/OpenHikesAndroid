@@ -12,8 +12,13 @@ import kotlin.math.min
 data class ProjectedTrailGlyph(
     val walkedRuns: List<List<WalkSharePoint>>,
     val pausedStretches: List<List<WalkSharePoint>>,
-    val liveFixPoint: WalkSharePoint?
+    val liveFixPoint: WalkSharePoint?,
+    val start: WalkSharePoint,
+    val end: WalkSharePoint,
+    val directedRuns: DirectedTrailWidgetRuns?
 )
+
+data class DirectedTrailWidgetRuns(val behind: List<List<WalkSharePoint>>, val ahead: List<List<WalkSharePoint>>)
 
 /**
  * Antimeridian-safe equirectangular projection fitting a widget polyline and optional live fix
@@ -31,7 +36,8 @@ object TrailWidgetProjection {
         liveFix: GeoCoordinate? = null,
         widthPx: Double,
         heightPx: Double,
-        insetPx: Double
+        insetPx: Double,
+        position: TrailWidgetPosition? = null
     ): ProjectedTrailGlyph? {
         val finitePolyline = if (widthPx > 0.0 && heightPx > 0.0) {
             polyline.filter { it.latitude.isFinite() && it.longitude.isFinite() }
@@ -40,25 +46,13 @@ object TrailWidgetProjection {
         }
         if (finitePolyline.isEmpty()) return null
 
-        val footprint = LibraryFootprint.fromCoordinates(finitePolyline)
-        val centerLat = if (footprint != null) {
-            (footprint.southLat + footprint.northLat) / HALF
-        } else {
-            finitePolyline.first().latitude
-        }
-        val cosLat = max(cos(centerLat * DEGREES_TO_RADIANS), MIN_COS_LAT)
-        val centerLon = if (footprint != null) {
-            footprint.westLon + footprint.lonSpan / HALF
-        } else {
-            finitePolyline.first().longitude
-        }
-
-        fun flatten(coordinate: GeoCoordinate): WalkSharePoint {
-            val unwrappedLon = centerLon + RouteGeometry.normalizedLongitudeDelta(coordinate.longitude - centerLon)
-            return WalkSharePoint(x = unwrappedLon * cosLat, y = -coordinate.latitude)
-        }
-
-        val rawPoints = finitePolyline.map(::flatten)
+        val validPosition = position?.takeIf { it.distancesMeters.size == finitePolyline.size }
+        val validFix = liveFix?.takeIf { it.latitude.isFinite() && it.longitude.isFinite() }
+        // A matched bend can lie outside the decimated bounds. Make room for it when it joins
+        // the two stroke widths.
+        val footprintPoints = if (validPosition != null) finitePolyline + listOfNotNull(validFix) else finitePolyline
+        val flatten = flattenAround(LibraryFootprint.fromCoordinates(footprintPoints), finitePolyline.first())
+        val rawPoints = footprintPoints.map(flatten)
         var minX = rawPoints[0].x
         var maxX = rawPoints[0].x
         var minY = rawPoints[0].y
@@ -87,19 +81,69 @@ object TrailWidgetProjection {
             y = originY + (point.y - minY) * scale
         )
 
-        val fittedPoints = rawPoints.map(::fit)
+        val fittedPoints = rawPoints.subList(0, finitePolyline.size).map(::fit)
         val validPauseIndices = if (finitePolyline.size == polyline.size) pauseIndices else emptyList()
         val runs = TrailRuns(pointCount = fittedPoints.size, pauseIndices = validPauseIndices)
         val walkedRuns = runs.walkedRuns.map { range -> fittedPoints.subList(range.first, range.last + 1) }
         val pausedStretches = runs.pausedStretches.map { range -> fittedPoints.subList(range.first, range.last + 1) }
-        val liveFixPoint = liveFix
-            ?.takeIf { it.latitude.isFinite() && it.longitude.isFinite() }
-            ?.let { fit(flatten(it)) }
+        val liveFixPoint = validFix?.let { fit(flatten(it)) }
 
         return ProjectedTrailGlyph(
             walkedRuns = walkedRuns,
             pausedStretches = pausedStretches,
-            liveFixPoint = liveFixPoint
+            liveFixPoint = liveFixPoint,
+            start = fittedPoints.first(),
+            end = fittedPoints.last(),
+            directedRuns = splitRuns(fittedPoints, runs.walkedRuns, validPosition, liveFixPoint)
         )
+    }
+
+    private fun flattenAround(
+        footprint: LibraryFootprint?,
+        fallback: GeoCoordinate
+    ): (GeoCoordinate) -> WalkSharePoint {
+        val centerLat = footprint?.let { (it.southLat + it.northLat) / HALF } ?: fallback.latitude
+        val centerLon = footprint?.let { it.westLon + it.lonSpan / HALF } ?: fallback.longitude
+        val cosLat = max(cos(centerLat * DEGREES_TO_RADIANS), MIN_COS_LAT)
+        return { coordinate ->
+            val unwrappedLon = centerLon + RouteGeometry.normalizedLongitudeDelta(coordinate.longitude - centerLon)
+            WalkSharePoint(x = unwrappedLon * cosLat, y = -coordinate.latitude)
+        }
+    }
+
+    /**
+     * The position chooses the original pass. On a retained leg the matched dot refines the
+     * decimated line and joins both widths. A pause crossed by decimation still stays a gap:
+     * if it consumed the leg that held the match, there is nothing at the cut to join.
+     */
+    private fun splitRuns(
+        points: List<WalkSharePoint>,
+        runs: List<IntRange>,
+        position: TrailWidgetPosition?,
+        dot: WalkSharePoint?
+    ): DirectedTrailWidgetRuns? {
+        if (position == null || dot == null) return null
+        val next = position.distancesMeters.indexOfFirst { it >= position.distanceMeters }
+        val atVertex = position.distancesMeters[next] == position.distanceMeters
+        val before = mutableListOf<List<WalkSharePoint>>()
+        val after = mutableListOf<List<WalkSharePoint>>()
+        for (run in runs) {
+            when {
+                run.last < next || atVertex && run.last == next -> before += points.subList(run.first, run.last + 1)
+                run.first >= next -> after += points.subList(run.first, run.last + 1)
+                atVertex -> {
+                    before += points.subList(run.first, next + 1)
+                    after += points.subList(next, run.last + 1)
+                }
+                else -> {
+                    before += points.subList(run.first, next) + dot
+                    after += listOf(dot) + points.subList(next, run.last + 1)
+                }
+            }
+        }
+        return when (position.direction) {
+            TrailWalkDirection.TOWARDS_START -> DirectedTrailWidgetRuns(behind = after, ahead = before)
+            TrailWalkDirection.TOWARDS_END -> DirectedTrailWidgetRuns(behind = before, ahead = after)
+        }
     }
 }

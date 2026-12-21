@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.openhikes.R
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -229,7 +230,7 @@ private fun MapBottomSheetSurface(
     val nestedScrollConnection = rememberSheetNestedScrollConnection(draggableState, flingBehavior)
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.mapSheetSurface,
         shape = RoundedCornerShape(topStart = SheetCornerRadius, topEnd = SheetCornerRadius),
         shadowElevation = SheetElevation,
         modifier = Modifier
@@ -454,6 +455,6 @@ private fun SheetDragHandle(
             .testTag(OpenHikesTestTags.SHEET_DRAG_HANDLE),
         contentAlignment = Alignment.Center
     ) {
-        BottomSheetDefaults.DragHandle()
+        BottomSheetDefaults.DragHandle(width = 40.dp, color = MaterialTheme.colorScheme.outline)
     }
 }

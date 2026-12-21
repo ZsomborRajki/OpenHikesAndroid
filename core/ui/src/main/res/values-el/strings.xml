@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Σε παύση · Διανύθηκε %1$s</string>
     <string name="trail_widget_walk_left">Διανύθηκε %1$s · %2$s ακόμη</string>
     <string name="trail_widget_walk_paused_left">Σε παύση · Διανύθηκε %1$s · %2$s ακόμη</string>
+    <string name="trail_widget_toward_start">Προς την αρχή της διαδρομής</string>
+    <string name="trail_widget_toward_end">Προς το τέλος της διαδρομής</string>
     <string name="trail_widget_trail_left">%1$s · %2$s ακόμη</string>
     <string name="trail_widget_recording">Εγγραφή πεζοπορίας σε εξέλιξη</string>
     <string name="trail_widget_recording_paused">Εγγραφή σε παύση</string>
@@ -264,4 +266,9 @@
     <string name="place_filter_save_dismiss">Παράβλεψη</string>
     <string name="place_filter_save_try_again">Νέα δοκιμή</string>
     <string name="community_listing_route_not_loaded">Η διαδρομή δεν φορτώθηκε</string>
+
+    <string name="offline_download_status_waiting_wifi">Αναμονή για Wi-Fi</string>
+    <string name="offline_download_status_paused_conserving">Σε παύση μέχρι να απενεργοποιηθεί η Εξοικονόμηση μπαταρίας και να κρυώσει η συσκευή</string>
+    <string name="offline_download_status_downloading">%1$s από %2$s</string>
+    <string name="offline_download_status_checking">Έλεγχος…</string>
 </resources>

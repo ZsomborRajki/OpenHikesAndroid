@@ -40,9 +40,6 @@
     <string name="offline_maps_removal_failed_advice">Verifique o armazenamento disponível e tente de novo.</string>
     <string name="offline_maps_search_empty_title">Nenhum Resultado para “%1$s”</string>
     <string name="offline_maps_search_empty_body">Tente buscar pelo nome do país ou da região.</string>
-    <string name="offline_maps_status_waiting_wifi">Aguardando Wi-Fi</string>
-    <string name="offline_maps_status_downloading">%1$s de %2$s</string>
-    <string name="offline_maps_status_checking">Verificando…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Baixado com elevação · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Baixado sem elevação · %1$s</string>
     <string name="offline_maps_status_update_available">Atualização disponível · %1$s</string>
@@ -76,5 +73,4 @@
     <string name="offline_maps_refresh_retry_description">Tentar atualizar os países de novo</string>
     <string name="offline_maps_refreshing">Atualizando…</string>
     <string name="offline_maps_refreshing_description">Atualizando países</string>
-    <string name="offline_maps_status_paused_conserving">Pausado até a Economia de bateria ser desativada e o aparelho esfriar</string>
 </resources>

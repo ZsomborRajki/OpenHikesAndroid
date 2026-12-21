@@ -40,9 +40,6 @@
     <string name="offline_maps_removal_failed_advice">Перевірте вільне місце й спробуйте ще раз.</string>
     <string name="offline_maps_search_empty_title">Немає результатів за запитом «%1$s»</string>
     <string name="offline_maps_search_empty_body">Спробуйте шукати за назвою країни чи регіону.</string>
-    <string name="offline_maps_status_waiting_wifi">Очікування Wi-Fi</string>
-    <string name="offline_maps_status_downloading">%1$s з %2$s</string>
-    <string name="offline_maps_status_checking">Перевірка…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Викачано з даними про висоту · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Викачано без даних про висоту · %1$s</string>
     <string name="offline_maps_status_update_available">Доступне оновлення · %1$s</string>
@@ -77,5 +74,4 @@
     <string name="offline_maps_refresh_retry_description">Повторити оновлення країн</string>
     <string name="offline_maps_refreshing">Оновлення…</string>
     <string name="offline_maps_refreshing_description">Оновлення країн</string>
-    <string name="offline_maps_status_paused_conserving">Призупинено, доки не вимкнеться енергозбереження й пристрій не охолоне</string>
 </resources>

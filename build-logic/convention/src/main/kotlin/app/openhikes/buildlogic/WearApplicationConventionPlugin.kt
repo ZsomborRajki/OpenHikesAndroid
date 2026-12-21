@@ -17,12 +17,13 @@ class WearApplicationConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         with(target) {
             pluginManager.apply("com.android.application")
-            pluginManager.apply("org.jetbrains.kotlin.plugin.compose")
+            configureComposeCompiler()
 
             extensions.configure<ApplicationExtension> {
                 configureKotlinAndroid(this)
                 defaultConfig.targetSdk = libs.findVersion("targetSdk").get().requiredVersion.toInt()
                 buildFeatures.compose = true
+                configureShippedLocaleFilters(this)
                 configureReleaseVersion(this, FormFactor.WATCH)
                 configureUploadSigning(this)
             }

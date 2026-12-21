@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Szüneteltetve · Bejárva: %1$s</string>
     <string name="trail_widget_walk_left">Bejárva: %1$s · még %2$s</string>
     <string name="trail_widget_walk_paused_left">Szüneteltetve · Bejárva: %1$s · még %2$s</string>
+    <string name="trail_widget_toward_start">Az útvonal kezdőpontja felé</string>
+    <string name="trail_widget_toward_end">Az útvonal végpontja felé</string>
     <string name="trail_widget_trail_left">%1$s · még %2$s</string>
     <string name="trail_widget_recording">Túra rögzítése folyamatban</string>
     <string name="trail_widget_recording_paused">Rögzítés szüneteltetve</string>
@@ -264,4 +266,9 @@
     <string name="place_filter_save_dismiss">Bezárás</string>
     <string name="place_filter_save_try_again">Újrapróbálkozás</string>
     <string name="community_listing_route_not_loaded">Útvonal nincs betöltve</string>
+
+    <string name="offline_download_status_waiting_wifi">Várakozás Wi-Fi-re</string>
+    <string name="offline_download_status_paused_conserving">Szüneteltetve, amíg az akkumulátorkímélő ki nem kapcsol és az eszköz le nem hűl</string>
+    <string name="offline_download_status_downloading">%1$s / %2$s</string>
+    <string name="offline_download_status_checking">Ellenőrzés…</string>
 </resources>

@@ -206,6 +206,8 @@
     <string name="trail_widget_walk_paused">Paused · %1$s hiked</string>
     <string name="trail_widget_walk_left">%1$s hiked · %2$s left</string>
     <string name="trail_widget_walk_paused_left">Paused · %1$s hiked · %2$s left</string>
+    <string name="trail_widget_toward_start">Toward the trail start</string>
+    <string name="trail_widget_toward_end">Toward the trail end</string>
     <string name="trail_widget_trail_left">%1$s · %2$s left</string>
     <string name="trail_widget_recording">Recording Hike</string>
     <string name="trail_widget_recording_paused">Recording Paused</string>
@@ -281,4 +283,10 @@
     <string name="place_filter_save_dismiss">Dismiss</string>
     <string name="place_filter_save_try_again">Try Again</string>
     <string name="community_listing_route_not_loaded">Route not loaded</string>
+
+    <string name="offline_download_status_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="offline_download_status_paused_conserving">Paused until Battery Saver is off and the device is cool</string>
+    <string name="offline_download_status_downloading">%1$s of %2$s</string>
+    <string name="offline_download_status_checking">Checking…</string>
+    <string name="offline_download_status_with_percent" translatable="false">%1$s · %2$s</string>
 </resources>
