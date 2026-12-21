@@ -804,6 +804,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             val completed = runtime.recordMatchedActiveFix(
                 current = current,
                 distanceAlongRoute = projection.distanceAlongRouteMeters,
+                leftLegAtMeters = follow.leftLegAtMeters,
                 accuracyMeters = fix.horizontalAccuracyMeters,
                 matchedAt = matchedAt,
                 nowEpochMillis = now
@@ -835,6 +836,8 @@ internal class DefaultTrailWalkController @Inject constructor(
             runtime.followMarkerHikeId = hike.id
             runtime.followMarkerDistanceMeters = projection.distanceAlongRouteMeters
         }
+        // Another leg is not ground walked: the hiker sets off afresh from there.
+        if (follow.leftLegAtMeters != null) runtime.pendingStart = null
         val confirmed = runtime.advancePendingAutoStart(
             hike = hike,
             profile = profile,
@@ -871,7 +874,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         val offRoute = projection?.offRouteMeters?.let { near ->
             if (near > TrailArrivalDecision.AWAY_METERS) profile.nearestPoint(fix.coordinate)?.offRouteMeters else near
         }
-        val step = confirmation.observed(
+        // Another leg is not ground walked: the hiker sets off afresh from there.
+        val sinceLeg = if (follow.leftLegAtMeters != null) confirmation.copy(pending = null) else confirmation
+        val step = sinceLeg.observed(
             distanceAlongMeters = along,
             speedMps = fix.speedMps,
             accuracyMeters = fix.horizontalAccuracyMeters,

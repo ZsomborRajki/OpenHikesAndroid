@@ -519,6 +519,7 @@ internal class TrailWalkRuntimeState(
     suspend fun recordMatchedActiveFix(
         current: TrailWalkRecord,
         distanceAlongRoute: Double,
+        leftLegAtMeters: Double?,
         accuracyMeters: Double,
         matchedAt: Long,
         nowEpochMillis: Long
@@ -534,7 +535,7 @@ internal class TrailWalkRuntimeState(
             persistIfDue(updated, nowEpochMillis)
             false
         } else {
-            val nextCoverage = current.coverage.withRecordedMatch(distanceAlongRoute, accuracyMeters)
+            val nextCoverage = current.coverage.withFollowed(distanceAlongRoute, leftLegAtMeters, accuracyMeters)
             val updated = current.copy(
                 coverage = nextCoverage,
                 lastMatchedAtEpochMillis = matchedAt,

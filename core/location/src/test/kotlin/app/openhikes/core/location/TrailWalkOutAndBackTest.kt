@@ -41,6 +41,7 @@ class TrailWalkOutAndBackTest {
     private lateinit var locationFeed: LocalFakeLocationFeed
     private lateinit var hike: Hike
     private lateinit var profile: RouteProfile
+    private val reviewPrompt = FakeAppReviewPrompt()
 
     @Before
     fun setUp() {
@@ -98,18 +99,17 @@ class TrailWalkOutAndBackTest {
     fun aWalkRestoredOnTheWayHomeGoesOnAlongTheWayBack() = runTest {
         val first = createController()
         first.attachForegroundHike(hike, profile)
-        walk(from = 0, to = 1_400)
+        walk(from = 0, to = TURN_METERS)
+        walk(from = TURN_METERS, to = 1_350)
         first.onAppBackgrounded()
         val saved = hikeRepository.getOpenWalksInProgress().getOrThrow().single()
-        assertThat(saved.lastFollowedDistanceMeters).isWithin(PERSISTED_NEAR_METERS).of(1_400.0)
+        assertThat(saved.lastFollowedDistanceMeters).isWithin(PERSISTED_NEAR_METERS).of(1_650.0)
 
-        // Android ended the app near the turn; it is opened again on the way home.
+        // Android ended the app past the turn; it is opened again further on.
         locationFeed = LocalFakeLocationFeed()
         val relaunched = createController()
         relaunched.restoreAtLaunch()
-        walk(from = 1_350, to = 1_330)
-        assertThat(relaunched.progressState.value.metersLeft).isWithin(NEAR_METERS).of(1_330.0)
-        walk(from = 1_330, to = 0)
+        walk(from = 1_250, to = 0)
 
         assertReachedTheEnd(hikeRepository.savedWalks().single())
     }
@@ -124,6 +124,74 @@ class TrailWalkOutAndBackTest {
         walk(from = TURN_METERS, to = 0)
 
         assertReachedTheEnd(hikeRepository.savedWalks().single())
+    }
+
+    /** Turned round 180 m short of the tip: home again, 12% of the trail was never walked. */
+    @Test
+    fun aWalkTurnedRoundShortOfTheTipIsNotAFinishedTrail() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+
+        walk(from = 0, to = 1_320)
+        walk(from = 1_320, to = 0)
+
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(controller.progressState.value.metersLeft).isWithin(NEAR_METERS).of(0.0)
+        controller.endWalk()
+        assertEndedShortOfTheTip()
+    }
+
+    @Test
+    fun aWalkRestoredAfterTurningRoundShortOfTheTipIsNotAFinishedTrail() = runTest {
+        val first = createController()
+        first.attachForegroundHike(hike, profile)
+        walk(from = 0, to = 1_320)
+        first.onAppBackgrounded()
+
+        locationFeed = LocalFakeLocationFeed()
+        val relaunched = createController()
+        relaunched.restoreAtLaunch()
+        walk(from = 1_290, to = 1_270)
+        assertThat(relaunched.progressState.value.metersLeft).isWithin(NEAR_METERS).of(1_270.0)
+        walk(from = 1_260, to = 0)
+
+        assertThat(relaunched.sessionState.value.isWalkActive).isTrue()
+        relaunched.endWalk()
+        assertEndedShortOfTheTip()
+    }
+
+    /** The course settles on the way back after 30 m, which is no 400 m walked. */
+    @Test
+    fun anArrivalNearTheTipStartsNoWalkBeforeAHundredMetersAreWalked() = runTest {
+        val controller = createController()
+        assertThat(controller.confirmArrival(hike)).isEqualTo(TrailArrivalStart.CONFIRMING)
+
+        assertStartsOnlyAfterAHundredMeters(controller)
+    }
+
+    @Test
+    fun anOpenHikeNearTheTipStartsNoWalkBeforeAHundredMetersAreWalked() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+
+        assertStartsOnlyAfterAHundredMeters(controller)
+    }
+
+    private suspend fun assertStartsOnlyAfterAHundredMeters(controller: DefaultTrailWalkController) {
+        walk(from = 1_320, to = 1_320)
+        walk(from = 1_310, to = 1_230)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+
+        walk(from = 1_220, to = 1_100)
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(controller.progressState.value.lastMatchedDistanceMeters).isWithin(NEAR_METERS).of(1_900.0)
+    }
+
+    private fun assertEndedShortOfTheTip() {
+        val walk = hikeRepository.savedWalks().single()
+        assertThat(walk.endReason).isEqualTo(TrailWalkEndReason.ENDED)
+        assertThat(walk.coveredFraction).isWithin(0.03).of(0.88)
+        assertThat(reviewPrompt.asked).isEmpty()
     }
 
     private fun assertReachedTheEnd(walk: HikeWalk) {
@@ -184,7 +252,7 @@ class TrailWalkOutAndBackTest {
                 ): TrailJunctionRead = TrailJunctionRead(emptyList())
             },
             junctionVoice = SilentJunctionVoice(),
-            appReviewPrompt = FakeAppReviewPrompt(),
+            appReviewPrompt = reviewPrompt,
             applicationScope = scope
         )
     }
