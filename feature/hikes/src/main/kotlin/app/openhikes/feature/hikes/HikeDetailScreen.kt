@@ -423,6 +423,7 @@ private fun HikeDetailContentList(
     modifier: Modifier = Modifier
 ) {
     val hike = uiState.hike ?: return
+    ShowRouteOverviewWhenWalkStarts(uiState, listState)
     LazyColumn(
         state = listState,
         modifier = modifier

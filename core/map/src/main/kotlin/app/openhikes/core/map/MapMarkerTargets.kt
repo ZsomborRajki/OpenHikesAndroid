@@ -33,8 +33,8 @@ import androidx.compose.ui.unit.LayoutDirection
  * 48 dp, too small to find or press. A marker is therefore offered, read by its label, only while
  * all of its target lies in the usable map (the overlay less its usable padding) and no offered
  * marker stacked above it overlaps it. The others keep drawing and still answer a touch on what
- * shows of them, but clear their semantics, so screen readers and switches reach those places
- * through the screen's place list, or once the map is panned to show them whole.
+ * shows of them, but clear their semantics. Screen readers and switches can reach the same
+ * content in the sheet or once the map is panned to show the whole target.
  *
  * A bottom sheet over the map bounds the usable map too, at its actual edge rather than the camera
  * insets, which stop at half height while an expanded sheet reaches higher.

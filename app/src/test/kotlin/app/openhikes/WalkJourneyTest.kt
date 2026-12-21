@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -153,9 +154,13 @@ class WalkJourneyTest {
             openSeededHikeDetailAndWaitForFollowFeed()
             emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE)
 
+            // Start Hike stays pinned while the hiker browses farther down the details.
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("actions")
+            composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsNotDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
             composeRule.waitUntilExactlyOneExists(hasText("Pause Hike"), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_STARTED_PILL).assertDoesNotExist()
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PROGRESS).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_CONTROLS).assertIsDisplayed()
             assertThat(composeRule.onAllNodes(hasText("Pause Hike")).fetchSemanticsNodes()).hasSize(1)
 
