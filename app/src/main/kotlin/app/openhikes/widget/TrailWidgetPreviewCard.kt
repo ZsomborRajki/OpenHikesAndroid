@@ -44,7 +44,9 @@ import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
 import app.openhikes.core.model.TrailWidgetEntry
 import app.openhikes.core.model.TrailWidgetPolicy
+import app.openhikes.core.model.TrailWidgetPosition
 import app.openhikes.core.model.TrailWidgetSizeClass
+import app.openhikes.core.model.widgetPosition
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.TrailWidgetFormatter
 import app.openhikes.core.ui.format.rememberFormatterWords
@@ -212,14 +214,12 @@ private fun PreviewTrailContent(
         tintColorArgb = tintColor,
         size = size,
         sizeClass = sizeClass,
-        isDarkTheme = isDarkTheme
+        isDarkTheme = isDarkTheme,
+        markEnds = true,
+        position = snapshot.widgetPosition
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .semantics(mergeDescendants = true) { contentDescription = spoken }
-    ) {
+    Box(modifier = Modifier.fillMaxSize().semantics(mergeDescendants = true) { contentDescription = spoken }) {
         Image(
             bitmap = trailBitmap,
             contentDescription = null,
@@ -253,8 +253,8 @@ private fun PreviewTrailContent(
     }
 }
 
-@Suppress("LongParameterList")
 @Composable
+@Suppress("LongParameterList")
 private fun rememberPreviewTrailBitmap(
     polyline: List<app.openhikes.core.model.GeoCoordinate>,
     pauseIndices: List<Int>,
@@ -262,9 +262,13 @@ private fun rememberPreviewTrailBitmap(
     tintColorArgb: Int,
     size: DpSize,
     sizeClass: TrailWidgetSizeClass,
-    isDarkTheme: Boolean
+    isDarkTheme: Boolean,
+    markEnds: Boolean = false,
+    position: TrailWidgetPosition? = null
 ) = LocalDensity.current.density.let { density ->
-    remember(polyline, pauseIndices, liveFix, tintColorArgb, size, sizeClass, isDarkTheme, density) {
+    remember(
+        polyline, pauseIndices, liveFix, tintColorArgb, size, sizeClass, isDarkTheme, density, markEnds, position
+    ) {
         TrailWidgetBitmapRenderer.renderTrailBitmap(
             polyline = polyline,
             pauseIndices = pauseIndices,
@@ -274,7 +278,9 @@ private fun rememberPreviewTrailBitmap(
             widthPx = (size.width.value * density).roundToInt(),
             heightPx = (size.height.value * density).roundToInt(),
             insetPx = (sizeClass.paddingDp + PREVIEW_CANVAS_INSET_DP) * density,
-            isDarkTheme = isDarkTheme
+            isDarkTheme = isDarkTheme,
+            markEnds = markEnds,
+            position = position
         ).asImageBitmap()
     }
 }

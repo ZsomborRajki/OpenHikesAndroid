@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Fotografias desta caminhada</string>
     <string name="photo_discovery_add">Adicionar</string>
     <string name="photo_discovery_add_count">Adicionar %1$d</string>
-    <string name="photo_discovery_searching">A procurar na sua fototeca…</string>
+    <string name="photo_discovery_searching">A associar as fotografias selecionadas…</string>
     <string name="photo_discovery_importing">A adicionar %1$d de %2$d…</string>
     <string name="photo_discovery_select_all">Selecionar tudo</string>
     <string name="photo_discovery_deselect_all">Desselecionar tudo</string>
@@ -41,18 +41,14 @@
         <item quantity="many">%1$d de %2$d selecionadas</item>
         <item quantity="other">%1$d de %2$d selecionadas</item>
     </plurals>
-    <string name="photo_discovery_footnote">Associadas pela hora e pelo local em que cada fotografia foi tirada. Nada é adicionado até tocar em Adicionar.</string>
+    <string name="photo_discovery_footnote">A associação usa a hora da fotografia e a localização, se estiver disponível. As fotografias só são adicionadas quando toca em Adicionar.</string>
     <string name="photo_discovery_import_failed">Não foi possível adicionar algumas fotografias. Volte a tentar adicioná-las.</string>
-    <string name="photo_discovery_empty_title">Nenhuma fotografia encontrada</string>
-    <string name="photo_discovery_empty_body">Nada na sua fototeca foi tirado enquanto estava nesta caminhada — ou tudo o que foi já está aqui.</string>
-    <string name="photo_discovery_limited_empty_title">Nenhuma fotografia partilhada desta caminhada</string>
-    <string name="photo_discovery_limited_empty_body">O OpenHikes só vê as fotografias que partilhou com ele, e nenhuma delas foi tirada durante esta caminhada. Partilhe mais para procurar novamente.</string>
+    <string name="photo_discovery_empty_title">Nenhuma fotografia correspondente</string>
+    <string name="photo_discovery_empty_body">As fotografias selecionadas não correspondem a esta caminhada ou já foram adicionadas. Também pode adicionar fotografias manualmente a partir da caminhada.</string>
+    <string name="photo_discovery_choose_body">Selecione fotografias tiradas nesta caminhada. Pode ver quais correspondem antes de as adicionar.</string>
+    <string name="photo_discovery_choose_button">Selecionar fotografias</string>
+    <string name="photo_discovery_picker_failed">Não foi possível abrir algumas fotografias. Tente selecioná-las novamente.</string>
     <string name="photo_discovery_select_more">Selecionar mais fotografias…</string>
-    <string name="photo_discovery_denied_title">Acesso às fotografias desativado</string>
-    <string name="photo_discovery_denied_body">O OpenHikes precisa de ler a sua fototeca para encontrar fotografias tiradas durante esta caminhada. Pode ativar isto nas Definições.</string>
-    <string name="photo_discovery_open_settings">Abrir Definições</string>
-    <string name="photo_discovery_restricted_title">Acesso às fotografias indisponível</string>
-    <string name="photo_discovery_restricted_body">O acesso à fototeca está desativado neste dispositivo, por isso o OpenHikes não pode procurar fotografias desta caminhada.</string>
     <string name="photo_discovery_unsupported_title">Sem horários neste percurso</string>
     <string name="photo_discovery_unsupported_body">O percurso desta caminhada não regista quando cada ponto foi alcançado, por isso as fotografias não podem ser associadas a ele pela hora. Percorra-o com o OpenHikes e poderão.</string>
     <string name="photo_discovery_read_failed_title">Não foi possível pesquisar</string>
@@ -63,6 +59,5 @@
     <string name="photo_discovery_evidence_time_and_place">associada por hora e local</string>
     <string name="photo_discovery_evidence_walk">posicionada pelo avanço da sua caminhada</string>
     <string name="photo_discovery_cell_description">Fotografia tirada em %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">O OpenHikes só vê as fotos que partilhou com a app. Partilhe mais para procurar outras desta caminhada.</string>
     <string name="photos_viewer_photograph_description">Fotografia</string>
 </resources>

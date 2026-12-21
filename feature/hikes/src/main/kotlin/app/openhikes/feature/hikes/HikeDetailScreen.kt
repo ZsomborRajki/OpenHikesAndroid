@@ -121,6 +121,7 @@ fun HikeDetailRoute(
         },
         onShareAction = viewModel::onShareAction,
         onArchivePromptAction = viewModel::onArchivePromptAction,
+        onGpxLimitPromptChoice = viewModel::onGpxLimitPromptChoice,
         watchSend = viewModel.watchSendControl,
         onOpenRouteStyle = { onOpenRouteStyle(hikeId) },
         onOpenRouteEdit = { onOpenRouteEdit(hikeId) },
@@ -257,6 +258,7 @@ fun HikeDetailScreen(
     onDismissMessages: () -> Unit = {},
     onControlSaveAction: (HikeControlSaveAction) -> Unit = {},
     onArchivePromptAction: (HikeArchivePromptAction) -> Unit = {},
+    onGpxLimitPromptChoice: (Boolean) -> Unit = {},
     onOfflineAction: (HikeOfflineAction) -> Unit = {},
     onWalkAction: (HikeWalkAction) -> Unit = {},
     onPlaceAction: (HikePlaceAction) -> Unit = {},
@@ -322,6 +324,9 @@ fun HikeDetailScreen(
         }
     }
 
+    uiState.gpxLimitPrompt?.let { target ->
+        HikeGpxLimitDialog(target = target, onChoice = onGpxLimitPromptChoice)
+    }
     HikeDetailDialogs(
         uiState = uiState,
         onConfirmDelete = onConfirmDelete,

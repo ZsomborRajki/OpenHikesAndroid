@@ -268,9 +268,7 @@ class HttpCommonsPhotoSourceTest {
                 TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !allowsNetwork)
         }
         return HttpCommonsPhotoSource(
-            httpClient = redirectingClient,
-            tileNetworkPolicy = policy,
-            gate = CommonsRequestGate(clock),
+            wikimedia = WikimediaRequests(redirectingClient, policy, CommonsRequestGate(clock), ioDispatcher),
             clock = clock,
             metaCacheDir = File(tempDir, "commons_meta"),
             ioDispatcher = ioDispatcher

@@ -2,7 +2,12 @@ package app.openhikes.widget
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.core.graphics.ColorUtils
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.SharedTrailSnapshot
+import app.openhikes.core.model.TrailWalkDirection
+import app.openhikes.core.model.widgetPosition
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,6 +78,101 @@ class TrailWidgetBitmapRendererTest {
         assertThat(halfGreen).isGreaterThan(200)
         assertThat(fullGreen).isGreaterThan(halfGreen)
     }
+
+    @Test
+    fun bothWidgetMapsShowTheDirectedWidthsAndDistinctEnds() {
+        val tint = Color.rgb(46, 125, 50)
+        val trail = returningTrail()
+
+        for (bitmap in listOf(trace(trail, isDarkTheme = false), panel(trail))) {
+            assertThat(bitmap.getPixel(60, 50)).isEqualTo(tint)
+            assertThat(bitmap.getPixel(60, 53)).isNotEqualTo(tint)
+            assertThat(bitmap.getPixel(140, 53)).isEqualTo(tint)
+            assertThat(bitmap.getPixel(20, 50)).isEqualTo(Color.WHITE)
+            assertThat(bitmap.getPixel(180, 50)).isEqualTo(tint)
+        }
+    }
+
+    @Test
+    fun theThinWayAheadKeepsALightBorderOnADarkGround() {
+        val trail = returningTrail()
+
+        for (bitmap in listOf(trace(trail, isDarkTheme = true), panel(trail))) {
+            assertThat(isNearWhite(bitmap.getPixel(60, 52))).isTrue()
+        }
+    }
+
+    @Test
+    fun aPaleTrailKeepsItsLineAndMarksDistinctOnALightGround() {
+        val trail = returningTrail().copy(tintHex = "#FFFFFF")
+
+        for (bitmap in listOf(trace(trail, isDarkTheme = false), panel(trail))) {
+            val casing = ColorUtils.compositeColors(bitmap.getPixel(60, 52), Color.WHITE)
+            assertThat(ColorUtils.calculateContrast(casing, Color.WHITE)).isAtLeast(3.0)
+            assertThat(bitmap.getPixel(20, 50)).isEqualTo(Color.BLACK) // start hole
+            assertThat(bitmap.getPixel(180, 50)).isEqualTo(Color.WHITE) // end fill
+            assertThat(bitmap.getPixel(100, 58)).isEqualTo(Color.BLACK) // hiker's rim
+        }
+    }
+
+    @Test
+    fun aHikerStandingOnTheEndCoversItsMarkWhole() {
+        val walking = panel(returningTrail())
+        val arrived = panel(returningTrail(fixLongitude = 0.01, fixDistanceMeters = 1_000.0))
+
+        // Past the dot's ring, where only a corner of the end's mark reaches.
+        assertThat(Color.alpha(walking.getPixel(191, 50))).isGreaterThan(0)
+        assertThat(Color.alpha(arrived.getPixel(191, 50))).isEqualTo(0)
+        assertThat(arrived.getPixel(188, 50)).isEqualTo(Color.WHITE)
+    }
+
+    /** A level trail across the picture, walked from its end at the right back to its start. */
+    private fun returningTrail(fixLongitude: Double = 0.005, fixDistanceMeters: Double = 500.0) = SharedTrailSnapshot(
+        hikeId = HikeId("trail"),
+        title = "Trail",
+        tintHex = "#2E7D32",
+        totalDistanceMeters = 1_000.0,
+        polyline = listOf(GeoCoordinate(0.0, 0.0), GeoCoordinate(0.0, 0.01)),
+        polylineDistancesMeters = listOf(0.0, 1_000.0),
+        liveFix = SharedTrailSnapshot.LiveFix(GeoCoordinate(0.0, fixLongitude), fixDistanceMeters, 0.0, 0L),
+        walk = SharedTrailSnapshot.Walk(
+            state = SharedTrailSnapshot.Walk.State.PAUSED,
+            coveredFraction = 0.7,
+            furthestDistanceMeters = 750.0,
+            activeSeconds = 600.0,
+            startedAtEpochMillis = 0L,
+            direction = TrailWalkDirection.TOWARDS_START
+        ),
+        updatedAtEpochMillis = 0L
+    )
+
+    private fun trace(trail: SharedTrailSnapshot, isDarkTheme: Boolean): Bitmap =
+        TrailWidgetBitmapRenderer.renderTrailBitmap(
+            polyline = trail.polyline,
+            pauseIndices = trail.pauseIndices,
+            liveFix = trail.liveFix?.coordinate,
+            tintColorArgb = TrailWidgetBitmapRenderer.parseTintHex(trail.tintHex),
+            lineWidthPx = 8f,
+            widthPx = 200,
+            heightPx = 100,
+            insetPx = 20f,
+            isDarkTheme = isDarkTheme,
+            markEnds = true,
+            position = trail.widgetPosition
+        )
+
+    private fun panel(trail: SharedTrailSnapshot): Bitmap = TrailStatsBitmapRenderer.renderPanelLine(
+        polyline = trail.polyline,
+        pauseIndices = trail.pauseIndices,
+        liveFix = trail.liveFix?.coordinate,
+        tintColorArgb = TrailWidgetBitmapRenderer.parseTintHex(trail.tintHex),
+        lineWidthPx = 8f,
+        widthPx = 200,
+        heightPx = 100,
+        insetPx = 20f,
+        markEnds = true,
+        position = trail.widgetPosition
+    )
 
     private fun countColoredPixels(bitmap: Bitmap, targetR: Int, targetG: Int, targetB: Int): Int {
         var count = 0

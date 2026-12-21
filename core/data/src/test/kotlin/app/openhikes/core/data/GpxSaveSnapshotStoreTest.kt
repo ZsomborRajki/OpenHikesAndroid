@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.model.GeoCoordinate
@@ -18,7 +19,10 @@ import java.io.FileNotFoundException
 import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -78,7 +82,8 @@ class GpxSaveSnapshotStoreTest {
 
         val retry = temp.newFile("retry.gpx").apply { writeText("x".repeat(4_000)) }
         val name = store.prepare(hike, THIRD).getOrThrow()
-        assertThat(name).startsWith("Spring Ridge-")
+        assertThat(name.fileName).startsWith("Spring Ridge-")
+        assertThat(name.exceedsImportLimits).isFalse()
         // A fresh cache reader (as after process recreation) uses the file made before picking.
         store(cache, dispatcher).write(THIRD, Uri.fromFile(retry).toString()).getOrThrow()
         val parsed = (GpxParser.parseSingle(retry.readBytes()) as GpxParseResult.Success).value
@@ -87,6 +92,33 @@ class GpxSaveSnapshotStoreTest {
         assertThat(parsed.places.map { it.name }).containsExactly("Spring & Fountain")
         assertThat(retry.readText()).endsWith("</gpx>\n")
         assertThat(cache.list()).isEmpty()
+    }
+
+    @Test
+    fun cancellationBeforeReceivingPreparedSnapshotRemovesCompletedCopy() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val cache = temp.newFolder("staged")
+        val previous = File(cache, "$SECOND.gpx").apply { writeText("another export") }
+        val snapshot = File(cache, "$FIRST.gpx")
+        lateinit var preparation: Job
+        val clock = object : OpenHikesClock {
+            override fun now(): Instant {
+                // Queue cancellation after the disk preparation and before its caller resumes.
+                launch {
+                    assertThat(snapshot.readText()).endsWith("</gpx>\n")
+                    preparation.cancel()
+                }
+                return Instant.ofEpochMilli(100_000L)
+            }
+        }
+        val store = GpxSaveSnapshotStore(cache, clock, dispatcher, AndroidPhotoFileIo(context, dispatcher))
+
+        preparation = launch { store.prepare(hike, FIRST) }
+        preparation.join()
+
+        assertThat(preparation.isCancelled).isTrue()
+        assertThat(snapshot.exists()).isFalse()
+        assertThat(previous.readText()).isEqualTo("another export")
     }
 
     @Test

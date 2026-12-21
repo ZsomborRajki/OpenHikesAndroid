@@ -280,6 +280,10 @@
     <string name="hike_archive_no_photos_share_body">A túra egyik fotója sincs ezen az eszközön. Helyette továbbra is megoszthatod a GPX-fájlt.</string>
     <string name="hike_detail_share_picture">Kép megosztása</string>
     <string name="hike_detail_share_sheet_title">Túra megosztása</string>
+    <string name="hike_gpx_limit_title">A GPX-fájl túllépi az importálási korlátokat</string>
+    <string name="hike_gpx_limit_body">Az OpenHikes nem tudja újra megnyitni ezt a GPX-fájlt, mert a fájl mérete vagy a pontok száma meghaladja a megengedett értéket. A teljes fájlt továbbra is exportálhatja más alkalmazásban való használatra.</string>
+    <string name="hike_gpx_limit_save_full">Teljes GPX-fájl mentése</string>
+    <string name="hike_gpx_limit_share_full">Teljes GPX-fájl megosztása</string>
     <string name="hike_detail_offline_paused_conserving">A letöltés szünetel, amíg az akkumulátorkímélő ki nem kapcsol és az eszköz le nem hűl, aztán magától folytatódik.</string>
     <string name="hike_detail_community_photos_try_again">Újra</string>
     <plurals name="hike_detail_community_photos_missing">

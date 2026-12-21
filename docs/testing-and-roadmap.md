@@ -616,7 +616,7 @@ recorded in the git log; never add a phase here.
       place removal, `DiskHikePhotoStore` (`noBackupFilesDir/hike_photos/`,
       512 px thumbnails, 32 MiB LRU cache, EXIF orientation baking, orphan
       reclamation), lossless `PhotoMetadataCodec` EXIF time/GPS/Commons credit
-      stamping, `AndroidPhotoLibrarySource` with launch-config test stubbing,
+      stamping,
       `MediaStorePhotoLibraryMirror` (`Pictures/OpenHikes`),
       `HikePhotoImportStore` (disk-first durability, dedupe/refiling, fingerprint
       guard), and 30-minute recording shutter-time anchoring across
@@ -629,7 +629,7 @@ recorded in the git log; never add a phase here.
       paging, Show on Map & tap-to-re-expand, Share, confirmed Delete with
       auto-close on last photo, Commons license credit dialog, unavailable
       recovery views) and *Find Photos of This Hike* discovery (untimed guard,
-      limited-access *Select More Photos*, live route-fingerprint refresh,
+      since #419, review of system Photo Picker selections, live route-fingerprint refresh,
       sequential import with partial-failure retry).
     - Integrated across `:feature:hikes` (Photos section, *Share Hike with
       Photos* `.zip`, map photo pins persisting across History tab),

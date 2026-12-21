@@ -100,6 +100,7 @@ data class HikeDetailUiState(
      */
     val shownControlValues: Map<HikeControl, Boolean> = emptyMap(),
     val archivePhotosPrompt: HikeArchivePhotosPrompt? = null,
+    val gpxLimitPrompt: HikeGpxLimitPrompt? = null,
     val exportSuccess: Boolean = false,
     val isPreparingDocument: Boolean = false,
     val share: HikeShareState = HikeShareState(),
@@ -283,3 +284,6 @@ internal fun HikeDetailUiState.sheetContextActions(
         null
     }
 )
+
+/** The choice to hand off a GPX whose encoded bytes or points exceed the import limit. */
+enum class HikeGpxLimitPrompt { SAVE, SHARE }

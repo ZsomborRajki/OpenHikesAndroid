@@ -10,7 +10,6 @@ import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.data.AndroidGpxFileSink
 import app.openhikes.core.data.AndroidGpxFileSource
 import app.openhikes.core.data.AndroidPhotoFileIo
-import app.openhikes.core.data.AndroidPhotoLibrarySource
 import app.openhikes.core.data.AndroidStopPlaceSearchSource
 import app.openhikes.core.data.AndroidWeatherAlertNotifier
 import app.openhikes.core.data.AndroidWeatherPlaceNameSource
@@ -71,7 +70,6 @@ import app.openhikes.core.data.OfflineTrailGraphCoverage
 import app.openhikes.core.data.OsmTrailLegRouter
 import app.openhikes.core.data.PhotoFileIo
 import app.openhikes.core.data.PhotoLibraryMirror
-import app.openhikes.core.data.PhotoLibrarySource
 import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.data.ReliefSquaresSource
 import app.openhikes.core.data.ShareCacheSweepScheduler
@@ -269,10 +267,6 @@ abstract class DataModule {
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class PhotoDataModule {
-    @Binds
-    @Singleton
-    internal abstract fun bindPhotoLibrarySource(impl: AndroidPhotoLibrarySource): PhotoLibrarySource
-
     @Binds
     @Singleton
     internal abstract fun bindPhotoLibraryMirror(impl: MediaStorePhotoLibraryMirror): PhotoLibraryMirror

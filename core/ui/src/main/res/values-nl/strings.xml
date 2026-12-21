@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Gepauzeerd · %1$s gewandeld</string>
     <string name="trail_widget_walk_left">%1$s gewandeld · nog %2$s</string>
     <string name="trail_widget_walk_paused_left">Gepauzeerd · %1$s gewandeld · nog %2$s</string>
+    <string name="trail_widget_toward_start">Naar het begin van de route</string>
+    <string name="trail_widget_toward_end">Naar het einde van de route</string>
     <string name="trail_widget_trail_left">%1$s · nog %2$s</string>
     <string name="trail_widget_recording">Wandeling wordt opgenomen</string>
     <string name="trail_widget_recording_paused">Opname gepauzeerd</string>

@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">На паузе · Пройдено %1$s</string>
     <string name="trail_widget_walk_left">Пройдено %1$s · осталось %2$s</string>
     <string name="trail_widget_walk_paused_left">На паузе · Пройдено %1$s · осталось %2$s</string>
+    <string name="trail_widget_toward_start">К началу маршрута</string>
+    <string name="trail_widget_toward_end">К концу маршрута</string>
     <string name="trail_widget_trail_left">%1$s · осталось %2$s</string>
     <string name="trail_widget_recording">Идет запись похода</string>
     <string name="trail_widget_recording_paused">Запись на паузе</string>

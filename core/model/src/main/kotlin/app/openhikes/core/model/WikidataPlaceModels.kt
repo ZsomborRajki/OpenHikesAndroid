@@ -81,7 +81,8 @@ data class WikidataPlace(
  * Outcome of querying Wikidata, Wikipedia, and Wikimedia Commons for a Q-item.
  */
 sealed interface WikidataFetchResult {
-    data class Found(val place: WikidataPlace?) : WikidataFetchResult
+    /** [pendingPhotoFileName] lets a later open retry the photo while keeping the article. */
+    data class Found(val place: WikidataPlace?, val pendingPhotoFileName: String? = null) : WikidataFetchResult
 
     data class Failed(val reason: String) : WikidataFetchResult
 }
@@ -91,4 +92,7 @@ sealed interface WikidataFetchResult {
  */
 interface WikidataPlaceSource {
     suspend fun place(item: String): WikidataFetchResult
+
+    /** Retries the missing Commons photo on an article-only card. */
+    suspend fun retryPhoto(place: WikidataPlace, fileName: String): WikidataFetchResult = place(place.item)
 }
