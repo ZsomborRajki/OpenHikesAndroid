@@ -86,6 +86,33 @@ class StagedPlacePhotoStoreTest {
     }
 
     @Test
+    fun keepsStagedOriginalsWhenPreviewEncodingRunsOutOfMemory() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val original = encodeTestJpeg(width = 40, height = 30)
+        val uri = "content://media/picker/0/local/1"
+        val photoFileIo = TestPhotoFileIo().apply {
+            pickedByUri[uri] = PickedImagePayload(original, "media:1")
+        }
+        val store = DiskStagedPlacePhotoStore(
+            rootDir = tempFolder.newFolder("staged_without_preview"),
+            photoFileIo = photoFileIo,
+            cleanupScope = backgroundScope,
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher,
+            previewRenderer = { throw OutOfMemoryError("Preview allocation failed") }
+        )
+
+        val picked = requireNotNull(store.stagePickedUri(uri))
+        val camera = requireNotNull(store.stageCameraBytes(original))
+
+        for (staged in listOf(picked, camera)) {
+            assertThat(staged.previewBytes).isNull()
+            assertThat(store.isActive(staged.id)).isTrue()
+            assertThat(store.readOriginalBytes(staged.id)).isEqualTo(original)
+        }
+    }
+
+    @Test
     fun deleteReleaseAndSweepAbandonedRemoveOnlyInactiveFiles() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val rootDir = tempFolder.newFolder("staged_cleanup")

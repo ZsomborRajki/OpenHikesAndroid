@@ -104,7 +104,7 @@ class DiskStagedPlacePhotoStore(
             if (copied == null || copied.byteCount <= 0L || copied.byteCount > maxImageBytes.toLong()) {
                 null
             } else {
-                val preview = withContext(defaultDispatcher) { previewRenderer(destination) }
+                val preview = renderPreview(destination)
                 committed = true
                 StagedPhotoFile(
                     id = id,
@@ -142,7 +142,7 @@ class DiskStagedPlacePhotoStore(
             if (!written) {
                 null
             } else {
-                val preview = withContext(defaultDispatcher) { previewRenderer(destination) }
+                val preview = renderPreview(destination)
                 committed = true
                 StagedPhotoFile(
                     id = id,
@@ -164,6 +164,15 @@ class DiskStagedPlacePhotoStore(
                     withContext(ioDispatcher) { runCatching { destination.delete() } }
                 }
             }
+        }
+    }
+
+    private suspend fun renderPreview(file: File): ByteArray? = withContext(defaultDispatcher) {
+        try {
+            previewRenderer(file)
+        } catch (_: OutOfMemoryError) {
+            // The staged original is already on disk. Keep it even if the optional preview cannot be encoded.
+            null
         }
     }
 
