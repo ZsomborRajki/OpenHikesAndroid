@@ -227,7 +227,11 @@ class WatchTrailFollowerTest {
             val switchbacks = outAndBack(corners).copy(
                 lengthMeters = 6 * leg,
                 junctions = listOf(3 * leg - fromHairpin, 3 * leg + fromHairpin).map {
-                    TrailJunction(it, towardsEnd = JunctionManeuver.TURN_LEFT, towardsStart = JunctionManeuver.KEEP_RIGHT)
+                    TrailJunction(
+                        it,
+                        towardsEnd = JunctionManeuver.TURN_LEFT,
+                        towardsStart = JunctionManeuver.KEEP_RIGHT
+                    )
                 }
             )
             fun warnings(walked: List<LocationFix>): List<JunctionCue> {

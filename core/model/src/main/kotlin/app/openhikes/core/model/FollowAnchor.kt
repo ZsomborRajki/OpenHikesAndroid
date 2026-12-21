@@ -133,7 +133,10 @@ data class FollowAnchor(
                     agreeingFixes = if (leg != null) {
                         FIXES_TO_DECIDE
                     } else {
-                        previous.agreeingFixesAfter(LocationFixPolicy.course(fix) != null, isContrary = contrary != null)
+                        previous.agreeingFixesAfter(
+                            LocationFixPolicy.course(fix) != null,
+                            isContrary = contrary != null
+                        )
                     },
                     contraryFixes = if (leg != null) 0 else run,
                     lastFixAtEpochMillis = fix.timestampEpochMillis

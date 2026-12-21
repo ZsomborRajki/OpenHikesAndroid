@@ -247,7 +247,11 @@ class FollowAnchorTest {
             val corners = FollowFixtures.outAndBackCorners(1_000.0, apartMeters = 0.0)
             val uneven = RouteProfile.from(
                 FollowFixtures.outAndBack(turnMeters = 1_000.0).map {
-                    it.copy(latitude = it.latitude + off(4.0) / 111_320.0, longitude = it.longitude + off(4.0) / 75_900.0)
+                    it.copy(
+                        latitude = it.latitude + off(4.0) / 111_320.0,
+                        longitude =
+                        it.longitude + off(4.0) / 75_900.0
+                    )
                 }
             )
             val follow = Follow(uneven)
@@ -261,7 +265,9 @@ class FollowAnchorTest {
                 before = match.distanceAlongRouteMeters
             }
 
-            val walk = "seed $seed, $switched jumps, covered ${follow.coverage.fractionComplete(uneven.totalDistanceMeters)}"
+            val walk = "seed $seed, $switched jumps, covered ${follow.coverage.fractionComplete(
+                uneven.totalDistanceMeters
+            )}"
             assertWithMessage(walk).that(before).isWithin(60.0).of(uneven.totalDistanceMeters)
             assertWithMessage(walk).that(follow.coverage.fractionComplete(uneven.totalDistanceMeters)).isAtLeast(0.95)
         }
@@ -316,7 +322,7 @@ class FollowAnchorTest {
     /**
      * Walked against the way they are stored, two legs look like a way out and a way back while both
      * are within the tie, about 50 m either side of their hairpin. These are 23 degrees apart, too
-     * far for that; under 20 the match may read the neighbor there.
+     * far for that, so the course changes nothing; under 20 the match may read the neighbor there.
      */
     @Test
     fun switchbacksAreFollowedToTheirEndEitherWay() {
@@ -324,10 +330,11 @@ class FollowAnchorTest {
         val zigzag = RouteProfile.from(FollowFixtures.line(*corners.toTypedArray()))
 
         assertFollows(zigzag, FollowFixtures.walk(corners, noiseMeters = 4.0)) { it }
-        assertFollows(
-            zigzag,
-            FollowFixtures.walk(corners.reversed(), noiseMeters = 4.0)
-        ) { zigzag.totalDistanceMeters - it }
+
+        val down = FollowFixtures.walk(corners.reversed(), noiseMeters = 4.0)
+        val matches = down.map(Follow(zigzag)::to)
+        assertThat(matches).isEqualTo(down.map { it.copy(courseDegrees = null) }.map(Follow(zigzag)::to))
+        assertThat(matches.last().distanceAlongRouteMeters).isWithin(LAG_METERS).of(0.0)
     }
 
     /** Recorded up, stopped at the hut, and resumed 40 m further on for the way down. */
@@ -351,11 +358,7 @@ class FollowAnchorTest {
     }
 
     /** Every fix of [fixes] matches about where the hiker is, walked meters turned into a place by [along]. */
-    private fun assertFollows(
-        profile: RouteProfile,
-        fixes: List<LocationFix>,
-        along: (Double) -> Double
-    ) {
+    private fun assertFollows(profile: RouteProfile, fixes: List<LocationFix>, along: (Double) -> Double) {
         val follow = Follow(profile)
         fixes.forEachIndexed { index, fix ->
             val walked = profile.totalDistanceMeters * index / fixes.lastIndex
@@ -370,7 +373,7 @@ class FollowAnchorTest {
         const val SOUTH = 180.0
         const val LAG_METERS = FollowFixtures.LAG_METERS
 
-        /** Twice the tie between two legs, and the noise, for the few fixes round a hairpin. */
-        const val FOLLOW_TOLERANCE_METERS = 50.0
+        /** Twice the tie between two legs, for the few fixes round a hairpin. */
+        const val FOLLOW_TOLERANCE_METERS = 45.0
     }
 }
