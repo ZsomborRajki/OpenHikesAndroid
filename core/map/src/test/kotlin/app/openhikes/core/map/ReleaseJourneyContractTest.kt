@@ -1,5 +1,7 @@
 package app.openhikes.core.map
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtGeometryCodec
@@ -66,11 +68,36 @@ class ReleaseJourneyContractTest {
     }
 
     @Test
-    fun theJourneysHikeLineColorsMatchTheBaseTintsAndElevationShades() {
-        val colors = RouteTint.palette + RouteShade.scale.map { it.hexColor }
-        val rgbs = colors.map { hex -> hex.removePrefix("#").toInt(radix = 16) }
+    fun theJourneysHikeLineColorsAreTheAppsRouteTints() {
+        val tints = RouteTint.palette.map { hex -> hex.removePrefix("#").toInt(radix = 16) }
 
-        assertThat(AppMapLook.HIKE_LINE_PALETTE_RGB).containsExactlyElementsIn(rgbs).inOrder()
+        assertThat(AppMapLook.HIKE_LINE_PALETTE_RGB).containsExactlyElementsIn(tints).inOrder()
+        assertThat(tints.all(AppMapLook::isHikeLineColor)).isTrue()
+    }
+
+    @Test
+    fun theJourneyRecognizesTheAppsElevationShadesForTheMockWalk() {
+        val shades = RouteShade.scale.take(RouteShade.HARD.step + 1)
+            .map { shade -> shade.hexColor.removePrefix("#").toInt(radix = 16) }
+
+        assertThat(AppMapLook.ELEVATION_SHADE_PALETTE_RGB).containsExactlyElementsIn(shades).inOrder()
+        assertThat(shades.all(AppMapLook::isHikeLineColor)).isTrue()
+    }
+
+    @Test
+    fun theJourneyDoesNotCountBackgroundLandCasingOrHikerDotAsHikeLine() {
+        val paletteId = checkNotNull(MapStyleCatalog.default.vectorPalette) { "The default style has no palette" }
+        val palette = openHikesVectorPaletteFor(paletteId)
+        val foregrounds = listOf(MapLineOutline.OverLightMap.color, HikerDotColor)
+
+        for (background in listOf(palette.water, palette.earth)) {
+            for (foreground in foregrounds) {
+                for (coverage in 0..MAX_CHANNEL) {
+                    val antialiased = foreground.copy(alpha = coverage.toFloat() / MAX_CHANNEL)
+                    assertNotHikeLine(antialiased.compositeOver(background))
+                }
+            }
+        }
     }
 
     @Test
@@ -177,6 +204,12 @@ class ReleaseJourneyContractTest {
         assertThat(ServedPlan.acceptsGzip(null)).isFalse()
     }
 
+    private fun assertNotHikeLine(color: Color) {
+        val argb = color.toArgb()
+        assertWithMessage("Map pixel 0x${(argb and RGB).toString(16)} should not count as a hike line")
+            .that(AppMapLook.isHikeLineColor(argb)).isFalse()
+    }
+
     private fun bundledManifest(): VectorTileArchiveManifest {
         val bundled = checkNotNull(VectorTileArchivesManager::class.java.getResourceAsStream(BUNDLED_MANIFEST)) {
             "No bundled manifest at $BUNDLED_MANIFEST"
@@ -189,6 +222,7 @@ class ReleaseJourneyContractTest {
 
     private companion object {
         const val RGB = 0xFFFFFF
+        const val MAX_CHANNEL = 255
         const val MILLIS_PER_SECOND = 1_000L
         const val BUNDLED_MANIFEST = "/manifests/VectorTileArchiveManifest.json"
         val MANIFEST_JSON = Json { ignoreUnknownKeys = true }
