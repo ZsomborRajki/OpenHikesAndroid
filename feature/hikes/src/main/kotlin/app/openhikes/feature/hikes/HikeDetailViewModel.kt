@@ -29,12 +29,10 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapPlacePin
 import app.openhikes.core.map.MapRouteHighlight
-import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.MapTrailPlacesOverlay
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.PhotoCaptureSubject
 import app.openhikes.core.map.RouteHighlightState
-import app.openhikes.core.map.TrailPhotosClaim
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
@@ -993,18 +991,7 @@ class HikeDetailViewModel @AssistedInject constructor(
                                 )
                             )
                         }
-                        val existingSelection = trailPhotosOverlayState.claimFor(routeKey)?.overlay?.selectedPinId
-                        val retainedSelection = existingSelection?.takeIf { id -> pins.any { item -> item.id == id } }
-                        trailPhotosOverlayState.setClaim(
-                            TrailPhotosClaim(
-                                routeKey = routeKey,
-                                overlay = MapTrailPhotosOverlay(
-                                    pins = pins,
-                                    selectedPinId = retainedSelection
-                                ),
-                                handler = photosInteractionHandler
-                            )
-                        )
+                        trailPhotosOverlayState.setPins(routeKey, pins, photosInteractionHandler)
                     }
                 }
         }

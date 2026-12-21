@@ -14,9 +14,7 @@ import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapPhotoPinItem
 import app.openhikes.core.map.MapRouteHighlight
-import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.RouteHighlightState
-import app.openhikes.core.map.TrailPhotosClaim
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsPhotoSource
@@ -582,18 +580,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                 previewAccessibilityLabel = spoken
             )
         }
-        val existingSelection = trailPhotosOverlayState.claimFor(routeKey)?.overlay?.selectedPinId
-        val retainedSelection = existingSelection?.takeIf { id -> pins.any { it.id == id } }
-        trailPhotosOverlayState.setClaim(
-            TrailPhotosClaim(
-                routeKey = routeKey,
-                overlay = MapTrailPhotosOverlay(
-                    pins = pins,
-                    selectedPinId = retainedSelection
-                ),
-                handler = photosInteractionHandler
-            )
-        )
+        trailPhotosOverlayState.setPins(routeKey, pins, photosInteractionHandler)
     }
 
     private fun commonsPinSpokenLabel(pin: PhotoMapPin): String {

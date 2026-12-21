@@ -114,6 +114,39 @@ class CommunityTrailPreviewViewModelTest {
     }
 
     @Test
+    fun keepsTheCalloutOpenWhenAnotherPhotoJoinsItsPin() = runTest {
+        val releaseEarlierPhoto = CompletableDeferred<Unit>()
+        val harness = createHarness(configureCommons = {
+            val first = trailPhotos.first()
+            val second = trailPhotos.last().copy(
+                coordinate = first.coordinate,
+                distanceAlongRouteMeters = first.distanceAlongRouteMeters
+            )
+            trailPhotos = listOf(second, first)
+            reportsLandings = true
+            afterLanding = { photo -> if (photo.id == second.id) releaseEarlierPhoto.await() }
+        })
+        val route = CommunityTrailPreviewRoute(harness.trail.listingId)
+
+        advanceUntilIdle()
+
+        val claim = requireNotNull(harness.photosOverlayState.claimFor(route))
+        val landed = claim.overlay.pins.single().id
+        claim.handler?.onTapPhotoPin(landed)
+        val selected = requireNotNull(harness.photosOverlayState.claimFor(route)).overlay
+        assertThat(selected.selectedPin?.id).isEqualTo(landed)
+
+        releaseEarlierPhoto.complete(Unit)
+        advanceUntilIdle()
+
+        val finished = requireNotNull(harness.photosOverlayState.claimFor(route)).overlay
+        val group = finished.pins.single()
+        assertThat(group.pin.photoIds).containsExactly(group.id, landed).inOrder()
+        assertThat(finished.selectedPin).isEqualTo(group)
+        assertThat(finished.selectionToken).isEqualTo(selected.selectionToken)
+    }
+
+    @Test
     fun partialSaveStaysOnThePreviewAndRetryOffersThisVisitsDownloads() = runTest {
         val harness = createHarness()
         val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
