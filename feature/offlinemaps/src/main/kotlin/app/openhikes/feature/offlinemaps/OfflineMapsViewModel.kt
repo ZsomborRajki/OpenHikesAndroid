@@ -47,7 +47,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -162,33 +161,15 @@ class OfflineMapsViewModel @AssistedInject constructor(
         if (exception is IOException) emit(UserSettings()) else throw exception
     }
 
-    /**
-     * The repository's state, except that a download getting further is no change: that comes twice
-     * a second for each download, and nothing here but the row that shows it depends on it.
-     */
-    private val countriesState = offlineCountryRepository.state
-        .distinctUntilChanged { old, new -> old.isSameExceptProgress(new) }
-
-    /**
-     * The downloads with how far each has got, which [uiState] does not follow. One that ended stays
-     * here as it last was, so that its row does not fall back to an older count in the moment before
-     * [uiState] changes the row.
-     */
-    val downloadProgress: StateFlow<Map<String, OfflineCountryDownload>> = offlineCountryRepository.state
-        .map { it.downloads }
-        .runningReduce { known, current -> known + current }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = emptyMap()
-        )
+    private val countriesState = MutableStateFlow(OfflineMapsCountriesState(offlineCountryRepository.state.value))
 
     val uiState: StateFlow<OfflineMapsUiState> = combine(
         countriesState,
         settingsState,
         controlsState,
         changesState
-    ) { repoState, settings, controls, changes ->
+    ) { countries, settings, controls, changes ->
+        val repoState = countries.snapshot
         val stored = buildOfflineMapsUiState(
             repoState = repoState,
             settings = settings,
@@ -200,7 +181,8 @@ class OfflineMapsViewModel @AssistedInject constructor(
             includesDetail = changes.shownOptions[OfflineMapsOption.EXTRA_DETAIL] ?: stored.includesDetail,
             includesElevation = changes.shownOptions[OfflineMapsOption.ELEVATION_DATA] ?: stored.includesElevation,
             failedOptions = changes.failedOptions,
-            failedRemovals = changes.failedRemovals.map { repoState.noticeFor(it) }
+            failedRemovals = changes.failedRemovals.map { repoState.noticeFor(it) },
+            downloadWrittenBytes = countries.writtenBytes
         )
     }
         .flowOn(defaultDispatcher)
@@ -215,6 +197,11 @@ class OfflineMapsViewModel @AssistedInject constructor(
 
     init {
         firstRunTipsRepository.markUsed(FirstRunTip.OFFLINE_MAPS)
+        viewModelScope.launch {
+            offlineCountryRepository.state.collect { snapshot ->
+                countriesState.value = countriesState.value.withSnapshot(snapshot)
+            }
+        }
         viewModelScope.launch {
             if (offlineCountryRepository.state.value.holdings == OfflineHoldingsState.UNREADABLE) {
                 offlineCountryRepository.start()
@@ -410,7 +397,8 @@ class OfflineMapsViewModel @AssistedInject constructor(
 
     private fun startMapCoordination() {
         viewModelScope.launch {
-            combine(countriesState, selectedCountryIdState) { repoState, selectedId ->
+            combine(countriesState, selectedCountryIdState) { countries, selectedId ->
+                val repoState = countries.snapshot
                 repoState.listedCountries.map { country ->
                     country.toMapCountryOutline(
                         isInstalled = repoState.isDrawn(country.id),
@@ -462,14 +450,38 @@ class OfflineMapsViewModel @AssistedInject constructor(
 private fun Boolean.toSaveOutcome(): ControlSaveOutcome =
     if (this) ControlSaveOutcome.SAVED else ControlSaveOutcome.FAILED
 
-/** Whether [other] differs from this at most in how much of each download is written. */
-private fun OfflineCountriesState.isSameExceptProgress(other: OfflineCountriesState): Boolean =
-    copy(downloads = other.downloads) == other &&
-        downloads.keys == other.downloads.keys &&
-        downloads.all { (id, download) ->
-            val otherDownload = other.downloads.getValue(id)
-            download.copy(writtenBytes = otherDownload.writtenBytes) == otherDownload
+/**
+ * Keeps each progress flow paired with its download snapshot. A phase change or new attempt starts
+ * a fresh flow at its own byte count. A row still showing the previous snapshot keeps its last count
+ * until the new snapshot is ready, including when a download ends and leaves the list.
+ */
+private class OfflineMapsCountriesState(
+    val snapshot: OfflineCountriesState,
+    val writtenBytes: Map<String, MutableStateFlow<Long>> =
+        snapshot.downloads.mapValues { (_, download) -> MutableStateFlow(download.writtenBytes) }
+) {
+    fun withSnapshot(next: OfflineCountriesState): OfflineMapsCountriesState {
+        val sameDownloads = snapshot.downloads.keys == next.downloads.keys &&
+            next.downloads.all { (id, download) -> snapshot.downloads[id].isSameExceptWrittenBytes(download) }
+        if (sameDownloads && snapshot.copy(downloads = next.downloads) == next) {
+            next.downloads.forEach { (id, download) ->
+                writtenBytes.getValue(id).value = download.writtenBytes
+            }
+            return this
         }
+        val nextWrittenBytes = next.downloads.mapValues { (id, download) ->
+            if (snapshot.downloads[id].isSameExceptWrittenBytes(download)) {
+                writtenBytes.getValue(id).apply { value = download.writtenBytes }
+            } else {
+                MutableStateFlow(download.writtenBytes)
+            }
+        }
+        return OfflineMapsCountriesState(next, nextWrittenBytes)
+    }
+
+    private fun OfflineCountryDownload?.isSameExceptWrittenBytes(other: OfflineCountryDownload): Boolean =
+        this === other || this?.copy(writtenBytes = other.writtenBytes) == other
+}
 
 private data class UnsavedChanges(
     val failedOptions: Set<OfflineMapsOption>,

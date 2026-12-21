@@ -1,10 +1,13 @@
 package app.openhikes.feature.offlinemaps
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryManifestParser
@@ -36,7 +39,7 @@ import org.robolectric.annotation.Config
 
 /** What a download getting further, which it reports twice a second, runs on the Offline Maps screen. */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w400dp-h1600dp")
+@Config(qualifiers = "en-rUS-w400dp-h1600dp")
 class OfflineMapsProgressTickTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -56,17 +59,19 @@ class OfflineMapsProgressTickTest {
     )
 
     private var runs: ComposableRunWatch? = null
+    private val viewModelStore = ViewModelStore()
 
     @After
     fun tearDown() {
         runs?.close()
+        viewModelStore.clear()
     }
 
     @Test
     fun aTickRunsTheRowOfItsOwnCountryAlone() {
         val viewModel = showScreen()
-        action("AT").assertIsDisplayed().assert(hasStateDescription("0%"))
-        action("SI").assertIsDisplayed().assert(hasStateDescription("0%"))
+        action("AT").assertIsDisplayed().assert(hasProgress(0))
+        action("SI").assertIsDisplayed().assert(hasProgress(0))
         val stateBefore = viewModel.uiState.value
 
         val watch = ComposableRunWatch.open(APP_PACKAGE).also { runs = it }
@@ -74,8 +79,8 @@ class OfflineMapsProgressTickTest {
         report(austria, percent = 50)
         watch.close()
 
-        action("AT").assert(hasStateDescription("50%"))
-        action("SI").assert(hasStateDescription("0%"))
+        action("AT").assert(hasProgress(50))
+        action("SI").assert(hasProgress(0))
         val names = watch.runs.map { it.substringBefore(" (").removePrefix(FEATURE_PACKAGE).substringBefore('.') }
         assertWithMessage("rows that ran in two ticks").that(names.count { it == "BindCountryRow" }).isEqualTo(2)
         assertWithMessage("parts of the screen that are no country's row")
@@ -86,27 +91,52 @@ class OfflineMapsProgressTickTest {
 
     @Test
     fun aNewPhaseShowsTheBytesItCameWithAndTheOtherDownloadKeepsItsOwn() {
-        showScreen()
+        val viewModel = showScreen()
         report(austria, percent = 40)
         report(slovenia, percent = 20)
+        val before = viewModel.uiState.value
+        val austriaBytes = before.downloadWrittenBytes.getValue("AT")
+        val sloveniaBytes = before.downloadWrittenBytes.getValue("SI")
+        val writtenBefore = austriaBytes.value
 
         report(austria, percent = 60, phase = OfflineDownloadPhase.PAUSED_CONSERVING)
 
-        action("AT").assert(hasStateDescription("60%"))
-        action("SI").assert(hasStateDescription("20%"))
+        assertThat(austriaBytes.value).isEqualTo(writtenBefore)
+        assertThat(viewModel.uiState.value.downloadWrittenBytes.getValue("SI")).isSameInstanceAs(sloveniaBytes)
+        action("AT").assert(hasProgress(60))
+        action("SI").assert(hasProgress(20))
     }
 
     @Test
     fun aDownloadThatEndedKeepsItsLastProgressSoItsRowNeverStepsBack() {
         val viewModel = showScreen()
         report(austria, percent = 40)
-        val written = repository.state.value.downloads.getValue("AT").writtenBytes
+        val bytes = viewModel.uiState.value.downloadWrittenBytes.getValue("AT")
+        val written = bytes.value
 
         repository.setState(repository.state.value.let { it.copy(downloads = it.downloads - "AT") })
         composeRule.waitForIdle()
 
         assertThat(viewModel.uiState.value.downloads.keys).containsExactly("SI")
-        assertThat(viewModel.downloadProgress.value.getValue("AT").writtenBytes).isEqualTo(written)
+        assertThat(viewModel.uiState.value.downloadWrittenBytes.keys).containsExactly("SI")
+        assertThat(bytes.value).isEqualTo(written)
+    }
+
+    @Test
+    fun aReplacementAttemptLeavesTheOldRowsProgressIntactUntilItIsReplaced() {
+        val viewModel = showScreen()
+        report(austria, percent = 40)
+        val oldBytes = viewModel.uiState.value.downloadWrittenBytes.getValue("AT")
+        val written = oldBytes.value
+        val state = repository.state.value
+
+        repository.setState(state.copy(downloads = state.downloads + ("AT" to download(austria, attemptId = 3L))))
+        composeRule.waitForIdle()
+
+        action("AT").assert(hasProgress(0))
+        report(austria, percent = 10)
+        action("AT").assert(hasProgress(10))
+        assertThat(oldBytes.value).isEqualTo(written)
     }
 
     private fun showScreen(): OfflineMapsViewModel {
@@ -121,6 +151,7 @@ class OfflineMapsProgressTickTest {
             defaultDispatcher = Dispatchers.Main,
             applicationScope = TestScope()
         )
+        viewModelStore.put("offline", viewModel)
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 OfflineMapsRoute(overMap = true, onBack = {}, viewModel = viewModel)
@@ -143,6 +174,10 @@ class OfflineMapsProgressTickTest {
     }
 
     private fun action(countryId: String) = composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryAction(countryId))
+
+    private fun hasProgress(percent: Int) = SemanticsMatcher("download reports $percent%") { node ->
+        node.config.getOrNull(SemanticsProperties.StateDescription)?.startsWith("$percent%") == true
+    }
 
     private fun download(country: OfflineCountry, attemptId: Long) = OfflineCountryDownload(
         country = country,
