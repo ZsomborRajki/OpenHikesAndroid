@@ -250,6 +250,30 @@ class RunLedgerTest {
     }
 
     @Test
+    fun argumentsSplitTheReasonsButDoNotSplitTheRunsAtOnePlace() {
+        val screen = Any()
+        val row = Any()
+        val otherRow = Any()
+        compose(SCREEN, screen) {
+            compose(ROW, row)
+            compose(ROW, otherRow)
+        }
+        ledger.drain()
+
+        repeat(2) {
+            compose(SCREEN, screen, cause = "State<Int>") { compose(ROW, row, dirty1 = FIRST_ARGUMENT_DIFFERS) }
+        }
+        compose(SCREEN, screen, cause = "State<Int>") { compose(ROW, row, dirty1 = SECOND_ARGUMENT_DIFFERS) }
+        compose(SCREEN, screen, cause = "State<Int>") { compose(ROW, otherRow, dirty1 = SECOND_ARGUMENT_DIFFERS) }
+        compose(ROW, row, cause = "State<Boolean>")
+
+        val tallies = ledger.drain().filter { it.composable == ROW }
+
+        assertThat(tallies.associate { it.arguments to it.hottest }).containsExactly("1", 2, "2", 1, "", 1)
+        assertThat(tallies.map { it.hottestForComposable }).containsExactly(4, 4, 4)
+    }
+
+    @Test
     fun aDisposedScopeIsNewTheNextTimeItIsSeen() {
         val scope = Any()
         compose(SCREEN, scope)
@@ -284,11 +308,13 @@ class RunLedgerTest {
     fun onlyABodyItsParentRanAgainSaysWhichOfItsArgumentsDiffer() {
         val screen = Any()
         val row = Any()
-        compose(SCREEN, screen, differing = "1") { compose(ROW, row, differing = "1") { body(COLORS, "1") } }
+        compose(SCREEN, screen, dirty1 = FIRST_ARGUMENT_DIFFERS) {
+            compose(ROW, row, dirty1 = FIRST_ARGUMENT_DIFFERS) { body(COLORS, FIRST_ARGUMENT_DIFFERS) }
+        }
         ledger.drain()
 
-        compose(SCREEN, screen, cause = "State<Int>", differing = "1") {
-            compose(ROW, row, differing = "2") { body(COLORS, "3") }
+        compose(SCREEN, screen, cause = "State<Int>", dirty1 = FIRST_ARGUMENT_DIFFERS) {
+            compose(ROW, row, dirty1 = SECOND_ARGUMENT_DIFFERS) { body(COLORS, FIRST_ARGUMENT_DIFFERS) }
         }
 
         assertThat(ledger.drain()).containsExactly(
@@ -299,20 +325,14 @@ class RunLedgerTest {
     }
 
     /** A restartable composable: its scope is entered, its body runs unless skipped, its scope is left. */
-    private fun compose(
-        name: String,
-        scope: Any,
-        cause: String? = null,
-        differing: String = "",
-        content: () -> Unit = {}
-    ) {
+    private fun compose(name: String, scope: Any, cause: String? = null, dirty1: Int = -1, content: () -> Unit = {}) {
         ledger.scopeEntered(scope, cause)
-        body(name, differing, content)
+        body(name, dirty1, content)
         ledger.scopeExited(scope)
     }
 
-    private fun body(name: String, differing: String = "", content: () -> Unit = {}) {
-        ledger.composableStarted(name, differing)
+    private fun body(name: String, dirty1: Int = -1, content: () -> Unit = {}) {
+        ledger.composableStarted(name, dirty1, -1)
         content()
         ledger.composableEnded()
     }
@@ -321,6 +341,8 @@ class RunLedgerTest {
         RunTally(composable, kind, cause, runs = 1, instances = 1, hottest = 1)
 
     private companion object {
+        const val FIRST_ARGUMENT_DIFFERS = 0b100
+        const val SECOND_ARGUMENT_DIFFERS = 0b100000
         const val SCREEN = "app.openhikes.feature.hikes.HikeDetailScreen (HikeDetailScreen.kt:267)"
         const val ROW = "app.openhikes.core.ui.components.HikeRow (HikeRow.kt:60)"
         const val CONTENT = "app.openhikes.core.ui.components.HikeRow.<anonymous> (HikeRow.kt:72)"

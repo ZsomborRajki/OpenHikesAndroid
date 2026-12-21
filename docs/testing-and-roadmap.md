@@ -360,12 +360,13 @@ added to a build, and tests run as they always do.
   `core.ui`), which sums every test that showed that part of the app. *Where
   recompositions start* ranks the composables that read a changed state by how
   many other bodies each dragged along; *What could not be skipped* lists what
-  they dragged, with the arguments that differed. An argument that differs in a
-  step that did not change it is an equal object built anew on each pass, of a
-  type compared by identity: a lambda whose captures changed, a class with a
-  `var`. Lists compare by equality, so wrapping one in an immutable type gains
-  nothing. `none` is a composition local that changed. Trace the whole tier, not only the feature’s own tests:
-  its `:app` journeys are where the real ViewModels drive it.
+  they dragged, with the arguments that differed. For an unstable type such as
+  a class with a `var`, a new instance can differ even when its value is equal.
+  A lambda can also change when its captures change. `none` means the compiler
+  reported no change in the first 20
+  arguments it exposes to the tracer. A composition local change can cause
+  such a run. Trace the whole tier to include the `:app` journeys where real
+  ViewModels drive the screen.
 - **Comparing a change:** trace `main` twice and the branch once, and pass
   both `main` files as baselines. Two runs of the same code do not count the
   same: a journey does real work on background threads between the frames of

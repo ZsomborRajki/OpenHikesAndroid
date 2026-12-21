@@ -68,7 +68,7 @@ data class RecompositionTrace(val tests: List<TracedTest>) {
         /** Comes before the composable whose state change led to a run of another. */
         const val UNDER = "under "
 
-        /** What a row says of a composable that was run again with the arguments it had. */
+        /** What a row says when the compiler reported no differing argument in the traced words. */
         const val NO_ARGUMENT = "none"
 
         /**
@@ -118,7 +118,7 @@ data class RecompositionTrace(val tests: List<TracedTest>) {
                 composed = rows.filter { it.kind == RecompositionKind.COMPOSED }.sumOf { it.runs },
                 recomposed = again.sumOf { it.runs },
                 unobserved = unobserved.sumOf { it.runs },
-                hottest = (again + unobserved).maxOfOrNull { it.hottest } ?: 0,
+                hottest = (again + unobserved).maxOfOrNull { it.hottestForComposable } ?: 0,
                 causes = (again + unobserved).groupBy { Triple(causeOf(it), it.startsHere(), it.arguments) }
                     .map { (cause, causeRows) ->
                         RunCause(

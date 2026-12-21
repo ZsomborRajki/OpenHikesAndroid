@@ -66,8 +66,9 @@ object RecompositionAreaReport {
         |  far up, or one that changes more often than what is drawn from it.
         |- **What could not be skipped** lists composables that ran only because one above them did.
         |  *Arguments that differ* counts from 1 in the order they are declared, an extension receiver
-        |  first; one of an unstable type differs when it is a new object, however equal. `none` is a
-        |  composable run again with the arguments it had, which a composition local that changed does.
+        |  first; one of an unstable type differs when it is a new object, however equal. The trace
+        |  covers up to 20 positions. `none` means the compiler reported no differing argument in
+        |  those positions. A composition local change can cause such a run.
         |  *Not known* is a body with no scope of its own (it returns a value or is inline), or a
         |  content lambda its parent built anew.
         |

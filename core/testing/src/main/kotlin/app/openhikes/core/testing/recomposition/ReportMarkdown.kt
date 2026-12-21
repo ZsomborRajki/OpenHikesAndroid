@@ -23,7 +23,7 @@ internal fun reasonText(reason: String): String {
 /** `, arguments 2, 4 differ`, or nothing when it is not known. */
 internal fun argumentsText(arguments: String): String = when {
     arguments.isEmpty() -> ""
-    arguments == RecompositionTrace.NO_ARGUMENT -> ", no argument differs"
+    arguments == RecompositionTrace.NO_ARGUMENT -> ", no argument change reported"
     ',' in arguments -> ", arguments $arguments differ"
     else -> ", argument $arguments differs"
 }

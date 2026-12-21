@@ -24,8 +24,8 @@ class DifferingArgumentsTest {
 
     private val heard = CopyOnWriteArrayList<Pair<String, String>>()
     private val listener = object : ComposableTraceHub.Listener {
-        override fun composableStarted(name: String, differing: String) {
-            heard += name to differing
+        override fun composableStarted(name: String, dirty1: Int, dirty2: Int) {
+            heard += name to differingArguments(dirty1, dirty2)
         }
 
         override fun composableEnded() = Unit

@@ -25,7 +25,7 @@ class ComposableRunWatch private constructor(private val packagePrefix: String) 
     /** The composables that have run so far, each as `package.Function (File.kt:line)`. */
     val runs: List<String> get() = noted.toList()
 
-    override fun composableStarted(name: String, differing: String) {
+    override fun composableStarted(name: String, dirty1: Int, dirty2: Int) {
         if (name.startsWith(packagePrefix)) noted += name
     }
 

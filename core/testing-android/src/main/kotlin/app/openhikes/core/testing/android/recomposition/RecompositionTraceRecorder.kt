@@ -141,7 +141,8 @@ internal class TraceSession(directory: File, packagePrefix: String) {
             runs = tally.runs,
             instances = tally.instances,
             hottest = tally.hottest,
-            arguments = tally.arguments
+            arguments = tally.arguments,
+            hottestForComposable = tally.hottestForComposable
         ).encode() + "\n"
     }
 
