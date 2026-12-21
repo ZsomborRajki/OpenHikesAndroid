@@ -77,6 +77,7 @@
     <string name="hikes_control_save_failed_error">“%1$s” kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
     <string name="hikes_control_save_try_again">Yeniden Dene</string>
     <string name="hikes_export_failed_error">Bu GPX dosyası dışa aktarılamadı. Lütfen yeniden deneyin.</string>
+    <string name="hikes_export_expired_error">Bu dışa aktarma isteğinin süresi doldu. Dosyalara Kaydet’i tekrar seçin.</string>
     <string name="hikes_export_success_message">GPX dosyası kaydedildi.</string>
     <string name="hike_detail_not_found">Bu yürüyüş artık kitaplığınızda değil.</string>
     <string name="hike_detail_zoom_to_route">Rotaya Yakınlaştır</string>

@@ -78,6 +78,7 @@
     <string name="hikes_control_save_failed_error">Impossible d’enregistrer « %1$s ». Vérifiez l’espace disponible et réessayez.</string>
     <string name="hikes_control_save_try_again">Réessayer</string>
     <string name="hikes_export_failed_error">Impossible d’exporter ce fichier GPX. Veuillez réessayer.</string>
+    <string name="hikes_export_expired_error">Cet export a expiré. Choisissez à nouveau Enregistrer dans Fichiers.</string>
     <string name="hikes_export_success_message">Fichier GPX enregistré.</string>
     <string name="hike_detail_not_found">Cette randonnée n’est plus dans votre bibliothèque.</string>
     <string name="hike_detail_zoom_to_route">Zoomer sur l’itinéraire</string>

@@ -78,6 +78,7 @@
     <string name="hikes_control_save_failed_error">Nije moguće spremiti „%1$s”. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
     <string name="hikes_control_save_try_again">Pokušaj ponovno</string>
     <string name="hikes_export_failed_error">Ovu GPX datoteku nije moguće izvesti. Pokušajte ponovno.</string>
+    <string name="hikes_export_expired_error">Ovaj je izvoz istekao. Ponovno odaberite spremanje u datoteke.</string>
     <string name="hikes_export_success_message">GPX datoteka spremljena.</string>
     <string name="hike_detail_not_found">Ova tura više nije u vašoj biblioteci.</string>
     <string name="hike_detail_zoom_to_route">Zumiraj na rutu</string>

@@ -9,6 +9,7 @@ import app.openhikes.core.model.toTrailRuns
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.io.OutputStreamWriter
+import java.io.Writer
 import java.text.BreakIterator
 import java.time.Instant
 import java.time.ZoneId
@@ -38,6 +39,11 @@ object GpxExporter {
         val sb = StringBuilder(PREAMBLE_BYTES_ESTIMATE + hike.route.size * CHARS_PER_POINT_ESTIMATE)
         GpxXmlWriter.appendGpx(sb, hike, photoArchivePaths)
         return sb.toString()
+    }
+
+    /** Writes the same XML as [exportXml] without building the whole document in memory. */
+    fun writeXml(hike: Hike, writer: Writer) {
+        GpxXmlWriter.appendGpx(writer, hike, emptyMap())
     }
 
     internal fun countUtf8Bytes(

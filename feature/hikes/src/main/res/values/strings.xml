@@ -152,6 +152,7 @@
     <string name="hikes_control_save_failed_error">Couldn’t save “%1$s”. Check available storage and try again.</string>
     <string name="hikes_control_save_try_again">Try Again</string>
     <string name="hikes_export_failed_error">Couldn’t export this GPX file. Please try again.</string>
+    <string name="hikes_export_expired_error">This export expired. Choose Save to Files again.</string>
     <string name="hikes_export_success_message">Saved GPX file.</string>
     <string name="hikes_share_failed_error">Couldn’t prepare this hike to share. Please try again.</string>
     <string name="hikes_archive_too_large_error">This hike is too large to export with photos as one archive. Export the GPX file or share photos separately instead.</string>

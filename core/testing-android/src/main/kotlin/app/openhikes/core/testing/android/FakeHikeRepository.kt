@@ -13,6 +13,7 @@ import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.HikeArchiveSavePlan
+import app.openhikes.core.data.HikeExportSnapshotExpiredException
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.data.mayCommitGpxImport
@@ -423,6 +424,40 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val exported = exportHike(hikeId).getOrElse { return Result.failure(it) }
         lastExportedUri = uriString to exported.xml
         return Result.success(Unit)
+    }
+
+    val preparedGpxSaves = mutableMapOf<String, ExportedGpx>()
+    var preparedGpxSaveCalls = 0
+        private set
+    var gpxSaveWrites = 0
+        private set
+    val emptyExportDocumentCleanupRequests = mutableListOf<String>()
+
+    override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<String> {
+        preparedGpxSaveCalls += 1
+        return exportHike(hikeId).map { exported ->
+            preparedGpxSaves[requestId] = exported
+            exported.fileName
+        }
+    }
+
+    override suspend fun writePreparedGpxSave(requestId: String, uriString: String): Result<Unit> {
+        gpxSaveWrites += 1
+        val exported = preparedGpxSaves.remove(requestId)
+        if (exported == null) {
+            deleteEmptyExportDocument(uriString)
+            return Result.failure(HikeExportSnapshotExpiredException())
+        }
+        lastExportedUri = uriString to exported.xml
+        return Result.success(Unit)
+    }
+
+    override suspend fun discardPreparedGpxSave(requestId: String) {
+        preparedGpxSaves.remove(requestId)
+    }
+
+    override suspend fun deleteEmptyExportDocument(uriString: String) {
+        emptyExportDocumentCleanupRequests += uriString
     }
 
     override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> {

@@ -18,6 +18,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.gpx.GpxParseResult
+import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
@@ -215,6 +217,31 @@ class HikeShareJourneyTest {
             val entries = context.contentResolver.openInputStream(zipUri)!!.use { zipEntryNames(it.readBytes()) }
             assertThat(entries.filter { it.endsWith(".gpx") }).hasSize(1)
             assertThat(entries.filter { "/Photos/" in it }).hasSize(1)
+        }
+    }
+
+    @Test
+    fun savingGpxUsesTheHikeShownWhenFilesOpened() {
+        ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 0)).use { scenario ->
+            openSeededHike()
+            val hike = runBlocking { hikeRepository.hikes.first().single() }
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_EXPORT_GPX_BUTTON)
+            val picker = awaitSavePicker(scenario)
+            assertThat(picker.type).isEqualTo(GPX_MIME)
+            assertThat(picker.getStringExtra(Intent.EXTRA_TITLE)).startsWith(hike.displayTitle)
+
+            runBlocking { hikeRepository.renameHike(hike.id, "Renamed after Files opened").getOrThrow() }
+            val destination = File(context.filesDir, "exports/hike.gpx").apply {
+                parentFile!!.mkdirs()
+                writeText("old file".repeat(1_000))
+            }
+            scenario.answerSavePicker(Uri.fromFile(destination))
+            awaitSaveSuccess()
+
+            val parsed = (GpxParser.parseSingle(destination.readBytes()) as GpxParseResult.Success).value
+            assertThat(parsed.name).isEqualTo(hike.displayTitle)
+            assertThat(destination.readText()).endsWith("</gpx>\n")
+            scenario.onActivity { assertThat(shadowOf(it).peekNextStartedActivity()).isNull() }
         }
     }
 

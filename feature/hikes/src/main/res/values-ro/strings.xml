@@ -78,6 +78,7 @@
     <string name="hikes_control_save_failed_error">„%1$s” nu a putut fi salvat. Verificați spațiul disponibil și reîncercați.</string>
     <string name="hikes_control_save_try_again">Reîncercați</string>
     <string name="hikes_export_failed_error">Acest fișier GPX nu a putut fi exportat. Reîncercați.</string>
+    <string name="hikes_export_expired_error">Această exportare a expirat. Alegeți din nou salvarea în Fișiere.</string>
     <string name="hikes_export_success_message">Fișierul GPX a fost salvat.</string>
     <string name="hike_detail_not_found">Această drumeție nu mai este în biblioteca dvs.</string>
     <string name="hike_detail_zoom_to_route">Zoom pe rută</string>

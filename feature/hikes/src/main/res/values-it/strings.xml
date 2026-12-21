@@ -78,6 +78,7 @@
     <string name="hikes_control_save_failed_error">Impossibile salvare «%1$s». Controlla lo spazio disponibile e riprova.</string>
     <string name="hikes_control_save_try_again">Riprova</string>
     <string name="hikes_export_failed_error">Impossibile esportare questo file GPX. Riprova.</string>
+    <string name="hikes_export_expired_error">Questa esportazione è scaduta. Scegli di nuovo Salva su File.</string>
     <string name="hikes_export_success_message">File GPX salvato.</string>
     <string name="hike_detail_not_found">Questa escursione non è più nella tua libreria.</string>
     <string name="hike_detail_zoom_to_route">Zoom sul percorso</string>
