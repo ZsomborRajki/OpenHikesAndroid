@@ -108,21 +108,31 @@ internal class MovedRow {
 }
 
 /** The nearby list's scroll state, and the row a move must keep in sight ([KeepMovedRowInView]). */
-internal class ReorderListState(val listState: LazyListState, private val movedRow: MovedRow) {
-    /** [onMoveListing], noting the row it moves so the list can follow it. */
-    fun tracking(onMoveListing: (listingId: String, offset: Int) -> Unit): (String, Int) -> Unit =
-        { listingId, offset ->
-            movedRow.listingId = listingId
-            onMoveListing(listingId, offset)
-        }
+internal class ReorderListState(
+    val listState: LazyListState,
+    movedRow: MovedRow,
+    onMoveListing: (listingId: String, offset: Int) -> Unit
+) {
+    /**
+     * `onMoveListing`, noting the row it moves so the list can follow it. One function for as long
+     * as this state lasts: every row's moves hold it, so a new one would run them all.
+     */
+    val onMoveRow: (listingId: String, offset: Int) -> Unit = { listingId, offset ->
+        movedRow.listingId = listingId
+        onMoveListing(listingId, offset)
+    }
 }
 
 @Composable
-internal fun rememberReorderListState(listings: List<CommunityListing>, isReordering: Boolean): ReorderListState {
+internal fun rememberReorderListState(
+    listings: List<CommunityListing>,
+    isReordering: Boolean,
+    onMoveListing: (listingId: String, offset: Int) -> Unit
+): ReorderListState {
     val listState = rememberLazyListState()
     val movedRow = remember { MovedRow() }
     KeepMovedRowInView(listState = listState, movedRow = movedRow, listings = listings, isReordering = isReordering)
-    return remember(listState, movedRow) { ReorderListState(listState, movedRow) }
+    return remember(listState, movedRow, onMoveListing) { ReorderListState(listState, movedRow, onMoveListing) }
 }
 
 /**
