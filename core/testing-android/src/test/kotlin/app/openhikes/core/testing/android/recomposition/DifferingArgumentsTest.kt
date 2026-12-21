@@ -4,8 +4,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.LayoutDirection
 import app.openhikes.core.testing.recomposition.RecompositionTrace
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CopyOnWriteArrayList
@@ -83,7 +84,8 @@ class DifferingArgumentsTest {
     @Test
     fun aCompositionLocalRunsAComposableAgainWithTheArgumentsItHad() {
         composeRule.setContent {
-            CompositionLocalProvider(LocalFigure provides count.intValue) { Labelled("Watzmann", 1, "m") }
+            val direction = if (count.intValue == 0) LayoutDirection.Ltr else LayoutDirection.Rtl
+            CompositionLocalProvider(LocalLayoutDirection provides direction) { Labelled("Watzmann", 1, "m") }
         }
 
         assertThat(afterAChange("Labelled")).isEqualTo(RecompositionTrace.NO_ARGUMENT)
@@ -102,8 +104,6 @@ class DifferingArgumentsTest {
         return heard.single { (name, _) -> name.substringBefore(" (").endsWith(".$composable") }.second
     }
 }
-
-private val LocalFigure = staticCompositionLocalOf { 0 }
 
 @Composable
 private fun Labelled(name: String, figure: Int, unit: String) {
