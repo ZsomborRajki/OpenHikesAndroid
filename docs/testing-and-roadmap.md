@@ -176,8 +176,9 @@ time, and only in that build. Two journeys therefore launch it.
   stops and saves the hike under a title, and turns the phone on its side and
   back with the hike's details open (the activity is recreated and the back
   stack's route keys are serialized and read back); on its side it waits until
-  the map beside the panel shows the hike's line, in one of the app's route
-  tints (`RouteTint.palette`), drawn over that background. It closes the
+  the map beside the panel shows the hike's line over that background. The
+  line can show its base tint (`RouteTint.palette`) or the default elevation
+  shading (`RouteShade.scale`) once grades are available. The test closes the
   details via Back, finds the hike in My Hikes, force-stops the app, launches
   it cold, verifies offline map redraw, reopens the saved route from My Hikes
   (verifying its title, rotation/resize, and Back), hosts the app's trail

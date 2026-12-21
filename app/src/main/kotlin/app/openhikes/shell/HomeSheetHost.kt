@@ -16,10 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -52,6 +50,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.map.MapCommunitySearchPillState
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.FirstRunTip
@@ -72,14 +71,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private val HomeHorizontalPadding = 16.dp
-private val HomeChromeGap = 10.dp
 private val HomeSectionGap = 12.dp
 private val HomeChipTipGap = 4.dp
 private val HomeTouchTarget = 48.dp
 private val CommunityPillIconSize = 18.dp
 private val CommunityNoticeCorner = 16.dp
 private val CommunityPillStackGap = 8.dp
-private val CommunityNoticeEndClearance = 76.dp
 private val EmptyHomeTipsFlow: StateFlow<FirstRunTipsState> = MutableStateFlow(FirstRunTipsState.Disabled)
 
 /**
@@ -231,7 +228,7 @@ internal fun HomeSearchViewModel.selectPlace(place: MapPlaceSuggestion, scope: S
  * that explains one of them, both hidden while search results take the panel over.
  */
 @Composable
-private fun HomeDockedHeader(
+internal fun HomeDockedHeader(
     scope: ShellHomeScope,
     showChips: Boolean,
     tipsStateFlow: StateFlow<FirstRunTipsState>,
@@ -246,7 +243,7 @@ private fun HomeDockedHeader(
             .fillMaxWidth()
             .padding(horizontal = HomeHorizontalPadding)
     ) {
-        HomeSearchAndSettingsRow(
+        DockedSearchField(
             searchQuery = scope.searchQueryState.value,
             onSearchQueryChange = scope.onSearchQueryChange,
             onClearSearch = onClearSearch,
@@ -348,7 +345,7 @@ private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun HomeSearchAndSettingsRow(
+private fun DockedSearchField(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
@@ -357,51 +354,10 @@ private fun HomeSearchAndSettingsRow(
     onOpenSettings: () -> Unit,
     searchFocusRequester: FocusRequester
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(HomeChromeGap)
-    ) {
-        HomeSearchField(
-            searchQuery = searchQuery,
-            onSearchQueryChange = onSearchQueryChange,
-            onClearSearch = onClearSearch,
-            onSubmitSearch = onSubmitSearch,
-            onSearchFocusChanged = onSearchFocusChanged,
-            searchFocusRequester = searchFocusRequester,
-            modifier = Modifier.weight(1f)
-        )
-        FilledTonalIconButton(
-            onClick = onOpenSettings,
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            modifier = Modifier
-                .defaultMinSize(minWidth = HomeTouchTarget, minHeight = HomeTouchTarget)
-                .testTag(OpenHikesTestTags.SETTINGS_BUTTON)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Settings),
-                contentDescription = stringResource(R.string.home_settings_description)
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeSearchField(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    onSubmitSearch: () -> Unit,
-    onSearchFocusChanged: (Boolean) -> Unit,
-    searchFocusRequester: FocusRequester,
-    modifier: Modifier = Modifier
-) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.mapControlSurface,
         shape = CircleShape,
-        modifier = modifier
+        shadowElevation = 2.dp
     ) {
         TextField(
             value = searchQuery,
@@ -413,28 +369,14 @@ private fun HomeSearchField(
                 imeAction = ImeAction.Search
             ),
             keyboardActions = KeyboardActions(onSearch = { onSubmitSearch() }),
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.home_search_placeholder),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
+            placeholder = { SearchPlaceholder() },
             leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
             trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(
-                        onClick = onClearSearch,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = HomeTouchTarget, minHeight = HomeTouchTarget)
-                            .testTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON)
-                    ) {
-                        Icon(
-                            painter = painterResource(OpenHikesIcons.Close),
-                            contentDescription = stringResource(R.string.home_search_clear_description)
-                        )
-                    }
-                }
+                HomeSearchActions(
+                    showClear = searchQuery.isNotEmpty(),
+                    onClear = onClearSearch,
+                    onOpenSettings = onOpenSettings
+                )
             },
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Color.Transparent,
@@ -449,6 +391,7 @@ private fun HomeSearchField(
                 .focusRequester(searchFocusRequester)
                 .onFocusChanged { focusState -> onSearchFocusChanged(focusState.isFocused) }
                 .testTag(OpenHikesTestTags.MAP_SEARCH)
+                .compactSearchField()
         )
     }
 }
@@ -460,7 +403,7 @@ internal fun CommunitySearchPillOverlay(chrome: MapCommunityChromeState, topStar
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = topStartPadding, top = topPadding, end = CommunityNoticeEndClearance)
+            .padding(start = topStartPadding, top = topPadding, end = MapTrailingControlsClearance)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -502,7 +445,7 @@ private fun CommunityCuratedNoticeBanner(notice: app.openhikes.core.model.Curate
     val containerColor = if (notice.isWarning) {
         MaterialTheme.colorScheme.errorContainer
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
+        MaterialTheme.colorScheme.mapControlSurface
     }
     val contentColor = if (notice.isWarning) {
         MaterialTheme.colorScheme.onErrorContainer
