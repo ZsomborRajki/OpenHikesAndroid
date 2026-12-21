@@ -21,6 +21,7 @@ import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountryDirectoryBuilder
+import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineCountryGeometry
 import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDownloadPhase
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -160,8 +162,29 @@ class OfflineMapsViewModel @AssistedInject constructor(
         if (exception is IOException) emit(UserSettings()) else throw exception
     }
 
+    /**
+     * The repository's state, except that a download getting further is no change: that comes twice
+     * a second for each download, and nothing here but the row that shows it depends on it.
+     */
+    private val countriesState = offlineCountryRepository.state
+        .distinctUntilChanged { old, new -> old.isSameExceptProgress(new) }
+
+    /**
+     * The downloads with how far each has got, which [uiState] does not follow. One that ended stays
+     * here as it last was, so that its row does not fall back to an older count in the moment before
+     * [uiState] changes the row.
+     */
+    val downloadProgress: StateFlow<Map<String, OfflineCountryDownload>> = offlineCountryRepository.state
+        .map { it.downloads }
+        .runningReduce { known, current -> known + current }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyMap()
+        )
+
     val uiState: StateFlow<OfflineMapsUiState> = combine(
-        offlineCountryRepository.state,
+        countriesState,
         settingsState,
         controlsState,
         changesState
@@ -387,7 +410,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
 
     private fun startMapCoordination() {
         viewModelScope.launch {
-            combine(offlineCountryRepository.state, selectedCountryIdState) { repoState, selectedId ->
+            combine(countriesState, selectedCountryIdState) { repoState, selectedId ->
                 repoState.listedCountries.map { country ->
                     country.toMapCountryOutline(
                         isInstalled = repoState.isDrawn(country.id),
@@ -438,6 +461,15 @@ class OfflineMapsViewModel @AssistedInject constructor(
 
 private fun Boolean.toSaveOutcome(): ControlSaveOutcome =
     if (this) ControlSaveOutcome.SAVED else ControlSaveOutcome.FAILED
+
+/** Whether [other] differs from this at most in how much of each download is written. */
+private fun OfflineCountriesState.isSameExceptProgress(other: OfflineCountriesState): Boolean =
+    copy(downloads = other.downloads) == other &&
+        downloads.keys == other.downloads.keys &&
+        downloads.all { (id, download) ->
+            val otherDownload = other.downloads.getValue(id)
+            download.copy(writtenBytes = otherDownload.writtenBytes) == otherDownload
+        }
 
 private data class UnsavedChanges(
     val failedOptions: Set<OfflineMapsOption>,

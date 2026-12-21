@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineCountryEntry
 import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDirectoryItem
@@ -55,6 +57,8 @@ fun OfflineMapsRoute(
     }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Read only by the row of a country being downloaded; see BindCountryRow.
+    val downloadProgress = viewModel.downloadProgress.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
 
     OfflineMapsScreen(
@@ -83,7 +87,8 @@ fun OfflineMapsRoute(
         onRetryFailedOptions = viewModel::onRetryFailedOptions,
         onDismissFailedOptions = viewModel::onDismissFailedOptions,
         onRetryFailedRemovals = viewModel::onRetryFailedRemovals,
-        onDismissFailedRemovals = viewModel::onDismissFailedRemovals
+        onDismissFailedRemovals = viewModel::onDismissFailedRemovals,
+        downloadProgress = { downloadProgress.value }
     )
 }
 
@@ -115,7 +120,8 @@ fun OfflineMapsScreen(
     onRetryFailedOptions: () -> Unit = {},
     onDismissFailedOptions: () -> Unit = {},
     onRetryFailedRemovals: () -> Unit = {},
-    onDismissFailedRemovals: () -> Unit = {}
+    onDismissFailedRemovals: () -> Unit = {},
+    downloadProgress: () -> Map<String, OfflineCountryDownload> = { emptyMap() }
 ) {
     // A notice that comes or goes while a finger is on the screen would push the list under it,
     // so it waits for the finger to lift.
@@ -171,6 +177,7 @@ fun OfflineMapsScreen(
             onExtend = onExtend,
             onTrim = onTrim,
             onRefresh = onRefresh,
+            downloadProgress = downloadProgress,
             modifier = Modifier.weight(1f)
         )
     }
@@ -192,6 +199,7 @@ private fun OfflineMapsBody(
     onExtend: (String) -> Unit,
     onTrim: (String) -> Unit,
     onRefresh: () -> Unit,
+    downloadProgress: () -> Map<String, OfflineCountryDownload>,
     modifier: Modifier = Modifier
 ) {
     if (uiState.showsCountriesList) {
@@ -210,6 +218,7 @@ private fun OfflineMapsBody(
             onExtend = onExtend,
             onTrim = onTrim,
             onRefresh = onRefresh,
+            downloadProgress = downloadProgress,
             modifier = modifier
         )
     } else {
@@ -233,6 +242,7 @@ private fun OfflineCountriesLazyList(
     onExtend: (String) -> Unit,
     onTrim: (String) -> Unit,
     onRefresh: () -> Unit,
+    downloadProgress: () -> Map<String, OfflineCountryDownload>,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -244,7 +254,8 @@ private fun OfflineCountriesLazyList(
         onCancel = onCancel,
         onDelete = onDelete,
         onExtend = onExtend,
-        onTrim = onTrim
+        onTrim = onTrim,
+        downloadProgress = downloadProgress
     )
 
     LaunchedEffect(uiState.sort) {
@@ -365,7 +376,8 @@ private data class CountryRowCallbacks(
     val onCancel: (String) -> Unit,
     val onDelete: (String) -> Unit,
     val onExtend: (String) -> Unit,
-    val onTrim: (String) -> Unit
+    val onTrim: (String) -> Unit,
+    val downloadProgress: () -> Map<String, OfflineCountryDownload>
 )
 
 private fun LazyListScope.addSearchItems(uiState: OfflineMapsUiState, actions: CountryRowCallbacks) {
@@ -464,7 +476,7 @@ private fun BindCountryRow(
 ) {
     val id = entry.country.id
     val installedRecord = uiState.installed[id]
-    val download = uiState.downloads[id]
+    val download = uiState.downloads[id]?.let { withLatestProgress(it, actions.downloadProgress) }
     val needsRepair = installedRecord != null && uiState.unopenable[id].orEmpty().isNotEmpty()
     OfflineCountryRow(
         entry = entry,
@@ -485,6 +497,25 @@ private fun BindCountryRow(
         onTrim = { actions.onTrim(id) },
         modifier = modifier
     )
+}
+
+/** [download] with the bytes written by now, read here so that a tick runs this country's row alone. */
+@Composable
+private fun withLatestProgress(
+    download: OfflineCountryDownload,
+    downloadProgress: () -> Map<String, OfflineCountryDownload>
+): OfflineCountryDownload {
+    val latest by remember(download, downloadProgress) {
+        derivedStateOf {
+            val progress = downloadProgress()[download.country.id]
+            if (progress != null && progress.attemptId == download.attemptId) {
+                download.copy(writtenBytes = progress.writtenBytes)
+            } else {
+                download
+            }
+        }
+    }
+    return latest
 }
 
 @Composable
