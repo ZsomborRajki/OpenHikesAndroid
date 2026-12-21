@@ -4,9 +4,11 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
@@ -45,17 +47,45 @@ class HikePlaceEditTypingTest {
     }
 
     @Test
-    fun bothTypedTextsAreSaved() {
+    fun bothTextsOpenAsStoredAndAreSavedAsTyped() {
         startEditing()
-        composablesRunByTyping(OpenHikesTestTags.HIKE_PLACE_NAME_FIELD)
-        composablesRunByTyping(OpenHikesTestTags.HIKE_PLACE_NOTE_FIELD)
+        assertFieldsShow(name = OWN_PLACE.name, note = OWN_PLACE.note)
 
+        replaceBothTexts()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_SAVE).performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNode(hasTestTag(OpenHikesTestTags.HIKE_PLACE_TITLE) and hasText(TYPED, substring = true))
-            .assertExists()
-        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_NOTE).assertTextContains(TYPED, substring = true)
+        assertPlaceShows(name = NEW_NAME, note = NEW_NOTE)
+    }
+
+    @Test
+    fun cancelledTextsAreDropped() {
+        startEditing()
+        replaceBothTexts()
+        composeRule.onNodeWithContentDescription("Cancel").performClick()
+        composeRule.waitForIdle()
+
+        assertPlaceShows(name = OWN_PLACE.name, note = OWN_PLACE.note)
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_EDIT).performClick()
+        composeRule.waitForIdle()
+        assertFieldsShow(name = OWN_PLACE.name, note = OWN_PLACE.note)
+    }
+
+    private fun replaceBothTexts() {
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_NAME_FIELD).performTextReplacement(NEW_NAME)
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_NOTE_FIELD).performTextReplacement(NEW_NOTE)
+        composeRule.waitForIdle()
+        assertFieldsShow(name = NEW_NAME, note = NEW_NOTE)
+    }
+
+    private fun assertFieldsShow(name: String, note: String) {
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_NAME_FIELD).assertTextContains(name)
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_NOTE_FIELD).assertTextContains(note)
+    }
+
+    private fun assertPlaceShows(name: String, note: String) {
+        composeRule.onNode(hasTestTag(OpenHikesTestTags.HIKE_PLACE_TITLE) and hasText(name)).assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_NOTE).assertTextContains(note)
     }
 
     private fun composablesRunByTyping(fieldTag: String): Set<String> {
@@ -90,6 +120,8 @@ class HikePlaceEditTypingTest {
     private companion object {
         const val PLACES_PACKAGE = "app.openhikes.feature.places."
         const val TYPED = "z"
+        const val NEW_NAME = "North Boathouse"
+        const val NEW_NOTE = "Open in summer"
         val HIKE_ID = HikeId("h-edit")
         val OWN_PLACE = TrailPoint(
             id = "p-own",
