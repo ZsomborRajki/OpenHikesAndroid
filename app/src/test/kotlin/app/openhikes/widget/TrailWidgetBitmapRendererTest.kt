@@ -2,6 +2,7 @@ package app.openhikes.widget
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.core.graphics.ColorUtils
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedTrailSnapshot
@@ -98,6 +99,19 @@ class TrailWidgetBitmapRendererTest {
 
         for (bitmap in listOf(trace(trail, isDarkTheme = true), panel(trail))) {
             assertThat(isNearWhite(bitmap.getPixel(60, 52))).isTrue()
+        }
+    }
+
+    @Test
+    fun aPaleTrailKeepsItsLineAndMarksDistinctOnALightGround() {
+        val trail = returningTrail().copy(tintHex = "#FFFFFF")
+
+        for (bitmap in listOf(trace(trail, isDarkTheme = false), panel(trail))) {
+            val casing = ColorUtils.compositeColors(bitmap.getPixel(60, 52), Color.WHITE)
+            assertThat(ColorUtils.calculateContrast(casing, Color.WHITE)).isAtLeast(3.0)
+            assertThat(bitmap.getPixel(20, 50)).isEqualTo(Color.BLACK) // start hole
+            assertThat(bitmap.getPixel(180, 50)).isEqualTo(Color.WHITE) // end fill
+            assertThat(bitmap.getPixel(100, 58)).isEqualTo(Color.BLACK) // hiker's rim
         }
     }
 

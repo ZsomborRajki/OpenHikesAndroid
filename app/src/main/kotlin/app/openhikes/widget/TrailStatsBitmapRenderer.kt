@@ -52,9 +52,8 @@ internal object TrailStatsBitmapRenderer {
      * the panel under its top [topPx], [insetPx] in from every side of that box: the panel's
      * temperature stands in the band above it ([TrailStatsLayout.panelLineTopDp]).
      *
-     * A trail's line, the one whose ends are marked, has a light border: its way ahead is thin, and
-     * most route colors stand less than 3:1 against the dark field. The border is one the light
-     * field takes as well, since the launcher can change the field with no redraw.
+     * Trail lines have a border that contrasts with their tint across both light and dark fields.
+     * The launcher can change the field without redrawing this bitmap.
      */
     @Suppress("LongParameterList")
     fun renderPanelLine(
@@ -87,7 +86,7 @@ internal object TrailStatsBitmapRenderer {
             widthPx = width,
             heightPx = height - top,
             insetPx = insetPx,
-            casingArgb = if (markEnds) TrailWidgetBitmapRenderer.LIGHT_CASING_ARGB else null,
+            casingArgb = if (markEnds) trailCasing(tintColorArgb) else null,
             markEnds = markEnds,
             position = position
         )

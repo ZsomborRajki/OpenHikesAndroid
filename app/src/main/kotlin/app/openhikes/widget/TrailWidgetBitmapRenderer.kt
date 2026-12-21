@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import androidx.annotation.ColorInt
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.createBitmap
 import app.openhikes.core.model.DirectedTrailWidgetRuns
 import app.openhikes.core.model.GeoCoordinate
@@ -26,11 +27,7 @@ object TrailWidgetBitmapRenderer {
     const val RECORDING_TINT_ARGB: Int = 0xFFDC2626.toInt()
     const val DEFAULT_TRAIL_TINT_ARGB: Int = 0xFF2E7D32.toInt()
 
-    /** The border that keeps a line of any tint apart from a light or a dark ground alike. */
-    internal const val LIGHT_CASING_ARGB: Int = 0xD9FFFFFF.toInt()
-
     private const val PAUSED_ALPHA = 102
-    private const val CASING_DARK_ALPHA = 140
     private const val GRID_ALPHA_LIGHT = 18
     private const val GRID_ALPHA_DARK = 26
     private const val CASING_WIDTH_BONUS = 2.5f
@@ -144,9 +141,11 @@ object TrailWidgetBitmapRenderer {
             widthPx = widthPx,
             heightPx = heightPx,
             insetPx = insetPx,
-            // A trail's thin way ahead needs the light border on a dark ground too: most route
-            // colors stand less than 3:1 against it, and a dark border adds nothing there.
-            casingArgb = if (isDarkTheme && !markEnds) Color.argb(CASING_DARK_ALPHA, 0, 0, 0) else LIGHT_CASING_ARGB,
+            casingArgb = when {
+                markEnds -> trailCasing(tintColorArgb)
+                isDarkTheme -> DARK_CASING_ARGB
+                else -> LIGHT_CASING_ARGB
+            },
             markEnds = markEnds,
             position = position
         )
@@ -183,6 +182,7 @@ object TrailWidgetBitmapRenderer {
         ) ?: return
 
         val strokeWidth = max(lineWidthPx, 1.5f)
+        val markGround = if (markEnds) trailMarkGround(tintColorArgb) else Color.WHITE
         drawPausedStretches(canvas, projected.pausedStretches, tintColorArgb, strokeWidth)
         val directed = projected.directedRuns
         if (directed == null) {
@@ -199,11 +199,12 @@ object TrailWidgetBitmapRenderer {
                 start = projected.start,
                 end = projected.end.takeUnless { hikerAtEnd },
                 width = strokeWidth,
-                tint = tintColorArgb
+                tint = tintColorArgb,
+                ground = markGround
             )
         }
         projected.liveFixPoint?.let { point ->
-            drawLiveFixDot(canvas, point, tintColorArgb, strokeWidth)
+            drawLiveFixDot(canvas, point, tintColorArgb, strokeWidth, markGround)
         }
     }
 
@@ -352,12 +353,13 @@ object TrailWidgetBitmapRenderer {
         canvas: Canvas,
         point: WalkSharePoint,
         @ColorInt tintColorArgb: Int,
-        strokeWidth: Float
+        strokeWidth: Float,
+        @ColorInt ground: Int
     ) {
         val ringRadius = strokeWidth * FIX_RING_MULTIPLIER / 2f
         val dotRadius = strokeWidth * FIX_DOT_MULTIPLIER / 2f
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = ground
             style = Paint.Style.FILL
         }
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -392,27 +394,45 @@ private const val END_FILL = 0.95f
 /** How near its start a line has to end to be a loop, marked once. */
 private const val LOOP_GAP = 3f
 
+private const val LIGHT_CASING_ARGB: Int = 0xD9FFFFFF.toInt()
+private const val DARK_CASING_ARGB: Int = 0x8C000000.toInt()
+private const val MARK_MIN_CONTRAST = 3.0
+
+/** Keeps the thin way ahead visible when the launcher changes the ground behind the bitmap. */
+@ColorInt
+internal fun trailCasing(@ColorInt tint: Int): Int =
+    if (trailMarkGround(tint) == Color.WHITE) LIGHT_CASING_ARGB else DARK_CASING_ARGB
+
+/** Pale route colors supply the light side of the contrast when the casing and marks are dark. */
+@ColorInt
+private fun trailMarkGround(@ColorInt tint: Int): Int =
+    if (ColorUtils.calculateContrast(tint or Color.BLACK, Color.WHITE) >= MARK_MIN_CONTRAST) {
+        Color.WHITE
+    } else {
+        Color.BLACK
+    }
+
 /**
- * The route's start as a ring and its [end] as a square on its corner, each on a white ground like
- * the hiker's dot. The ends are the route's as it is stored, not the walk's: a hiker walking it
- * back to front arrives at the ring.
+ * The stored route's start as a ring and its [end] as a square on its corner, on the same
+ * contrasting ground as the hiker's dot. A hiker walking it back to front arrives at the ring.
  */
 private fun drawEndMarks(
     canvas: Canvas,
     start: WalkSharePoint,
     end: WalkSharePoint?,
     width: Float,
-    @ColorInt tint: Int
+    @ColorInt tint: Int,
+    @ColorInt ground: Int
 ) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val opaqueTint = tint or Color.BLACK
     if (end != null && end.distanceTo(start) >= width * LOOP_GAP) {
-        paint.color = Color.WHITE
+        paint.color = ground
         canvas.drawPath(diamond(end, width * END_GROUND), paint)
         paint.color = opaqueTint
         canvas.drawPath(diamond(end, width * END_FILL), paint)
     }
-    for ((share, color) in listOf(START_GROUND to Color.WHITE, START_RING to opaqueTint, START_HOLE to Color.WHITE)) {
+    for ((share, color) in listOf(START_GROUND to ground, START_RING to opaqueTint, START_HOLE to ground)) {
         paint.color = color
         canvas.drawCircle(start.x.toFloat(), start.y.toFloat(), width * share, paint)
     }
