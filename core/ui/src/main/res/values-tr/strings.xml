@@ -266,4 +266,9 @@
     <string name="place_filter_save_dismiss">Kapat</string>
     <string name="place_filter_save_try_again">Yeniden Dene</string>
     <string name="community_listing_route_not_loaded">Rota yüklenmedi</string>
+
+    <string name="offline_download_status_waiting_wifi">Wi-Fi bekleniyor</string>
+    <string name="offline_download_status_paused_conserving">Pil Tasarrufu kapanıp cihaz soğuyana kadar duraklatıldı</string>
+    <string name="offline_download_status_downloading">%1$s / %2$s</string>
+    <string name="offline_download_status_checking">Denetleniyor…</string>
 </resources>

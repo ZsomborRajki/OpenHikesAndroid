@@ -5,7 +5,7 @@ import app.openhikes.core.testing.recomposition.RecompositionTrace
 import java.util.IdentityHashMap
 
 /** One composable body that ran, and once its scope is left, why. */
-internal class ComposableRun(val name: String, val parent: ComposableRun?) {
+internal class ComposableRun(val name: String, val parent: ComposableRun?, val dirty1: Int, val dirty2: Int) {
     /** The restart scope this body belongs to. A composable that returns a value has none. */
     var scope: Any? = null
     var kind: RecompositionKind? = null
@@ -20,14 +20,21 @@ internal class ComposableRun(val name: String, val parent: ComposableRun?) {
     val enclosing: ComposableRun? get() = defaultArgumentOf ?: parent
 }
 
-/** How often one composable ran in a step for one reason. */
+/**
+ * How often one composable ran in a step for one reason.
+ *
+ * @property arguments which of its arguments differed, for one its parent handed new ones.
+ * @property hottestForComposable the most recompositions in one place across all reasons in the step.
+ */
 internal data class RunTally(
     val composable: String,
     val kind: RecompositionKind,
     val cause: String,
     val runs: Int,
     val instances: Int,
-    val hottest: Int
+    val hottest: Int,
+    val arguments: String = "",
+    val hottestForComposable: Int = hottest
 )
 
 /**
@@ -74,10 +81,10 @@ internal class RunLedger(private val packagePrefix: String, private val onPassSt
     private val knownScopes = IdentityHashMap<Any, Unit>()
     private val kept = ArrayList<ComposableRun>()
 
-    override fun composableStarted(name: String) {
+    override fun composableStarted(name: String, dirty1: Int, dirty2: Int) {
         val stack = threadStacks()
         if (stack.open.isEmpty()) onPassStart()
-        val run = ComposableRun(name, stack.open.lastOrNull())
+        val run = ComposableRun(name, stack.open.lastOrNull(), dirty1, dirty2)
         stack.open += run
         if (name.startsWith(packagePrefix)) synchronized(lock) { kept += run }
     }
@@ -154,7 +161,14 @@ internal class RunLedger(private val packagePrefix: String, private val onPassSt
     }
 }
 
-private class Reason(val kind: RecompositionKind, val cause: String, val instance: Any?)
+private class Reason(val kind: RecompositionKind, val cause: String, val instance: Any?, val arguments: String = "")
+
+private data class TallyKey(
+    val composable: String,
+    val kind: RecompositionKind,
+    val cause: String,
+    val arguments: String
+)
 
 private class Count {
     var runs = 0
@@ -162,21 +176,30 @@ private class Count {
 }
 
 private fun tally(runs: List<ComposableRun>): List<RunTally> {
-    val counts = LinkedHashMap<Triple<String, RecompositionKind, String>, Count>()
+    val counts = LinkedHashMap<TallyKey, Count>()
+    val recompositions = HashMap<String, IdentityHashMap<Any, Int>>()
     for (run in runs) {
         val reason = run.reason()
-        val count = counts.getOrPut(Triple(run.name, reason.kind, reason.cause), ::Count)
+        val count = counts.getOrPut(TallyKey(run.name, reason.kind, reason.cause, reason.arguments), ::Count)
         count.runs++
-        reason.instance?.let { count.perInstance.merge(it, 1, Int::plus) }
+        reason.instance?.let {
+            count.perInstance.merge(it, 1, Int::plus)
+            if (reason.kind != RecompositionKind.COMPOSED) {
+                recompositions.getOrPut(run.name, ::IdentityHashMap).merge(it, 1, Int::plus)
+            }
+        }
     }
+    val hottest = recompositions.mapValues { (_, instances) -> instances.values.max() }
     return counts.map { (key, count) ->
         RunTally(
-            composable = key.first,
-            kind = key.second,
-            cause = key.third,
+            composable = key.composable,
+            kind = key.kind,
+            cause = key.cause,
             runs = count.runs,
             instances = count.perInstance.size,
-            hottest = count.perInstance.values.maxOrNull() ?: 0
+            hottest = count.perInstance.values.maxOrNull() ?: 0,
+            arguments = key.arguments,
+            hottestForComposable = hottest[key.composable] ?: count.perInstance.values.maxOrNull() ?: 0
         )
     }
 }
@@ -194,7 +217,14 @@ private fun ComposableRun.reason(): Reason {
         owner === this && isRebuilt() -> Reason(ownerKind, "$BY_HAND ${startedAbove(enclosing)}".trim(), scope)
         owner === this && ownerKind != RecompositionKind.PARENT -> Reason(ownerKind, cause, scope)
         ownerKind == RecompositionKind.COMPOSED -> Reason(RecompositionKind.COMPOSED, "", owner.scope)
-        else -> Reason(RecompositionKind.PARENT, startedAbove(if (owner === this) enclosing else owner), owner.scope)
+        // Only a composable with a scope of its own could have been skipped, so only its arguments matter.
+        owner === this -> Reason(
+            RecompositionKind.PARENT,
+            startedAbove(enclosing),
+            scope,
+            differingArguments(dirty1, dirty2)
+        )
+        else -> Reason(RecompositionKind.PARENT, startedAbove(owner), owner.scope)
     }
 }
 
