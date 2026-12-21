@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
@@ -28,6 +29,7 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.feature.hikes.R as HikesR
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
@@ -191,6 +193,7 @@ class RecordingJourneyTest {
 
     @Test
     fun stopDialogKeepingDefaultTitleSavesOfferedTitle() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
             startRecordingFromToolbar()
             emitTwoWalkedFixes()
@@ -208,6 +211,12 @@ class RecordingJourneyTest {
             // A recording saved from the name question is one of the store rating prompt's moments.
             composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { reviewPrompt.asked.isNotEmpty() }
             assertThat(reviewPrompt.asked).containsExactly(AppReviewMoment.RECORDING_NAMED)
+
+            // This recording lasted ten seconds. Its detail still reports the average speed.
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("statistics")
+            composeRule.onNodeWithText(context.getString(HikesR.string.hike_detail_stat_avg_speed))
+                .performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(HikesR.string.hike_detail_stat_max_speed)).assertDoesNotExist()
         }
     }
 

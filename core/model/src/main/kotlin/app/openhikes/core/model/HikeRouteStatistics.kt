@@ -1,6 +1,5 @@
 package app.openhikes.core.model
 
-import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -74,6 +73,7 @@ data class HikeRouteStatistics(
     val elevationLossMeters: Double?,
     val averageSpeedMps: Double?,
     val movingAverageSpeedMps: Double?,
+    /** Fastest speed sustained over three consecutive windows, when the route supports it. */
     val maxSpeedMps: Double?,
     val inferredDistanceMeters: Double?
 ) {
@@ -82,7 +82,7 @@ data class HikeRouteStatistics(
         var lastTimestampMillis: Long? = null
         val elevation = ElevationAccumulator()
         val movingTime = MovingTimeAccumulator()
-        var fastestSpeedMps: Double = 0.0
+        val sustainedSpeed = SustainedSpeedAccumulator()
         var inferredMeters: Double = 0.0
         private var walkedMeters = 0.0
         private var timedMeters = 0.0
@@ -100,7 +100,7 @@ data class HikeRouteStatistics(
             recordTimestamp(point.timestampEpochMillis)
             elevation.record(point)
             movingTime.record(point)
-            recordSpeed(point, segmentMeters)
+            sustainedSpeed.record(point)
             recordInferred(point, segmentMeters)
             previousPoint = point
         }
@@ -122,20 +122,6 @@ data class HikeRouteStatistics(
                 firstTimestampMillis = timestampMillis
             }
             lastTimestampMillis = timestampMillis
-        }
-
-        private fun recordSpeed(point: RouteCoordinate, segmentMeters: Double) {
-            val prevTime = previousPoint?.timestampEpochMillis
-            val time = point.timestampEpochMillis
-            if (!point.isPauseBoundary && prevTime != null && time != null) {
-                val elapsedSeconds = (time - prevTime) / MILLIS_PER_SECOND
-                if (elapsedSeconds > 0.0) {
-                    val speed = segmentMeters / elapsedSeconds
-                    if (speed <= MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS) {
-                        fastestSpeedMps = max(fastestSpeedMps, speed)
-                    }
-                }
-            }
         }
 
         private fun recordInferred(point: RouteCoordinate, segmentMeters: Double) {
@@ -180,7 +166,7 @@ data class HikeRouteStatistics(
                 elevationLossMeters = if (acc.elevation.hasChange) acc.elevation.lossMeters else null,
                 averageSpeedMps = duration?.let { timedDistance / it },
                 movingAverageSpeedMps = moving?.let { timedDistance / it },
-                maxSpeedMps = acc.fastestSpeedMps.takeIf { it > 0.0 },
+                maxSpeedMps = acc.sustainedSpeed.metersPerSecond,
                 inferredDistanceMeters = acc.inferredMeters.takeIf { it > 0.0 }
             )
         }
