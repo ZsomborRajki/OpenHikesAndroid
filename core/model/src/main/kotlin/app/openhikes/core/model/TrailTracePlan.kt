@@ -1,0 +1,172 @@
+package app.openhikes.core.model
+
+import kotlin.math.ceil
+
+/** Stops are pins on the path. A nearby landmark supplies a name, never a detour to its coordinate. */
+internal class TrailTracePlan(
+    private val engine: TrailDraftEngine,
+    private val stroke: TrailStroke,
+    private val trace: TrailTrace
+) {
+    private data class Cut(val meters: Double, val name: String = "")
+    private data class Stop(val point: GeoCoordinate, val name: String = "", val way: List<GeoCoordinate> = emptyList())
+
+    private val before = engine.waypoints
+    private val start = before.firstOrNull()?.coordinate
+    private val end = before.lastOrNull()?.coordinate
+    private val extends = !engine.startIsOpen && meets(stroke.coordinates.first(), end)
+    private val arrives = before.size == 1 && !extends && meets(stroke.coordinates.last(), start)
+    private val closes = !engine.returnsToStart &&
+        when (before.size) {
+            0 -> goesRound() && meets(stroke.coordinates.last(), stroke.coordinates.first())
+            1 -> goesRound() && extends && meets(stroke.coordinates.last(), start)
+            else -> meets(stroke.coordinates.last(), start)
+        }
+
+    private fun goesRound() = stroke.lengthMeters >= stroke.reachMeters * LOOP_REACHES
+
+    private fun meets(point: GeoCoordinate, pin: GeoCoordinate?) =
+        pin != null && RouteGeometry.distanceMeters(point, pin) <= stroke.reachMeters
+
+    fun plan(previous: List<TrailWaypoint>): TrailAddition {
+        val stops = stops()
+        val first = if (extends) checkNotNull(end) else stops.first().point
+        val count = before.size + stops.size - if (extends) 2 else 1
+        val loop = closes && count >= TrailDraftEngine.FEWEST_POINTS_IN_A_LOOP
+        val points = mutableListOf<TrailWaypoint>()
+        val ways = mutableListOf<TrailLegChoice>()
+        var from = first
+        for ((i, stop) in stops.withIndex()) {
+            val last = i == stops.lastIndex
+            val point = pin(stop, i == 0, last, loop, first)
+            if (stop.way.isNotEmpty()) ways.add(choice(from, stop.way, point))
+            val reused = if (last) arrives || loop else i == 0 && extends
+            if (!reused) points.add(waypoint(point, stop.name, i, stops.lastIndex, previous))
+            from = point
+        }
+        return TrailAddition(points, ways, engine.startIsOpen || arrives, loop, engine.startIsOpen)
+    }
+
+    private fun pin(stop: Stop, initial: Boolean, last: Boolean, loop: Boolean, first: GeoCoordinate) = when {
+        initial -> first
+        last && arrives -> checkNotNull(start)
+        last && loop -> start ?: first
+        else -> stop.point
+    }
+
+    private fun waypoint(
+        point: GeoCoordinate,
+        name: String,
+        index: Int,
+        last: Int,
+        previous: List<TrailWaypoint>
+    ): TrailWaypoint {
+        val old = when (index) {
+            0 -> previous.firstOrNull { it.coordinate == stroke.coordinates.first() }
+            last -> previous.lastOrNull { it.coordinate == stroke.coordinates.last() }
+            else -> null
+        }
+        return when {
+            old == null -> TrailWaypoint.at(point, name)
+            old.coordinate == point -> old
+            else -> TrailWaypoint.at(point, name, old.id)
+        }
+    }
+
+    private fun choice(from: GeoCoordinate, way: List<GeoCoordinate>, to: GeoCoordinate): TrailLegChoice {
+        val line = buildList {
+            if (from != way.first()) add(from)
+            addAll(way)
+            if (to != way.last()) add(to)
+        }
+        val unchecked = RouteGeometry.distanceMeters(from, way.first()) > TrailGraphLegRouter.SNAP_RADIUS_METERS ||
+            RouteGeometry.distanceMeters(to, way.last()) > TrailGraphLegRouter.SNAP_RADIUS_METERS
+        return TrailLegChoice(from, to, line, RouteGeometry.lengthMeters(line), hasUncheckedAccess = unchecked)
+    }
+
+    private fun stops(): List<Stop> {
+        val result = mutableListOf(Stop(trace.pieces.first().coordinates.first()))
+        val total = trace.pieces.sumOf { RouteGeometry.lengthMeters(it.coordinates) }
+        val cuts = placeCuts(total)
+        var offset = 0.0
+        for (piece in trace.pieces) {
+            if (piece.matched) {
+                val profile = RouteProfile.from(piece.coordinates.strokeRoute())
+                val length = profile.totalDistanceMeters
+                val inside = cuts.filter { it.meters > offset && it.meters < offset + length }
+                    .map { it.copy(meters = it.meters - offset) }
+                result.addAll(matchedStops(profile, inside + Cut(length)))
+                offset += length
+            } else {
+                result.addAll(piece.coordinates.drop(1).map { Stop(it) })
+                offset += RouteGeometry.lengthMeters(piece.coordinates)
+            }
+        }
+        return result
+    }
+
+    private fun matchedStops(profile: RouteProfile, cuts: List<Cut>): List<Stop> = buildList {
+        var from = 0.0
+        for (cut in cuts) {
+            val length = cut.meters - from
+            val parts = ceil(length / MAX_LEG_METERS).toInt().coerceAtLeast(1)
+            var lower = from
+            for (part in 1..parts) {
+                val upper = if (part == parts) cut.meters else from + length * part / parts
+                val way = profile.stretches(lower..upper).firstOrNull()
+                if (way != null) add(Stop(way.last(), if (part == parts) cut.name else "", way))
+                lower = upper
+            }
+            from = cut.meters
+        }
+    }
+
+    private fun placeCuts(total: Double): List<Cut> {
+        val gap = maxOf(MIN_GAP_METERS, total / (MAX_PLACES + 1))
+        val kept = mutableListOf<Cut>()
+        val candidates = trace.places.filter { it.isOnTheLine && it.place.name.isNotBlank() }
+            .mapNotNull { row -> row.anchor?.let { Cut(it.distanceAlongRouteMeters, row.place.name.trim()) } }
+            .sortedBy { it.meters }
+        for (cut in candidates) {
+            val last = kept.lastOrNull()
+            if (cut.meters >= (last?.meters ?: 0.0) + gap && cut.meters <= total - gap && cut.name != last?.name) {
+                kept.add(cut)
+            }
+        }
+        if (closes) {
+            val count = TrailDraftEngine.FEWEST_POINTS_IN_A_LOOP - before.size - if (extends) 0 else 1
+            if (kept.isEmpty()) return (1..count).map { Cut(total * it / (count + 1)) }
+            if (kept.size < count) {
+                val (a, b) = (listOf(0.0) + kept.map { it.meters } + total).zipWithNext().maxBy { it.second - it.first }
+                kept.add(Cut((a + b) / 2))
+                kept.sortBy { it.meters }
+            }
+        }
+        return kept
+    }
+
+    private companion object {
+        const val MAX_LEG_METERS = 8_000.0
+        const val MIN_GAP_METERS = 200.0
+        const val MAX_PLACES = 10
+        const val LOOP_REACHES = 6
+    }
+}
+
+internal data class TrailAddition(
+    val points: List<TrailWaypoint>,
+    val ways: List<TrailLegChoice>,
+    val prepend: Boolean,
+    val closes: Boolean,
+    val startWasOpen: Boolean
+) {
+    fun unchangedPoints(engine: TrailDraftEngine): List<TrailWaypoint>? {
+        val current = if (prepend) engine.waypoints.take(points.size) else engine.waypoints.takeLast(points.size)
+        val unchanged = current.size == points.size &&
+            current.zip(points).all { (now, old) ->
+                now.id == old.id && now.coordinate == old.coordinate
+            } &&
+            (!closes || engine.returnsToStart)
+        return current.takeIf { unchanged }
+    }
+}

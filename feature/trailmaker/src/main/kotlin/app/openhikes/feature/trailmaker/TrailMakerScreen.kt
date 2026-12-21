@@ -14,8 +14,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -126,6 +129,8 @@ fun TrailMakerScreen(
         BackHandler(enabled = uiState.isTemporaryStorage && !uiState.isEmpty, onBack = onBack)
         Column(modifier = Modifier.fillMaxSize()) {
             TrailMakerTopBar(
+                drawing = uiState.drawing,
+                onToggleDrawing = { onAction(TrailMakerAction.ToggleDrawing) },
                 canBeSaved = uiState.canBeSaved && uiState.isEditingEnabled,
                 canClose = uiState.isEditingEnabled,
                 onBack = onBack,
@@ -168,6 +173,7 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
     ) {
         temporaryStorageNoticeItem(uiState.isTemporaryStorage)
 
+        drawingHintItem(uiState.drawing)
         item(key = "travel_mode") {
             TrailTravelModeBar(
                 selectedMode = uiState.travelMode,
@@ -213,6 +219,19 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
                     onSelectColoring = { onAction(TrailMakerAction.SelectRouteColoring(it)) }
                 )
             }
+        }
+    }
+}
+
+private fun LazyListScope.drawingHintItem(drawing: Boolean) {
+    if (drawing) {
+        item(key = "drawing_hint") {
+            Text(
+                text = stringResource(R.string.trail_draw_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
         }
     }
 }
@@ -348,6 +367,8 @@ private fun TrailMakerOverlays(
  */
 @Composable
 private fun TrailMakerTopBar(
+    drawing: Boolean,
+    onToggleDrawing: () -> Unit,
     canBeSaved: Boolean,
     canClose: Boolean,
     onBack: () -> Unit,
@@ -360,6 +381,25 @@ private fun TrailMakerTopBar(
         onNavigate = onBack,
         navigationTestTag = OpenHikesTestTags.TRAIL_MAKER_BACK
     ) {
+        FilledTonalIconToggleButton(
+            checked = drawing,
+            colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                checkedContainerColor = MaterialTheme.colorScheme.primary,
+                checkedContentColor = MaterialTheme.colorScheme.onPrimary
+            ),
+            onCheckedChange = { onToggleDrawing() },
+            enabled = canClose,
+            modifier = Modifier
+                .defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
+                .testTag(OpenHikesTestTags.TRAIL_DRAFT_DRAW)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Edit),
+                contentDescription = stringResource(R.string.trail_draw_route)
+            )
+        }
         IconButton(
             onClick = onSaveClick,
             enabled = canBeSaved,

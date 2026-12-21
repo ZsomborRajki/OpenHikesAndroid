@@ -1,0 +1,194 @@
+package app.openhikes.feature.trailmaker
+
+import app.openhikes.core.data.TrailDraftWriteCoordinator
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.model.AssembledTrailGraph
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.TrailGraph
+import app.openhikes.core.model.TrailGraphEdge
+import app.openhikes.core.model.TrailGraphEdgeId
+import app.openhikes.core.model.TrailGraphNode
+import app.openhikes.core.model.TrailPlaceCorridorSearch
+import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailStroke
+import app.openhikes.core.testing.FakeRouteElevationSource
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.FakeTrailLegRouter
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
+import app.openhikes.core.testing.android.FakeTrailDraftRepository
+import app.openhikes.core.testing.android.FakeTrailGraphCoverage
+import app.openhikes.core.testing.android.FakeTrailStopGround
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class TrailMakerDrawingViewModelTest {
+    private val testDispatcher = StandardTestDispatcher()
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(testDispatcher)
+
+    private val overlayState = TrailDraftOverlayState()
+    private val hikeRepository = FakeHikeRepository()
+    private val draft = FakeTrailDraftRepository()
+    private val router = FakeTrailLegRouter()
+    private val ground = FakeTrailStopGround()
+    private val start = GeoCoordinate(47.0, 12.0)
+    private val end = GeoCoordinate(47.01, 12.0)
+    private val stroke = TrailStroke(listOf(start, start.copy(latitude = 47.005, longitude = 12.0001), end), 30.0)
+    private val graph = TrailGraph(
+        nodes = listOf(TrailGraphNode(1, 47.0, 12.0), TrailGraphNode(2, 47.01, 12.0)),
+        edges = listOf(TrailGraphEdge(TrailGraphEdgeId(42, 0), 1, 2, 1112.0, highway = "path"))
+    )
+
+    private fun TestScope.openMaker(provider: FakeTrailGraphProvider): TrailMakerViewModel {
+        val viewModel = TrailMakerViewModel(
+            trailDraftRepository = draft,
+            hikeRepository = hikeRepository,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            trailLegRouter = router,
+            trailGraphProvider = provider,
+            trailGraphCoverage = FakeTrailGraphCoverage(),
+            routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+            stopPlaceSearchSource = FakeStopPlaceSearchSource(),
+            trailStopGround = ground,
+            stopWords = EnglishTrailStopWords,
+            locationFeed = FakeLocationFeed(),
+            clock = TestClock(1_780_000_000_000L),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailDraftOverlayState = overlayState,
+            draftWriteCoordinator = TrailDraftWriteCoordinator(this),
+            placeSources = dormantPlaceSources(),
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun drawsOnlyWhenEnabledAndSavesTheCompleteMatchedPathWithNoShortcutRequests() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val provider = FakeTrailGraphProvider(assembledOverride = {
+            gate.await()
+            AssembledTrailGraph(graph, null, true)
+        })
+        ground.along = { line ->
+            assertThat(line.size).isGreaterThan(3)
+            val hut = TrailPoint("hut", HikeId("none"), line[line.size / 2].coordinate, name = "Hut")
+            TrailPlaceCorridorSearch.kept(listOf(hut), line, emptyList())
+        }
+        val maker = openMaker(provider)
+        val handler = requireNotNull(overlayState.interactionHandler)
+        handler.onStroke(stroke)
+        assertThat(maker.uiState.value.isEmpty).isTrue()
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        assertThat(overlayState.overlay.value?.drawing).isTrue()
+        handler.onStroke(stroke)
+        advanceUntilIdle()
+        assertThat(maker.uiState.value.isRouting).isTrue()
+        assertThat(draft.currentStoredDraft.chosenLegs.single().coordinates).isEqualTo(stroke.coordinates)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(overlayState.overlay.value?.drawing).isFalse()
+        assertThat(draft.currentStoredDraft.waypoints[1].name).isEqualTo("Hut")
+        assertThat(draft.currentStoredDraft.chosenLegs).hasSize(2)
+        assertThat(router.requestedLegs).isEmpty()
+        maker.onAction(TrailMakerAction.OpenSaveDialog)
+        var savedId: HikeId? = null
+        maker.onConfirmSave { savedId = it }
+        advanceUntilIdle()
+        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        assertThat(saved.route.size).isGreaterThan(3)
+        assertThat(saved.route.all { it.longitude == 12.0 }).isTrue()
+    }
+
+    @Test
+    fun changingFollowPathsWhileWaitingDropsTheStaleAnswer() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val provider = FakeTrailGraphProvider(assembledOverride = {
+            gate.await()
+            AssembledTrailGraph(graph, null, true)
+        })
+        val maker = openMaker(provider)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        requireNotNull(overlayState.interactionHandler).onStroke(stroke)
+        advanceUntilIdle()
+        maker.onAction(TrailMakerAction.ToggleSnapToPaths(false))
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(draft.currentStoredDraft.chosenLegs).isEmpty()
+        assertThat(overlayState.overlay.value?.legs?.single()?.coordinates).containsExactly(start, end).inOrder()
+        assertThat(router.requestedLegs).isEmpty()
+    }
+
+    @Test
+    fun aTraceThatArrivesDuringPinDragWaitsAndRespectsTheMovedEnd() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val maker = openMaker(
+            FakeTrailGraphProvider(assembledOverride = {
+                gate.await()
+                AssembledTrailGraph(graph)
+            })
+        )
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        val handler = requireNotNull(overlayState.interactionHandler)
+        handler.onStroke(stroke)
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        assertThat(handler.onBeginPinDrag(1)).isTrue()
+        val moved = end.copy(longitude = 12.02)
+        handler.onMovePinDrag(moved)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(overlayState.overlay.value?.draggedCoordinate).isEqualTo(moved)
+        assertThat(maker.uiState.value.isRouting).isTrue()
+        handler.onEndPinDrag()
+        advanceUntilIdle()
+        assertThat(draft.currentStoredDraft.waypoints.last().coordinate).isEqualTo(moved)
+        assertThat(draft.currentStoredDraft.chosenLegs).isEmpty()
+    }
+
+    @Test
+    fun saveWaitsForAStrokeAlreadyOnTheMap() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val maker = openMaker(
+            FakeTrailGraphProvider(assembledOverride = {
+                gate.await()
+                AssembledTrailGraph(graph, null, true)
+            })
+        )
+        maker.onAction(TrailMakerAction.ToggleDrawing)
+        requireNotNull(overlayState.interactionHandler).onStroke(stroke)
+        maker.onAction(TrailMakerAction.OpenSaveDialog)
+        var savedId: HikeId? = null
+        maker.onConfirmSave { savedId = it }
+        advanceUntilIdle()
+        assertThat(savedId).isNull()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        assertThat(saved.route.size).isGreaterThan(3)
+    }
+}

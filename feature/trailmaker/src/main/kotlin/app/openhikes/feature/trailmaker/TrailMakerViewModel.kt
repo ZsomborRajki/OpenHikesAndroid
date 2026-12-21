@@ -56,6 +56,7 @@ import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailStopSlot
+import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.model.placesOnTheLine
@@ -207,6 +208,16 @@ class TrailMakerViewModel @Inject constructor(
         onRoutingUpdate = ::publishAll
     )
 
+    private var drawingEnabled = false
+    private val drawing = TrailDrawingController(
+        scope = viewModelScope,
+        engine = engine,
+        graph = trailGraphProvider,
+        ground = trailStopGround,
+        dispatcher = defaultDispatcher,
+        onChanged = ::commitLineAndRoute
+    )
+
     private val canMutateDraft: Boolean
         get() = !isRestoring && restoreFailure == null && !isSaving && !isClosing
 
@@ -265,12 +276,20 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     private val mapInteractionHandler = object : TrailDraftMapInteractionHandler {
+        override fun onStroke(stroke: TrailStroke) {
+            if (drawingEnabled && canMutateDraft && stroke.isLine) {
+                droppedPin = null
+                if (selection != null) selectPlace(null)
+                drawing.add(stroke)
+            }
+        }
+
         override fun onDropPin(coordinate: GeoCoordinate, legEnds: TrailLegEnds?) {
             if (isIdleRestoring && restoreFailure == null) {
                 pinDroppedWhileRestoring = TrailDraftDroppedPin(coordinate = coordinate, legEnds = legEnds)
                 return
             }
-            if (!canMutateDraft) return
+            if (!canMutateDraft || drawingEnabled) return
             droppedPin = TrailDraftDroppedPin(coordinate = coordinate, legEnds = legEnds)
             selectPlace(TrailDraftSelection.DroppedPin)
         }
@@ -299,7 +318,7 @@ class TrailMakerViewModel @Inject constructor(
         }
 
         override fun onBeginPinDrag(index: Int): Boolean {
-            if (!canMutateDraft) return false
+            if (!canMutateDraft || drawingEnabled) return false
             val started = engine.beginDrag(index)
             if (started) publishOverlay()
             return started
@@ -406,6 +425,7 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun onEditingOrDialogAction(action: TrailMakerAction) {
         when (action) {
+            TrailMakerAction.ToggleDrawing -> toggleDrawing()
             is TrailMakerAction.DeleteStop -> removeStop(action.waypointId)
             is TrailMakerAction.MoveStop -> moveStop(action.waypointId, action.delta)
             TrailMakerAction.ClosePlaceCard -> selectPlace(null)
@@ -556,7 +576,7 @@ class TrailMakerViewModel @Inject constructor(
             publishUiState()
             return
         }
-        if (engine.isRouting) saveOnceRouted(madeOn, onSaved) else saveDrawing(madeOn, onSaved)
+        if (engine.isRouting || drawing.pending) saveOnceRouted(madeOn, onSaved) else saveDrawing(madeOn, onSaved)
     }
 
     /**
@@ -566,10 +586,12 @@ class TrailMakerViewModel @Inject constructor(
      * saved when the hiker taps Save again knowing it is one.
      */
     private fun saveOnceRouted(madeOn: Long, onSaved: (HikeId) -> Unit) {
+        if (engine.cancelDrag()) publishOverlay()
         val degradedBefore = degradedLegEnds()
         isSaving = true
         publishUiState()
         viewModelScope.launch {
+            drawing.awaitSettled()
             backgroundQueues.awaitRoutingSettled()
             isSaving = false
             // Checked again as the drawing is now, not as it was when Save was tapped.
@@ -801,6 +823,19 @@ class TrailMakerViewModel @Inject constructor(
         }
         resolveLegs(retryingRefusals = false)
         enqueueUnnamedStops()
+    }
+
+    private fun toggleDrawing() {
+        if (!canMutateDraft) return
+        drawingEnabled = !drawingEnabled
+        engine.cancelDrag()
+        if (drawingEnabled) {
+            droppedPin = null
+            selectPlace(null)
+        } else {
+            publishOverlay()
+            publishUiState()
+        }
     }
 
     private fun setTravelMode(mode: TrailTravelMode) {
@@ -1276,6 +1311,7 @@ class TrailMakerViewModel @Inject constructor(
             TrailMakerExit.KeepForLater -> engine.toStoredDraft()
             TrailMakerExit.Discard, is TrailMakerExit.FinishSave -> StoredTrailDraft.Empty
         }
+        drawing.pause()
         isClosing = true
         failedExit = null
         publishUiState()
@@ -1283,6 +1319,7 @@ class TrailMakerViewModel @Inject constructor(
             val written = draftWriteCoordinator.writeAndAwait(trailDraftRepository, snapshot)
             isClosing = false
             if (written.isFailure) {
+                drawing.resume()
                 failedExit = exit
                 if (exit is TrailMakerExit.FinishSave) savedAwaitingClear = exit.hikeId to engine.toStoredDraft()
                 publishAll()
@@ -1470,8 +1507,10 @@ class TrailMakerViewModel @Inject constructor(
     }
 
     private fun publishOverlay() {
+        drawing.updateDrag()
         trailDraftOverlayState.show(
             TrailMakerOverlayBuilder.build(
+                drawing = drawingEnabled,
                 engine = engine,
                 stopLine = TrailStopLine(stopWords, distanceUnit),
                 droppedPin = droppedPin,
@@ -1490,6 +1529,7 @@ class TrailMakerViewModel @Inject constructor(
     private fun publishUiState() {
         uiStateFlow.value = TrailMakerUiStateMapper.map(
             TrailMakerUiProjectionInput(
+                drawing = drawingEnabled,
                 engine = engine,
                 distanceUnit = distanceUnit,
                 routeColoring = routeColoring,

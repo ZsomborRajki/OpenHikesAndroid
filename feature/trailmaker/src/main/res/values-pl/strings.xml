@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Rysuj trasę</string>
+    <string name="trail_draw_hint">Rysuj trasę jednym palcem. Przesuwaj mapę dwoma.</string>
     <string name="trail_maker_title">Nowy szlak</string>
     <string name="trail_maker_save_description">Zapisz szlak</string>
     <string name="trail_maker_close_description">Zamknij kreator szlaków</string>

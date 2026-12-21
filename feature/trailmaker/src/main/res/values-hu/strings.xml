@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Útvonal rajzolása</string>
+    <string name="trail_draw_hint">Az útvonalat egy ujjal rajzolja. A térképet kettővel mozgassa.</string>
     <string name="trail_maker_title">Új útvonal</string>
     <string name="trail_maker_save_description">Útvonal mentése</string>
     <string name="trail_maker_close_description">Útvonalkészítő bezárása</string>

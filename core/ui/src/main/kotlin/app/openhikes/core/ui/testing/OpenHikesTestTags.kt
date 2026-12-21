@@ -330,6 +330,7 @@ object OpenHikesTestTags {
     const val MAP_TRAIL_MAKER_BUTTON = "map-trail-maker-button"
     const val TRAIL_MAKER_SCREEN = "trail-maker-screen"
     const val TRAIL_MAKER_BACK = "trail-maker-back"
+    const val TRAIL_DRAFT_DRAW = "trail-draft-draw"
     const val TRAIL_DRAFT_SAVE = "trail-draft-save"
     const val TRAIL_DRAFT_CLOSE = "trail-draft-close"
     const val TRAIL_DRAFT_MODE = "trail-draft-mode"

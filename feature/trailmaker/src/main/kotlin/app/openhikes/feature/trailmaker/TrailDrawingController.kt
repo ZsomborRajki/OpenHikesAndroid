@@ -1,0 +1,99 @@
+package app.openhikes.feature.trailmaker
+
+import app.openhikes.core.common.HikeTitle
+import app.openhikes.core.data.TrailStopGround
+import app.openhikes.core.model.TrailDraftDrawing
+import app.openhikes.core.model.TrailDraftEngine
+import app.openhikes.core.model.TrailGraphIndex
+import app.openhikes.core.model.TrailGraphProvider
+import app.openhikes.core.model.TrailStroke
+import app.openhikes.core.model.TrailStrokeMatcher
+import app.openhikes.core.model.TrailTrace
+import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Serializes graph reads while the draft immediately owns every stroke, including queued ones. */
+internal class TrailDrawingController(
+    private val scope: CoroutineScope,
+    private val engine: TrailDraftEngine,
+    private val graph: TrailGraphProvider,
+    private val ground: TrailStopGround,
+    private val dispatcher: CoroutineDispatcher,
+    private val onChanged: () -> Unit
+) {
+    private val drawing = TrailDraftDrawing(engine)
+    private val dragging = MutableStateFlow(false)
+    private var reader: Job? = null
+    val pending get() = drawing.next != null
+
+    fun updateDrag() {
+        dragging.value = engine.drag != null
+    }
+
+    fun add(stroke: TrailStroke) {
+        drawing.hold(stroke)
+        onChanged()
+        resume()
+    }
+
+    fun resume() {
+        if (!pending || reader?.isActive == true) return
+        reader = scope.launch {
+            while (true) {
+                val stroke = drawing.next ?: break
+                val network = network()
+                val revision = graph.coverageRevision
+                val trace = withContext(dispatcher) { trace(stroke, network) }
+                // The drag owns an index. Inserting a named stop could move that index under the finger.
+                dragging.first { !it }
+                if (network == network() && revision == graph.coverageRevision) {
+                    drawing.settle(trace)
+                    onChanged()
+                }
+            }
+        }
+    }
+
+    private fun network() = engine.travelMode.trailGraphNetwork.takeIf { engine.snapsToPaths }
+
+    suspend fun awaitSettled() {
+        reader?.join()
+    }
+
+    fun pause() {
+        reader?.cancel()
+        reader = null
+    }
+
+    private suspend fun trace(stroke: TrailStroke, network: TrailGraphIndex.Network?): TrailTrace {
+        if (network == null || !stroke.followsPaths || !graph.isAvailable) return TrailTrace.loose(stroke)
+        val assembled = try {
+            graph.assembledGraphForRuns(listOf(stroke.coordinates), stroke.reachMeters).graph
+        } catch (_: IOException) {
+            null
+        }
+        val trace = if (assembled == null || assembled.isEmpty) {
+            TrailTrace.loose(stroke)
+        } else {
+            TrailStrokeMatcher(TrailGraphIndex(assembled, network)).match(stroke)
+        }
+        return if (trace.pieces.any { it.matched }) {
+            try {
+                val places = ground.placesAlong(trace.line).map { row ->
+                    row.copy(place = row.place.copy(name = HikeTitle.bounded(row.place.name).orEmpty()))
+                }
+                trace.copy(places = places)
+            } catch (_: IOException) {
+                trace
+            }
+        } else {
+            trace
+        }
+    }
+}

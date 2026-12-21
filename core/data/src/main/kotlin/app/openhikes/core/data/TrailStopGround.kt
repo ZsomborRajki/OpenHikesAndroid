@@ -5,8 +5,11 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.ElevationFetchResult
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PlaceSearchArea
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationSource
 import app.openhikes.core.model.TrailGraphProvider
+import app.openhikes.core.model.TrailPlaceCorridorSearch
+import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.TrailStopLandmarks
@@ -40,6 +43,9 @@ interface TrailStopGround {
 
     /** The nearest named place within [TrailStopLandmarks.PLACE_REACH_METERS], or `null`. */
     suspend fun placeName(near: GeoCoordinate): String?
+
+    /** Named stops along a drawn route, from place squares alone. */
+    suspend fun placesAlong(route: List<RouteCoordinate>): List<TrailPlaceRow>
 
     /** The path or hiking route the stop is on, and whether the graph that would say was there. */
     suspend fun trail(at: GeoCoordinate): TrailStopTrail
@@ -83,6 +89,18 @@ internal class LocalTrailStopGround @Inject constructor(
             }
             TrailStopLandmarks.nearestPlaceName(places, near)
         }
+    }
+
+    override suspend fun placesAlong(route: List<RouteCoordinate>): List<TrailPlaceRow> = withContext(ioDispatcher) {
+        if (!readsMapData) return@withContext emptyList()
+        val symbols = TrailPlaceSymbol.entries.toSet()
+        val found = TrailPlaceCorridorSearch.areas(route).flatMap { area ->
+            when (val answer = placeSquares.placesInBoxes(TrailPointQuery.searchBoxes(area), symbols)) {
+                is PlaceSquaresAnswer.Places -> answer.places
+                else -> placeSquares.cachedPlacesNear(area, symbols, TrailPointQuery.MAXIMUM_STORED_RESULTS)
+            }
+        }
+        TrailPlaceCorridorSearch.kept(found.filter { it.name.isNotBlank() }, route, excluding = emptyList())
     }
 
     override suspend fun trail(at: GeoCoordinate): TrailStopTrail {

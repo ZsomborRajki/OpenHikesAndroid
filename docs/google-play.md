@@ -273,7 +273,7 @@ be shared” is not sharing either.
 
 | Host | Run by | What can place the hiker | When | Data safety reading | Privacy policy |
 |---|---|---|---|---|---|
-| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed | Whenever the map or an analysis needs them | First party: collected, not shared | §2, §5 |
+| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker | Whenever the map or an analysis needs them | First party: collected, not shared | §2, §5 |
 | `openhikes.app` | The developer | Nothing: a shared link’s id | When a shared link is opened | Not location | §8 |
 | `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates | Only after the hiker picks the Liberty or OpenStreetMap style; OpenStreetMap’s Map Modes previews show a fixed valley | User-initiated: the hiker chose a style named for its provider. Not shared | §2 |
 | `api.open-meteo.com` | Open-Meteo | **The hiker’s own position**, and places and trails the hiker opens | The hiker’s position **automatically**, at launch and as they move, once location is allowed; a place or trail when the hiker opens it | **Shared**: no action of the hiker asks for the automatic forecast, and no processing terms bind the provider to the developer | §3 |

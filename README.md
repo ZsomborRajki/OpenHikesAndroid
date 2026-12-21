@@ -34,8 +34,10 @@ hike library private on your device.
 - **Health Connect (optional):** Save the hikes you record as hiking sessions
   with their route, distance, climb, and pauses. It’s off until you turn it
   on, and OpenHikes only writes to Health Connect, never reads from it.
-- **Trail planning & route editing:** Draw trails along OpenStreetMap paths,
-  trim or reshape recorded routes, and review trail-matched sections.
+- **Trail planning & route editing** — Tap the pencil in New Trail and draw with
+  one finger. Lift to follow OpenStreetMap paths and add named stops along the
+  way. Move the map with two fingers. You can also trim or reshape recorded
+  routes and review trail-matched sections.
 - **Places, photos, weather & community trails:** Save places and photos along a
   trail (with ZIP archive export and shareable walk photo cards), view
   map-linked Open-Meteo forecasts, and search personal hikes, places, and
