@@ -524,6 +524,10 @@ class TrailWidgetFormatterTest {
 
         val coast = idle.copy(elevationHighMeters = 2.3)
         assertThat(stats(coast).lines.map { it.text }).containsExactly("Lowest 0 m · top 2 m")
+        // A polder's path rounds to sea level, which has no minus sign.
+        val polder = idle.copy(elevationLowMeters = -0.4, elevationHighMeters = -0.1)
+        assertThat(stats(polder).lines.map { it.text }).containsExactly("Lowest 0 m · top 0 m")
+        assertThat(stats(polder).grid.map { it.value }).containsExactly("0 m", "0 m")
     }
 
     @Test
