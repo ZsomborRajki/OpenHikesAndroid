@@ -23,6 +23,7 @@ class WearApplicationConventionPlugin : Plugin<Project> {
                 configureKotlinAndroid(this)
                 defaultConfig.targetSdk = libs.findVersion("targetSdk").get().requiredVersion.toInt()
                 buildFeatures.compose = true
+                configureShippedLocaleFilters(this)
                 configureReleaseVersion(this, FormFactor.WATCH)
                 configureUploadSigning(this)
             }
