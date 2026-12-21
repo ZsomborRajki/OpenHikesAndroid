@@ -7,6 +7,7 @@ import app.openhikes.core.common.weather.OpenMeteoResponseDecoder
 import app.openhikes.core.location.RecordingNotificationBuilder
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.RouteShade
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.network.HttpOpenMeteoWeatherDataSource
@@ -69,6 +70,32 @@ class ReleaseJourneyContractTest {
         val tints = RouteTint.palette.map { hex -> hex.removePrefix("#").toInt(radix = 16) }
 
         assertThat(AppMapLook.HIKE_LINE_PALETTE_RGB).containsExactlyElementsIn(tints).inOrder()
+        assertThat(tints.all(AppMapLook::isHikeLineColor)).isTrue()
+    }
+
+    @Test
+    fun theJourneyRecognizesTheAppsElevationShadesForTheMockWalk() {
+        val shades = RouteShade.scale.take(RouteShade.HARD.step + 1)
+            .map { shade -> shade.hexColor.removePrefix("#").toInt(radix = 16) }
+
+        assertThat(AppMapLook.ELEVATION_SHADE_PALETTE_RGB).containsExactlyElementsIn(shades).inOrder()
+        assertThat(shades.all(AppMapLook::isHikeLineColor)).isTrue()
+    }
+
+    @Test
+    fun theJourneyDoesNotCountBackgroundLandCasingOrHikerDotAsHikeLine() {
+        val otherColors = listOf(
+            AppMapLook.DEFAULT_STYLE_BACKGROUND_RGB,
+            AppMapLook.DEFAULT_STYLE_LAND_RGB,
+            MapLineOutline.OverLightMap.color.toArgb(),
+            0x111516, // Black casing antialiased over the default map background.
+            0x1A73E8 // The hiker dot in MapLibreHikerPositionLayers.
+        )
+
+        for (color in otherColors) {
+            assertWithMessage("Map pixel 0x${(color and RGB).toString(16)} should not count as a hike line")
+                .that(AppMapLook.isHikeLineColor(color)).isFalse()
+        }
     }
 
     @Test
