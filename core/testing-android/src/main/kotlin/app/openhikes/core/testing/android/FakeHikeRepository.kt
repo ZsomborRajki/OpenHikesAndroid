@@ -293,7 +293,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val picked = if (failure != null) {
             GpxParseResult.Failure(failure)
         } else {
-            when (val parse = GpxParser.parseContents(bytes)) {
+            when (val parse = GpxParser.parseContentsForImport(bytes)) {
                 is GpxParseResult.Failure -> parse
                 is GpxParseResult.Success -> GpxTrackPicker.pick(parse.value, fileName, chooser, EnglishHikeTitleWords)
             }

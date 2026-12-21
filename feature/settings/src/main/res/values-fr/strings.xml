@@ -47,7 +47,7 @@
     <string name="settings_github">Projet sur GitHub</string>
     <string name="settings_open_external_link">S’ouvre dans le navigateur</string>
     <string name="settings_version_label">Version</string>
-    <string name="settings_about_footer">Donnez votre avis ou signalez un problème sur GitHub. Merci d’indiquer la version ci-dessus.</string>
+    <string name="settings_about_footer">Pour obtenir de l’aide ou donner votre avis, ouvrez la rubrique Assistance. Merci d’indiquer la version ci-dessus.</string>
     <string name="settings_save_error_message">Impossible d’enregistrer le réglage. Vérifiez l’espace de stockage disponible et réessayez.</string>
     <string name="settings_save_error_retry">Réessayer</string>
     <string name="settings_save_error_dismiss">Fermer</string>
@@ -141,6 +141,10 @@
     <string name="settings_restore_error_too_large">Cette sauvegarde est trop volumineuse pour être restaurée. Libérez de l’espace, puis réessayez.</string>
     <string name="settings_restore_error_unreadable">Impossible de lire cette sauvegarde. Elle est peut-être endommagée ou incomplète.</string>
     <string name="settings_restore_error_save">Toutes les randonnées restaurées n’ont pas pu être enregistrées. Vérifiez l’espace disponible, puis restaurez à nouveau pour ajouter le reste.</string>
+    <string name="settings_remove_recovery_files">Supprimer les fichiers d’origine de la bibliothèque</string>
+    <string name="settings_recovery_files_summary">Ces fichiers ont été conservés lors de la récupération de votre bibliothèque à partir d’une sauvegarde.</string>
+    <string name="settings_remove_recovery_confirm">Supprimer définitivement les bases de données et les photos d’origine mises de côté lors de la récupération ?</string>
+    <string name="settings_remove_recovery_failed">Impossible de supprimer tous les fichiers d’origine de la bibliothèque. Réessayez.</string>
     <string name="settings_library_unavailable_error">OpenHikes n’a pas pu ouvrir ses randonnées enregistrées : la sauvegarde et la restauration sont désactivées pour l’instant. Vos randonnées enregistrées n’ont pas été modifiées.</string>
     <string name="settings_backup_outcome_dismiss">Fermer</string>
     <string name="settings_save_error_single_message">Impossible d’enregistrer « %1$s ». Vérifiez l’espace disponible et réessayez.</string>

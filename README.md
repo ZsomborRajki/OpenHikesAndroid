@@ -5,6 +5,8 @@ with Kotlin, Jetpack Compose, Material 3 Expressive, Jetpack Navigation 3, and
 MapLibre Compose. It requires no account, includes no telemetry, and keeps your
 hike library private on your device.
 
+Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bug-reports).
+
 ## What’s included
 
 - **Offline-ready maps & terrain:** Free OpenHikes vector, terrain, and dark map
@@ -175,12 +177,6 @@ module layout and subsystem details.
   [docs/terms.md](docs/terms.md) are the Android record the first two are
   updated from.
 
-## Feedback & license
-
-Visiting from **Settings → About → Project on GitHub**? Report bugs or share
-feedback in
-[GitHub Issues](https://github.com/ZsomborRajki/OpenHikesAndroid/issues), and
-please include the version shown under **Settings → About → Version** along with
-your Android version.
+## License
 
 Licensed under the [MIT License](LICENSE).

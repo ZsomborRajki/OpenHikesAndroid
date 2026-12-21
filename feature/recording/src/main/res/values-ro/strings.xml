@@ -57,6 +57,8 @@
     <string name="recording_kept_unreadable_body">OpenHikes nu a putut citi drumeția care așteaptă pe acest dispozitiv. Rămâne așa cum este, iar OpenHikes reîncearcă la fiecare deschidere, sau când atingeți Reîncercați. Până atunci nu puteți înregistra altă drumeție, pentru că ar înlocui-o. Abandonați-o pentru a înregistra o drumeție nouă.</string>
     <string name="recording_kept_actions_hint">Distribuiți-o ca fișier GPX pentru a păstra acum o copie; rămâne aici. Abandonați-o pentru a înregistra în schimb o drumeție nouă.</string>
     <string name="recording_kept_share_gpx">Distribuie fișierul GPX</string>
+    <string name="recording_kept_share_without_photos">Fișierul GPX include traseul și locurile disponibile. Fotografiile și locațiile lor sunt omise.</string>
+    <string name="recording_kept_share_track_only">Fișierul GPX include doar traseul. Locurile nu sunt disponibile. Fotografiile și locațiile lor sunt omise.</string>
     <string name="recording_kept_share_failed">Drumeția nu a putut fi pregătită pentru distribuire. Reîncercați.</string>
     <string name="recording_kept_discard_title">Abandonați această drumeție?</string>
     <string name="recording_kept_discard_body">„%1$s” va fi eliminată de pe acest dispozitiv și nu va fi adăugată la drumețiile salvate. Această acțiune nu poate fi anulată.</string>

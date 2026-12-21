@@ -57,6 +57,8 @@
     <string name="recording_kept_unreadable_body">OpenHikes non ha potuto leggere l’escursione che attende su questo dispositivo. Resta com’è, e OpenHikes riprova a ogni apertura, oppure quando tocchi Riprova. Fino ad allora non si può registrare un’altra escursione, perché la sostituirebbe. Scartala per registrare una nuova escursione.</string>
     <string name="recording_kept_actions_hint">Condividila come file GPX per tenerne subito una copia; resta qui. Scartala per registrare invece una nuova escursione.</string>
     <string name="recording_kept_share_gpx">Condividi file GPX</string>
+    <string name="recording_kept_share_without_photos">Il file GPX include il percorso e i luoghi disponibili. Le foto e le relative posizioni sono escluse.</string>
+    <string name="recording_kept_share_track_only">Il file GPX include solo il percorso. I luoghi non sono disponibili. Le foto e le relative posizioni sono escluse.</string>
     <string name="recording_kept_share_failed">Impossibile preparare l’escursione per la condivisione. Riprova.</string>
     <string name="recording_kept_discard_title">Scartare questa escursione?</string>
     <string name="recording_kept_discard_body">«%1$s» verrà rimossa da questo dispositivo e non sarà aggiunta alle escursioni salvate. L’operazione non può essere annullata.</string>

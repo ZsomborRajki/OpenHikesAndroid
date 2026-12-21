@@ -43,6 +43,9 @@
     <string name="library_storage_temporary_body">OpenHikes non ha potuto aprire le escursioni salvate. Questo avvio usa uno spazio temporaneo, quindi le modifiche non sopravvivranno a un nuovo avvio. I dati esistenti non sono stati toccati.</string>
     <string name="library_storage_temporary_recording">Un’eccezione: un’escursione che registri ora resta su questo dispositivo e verrà aggiunta da sola alle escursioni salvate quando OpenHikes potrà riaprirle. Può attendere così una sola escursione, quindi non se ne può registrare un’altra finché non viene salvata o non la scarti.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
+    <string name="library_recovery_offer">Il file della libreria è danneggiato. Scegli un backup di OpenHikes per recuperare le tue escursioni. Puoi rimuovere i file originali in seguito dalle impostazioni.</string>
+    <string name="library_recovery_ready">Il backup è stato ripristinato. Le tue escursioni appariranno al prossimo avvio di OpenHikes.</string>
+    <string name="library_recovery_failed">Impossibile recuperare la libreria. I file originali sono stati conservati.</string>
     <string name="map_search_area_label">Cerca in questa zona</string>
     <string name="map_search_area_searching">Ricerca…</string>
     <string name="walk_started_pill_label">Escursione iniziata su %1$s</string>
