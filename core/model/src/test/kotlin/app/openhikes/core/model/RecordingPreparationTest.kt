@@ -123,6 +123,21 @@ class RecordingPreparationTest {
     }
 
     @Test
+    fun heightsCarriedFromATrailDoNotMakeZeroFixesLookMeasured() {
+        val points = listOf(
+            heightFix(0L, 500.0, flags = RecordingPointFlags.CARRIED),
+            heightFix(10L, 510.0, flags = RecordingPointFlags.CARRIED),
+            heightFix(20L, 0.0),
+            heightFix(30L, -0.0)
+        )
+
+        val saved = RecordingPreparation.prepareForSave(points, baseMillis) as RecordingPreparationResult.Success
+
+        assertThat(saved.prepared.route.map { it.elevationMeters }).containsExactly(500.0, 510.0, null, null).inOrder()
+        assertThat(saved.prepared.elevationLossMeters).isEqualTo(0.0)
+    }
+
+    @Test
     fun requiresAtLeastOneUnpausedDrawableLegToPrepareOrOfferSave() {
         val first = RecordingPoint(47.71800, 12.83100, baseMillis, 5.0)
         val resumedElsewhere = RecordingPoint(

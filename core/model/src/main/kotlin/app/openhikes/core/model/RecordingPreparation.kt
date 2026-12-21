@@ -170,9 +170,11 @@ object RecordingPreparation {
     }
 
     private fun normalizedForSave(points: List<RecordingPoint>): List<RecordingPoint> =
-        PlausibleElevation.clearingPlaceholderZeros(normalizedPoints(points), RecordingPoint::elevationMeters) {
-            if (it.hasFlag(RecordingPointFlags.CARRIED)) it else it.copy(elevationMeters = null)
-        }
+        PlausibleElevation.clearingPlaceholderZeros(
+            points = normalizedPoints(points),
+            elevationOf = { point -> if (point.hasFlag(RecordingPointFlags.CARRIED)) null else point.elevationMeters },
+            clearElevation = { it.copy(elevationMeters = null) }
+        )
 
     fun normalizedPoints(points: List<RecordingPoint>): List<RecordingPoint> {
         if (points.isEmpty()) return emptyList()

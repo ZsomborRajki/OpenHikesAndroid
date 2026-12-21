@@ -14,9 +14,9 @@ object PlausibleElevation {
         ?.takeIf { it.isFinite() && it in MIN_ELEVATION_METERS..MAX_ELEVATION_METERS }
 
     /**
-     * Clears zero readings when the whole line has no other finite elevation. Some loggers
+     * Clears zero readings when [elevationOf] returns no nonzero finite reading. Some loggers
      * and mock locations write zero for missing altitude. Use this at import or recording
-     * save, where the source is known. [clearElevation] can keep heights carried from a trail.
+     * save, where the source is known. Return `null` from [elevationOf] for heights carried from a trail.
      */
     fun <T> clearingPlaceholderZeros(points: List<T>, elevationOf: (T) -> Double?, clearElevation: (T) -> T): List<T> {
         var hasZero = false
