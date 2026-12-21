@@ -10,6 +10,8 @@ internal data class RawGpxPoint(
     val longitude: Double?,
     val elevationMeters: Double?,
     val timestampEpochMillis: Long?,
+    /** The file gave a time, but not one a person can have walked at, so [timestampEpochMillis] is `null`. */
+    val hasImplausibleTime: Boolean = false,
     val name: String? = null,
     val symbol: String? = null,
     val note: String? = null,
