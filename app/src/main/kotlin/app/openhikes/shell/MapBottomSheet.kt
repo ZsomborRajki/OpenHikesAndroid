@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.openhikes.R
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +88,8 @@ private const val DRAG_POSITIONAL_THRESHOLD = 0.4f
  * down on a list already at its top lowers the sheet. See [SheetNestedScrollConnection].
  *
  * [content] is given the sheet's top edge as it moves, to be read while measuring or drawing only.
+ * It and the edge [onSheetTopOffsetChange] reports are each one lambda for the sheet's life, so a
+ * new detent never recomposes the map and the chrome docked to the sheet.
  *
  * [isHidden] slides the sheet below the window, keeping its detent and content, while the hiker
  * looks at the bare map. The top edge it reports for docking map chrome then rests on the
@@ -105,7 +108,6 @@ fun MapBottomSheet(
 ) {
     val density = LocalDensity.current
     val bottomPadding = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
-    val currentOnDetentChange by rememberUpdatedState(onDetentChange)
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullHeightPx = with(density) { maxHeight.toPx() }
@@ -119,13 +121,19 @@ fun MapBottomSheet(
         val draggableState = rememberSyncedSheetState(
             detent = detent,
             anchors = anchors,
-            onDetentChange = currentOnDetentChange
+            onDetentChange = onDetentChange
         )
 
-        val restingTopPx: () -> Float = remember(draggableState, anchors, detent) {
+        // Read as state inside the lambdas below, which must stay the same ones: whoever holds the
+        // sheet's top edge would otherwise run again for every new detent or window inset.
+        val currentAnchors by rememberUpdatedState(anchors)
+        val currentDetent by rememberUpdatedState(detent)
+        val currentFullHeightPx by rememberUpdatedState(fullHeightPx)
+        val currentBottomInsetPx by rememberUpdatedState(bottomInsetPx)
+        val restingTopPx: () -> Float = remember(draggableState) {
             {
                 val offset = draggableState.offset
-                if (offset.isNaN()) anchors.positionOf(detent) else offset
+                if (offset.isNaN()) currentAnchors.positionOf(currentDetent) else offset
             }
         }
         val hideFraction = animateFloatAsState(
@@ -134,11 +142,11 @@ fun MapBottomSheet(
             label = "sheetHide"
         )
         // Read while placing only, so sliding the sheet away never recomposes it or map chrome.
-        val currentTopPx: () -> Float = remember(restingTopPx, hideFraction, fullHeightPx) {
-            { lerp(restingTopPx(), fullHeightPx, hideFraction.value) }
+        val currentTopPx: () -> Float = remember(restingTopPx, hideFraction) {
+            { lerp(restingTopPx(), currentFullHeightPx, hideFraction.value) }
         }
-        val dockTopPx: () -> Float = remember(restingTopPx, hideFraction, fullHeightPx, bottomInsetPx) {
-            { lerp(restingTopPx(), fullHeightPx - bottomInsetPx, hideFraction.value) }
+        val dockTopPx: () -> Float = remember(restingTopPx, hideFraction) {
+            { lerp(restingTopPx(), currentFullHeightPx - currentBottomInsetPx, hideFraction.value) }
         }
         LaunchedEffect(dockTopPx) { onSheetTopOffsetChange(dockTopPx) }
 
@@ -229,7 +237,7 @@ private fun MapBottomSheetSurface(
     val nestedScrollConnection = rememberSheetNestedScrollConnection(draggableState, flingBehavior)
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.mapSheetSurface,
         shape = RoundedCornerShape(topStart = SheetCornerRadius, topEnd = SheetCornerRadius),
         shadowElevation = SheetElevation,
         modifier = Modifier
@@ -454,6 +462,6 @@ private fun SheetDragHandle(
             .testTag(OpenHikesTestTags.SHEET_DRAG_HANDLE),
         contentAlignment = Alignment.Center
     ) {
-        BottomSheetDefaults.DragHandle()
+        BottomSheetDefaults.DragHandle(width = 40.dp, color = MaterialTheme.colorScheme.outline)
     }
 }

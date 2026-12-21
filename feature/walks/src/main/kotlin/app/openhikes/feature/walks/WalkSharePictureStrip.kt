@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -59,6 +60,26 @@ private const val LOADING_VEIL_OPACITY = 0.45f
 /** The strip's thickness: a tile and the room round it. */
 internal val WalkSharePictureStripThickness = TileSide + StripPadding * 2
 
+/** What the strip shows of the card's state, so that arranging the boxes leaves it alone. */
+@Immutable
+internal data class WalkSharePictureStripState(
+    val offeredPhotos: List<HikePhoto>,
+    val pictureSource: WalkSharePictureSource?,
+    val loadingSource: WalkSharePictureSource?,
+    val tintHex: String,
+    val isRouteReady: Boolean
+) {
+    companion object {
+        fun of(uiState: WalkShareUiState) = WalkSharePictureStripState(
+            offeredPhotos = uiState.offeredPhotos,
+            pictureSource = uiState.pictureSource,
+            loadingSource = uiState.loadingSource,
+            tintHex = uiState.tintHex,
+            isRouteReady = uiState.isRouteReady
+        )
+    }
+}
+
 /**
  * The pictures a share card can be drawn on, in a strip beside the card: the trail's map, the
  * hike's own photographs (the walk's first), and the photo library.
@@ -70,7 +91,7 @@ internal val WalkSharePictureStripThickness = TileSide + StripPadding * 2
  */
 @Composable
 internal fun WalkSharePictureStrip(
-    uiState: WalkShareUiState,
+    state: WalkSharePictureStripState,
     isUpright: Boolean,
     loadThumbnailBytes: suspend (HikePhoto) -> ByteArray?,
     onAction: (WalkShareAction) -> Unit,
@@ -81,20 +102,20 @@ internal fun WalkSharePictureStrip(
         item(key = "map") {
             WalkShareStripTile(
                 source = WalkSharePictureSource.Map,
-                uiState = uiState,
+                state = state,
                 label = stringResource(R.string.walk_share_map),
                 onClick = { onAction(WalkShareAction.ShowMap) },
                 modifier = Modifier.testTag(OpenHikesTestTags.WALK_SHARE_MAP)
             ) {
-                val tint = parseHexColorOrDefault(uiState.tintHex, Color.White).toOpaque()
+                val tint = parseHexColorOrDefault(state.tintHex, Color.White).toOpaque()
                 WalkSharePlainLayer(tint = tint)
                 TileIcon(OpenHikesIcons.Map)
             }
         }
-        itemsIndexed(items = uiState.offeredPhotos, key = { _, photo -> photo.id }) { index, photo ->
+        itemsIndexed(items = state.offeredPhotos, key = { _, photo -> photo.id }) { index, photo ->
             WalkShareStripTile(
                 source = WalkSharePictureSource.Photo(photo.id),
-                uiState = uiState,
+                state = state,
                 label = stringResource(R.string.walk_share_photo_tile_description, index + 1),
                 onClick = { onAction(WalkShareAction.SelectHikePhoto(photo)) },
                 modifier = Modifier.testTag(OpenHikesTestTags.walkSharePhoto(index))
@@ -105,7 +126,7 @@ internal fun WalkSharePictureStrip(
         item(key = "library") {
             WalkShareStripTile(
                 source = WalkSharePictureSource.Library,
-                uiState = uiState,
+                state = state,
                 label = stringResource(R.string.walk_share_choose_from_library),
                 onClick = onPickFromLibrary,
                 modifier = Modifier.testTag(OpenHikesTestTags.WALK_SHARE_LIBRARY)
@@ -139,14 +160,14 @@ internal fun WalkSharePictureStrip(
 @Composable
 private fun WalkShareStripTile(
     source: WalkSharePictureSource,
-    uiState: WalkShareUiState,
+    state: WalkSharePictureStripState,
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isChosen = uiState.pictureSource == source
-    val isLoading = uiState.loadingSource == source
+    val isChosen = state.pictureSource == source
+    val isLoading = state.loadingSource == source
     val shape = RoundedCornerShape(TileCornerRadius)
     Box(
         contentAlignment = Alignment.Center,
@@ -154,7 +175,7 @@ private fun WalkShareStripTile(
             .size(TileSide)
             .clip(shape)
             .border(width = ChosenRingWidth, color = if (isChosen) Color.White else Color.Transparent, shape = shape)
-            .clickable(enabled = uiState.isRouteReady, role = Role.Button, onClick = onClick)
+            .clickable(enabled = state.isRouteReady, role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = label
                 role = Role.Button

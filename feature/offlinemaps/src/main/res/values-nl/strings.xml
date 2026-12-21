@@ -40,9 +40,6 @@
     <string name="offline_maps_removal_failed_advice">Controleer de beschikbare opslag en probeer het opnieuw.</string>
     <string name="offline_maps_search_empty_title">Geen resultaten voor ‘%1$s’</string>
     <string name="offline_maps_search_empty_body">Zoek op de naam van een land of regio.</string>
-    <string name="offline_maps_status_waiting_wifi">Wachten op wifi</string>
-    <string name="offline_maps_status_downloading">%1$s van %2$s</string>
-    <string name="offline_maps_status_checking">Controleren…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Gedownload met hoogtegegevens · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Gedownload zonder hoogtegegevens · %1$s</string>
     <string name="offline_maps_status_update_available">Update beschikbaar · %1$s</string>
@@ -75,5 +72,4 @@
     <string name="offline_maps_refresh_retry_description">Opnieuw proberen landen te vernieuwen</string>
     <string name="offline_maps_refreshing">Vernieuwen…</string>
     <string name="offline_maps_refreshing_description">Landen vernieuwen</string>
-    <string name="offline_maps_status_paused_conserving">Gepauzeerd tot Batterijbesparing uit staat en het apparaat is afgekoeld</string>
 </resources>

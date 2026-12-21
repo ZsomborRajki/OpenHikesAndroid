@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -35,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -63,11 +66,13 @@ class TopSearchJourneyTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun searchPillFloatsOverTheMapWithSettingsAndStaysUsableAboveTheExpandedSheet() {
         ActivityScenario.launch<MainActivity>(searchIntent()).use { _ ->
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
             val root = composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT).getUnclippedBoundsInRoot()
             val pill = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).getUnclippedBoundsInRoot()
+            assertThat(visibleSearchHeight()).isEqualTo(48.dp)
             val settings = composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON)
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
@@ -93,6 +98,27 @@ class TopSearchJourneyTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN), WAIT_MILLIS)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h880dp-port", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun largeTextGrowsTheSearchPillAndLeavesRoomForTheChipsAndSettings() {
+        ActivityScenario.launch<MainActivity>(searchIntent()).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
+            val pill = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).getUnclippedBoundsInRoot()
+            val settings = composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val chip = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertThat(visibleSearchHeight()).isGreaterThan(48.dp)
+            assertThat(settings.height).isAtLeast(48.dp)
+            assertThat(chip.top).isAtLeast(pill.bottom)
+            openSearchAndType("Königssee")
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertTextContains("Königssee")
         }
     }
 
@@ -219,6 +245,11 @@ class TopSearchJourneyTest {
      */
     private fun enterTouchMode() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+    }
+
+    // Measure the visible pill. The untrimmed Material text field includes extra vertical padding.
+    private fun visibleSearchHeight() = with(composeRule.density) {
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).fetchSemanticsNode().boundsInRoot.height.toDp()
     }
 
     private fun openSearchAndType(text: String) {

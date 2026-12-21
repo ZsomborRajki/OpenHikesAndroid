@@ -151,7 +151,7 @@
     <string name="first_run_tip_maker_route_choice_title">Másik út választása</string>
     <string name="first_run_tip_maker_route_choice_message">Koppintson egy alternatíva időbuborékára, hogy azt az útvonalat használja.</string>
     <string name="activity_walk_start_refused_title">Nem sikerült elindítani a túrát</string>
-    <string name="activity_walk_start_refused_body">A túra nem indult el. Próbáld újra egy pillanat múlva.</string>
+    <string name="activity_walk_start_refused_body">A túra nem indult el. Egy pillanat múlva próbálja meg újra elindítani.</string>
     <string name="sheet_action_junction_warnings_unavailable_state">A hangos útmutatás nem érhető el</string>
     <string name="sheet_action_junction_warnings_unavailable_language">A hangos figyelmeztetések ezen a nyelven nem érhetők el.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">A hangos figyelmeztetések jelenleg nem érhetők el.</string>
@@ -266,4 +266,9 @@
     <string name="place_filter_save_dismiss">Bezárás</string>
     <string name="place_filter_save_try_again">Újrapróbálkozás</string>
     <string name="community_listing_route_not_loaded">Útvonal nincs betöltve</string>
+
+    <string name="offline_download_status_waiting_wifi">Várakozás Wi-Fi-re</string>
+    <string name="offline_download_status_paused_conserving">Szüneteltetve, amíg az akkumulátorkímélő ki nem kapcsol és az eszköz le nem hűl</string>
+    <string name="offline_download_status_downloading">%1$s / %2$s</string>
+    <string name="offline_download_status_checking">Ellenőrzés…</string>
 </resources>
