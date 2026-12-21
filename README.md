@@ -5,6 +5,8 @@ with Kotlin, Jetpack Compose, Material 3 Expressive, Jetpack Navigation 3, and
 MapLibre Compose. It requires no account, includes no telemetry, and keeps your
 hike library private on your device.
 
+Testing a beta? [Get help or send feedback](CONTRIBUTING.md#beta-feedback-and-bug-reports).
+
 ## What’s included
 
 - **Offline-ready maps & terrain:** Free OpenHikes vector, terrain, and dark map
@@ -34,8 +36,10 @@ hike library private on your device.
 - **Health Connect (optional):** Save the hikes you record as hiking sessions
   with their route, distance, climb, and pauses. It’s off until you turn it
   on, and OpenHikes only writes to Health Connect, never reads from it.
-- **Trail planning & route editing:** Draw trails along OpenStreetMap paths,
-  trim or reshape recorded routes, and review trail-matched sections.
+- **Trail planning & route editing** — Tap the pencil in New Trail and draw with
+  one finger. Lift to follow OpenStreetMap paths and add named stops along the
+  way. Move the map with two fingers. You can also trim or reshape recorded
+  routes and review trail-matched sections.
 - **Places, photos, weather & community trails:** Save places and photos along a
   trail (with ZIP archive export and shareable walk photo cards), view
   map-linked Open-Meteo forecasts, and search personal hikes, places, and
@@ -175,12 +179,6 @@ module layout and subsystem details.
   [docs/terms.md](docs/terms.md) are the Android record the first two are
   updated from.
 
-## Feedback & license
-
-Visiting from **Settings → About → Project on GitHub**? Report bugs or share
-feedback in
-[GitHub Issues](https://github.com/ZsomborRajki/OpenHikesAndroid/issues), and
-please include the version shown under **Settings → About → Version** along with
-your Android version.
+## License
 
 Licensed under the [MIT License](LICENSE).

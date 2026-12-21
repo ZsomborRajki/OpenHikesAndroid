@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Dessiner l’itinéraire</string>
+    <string name="trail_draw_hint">Dessinez l’itinéraire avec un doigt. Déplacez la carte avec deux.</string>
     <string name="trail_maker_title">Nouveau sentier</string>
     <string name="trail_maker_save_description">Enregistrer le sentier</string>
     <string name="trail_maker_close_description">Fermer le créateur de sentier</string>

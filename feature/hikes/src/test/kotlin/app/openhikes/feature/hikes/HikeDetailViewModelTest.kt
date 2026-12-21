@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
@@ -112,8 +113,8 @@ class HikeDetailViewModelTest {
 
             viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.GPX))
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().pendingExport?.xml).contains("Sunny Loop")
-            viewModel.onExportDestinationPicked("content://exports/out.gpx")
+            assertThat(viewModel.saveRequest.value?.fileName).startsWith("Sunny Loop-")
+            viewModel.deliverPickedDocument("content://exports/out.gpx")
             advanceUntilIdle()
             assertThat(expectMostRecentItem().exportSuccess).isTrue()
             assertThat(repo.lastExportedUri?.first).isEqualTo("content://exports/out.gpx")
@@ -300,24 +301,23 @@ class HikeDetailViewModelTest {
 
             viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
             advanceUntilIdle()
-            val requested = expectMostRecentItem()
-            assertThat(requested.pendingArchiveFileName).isNotNull()
-            assertThat(requested.pendingArchiveFileName).startsWith("Thumsee Loop-")
-            assertThat(requested.pendingArchiveFileName).endsWith(".zip")
+            assertThat(viewModel.saveRequest.value?.fileName).isNotNull()
+            assertThat(viewModel.saveRequest.value?.fileName).startsWith("Thumsee Loop-")
+            assertThat(viewModel.saveRequest.value?.fileName).endsWith(".zip")
             assertThat(repo.exportHikeArchiveCalls).isEqualTo(0)
             assertThat(repo.exportHikeArchiveToUriCalls).isEqualTo(0)
 
             // Cancelling the document picker never builds the ZIP archive.
-            viewModel.onArchiveExportDestinationPicked(null)
+            viewModel.deliverPickedDocument(null)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().pendingArchiveFileName).isNull()
+            assertThat(viewModel.saveRequest.value).isNull()
             assertThat(repo.exportHikeArchiveCalls).isEqualTo(0)
             assertThat(repo.exportHikeArchiveToUriCalls).isEqualTo(0)
 
             // Picking a destination streams the archive exactly once.
             viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
             advanceUntilIdle()
-            viewModel.onArchiveExportDestinationPicked("content://exports/thumsee.zip")
+            viewModel.deliverPickedDocument("content://exports/thumsee.zip")
             advanceUntilIdle()
             assertThat(expectMostRecentItem().exportSuccess).isTrue()
             assertThat(repo.exportHikeArchiveCalls).isEqualTo(0)
@@ -698,6 +698,7 @@ class HikeDetailViewModelTest {
         launchConfigHolder: LaunchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
         commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false)
     ): HikeDetailViewModel = HikeDetailViewModel(
+        savedState = SavedStateHandle(),
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
         appReviewPrompt = FakeAppReviewPrompt(),
@@ -751,4 +752,10 @@ class HikeDetailViewModelTest {
             RouteCoordinate(47.7200, 12.8320, elevationMeters = 560.0, timestampEpochMillis = 600_000L)
         )
     )
+}
+
+internal fun HikeDetailViewModel.deliverPickedDocument(uri: String?) {
+    val request = checkNotNull(saveRequest.value)
+    check(claimSaveDocumentLaunch(request.id))
+    onSaveDocumentResult(request.id, uri)
 }

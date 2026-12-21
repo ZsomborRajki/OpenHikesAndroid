@@ -9,6 +9,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.photos.HikeArchiveLimits
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
@@ -95,7 +96,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     private val hikeLocalStateDao: HikeLocalStateDao,
     private val photoStore: HikePhotoStore,
     photoLibraryMirror: PhotoLibraryMirror,
-    photoFileIo: PhotoFileIo,
+    private val photoFileIo: PhotoFileIo,
     commonsPhotoSource: CommonsPhotoSource,
     communityStagingManager: CommunityStagingManager,
     gpxFileSource: GpxFileSource,
@@ -110,8 +111,15 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         clock = clock,
         ioDispatcher = ioDispatcher
     ),
-    shareCache: ShareCache = ShareCache(context, clock, ioDispatcher, sweepScheduler = {})
+    shareCache: ShareCache = ShareCache(context, clock, ioDispatcher, sweepScheduler = {}),
+    recordingDraftPlacesJournal: RecordingDraftPlacesJournal = RecordingDraftPlacesJournal { _, _ ->
+        Result.success(false)
+    },
+    libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : HikeRepository {
+    private val gpxSaveSnapshots =
+        GpxSaveSnapshotStore(File(context.cacheDir, "gpx_save_snapshots"), clock, ioDispatcher, photoFileIo)
+
     private val hasSeededFixture = AtomicBoolean(false)
     private val hasConsumedFirstSaveFailure = AtomicBoolean(false)
     internal var singleHikeArchiveLimits: HikeArchiveLimits = HikeArchiveLimits()
@@ -199,7 +207,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikePhotoDao = hikePhotoDao,
         clock = clock,
         shouldFailFirstSave = shouldFailFirstSave,
-        ioDispatcher = ioDispatcher
+        ioDispatcher = ioDispatcher,
+        recordingJournal = recordingDraftPlacesJournal,
+        libraryStorage = libraryStorage
     )
     private val communityImportStore = CommunityImportStore(
         database = database,
@@ -348,6 +358,17 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         val exported = exportHike(hikeId).getOrElse { return Result.failure(it) }
         return gpxFileSink.write(uriString, exported.xml)
     }
+
+    override suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<String> = withHike(hikeId) {
+        gpxSaveSnapshots.prepare(it, requestId)
+    }
+
+    override suspend fun writePreparedGpxSave(requestId: String, uriString: String): Result<Unit> =
+        gpxSaveSnapshots.write(requestId, uriString)
+
+    override suspend fun discardPreparedGpxSave(requestId: String) = gpxSaveSnapshots.discard(requestId)
+
+    override suspend fun deleteEmptyExportDocument(uriString: String) = photoFileIo.deleteUriIfEmpty(uriString)
 
     override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> = withContext(ioDispatcher) {
         val failSave = shouldFailFirstSave()
@@ -784,8 +805,13 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         uriString: String,
         allowedMissingPhotoIds: Set<String>,
         requiredPhotoIds: Set<String>
-    ): Result<Unit> = withHike(hikeId) {
-        hikePhotoImportStore.exportHikeArchiveToUri(it, uriString, allowedMissingPhotoIds, requiredPhotoIds)
+    ): Result<Unit> {
+        val hike = observeHike(hikeId).first()
+        if (hike == null) {
+            deleteEmptyExportDocument(uriString)
+            return Result.failure(NoSuchElementException("Hike not found: $hikeId"))
+        }
+        return hikePhotoImportStore.exportHikeArchiveToUri(hike, uriString, allowedMissingPhotoIds, requiredPhotoIds)
     }
 
     override suspend fun prepareShareFile(

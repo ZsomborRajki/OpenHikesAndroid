@@ -5,11 +5,11 @@ import app.openhikes.core.common.photos.HikeArchivePhotoAvailability
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.DistanceUnit
-import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeWalk
@@ -71,6 +71,7 @@ data class HikeDetailUiState(
     val hikeId: HikeId,
     val hike: Hike? = null,
     val profile: RouteProfile? = null,
+    val lineSketch: HikeLineSketch? = null,
     val statistics: HikeRouteStatistics? = null,
     val routeSegments: List<RouteSegment> = emptyList(),
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
@@ -98,11 +99,9 @@ data class HikeDetailUiState(
      * the hike, the settings or the walk say.
      */
     val shownControlValues: Map<HikeControl, Boolean> = emptyMap(),
-    val pendingExport: ExportedGpx? = null,
-    val pendingArchiveFileName: String? = null,
     val archivePhotosPrompt: HikeArchivePhotosPrompt? = null,
     val exportSuccess: Boolean = false,
-    val isPreparingArchive: Boolean = false,
+    val isPreparingDocument: Boolean = false,
     val share: HikeShareState = HikeShareState(),
     val orderedPhotos: List<HikePhoto> = emptyList(),
     val anchoredPhotoCount: Int = 0,
@@ -144,6 +143,7 @@ enum class HikeDetailError {
     RENAME_FAILED,
     DELETE_FAILED,
     EXPORT_FAILED,
+    EXPORT_EXPIRED,
     SHARE_FAILED,
     ARCHIVE_TOO_LARGE,
     KEPT_TILES_DELETE_FAILED
@@ -242,7 +242,7 @@ sealed interface HikePlaceAction {
     data class SetShowPlacePins(val enabled: Boolean) : HikePlaceAction
     data object OpenPlacesAround : HikePlaceAction
 
-    /** Start placing a new place where the map is looking, from the sheet's action row. */
+    /** Start placing a new place where the map is looking, from the hike’s action row. */
     data object AddPlaceOnMap : HikePlaceAction
 }
 

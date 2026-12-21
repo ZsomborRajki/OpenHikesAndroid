@@ -79,6 +79,7 @@
     <string name="hikes_control_save_failed_error">Не вдалося зберегти «%1$s». Перевірте вільне місце й спробуйте ще раз.</string>
     <string name="hikes_control_save_try_again">Ще раз</string>
     <string name="hikes_export_failed_error">Не вдалося експортувати цей файл GPX. Спробуйте ще раз.</string>
+    <string name="hikes_export_expired_error">Термін дії експорту минув. Знову виберіть збереження у Файли.</string>
     <string name="hikes_export_success_message">Файл GPX збережено.</string>
     <string name="hike_detail_not_found">Цього походу більше немає у вашій бібліотеці.</string>
     <string name="hike_detail_zoom_to_route">Показати весь маршрут</string>

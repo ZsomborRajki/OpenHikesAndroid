@@ -77,6 +77,7 @@
     <string name="hikes_control_save_failed_error">Δεν ήταν δυνατή η αποθήκευση του «%1$s». Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
     <string name="hikes_control_save_try_again">Νέα δοκιμή</string>
     <string name="hikes_export_failed_error">Αδυναμία εξαγωγής αυτού του αρχείου GPX. Δοκιμάστε ξανά.</string>
+    <string name="hikes_export_expired_error">Αυτή η εξαγωγή έληξε. Επιλέξτε ξανά αποθήκευση στα αρχεία.</string>
     <string name="hikes_export_success_message">Το αρχείο GPX αποθηκεύτηκε.</string>
     <string name="hike_detail_not_found">Αυτή η πεζοπορία δεν βρίσκεται πλέον στη βιβλιοθήκη σας.</string>
     <string name="hike_detail_zoom_to_route">Εστίαση στη διαδρομή</string>

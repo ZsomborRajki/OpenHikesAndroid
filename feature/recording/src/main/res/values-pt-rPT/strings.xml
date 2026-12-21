@@ -57,6 +57,8 @@
     <string name="recording_kept_unreadable_body">O OpenHikes não conseguiu ler a caminhada que aguarda neste dispositivo. Fica como está, e o OpenHikes volta a tentar sempre que é aberto, ou quando toca em Voltar a tentar. Até lá, não é possível gravar outra caminhada, porque a substituiria. Elimine-a para gravar uma nova caminhada.</string>
     <string name="recording_kept_actions_hint">Partilhe-a como ficheiro GPX para guardar já uma cópia; continua aqui. Elimine-a para gravar antes uma nova caminhada.</string>
     <string name="recording_kept_share_gpx">Partilhar ficheiro GPX</string>
+    <string name="recording_kept_share_without_photos">O ficheiro GPX inclui o percurso e os locais disponíveis. As fotografias e as respetivas localizações são omitidas.</string>
+    <string name="recording_kept_share_track_only">O ficheiro GPX inclui apenas o percurso. Os locais não estão disponíveis. As fotografias e as respetivas localizações são omitidas.</string>
     <string name="recording_kept_share_failed">Não foi possível preparar esta caminhada para partilhar. Tente novamente.</string>
     <string name="recording_kept_discard_title">Eliminar esta caminhada?</string>
     <string name="recording_kept_discard_body">“%1$s” será removida deste dispositivo e não será adicionada às caminhadas guardadas. Não é possível desfazer.</string>

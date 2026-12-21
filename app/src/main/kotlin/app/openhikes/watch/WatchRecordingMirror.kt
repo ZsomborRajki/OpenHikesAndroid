@@ -165,10 +165,15 @@ class WatchRecordingMirror @Inject constructor(
                 publication = publication.watchRequested(now)
             }
             val (reading, sessionId) = currentReading(now)
+            publication = publication.observed(reading)
             if (!publication.shouldPublish(reading, sessionId, now, trigger)) return
             val peers = link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
-            if (peers.isEmpty()) return
-            val payload = WatchLinkCodec.encodeRecording(reading)
+            // An idle reading can release the watch's outbox. Drop it if the phone started
+            // another recording during peer discovery. The state change publishes the new one.
+            val recordingResumed = !reading.isActive && recordingController.state.value.mirrorKey().state.isActive
+            if (peers.isEmpty() || recordingResumed) return
+            val marked = reading.copy(recordingEnded = publication.marksRecordingEnd(reading))
+            val payload = WatchLinkCodec.encodeRecording(marked)
             val delivered = peers.map { peer -> link.send(peer, WatchLinkPaths.RECORDING, payload) }.any { it }
             if (delivered) {
                 publication = publication.published(reading, sessionId, now)

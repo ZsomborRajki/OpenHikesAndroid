@@ -63,11 +63,8 @@ internal class OpenHikesReliefTileRenderer @Inject constructor() {
     }
 
     /**
-     * Renders a 1024×1024 transparent PNG containing at most one curved contour elevation figure
-     * for [tile] (matching [OpenHikesReliefContourSpec.CONTOUR_TILE_SIZE] at 2× density), or
-     * returns `null` when [tile] carries no figure (outside the canonical contour zoom range,
-     * unmarked chessboard tile, or no smooth in-bounds contour span near the tile's deterministic
-     * mark).
+     * Renders both marked 256 dp squares in one 2× raster. A flat tile or one without a
+     * smooth contour span near either mark needs no image.
      */
     fun renderContourLabelsPng(
         tile: TileAddress,
@@ -75,50 +72,28 @@ internal class OpenHikesReliefTileRenderer @Inject constructor() {
         style: MapReliefStyle,
         unit: ReliefContours.Unit
     ): ByteArray? {
+        if (tile.z !in OpenHikesReliefContourSpec.LABEL_ZOOM_RANGE) return null
         val textPaint = createLabelTextPaint(tile.z, style)
-        val placed = selectContourLabel(tile, heights, unit, textPaint)
-        return if (placed == null) {
-            null
-        } else {
-            renderFigurePng(placed, textPaint, style)
-        }
+        val figures = ReliefContourFigures.selectPlacements(
+            tile = tile,
+            heights = heights,
+            runs = OpenHikesReliefContourSpec.traceContours(heights = heights, unit = unit),
+            unit = unit,
+            tileSidePx = LABEL_TILE_PX.toFloat(),
+            labelLengthPx = textPaint.measureText(SAMPLE_CONTOUR_LABEL) + LABEL_SPAN_PADDING_PX
+        )
+        return figures.takeIf { it.isNotEmpty() }?.let { renderFiguresPng(it, textPaint, style) }
     }
 
-    private fun selectContourLabel(
-        tile: TileAddress,
-        heights: ReliefHeights,
-        unit: ReliefContours.Unit,
-        textPaint: Paint
-    ): ReliefContourFigures.PlacedFigure? {
-        val inLabelRange = tile.z in OpenHikesReliefContourSpec.LABEL_ZOOM_RANGE
-        val runs = if (inLabelRange && ReliefContourFigures.isMarked(tile)) {
-            OpenHikesReliefContourSpec.traceContours(heights = heights, unit = unit)
-        } else {
-            emptyList()
-        }
-        return if (runs.isEmpty()) {
-            null
-        } else {
-            val sampleWidth = textPaint.measureText(SAMPLE_CONTOUR_LABEL) + LABEL_SPAN_PADDING_PX
-            ReliefContourFigures.selectPlacement(
-                tile = tile,
-                heights = heights,
-                runs = runs,
-                unit = unit,
-                tileSidePx = LABEL_TILE_PX.toFloat(),
-                labelLengthPx = sampleWidth
-            )
-        }
-    }
-
-    private fun renderFigurePng(
-        placed: ReliefContourFigures.PlacedFigure,
+    private fun renderFiguresPng(
+        figures: List<ReliefContourFigures.PlacedFigure>,
         textPaint: Paint,
         style: MapReliefStyle
     ): ByteArray {
         val output = createBitmap(LABEL_TILE_PX, LABEL_TILE_PX, Bitmap.Config.ARGB_8888)
         try {
-            drawPlacedFigure(output, placed, textPaint, style)
+            val canvas = Canvas(output)
+            for (placed in figures) drawPlacedFigure(canvas, placed, textPaint, style)
             return encodePng(output)
         } finally {
             output.recycle()
@@ -126,12 +101,11 @@ internal class OpenHikesReliefTileRenderer @Inject constructor() {
     }
 
     private fun drawPlacedFigure(
-        bitmap: Bitmap,
+        canvas: Canvas,
         placed: ReliefContourFigures.PlacedFigure,
         textPaint: Paint,
         style: MapReliefStyle
     ) {
-        val canvas = Canvas(bitmap)
         val path = Path().apply {
             val first = placed.points.first()
             moveTo(first.x, first.y)

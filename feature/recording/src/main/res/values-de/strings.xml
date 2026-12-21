@@ -55,6 +55,8 @@
     <string name="recording_kept_unreadable_body">OpenHikes konnte die Wanderung, die auf diesem Gerät wartet, nicht lesen. Sie bleibt, wie sie ist, und OpenHikes versucht es bei jedem Start erneut, oder wenn du auf „Erneut versuchen“ tippst. Bis dahin lässt sich keine andere Wanderung aufzeichnen, weil sie diese ersetzen würde. Verwirf sie, um eine neue Wanderung aufzuzeichnen.</string>
     <string name="recording_kept_actions_hint">Teile sie als GPX-Datei, um jetzt eine Kopie zu behalten; sie bleibt hier. Verwirf sie, um stattdessen eine neue Wanderung aufzuzeichnen.</string>
     <string name="recording_kept_share_gpx">GPX-Datei teilen</string>
+    <string name="recording_kept_share_without_photos">Die GPX-Datei enthält die Route und alle verfügbaren Orte. Fotos und ihre Standorte fehlen.</string>
+    <string name="recording_kept_share_track_only">Die GPX-Datei enthält nur die Route. Orte sind nicht verfügbar. Fotos und ihre Standorte fehlen.</string>
     <string name="recording_kept_share_failed">Diese Wanderung konnte nicht zum Teilen vorbereitet werden. Bitte versuche es erneut.</string>
     <string name="recording_kept_discard_title">Diese Wanderung verwerfen?</string>
     <string name="recording_kept_discard_body">„%1$s“ wird von diesem Gerät entfernt und nicht zu deinen gespeicherten Wanderungen hinzugefügt. Dies kann nicht widerrufen werden.</string>

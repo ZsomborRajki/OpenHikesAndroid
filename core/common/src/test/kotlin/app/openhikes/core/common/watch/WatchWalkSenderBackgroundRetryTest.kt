@@ -7,6 +7,7 @@ import app.openhikes.core.model.WatchWalkRetryPolicy
 import app.openhikes.core.model.WatchWalkRetrySituation
 import app.openhikes.core.testing.WatchWalkFixtures
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -123,6 +124,34 @@ class WatchWalkSenderBackgroundRetryTest {
 
         fixture.recording = false
         assertThat(sender.retryInBackground().situation).isEqualTo(WatchWalkRetrySituation.DELIVERED)
+        assertThat(fixture.outbox.walkIds).isEmpty()
+    }
+
+    @Test
+    fun aRecordingStartingDuringPeerDiscoveryHoldsTheNextChunkUntilStop() = runTest {
+        val walk = fixture.longWalk()
+        fixture.outbox.put(walk)
+        val sender = fixture.started(this)
+        val discoverPeer = CompletableDeferred<Unit>()
+        fixture.phone.beforePeers = {
+            if (fixture.phone.paths.lastOrNull() == WatchLinkPaths.WALK_OFFER) discoverPeer.await()
+        }
+
+        sender.recordingEnded()
+        runCurrent()
+        assertThat(fixture.phone.paths).containsExactly(WatchLinkPaths.WALK_OFFER)
+
+        fixture.recording = true
+        discoverPeer.complete(Unit)
+        runCurrent()
+
+        assertThat(fixture.phone.paths).containsExactly(WatchLinkPaths.WALK_OFFER)
+        assertThat(fixture.outbox.walkIds).containsExactly(walk.id)
+
+        fixture.recording = false
+        sender.recordingEnded()
+        runCurrent()
+        assertThat(fixture.phone.stored[walk.id]).isEqualTo(walk)
         assertThat(fixture.outbox.walkIds).isEmpty()
     }
 

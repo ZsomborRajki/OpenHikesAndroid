@@ -79,6 +79,7 @@
     <string name="hikes_control_save_failed_error">Nie udało się zapisać „%1$s”. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
     <string name="hikes_control_save_try_again">Spróbuj ponownie</string>
     <string name="hikes_export_failed_error">Nie udało się wyeksportować tego pliku GPX. Spróbuj ponownie.</string>
+    <string name="hikes_export_expired_error">Ten eksport wygasł. Wybierz ponownie zapis do plików.</string>
     <string name="hikes_export_success_message">Zapisano plik GPX.</string>
     <string name="hike_detail_not_found">Tej wędrówki nie ma już w Twojej bibliotece.</string>
     <string name="hike_detail_zoom_to_route">Przybliż do trasy</string>

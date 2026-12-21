@@ -4,6 +4,7 @@ import android.os.LocaleList
 import app.openhikes.core.model.DistanceUnit
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.time.ZoneOffset
 import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Test
@@ -26,7 +27,7 @@ class LocaleUnitsTest {
     @Test
     fun aPhoneLanguageTheAppDoesNotShipFollowsTheLanguageItsStringsFallBackTo() {
         val swedish = Locale.forLanguageTag("sv-SE")
-        // Strings fall back to English: figures are English too, with the Swedish region's digits.
+        // Strings fall back to English with the Swedish region's spelling.
         assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish))).isEqualTo(Locale.forLanguageTag("en-SE"))
         // Strings fall down the phone's list to German: so do the figures.
         assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish, Locale.GERMANY)))
@@ -41,18 +42,64 @@ class LocaleUnitsTest {
     }
 
     @Test
-    fun aSwedishPhoneReadsEnglishFiguresBesideTheAppsEnglishStrings() {
+    fun aSwedishPhoneKeepsItsDecimalCommaBesideTheAppsEnglishWords() {
         val swedish = Locale.forLanguageTag("sv-SE")
-        val before = Locale.getDefault()
-        try {
-            Locale.setDefault(swedish)
+        withPhoneLocale(swedish) {
             assertThat(HikeMetricsFormatter.formatDuration(5400.0, swedish)).isEqualTo("1h 30m")
             // English as the Swedish region writes it: international spelling, Swedish decimal comma.
             assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, swedish))
                 .isEqualTo("1 metre")
             assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, swedish)).isEqualTo("5,4 km")
+        }
+    }
+
+    @Test
+    fun unshippedLanguagesKeepTheirFiguresAndUseEnglishUnitWords() {
+        val serbian = Locale.forLanguageTag("sr-RS")
+        withPhoneLocale(serbian) {
+            assertThat(HikeMetricsFormatter.formatDistance(5_400.0, DistanceUnit.METRIC, serbian)).isEqualTo("5,4 km")
+            assertThat(HikeMetricsFormatter.formatSpokenDistance(5_400.0, DistanceUnit.METRIC, serbian))
+                .isEqualTo("5,4 kilometers")
+        }
+
+        val arabic = Locale.forLanguageTag("ar-EG")
+        withPhoneLocale(arabic) {
+            assertThat(HikeMetricsFormatter.formatDistance(5_400.0, DistanceUnit.METRIC, arabic)).isEqualTo("٥٫٤ km")
+            assertThat(HikeMetricsFormatter.formatSpokenDistance(5_400.0, DistanceUnit.METRIC, arabic))
+                .isEqualTo("٥٫٤ kilometers")
+            assertThat(HikeMetricsFormatter.formatCount(1_250, arabic)).isEqualTo("١٬٢٥٠")
+            assertThat(HikeMetricsFormatter.formatElapsed(3_754.0, arabic)).isEqualTo("١h ٢m")
+            assertThat(HikeMetricsFormatter.formatSpokenElapsed(3_754.0, arabic)).isEqualTo("١ hour ٢ minutes")
+            assertThat(HikeMetricsFormatter.formatPercent(0.25, arabic)).isEqualTo("٢٥٪\u061C")
+            val afternoon = 1_781_535_900_000L // 2026-06-15 15:05 UTC
+            assertThat(HikeMetricsFormatter.formatTimeOfDay(afternoon, arabic, ZoneOffset.UTC, is24Hour = true))
+                .isEqualTo("١٥:٠٥")
+            assertThat(
+                HikeMetricsFormatter.formatTimeOfDay(afternoon, arabic, ZoneOffset.UTC, is24Hour = false)
+                    .replace('\u202F', ' ')
+                    .replace('\u00A0', ' ')
+            ).isEqualTo("٣:٠٥ PM")
+        }
+    }
+
+    @Test
+    fun fallbackDistancesKeepTheConfiguredGrouping() {
+        val bulgarian = Locale.forLanguageTag("bg-BG")
+        withPhoneLocale(bulgarian) {
+            assertThat(HikeMetricsFormatter.formatDistance(1_234_000.0, DistanceUnit.METRIC, bulgarian))
+                .isEqualTo("1234 km")
+            assertThat(HikeMetricsFormatter.formatSpokenDistance(1_234_000.0, DistanceUnit.METRIC, bulgarian))
+                .isEqualTo("1234 kilometers")
+        }
+    }
+
+    private inline fun withPhoneLocale(locale: Locale, block: () -> Unit) {
+        val before = LocaleList.getDefault()
+        try {
+            LocaleList.setDefault(LocaleList(locale))
+            block()
         } finally {
-            Locale.setDefault(before)
+            LocaleList.setDefault(before)
         }
     }
 

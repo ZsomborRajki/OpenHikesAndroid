@@ -273,7 +273,7 @@ be shared” is not sharing either.
 
 | Host | Run by | What can place the hiker | When | Data safety reading | Privacy policy |
 |---|---|---|---|---|---|
-| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed | Whenever the map or an analysis needs them | First party: collected, not shared | §2, §5 |
+| `tiles.openhikes.app` | The developer | Tile and grid-square coordinates of the area shown or analyzed, including routing and place squares along a line drawn in Trail Maker | Whenever the map or an analysis needs them | First party: collected, not shared | §2, §5 |
 | `openhikes.app` | The developer | Nothing: a shared link’s id | When a shared link is opened | Not location | §8 |
 | `tiles.openfreemap.org`, `tile.openstreetmap.org` | OpenFreeMap, OpenStreetMap Foundation | Tile coordinates | Only after the hiker picks the Liberty or OpenStreetMap style; OpenStreetMap’s Map Modes previews show a fixed valley | User-initiated: the hiker chose a style named for its provider. Not shared | §2 |
 | `api.open-meteo.com` | Open-Meteo | **The hiker’s own position**, and places and trails the hiker opens | The hiker’s position **automatically**, at launch and as they move, once location is allowed; a place or trail when the hiker opens it | **Shared**: no action of the hiker asks for the automatic forecast, and no processing terms bind the provider to the developer | §3 |
@@ -447,9 +447,10 @@ leaves *data shared*.
 4. **No billing library.** The Play Billing Library, and the logs it uploaded, left the app with
    OpenHikes Pro (#398).
 5. **The watch link counts as collection, not sharing.** Messages leave the device they start on,
-   in both directions: the phone sends a recording’s figures and trails to the watch (§12), and the
-   watch sends a hike it recorded on its own, with every kept position, its times and its pause
-   marks, to the phone (§17). They go only to the hiker’s own nearby device, never to the developer
+   in both directions: the phone sends a recording’s figures and state (including when it ends)
+   and trails to the watch (§12), and the watch sends a hike it recorded on its own, with every
+   kept position, its times and its pause marks, to the phone (§17). They go only to the hiker’s
+   own nearby device, never to the developer
    or a server. Google defines collection as transmitting data off the device, and its only
    exemption for data that leaves it is end-to-end encryption, where “the encrypted data must not be
    readable by any intermediary entity”, which a link relayed by Google Play services is not. So

@@ -50,6 +50,7 @@ import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapSearchAreaPillState
+import app.openhikes.core.map.mapMarkerObstruction
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapActivityCapsulePolicy
 import app.openhikes.core.model.MapScaleBarPolicy
@@ -117,9 +118,9 @@ data class MapCameraChromeState(
  * the sheet. The clickable data attribution pill and the active-activity capsule share the bottom
  * leading edge.
  *
- * [topChromeInset] is the height taken by chrome the shell draws above these controls: the top
- * search bar and the home chips. [isOnHome] and [showsCommunityChip] say whether those chips are
- * on screen, which decides where the tips explaining them may go.
+ * [topChromeInset] leaves room for home search and chips or the hike detail chips. [isOnHome]
+ * and [showsCommunityChip] say whether the home chips are on screen, which decides where the tips
+ * explaining them may go.
  *
  * [isChromeHidden] fades out everything but the map credits, the scale bar, and an activity under
  * way, for the hiker who tapped the map to see it bare.
@@ -354,6 +355,7 @@ private fun BoxScope.MapToolbarAndTips(
             .align(Alignment.TopEnd)
             .padding(top = insets.top, end = insets.end)
             .onGloballyPositioned { onToolbarBottomChanged(it.boundsInParent().bottom) }
+            .mapMarkerObstruction()
     )
     MapTipOverlaySlot(
         slot = tipSlot,
@@ -493,7 +495,8 @@ private fun BoxScope.MapBottomChrome(
                 if (overlayState.attribution.credits.isNotEmpty()) {
                     AttributionPill(
                         compactText = overlayState.attribution.compactText,
-                        onClick = onOpenAttributionDialog
+                        onClick = onOpenAttributionDialog,
+                        modifier = Modifier.mapMarkerObstruction()
                     )
                 }
                 if (!isChromeHidden) RecordTipSlot(slot = tipSlot)
@@ -566,9 +569,9 @@ private fun MapTrailingActions(
     val spacingPx = with(density) { BottomEndStackSpacing.roundToPx() }
     Layout(
         content = {
-            MyLocationButton(chrome = myLocationChrome)
+            MyLocationButton(chrome = myLocationChrome, modifier = Modifier.mapMarkerObstruction())
             if (showRecordButton) {
-                RecordFloatingButton(onOpenRecording = onOpenRecording)
+                RecordFloatingButton(onOpenRecording = onOpenRecording, modifier = Modifier.mapMarkerObstruction())
             }
         },
         modifier = modifier

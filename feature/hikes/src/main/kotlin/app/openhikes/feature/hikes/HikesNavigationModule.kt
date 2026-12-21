@@ -32,6 +32,7 @@ object HikesNavigationModule {
         entry<HikeDetailRoute> { route ->
             HikeDetailRoute(
                 hikeId = route.hikeId,
+                mapActions = navigator.hikeDetailMapActions(),
                 onBack = { navigator.pop() },
                 onOpenRouteStyle = { hikeId -> navigator.navigate(RouteStyleRoute(hikeId)) },
                 onOpenRouteEdit = { hikeId -> navigator.navigate(RouteEditRoute(hikeId)) },

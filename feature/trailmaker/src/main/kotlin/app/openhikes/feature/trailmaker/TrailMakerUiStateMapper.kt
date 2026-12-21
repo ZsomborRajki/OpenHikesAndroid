@@ -36,6 +36,7 @@ internal data class TrailMakerUiProjectionInput(
     val elevationSummary: RouteElevationSummary?,
     val isMeasuringElevation: Boolean,
     val canSnapToPaths: Boolean,
+    val drawing: Boolean = false,
     val isRestoring: Boolean,
     val restoreFailure: TrailDraftRestoreFailure?,
     val startFreshFailed: Boolean,
@@ -84,6 +85,7 @@ internal object TrailMakerUiStateMapper {
             isEmpty = engine.isEmpty,
             canSnapToPaths = input.canSnapToPaths,
             snapsToPaths = engine.snapsToPaths,
+            drawing = input.drawing,
             routeColoring = input.routeColoring,
             showsColoringSection = engine.travelMode == TrailTravelMode.HIKING && input.hasOfferedShading,
             isElevationColoringAvailable = input.isElevationAvailable,
@@ -113,7 +115,7 @@ internal object TrailMakerUiStateMapper {
             ),
             pendingPlaceShare = input.pendingPlaceShare,
             showPlaceShareFailure = input.showPlaceShareFailure,
-            activeTip = resolveActiveTip(engine, input.currentMakerTip),
+            activeTip = if (input.drawing) null else resolveActiveTip(engine, input.currentMakerTip),
             followsPathsFromOfflineMaps = input.followsPathsFromOfflineMaps,
             places = input.places
         )

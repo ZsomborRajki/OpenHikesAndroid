@@ -32,6 +32,7 @@ internal object TrailMakerOverlayBuilder {
         photoSpot: GeoCoordinate? = null,
         photoPins: List<MapCommonsPhotoPinItem> = emptyList(),
         shadedStretches: List<RouteShadeStretch> = emptyList(),
+        drawing: Boolean = false,
         climb: RouteClimb? = null
     ): MapTrailDraftOverlay {
         val legs = engine.legs
@@ -56,6 +57,7 @@ internal object TrailMakerOverlayBuilder {
             null
         }
         return MapTrailDraftOverlay(
+            drawing = drawing,
             legs = mapLegs,
             pins = pins,
             droppedPin = droppedPin,

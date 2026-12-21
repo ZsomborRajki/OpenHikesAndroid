@@ -136,6 +136,19 @@ interface HikeRepository {
 
     suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit>
 
+    /** Prepares one private GPX snapshot, identified by the Save to Files request. */
+    suspend fun prepareGpxSave(hikeId: HikeId, requestId: String): Result<String> =
+        Result.failure(UnsupportedOperationException("Unused"))
+
+    /** Copies and discards the prepared snapshot, or refuses an expired request. */
+    suspend fun writePreparedGpxSave(requestId: String, uriString: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Unused"))
+
+    suspend fun discardPreparedGpxSave(requestId: String) = Unit
+
+    /** Best-effort cleanup for a picker result refused before opening it for writing. */
+    suspend fun deleteEmptyExportDocument(uriString: String) = Unit
+
     suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit>
 
     suspend fun updateRouteStyle(hikeId: HikeId, style: RouteStyleUpdate): Result<Unit>

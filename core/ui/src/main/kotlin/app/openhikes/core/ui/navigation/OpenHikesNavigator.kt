@@ -13,7 +13,9 @@ import app.openhikes.core.model.HikeId
 class OpenHikesNavigator(
     val backStack: NavBackStack<NavKey>,
     private val onCollapseSheet: () -> Unit = {},
-    private val onRevealMap: () -> Unit = {}
+    private val onRevealMap: () -> Unit = {},
+    /** Where the current detail entry can place chips above the map, or null in a side panel. */
+    val hikeDetailMapActions: () -> HikeDetailMapActions? = { null }
 ) {
     val currentRoute: NavKey?
         get() = backStack.lastOrNull()
