@@ -121,8 +121,7 @@ class HikePhotoViewerScreenTest {
     fun aPhotoLandingOrLeavingDuringASwipeLeavesDeleteOnThePhotoShown() {
         val hikeId = HikeId("h1")
         val photos = (0..3).map { HikePhoto(id = "p$it", hikeId = hikeId, capturedAtEpochMillis = 1_000L * (it + 1)) }
-        val (p0, p1, p2, p3) = photos
-        val repo = ScreenTestHikeRepository(sampleHike(hikeId, listOf(p1, p2, p3)))
+        val repo = ScreenTestHikeRepository(sampleHike(hikeId, photos.drop(1)))
         val viewModel = createViewModel(hikeId, "p2", repo)
         setViewerContent(viewModel)
         composeRule.onNodeWithText("2 of 3").assertIsDisplayed()
@@ -135,7 +134,7 @@ class HikePhotoViewerScreenTest {
         composeRule.onNodeWithText("3 of 4").assertIsDisplayed()
 
         // The open photo goes, and with it the one the viewer would have moved on to.
-        repo.updateHike(sampleHike(hikeId, listOf(p0, p1)))
+        repo.updateHike(sampleHike(hikeId, photos.take(2)))
         composeRule.onNodeWithText("2 of 2").assertIsDisplayed()
         composeRule.onRoot().performTouchInput { up() }
         composeRule.onRoot().performTouchInput { swipeRight() }
