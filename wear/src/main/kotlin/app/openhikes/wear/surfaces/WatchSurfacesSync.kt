@@ -9,11 +9,14 @@ import app.openhikes.wear.tile.PhoneRecordingTileContent.Companion.needsHiker
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 /**
@@ -23,6 +26,17 @@ interface OngoingRecordingSurface {
     fun show(active: WatchPhoneRecordingDisplay.Active)
 
     fun hide()
+}
+
+/**
+ * The notification that a hike of the watch's waits for the hiker to carry it on, save it, or discard
+ * it: posted, reworded, or withdrawn.
+ */
+interface InterruptedHikeSurface {
+    /** [waiting] is an interrupted, unreadable, or unsaved hike ([needsHiker]). */
+    suspend fun show(waiting: WatchRecordingState)
+
+    suspend fun hide()
 }
 
 /**
@@ -37,13 +51,16 @@ fun interface TileRefresher {
  * [WatchRecorder]: the phone's ongoing activity is up exactly while the phone's hike is active and
  * the watch records none of its own (whose ongoing activity, its recording service's, outranks the
  * phone's on the watch face), and the tile is redrawn whenever what it shows changes, including a
- * walk interrupted when the app last died, once this process has read its journal.
+ * walk interrupted when the app last died, once this process has read its journal. Such a walk is
+ * also in a notification, until the hiker has chosen what becomes of it: nothing else tells a hiker
+ * who has no tile, and the walk stays off the phone meanwhile.
  */
 @Singleton
 class WatchSurfacesSync(
     private val repository: PhoneRecordingRepository,
     private val watchRecording: StateFlow<WatchRecordingState>,
     private val ongoing: OngoingRecordingSurface,
+    private val interrupted: InterruptedHikeSurface,
     private val tileRefresher: TileRefresher,
     private val scope: CoroutineScope
 ) {
@@ -52,11 +69,19 @@ class WatchSurfacesSync(
         repository: PhoneRecordingRepository,
         recorder: WatchRecorder,
         ongoing: OngoingRecordingSurface,
+        interrupted: InterruptedHikeSurface,
         tileRefresher: TileRefresher,
         @ApplicationScope scope: CoroutineScope
-    ) : this(repository, recorder.state, ongoing, tileRefresher, scope)
+    ) : this(repository, recorder.state, ongoing, interrupted, tileRefresher, scope)
 
     private val started = AtomicBoolean(false)
+    private val journalShown = CompletableDeferred<Unit>()
+
+    /**
+     * Returns once this process has read the journal, and the notification says whether a walk in it
+     * waits on the hiker.
+     */
+    suspend fun awaitJournalShown() = journalShown.await()
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -81,6 +106,17 @@ class WatchSurfacesSync(
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { tileRefresher.requestUpdate() }
+        }
+        scope.launch {
+            // Until the journal is read, a notification an earlier process left stays as it is. After
+            // that, only which kind of walk waits rewords it, not a Continue that is refused.
+            watchRecording
+                .filter { it != WatchRecordingState.Loading }
+                .distinctUntilChangedBy { watch -> watch.takeIf { it.needsHiker }?.let { it::class } }
+                .collect { watch ->
+                    if (watch.needsHiker) interrupted.show(watch) else interrupted.hide()
+                    journalShown.complete(Unit)
+                }
         }
     }
 }

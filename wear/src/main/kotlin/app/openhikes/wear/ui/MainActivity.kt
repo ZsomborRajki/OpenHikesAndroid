@@ -75,7 +75,10 @@ class MainActivity : ComponentActivity() {
         /** Set by the tile and the recording's ongoing activity, to open the phone's hike. */
         const val EXTRA_OPEN_PHONE = "app.openhikes.wear.OPEN_PHONE"
 
-        /** Set by the tile and the watch's own recording's ongoing activity, to open that hike. */
+        /**
+         * Set by the tile, the watch's own recording's ongoing activity, and the notification of an
+         * interrupted hike, to open that hike.
+         */
         const val EXTRA_OPEN_RECORD = "app.openhikes.wear.OPEN_RECORD"
     }
 }

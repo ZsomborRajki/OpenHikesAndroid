@@ -864,9 +864,12 @@ own crash-safe journal and hands it to the phone's library.
   it shows. With neither recording, a walk of the watch's that waits on the
   hiker (interrupted when the app died, unreadable, or not saved) shows there,
   and the tile opens the app on it, one tap from Continue and Save; a tile
-  request in a fresh process reads the journal first. No ongoing activity is
-  posted for it: nothing records, and nothing runs to post one until the
-  process is started again.
+  request in a fresh process reads the journal first. It is also in a
+  notification that opens the Record screen (`NotificationInterruptedHikeSurface`),
+  up until the hiker has chosen: it alerts once for each such walk, and a later
+  process start puts it back silently. `InterruptedHikeCheckReceiver` starts the
+  process for it after a restart of the watch and after an app update. No
+  ongoing activity is posted for such a walk: nothing records.
 
 ---
 

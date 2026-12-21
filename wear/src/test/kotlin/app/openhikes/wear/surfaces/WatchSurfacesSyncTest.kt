@@ -12,10 +12,14 @@ import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.wear.link.PhoneRecordingRepository
 import app.openhikes.wear.record.WatchRecordingFixtures
 import app.openhikes.wear.record.WatchRecordingState
+import app.openhikes.wear.record.WatchStartRefusal
+import app.openhikes.wear.record.WatchStopOutcome
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -49,7 +53,8 @@ class WatchSurfacesSyncTest {
         val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
         val ongoing = RecordingOngoingSurface()
         var tileRefreshes = 0
-        WatchSurfacesSync(repository, MutableStateFlow(WatchRecordingState.Idle()), ongoing, {
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Idle())
+        WatchSurfacesSync(repository, watch, ongoing, FakeInterruptedHikeSurface(), {
             tileRefreshes += 1
         }, backgroundScope)
             .start()
@@ -81,7 +86,10 @@ class WatchSurfacesSyncTest {
         val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Idle())
         val ongoing = RecordingOngoingSurface()
         var tileRefreshes = 0
-        WatchSurfacesSync(repository, watch, ongoing, { tileRefreshes += 1 }, backgroundScope).start()
+        WatchSurfacesSync(repository, watch, ongoing, FakeInterruptedHikeSurface(), {
+            tileRefreshes += 1
+        }, backgroundScope)
+            .start()
         runCurrent()
         repository.receive(push(WatchPhoneRecordingState.RECORDING, at = 1L))
         runCurrent()
@@ -112,7 +120,10 @@ class WatchSurfacesSyncTest {
         val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
         val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Loading)
         var tileRefreshes = 0
-        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), { tileRefreshes += 1 }, backgroundScope).start()
+        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), FakeInterruptedHikeSurface(), {
+            tileRefreshes += 1
+        }, backgroundScope)
+            .start()
         runCurrent()
 
         // The process the app died in left a journal; this one reads it.
@@ -123,5 +134,84 @@ class WatchSurfacesSyncTest {
         watch.value = WatchRecordingState.Idle()
         runCurrent()
         assertThat(tileRefreshes).isEqualTo(2)
+    }
+
+    @Test
+    fun aNotificationLeftByAnEarlierProcessStaysUntilTheJournalIsRead() = runTest {
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Loading)
+        val interrupted = interruptedSurfaceKeptWith(watch)
+        assertThat(interrupted.shown).isEmpty()
+        assertThat(interrupted.hideCount).isEqualTo(0)
+
+        // The hike was settled just before that process died.
+        watch.value = WatchRecordingState.Idle()
+        runCurrent()
+        assertThat(interrupted.shown).isEmpty()
+        assertThat(interrupted.hideCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aWalkThatWaitsOnTheHikerIsInANotificationUntilTheyHaveChosen() = runTest {
+        val waiting = listOf(
+            WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L),
+            WatchRecordingState.Unreadable(),
+            WatchRecordingState.Unsaved(1_000.0, DistanceUnit.METRIC)
+        )
+        val settled = listOf(
+            WatchRecordingFixtures.active(),
+            WatchRecordingState.Stopped(WatchStopOutcome.Kept("walk-1", 1_000.0, DistanceUnit.METRIC)),
+            WatchRecordingState.Stopped(WatchStopOutcome.TooShort),
+            WatchRecordingState.Idle()
+        )
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Loading)
+        val interrupted = interruptedSurfaceKeptWith(watch)
+
+        for (walk in waiting) {
+            for (end in settled) {
+                watch.value = walk
+                runCurrent()
+                assertWithMessage("$walk").that(interrupted.current).isEqualTo(walk)
+
+                watch.value = end
+                runCurrent()
+                assertWithMessage("$walk, then $end").that(interrupted.current).isNull()
+            }
+        }
+    }
+
+    @Test
+    fun aChoiceThatDidNotGoThroughLeavesTheNotificationAsItIs() = runTest {
+        val walk = WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L)
+        val watch = MutableStateFlow<WatchRecordingState>(walk)
+        val interrupted = interruptedSurfaceKeptWith(watch)
+
+        watch.value = walk.copy(isStarting = true)
+        runCurrent()
+        watch.value = walk.copy(refusal = WatchStartRefusal.PHONE_RECORDING)
+        runCurrent()
+        watch.value = walk.copy(discardFailed = true)
+        runCurrent()
+        assertThat(interrupted.shown).containsExactly(walk)
+        assertThat(interrupted.hideCount).isEqualTo(0)
+
+        // Save found no room for the hike: it still waits, in other words.
+        val unsaved = WatchRecordingState.Unsaved(1_000.0, DistanceUnit.METRIC)
+        watch.value = unsaved
+        runCurrent()
+        assertThat(interrupted.shown).containsExactly(walk, unsaved).inOrder()
+        assertThat(interrupted.hideCount).isEqualTo(0)
+    }
+
+    private fun TestScope.interruptedSurfaceKeptWith(
+        watch: MutableStateFlow<WatchRecordingState>
+    ): FakeInterruptedHikeSurface {
+        val clock = object : OpenHikesClock {
+            override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }
+        val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
+        val interrupted = FakeInterruptedHikeSurface()
+        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), interrupted, {}, backgroundScope).start()
+        runCurrent()
+        return interrupted
     }
 }
