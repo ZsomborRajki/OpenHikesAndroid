@@ -206,6 +206,8 @@
     <string name="trail_widget_walk_paused">Paused · %1$s hiked</string>
     <string name="trail_widget_walk_left">%1$s hiked · %2$s left</string>
     <string name="trail_widget_walk_paused_left">Paused · %1$s hiked · %2$s left</string>
+    <string name="trail_widget_toward_start">Toward the trail start</string>
+    <string name="trail_widget_toward_end">Toward the trail end</string>
     <string name="trail_widget_trail_left">%1$s · %2$s left</string>
     <string name="trail_widget_recording">Recording Hike</string>
     <string name="trail_widget_recording_paused">Recording Paused</string>

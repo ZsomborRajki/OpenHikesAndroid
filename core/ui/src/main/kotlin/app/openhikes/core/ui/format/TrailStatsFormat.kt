@@ -8,6 +8,7 @@ import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.arrivalEpochMillis
 import app.openhikes.core.model.isWalkLiveAt
 import app.openhikes.core.model.statsProfile
+import app.openhikes.core.model.widgetPosition
 import java.time.ZoneId
 import java.util.Locale
 
@@ -87,7 +88,7 @@ internal class TrailStatsFormat(
             isGridProminent = false,
             spokenLead = listOfNotNull(words.statsPaused().takeIf { isPaused }, way.spokenHeading) +
                 way.spokenDetail +
-                listOfNotNull(spokenProgress)
+                listOfNotNull(spokenProgress, snapshot.widgetPosition?.direction?.let(words::walkDirection))
         )
     }
 

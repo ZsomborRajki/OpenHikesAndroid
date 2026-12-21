@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Em pausa · %1$s percorridos</string>
     <string name="trail_widget_walk_left">%1$s percorridos · faltam %2$s</string>
     <string name="trail_widget_walk_paused_left">Em pausa · %1$s percorridos · faltam %2$s</string>
+    <string name="trail_widget_toward_start">Em direção ao início do percurso</string>
+    <string name="trail_widget_toward_end">Em direção ao fim do percurso</string>
     <string name="trail_widget_trail_left">%1$s · faltam %2$s</string>
     <string name="trail_widget_recording">A gravar caminhada</string>
     <string name="trail_widget_recording_paused">Gravação em pausa</string>
