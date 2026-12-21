@@ -81,7 +81,7 @@
     <string name="activity_capsule_resume_walk">ハイキングを再開</string>
     <string name="activity_capsule_open_action">ハイキングに戻る</string>
     <string name="activity_capsule_recording_waiting">GPSを検索中</string>
-    <string name="activity_capsule_recording_active">記録</string>
+    <string name="activity_capsule_recording_active">記録中</string>
     <string name="activity_capsule_recording_paused">一時停止中</string>
     <string name="activity_capsule_recording_auto_paused">自動一時停止中</string>
     <string name="activity_capsule_recording_recovering">記録を復元中…</string>
@@ -106,7 +106,7 @@
     <string name="qs_tile_start_hike">ハイキングを開始</string>
     <string name="qs_tile_stop_hike">ハイキングを停止</string>
     <string name="qs_tile_finishing">終了処理中…</string>
-    <string name="qs_tile_subtitle_recording">記録</string>
+    <string name="qs_tile_subtitle_recording">記録中</string>
     <string name="qs_tile_subtitle_paused">一時停止中</string>
     <string name="qs_tile_stop_recording_description">ハイキングの記録を停止</string>
     <string name="qs_tile_stop_paused_description">一時停止中のハイキングの記録を終了</string>

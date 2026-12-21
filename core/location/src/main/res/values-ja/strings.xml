@@ -2,11 +2,11 @@
     <string name="recording_notification_channel_name">ハイキングのライブ記録</string>
     <string name="recording_notification_channel_description">ハイキングの記録中に経過時間と距離を表示し、一時停止や再開ができます。</string>
     <string name="recording_notification_state_finding_gps">GPSを検索中</string>
-    <string name="recording_notification_state_recording">記録</string>
+    <string name="recording_notification_state_recording">記録中</string>
     <string name="recording_notification_state_auto_paused">自動一時停止中</string>
     <string name="recording_notification_state_paused">一時停止中</string>
     <string name="recording_notification_state_saving">ハイキングを保存中…</string>
-    <string name="recording_notification_state_following">トレイルをたどり中</string>
+    <string name="recording_notification_state_following">トレイルを追跡中</string>
     <string name="following_notification_state_near_trail">トレイルの近く</string>
     <string name="following_notification_near_trail_text">歩き始めるとトレイルの追跡が始まります。</string>
     <string name="following_notification_action_not_now">今はしない</string>

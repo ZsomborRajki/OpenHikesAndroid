@@ -77,7 +77,7 @@
     <string name="walk_share_region_top_left">左上</string>
     <string name="walk_share_region_top">上</string>
     <string name="walk_share_region_top_right">右上</string>
-    <string name="walk_share_region_left">残り</string>
+    <string name="walk_share_region_left">左</string>
     <string name="walk_share_region_center">中央</string>
     <string name="walk_share_region_right">右</string>
     <string name="walk_share_region_bottom_left">左下</string>

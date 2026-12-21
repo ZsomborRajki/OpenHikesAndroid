@@ -13,8 +13,8 @@
     <string name="elevation_chart_step_backward">トレイルに沿って前の地点へ</string>
     <string name="elevation_chart_no_data">標高データなし</string>
     <string name="elevation_chart_state_description">%2$s地点の標高は%1$s、トレイルの%3$d%%地点</string>
-    <string name="elevation_chart_hiked">実施日</string>
-    <string name="elevation_chart_not_hiked">未踏破</string>
+    <string name="elevation_chart_hiked">歩いた区間</string>
+    <string name="elevation_chart_not_hiked">歩いていない区間</string>
     <string name="elevation_placeholder_reading">標高を読み込み中…</string>
     <string name="elevation_placeholder_empty">このハイキングには標高データがありません</string>
     <string name="hike_segments_section_title">セグメント</string>
@@ -23,7 +23,7 @@
     <string name="hike_segment_climb_description">累積上昇量%1$s</string>
     <string name="hike_row_walk_active">進行中</string>
     <string name="hike_row_walk_paused">一時停止中</string>
-    <string name="hike_row_recording">記録</string>
+    <string name="hike_row_recording">記録中</string>
     <string name="hike_row_move_up_description">%1$sを上へ移動</string>
     <string name="hike_row_move_down_description">%1$sを下へ移動</string>
     <string name="hike_row_reorder_action">ハイキングを並べ替える</string>
@@ -72,7 +72,7 @@
     <string name="trail_difficulty_hiking">ハイキング</string>
     <string name="trail_difficulty_hiking_summary">標識のある道、なだらかな地形</string>
     <string name="trail_difficulty_mountain_hiking">山岳ハイキング</string>
-    <string name="trail_difficulty_mountain_hiking_summary">急な道、しっかりした足取りが必要</string>
+    <string name="trail_difficulty_mountain_hiking_summary">急な道、安定した足運びが役立つ</string>
     <string name="trail_difficulty_demanding_mountain_hiking">難易度の高い山岳ハイキング</string>
     <string name="trail_difficulty_demanding_mountain_hiking_summary">ときどきバランスを取るために手を使う</string>
     <string name="trail_difficulty_alpine_hiking">アルパインハイキング</string>
@@ -176,15 +176,15 @@
     <string name="weather_uv_moderate">中程度</string>
     <string name="weather_uv_high">高</string>
     <string name="weather_uv_very_high">非常に高い</string>
-    <string name="weather_uv_extreme">非常に困難</string>
+    <string name="weather_uv_extreme">極めて高い</string>
     <string name="weather_wind_gusting">%1$s、最大瞬間風速%2$s</string>
     <string name="weather_wind_gusts_only">最大瞬間風速 %1$s</string>
     <string name="trail_widget_metric_ascent">登り</string>
     <string name="trail_widget_metric_average_speed">平均速度</string>
     <string name="trail_widget_metric_elevation">標高</string>
-    <string name="trail_widget_metric_hiked">実施日</string>
+    <string name="trail_widget_metric_hiked">歩行距離</string>
     <string name="trail_widget_metric_length">全長</string>
-    <string name="trail_widget_walk">%1$s踏破</string>
+    <string name="trail_widget_walk">%1$s歩行済み</string>
     <string name="trail_widget_walk_paused">一時停止中 · %1$s歩行済み</string>
     <string name="trail_widget_walk_left">%1$s歩行済み · 残り%2$s</string>
     <string name="trail_widget_walk_paused_left">一時停止中 · %1$s歩行済み · 残り%2$s</string>

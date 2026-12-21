@@ -3,7 +3,7 @@
     <string name="recording_phase_idle">記録の準備完了</string>
     <string name="recording_phase_recovering">記録を復元中…</string>
     <string name="recording_phase_waiting_for_fix">GPSを検索中</string>
-    <string name="recording_phase_recording">記録</string>
+    <string name="recording_phase_recording">記録中</string>
     <string name="recording_phase_paused">一時停止中</string>
     <string name="recording_phase_auto_paused">自動一時停止中</string>
     <string name="recording_phase_saving">ハイキングを保存中…</string>

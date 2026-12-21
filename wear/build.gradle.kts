@@ -31,7 +31,7 @@ android {
 
     // The APK carries the shipped languages' resources and no others. The libraries bring about
     // eighty, and Android picks a language from a watch's list by the resources the APK has: with
-    // Japanese in it, a watch set to Japanese, then German, takes the app's words from the default,
+    // Korean in it, a watch set to Korean, then German, takes the app's words from the default,
     // English, where German is shipped and listed. Filtered, it takes German, for every word and
     // figure (WatchLanguageTest).
     androidResources {

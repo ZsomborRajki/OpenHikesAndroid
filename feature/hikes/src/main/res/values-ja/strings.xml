@@ -238,10 +238,10 @@
     <string name="route_style_border_charcoal">チャコールグレーの縁取り</string>
     <string name="route_style_border_custom">カスタムの縁取り</string>
     <string name="route_pattern_solid">実線</string>
-    <string name="route_pattern_directional">矢印</string>
+    <string name="route_pattern_directional">矢印付き</string>
     <string name="route_pattern_dashed">破線</string>
     <string name="route_pattern_dotted">点線</string>
-    <string name="route_pattern_arrowheads">矢印</string>
+    <string name="route_pattern_arrowheads">矢印のみ</string>
     <string name="walk_action_start">ハイキングを開始</string>
     <string name="walk_action_pause">ハイキングを一時停止</string>
     <string name="walk_action_resume">ハイキングを再開</string>

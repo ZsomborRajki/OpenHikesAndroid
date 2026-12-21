@@ -7,7 +7,7 @@
     <string name="places_screen_title_add_place">場所を追加</string>
     <string name="places_provenance_own">自分で追加</string>
     <string name="places_provenance_osm">OpenStreetMapから</string>
-    <string name="places_on_this_hike">このハイキング中</string>
+    <string name="places_on_this_hike">このハイキングに追加済み</string>
     <string name="places_action_edit">編集</string>
     <string name="places_action_show_on_map">マップに表示</string>
     <string name="places_action_share">共有</string>

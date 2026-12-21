@@ -28,7 +28,7 @@
     <string name="action_resuming">再開中…</string>
     <string name="action_stopping">停止中…</string>
     <string name="stop_confirm_title">記録を終了して保存しますか?</string>
-    <string name="stop_confirm_body">スマートフォンに自動で付けた名前で保存します。</string>
+    <string name="stop_confirm_body">スマートフォンが名前を付けて保存します。</string>
     <string name="refusal_no_active_recording">スマートフォンで進行中の記録はありません。</string>
     <string name="refusal_busy_finishing">スマートフォンでハイキングを保存中です。少し待ってから、もう一度お試しください。</string>
     <string name="refusal_finish_on_phone">スマートフォンでこのハイキングを終了してください。</string>
@@ -51,7 +51,7 @@
     <string name="trails_header">スマートフォンから受信したトレイル</string>
     <string name="trails_empty">ここでトレイルをたどるには、スマートフォンのOpenHikesでハイキングの画面から送信してください。</string>
     <string name="follow_action">たどる</string>
-    <string name="following_label">たどり中</string>
+    <string name="following_label">追跡中</string>
     <string name="remove_action">ウォッチから削除</string>
     <string name="remove_confirm_title">このトレイルをウォッチから削除しますか?</string>
     <string name="remove_failed">このウォッチからトレイルを削除できませんでした。もう一度お試しください。</string>
@@ -63,7 +63,7 @@
     <string name="follow_on_trail">トレイル上</string>
     <string name="follow_off_trail">トレイル外</string>
     <string name="follow_reached_end">トレイルの終点に到着しました。</string>
-    <string name="follow_notification_title">%1$sをたどり中</string>
+    <string name="follow_notification_title">%1$sを追跡中</string>
     <string name="follow_channel_name">トレイルの追跡</string>
     <string name="follow_channel_description">アプリを閉じている間に、たどっているトレイルを表示します。</string>
     <string name="follow_permission_needed">ウォッチでトレイルをたどるには、正確な位置情報へのアクセスを許可してください。</string>

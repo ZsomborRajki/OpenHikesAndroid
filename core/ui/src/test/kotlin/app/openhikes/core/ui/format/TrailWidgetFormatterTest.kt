@@ -254,6 +254,16 @@ class TrailWidgetFormatterTest {
     }
 
     @Test
+    @Config(qualifiers = "ja-rJP")
+    fun japaneseWidgetLabelsTheDistanceHikedAndSpeaksItsUnitInJapanese() {
+        val stats = TrailWidgetFormatter.trailStats(walkingTrail, now, DistanceUnit.METRIC, words, Locale.JAPAN, utc)
+
+        assertThat(stats.grid.map { "${it.spokenLabel} ${it.value}" }).contains("歩行距離 5.2 km")
+        assertThat(stats.accessibilityDescription(TrailStatsPresentation.Detail.GRID, weatherSpoken = null))
+            .contains("歩行距離 5.2 キロメートル")
+    }
+
+    @Test
     fun aTrailNobodyIsOnLeadsWithItsLengthClimbAndHeights() {
         val idle = walkingTrail.copy(liveFix = null, walk = null)
 

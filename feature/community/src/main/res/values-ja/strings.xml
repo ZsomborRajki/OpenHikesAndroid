@@ -14,8 +14,8 @@
     <string name="community_osm_list_credit">OpenStreetMapの寄稿者によるトレイルのルート。</string>
     <string name="community_saved_badge">保存済み</string>
     <string name="community_active_hike_section">進行中</string>
-    <string name="community_active_recording_badge">記録</string>
-    <string name="community_active_walking_badge">徒歩</string>
+    <string name="community_active_recording_badge">記録中</string>
+    <string name="community_active_walking_badge">歩行中</string>
     <string name="community_outage_offline_title">オフラインです</string>
     <string name="community_outage_offline_suggestion">インターネットに接続するか、「オフラインマップ」でこの国の地図をダウンロードしてください。</string>
     <string name="community_outage_rate_limited_title">OpenStreetMapが混み合っています</string>
@@ -43,7 +43,7 @@
     <string name="community_waymark_color_only">%1$sの目印</string>
     <string name="community_waymark_ref_only">目印 %1$s</string>
     <string name="community_between_both">%1$sから%2$sまで</string>
-    <string name="community_between_from">提供元: %1$s</string>
+    <string name="community_between_from">%1$sから</string>
     <string name="community_between_to">%1$sまで</string>
     <string name="community_preview_back">戻る</string>
     <string name="community_preview_credit">OpenStreetMapの寄稿者から</string>

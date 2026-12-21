@@ -70,6 +70,9 @@ class TranslationCatalogTest {
             .that(supported)
             .containsExactlyElementsIn(declaredLocales)
             .inOrder()
+        assertWithMessage("Japanese is offered by the per-app language picker")
+            .that(supported)
+            .contains("ja")
     }
 
     @Test

@@ -132,5 +132,5 @@
     <string name="settings_delete_saved_tiles_dialog_message">ハイキングのオフラインマップが削除され、マップのキャッシュも消去されます。オンラインで再びマップを表示すると、タイルが再ダウンロードされます。</string>
     <string name="settings_delete_saved_tiles_confirm">すべて削除</string>
     <string name="settings_delete_saved_tiles_cancel">キャンセル</string>
-    <string name="settings_delete_saved_tiles_failed">保存済みの地図タイルの一部を削除できませんでした。「ハイキングと一緒に保存した地図」で残りを確認できます。</string>
+    <string name="settings_delete_saved_tiles_failed">保存済みの地図タイルの一部を削除できませんでした。「ハイキングと一緒に保存されたマップ」で残りを確認できます。</string>
 </resources>

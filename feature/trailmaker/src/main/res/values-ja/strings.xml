@@ -10,7 +10,7 @@
     <string name="trail_route_measuring_climb">登りを計測中</string>
     <string name="trail_route_spoken_climb">登り %1$s</string>
     <string name="trail_route_spoken_descent">下り %1$s</string>
-    <string name="trail_stop_start">開始</string>
+    <string name="trail_stop_start">出発地</string>
     <string name="trail_stop_destination">目的地</string>
     <string name="trail_stop_numbered">経由地%1$d</string>
     <string name="trail_stop_point_at">標高%1$sの地点</string>
