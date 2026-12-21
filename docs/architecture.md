@@ -234,7 +234,10 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     `hikes` row (titles, route style, `RouteEdit`, surface and difficulty
     breakdowns), the current, original, and raw routes as point lists with
     `RouteBoundary`, provenance, and motion kept, places, finished walks, and
-    photo metadata.
+    photo metadata. `rawRoutePointCount` tells a recording that never kept a raw
+    trace (`0`) from one whose trace was lost; backups from before it was written
+    leave it out, and `RouteAssembly.isWholeWith` reads the answer from the
+    Check Route state.
   - `hikes/<n>/photos/<k>.<ext>`: photo originals, named by
     `ArchivedPhoto.file`. Folder and file names are counters, never ids or
     titles.

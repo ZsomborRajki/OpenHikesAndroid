@@ -250,7 +250,8 @@ private fun LibraryBackupOutcomeMessage(outcome: LibraryBackupOutcome, onDismiss
 private fun outcomeMessage(outcome: LibraryBackupOutcome): String = when (outcome) {
     is LibraryBackupOutcome.BackedUp -> backedUpMessage(outcome)
     is LibraryBackupOutcome.Restored -> restoredMessage(outcome)
-    is LibraryBackupOutcome.Failed -> stringResource(failureMessage(outcome))
+    // Only the damaged-route message has a place for the hike's name; the others ignore it.
+    is LibraryBackupOutcome.Failed -> stringResource(failureMessage(outcome), outcome.hikeTitle.orEmpty())
 }
 
 @Composable

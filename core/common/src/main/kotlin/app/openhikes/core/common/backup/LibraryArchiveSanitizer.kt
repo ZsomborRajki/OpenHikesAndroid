@@ -6,7 +6,6 @@ import app.openhikes.core.common.HikeTitleWords
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.PhotoMatchEvidence
-import app.openhikes.core.model.RouteAssembly
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteLinePattern
@@ -61,7 +60,7 @@ object LibraryArchiveSanitizer {
         val sanitizedRawRoute = sanitizeRoute(hike.rawRoute)
         val routeEdit = hike.routeEdit?.takeIf { raw ->
             val decoded = LibraryArchiveCodec.decodeRouteEdit(raw) ?: return@takeIf false
-            isRouteEditCoherent(decoded, sanitizedRoute, sanitizedOriginalRoute, sanitizedRawRoute)
+            isRouteEditCoherent(decoded, hike)
         }
         return hike.copy(
             title = HikeTitle.bounded(hike.title) ?: words.restoredHike(),
@@ -107,30 +106,13 @@ object LibraryArchiveSanitizer {
     private fun sanitizeRoute(points: List<ArchivedRoutePoint>): List<ArchivedRoutePoint> =
         points.map { point -> point.copy(elevationMeters = point.elevationMeters?.takeIf { it.isFinite() }) }
 
-    private fun isRouteEditCoherent(
-        edit: RouteEdit,
-        route: List<ArchivedRoutePoint>,
-        originalRoute: List<ArchivedRoutePoint>,
-        rawRoute: List<ArchivedRoutePoint>
-    ): Boolean {
-        val assembly = edit.assembly
-        return when {
-            edit.original != null && originalRoute.isEmpty() -> false
-            assembly == null -> true
-            else -> {
-                val savedSize = if (originalRoute.isNotEmpty()) originalRoute.size else route.size
-                val piecesValid = assembly.pieces.all { piece ->
-                    when (piece) {
-                        is RouteAssembly.Piece.Kept -> piece.range.isValidFor(savedSize)
-                        is RouteAssembly.Piece.Check -> true
-                    }
-                }
-                val checksValid = assembly.checks.all { check ->
-                    check.savedRange.isValidFor(savedSize) && check.rawRange.isValidFor(rawRoute.size)
-                }
-                piecesValid && checksValid
-            }
-        }
+    private fun isRouteEditCoherent(edit: RouteEdit, hike: ArchivedHike): Boolean {
+        if (edit.original != null && hike.originalRoute.isEmpty()) return false
+        return edit.assembly?.isWholeWith(
+            savedSize = hike.originalRoute.ifEmpty { hike.route }.size,
+            rawSize = hike.rawRoute.size,
+            keptRawSize = hike.rawRoutePointCount
+        ) ?: true
     }
 
     private fun sanitizeStyle(style: ArchivedRouteStyle): ArchivedRouteStyle = ArchivedRouteStyle(

@@ -5,6 +5,7 @@ import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.RouteAssembly
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteBoundary
+import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteIndexRange
 import app.openhikes.core.model.RouteTint
@@ -229,6 +230,38 @@ class LibraryArchiveSanitizerTest {
         )!!
 
         assertThat(sanitized.routeEdit).isNull()
+    }
+
+    @Test
+    fun keepsCheckRouteStateOfARecordingThatNeverKeptATraceAndDropsOneWhoseTraceIsLost() {
+        fun hike(savedChoice: RouteCheck.Choice, rawPointCount: Int?) = baseHike().copy(
+            routeEdit = LibraryArchiveCodec.encodeRouteEdit(
+                RouteEdit(
+                    assembly = RouteAssembly(
+                        pieces = listOf(RouteAssembly.Piece.Check(0)),
+                        checks = listOf(
+                            RouteCheck(
+                                id = 0,
+                                kind = RouteCheck.Kind.GAP,
+                                savedChoice = savedChoice,
+                                savedRange = RouteIndexRange(0, 1),
+                                rawRange = RouteIndexRange(0, 1)
+                            )
+                        )
+                    )
+                )
+            ),
+            rawRoutePointCount = rawPointCount
+        )
+        fun keepsEdit(hike: ArchivedHike) = sanitize(hike, limits)!!.routeEdit != null
+
+        assertThat(keepsEdit(hike(RouteCheck.Choice.Gps, rawPointCount = 0))).isTrue()
+        assertThat(keepsEdit(hike(RouteCheck.Choice.Matched, rawPointCount = 0))).isTrue()
+        // A backup from before the count was written: a stretch saved on the trail had a trace.
+        assertThat(keepsEdit(hike(RouteCheck.Choice.Gps, rawPointCount = null))).isTrue()
+        assertThat(keepsEdit(hike(RouteCheck.Choice.Matched, rawPointCount = null))).isFalse()
+        assertThat(keepsEdit(hike(RouteCheck.Choice.Gps, rawPointCount = 2))).isFalse()
+        assertThat(keepsEdit(hike(RouteCheck.Choice.Matched, rawPointCount = 2))).isFalse()
     }
 
     private fun baseHike() = ArchivedHike(
