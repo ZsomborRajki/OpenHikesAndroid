@@ -111,6 +111,27 @@ class MapHttpResourcesTest {
     }
 
     @Test
+    fun anUpstreamCachedOpenStreetMapTileKeepsItsRemainingFreshness() = runTest {
+        val upstreamCopy = MockResponse.Builder()
+            .code(200)
+            .addHeader("Cache-Control", "max-age=3600")
+            .addHeader("Date", "Fri, 18 Dec 2026 09:59:50 GMT")
+            .addHeader("Age", "3500")
+            .body(Buffer().write(BODY))
+            .build()
+        responses += upstreamCopy
+        responses += upstreamCopy
+        val resources = resources()
+
+        val osm = resources.load(MapHttpRequest(OSM_TILE)) as MapHttpLoad.Bytes
+        val openFreeMap = resources.load(MapHttpRequest(OPENFREEMAP_TILE)) as MapHttpLoad.Bytes
+
+        assertThat(osm.expires).isEqualTo(now() + 100.seconds)
+        assertThat(osm.mustRevalidate).isTrue()
+        assertThat(openFreeMap.expires).isEqualTo(now() + 3_600.seconds)
+    }
+
+    @Test
     fun theExpiryOverrideAppliesOnlyToTilesFromTheExactOpenStreetMapHost() = runTest {
         val requests = listOf(
             MapHttpRequest(OPENFREEMAP_TILE),
@@ -281,6 +302,23 @@ class MapHttpResourcesTest {
         assertThat(load.expires).isEqualTo(now() + 60.seconds)
         assertThat(load.mustRevalidate).isTrue()
         assertThat(server.takeRequest().headers["If-None-Match"]).isEqualTo("\"v1\"")
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun anAlreadyStaleOpenStreetMap304DoesNotRestartTheFreshnessWindow() = runTest {
+        responses += MockResponse.Builder()
+            .code(304)
+            .addHeader("Cache-Control", "max-age=60")
+            .addHeader("Date", "Fri, 18 Dec 2026 09:58:00 GMT")
+            .build()
+        val stale = MapHttpRequest(OSM_TILE, priorEtag = "\"v1\"", priorExpires = now() - 1.days, priorData = BODY)
+
+        val load = resources().load(stale) as MapHttpLoad.Bytes
+
+        assertThat(load.bytes).isEqualTo(BODY)
+        assertThat(load.expires).isEqualTo(now() - 60.seconds)
+        assertThat(load.mustRevalidate).isTrue()
         assertThat(server.requestCount).isEqualTo(1)
     }
 

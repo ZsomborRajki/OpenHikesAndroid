@@ -461,12 +461,13 @@ decision diverges them:
   - **OpenStreetMap** (`tile.openstreetmap.org`) permits re-visits from a cache
     that honors the response headers and prohibits offline downloads. The app
     marks this host's raster tiles `must-revalidate`, so a new cache read
-    requires fresh data even when the connection is down. MapLibre uses one
-    expiry for fresh reads and revalidation, so the app uses the server's freshness lifetime without
-    extending it by the seven days in `stale-if-error`. The raster source's
-    fixed local URL fragment gives it a new cache key on upgrade. Tiles refill
-    on demand from the same official URL, with no fragment sent. Old entries
-    leave through normal eviction or *Clear Map Cache*.
+    requires fresh data even when the connection is down. The app uses the
+    server's remaining freshness lifetime, accounting for time already elapsed
+    from `Date` and `Age`. MapLibre uses the same expiry for fresh reads and
+    revalidation, so the app leaves out the seven days in `stale-if-error`.
+    The raster source's fixed local URL fragment gives it a new cache key on
+    upgrade. Tiles refill on demand from the same official URL, with no
+    fragment sent. Normal eviction or *Clear Map Cache* removes old entries.
     [OSMF tile policy](https://operations.osmfoundation.org/policies/tiles/)
   - **OpenFreeMap** (`tiles.openfreemap.org`) limits offline downloads. The ambient
     cache follows the server's expiry and revalidation flag for viewed

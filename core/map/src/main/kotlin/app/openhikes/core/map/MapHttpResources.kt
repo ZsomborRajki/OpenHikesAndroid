@@ -142,9 +142,7 @@ internal class MapHttpResources @Inject constructor(
     }
 
     private suspend fun read(request: MapHttpRequest, response: MapHttpResponse, conditional: Boolean): MapHttpLoad {
-        val isOpenStreetMapTile =
-            request.kind == MapResourceKind.Tile && request.url.toHttpUrlOrNull()?.host == OPEN_STREET_MAP_TILE_HOST
-        val mustRevalidate = response.mustRevalidate || isOpenStreetMapTile
+        val mustRevalidate = response.mustRevalidate || request.isOpenStreetMapTile
         return when (response.code) {
             MapHttpResponse.HTTP_OK, MapHttpResponse.HTTP_PARTIAL -> MapHttpLoad.Bytes(
                 bytes = response.bytes ?: ByteArray(0),
@@ -242,7 +240,6 @@ internal class MapHttpResources @Inject constructor(
     }
 
     private companion object {
-        const val OPEN_STREET_MAP_TILE_HOST = "tile.openstreetmap.org"
         const val SERVER_QUICK_RETRIES = 3
 
         /** MapLibre Native caps its doubling at 2^31 seconds. */

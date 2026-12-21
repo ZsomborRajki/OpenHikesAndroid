@@ -11,6 +11,7 @@ import java.util.Date
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
@@ -21,6 +22,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.CacheControl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -42,6 +44,13 @@ internal class MapHttpRequest(
     /** MapLibre drew the resource from its cache already and only asks whether it changed. */
     val hasDrawnCopy: Boolean
         get() = priorData == null && (priorEtag != null || priorModified != null || priorExpires != null)
+
+    val isOpenStreetMapTile: Boolean =
+        kind == MapResourceKind.Tile && url.toHttpUrlOrNull()?.host == OPEN_STREET_MAP_TILE_HOST
+
+    private companion object {
+        const val OPEN_STREET_MAP_TILE_HOST = "tile.openstreetmap.org"
+    }
 }
 
 /** What the app answers MapLibre for a [MapHttpRequest], mirroring its resource results. */
@@ -89,12 +98,17 @@ internal class MapHttpResponse(
          * Reads [response]'s headers as MapLibre Native's own loader does (`http::CacheControl::parse`,
          * `http::parseRetryHeaders`): the expiry from `max-age`, else from `Expires`; `must-revalidate`;
          * and when to ask again from `Retry-After` (seconds to wait, or the date to wait until), else
-         * from `x-rate-limit-reset` (the second since the epoch to wait until).
+         * from `x-rate-limit-reset` (the second since the epoch to wait until). For OpenStreetMap
+         * tiles, [openStreetMapSentAt] lets us count the time a response has already aged.
          */
-        fun of(response: Response, now: Instant): MapHttpResponse {
+        fun of(response: Response, now: Instant, openStreetMapSentAt: Instant?): MapHttpResponse {
             val cacheControl = CacheControl.parse(response.headers)
-            val maxAge = cacheControl.maxAgeSeconds.takeIf { it >= 0 }
-            val expires = maxAge?.let { now + it.seconds } ?: response.headers.getDate("Expires")?.toTimeInstant()
+            val maxAge = cacheControl.maxAgeSeconds.takeIf { it >= 0 }?.seconds
+            val expires = if (openStreetMapSentAt != null) {
+                response.openStreetMapExpiry(maxAge, openStreetMapSentAt, now)
+            } else {
+                maxAge?.let { now + it } ?: response.headers.getDate("Expires")?.toTimeInstant()
+            }
             val retryAfterHeader = response.header("Retry-After")?.trim()
             val retryAfter = if (retryAfterHeader != null) {
                 retryAfterHeader.toLongOrNull()?.let { now + it.seconds }
@@ -112,6 +126,16 @@ internal class MapHttpResponse(
                 expires = expires,
                 retryAfter = retryAfter
             )
+        }
+
+        /** Accounts for time already spent in an upstream cache as specified by RFC 9111 §4.2. */
+        private fun Response.openStreetMapExpiry(maxAge: Duration?, sentAt: Instant, receivedAt: Instant): Instant? {
+            val date = headers.getDate("Date")?.toTimeInstant() ?: receivedAt
+            val lifetime = maxAge ?: headers.getDate("Expires")?.let { it.toTimeInstant() - date } ?: return null
+            val age = header("Age")?.toLongOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong())?.seconds ?: Duration.ZERO
+            val transit = (receivedAt - sentAt).coerceAtLeast(Duration.ZERO)
+            val initialAge = maxOf(receivedAt - date, age + transit)
+            return receivedAt + (lifetime - initialAge)
         }
 
         private fun Date.toTimeInstant(): Instant = Instant.fromEpochMilliseconds(time)
@@ -195,8 +219,9 @@ internal class MapHttpFetcher(
             }
             // Numbered as it goes out, so its answer is judged in the order the requests were sent.
             val sentAs = refusalWatch?.onSent() ?: 0L
+            val openStreetMapSentAt = if (request.isOpenStreetMapTile) now() else null
             try {
-                call.execute().use { response -> MapHttpResponse.of(response, now()) }
+                call.execute().use { response -> MapHttpResponse.of(response, now(), openStreetMapSentAt) }
                     .also { refusalWatch?.onAnswer(request, it.code, sentAs) }
             } catch (failure: IOException) {
                 // A call cancelled because MapLibre dropped it ends as a cancellation, not a failure.
