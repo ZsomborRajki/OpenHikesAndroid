@@ -73,6 +73,31 @@ class RouteProfileTest {
     }
 
     @Test
+    fun aTrailWalkedOutAndBackAlongOnePathIsMatchedToItsEnd() {
+        val profile = RouteProfile.from(FollowFixtures.outAndBack(turnMeters = 1_500.0))
+        var anchor: FollowAnchor? = null
+        var walk = TrailWalkRecord(
+            hikeId = "hike",
+            startedAtEpochMillis = 0L,
+            routeDistanceMeters = profile.totalDistanceMeters
+        )
+        val reachedEndAt = mutableListOf<Double>()
+
+        for (fix in FollowFixtures.walk(FollowFixtures.outAndBackCorners(1_500.0, apartMeters = 0.0))) {
+            val step = FollowAnchor.advance(anchor, profile, fix)
+            anchor = step.anchor
+            val along = checkNotNull(step.match).distanceAlongRouteMeters
+            walk = walk.copy(coverage = walk.coverage.withRecordedMatch(along, fix.horizontalAccuracyMeters))
+            if (walk.reachesEnd(along)) reachedEndAt += along
+        }
+
+        assertThat(walk.coveredFraction).isAtLeast(0.99)
+        assertThat(reachedEndAt.last()).isWithin(FollowFixtures.LAG_METERS).of(profile.totalDistanceMeters)
+        // Never at the turn, or on the way out.
+        assertThat(reachedEndAt.first()).isAtLeast(profile.totalDistanceMeters - 50.0)
+    }
+
+    @Test
     fun stretchesInterpolatesBoundsAndSplitsAcrossRoutePauseBoundaries() {
         val route = listOf(
             RouteCoordinate(47.7000, 12.8000),

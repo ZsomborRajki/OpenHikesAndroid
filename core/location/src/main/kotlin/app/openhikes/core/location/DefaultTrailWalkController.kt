@@ -10,6 +10,7 @@ import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.ArrivalConfirmation
 import app.openhikes.core.model.AskedWalkKey
+import app.openhikes.core.model.FollowAnchor
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeReminderPolicy
@@ -759,6 +760,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             nowEpochMillis = now
         )
         if (!accepted) {
+            runtime.followAnchor = runtime.followAnchor?.interrupted()
             publishFlowsLocked(now)
             return
         }
@@ -787,11 +789,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         now: Long
     ) {
         val current = runtime.activeRecord ?: return
-        val projection = profile.nearestPoint(
-            coordinate = fix.coordinate,
-            nearDistanceMeters = current.lastFollowedDistanceMeters,
-            headingDegrees = LocationFixPolicy.course(fix)
-        ) ?: return
+        val follow = FollowAnchor.advance(runtime.followAnchor, profile, fix)
+        runtime.followAnchor = follow.anchor
+        val projection = follow.match ?: return
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
         if (onTrail && hike.autoFollowEnabled && runtime.foregroundHike?.id == hike.id) {
             runtime.followMarkerHikeId = hike.id
@@ -821,11 +821,10 @@ internal class DefaultTrailWalkController @Inject constructor(
         matchedAt: Long,
         now: Long
     ) {
-        val projection = profile.nearestPoint(
-            coordinate = fix.coordinate,
-            nearDistanceMeters = runtime.pendingStart?.record?.lastFollowedDistanceMeters,
-            headingDegrees = LocationFixPolicy.course(fix)
-        ) ?: return
+        val pending = runtime.pendingStart?.takeIf { it.hikeId == hike.id.value && !it.isExpired(now) }
+        val follow = FollowAnchor.advance(runtime.followAnchor.takeIf { pending != null }, profile, fix)
+        runtime.followAnchor = follow.anchor
+        val projection = follow.match ?: return
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
         if (!onTrail) {
             runtime.endedHikeIds.remove(hike.id)
@@ -862,11 +861,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         val hike = runtime.arrivingHike
         val profile = runtime.arrivalProfile
         if (confirmation == null || hike == null || profile == null) return
-        val projection = profile.nearestPoint(
-            coordinate = fix.coordinate,
-            nearDistanceMeters = confirmation.pending?.record?.lastFollowedDistanceMeters,
-            headingDegrees = LocationFixPolicy.course(fix)
-        )
+        val follow = FollowAnchor.advance(runtime.followAnchor.takeIf { confirmation.pending != null }, profile, fix)
+        runtime.followAnchor = follow.anchor
+        val projection = follow.match
         val along = projection?.takeIf { it.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS }
             ?.distanceAlongRouteMeters
         // Matched near the last step, a fix can look far from a line that loops back beside it:

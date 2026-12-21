@@ -1,6 +1,7 @@
 package app.openhikes.core.model
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 class WatchTrailFollowerTest {
@@ -105,6 +106,53 @@ class WatchTrailFollowerTest {
         assertThat(follower.reading.hasReachedEnd).isTrue()
         assertThat(follower.reading.metersLeft).isEqualTo(0.0)
     }
+
+    /** 1.5 km out and back, with fixes about every 7 m. */
+    @Test
+    fun walkingOutAndBackReachesTheEnd() {
+        for (apart in listOf(0.0, 5.0)) {
+            for (noise in listOf(0.0, 4.0)) {
+                val corners = FollowFixtures.outAndBackCorners(1_500.0, apart)
+                val follower = WatchTrailFollower(outAndBack(corners), startedAtEpochMillis = 0L)
+
+                val leftOnTheWay = FollowFixtures.walk(corners, noiseMeters = noise).map { fix ->
+                    follower.onFix(fix, fix.timestampEpochMillis, junctionWarningsEnabled = false)
+                    follower.reading.metersLeft
+                }
+
+                val trail = "legs $apart m apart, $noise m noise"
+                assertWithMessage(trail).that(follower.reading.hasReachedEnd).isTrue()
+                assertWithMessage(trail).that(follower.reading.coveredFraction).isAtLeast(0.95)
+                // A third of the way home.
+                assertWithMessage(trail).that(leftOnTheWay[leftOnTheWay.size * 2 / 3]).isWithin(30.0).of(1_000.0)
+            }
+        }
+    }
+
+    @Test
+    fun aShortLookBackKeepsTheWayOut() {
+        val corners = FollowFixtures.outAndBackCorners(1_500.0, apartMeters = 0.0)
+        val follower = WatchTrailFollower(outAndBack(corners), startedAtEpochMillis = 0L)
+        fun follow(north: Double, course: Double, second: Int) {
+            val fix = FollowFixtures.fix(FollowFixtures.Spot(north), course, second)
+            follower.onFix(fix, fix.timestampEpochMillis, junctionWarningsEnabled = false)
+        }
+        follow(north = 1_100.0, course = 0.0, second = 0)
+        follow(north = 1_200.0, course = 0.0, second = 70)
+
+        follow(north = 1_195.0, course = 180.0, second = 75)
+        follow(north = 1_190.0, course = 180.0, second = 80)
+        follow(north = 1_195.0, course = 0.0, second = 85)
+        follow(north = 1_185.0, course = 180.0, second = 90)
+
+        assertThat(follower.reading.metersLeft).isWithin(5.0).of(1_815.0)
+    }
+
+    private fun outAndBack(corners: List<FollowFixtures.Spot>): WatchTrail = trail.copy(
+        points = corners.map(FollowFixtures::coordinate),
+        junctions = emptyList(),
+        lengthMeters = 3_000.0
+    )
 
     @Test
     fun aPausedLegIsNeverTrail() {

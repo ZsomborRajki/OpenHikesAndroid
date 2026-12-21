@@ -21,7 +21,7 @@ data class WatchJunctionAhead(val maneuver: JunctionManeuver, val metersAhead: D
 /**
  * Follows one [WatchTrail] with the watch's own fixes, by the phone's rules: the same fix
  * acceptance ([LocationFixPolicy], the 75 m on-trail bar), the same matching onto walked legs
- * only ([RouteProfile.nearestPoint], with continuity and course), the same coverage and
+ * only and onto the way back once the hiker has turned round ([FollowAnchor]), the same coverage and
  * reached-the-end rule ([TrailWalkCoverage], [TrailWalkRecord.reachesEnd]), and the same junction
  * warnings ([JunctionAnnouncer], parked more than [OffTrailPolicy.PARK_JUNCTION_FEED_METERS] off
  * the line until [resumeAfterGap]). Nothing here is a second set of rules; it only holds the
@@ -40,6 +40,7 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
         startedAtEpochMillis = startedAtEpochMillis,
         routeDistanceMeters = profile.totalDistanceMeters
     )
+    private var anchor: FollowAnchor? = null
     private val announcer = JunctionAnnouncer(trail.junctions)
     private var isJunctionFeedParked = false
 
@@ -68,16 +69,13 @@ class WatchTrailFollower(val trail: WatchTrail, startedAtEpochMillis: Long) {
                 maximumHorizontalAccuracyMeters = RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS,
                 nowEpochMillis = nowEpochMillis
             )
-        val projection = if (accepted) {
-            profile.nearestPoint(
-                coordinate = fix.coordinate,
-                nearDistanceMeters = record.lastFollowedDistanceMeters,
-                headingDegrees = LocationFixPolicy.course(fix)
-            )
+        val step = if (accepted) {
+            FollowAnchor.advance(anchor, profile, fix)
         } else {
-            null
+            FollowStep(anchor?.interrupted(), match = null)
         }
-        if (projection == null) return null
+        anchor = step.anchor
+        val projection = step.match ?: return null
         val along = projection.distanceAlongRouteMeters
         val onTrail = projection.offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
         val cue = junctionCue(along, projection.offRouteMeters, onTrail, junctionWarningsEnabled)
