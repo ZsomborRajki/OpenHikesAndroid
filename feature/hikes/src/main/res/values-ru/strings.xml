@@ -320,6 +320,10 @@
     <string name="hike_archive_no_photos_share_body">Ни одного фото этого похода нет на этом устройстве. Вы всё ещё можете поделиться файлом GPX.</string>
     <string name="hike_detail_share_picture">Поделиться изображением</string>
     <string name="hike_detail_share_sheet_title">Поделиться походом</string>
+    <string name="hike_gpx_limit_title">GPX превышает ограничения на импорт</string>
+    <string name="hike_gpx_limit_body">OpenHikes не может снова открыть этот файл GPX, поскольку его размер или число точек превышает допустимый предел. Вы всё равно можете экспортировать файл целиком для использования в другом приложении.</string>
+    <string name="hike_gpx_limit_save_full">Сохранить GPX целиком</string>
+    <string name="hike_gpx_limit_share_full">Поделиться GPX целиком</string>
     <string name="hike_detail_offline_paused_conserving">Загрузка приостановлена, пока не отключится энергосбережение и устройство не остынет, затем продолжится сама.</string>
     <string name="hike_detail_community_photos_try_again">Повторить</string>
     <plurals name="hike_detail_community_photos_missing">

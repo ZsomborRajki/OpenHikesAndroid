@@ -187,6 +187,7 @@ class OfflineFirstHikeRepositoryTest {
         assertThat(shared.file.name).isEqualTo(shared.displayName)
         assertThat(shared.mimeType).isEqualTo("application/gpx+xml")
         assertThat(shared.file.readText()).isEqualTo(GpxExporter.exportXml(hike))
+        assertThat(shared.exceedsGpxImportLimits).isFalse()
         assertThat(repo.prepareShareFile(HikeId("missing"), HikeExportFormat.GPX).isFailure).isTrue()
     }
 
