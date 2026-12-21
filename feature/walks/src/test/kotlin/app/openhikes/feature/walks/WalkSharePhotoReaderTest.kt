@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.data.PhotoBitmapDecoder
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -81,6 +82,28 @@ class WalkSharePhotoReaderTest {
         job.cancel()
         runCurrent()
         assertThat(cancelled).isTrue()
+    }
+
+    @Test
+    fun photoPickerAndGalleryGiveTheSameUprightTransposedPixels() = runTest {
+        val reader = ContentResolverWalkSharePhotoReader(context, StandardTestDispatcher(testScheduler))
+        val bytes = requireNotNull(javaClass.getResourceAsStream("/fixtures/photos/asymmetric-transposed.jpg"))
+            .use { it.readBytes() }
+        val file = tempFolder.newFile("transposed.jpg").apply { writeBytes(bytes) }
+        val gallery = requireNotNull(PhotoBitmapDecoder.decodeUprightBitmap(bytes, 200))
+        val share = requireNotNull(reader.readBitmap(Uri.fromFile(file).toString(), 200))
+
+        assertThat(share.width).isEqualTo(100)
+        assertThat(share.height).isEqualTo(200)
+        assertThat(share.config).isNotEqualTo(Bitmap.Config.HARDWARE)
+        assertThat(share.sameAs(gallery)).isTrue()
+        assertThat(Color.red(share.getPixel(20, 20))).isAtLeast(240)
+        assertThat(Color.blue(share.getPixel(80, 20))).isAtLeast(240)
+        assertThat(Color.green(share.getPixel(20, 180))).isAtLeast(240)
+        assertThat(Color.red(share.getPixel(80, 180))).isAtLeast(240)
+        assertThat(Color.green(share.getPixel(80, 180))).isAtLeast(240)
+        gallery.recycle()
+        share.recycle()
     }
 
     private fun createJpegFile(name: String, width: Int, height: Int): File {
