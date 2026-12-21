@@ -157,6 +157,19 @@ class OpenHikesDatabasesTest {
     }
 
     @Test
+    fun openingACorruptLocalFileDoesNotCreateAMissingPortableFile() = runTest {
+        writeFrozenLibrary()
+        check(portableFile.delete())
+        RandomAccessFile(localFile, "rw").use { file -> file.write(ByteArray(HEADER_BYTES) { 0x5A }) }
+
+        val library = openLibrary(MigrationPolicy.KEEP_UNMIGRATABLE)
+
+        assertThat(library.storage.open()).isEqualTo(LibraryStorageState.TEMPORARY)
+        assertThat(library.storage.canRecoverCorruption()).isTrue()
+        assertThat(portableFile.exists()).isFalse()
+    }
+
+    @Test
     fun bothDatabasesGoToTemporaryStorageWhenEitherCannotOpen() = runTest {
         val olderLocalVersion = OpenHikesMigrations.LOCAL_FROZEN_VERSION - 1
         writeFrozenLibrary(localVersionOnDisk = olderLocalVersion)

@@ -283,7 +283,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         }
         return restoreStaging.read(uriString, archiveLimits, LibraryRecoveryState::Failed) { staged, limits ->
             try {
-                recovery.prepare().use { stage ->
+                recovery.withStage { stage ->
                     val database = stage.databases.portable
                     val hikes = database.hikeDao()
                     val importer = LibraryArchiveImporter(

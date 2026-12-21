@@ -11,6 +11,10 @@ import app.openhikes.core.common.backup.LibraryArchiveWriter
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.database.MigrationPolicy
 import app.openhikes.core.database.OpenHikesDatabases
+import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.database.entity.HealthConnectExportEntity
+import app.openhikes.core.database.entity.TrailDraftEntity
+import app.openhikes.core.database.entity.TrailStopRecentEntity
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryRecoveryState
@@ -104,6 +108,43 @@ class LibraryRecoveryRepositoryTest {
     }
 
     @Test
+    fun portableCorruptionPreservesTrailMakerStateAndHealthConnectLinksWithoutReplayingWrites() = runTest {
+        val draft = TrailDraftEntity(
+            draftJson = """{"waypoints":[{"id":"draft-stop","latitude":1.0,"longitude":2.0}]}""",
+            updatedAtEpochMillis = 123
+        )
+        val recent = TrailStopRecentEntity(
+            id = "recent",
+            name = "Trailhead",
+            subtitle = "",
+            latitude = 1.0,
+            longitude = 2.0,
+            usedAtEpochMillis = 123
+        )
+        val filing = HealthConnectExportEntity(hikeId = "restored", version = 456, isOwed = true, wasAsked = true)
+        seedLibraryThenDamage(portable) { localDatabase ->
+            localDatabase.trailDraftDao().upsert(draft)
+            localDatabase.trailStopRecentDao().upsert(recent)
+            localDatabase.healthConnectExportDao().upsert(filing)
+        }
+        val localBefore = local.readBytes()
+        fileIo.documents[BACKUP_URI] = backup(hike("restored"))
+        val launch = openLibrary()
+
+        assertThat(recover(repository(launch))).isInstanceOf(LibraryRecoveryState.Ready::class.java)
+        val next = openLibrary()
+        assertThat(next.storage.open()).isEqualTo(LibraryStorageState.DURABLE)
+        assertThat(next.local.trailDraftDao().getDraft()).isEqualTo(draft)
+        assertThat(next.local.trailStopRecentDao().getAll()).containsExactly(recent)
+        assertThat(next.local.hikeLocalStateDao().getAll().map { it.hikeId }).containsExactly("restored")
+        val exports = next.local.healthConnectExportDao()
+        assertThat(exports.getOwed()).isEmpty()
+        assertThat(exports.getByHikeId("restored")).isEqualTo(filing.copy(isOwed = false))
+        val retained = File(context.noBackupFilesDir, "library-recovery").listFiles()!!.single()
+        assertThat(retained.resolve("originals/local/${local.name}").readBytes()).isEqualTo(localBefore)
+    }
+
+    @Test
     fun unreadableEmptyAndPartiallyInvalidBackupsLeaveOriginalsByteForByte() = runTest {
         seedLibraryThenDamage(portable)
         val launch = openLibrary()
@@ -143,10 +184,14 @@ class LibraryRecoveryRepositoryTest {
         assertThat(launch.recovery?.hasRetainedLibrary()).isFalse()
     }
 
-    private suspend fun TestScope.seedLibraryThenDamage(file: File) {
+    private suspend fun TestScope.seedLibraryThenDamage(
+        file: File,
+        seedLocal: suspend (OpenHikesLocalDatabase) -> Unit = {}
+    ) {
         val library = openLibrary()
         fileIo.documents[BACKUP_URI] = backup(hike("original", ORIGINAL_PHOTO_BYTES))
         assertThat(repository(library).restore(BACKUP_URI)).isInstanceOf(LibraryBackupOutcome.Restored::class.java)
+        seedLocal(library.local)
         library.portable.close()
         library.local.close()
         libraries.remove(library)

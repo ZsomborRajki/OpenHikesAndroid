@@ -123,7 +123,7 @@ class LibraryRecoveryFilesTest {
             .associate { it.relativeTo(appDir).path to it.readText() }
 
         fun prepare(recovery: LibraryRecoveryFiles) {
-            recovery.prepare(keepPortable = false)
+            recovery.prepare(keepPortable = false, keepLocal = false)
             recovery.portable.writeText("restored portable")
             recovery.local.writeText("restored local")
             recovery.photos.resolve("photo.jpeg").writeText("restored photo")

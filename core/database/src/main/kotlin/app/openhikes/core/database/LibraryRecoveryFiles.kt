@@ -22,7 +22,7 @@ import java.util.UUID
 internal class LibraryRecoveryFiles(
     private val root: File,
     private val portableFile: File,
-    localFile: File,
+    private val localFile: File,
     private val photoDirectory: File,
     private val rename: (File, File) -> Unit = { from, to ->
         Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -40,21 +40,26 @@ internal class LibraryRecoveryFiles(
         databaseEntries(localFile, "local", local) +
         Entry(photoDirectory, File(originals, photoDirectory.name), photos)
 
-    fun prepare(keepPortable: Boolean) {
+    fun prepare(keepPortable: Boolean, keepLocal: Boolean) {
         rollBackInterrupted()
         createDirectory(originals)
         createDirectory(photos)
         if (keepPortable) {
             // The on-disk helpers were closed before making copies. Preserve a healthy portable
             // library and its photos when only device-local state was damaged.
-            portableFile.copyTo(portable)
-            for (suffix in listOf("-wal", "-journal")) {
-                val sidecar = File(portableFile.path + suffix)
-                if (sidecar.isFile) sidecar.copyTo(File(portable.path + suffix))
-            }
+            copyDatabase(portableFile, portable)
             if (photoDirectory.isDirectory && !photoDirectory.copyRecursively(photos, overwrite = true)) {
                 throw IOException("Unable to stage the saved photos")
             }
+        }
+        if (keepLocal) copyDatabase(localFile, local)
+    }
+
+    private fun copyDatabase(source: File, target: File) {
+        source.copyTo(target)
+        for (suffix in listOf("-wal", "-journal")) {
+            val sidecar = File(source.path + suffix)
+            if (sidecar.isFile) sidecar.copyTo(File(target.path + suffix))
         }
     }
 

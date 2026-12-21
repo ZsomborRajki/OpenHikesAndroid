@@ -48,13 +48,7 @@ internal class LibraryOpening(private val beforeOpening: () -> Unit = {}) {
     private fun decide(): LibraryOpenResult {
         val outcomes = try {
             beforeOpening()
-            buildList {
-                for (member in members) {
-                    val outcome = member.openOnDisk(onlyIfPresent = LibraryFileOpenResult.CORRUPT in this)
-                    add(outcome)
-                    if (outcome == LibraryFileOpenResult.UNAVAILABLE) break
-                }
-            }
+            openMembers()
         } catch (_: IOException) {
             // An interrupted restore could not be rolled back. Opening any part could change it.
             emptyList()
@@ -65,15 +59,37 @@ internal class LibraryOpening(private val beforeOpening: () -> Unit = {}) {
             storage = if (opensOnDisk) LibraryStorageState.DURABLE else LibraryStorageState.TEMPORARY,
             canRecoverCorruption = LibraryFileOpenResult.CORRUPT in outcomes &&
                 LibraryFileOpenResult.UNAVAILABLE !in outcomes,
-            portableOpened = outcomes.firstOrNull() == LibraryFileOpenResult.OPEN
+            portableOpened = outcomes.getOrNull(0) == LibraryFileOpenResult.OPEN,
+            localOpened = outcomes.getOrNull(1) == LibraryFileOpenResult.OPEN
         )
+    }
+
+    private fun openMembers(): List<LibraryFileOpenResult> {
+        val outcomes = ArrayList<LibraryFileOpenResult>(members.size)
+        // Check existing members before creating a missing peer. A damaged or incompatible file
+        // can make this whole launch temporary regardless of which database used to be present.
+        for (member in members) {
+            val outcome = member.openOnDisk(onlyIfPresent = true)
+            outcomes += outcome
+            if (outcome == LibraryFileOpenResult.UNAVAILABLE) break
+        }
+        if (LibraryFileOpenResult.CORRUPT in outcomes || LibraryFileOpenResult.UNAVAILABLE in outcomes) return outcomes
+        for (index in outcomes.indices) {
+            if (outcomes[index] == LibraryFileOpenResult.ABSENT) {
+                val outcome = members[index].openOnDisk(onlyIfPresent = false)
+                outcomes[index] = outcome
+                if (outcome != LibraryFileOpenResult.OPEN) break
+            }
+        }
+        return outcomes
     }
 }
 
 internal data class LibraryOpenResult(
     val storage: LibraryStorageState,
     val canRecoverCorruption: Boolean,
-    val portableOpened: Boolean
+    val portableOpened: Boolean,
+    val localOpened: Boolean
 )
 
 internal enum class LibraryFileOpenResult { OPEN, ABSENT, CORRUPT, UNAVAILABLE }
@@ -202,7 +218,8 @@ internal class KeepingOpenHelper(
      */
     @Suppress("TooGenericExceptionCaught") // Room and SQLite use several runtime exceptions when opening.
     fun openOnDisk(onlyIfPresent: Boolean): LibraryFileOpenResult {
-        // An absent peer gives us nothing to diagnose. Leave its path empty until recovery commits.
+        // An absent peer gives us nothing to diagnose. Leave its path empty until we know both
+        // members can stay on disk or a verified recovery is ready to install.
         if (onlyIfPresent && fileIsAbsent()) return LibraryFileOpenResult.ABSENT
         val outcome = try {
             onDisk.writableDatabase

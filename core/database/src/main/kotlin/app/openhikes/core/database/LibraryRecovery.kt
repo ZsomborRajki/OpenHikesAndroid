@@ -1,5 +1,6 @@
 package app.openhikes.core.database
 
+import androidx.room.withTransaction
 import app.openhikes.core.common.storage.isDurable
 import java.io.Closeable
 import java.io.File
@@ -20,15 +21,31 @@ class LibraryRecovery internal constructor(
     internal fun canRecover(): Boolean = !installed && opening.outcome().canRecoverCorruption
 
     /** Call only after a chosen backup has passed archive reading and bounds checks. */
-    fun prepare(): StagedLibraryRecovery {
+    suspend fun <T> withStage(restore: suspend (StagedLibraryRecovery) -> T): T {
         if (!canRecover()) throw IOException("Backup recovery is unavailable for this launch")
-        try {
-            files.prepare(keepPortable = opening.outcome().portableOpened)
-            return StagedLibraryRecovery(openStage(), files) { installed = true }
-        } catch (failure: IOException) {
-            files.rollBackInterrupted()
-            throw failure
+        val original = opening.outcome()
+        return prepareFiles(original).use { stage ->
+            if (!stage.databases.storage.isDurable()) throw IOException("Unable to open the recovery stage")
+            if (original.localOpened) prepareHealthyLocalCopy(stage.databases.local)
+            restore(stage)
         }
+    }
+
+    private fun prepareFiles(original: LibraryOpenResult): StagedLibraryRecovery = try {
+        files.prepare(keepPortable = original.portableOpened, keepLocal = original.localOpened)
+        StagedLibraryRecovery(openStage(), files) { installed = true }
+    } catch (failure: IOException) {
+        files.rollBackInterrupted()
+        throw failure
+    }
+
+    private suspend fun prepareHealthyLocalCopy(local: OpenHikesLocalDatabase) = local.withTransaction {
+        // Trail Maker drawings and recent stops stand on their own. Hike state was tied to the
+        // damaged trail lines and must be rebuilt from the restored ones.
+        local.hikeLocalStateDao().clearForRecovery()
+        // Retain links for later edits and deletions. A historical backup cannot settle a write
+        // or removal owed for the old library, so recovery itself sends nothing to Health Connect.
+        local.healthConnectExportDao().clearOwedForRecovery()
     }
 
     fun hasRetainedLibrary(): Boolean = files.hasRetainedLibrary()
