@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -50,16 +53,20 @@ import kotlin.math.roundToInt
 private const val HALF_FACTOR = 2.0
 
 /**
- * Background photograph framed inside [canvasSize] (in dp) by [frame], read only when it is laid out.
+ * Background photograph framed inside [canvasSize] (in dp) by the clamped [frame]. A pan only
+ * changes where it is placed, while a zoom can also change the measured size.
  */
 @Composable
 internal fun WalkSharePhotoLayer(
     photo: ImageBitmap,
     photoSize: WalkShareSize,
-    frame: () -> WalkSharePhotoFrame,
+    frame: State<WalkSharePhotoFrame>,
     canvasSize: WalkShareSize,
     modifier: Modifier = Modifier
 ) {
+    val drawnSize = remember(frame, photoSize, canvasSize) {
+        derivedStateOf(structuralEqualityPolicy()) { frame.value.drawnSize(image = photoSize, canvas = canvasSize) }
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -71,15 +78,12 @@ internal fun WalkSharePhotoLayer(
             contentScale = ContentScale.FillBounds,
             modifier = Modifier
                 .wrapContentSize(align = AbsoluteAlignment.TopLeft, unbounded = true)
-                .sizeInLayout {
-                    frame().clamped(image = photoSize, canvas = canvasSize)
-                        .drawnSize(image = photoSize, canvas = canvasSize)
-                }
+                .sizeInLayout { drawnSize.value }
                 .absoluteOffset {
-                    val clamped = frame().clamped(image = photoSize, canvas = canvasSize)
-                    val drawn = clamped.drawnSize(image = photoSize, canvas = canvasSize)
-                    val leftDp = (canvasSize.width - drawn.width) / HALF_FACTOR + clamped.offset.dx * canvasSize.width
-                    val topDp = (canvasSize.height - drawn.height) / HALF_FACTOR + clamped.offset.dy * canvasSize.height
+                    val offset = frame.value.offset
+                    val drawn = drawnSize.value
+                    val leftDp = (canvasSize.width - drawn.width) / HALF_FACTOR + offset.dx * canvasSize.width
+                    val topDp = (canvasSize.height - drawn.height) / HALF_FACTOR + offset.dy * canvasSize.height
                     IntOffset(x = leftDp.dp.toPx().roundToInt(), y = topDp.dp.toPx().roundToInt())
                 }
         )

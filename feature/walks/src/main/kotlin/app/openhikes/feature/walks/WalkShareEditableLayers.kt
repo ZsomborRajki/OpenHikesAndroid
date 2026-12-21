@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -199,7 +200,7 @@ internal fun WalkShareEditablePhoto(
             }
             .testTag(OpenHikesTestTags.WALK_SHARE_PHOTO_LAYER)
     ) {
-        WalkSharePhotoLayer(photo, photoSize, { liveFrame.value }, canvasSize)
+        WalkSharePhotoLayer(photo, photoSize, liveFrame, canvasSize)
     }
 }
 
@@ -304,7 +305,7 @@ internal fun WalkShareEditableBox(
 
 /** How far the fingers on a box have moved and spread it, until they let it go. */
 @Stable
-private class BoxTransform {
+internal class BoxTransform {
     var translationDp by mutableStateOf(WalkShareSize.Zero)
     var magnification by mutableDoubleStateOf(1.0)
 }
@@ -314,7 +315,7 @@ private class BoxTransform {
  * with every move, so it is for layout and draw to read, never for composition.
  */
 @Stable
-private class WalkShareLiveBox(
+internal class WalkShareLiveBox(
     private val widget: WalkShareWidget,
     private val content: WalkShareBoxContent,
     private val canvasSize: WalkShareSize,
@@ -328,8 +329,8 @@ private class WalkShareLiveBox(
     /** The box as it was before the fingers came down. */
     val settledDrawing: WalkShareBoxDrawing = measured(settledScale)
 
-    // Its own state, so a pinch past the smallest or largest scale measures nothing again.
-    private val scale by derivedStateOf { requestedScale(transform.magnification) }
+    // Keep the same snapshot record at the scale limits so the drawing stays cached.
+    private val scale by derivedStateOf(structuralEqualityPolicy()) { requestedScale(transform.magnification) }
 
     val drawing: WalkShareBoxDrawing by derivedStateOf {
         if (scale == settledScale) settledDrawing else measured(scale)

@@ -146,9 +146,11 @@ class WalkShareGestureRunsTest {
             assertWithMessage("move $move").that(redWidth()).isGreaterThan(before)
         }
         runs.close()
+        val framedWidth = redWidth()
         picture.performTouchInput { up() }
 
         assertThat(runs.runs).isEmpty()
+        assertThat(redWidth()).isEqualTo(framedWidth)
     }
 
     @Test
@@ -190,12 +192,17 @@ class WalkShareGestureRunsTest {
                     onPickFromLibrary = {},
                     onAction = { action ->
                         val session = WalkShareSessionData(
+                            picture = state.picture,
+                            pictureSize = state.pictureSize,
+                            mapFormat = state.mapFormat,
+                            photoFrame = state.photoFrame,
                             selectedWidget = state.selectedWidget,
                             canvasSize = state.canvasSize
                         )
                         val mutation = WalkShareEditorReducer.reduce(session, state.layout, action)
                         state = state.copy(
                             layout = mutation.persistedLayout ?: state.layout,
+                            photoFrame = mutation.session.photoFrame,
                             selectedWidget = mutation.session.selectedWidget,
                             canvasSize = mutation.session.canvasSize
                         )
