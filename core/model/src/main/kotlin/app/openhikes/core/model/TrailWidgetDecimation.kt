@@ -9,7 +9,11 @@ import kotlin.math.roundToInt
  * Every index in [pauseIndices] points into [polyline] at the resume coordinate of a kept paused
  * leg, preserving [RouteBoundary.PAUSED] separation without bloating widget storage.
  */
-data class TrailWidgetLine(val polyline: List<GeoCoordinate>, val pauseIndices: List<Int>)
+data class TrailWidgetLine(
+    val polyline: List<GeoCoordinate>,
+    val pauseIndices: List<Int>,
+    internal val sourceIndices: List<Int>
+)
 
 /**
  * Budgeted route decimation preserving both endpoints of the longest paused transfers first so
@@ -66,7 +70,7 @@ object TrailWidgetLineDecimator {
         maxPoints: Int = DEFAULT_MAX_POINTS,
         pauseEndBudget: Int = DEFAULT_PAUSE_END_BUDGET
     ): TrailWidgetLine {
-        if (route.isEmpty()) return TrailWidgetLine(emptyList(), emptyList())
+        if (route.isEmpty()) return TrailWidgetLine(emptyList(), emptyList(), emptyList())
         val runs = route.toTrailRuns()
         val orderedPausedLegs = pausedLegsByLength(runs.pausedLegs, route)
         val kept = keptIndices(
@@ -90,7 +94,8 @@ object TrailWidgetLineDecimator {
         }
         return TrailWidgetLine(
             polyline = kept.map { route[it].coordinate },
-            pauseIndices = pauseIndices
+            pauseIndices = pauseIndices,
+            sourceIndices = kept
         )
     }
 
