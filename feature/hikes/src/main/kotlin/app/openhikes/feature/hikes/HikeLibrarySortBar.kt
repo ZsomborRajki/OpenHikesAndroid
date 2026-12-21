@@ -41,6 +41,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeListSort
@@ -74,12 +76,13 @@ internal fun HikeLibrarySortBar(
     onToggleHistory: () -> Unit = {}
 ) {
     Row(
-        // The peeking sheet may leave just a few pixels below the title and count. Don't
-        // squeeze the buttons into two stripes. Place them once their touch targets fit.
+        // Measure the full controls before the sheet clips their space. Larger text can
+        // need more room than the minimum touch target.
         modifier = modifier.fillMaxWidth().layout { measurable, constraints ->
-            val bar = measurable.measure(constraints)
-            layout(bar.width, bar.height) {
-                if (bar.height >= SortBarTouchMinHeight.roundToPx()) bar.placeRelative(0, 0)
+            val bar = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
+            val height = constraints.constrainHeight(bar.height)
+            layout(bar.width, height) {
+                if (bar.height <= height) bar.placeRelative(0, 0)
             }
         },
         verticalAlignment = Alignment.CenterVertically,
