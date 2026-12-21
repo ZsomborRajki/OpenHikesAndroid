@@ -15,7 +15,7 @@ object MapNameLanguage {
 
     /** The languages the app is translated into, as their ISO 639-1 codes. */
     val APP_LANGUAGES: Set<String> = setOf(
-        "en", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt"
+        "en", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt", "ja"
     )
 
     /**

@@ -32,6 +32,7 @@ object LegalLinks {
         CROATIAN("hr"),
         HUNGARIAN("hu"),
         ITALIAN("it"),
+        JAPANESE("ja"),
         DUTCH("nl"),
         POLISH("pl"),
         PORTUGUESE_BRAZIL("pt-BR"),

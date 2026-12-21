@@ -25,35 +25,44 @@ class LocaleUnitsTest {
 
     @Test
     fun aPhoneLanguageTheAppDoesNotShipFollowsTheLanguageItsStringsFallBackTo() {
-        val swedish = Locale.forLanguageTag("sv-SE")
-        // Strings fall back to English: figures are English too, with the Swedish region's digits.
-        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish))).isEqualTo(Locale.forLanguageTag("en-SE"))
+        val finnish = Locale.forLanguageTag("fi-FI")
+        // Strings fall back to English: figures are English too, with the Finnish region's digits.
+        assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish))).isEqualTo(Locale.forLanguageTag("en-FI"))
         // Strings fall down the phone's list to German: so do the figures.
-        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish, Locale.GERMANY)))
-            .isEqualTo(Locale.forLanguageTag("de-SE"))
+        assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish, Locale.GERMANY)))
+            .isEqualTo(Locale.forLanguageTag("de-FI"))
         // Portuguese keeps the country its strings were chosen for.
-        val japanese = Locale.JAPAN
-        assertThat(LocaleUnits.appLanguage(japanese, LocaleList(japanese, Locale.forLanguageTag("pt-PT"))))
+        val korean = Locale.KOREA
+        assertThat(LocaleUnits.appLanguage(korean, LocaleList(korean, Locale.forLanguageTag("pt-PT"))))
             .isEqualTo(Locale.forLanguageTag("pt-PT"))
         // A changed phone list is read again.
-        assertThat(LocaleUnits.appLanguage(swedish, LocaleList(swedish, Locale.FRANCE)))
-            .isEqualTo(Locale.forLanguageTag("fr-SE"))
+        assertThat(LocaleUnits.appLanguage(finnish, LocaleList(finnish, Locale.FRANCE)))
+            .isEqualTo(Locale.forLanguageTag("fr-FI"))
     }
 
     @Test
-    fun aSwedishPhoneReadsEnglishFiguresBesideTheAppsEnglishStrings() {
-        val swedish = Locale.forLanguageTag("sv-SE")
+    fun aFinnishPhoneReadsEnglishFiguresBesideTheAppsEnglishStrings() {
+        val finnish = Locale.forLanguageTag("fi-FI")
         val before = Locale.getDefault()
         try {
-            Locale.setDefault(swedish)
-            assertThat(HikeMetricsFormatter.formatDuration(5400.0, swedish)).isEqualTo("1h 30m")
-            // English as the Swedish region writes it: international spelling, Swedish decimal comma.
-            assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, swedish))
+            Locale.setDefault(finnish)
+            assertThat(HikeMetricsFormatter.formatDuration(5400.0, finnish)).isEqualTo("1h 30m")
+            // English as the Finnish region writes it: international spelling, Finnish decimal comma.
+            assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, finnish))
                 .isEqualTo("1 metre")
-            assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, swedish)).isEqualTo("5,4 km")
+            assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, finnish)).isEqualTo("5,4 km")
         } finally {
             Locale.setDefault(before)
         }
+    }
+
+    @Test
+    fun japaneseTakesPrecedenceAndKeepsUnitsAndSpeechInJapanese() {
+        val japanese = Locale.JAPAN
+        assertThat(LocaleUnits.appLanguage(japanese, LocaleList(japanese, Locale.GERMANY))).isEqualTo(japanese)
+        assertThat(HikeMetricsFormatter.formatDistance(5_400.0, DistanceUnit.METRIC, japanese)).isEqualTo("5.4 km")
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(120.0, DistanceUnit.METRIC, japanese))
+            .isEqualTo("120 メートル")
     }
 
     @Test

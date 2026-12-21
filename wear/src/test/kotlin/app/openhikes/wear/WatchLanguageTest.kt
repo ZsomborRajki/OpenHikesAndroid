@@ -27,8 +27,8 @@ import org.w3c.dom.Element
  * The languages the watch app is packaged with, and what a watch set to several languages reads.
  *
  * Android takes a language from the watch's list by the resources the APK carries, the libraries'
- * as well as the app's: with Japanese in the APK, a watch set to Japanese, then German, would show
- * the app's words in the default, English. So the APK carries the languages `locales_config.xml`
+ * as well as the app's. With Korean library resources in the APK, a watch set to Korean, then
+ * German, would read the app's words in English. So the APK carries the languages `locales_config.xml`
  * ships and no others (`androidResources.localeFilters` in `wear/build.gradle.kts`), and that watch
  * reads the app in German throughout: its words, its drawn figures and its spoken ones.
  */
@@ -56,11 +56,12 @@ class WatchLanguageTest {
     @Test
     fun aWatchReadsTheAppInItsFirstShippedLanguageThroughout() {
         val lists = mapOf(
-            listOf("ja-JP", "de-DE") to "de-DE",
-            listOf("sv-SE", "fr-CH") to "fr-CH",
+            listOf("ja-JP", "de-DE") to "ja-JP",
+            listOf("ko-KR", "de-DE") to "de-DE",
+            listOf("fi-FI", "fr-CH") to "fr-CH",
             listOf("zh-CN", "ko-KR", "it-IT") to "it-IT",
             listOf("ar-EG", "pt-BR") to "pt-BR",
-            listOf("ja-JP") to "en-JP"
+            listOf("ko-KR") to "en-KR"
         )
         for ((list, shipped) in lists) {
             val listed = tile(resources(*list.toTypedArray()))
@@ -72,8 +73,10 @@ class WatchLanguageTest {
             assertWithMessage("$list").that(listed.spoken).isEqualTo(alone.spoken)
             assertWithMessage("$list").that(listed.primaryDescription).isEqualTo(alone.primaryDescription)
         }
-        assertThat(tile(resources("ja-JP", "de-DE")).spoken)
+        assertThat(tile(resources("ko-KR", "de-DE")).spoken)
             .isEqualTo("Aufzeichnung auf deinem Telefon, 1 Stunde, 2 Minuten, 5,2 Kilometer, Thumsee Loop")
+        assertThat(tile(resources("ja-JP", "de-DE")).spoken)
+            .isEqualTo("スマートフォンで記録中, 1 時間2 分, 5.2 キロメートル, Thumsee Loop")
     }
 
     private fun tile(resources: Resources): PhoneRecordingTileContent = PhoneRecordingTileContent.from(

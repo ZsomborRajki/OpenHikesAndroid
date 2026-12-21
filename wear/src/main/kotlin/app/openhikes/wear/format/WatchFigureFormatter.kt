@@ -49,9 +49,8 @@ val Configuration.figureLocale: Locale
  * words from (from a list of several, Android puts first the one it chose by the languages the APK
  * carries, which are the ones the watch ships), when it is in a language the watch's strings are
  * translated into ([MapNameLanguage.APP_LANGUAGES]), and otherwise English in its region, as the
- * words then are, and as the phone's spoken figures do. A Japanese watch reads the app in English,
- * and says `5.2 kilometers`, not `5.2 キロメートル`; one set to Japanese, then German, reads both
- * in German.
+ * words then are, and as the phone's spoken figures do. A Japanese watch says `5.2 キロメートル`.
+ * A watch set to Korean, then German, reads the app's words and figures in German.
  */
 val Configuration.spokenLocale: Locale
     get() {

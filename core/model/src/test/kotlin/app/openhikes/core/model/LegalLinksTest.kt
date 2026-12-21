@@ -42,6 +42,7 @@ class LegalLinksTest {
         assertThat(LegalLinks.pageLanguage("es-419")).isEqualTo(PageLanguage.SPANISH)
         assertThat(LegalLinks.pageLanguage("nl-BE")).isEqualTo(PageLanguage.DUTCH)
         assertThat(LegalLinks.pageLanguage("en-GB")).isEqualTo(PageLanguage.ENGLISH)
+        assertThat(LegalLinks.pageLanguage("ja-JP")).isEqualTo(PageLanguage.JAPANESE)
         assertThat(LegalLinks.pageLanguage("de_AT")).isEqualTo(PageLanguage.GERMAN)
     }
 
@@ -61,7 +62,7 @@ class LegalLinksTest {
 
     @Test
     fun aLanguageWithoutPagesOrNoLanguageOpensTheEnglishPages() {
-        listOf(null, "", "ja", "sr-Latn-RS", "zh-Hans-CN", "not a tag").forEach { language ->
+        listOf(null, "", "ko-KR", "sr-Latn-RS", "zh-Hans-CN", "not a tag").forEach { language ->
             assertWithMessage("$language").that(LegalLinks.pageLanguage(language)).isEqualTo(PageLanguage.ENGLISH)
         }
         assertThat(PageLanguage.ENGLISH.privacyPolicyUrl).isEqualTo("https://openhikes.app/privacy/")
@@ -122,7 +123,8 @@ class LegalLinksTest {
             "cs" to "cs/",
             "pt-BR" to "pt-BR/",
             "pt-PT" to "pt-PT/",
-            "sv" to "sv/"
+            "sv" to "sv/",
+            "ja" to "ja/"
         )
     }
 }

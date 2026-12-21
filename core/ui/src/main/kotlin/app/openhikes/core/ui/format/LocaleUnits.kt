@@ -151,7 +151,7 @@ internal class LocaleUnits private constructor(locale: Locale) {
          * declares them (`LocaleUnitsTest` holds the two together).
          */
         internal val SHIPPED_LANGUAGES = setOf(
-            "en", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt"
+            "en", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt", "ja"
         )
 
         private val SHORT_COMPACT_CLOCK_LANGUAGES = setOf("uk", "tr")

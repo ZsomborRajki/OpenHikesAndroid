@@ -85,6 +85,16 @@ class AppLanguageTest {
         assertThat(context.createConfigurationContext(configuration).legalPages()).isEqualTo(PageLanguage.HUNGARIAN)
     }
 
+    @Test
+    fun japaneseTakesPrecedenceOverGermanForStringsAndLegalPages() {
+        val configuration = Configuration(context.resources.configuration).apply {
+            setLocales(LocaleList(Locale.JAPAN, Locale.GERMANY))
+        }
+        val japanese = context.createConfigurationContext(configuration)
+        assertThat(japanese.getString(R.string.app_language_tag)).isEqualTo("ja")
+        assertThat(japanese.legalPages()).isEqualTo(PageLanguage.JAPANESE)
+    }
+
     private fun declaredLocales(): List<String> {
         val root = generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
             .first { File(it, "settings.gradle.kts").isFile && File(it, "app").isDirectory }
