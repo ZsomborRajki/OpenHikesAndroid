@@ -135,12 +135,31 @@ class WikimediaRequestsTest {
     @Test
     fun repairApiBusyStopsDiscoveryAndLeavesPlaceRetryable() = runTest {
         val fixture = fixture()
-        fixture.responses[Endpoint.REPAIR_INFO] = Reply("""{"error":{"code":"maxlag"}}""")
+        fixture.responses[Endpoint.REPAIR_INFO] = Reply("""{"error":{"code":"maxlag"}}""", retryAfter = "65")
         assertThat(fixture.repair()).isEqualTo(CommonsPictureAnswer.Unanswered(CommonsRefetchHold.UNANSWERED))
+        fixture.clock.advanceBy(Duration.ofSeconds(64))
         assertThat(fixture.discover()).isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.RATE_LIMITED))
         val place = fixture.places().place("Q1") as WikidataFetchResult.Found
         assertThat(place.pendingPhotoFileName).isEqualTo("Falls.jpg")
         assertThat(fixture.sent()).containsExactly(Endpoint.REPAIR_INFO, Endpoint.ENTITY, Endpoint.ARTICLE).inOrder()
+
+        fixture.clock.advanceBy(Duration.ofSeconds(1))
+        assertThat((fixture.retryPhoto(place) as WikidataFetchResult.Found).place?.photo).isNotNull()
+    }
+
+    @Test
+    fun commonsUnavailableWithRetryAfterHoldsOtherRequestsUntilItsDeadline() = runTest {
+        val fixture = fixture()
+        fixture.responses[Endpoint.PLACE_INFO] = Reply("", code = 503, retryAfter = "12")
+        val place = fixture.places().place("Q1") as WikidataFetchResult.Found
+        assertThat(place.pendingPhotoFileName).isEqualTo("Falls.jpg")
+
+        fixture.clock.advanceBy(Duration.ofSeconds(11))
+        assertThat(fixture.discover()).isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.RATE_LIMITED))
+        assertThat(fixture.sent()).containsExactly(Endpoint.ENTITY, Endpoint.ARTICLE, Endpoint.PLACE_INFO).inOrder()
+
+        fixture.clock.advanceBy(Duration.ofSeconds(1))
+        assertThat(fixture.discover()).isEqualTo(CommonsAreaPhotoAnswer.Photos(emptyList()))
     }
 
     @Test
@@ -197,6 +216,25 @@ class WikimediaRequestsTest {
         val partial = place.await() as WikidataFetchResult.Found
         assertThat(partial.place?.article?.title).isEqualTo("Falls")
         assertThat(partial.place?.isComplete).isFalse()
+        assertThat(fixture.sent()).containsExactly(Endpoint.GEOSEARCH, Endpoint.ENTITY, Endpoint.ARTICLE).inOrder()
+    }
+
+    @Test
+    fun failedArticleCancelsUnusedPhotoWhileItWaitsForThePermit() = runTestWithIo { ioDispatcher ->
+        val fixture = fixture()
+        fixture.responses[Endpoint.ARTICLE] = Reply("", code = 503)
+        val hold = fixture.hold(Endpoint.GEOSEARCH)
+        val discovery = async { fixture.discover(ioDispatcher) }
+        try {
+            hold.requested.await()
+            val place = async { fixture.places().place("Q1") }
+            runCurrent()
+            assertThat(place.isCompleted).isTrue()
+            assertThat(place.await()).isEqualTo(WikidataFetchResult.Failed("article_failed"))
+        } finally {
+            hold.release.complete(Unit)
+        }
+        discovery.await()
         assertThat(fixture.sent()).containsExactly(Endpoint.GEOSEARCH, Endpoint.ENTITY, Endpoint.ARTICLE).inOrder()
     }
 

@@ -2,6 +2,7 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.places.CommonsApiException
+import app.openhikes.core.common.places.CommonsPhotoQuery
 import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPurpose
@@ -10,6 +11,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -59,19 +61,28 @@ class WikimediaRequests @Inject constructor(
                 .apply { if (kind != Kind.COMMONS_IMAGE) header("Accept", "application/json") }
                 .build()
             try {
-                client.executeCancellably(request) { response ->
-                    if (kind.isCommons && response.code == RetryAfterParser.HTTP_TOO_MANY_REQUESTS) {
-                        gate.recordRateLimit(response.header("Retry-After"))
-                    }
-                    onResponse(response)
-                }
-            } catch (apiError: CommonsApiException) {
-                if (apiError.isBusy) gate.recordRateLimit()
-                null
+                client.executeCancellably(request) { response -> readResponse(kind, response, onResponse) }
             } catch (_: IOException) {
                 null
             }
         }
+
+    private fun <T> readResponse(kind: Kind, response: Response, onResponse: (Response) -> T?): T? {
+        if (response.priorResponse != null && !kind.acceptsRedirect(response.request.url)) return null
+        val retryAfter = response.header("Retry-After")
+        if (kind.isCommons) {
+            when (response.code) {
+                RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> gate.recordRateLimit(retryAfter)
+                RetryAfterParser.HTTP_SERVICE_UNAVAILABLE -> retryAfter?.let(gate::recordRateLimit)
+            }
+        }
+        return try {
+            onResponse(response)
+        } catch (apiError: CommonsApiException) {
+            if (apiError.isBusy && kind.isCommons) gate.recordRateLimit(retryAfter)
+            null
+        }
+    }
 
     private fun canSend(kind: Kind): Boolean = networkDecision().isAllowed &&
         (!kind.isCommons || !isCommonsCoolingDown())
@@ -79,6 +90,12 @@ class WikimediaRequests @Inject constructor(
     private enum class Kind(val isCommons: Boolean) {
         COMMONS_API(true),
         COMMONS_IMAGE(true),
-        OTHER_JSON(false)
+        OTHER_JSON(false);
+
+        fun acceptsRedirect(url: HttpUrl): Boolean = when (this) {
+            COMMONS_API -> url.isHttps && url.host == "commons.wikimedia.org"
+            COMMONS_IMAGE -> url.isHttps && url.host in CommonsPhotoQuery.IMAGE_HOSTS
+            OTHER_JSON -> true
+        }
     }
 }

@@ -42,7 +42,10 @@ internal class HttpWikidataPlaceSource @Inject constructor(private val wikimedia
     ): WikidataFetchResult = coroutineScope {
         val photo = async { fetchPhoto(entity.image) }
         when (val article = fetchArticle(entity, languages)) {
-            ArticleOutcome.Failed -> WikidataFetchResult.Failed("article_failed")
+            ArticleOutcome.Failed -> {
+                photo.cancel()
+                WikidataFetchResult.Failed("article_failed")
+            }
             is ArticleOutcome.Resolved -> combineOutcomes(item, article.article, photo.await(), entity.image)
         }
     }

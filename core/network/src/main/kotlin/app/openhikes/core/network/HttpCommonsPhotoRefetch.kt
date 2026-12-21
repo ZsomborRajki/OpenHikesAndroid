@@ -9,10 +9,8 @@ import app.openhikes.core.model.CommonsPictureAnswer
 import app.openhikes.core.model.CommonsRefetchHold
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkDenialReason
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-import okhttp3.HttpUrl
 import okhttp3.Response
 import okhttp3.ResponseBody
 
@@ -57,7 +55,7 @@ class HttpCommonsPhotoRefetch @Inject constructor(private val wikimedia: Wikimed
 
     private suspend fun <T> commonsAnswer(url: String, decode: (ByteArray) -> T?): T? =
         wikimedia.commonsApi(url) { response ->
-            response.boundedBytes(API_HOSTS, MAX_API_BYTES)?.let { bytes ->
+            response.boundedBytes(MAX_API_BYTES)?.let { bytes ->
                 try {
                     decode(bytes)
                 } catch (_: IllegalArgumentException) {
@@ -69,7 +67,7 @@ class HttpCommonsPhotoRefetch @Inject constructor(private val wikimedia: Wikimed
     private suspend fun download(url: String): CommonsPictureAnswer {
         if (!HttpCommonsPhotoSource.isAllowedImageUrl(url)) return CommonsPictureAnswer.Refused
         val bytes = wikimedia.commonsImage(url) { response ->
-            response.boundedBytes(CommonsPhotoQuery.IMAGE_HOSTS, MAX_IMAGE_BYTES)
+            response.boundedBytes(MAX_IMAGE_BYTES)
         }
         return if (bytes != null && CommonsPhotoQuery.isValidImageBytes(bytes)) {
             CommonsPictureAnswer.Picture(bytes)
@@ -78,13 +76,8 @@ class HttpCommonsPhotoRefetch @Inject constructor(private val wikimedia: Wikimed
         }
     }
 
-    /** Read a limited reply, keeping the final destination on Wikimedia after any redirect. */
-    private fun Response.boundedBytes(allowedHosts: Set<String>, maxBytes: Long): ByteArray? =
-        if (code == HTTP_OK && (priorResponse == null || request.url.isAllowed(allowedHosts))) {
-            body.boundedBytes(maxBytes)
-        } else {
-            null
-        }
+    private fun Response.boundedBytes(maxBytes: Long): ByteArray? =
+        if (code == HTTP_OK) body.boundedBytes(maxBytes) else null
 
     /** What holds a request back now, if anything: offline, Data Saver, or Wikimedia's cooldown. */
     private fun heldBack(): CommonsRefetchHold? = when (val decision = wikimedia.networkDecision()) {
@@ -103,9 +96,6 @@ class HttpCommonsPhotoRefetch @Inject constructor(private val wikimedia: Wikimed
     private companion object {
         const val HTTP_OK = 200
 
-        /** Where an Action API answer may come from, after any redirect. */
-        val API_HOSTS: Set<String> = setOf("commons.wikimedia.org")
-
         /** Far above any Action API answer about one file and its revisions. */
         const val MAX_API_BYTES = 2L * 1024 * 1024
 
@@ -113,8 +103,6 @@ class HttpCommonsPhotoRefetch @Inject constructor(private val wikimedia: Wikimed
         const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
     }
 }
-
-private fun HttpUrl.isAllowed(hosts: Set<String>): Boolean = isHttps && host.lowercase(Locale.ROOT) in hosts
 
 /** The whole body, or `null` when it is longer than [maxBytes]; at most `maxBytes + 1` are read. */
 private fun ResponseBody.boundedBytes(maxBytes: Long): ByteArray? {
