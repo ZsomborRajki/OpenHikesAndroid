@@ -15,6 +15,9 @@ import app.openhikes.core.model.TrailWidgetEntry
 object TrailWidgetPreviewData {
     internal const val PREVIEW_EPOCH_MILLIS = 1_781_510_400_000L
 
+    /** How much of the placeholder loop is a trail whose two ends are apart. */
+    private const val OPEN_TRAIL_POINTS = 6
+
     val placeholderPolyline: List<GeoCoordinate> = listOf(
         GeoCoordinate(47.6300, 12.8600),
         GeoCoordinate(47.6318, 12.8625),
@@ -140,6 +143,28 @@ object TrailWidgetPreviewData {
         ),
         recording = null,
         weather = null
+    )
+
+    /** The placeholder trail cut short of its loop, so its two ends are apart, walked back to its start. */
+    fun returningWalkEntry(): TrailWidgetEntry = TrailWidgetEntry(
+        dateEpochMillis = PREVIEW_EPOCH_MILLIS,
+        trail = followedTrailSnapshot.copy(
+            title = "Pine Ridge",
+            totalDistanceMeters = 6_300.0,
+            polyline = placeholderPolyline.take(OPEN_TRAIL_POINTS),
+            polylineDistancesMeters = followedTrailSnapshot.polylineDistancesMeters?.take(OPEN_TRAIL_POINTS),
+            liveFix = followedTrailSnapshot.liveFix?.copy(
+                coordinate = placeholderPolyline[2],
+                distanceAlongRouteMeters = 3_900.0
+            ),
+            walk = followedTrailSnapshot.walk?.copy(
+                coveredFraction = 0.38,
+                metersLeft = 3_900.0,
+                direction = TrailWalkDirection.TOWARDS_START
+            )
+        ),
+        recording = null,
+        weather = trailWeather
     )
 
     fun emptyEntry(): TrailWidgetEntry = TrailWidgetEntry(

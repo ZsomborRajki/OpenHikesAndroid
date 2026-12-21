@@ -191,8 +191,8 @@
     <string name="trail_widget_walk_paused">Pausiert · %1$s gewandert</string>
     <string name="trail_widget_walk_left">%1$s gewandert · noch %2$s</string>
     <string name="trail_widget_walk_paused_left">Pausiert · %1$s gewandert · noch %2$s</string>
-    <string name="trail_widget_toward_start">Richtung Streckenanfang</string>
-    <string name="trail_widget_toward_end">Richtung Streckenende</string>
+    <string name="trail_widget_toward_start">Richtung Anfang der Route</string>
+    <string name="trail_widget_toward_end">Richtung Ende der Route</string>
     <string name="trail_widget_trail_left">%1$s · noch %2$s</string>
     <string name="trail_widget_recording">Wanderung wird aufgezeichnet</string>
     <string name="trail_widget_recording_paused">Aufzeichnung pausiert</string>

@@ -26,8 +26,10 @@ object TrailWidgetBitmapRenderer {
     const val RECORDING_TINT_ARGB: Int = 0xFFDC2626.toInt()
     const val DEFAULT_TRAIL_TINT_ARGB: Int = 0xFF2E7D32.toInt()
 
+    /** The border that keeps a line of any tint apart from a light or a dark ground alike. */
+    internal const val LIGHT_CASING_ARGB: Int = 0xD9FFFFFF.toInt()
+
     private const val PAUSED_ALPHA = 102
-    private const val CASING_LIGHT_ALPHA = 217
     private const val CASING_DARK_ALPHA = 140
     private const val GRID_ALPHA_LIGHT = 18
     private const val GRID_ALPHA_DARK = 26
@@ -142,11 +144,9 @@ object TrailWidgetBitmapRenderer {
             widthPx = widthPx,
             heightPx = heightPx,
             insetPx = insetPx,
-            casingArgb = if (isDarkTheme) {
-                Color.argb(CASING_DARK_ALPHA, 0, 0, 0)
-            } else {
-                Color.argb(CASING_LIGHT_ALPHA, BYTE_MASK, BYTE_MASK, BYTE_MASK)
-            },
+            // A trail's thin way ahead needs the light border on a dark ground too: most route
+            // colors stand less than 3:1 against it, and a dark border adds nothing there.
+            casingArgb = if (isDarkTheme && !markEnds) Color.argb(CASING_DARK_ALPHA, 0, 0, 0) else LIGHT_CASING_ARGB,
             markEnds = markEnds,
             position = position
         )
@@ -191,7 +191,16 @@ object TrailWidgetBitmapRenderer {
             drawDirectedRuns(canvas, directed, tintColorArgb, strokeWidth, casingArgb)
         }
         if (markEnds && projected.walkedRuns.isNotEmpty()) {
-            drawEndMarks(canvas, projected.start, projected.end, strokeWidth, tintColorArgb)
+            // The hiker's dot covers the end it stands on, all but the corners of the end's mark.
+            val dotRadius = strokeWidth * FIX_RING_MULTIPLIER / 2f
+            val hikerAtEnd = projected.liveFixPoint?.let { it.distanceTo(projected.end) < dotRadius } ?: false
+            drawEndMarks(
+                canvas = canvas,
+                start = projected.start,
+                end = projected.end.takeUnless { hikerAtEnd },
+                width = strokeWidth,
+                tint = tintColorArgb
+            )
         }
         projected.liveFixPoint?.let { point ->
             drawLiveFixDot(canvas, point, tintColorArgb, strokeWidth)
@@ -372,45 +381,51 @@ object TrailWidgetBitmapRenderer {
     }
 }
 
-private const val END_MARK_RADIUS_FACTOR = 1.65f
-private const val END_MARK_BORDER = 0.78f
-private const val END_MARK_FILL = 0.58f
-private const val START_MARK_CENTER = 0.29f
+// Each a share of the line's width, from the mark's middle to its edge. The hiker's dot is 1.3, so
+// neither mark outweighs it.
+private const val START_GROUND = 1.25f
+private const val START_RING = 0.95f
+private const val START_HOLE = 0.45f
+private const val END_GROUND = 1.45f
+private const val END_FILL = 0.95f
 
+/** How near its start a line has to end to be a loop, marked once. */
+private const val LOOP_GAP = 3f
+
+/**
+ * The route's start as a ring and its [end] as a square on its corner, each on a white ground like
+ * the hiker's dot. The ends are the route's as it is stored, not the walk's: a hiker walking it
+ * back to front arrives at the ring.
+ */
 private fun drawEndMarks(
     canvas: Canvas,
     start: WalkSharePoint,
-    end: WalkSharePoint,
+    end: WalkSharePoint?,
     width: Float,
     @ColorInt tint: Int
 ) {
-    val radius = width * END_MARK_RADIUS_FACTOR
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    fun circle(scale: Float, @ColorInt color: Int) {
-        paint.color = color
-        canvas.drawCircle(start.x.toFloat(), start.y.toFloat(), scale * radius, paint)
+    val opaqueTint = tint or Color.BLACK
+    if (end != null && end.distanceTo(start) >= width * LOOP_GAP) {
+        paint.color = Color.WHITE
+        canvas.drawPath(diamond(end, width * END_GROUND), paint)
+        paint.color = opaqueTint
+        canvas.drawPath(diamond(end, width * END_FILL), paint)
     }
-    circle(1f, Color.BLACK)
-    circle(END_MARK_BORDER, Color.WHITE)
-    circle(END_MARK_FILL, tint or Color.BLACK)
-    circle(START_MARK_CENTER, Color.WHITE)
-    if (hypot(end.x - start.x, end.y - start.y) >= radius * 2f) {
-        fun diamond(scale: Float, @ColorInt color: Int) {
-            val x = end.x.toFloat()
-            val y = end.y.toFloat()
-            val reach = scale * radius
-            val path = Path().apply {
-                moveTo(x, y - reach)
-                lineTo(x + reach, y)
-                lineTo(x, y + reach)
-                lineTo(x - reach, y)
-                close()
-            }
-            paint.color = color
-            canvas.drawPath(path, paint)
-        }
-        diamond(1f, Color.BLACK)
-        diamond(END_MARK_BORDER, Color.WHITE)
-        diamond(END_MARK_FILL, tint or Color.BLACK)
+    for ((share, color) in listOf(START_GROUND to Color.WHITE, START_RING to opaqueTint, START_HOLE to Color.WHITE)) {
+        paint.color = color
+        canvas.drawCircle(start.x.toFloat(), start.y.toFloat(), width * share, paint)
     }
 }
+
+private fun diamond(center: WalkSharePoint, reach: Float): Path = Path().apply {
+    val x = center.x.toFloat()
+    val y = center.y.toFloat()
+    moveTo(x, y - reach)
+    lineTo(x + reach, y)
+    lineTo(x, y + reach)
+    lineTo(x - reach, y)
+    close()
+}
+
+private fun WalkSharePoint.distanceTo(other: WalkSharePoint): Double = hypot(x - other.x, y - other.y)

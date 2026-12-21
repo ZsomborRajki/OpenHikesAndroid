@@ -81,51 +81,9 @@ class TrailWidgetBitmapRendererTest {
     @Test
     fun bothWidgetMapsShowTheDirectedWidthsAndDistinctEnds() {
         val tint = Color.rgb(46, 125, 50)
-        val trail = SharedTrailSnapshot(
-            hikeId = HikeId("trail"),
-            title = "Trail",
-            tintHex = "#2E7D32",
-            totalDistanceMeters = 1_000.0,
-            polyline = listOf(GeoCoordinate(0.0, 0.0), GeoCoordinate(0.0, 0.01)),
-            polylineDistancesMeters = listOf(0.0, 1_000.0),
-            liveFix = SharedTrailSnapshot.LiveFix(GeoCoordinate(0.0, 0.005), 500.0, 0.0, 0L),
-            walk = SharedTrailSnapshot.Walk(
-                state = SharedTrailSnapshot.Walk.State.PAUSED,
-                coveredFraction = 0.7,
-                furthestDistanceMeters = 750.0,
-                activeSeconds = 600.0,
-                startedAtEpochMillis = 0L,
-                direction = TrailWalkDirection.TOWARDS_START
-            ),
-            updatedAtEpochMillis = 0L
-        )
-        val trace = TrailWidgetBitmapRenderer.renderTrailBitmap(
-            polyline = trail.polyline,
-            pauseIndices = trail.pauseIndices,
-            liveFix = trail.liveFix?.coordinate,
-            tintColorArgb = tint,
-            lineWidthPx = 8f,
-            widthPx = 200,
-            heightPx = 100,
-            insetPx = 20f,
-            isDarkTheme = false,
-            markEnds = true,
-            position = trail.widgetPosition
-        )
-        val panel = TrailStatsBitmapRenderer.renderPanelLine(
-            polyline = trail.polyline,
-            pauseIndices = trail.pauseIndices,
-            liveFix = trail.liveFix?.coordinate,
-            tintColorArgb = tint,
-            lineWidthPx = 8f,
-            widthPx = 200,
-            heightPx = 100,
-            insetPx = 20f,
-            markEnds = true,
-            position = trail.widgetPosition
-        )
+        val trail = returningTrail()
 
-        for (bitmap in listOf(trace, panel)) {
+        for (bitmap in listOf(trace(trail, isDarkTheme = false), panel(trail))) {
             assertThat(bitmap.getPixel(60, 50)).isEqualTo(tint)
             assertThat(bitmap.getPixel(60, 53)).isNotEqualTo(tint)
             assertThat(bitmap.getPixel(140, 53)).isEqualTo(tint)
@@ -133,6 +91,74 @@ class TrailWidgetBitmapRendererTest {
             assertThat(bitmap.getPixel(180, 50)).isEqualTo(tint)
         }
     }
+
+    @Test
+    fun theThinWayAheadKeepsALightBorderOnADarkGround() {
+        val trail = returningTrail()
+
+        for (bitmap in listOf(trace(trail, isDarkTheme = true), panel(trail))) {
+            assertThat(isNearWhite(bitmap.getPixel(60, 52))).isTrue()
+        }
+    }
+
+    @Test
+    fun aHikerStandingOnTheEndCoversItsMarkWhole() {
+        val walking = panel(returningTrail())
+        val arrived = panel(returningTrail(fixLongitude = 0.01, fixDistanceMeters = 1_000.0))
+
+        // Past the dot's ring, where only a corner of the end's mark reaches.
+        assertThat(Color.alpha(walking.getPixel(191, 50))).isGreaterThan(0)
+        assertThat(Color.alpha(arrived.getPixel(191, 50))).isEqualTo(0)
+        assertThat(arrived.getPixel(188, 50)).isEqualTo(Color.WHITE)
+    }
+
+    /** A level trail across the picture, walked from its end at the right back to its start. */
+    private fun returningTrail(fixLongitude: Double = 0.005, fixDistanceMeters: Double = 500.0) = SharedTrailSnapshot(
+        hikeId = HikeId("trail"),
+        title = "Trail",
+        tintHex = "#2E7D32",
+        totalDistanceMeters = 1_000.0,
+        polyline = listOf(GeoCoordinate(0.0, 0.0), GeoCoordinate(0.0, 0.01)),
+        polylineDistancesMeters = listOf(0.0, 1_000.0),
+        liveFix = SharedTrailSnapshot.LiveFix(GeoCoordinate(0.0, fixLongitude), fixDistanceMeters, 0.0, 0L),
+        walk = SharedTrailSnapshot.Walk(
+            state = SharedTrailSnapshot.Walk.State.PAUSED,
+            coveredFraction = 0.7,
+            furthestDistanceMeters = 750.0,
+            activeSeconds = 600.0,
+            startedAtEpochMillis = 0L,
+            direction = TrailWalkDirection.TOWARDS_START
+        ),
+        updatedAtEpochMillis = 0L
+    )
+
+    private fun trace(trail: SharedTrailSnapshot, isDarkTheme: Boolean): Bitmap =
+        TrailWidgetBitmapRenderer.renderTrailBitmap(
+            polyline = trail.polyline,
+            pauseIndices = trail.pauseIndices,
+            liveFix = trail.liveFix?.coordinate,
+            tintColorArgb = TrailWidgetBitmapRenderer.parseTintHex(trail.tintHex),
+            lineWidthPx = 8f,
+            widthPx = 200,
+            heightPx = 100,
+            insetPx = 20f,
+            isDarkTheme = isDarkTheme,
+            markEnds = true,
+            position = trail.widgetPosition
+        )
+
+    private fun panel(trail: SharedTrailSnapshot): Bitmap = TrailStatsBitmapRenderer.renderPanelLine(
+        polyline = trail.polyline,
+        pauseIndices = trail.pauseIndices,
+        liveFix = trail.liveFix?.coordinate,
+        tintColorArgb = TrailWidgetBitmapRenderer.parseTintHex(trail.tintHex),
+        lineWidthPx = 8f,
+        widthPx = 200,
+        heightPx = 100,
+        insetPx = 20f,
+        markEnds = true,
+        position = trail.widgetPosition
+    )
 
     private fun countColoredPixels(bitmap: Bitmap, targetR: Int, targetG: Int, targetB: Int): Int {
         var count = 0
