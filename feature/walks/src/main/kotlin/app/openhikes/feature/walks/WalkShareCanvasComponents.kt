@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -24,6 +23,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -50,22 +50,16 @@ import kotlin.math.roundToInt
 private const val HALF_FACTOR = 2.0
 
 /**
- * Background photograph framed inside [canvasSize] (in dp) by [frame].
+ * Background photograph framed inside [canvasSize] (in dp) by [frame], read only when it is laid out.
  */
 @Composable
 internal fun WalkSharePhotoLayer(
     photo: ImageBitmap,
     photoSize: WalkShareSize,
-    frame: WalkSharePhotoFrame,
+    frame: () -> WalkSharePhotoFrame,
     canvasSize: WalkShareSize,
     modifier: Modifier = Modifier
 ) {
-    val density = LocalDensity.current
-    val clamped = frame.clamped(image = photoSize, canvas = canvasSize)
-    val drawn = clamped.drawnSize(image = photoSize, canvas = canvasSize)
-    val leftDp = (canvasSize.width - drawn.width) / HALF_FACTOR + clamped.offset.dx * canvasSize.width
-    val topDp = (canvasSize.height - drawn.height) / HALF_FACTOR + clamped.offset.dy * canvasSize.height
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -77,37 +71,51 @@ internal fun WalkSharePhotoLayer(
             contentScale = ContentScale.FillBounds,
             modifier = Modifier
                 .wrapContentSize(align = AbsoluteAlignment.TopLeft, unbounded = true)
-                .size(width = drawn.width.dp, height = drawn.height.dp)
+                .sizeInLayout {
+                    frame().clamped(image = photoSize, canvas = canvasSize)
+                        .drawnSize(image = photoSize, canvas = canvasSize)
+                }
                 .absoluteOffset {
-                    IntOffset(
-                        x = with(density) { leftDp.dp.toPx() }.roundToInt(),
-                        y = with(density) { topDp.dp.toPx() }.roundToInt()
-                    )
+                    val clamped = frame().clamped(image = photoSize, canvas = canvasSize)
+                    val drawn = clamped.drawnSize(image = photoSize, canvas = canvasSize)
+                    val leftDp = (canvasSize.width - drawn.width) / HALF_FACTOR + clamped.offset.dx * canvasSize.width
+                    val topDp = (canvasSize.height - drawn.height) / HALF_FACTOR + clamped.offset.dy * canvasSize.height
+                    IntOffset(x = leftDp.dp.toPx().roundToInt(), y = topDp.dp.toPx().roundToInt())
                 }
         )
     }
+}
+
+/** `Modifier.size` for a [size] in dp that a gesture changes: read in layout, so it recomposes nothing. */
+private fun Modifier.sizeInLayout(size: () -> WalkShareSize): Modifier = layout { measurable, _ ->
+    val now = size()
+    val width = now.width.dp.roundToPx().coerceAtLeast(0)
+    val height = now.height.dp.roundToPx().coerceAtLeast(0)
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { placeable.place(0, 0) }
 }
 
 /**
  * One box on the editor's card, drawn by the same [WalkShareBoxDrawing] as the picture that is
  * sent, on a canvas scaled from the reference card to this one: [unitDp] dp a reference unit.
  *
+ * @param drawing the box as it is at this moment, read only when laying out and drawing.
  * @param backingOpacity how dark the box's card backing is at this moment, read only when drawing.
  */
 @Composable
 internal fun WalkShareBoxCanvas(
-    drawing: WalkShareBoxDrawing,
+    drawing: () -> WalkShareBoxDrawing,
     unitDp: Float,
     backingOpacity: () -> Float,
     modifier: Modifier = Modifier
 ) {
     Spacer(
         modifier = modifier
-            .size(width = (drawing.size.width * unitDp).dp, height = (drawing.size.height * unitDp).dp)
+            .sizeInLayout { drawing().size.let { WalkShareSize(it.width * unitDp, it.height * unitDp) } }
             .drawBehind {
                 val scale = unitDp * density
                 drawIntoCanvas { canvas ->
-                    canvas.nativeCanvas.withScale(scale, scale) { drawing.draw(this, backingOpacity()) }
+                    canvas.nativeCanvas.withScale(scale, scale) { drawing().draw(this, backingOpacity()) }
                 }
             }
     )

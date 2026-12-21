@@ -13,9 +13,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -51,9 +52,11 @@ import app.openhikes.core.model.WalkShareGround
 import app.openhikes.core.model.WalkShareGuides
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePhotoFrame
+import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRect
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStep
+import app.openhikes.core.model.WalkShareTarget
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.model.WalkShareWidgetPlacement
 import app.openhikes.core.model.drawnCenter
@@ -73,38 +76,54 @@ private val GuideLineWidth = 1.dp
  *
  * Sizes line a dragged box up with the others and stand the selected box's options beside it; the
  * live frame of the figures lays the scrim under them. Each is read by the leaf that needs it, in
- * the phase that needs it, so a drag recomposes the box under the finger and nothing else.
+ * the phase that needs it, so a drag or a pinch only lays out and draws the box under the finger.
+ *
+ * A box is a state of its own rather than an entry in one snapshot map, whose readers are all told
+ * of a change to any entry: a pinched box would have every other box drawn again.
  */
 @Stable
 internal class WalkShareBoxFrames {
-    private val sizes = mutableStateMapOf<WalkShareWidget, WalkShareSize>()
-    private val liveFrames = mutableStateMapOf<WalkShareWidget, WalkShareRect>()
+    private val boxes = WalkShareWidget.entries.associateWith { BoxFrame() }
 
     /** The box being dragged or pinched, whose options are put away until it is let go. */
     var arranging: WalkShareWidget? by mutableStateOf(null)
 
-    fun size(widget: WalkShareWidget): WalkShareSize = sizes[widget] ?: WalkShareSize.Zero
+    fun size(widget: WalkShareWidget): WalkShareSize = boxes.getValue(widget).size
 
-    fun noteSize(widget: WalkShareWidget, size: WalkShareSize) {
-        if (sizes[widget] != size) sizes[widget] = size
+    /** The scale [widget] was drawn at when it had its [size], after it was shrunk to fit the card. */
+    fun scale(widget: WalkShareWidget): Double = boxes.getValue(widget).scale
+
+    fun noteMeasured(widget: WalkShareWidget, size: WalkShareSize, scale: Double) {
+        val box = boxes.getValue(widget)
+        box.size = size
+        box.scale = scale
     }
 
-    fun noteLiveFrame(widget: WalkShareWidget, frame: WalkShareRect) {
-        if (liveFrames[widget] != frame) liveFrames[widget] = frame
+    /** Puts [widget] on the card, drawn where [liveFrame] says at any moment. */
+    fun show(widget: WalkShareWidget, liveFrame: State<WalkShareRect?>) {
+        boxes.getValue(widget).liveFrame = liveFrame
     }
+
+    fun isShown(widget: WalkShareWidget): Boolean = boxes.getValue(widget).liveFrame != null
 
     /** Where [widget] is drawn this moment, while it is shown and measured. */
-    fun liveFrame(widget: WalkShareWidget): WalkShareRect? = liveFrames[widget]
+    fun liveFrame(widget: WalkShareWidget): WalkShareRect? = boxes.getValue(widget).liveFrame?.value
 
     fun forget(widget: WalkShareWidget) {
-        liveFrames.remove(widget)
+        boxes.getValue(widget).liveFrame = null
         if (arranging == widget) arranging = null
     }
 
     /** Where [widget] is drawn at rest on a card of [canvas], or `null` before it is measured. */
     fun drawnFrame(widget: WalkShareWidget, layout: WalkShareLayout, canvas: WalkShareSize): WalkShareRect? {
-        val size = sizes[widget]?.takeIf { it.width > 0.0 && it.height > 0.0 } ?: return null
+        val size = size(widget).takeIf { it.width > 0.0 && it.height > 0.0 } ?: return null
         return WalkShareRect.centered(WalkShareLayout.drawnCenter(layout.placement(widget).center, size, canvas), size)
+    }
+
+    private class BoxFrame {
+        var size by mutableStateOf(WalkShareSize.Zero)
+        var scale by mutableDoubleStateOf(0.0)
+        var liveFrame by mutableStateOf<State<WalkShareRect?>?>(null)
     }
 }
 
@@ -131,12 +150,15 @@ internal fun WalkShareEditablePhoto(
     val currentCanvasSize by rememberUpdatedState(canvasSize)
     val currentOnAction by rememberUpdatedState(onAction)
 
-    val liveFrame = remember(photoFrame, liveTranslationDp, liveMagnification, photoSize, canvasSize) {
-        val base = photoFrame.clamped(image = photoSize, canvas = canvasSize)
-        if (liveTranslationDp == WalkShareSize.Zero && liveMagnification == 1.0) {
-            base
-        } else {
-            base.moved(liveTranslationDp, liveMagnification, photoSize, canvasSize)
+    // Read only where the picture is laid out, so panning and zooming it recomposes nothing.
+    val liveFrame = remember(photoFrame, photoSize, canvasSize) {
+        derivedStateOf {
+            val base = photoFrame.clamped(image = photoSize, canvas = canvasSize)
+            if (liveTranslationDp == WalkShareSize.Zero && liveMagnification == 1.0) {
+                base
+            } else {
+                base.moved(liveTranslationDp, liveMagnification, photoSize, canvasSize)
+            }
         }
     }
     val photoLabel = stringResource(R.string.walk_share_photo_label)
@@ -177,7 +199,7 @@ internal fun WalkShareEditablePhoto(
             }
             .testTag(OpenHikesTestTags.WALK_SHARE_PHOTO_LAYER)
     ) {
-        WalkSharePhotoLayer(photo, photoSize, liveFrame, canvasSize)
+        WalkSharePhotoLayer(photo, photoSize, { liveFrame.value }, canvasSize)
     }
 }
 
@@ -208,8 +230,8 @@ internal data class WalkShareBackingSource(
 )
 
 /**
- * Interactive box supporting local-state drag/pinch (preventing parent recomposition during
- * gestures and avoiding self-chasing coordinates), snapping onto the card's margins and middles and
+ * Interactive box supporting local-state drag/pinch (read only in layout and draw, so a gesture
+ * recomposes nothing, and avoiding self-chasing coordinates), snapping onto the card's margins and middles and
  * the other boxes' edges, a selection outline, and TalkBack step/center/rescale/hide actions.
  *
  * The box is measured and drawn by [WalkShareCardGeometry] on the reference card, as the export is,
@@ -226,83 +248,116 @@ internal fun WalkShareEditableBox(
     onAction: (WalkShareAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val density = LocalDensity.current
-    var liveTranslationDp by remember(widget) { mutableStateOf(WalkShareSize.Zero) }
-    var liveMagnification by remember(widget) { mutableDoubleStateOf(1.0) }
-
+    val transform = remember(widget) { BoxTransform() }
+    val live = remember(widget, content, canvasSize, frames, transform) {
+        WalkShareLiveBox(widget, content, canvasSize, frames, transform)
+    }
     val layout = content.layout
     val placement = layout.placement(widget)
     val unitDp = WalkShareLayout.unit(canvasSize).toFloat()
-    val settledDrawing = rememberMeasuredBox(widget, content, placement.scale)
-    val drawing = if (liveMagnification == 1.0) {
-        settledDrawing
-    } else {
-        rememberMeasuredBox(widget, content, placement.scale * liveMagnification)
-    }
-    val metricDp = drawing.metric * unitDp
-    val effectiveScale = drawing.metric.toDouble()
-    val boxSize = frames.size(widget)
-    val isMoving = liveTranslationDp != WalkShareSize.Zero
-    val others = if (isMoving) otherFrames(widget, layout, canvasSize, frames) else emptyList()
-    val liveTarget = WalkShareLayout.target(placement.center, liveTranslationDp, boxSize, canvasSize, others)
-    val atRest = WalkShareLayout.drawnCenter(placement.center, boxSize, canvasSize)
-    if (boxSize.width > 0.0) {
-        SideEffect { frames.noteLiveFrame(widget, WalkShareRect.centered(liveTarget.center, boxSize)) }
-    }
+    SideEffect { frames.show(widget, live.frame) }
     // A box taken off the card (hidden, or the route when the map lands) lines nothing up and lays no scrim.
     DisposableEffect(widget, frames) { onDispose { frames.forget(widget) } }
     val accessibility = rememberBoxAccessibility(
         widget = widget,
         spokenFigures = content.stats.spoken,
-        placementDescription = rememberWalkSharePlacement(placement.center, settledDrawing, canvasSize),
+        placementDescription = rememberWalkSharePlacement(placement.center, live.settledDrawing, canvasSize),
         boxSizeProvider = { frames.size(widget) },
-        scaleProvider = { effectiveScale },
+        scaleProvider = { frames.scale(widget) },
         onAction = onAction
     )
     val currentBacking = rememberUpdatedState(backing)
+    // Its own state, so a box that moves is only drawn again when its backing darkens or lightens.
+    val backingOpacity = remember(widget, frames, canvasSize) {
+        derivedStateOf { backingOpacityUnder(widget, frames, currentBacking.value, canvasSize) }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (isMoving) WalkShareGuideLines(liveTarget.guides)
-        WalkShareClampedBoxLayout(placement.center, canvasSize, { frames.noteSize(widget, it) }) {
+        WalkShareGuideLines { live.target.guides }
+        WalkShareClampedBoxLayout(
+            centerFraction = placement.center,
+            canvasSize = canvasSize,
+            onMeasuredBoxSize = { frames.noteMeasured(widget, it, live.drawing.metric.toDouble()) }
+        ) {
             WalkShareInteractiveBoxSurface(
-                commit = BoxGestureCommit(widget, placement, effectiveScale, canvasSize, isSelected),
+                commit = BoxGestureCommit(widget, placement, canvasSize, isSelected),
                 frames = frames,
                 layout = layout,
-                liveDeltaXPx = with(density) { (liveTarget.center.x - atRest.x).dp.toPx() },
-                liveDeltaYPx = with(density) { (liveTarget.center.y - atRest.y).dp.toPx() },
-                metricDp = metricDp,
+                liveOffset = { live.offset() },
+                metricDp = { live.drawing.metric * unitDp },
                 accessibility = accessibility,
                 onLiveTransform = { panDp, zoom ->
-                    liveTranslationDp = panDp
-                    liveMagnification = zoom
+                    transform.translationDp = panDp
+                    transform.magnification = zoom
                 },
                 onAction = onAction
             ) {
                 WalkShareBoxCanvas(
-                    drawing = drawing,
+                    drawing = { live.drawing },
                     unitDp = unitDp,
-                    backingOpacity = { backingOpacityUnder(widget, frames, currentBacking.value, canvasSize) }
+                    backingOpacity = { backingOpacity.value }
                 )
             }
         }
     }
 }
 
+/** How far the fingers on a box have moved and spread it, until they let it go. */
+@Stable
+private class BoxTransform {
+    var translationDp by mutableStateOf(WalkShareSize.Zero)
+    var magnification by mutableDoubleStateOf(1.0)
+}
+
 /**
- * [widget] measured on the reference card at [scale], as the export measures it, and measured
- * again only when what it shows or its size changes.
+ * [widget] as it is at this moment of a drag or a pinch. Everything but [settledDrawing] changes
+ * with every move, so it is for layout and draw to read, never for composition.
  */
-@Composable
-private fun rememberMeasuredBox(
-    widget: WalkShareWidget,
-    content: WalkShareBoxContent,
-    scale: Double
-): WalkShareBoxDrawing {
-    val requested = WalkShareWidgetPlacement.clampedScale(scale).toFloat()
-    val reference = WalkShareCardGeometry.referenceCanvas(content.layout.format)
-    return remember(widget, content, requested, reference) {
-        WalkShareCardGeometry.measure(widget, content, requested, reference)
+@Stable
+private class WalkShareLiveBox(
+    private val widget: WalkShareWidget,
+    private val content: WalkShareBoxContent,
+    private val canvasSize: WalkShareSize,
+    private val frames: WalkShareBoxFrames,
+    private val transform: BoxTransform
+) {
+    private val layout = content.layout
+    private val placement = layout.placement(widget)
+    private val settledScale = requestedScale(1.0)
+
+    /** The box as it was before the fingers came down. */
+    val settledDrawing: WalkShareBoxDrawing = measured(settledScale)
+
+    // Its own state, so a pinch past the smallest or largest scale measures nothing again.
+    private val scale by derivedStateOf { requestedScale(transform.magnification) }
+
+    val drawing: WalkShareBoxDrawing by derivedStateOf {
+        if (scale == settledScale) settledDrawing else measured(scale)
     }
+
+    val target: WalkShareTarget by derivedStateOf {
+        val isMoving = transform.translationDp != WalkShareSize.Zero
+        val others = if (isMoving) otherFrames(widget, layout, canvasSize, frames) else emptyList()
+        WalkShareLayout.target(placement.center, transform.translationDp, frames.size(widget), canvasSize, others)
+    }
+
+    /** Where the box is drawn, once it is measured. */
+    val frame: State<WalkShareRect?> = derivedStateOf {
+        frames.size(widget).takeIf { it.width > 0.0 }?.let { WalkShareRect.centered(target.center, it) }
+    }
+
+    /** How far the box is drawn from where it rests, in dp. */
+    fun offset(): WalkSharePoint {
+        val atRest = WalkShareLayout.drawnCenter(placement.center, frames.size(widget), canvasSize)
+        return WalkSharePoint(x = target.center.x - atRest.x, y = target.center.y - atRest.y)
+    }
+
+    private fun requestedScale(magnification: Double): Float =
+        WalkShareWidgetPlacement.clampedScale(placement.scale * magnification).toFloat()
+
+    /** The box measured on the reference card at [scale], as the export measures it. */
+    private fun measured(scale: Float): WalkShareBoxDrawing =
+        WalkShareCardGeometry.measure(widget, content, scale, WalkShareCardGeometry.referenceCanvas(layout.format))
 }
 
 /**
@@ -323,21 +378,23 @@ private fun backingOpacityUnder(
     canvas = canvasSize
 )
 
-/** The lines a dragged box is sitting on, drawn across the card. */
+/** The lines a dragged box is sitting on, drawn across the card. Runs as they appear and go. */
 @Composable
-private fun WalkShareGuideLines(guides: WalkShareGuides) {
-    if (guides.isEmpty) return
+private fun WalkShareGuideLines(guides: () -> WalkShareGuides) {
+    val isOnALine by remember(guides) { derivedStateOf { !guides().isEmpty } }
+    if (!isOnALine) return
     Spacer(
         modifier = Modifier
             .fillMaxSize()
             .clearAndSetSemantics {}
             .drawBehind {
                 val stroke = GuideLineWidth.toPx()
-                guides.vertical?.let { x ->
+                val lines = guides()
+                lines.vertical?.let { x ->
                     val px = x.dp.toPx()
                     drawLine(Color.Yellow, Offset(px, 0f), Offset(px, size.height), stroke)
                 }
-                guides.horizontal?.let { y ->
+                lines.horizontal?.let { y ->
                     val py = y.dp.toPx()
                     drawLine(Color.Yellow, Offset(0f, py), Offset(size.width, py), stroke)
                 }
@@ -350,9 +407,8 @@ private fun WalkShareInteractiveBoxSurface(
     commit: BoxGestureCommit,
     frames: WalkShareBoxFrames,
     layout: WalkShareLayout,
-    liveDeltaXPx: Float,
-    liveDeltaYPx: Float,
-    metricDp: Float,
+    liveOffset: () -> WalkSharePoint,
+    metricDp: () -> Float,
     accessibility: BoxAccessibilityData,
     onLiveTransform: (WalkShareSize, Double) -> Unit,
     onAction: (WalkShareAction) -> Unit,
@@ -383,6 +439,7 @@ private fun WalkShareInteractiveBoxSurface(
                                 panDp = panPx.toWalkShareSize(density.density),
                                 zoom = zoom.toDouble(),
                                 boxSize = frames.size(widget),
+                                displayedScale = frames.scale(widget),
                                 others = otherFrames(widget, currentLayout, snapshot.canvasSize, frames)
                             ),
                             onAction = currentOnAction
@@ -391,8 +448,9 @@ private fun WalkShareInteractiveBoxSurface(
                 )
             }
             .graphicsLayer {
-                translationX = liveDeltaXPx
-                translationY = liveDeltaYPx
+                val offset = liveOffset()
+                translationX = offset.x.dp.toPx()
+                translationY = offset.y.dp.toPx()
             }
             .selectionDashedOutline(isSelected = commit.isSelected, metricDp = metricDp)
             .semantics(mergeDescendants = true) {
@@ -416,7 +474,6 @@ private fun WalkShareInteractiveBoxSurface(
 private data class BoxGestureCommit(
     val widget: WalkShareWidget,
     val placement: WalkShareWidgetPlacement,
-    val displayedScale: Double,
     val canvasSize: WalkShareSize,
     val isSelected: Boolean
 )
@@ -426,6 +483,8 @@ private data class BoxGesture(
     val panDp: WalkShareSize,
     val zoom: Double,
     val boxSize: WalkShareSize,
+    /** The scale the box was drawn at when it had [boxSize]. */
+    val displayedScale: Double,
     val others: List<WalkShareRect>
 )
 
@@ -435,7 +494,7 @@ private fun otherFrames(
     canvas: WalkShareSize,
     frames: WalkShareBoxFrames
 ): List<WalkShareRect> = WalkShareWidget.entries
-    .filter { it != widget && frames.liveFrame(it) != null }
+    .filter { it != widget && frames.isShown(it) }
     .mapNotNull { frames.drawnFrame(it, layout, canvas) }
 
 private fun commitBoxGesture(commit: BoxGestureCommit, gesture: BoxGesture, onAction: (WalkShareAction) -> Unit) {
@@ -456,7 +515,7 @@ private fun commitBoxGesture(commit: BoxGestureCommit, gesture: BoxGesture, onAc
     }
     if (abs(gesture.zoom - 1.0) > ZOOM_TOLERANCE) {
         val requested = WalkShareWidgetPlacement.clampedScale(commit.placement.scale * gesture.zoom)
-        val scaleBase = commit.displayedScale.takeIf { it > 0.0 } ?: commit.placement.scale
+        val scaleBase = gesture.displayedScale.takeIf { it > 0.0 } ?: commit.placement.scale
         val ratio = requested / scaleBase
         val expectedBox = WalkShareSize(width = gesture.boxSize.width * ratio, height = gesture.boxSize.height * ratio)
         val fit = WalkShareLayout.fitFactor(expectedBox, commit.canvasSize)
@@ -471,12 +530,12 @@ private fun Offset.toWalkShareSize(density: Float): WalkShareSize = WalkShareSiz
     height = (y / density).toDouble()
 )
 
-private fun Modifier.selectionDashedOutline(isSelected: Boolean, metricDp: Float): Modifier {
+private fun Modifier.selectionDashedOutline(isSelected: Boolean, metricDp: () -> Float): Modifier {
     if (!isSelected) return this
     return drawBehind {
         val outsetPx = WalkShareCardMetrics.SELECTION_OUTLINE_OUTSET.dp.toPx()
         val strokePx = WalkShareCardMetrics.SELECTION_OUTLINE_WIDTH.dp.toPx()
-        val radiusPx = (WalkShareCardMetrics.SELECTION_OUTLINE_RADIUS * metricDp).dp.toPx()
+        val radiusPx = (WalkShareCardMetrics.SELECTION_OUTLINE_RADIUS * metricDp()).dp.toPx()
         val dashPx = WalkShareCardMetrics.SELECTION_OUTLINE_DASH.dp.toPx()
         val gapPx = WalkShareCardMetrics.SELECTION_OUTLINE_GAP.dp.toPx()
         drawRoundRect(
