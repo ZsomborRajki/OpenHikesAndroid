@@ -274,4 +274,9 @@
     <string name="place_filter_save_dismiss">Закрити</string>
     <string name="place_filter_save_try_again">Ще раз</string>
     <string name="community_listing_route_not_loaded">Маршрут не завантажено</string>
+
+    <string name="offline_download_status_waiting_wifi">Очікування Wi-Fi</string>
+    <string name="offline_download_status_paused_conserving">Призупинено, доки не вимкнеться енергозбереження й пристрій не охолоне</string>
+    <string name="offline_download_status_downloading">%1$s з %2$s</string>
+    <string name="offline_download_status_checking">Перевірка…</string>
 </resources>

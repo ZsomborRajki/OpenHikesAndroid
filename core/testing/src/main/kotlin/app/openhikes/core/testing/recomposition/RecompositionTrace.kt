@@ -7,8 +7,19 @@ package app.openhikes.core.testing.recomposition
  * recomposition starts rather than something one above it dragged along. A content lambda its
  * parent rebuilt is dragged along too, though the runtime reports it as invalidated.
  * @property hottest the most of these runs any one place on screen had.
+ * @property arguments which of its arguments differed, when a composable above it ran it again.
  */
-data class RunCause(val reason: String, val runs: Int, val ownState: Boolean, val hottest: Int)
+data class RunCause(
+    val reason: String,
+    val runs: Int,
+    val ownState: Boolean,
+    val hottest: Int,
+    val arguments: String = ""
+) {
+    /** The composable whose state change led to this run, when it was not this one's own. */
+    val startedBy: String?
+        get() = reason.substringAfter(RecompositionTrace.UNDER, "").takeIf { !ownState && it.isNotEmpty() }
+}
 
 /**
  * What one composable did in one step, summed over the reasons it ran.
@@ -53,6 +64,12 @@ data class RecompositionTrace(val tests: List<TracedTest>) {
         /** What stands in for the cause of a run whose parent ran again for no reason the runtime gave. */
         const val PARENT_RAN_AGAIN = "its parent ran again"
         const val NOT_OBSERVED = "not observed"
+
+        /** Comes before the composable whose state change led to a run of another. */
+        const val UNDER = "under "
+
+        /** What a row says when the compiler reported no differing argument in the traced words. */
+        const val NO_ARGUMENT = "none"
 
         /**
          * What the recorder writes for a scope invalidated with no state object: a rebuilt content
@@ -101,12 +118,20 @@ data class RecompositionTrace(val tests: List<TracedTest>) {
                 composed = rows.filter { it.kind == RecompositionKind.COMPOSED }.sumOf { it.runs },
                 recomposed = again.sumOf { it.runs },
                 unobserved = unobserved.sumOf { it.runs },
-                hottest = (again + unobserved).maxOfOrNull { it.hottest } ?: 0,
-                causes = (again + unobserved).groupBy { causeOf(it) to it.startsHere() }
+                hottest = (again + unobserved).maxOfOrNull { it.hottestForComposable } ?: 0,
+                causes = (again + unobserved).groupBy { Triple(causeOf(it), it.startsHere(), it.arguments) }
                     .map { (cause, causeRows) ->
-                        RunCause(cause.first, causeRows.sumOf { it.runs }, cause.second, causeRows.maxOf { it.hottest })
+                        RunCause(
+                            reason = cause.first,
+                            runs = causeRows.sumOf { it.runs },
+                            ownState = cause.second,
+                            hottest = causeRows.maxOf { it.hottest },
+                            arguments = cause.third
+                        )
                     }
-                    .sortedWith(compareByDescending<RunCause> { it.runs }.thenBy { it.reason })
+                    .sortedWith(
+                        compareByDescending<RunCause> { it.runs }.thenBy { it.reason }.thenBy { it.arguments }
+                    )
             )
         }
 
