@@ -238,7 +238,12 @@ internal fun WalkShareEditableBox(
     val layout = content.layout
     val placement = layout.placement(widget)
     val unitDp = WalkShareLayout.unit(canvasSize).toFloat()
-    val drawing = rememberMeasuredBox(widget, content, placement.scale * liveMagnification)
+    val settledDrawing = rememberMeasuredBox(widget, content, placement.scale)
+    val drawing = if (liveMagnification == 1.0) {
+        settledDrawing
+    } else {
+        rememberMeasuredBox(widget, content, placement.scale * liveMagnification)
+    }
     val metricDp = drawing.metric * unitDp
     val effectiveScale = drawing.metric.toDouble()
     val boxSize = frames.size(widget)
@@ -254,6 +259,7 @@ internal fun WalkShareEditableBox(
     val accessibility = rememberBoxAccessibility(
         widget = widget,
         spokenFigures = content.stats.spoken,
+        placementDescription = rememberWalkSharePlacement(placement.center, settledDrawing, canvasSize),
         boxSizeProvider = { frames.size(widget) },
         scaleProvider = { effectiveScale },
         onAction = onAction
@@ -264,13 +270,7 @@ internal fun WalkShareEditableBox(
         if (isMoving) WalkShareGuideLines(liveTarget.guides)
         WalkShareClampedBoxLayout(placement.center, canvasSize, { frames.noteSize(widget, it) }) {
             WalkShareInteractiveBoxSurface(
-                commit = BoxGestureCommit(
-                    widget = widget,
-                    placement = placement,
-                    displayedScale = effectiveScale,
-                    canvasSize = canvasSize,
-                    isSelected = isSelected
-                ),
+                commit = BoxGestureCommit(widget, placement, effectiveScale, canvasSize, isSelected),
                 frames = frames,
                 layout = layout,
                 liveDeltaXPx = with(density) { (liveTarget.center.x - atRest.x).dp.toPx() },
@@ -402,7 +402,7 @@ private fun WalkShareInteractiveBoxSurface(
             .selectionDashedOutline(isSelected = commit.isSelected, metricDp = metricDp)
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibility.label
-                accessibility.value?.let { stateDescription = it }
+                stateDescription = accessibility.placementDescription
                 role = Role.Button
                 selected = commit.isSelected
                 onClick(label = accessibility.hint) {
@@ -563,26 +563,30 @@ private suspend fun PointerInputScope.detectTransformOrTap(
 
 private data class BoxAccessibilityData(
     val label: String,
-    val value: String?,
+    val placementDescription: String,
     val hint: String,
     val actions: List<CustomAccessibilityAction>
 )
 
 @Composable
-@ReadOnlyComposable
 private fun rememberBoxAccessibility(
     widget: WalkShareWidget,
     spokenFigures: String,
+    placementDescription: String,
     boxSizeProvider: () -> WalkShareSize,
     scaleProvider: () -> Double,
     onAction: (WalkShareAction) -> Unit
 ): BoxAccessibilityData {
     val label = when (widget) {
-        WalkShareWidget.STATS -> stringResource(R.string.walk_share_box_stats_label)
+        WalkShareWidget.STATS -> {
+            val statsLabel = stringResource(R.string.walk_share_box_stats_label)
+            remember(statsLabel, spokenFigures) {
+                if (spokenFigures.isBlank()) statsLabel else "$statsLabel, $spokenFigures"
+            }
+        }
         WalkShareWidget.ROUTE -> stringResource(R.string.walk_share_box_route_label)
         WalkShareWidget.ELEVATION -> stringResource(R.string.walk_share_box_elevation_label)
     }
-    val value = if (widget == WalkShareWidget.STATS) spokenFigures else null
     val hint = stringResource(R.string.walk_share_box_options_hint)
     val actions = listOf(
         CustomAccessibilityAction(stringResource(R.string.walk_share_action_move_up)) {
@@ -618,7 +622,12 @@ private fun rememberBoxAccessibility(
             true
         }
     )
-    return BoxAccessibilityData(label = label, value = value, hint = hint, actions = actions)
+    return BoxAccessibilityData(
+        label = label,
+        placementDescription = placementDescription,
+        hint = hint,
+        actions = actions
+    )
 }
 
 @Composable

@@ -113,12 +113,28 @@ class WalkShareFormattingTest {
     fun spokenPlacementNamesUsableNinthAndPercentScale() {
         val spoken = WalkShareFormatting.spokenPlacement(
             centerFraction = WalkSharePoint(x = 60.0 / 400.0, y = 40.0 / 800.0),
+            boxSize = WalkShareSize(50.0, 40.0),
             scale = 1.5,
             canvas = WalkShareSize(width = 400.0, height = 800.0),
-            context = context
+            resources = context.resources
         )
 
         assertThat(spoken).startsWith("Top left")
         assertThat(spoken).contains("150%")
+    }
+
+    @Test
+    fun wideBoxesAtEitherBottomAnchorAreReadAsBottom() {
+        for (anchor in listOf(0.0, 1.0)) {
+            val spoken = WalkShareFormatting.spokenPlacement(
+                centerFraction = WalkSharePoint(anchor, 1.0),
+                boxSize = WalkShareSize(240.0, 90.0),
+                scale = 1.25,
+                canvas = WalkShareSize(300.0, 300.0),
+                resources = context.resources
+            )
+
+            assertThat(spoken).isEqualTo("Bottom, at 125%")
+        }
     }
 }

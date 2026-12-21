@@ -75,8 +75,7 @@ data class WalkShareUiState(
     val photoLoadFailed: Boolean = false,
     val isExporting: Boolean = false,
     val exportFailed: Boolean = false,
-    val pendingSharePhoto: PreparedSharePhoto? = null,
-    val announcementEvent: WalkShareAnnouncement? = null
+    val pendingSharePhoto: PreparedSharePhoto? = null
 ) {
     /** Whether the card is on the trail's map, which is drawn to its shape and never moved. */
     val isMapPicture: Boolean
@@ -112,17 +111,6 @@ data class WalkShareUiState(
             !isExporting &&
             (mapFormat == null || mapFormat == layout.format)
 }
-
-/**
- * One-shot accessibility placement feedback posted after a TalkBack step/center/rescale action.
- */
-@Immutable
-data class WalkShareAnnouncement(
-    val token: Long,
-    val widget: WalkShareWidget,
-    val centerFraction: WalkSharePoint,
-    val scale: Double
-)
 
 /**
  * User events dispatched from [WalkShareScreen] into [WalkShareViewModel].
@@ -197,6 +185,4 @@ sealed interface WalkShareAction {
     data object ShareSheetFailed : WalkShareAction
 
     data object DismissExportError : WalkShareAction
-
-    data class ConsumeAnnouncement(val token: Long) : WalkShareAction
 }
