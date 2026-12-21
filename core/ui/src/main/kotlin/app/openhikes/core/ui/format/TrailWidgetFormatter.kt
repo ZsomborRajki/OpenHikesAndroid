@@ -9,6 +9,7 @@ import app.openhikes.core.model.TrailWidgetMetricCandidate
 import app.openhikes.core.model.TrailWidgetMetricKind
 import app.openhikes.core.model.isUnderWay
 import app.openhikes.core.model.isWalkLiveAt
+import app.openhikes.core.model.widgetPosition
 import java.time.ZoneId
 import java.util.Locale
 
@@ -136,6 +137,7 @@ object TrailWidgetFormatter {
         listOf(
             snapshot.title,
             progressStatusText(snapshot, unit, words, locale),
+            snapshot.widgetPosition?.direction?.let(words::walkDirection),
             metrics.joinToString(separator = ", ") { it.accessibilityPhrase },
             weather?.let { temperatureSpoken(it, unit, locale) }
         )
