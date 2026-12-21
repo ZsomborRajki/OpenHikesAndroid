@@ -19,6 +19,8 @@ package app.openhikes.core.common.storage
  *   kept one, and writing or deleting it would reach the kept file;
  * - the recording engine, which records into its journal alone, sweeps no draft, and keeps a
  *   stopped recording in the journal, untouched, until a launch whose library is durable saves it;
+ * - place edits, which never replace the recording journal’s shareable waypoint snapshot from the
+ *   stand-in;
  * - Health Connect, which is neither filed with nor written to from the stand-in;
  * - the Trail widget's selected and pinned snapshots, which are neither pruned nor replaced;
  * - the launcher's recent-hike shortcuts, which are neither reordered, removed, nor disabled;

@@ -62,6 +62,8 @@
     <string name="recording_kept_unreadable_body">OpenHikes couldn’t read the hike waiting on this device. It’s left as it is, and OpenHikes tries again each time it opens, or when you tap Try again. Until then no other hike can be recorded, because it would replace this one. Discard it to record a new hike.</string>
     <string name="recording_kept_actions_hint">Share it as a GPX file to keep a copy now; it stays here. Discard it to record a new hike instead.</string>
     <string name="recording_kept_share_gpx">Share GPX File</string>
+    <string name="recording_kept_share_without_photos">The GPX file includes the route and any available places. Photos and their locations are left out.</string>
+    <string name="recording_kept_share_track_only">The GPX file contains only the route. Places are unavailable. Photos and their locations are left out.</string>
     <string name="recording_kept_share_failed">Couldn’t prepare this hike to share. Please try again.</string>
     <string name="recording_kept_discard_title">Discard this hike?</string>
     <string name="recording_kept_discard_body">“%1$s” will be removed from this device and won’t be added to your saved hikes. This can’t be undone.</string>

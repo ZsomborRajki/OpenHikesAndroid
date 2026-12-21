@@ -55,6 +55,8 @@
     <string name="recording_kept_unreadable_body">OpenHikes kon de wandeling die op dit apparaat wacht niet lezen. Ze blijft zoals ze is, en OpenHikes probeert het opnieuw bij elke start, of als je op Probeer opnieuw tikt. Tot dan kun je geen andere wandeling opnemen, omdat die haar zou vervangen. Verwijder haar om een nieuwe wandeling op te nemen.</string>
     <string name="recording_kept_actions_hint">Deel haar als GPX-bestand om nu een kopie te bewaren; ze blijft hier. Verwijder haar om in plaats daarvan een nieuwe wandeling op te nemen.</string>
     <string name="recording_kept_share_gpx">GPX-bestand delen</string>
+    <string name="recording_kept_share_without_photos">Het GPX-bestand bevat de route en de beschikbare plaatsen. Foto’s en hun locaties ontbreken.</string>
+    <string name="recording_kept_share_track_only">Het GPX-bestand bevat alleen de route. Plaatsen zijn niet beschikbaar. Foto’s en hun locaties ontbreken.</string>
     <string name="recording_kept_share_failed">Kan deze wandeling niet voorbereiden om te delen. Probeer het opnieuw.</string>
     <string name="recording_kept_discard_title">Deze wandeling verwijderen?</string>
     <string name="recording_kept_discard_body">‘%1$s’ wordt van dit apparaat verwijderd en komt niet bij je bewaarde wandelingen. Dit kan niet ongedaan worden gemaakt.</string>

@@ -57,6 +57,8 @@
     <string name="recording_kept_unreadable_body">O OpenHikes não conseguiu ler a trilha que aguarda neste aparelho. Ela fica como está, e o OpenHikes tenta de novo sempre que é aberto, ou quando você toca em Tentar Novamente. Até lá não é possível gravar outra trilha, porque ela a substituiria. Descarte-a para gravar uma trilha nova.</string>
     <string name="recording_kept_actions_hint">Compartilhe-a como arquivo GPX para guardar uma cópia agora; ela continua aqui. Descarte-a para gravar uma trilha nova no lugar dela.</string>
     <string name="recording_kept_share_gpx">Compartilhar arquivo GPX</string>
+    <string name="recording_kept_share_without_photos">O arquivo GPX inclui o percurso e os lugares disponíveis. As fotos e suas localizações não são incluídas.</string>
+    <string name="recording_kept_share_track_only">O arquivo GPX inclui apenas o percurso. Os lugares não estão disponíveis. As fotos e suas localizações não são incluídas.</string>
     <string name="recording_kept_share_failed">Não foi possível preparar esta trilha para compartilhar. Tente de novo.</string>
     <string name="recording_kept_discard_title">Descartar esta trilha?</string>
     <string name="recording_kept_discard_body">“%1$s” será removida deste aparelho e não será adicionada às trilhas salvas. Não é possível desfazer.</string>

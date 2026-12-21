@@ -211,10 +211,13 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   the hiker's *Try again*. Nothing but its save or the hiker's *Discard*
   overwrites or deletes it, and `TrackJournal.start` refuses to. The kept
   hike's card on the recording screen shows its name, date, distance and time,
-  shares it with *Share GPX File* (the file its save will make, built from the
-  journal by `RecordedHike.gpx` and written by `prepareGpxShareFile` into the
-  share cache, the library untouched) and deletes it with *Discard* behind a
-  question that names it. A save marks the journal saved (`markSaved`) before
+  shares its GPX with *Share GPX File* (built from the journal, with no library
+  access) and deletes it with *Discard* behind a question that names it. A
+  separate, bounded file in the same no-backup directory holds the recording’s
+  GPX waypoint details. Each draft place edit clears that copy before writing
+  to the library, then writes a new copy of the committed places. A missing,
+  oversized, invalidated, or unreadable copy leaves the route shareable on its
+  own. The journal drops the copy when it is saved or discarded. A save marks the journal saved (`markSaved`) before
   deleting it, so a journal whose deletion fails is let go of at the next
   launch, never saved again over the hiker's rename or deletion. SQLite's corruption report later in a launch
   that opened the files on disk closes the file and fails that launch's

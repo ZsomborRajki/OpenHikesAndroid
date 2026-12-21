@@ -6,6 +6,7 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.common.storage.LibraryStorageState
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.SeededPhotoGenerator
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.OpenHikesLocalDatabase
@@ -15,9 +16,12 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingKeptException
 import app.openhikes.core.location.TrackJournal
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.testing.JourneyApplication_Application
@@ -147,17 +151,101 @@ class KeptRecordingLibraryTest {
         assertThat(sharedXml).contains("<name>$HIKE_NAME</name>")
     }
 
-    /** Records a walk with a pause on a launch that cannot open the library, and stops it with a name. */
+    @Test
+    fun aKeptHikeSharesEditedPlacesAndKeepsItsPhotoForTheLaterSave(): Unit = runBlocking {
+        libraryState = LibraryStorageState.DURABLE
+        val hikeId = recordAHike()
+        val place = TrailPoint(id = "ridge", hikeId = hikeId, coordinate = RIDGE, name = "Ridge")
+        assertThat(hikeRepository.addPlace(hikeId, place).getOrThrow()).isTrue()
+        assertThat(hikeRepository.addPlace(hikeId, place.copy(id = "old", name = "Old stop")).getOrThrow()).isTrue()
+        hikeRepository.removePlace(hikeId, "old").getOrThrow()
+        val photo = hikeRepository.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = SeededPhotoGenerator.generateJpeg(1),
+            capturedAtEpochMillis = clock.nowEpochMillis(),
+            coordinate = RIDGE,
+            placeId = place.id,
+            saveToSystemLibrary = false
+        ).getOrThrow()
+        assertThat(
+            hikeRepository.editPlace(hikeId, place.id, "Ridge View", TrailPlaceSymbol.VIEWPOINT, "Windy", RIDGE)
+                .getOrThrow()
+        ).isTrue()
+
+        libraryState = LibraryStorageState.TEMPORARY
+        assertThat(hikeRepository.removePlace(hikeId, place.id).isFailure).isTrue()
+        assertThat(stopAndKeepAHike()).isEqualTo(hikeId)
+        recordingController.recoverOpenSession()
+        assertThat(recordingController.state.value.keptRecording?.summary?.placesAvailable).isTrue()
+        val shared = recordingController.exportKeptRecording().getOrThrow()
+        assertThat(Regex("<wpt ").findAll(shared.xml).count()).isEqualTo(1)
+        assertThat(shared.xml).contains("<wpt lat=\"47.7190000\" lon=\"12.8317700\">")
+        assertThat(shared.xml).contains("<name>Ridge View</name>")
+        assertThat(shared.xml).contains("<desc>Windy</desc>")
+        assertThat(shared.xml).contains("<sym>Viewpoint</sym>")
+        assertThat(shared.xml).doesNotContain("Old stop")
+        assertThat(shared.xml).doesNotContain("<name>Photo</name>")
+
+        saveOnALaunchThatOpensTheLibrary()
+        val saved = checkNotNull(hikeRepository.observeHike(hikeId).first())
+        assertThat(saved.places.map { it.name }).containsExactly("Ridge View")
+        assertThat(saved.photos.map { it.id }).containsExactly(photo.id)
+        assertThat(hikeRepository.exportHike(hikeId).getOrThrow().xml).contains("<name>Photo</name>")
+    }
+
+    @Test
+    fun aPlaceCannotBeDeletedWhenItsWaypointSnapshotCannotBeInvalidated(): Unit = runBlocking {
+        libraryState = LibraryStorageState.DURABLE
+        val hikeId = recordAHike()
+        val place = TrailPoint(id = "ridge", hikeId = hikeId, coordinate = RIDGE, name = "Ridge")
+        assertThat(hikeRepository.addPlace(hikeId, place).getOrThrow()).isTrue()
+        // A nonempty directory prevents clearing the snapshot’s scratch path, even as the file owner.
+        val blocked = File(journalDir, "recording-places.json.tmp").apply { mkdir() }
+        File(blocked, "blocker").writeText("block")
+
+        assertThat(hikeRepository.removePlace(hikeId, place.id).isFailure).isTrue()
+        check(blocked.deleteRecursively())
+        assertThat(checkNotNull(hikeRepository.observeHike(hikeId).first()).places.map { it.id })
+            .containsExactly(place.id)
+
+        libraryState = LibraryStorageState.TEMPORARY
+        stopAndKeepAHike()
+        assertThat(recordingController.exportKeptRecording().getOrThrow().xml).contains("<name>Ridge</name>")
+    }
+
+    @Test
+    fun aSnapshotThatBecomesUnreadableAfterRecoveryUpdatesTheShareWarning(): Unit = runBlocking {
+        keepAHike()
+        assertThat(recordingController.state.value.keptRecording?.summary?.placesAvailable).isTrue()
+        File(journalDir, "recording-places.json").writeText("unreadable")
+
+        val shared = recordingController.exportKeptRecording().getOrThrow()
+        assertThat(shared.xml).contains("<trkpt ")
+        assertThat(shared.xml).doesNotContain("<wpt ")
+        assertThat(recordingController.state.value.keptRecording?.summary?.placesAvailable).isFalse()
+    }
+
+    /** Stops a hike on a launch that cannot open the library. */
     private suspend fun keepAHike(): HikeId {
+        recordAHike()
+        val hikeId = stopAndKeepAHike()
+        assertThat(hikeRepository.hikes.first()).isEmpty()
+        return hikeId
+    }
+
+    private suspend fun recordAHike(): HikeId {
         recordingController.start()
         walk(47.71842, 47.71900, 47.71960)
         recordingController.pause()
         clock.advanceBy(Duration.ofMinutes(3))
         recordingController.resume()
         walk(47.72100, 47.72160, 47.72220)
+        return HikeId(checkNotNull(recordingController.state.value.sessionId))
+    }
+
+    private suspend fun stopAndKeepAHike(): HikeId {
         val stop = recordingController.stop(customName = HIKE_NAME, offeredTitle = "Morning Hike")
         val sessionId = (stop.exceptionOrNull() as RecordingKeptException).sessionId
-        assertThat(hikeRepository.hikes.first()).isEmpty()
         clock.advanceBy(Duration.ofHours(1))
         return HikeId(sessionId)
     }
@@ -232,6 +320,7 @@ class KeptRecordingLibraryTest {
         const val HIKE_NAME = "Ridge Loop"
         const val RENAMED = "Ridge Loop with Lake"
         const val WAIT_TIMEOUT_SECONDS = 5L
+        val RIDGE = GeoCoordinate(47.71900, 12.83177)
 
         @Volatile
         var libraryState: LibraryStorageState = LibraryStorageState.TEMPORARY
