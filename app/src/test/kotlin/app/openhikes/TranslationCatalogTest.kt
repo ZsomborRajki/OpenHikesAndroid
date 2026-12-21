@@ -15,8 +15,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.xmlpull.v1.XmlPullParser
 import org.w3c.dom.Element
+import org.xmlpull.v1.XmlPullParser
 
 /**
  * Holds every module's `strings.xml` to the rule the iOS String Catalogs follow: each translatable
