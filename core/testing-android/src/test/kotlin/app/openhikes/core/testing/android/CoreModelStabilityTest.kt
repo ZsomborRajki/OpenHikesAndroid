@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.RecordingTraceBuilder
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.testing.android.recomposition.ComposableRunWatch
@@ -26,12 +28,31 @@ class CoreModelStabilityTest {
 
     @Test
     fun aComposableHandedAnEqualCopyOfAModelIsSkipped() {
-        assertThat(composablesRunByAnEmission { WATZMANN.copy() }).doesNotContain("Summit")
+        assertThat(composablesRunByAnEmission { Summit(WATZMANN.copy()) }).doesNotContain("Summit")
     }
 
     @Test
     fun aComposableHandedAModelThatChangedRuns() {
-        assertThat(composablesRunByAnEmission { WATZMANN.copy(latitude = it.toDouble()) }).contains("Summit")
+        assertThat(composablesRunByAnEmission { Summit(WATZMANN.copy(latitude = it.toDouble())) }).contains("Summit")
+    }
+
+    @Test
+    fun aFreshLibraryQuerySkipsEqualSummariesButShowsARename() {
+        val hike = HikeSummary(
+            id = HikeId("h1"),
+            title = "Thumsee",
+            distanceMeters = 1_500.0,
+            dateEpochMillis = 0L
+        )
+        val runs = composablesRunByAnEmission { emission ->
+            HikeName(hike.copy(customName = if (emission > 1) "Lake loop" else null))
+        }
+        assertThat(runs).doesNotContain("HikeName")
+        composeRule.onNodeWithText("Thumsee").assertIsDisplayed()
+
+        composeRule.runOnIdle { emissions.intValue++ }
+
+        composeRule.onNodeWithText("Lake loop").assertIsDisplayed()
     }
 
     @Test
@@ -47,8 +68,8 @@ class CoreModelStabilityTest {
         composeRule.onNodeWithText("Chunked trace").assertIsDisplayed()
     }
 
-    private fun composablesRunByAnEmission(model: (Int) -> GeoCoordinate): List<String> {
-        composeRule.setContent { Summit(model(emissions.intValue)) }
+    private fun composablesRunByAnEmission(content: @Composable (Int) -> Unit): List<String> {
+        composeRule.setContent { content(emissions.intValue) }
         composeRule.waitForIdle()
         val runs = ComposableRunWatch.open(PACKAGE).use { watch ->
             composeRule.runOnIdle { emissions.intValue++ }
@@ -69,6 +90,11 @@ class CoreModelStabilityTest {
 @Composable
 private fun Summit(at: GeoCoordinate) {
     BasicText("${at.latitude}, ${at.longitude}")
+}
+
+@Composable
+private fun HikeName(hike: HikeSummary) {
+    BasicText(hike.displayTitle)
 }
 
 @Composable
