@@ -255,8 +255,8 @@
         <item quantity="other">További %1$d fájl nem lett importálva, mert egyszerre csak %2$d importálható.</item>
     </plurals>
     <string name="hikes_import_batch_unnamed_file">%1$d. fájl</string>
-    <string name="hikes_share_failed_error">Nem sikerült előkészíteni a túrát a megosztáshoz. Próbáld újra.</string>
-    <string name="hikes_archive_too_large_error">Ez a túra a fotókkal együtt túl nagy ahhoz, hogy egyetlen archívumként exportáld. Exportáld inkább a GPX-fájlt, vagy oszd meg külön a fotókat.</string>
+    <string name="hikes_share_failed_error">Nem sikerült előkészíteni a túrát a megosztáshoz. Próbálja újra.</string>
+    <string name="hikes_archive_too_large_error">Ez a túra a fotókkal együtt túl nagy ahhoz, hogy egyetlen archívumba lehessen exportálni. Exportálja a GPX-fájlt, vagy ossza meg külön a fotókat.</string>
     <string name="hike_detail_share">Megosztás</string>
     <string name="hike_detail_share_preparing">Megosztás előkészítése</string>
     <string name="hike_detail_share_gpx">GPX-fájl megosztása</string>
@@ -276,8 +276,8 @@
         <item quantity="other">Megosztás %1$d fotóval</item>
     </plurals>
     <string name="hike_archive_no_photos_dialog_title">Nincsenek elérhető fotók</string>
-    <string name="hike_archive_no_photos_save_body">A túra egyik fotója sincs ezen az eszközön. Helyette továbbra is elmentheted a GPX-fájlt.</string>
-    <string name="hike_archive_no_photos_share_body">A túra egyik fotója sincs ezen az eszközön. Helyette továbbra is megoszthatod a GPX-fájlt.</string>
+    <string name="hike_archive_no_photos_save_body">A túra egyik fotója sincs ezen a készüléken. A GPX-fájlt így is mentheti.</string>
+    <string name="hike_archive_no_photos_share_body">A túra egyik fotója sincs ezen a készüléken. A GPX-fájlt így is megoszthatja.</string>
     <string name="hike_detail_share_picture">Kép megosztása</string>
     <string name="hike_detail_share_sheet_title">Túra megosztása</string>
     <string name="hike_gpx_limit_title">A GPX-fájl túllépi az importálási korlátokat</string>
@@ -291,7 +291,7 @@
         <item quantity="other">%1$d fotót nem sikerült a túrához menteni.</item>
     </plurals>
     <string name="hike_detail_commons_searching">Fotók keresése az útvonal mentén…</string>
-    <string name="hike_detail_commons_attribution">Fotók a Wikimedia Commonsról, mindegyik saját licenccel. Nyiss meg egyet, hogy lásd, ki készítette.</string>
+    <string name="hike_detail_commons_attribution">Fotók a Wikimedia Commonsból, mindegyik a saját licence alatt. Nyisson meg egyet, hogy lássa, ki készítette.</string>
     <string name="hike_detail_send_to_watch">Küldés az órára</string>
     <string name="hike_detail_send_to_watch_sending">Küldés az órára…</string>
     <string name="hike_detail_send_to_watch_sent">Elküldve az órájára. Kövesse rajta az útvonalat, akár telefon nélkül is.</string>

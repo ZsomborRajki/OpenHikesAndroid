@@ -124,21 +124,28 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
             else -> when (val first = fetchSquare(routingArchive.squareTileUrl(region))) {
                 is SquareHttpAnswer.Bytes -> decodeAndCache(squareName, region, first.payload)
                 SquareHttpAnswer.Empty -> cacheEmptyAndReturn(squareName)
-                SquareHttpAnswer.Retired -> retryAfterManifestRefresh(currentSource, squareName, region)
+                SquareHttpAnswer.Retired -> retryAfterManifestRefresh(currentSource, squareName, region, purpose)
                 is SquareHttpAnswer.Error -> RoutingSquareReadResult.Failed(first.outage)
             }
         }
     }
 
+    /**
+     * Asks the archive that replaced [retiredSource] once. The phone may have left Wi-Fi or entered
+     * Battery Saver since the first request, so [purpose] is checked again before this one is sent.
+     */
     private suspend fun retryAfterManifestRefresh(
         retiredSource: VectorTileSource,
         squareName: String,
-        region: TrailGraphRegion
+        region: TrailGraphRegion,
+        purpose: TileNetworkPurpose
     ): RoutingSquareReadResult {
         val moved = archivesManager.movedFrom(retiredSource)
         val refreshedRouting = if (moved) archivesManager.activeSource.value?.routing else null
         return when {
             refreshedRouting == null -> RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE)
+            !tileNetworkPolicy.decide(purpose).isAllowed ->
+                RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
             isRateLimited() -> RoutingSquareReadResult.Failed(TrailLegOutage.RATE_LIMITED)
             else -> when (val retry = fetchSquare(refreshedRouting.squareTileUrl(region))) {
                 is SquareHttpAnswer.Bytes -> decodeAndCache(squareName, region, retry.payload)
