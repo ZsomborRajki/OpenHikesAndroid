@@ -10,11 +10,26 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 
 private const val DARK_SURFACE_LUMINANCE_THRESHOLD = 0.5f
+
+private val ColorScheme.isDark: Boolean
+    get() = background.luminance() < DARK_SURFACE_LUMINANCE_THRESHOLD
+
+/**
+ * Neutral surfaces over a busy map. In daylight the lightest container and a shadow separate
+ * controls from the map without a gray wash. Dark schemes keep their tonal elevation. Read the
+ * local scheme because a map and the sheet above it can have different appearances.
+ */
+val ColorScheme.mapControlSurface: Color
+    get() = if (isDark) surfaceContainerHigh else surfaceContainerLowest
+
+val ColorScheme.mapSheetSurface: Color
+    get() = if (isDark) surfaceContainerLow else surfaceContainerLowest
 
 /**
  * Top-level OpenHikes Material 3 Expressive theme with dynamic color support
@@ -52,8 +67,7 @@ fun OpenHikesTheme(
 @Composable
 fun OpenHikesMapChromeTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
     val currentScheme = MaterialTheme.colorScheme
-    val isCurrentlyDark = currentScheme.background.luminance() < DARK_SURFACE_LUMINANCE_THRESHOLD
-    if (isCurrentlyDark == darkTheme) {
+    if (currentScheme.isDark == darkTheme) {
         content()
     } else {
         OpenHikesTheme(
@@ -76,9 +90,8 @@ fun rememberMapChromeColorScheme(darkTheme: Boolean): ColorScheme {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     return remember(currentScheme, context, configuration, darkTheme) {
-        val isCurrentlyDark = currentScheme.background.luminance() < DARK_SURFACE_LUMINANCE_THRESHOLD
         when {
-            isCurrentlyDark == darkTheme -> currentScheme
+            currentScheme.isDark == darkTheme -> currentScheme
             currentScheme.isOpenHikesFallbackPalette() ->
                 if (darkTheme) OpenHikesDarkColorScheme else OpenHikesLightColorScheme
             darkTheme -> dynamicDarkColorScheme(context)

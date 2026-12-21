@@ -62,20 +62,20 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-internal val ControlsEdgePadding = 12.dp
+private val ControlsEdgePadding = 12.dp
+private val ToolbarEdgePadding = 10.dp
+private val TopControlsGap = 8.dp
+private val BottomActionInset = 16.dp
 private val TouchTargetMinSize = 48.dp
-private val BottomDockSheetGap = 8.dp
+private val BottomDockSheetGap = 16.dp
 private val BottomStartStackSpacing = 8.dp
-private val BottomEndStackSpacing = 12.dp
+private val BottomEndStackSpacing = 16.dp
 private val BottomDockMinTopClearance = 88.dp
 private val PillIconSize = 18.dp
 private val WalkStackSpacing = 8.dp
 
-/**
- * Width kept free at the trailing edge for the secondary toolbar and the bottom action buttons:
- * the 64dp toolbar, its 12dp edge padding, and a 4dp gap so leading chrome never touches it.
- */
-internal val MapTrailingControlsClearance = 80.dp
+/** Keep leading chrome at least 8dp away from the trailing buttons. */
+internal val MapTrailingControlsClearance = BottomActionInset + MapActionSize + 8.dp
 private val TopSearchPillClearance = 56.dp
 private val EmptyWeatherBadgeFlow: StateFlow<WeatherBadgeState> = MutableStateFlow(WeatherBadgeState.Idle)
 private val MapNotRotatedFlow: StateFlow<Boolean> = MutableStateFlow(false)
@@ -231,8 +231,9 @@ private fun MapChromeLayers(
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val topStartPadding = leadingChromePadding(shellLayout, sidePanelEdge, safePadding, layoutDirection)
-    val topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding + topChromeInset
-    val trailingEdgePadding = safePadding.calculateEndPadding(layoutDirection) + ControlsEdgePadding
+    val topGap = if (topChromeInset > 0.dp) TopControlsGap else ControlsEdgePadding
+    val topPadding = safePadding.calculateTopPadding() + topChromeInset + topGap
+    val trailingEdgePadding = safePadding.calculateEndPadding(layoutDirection) + ToolbarEdgePadding
     val tipAnchors = rememberMapTipAnchorCollector()
     val toolbarBottomPx = remember { mutableFloatStateOf(Float.NaN) }
 
@@ -476,7 +477,7 @@ private fun BoxScope.MapBottomChrome(
         hikeOnTop = activityChrome.hikeOnTop
     ) != null
     val layoutDirection = LocalLayoutDirection.current
-    val endPadding = dock.safePadding.calculateEndPadding(layoutDirection) + ControlsEdgePadding
+    val endPadding = dock.safePadding.calculateEndPadding(layoutDirection) + BottomActionInset
 
     MapBottomDockBox(
         dock = dock,
@@ -484,7 +485,7 @@ private fun BoxScope.MapBottomChrome(
         endPadding = endPadding,
         modifier = Modifier.matchParentSize()
     ) {
-        Box(modifier = Modifier.padding(end = MapTrailingControlsClearance - ControlsEdgePadding)) {
+        Box(modifier = Modifier.padding(end = MapTrailingControlsClearance - BottomActionInset)) {
             Column(verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing)) {
                 if (mayShowCapsule) {
                     MapActivityCapsuleSlot(activityChrome = activityChrome, distanceUnit = overlayState.distanceUnit)
@@ -507,7 +508,7 @@ private fun BoxScope.MapBottomChrome(
     val trailingBottomPadding = if (dock.isAboveSheet) {
         0.dp
     } else {
-        dock.safePadding.calculateBottomPadding() + ControlsEdgePadding
+        dock.safePadding.calculateBottomPadding() + BottomActionInset
     }
     AnimatedVisibility(
         visible = !isChromeHidden,
@@ -561,6 +562,7 @@ private fun MapTrailingActions(
 ) {
     val density = LocalDensity.current
     val sheetGapPx = with(density) { BottomDockSheetGap.toPx() }
+    val toolbarGapPx = with(density) { TopControlsGap.toPx() }
     val spacingPx = with(density) { BottomEndStackSpacing.roundToPx() }
     Layout(
         content = {
@@ -581,7 +583,7 @@ private fun MapTrailingActions(
                 constraints.maxHeight.toFloat()
             }
             val toolbarBottomPx = dock.toolbarBottomProvider()
-            val ceilingPx = if (toolbarBottomPx.isNaN()) 0f else toolbarBottomPx + sheetGapPx
+            val ceilingPx = if (toolbarBottomPx.isNaN()) 0f else toolbarBottomPx + toolbarGapPx
             val shown = trailingActionsThatFit(
                 availableHeightPx = floorPx - ceilingPx,
                 myLocation = myLocation,
@@ -642,7 +644,7 @@ private fun MapBottomDockBox(
             modifier = modifier.padding(
                 start = startPadding,
                 end = endPadding,
-                bottom = dock.safePadding.calculateBottomPadding() + ControlsEdgePadding
+                bottom = dock.safePadding.calculateBottomPadding() + BottomActionInset
             )
         ) { content() }
     }

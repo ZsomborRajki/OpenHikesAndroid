@@ -7,8 +7,10 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.mapControlSurface
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,9 +75,11 @@ internal fun MyLocationButton(chrome: MapMyLocationChromeState, modifier: Modifi
     )
     FloatingActionButton(
         onClick = chrome.onTap,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.mapControlSurface,
         contentColor = if (isTracking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
         modifier = modifier
+            .size(MapActionSize)
             .semantics { stateDescription = stateLabel }
             .testTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON)
     ) {

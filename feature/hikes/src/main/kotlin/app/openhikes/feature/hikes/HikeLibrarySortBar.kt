@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -73,7 +74,14 @@ internal fun HikeLibrarySortBar(
     onToggleHistory: () -> Unit = {}
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        // The peeking sheet may leave just a few pixels below the title and count. Don't
+        // squeeze the buttons into two stripes. Place them once their touch targets fit.
+        modifier = modifier.fillMaxWidth().layout { measurable, constraints ->
+            val bar = measurable.measure(constraints)
+            layout(bar.width, bar.height) {
+                if (bar.height >= SortBarTouchMinHeight.roundToPx()) bar.placeRelative(0, 0)
+            }
+        },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

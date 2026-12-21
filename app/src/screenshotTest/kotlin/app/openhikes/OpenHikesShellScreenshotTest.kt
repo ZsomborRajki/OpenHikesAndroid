@@ -1,20 +1,26 @@
 package app.openhikes
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
 import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
+import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.feature.hikes.HikeLibraryScreen
 import app.openhikes.feature.hikes.HikeLibraryUiState
+import app.openhikes.shell.HomeDockedHeader
 import app.openhikes.shell.MapChromeUiState
 import app.openhikes.shell.OpenHikesShellContent
+import app.openhikes.shell.ShellHomeScope
 import com.android.tools.screenshot.PreviewTest
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -23,6 +29,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 @Composable
 fun ShellCompactPortraitPreview() {
     ShellPreviewHost(widthDp = 411f, heightDp = 891f, darkTheme = false)
+}
+
+@PreviewTest
+@Preview(name = "Shell Home Peek", showBackground = true, widthDp = 360, heightDp = 880)
+@Composable
+fun ShellHomePeekPreview() {
+    ShellPreviewHost(widthDp = 360f, heightDp = 880f, darkTheme = false, startsRaised = false)
+}
+
+@PreviewTest
+@Preview(name = "Shell Compact Dark Large Text", showBackground = true, widthDp = 360, heightDp = 880, fontScale = 2f)
+@Composable
+fun ShellCompactDarkLargeTextPreview() {
+    ShellPreviewHost(widthDp = 360f, heightDp = 880f, darkTheme = true, mapStyleId = MapStyleId.OPENHIKES_DARK)
 }
 
 @PreviewTest
@@ -61,7 +81,8 @@ private fun ShellPreviewHost(
     widthDp: Float,
     heightDp: Float,
     darkTheme: Boolean,
-    mapStyleId: String = MapStyleId.OPENHIKES
+    mapStyleId: String = MapStyleId.OPENHIKES,
+    startsRaised: Boolean = true
 ) {
     val previewRenderer = remember { PreviewBlankMapRenderer() }
     val searchQueryState = remember { mutableStateOf("") }
@@ -73,7 +94,8 @@ private fun ShellPreviewHost(
                 entryProviderInstallers = emptySet(),
                 launchConfig = LaunchConfig(
                     isUiTesting = true,
-                    startsWithExpandedSheet = true,
+                    startsWithExpandedSheet = startsRaised,
+                    communityScenarioName = CommunityScenarios.CURATED,
                     simulatesOffline = true
                 ),
                 windowSizeClass = WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(widthDp, heightDp),
@@ -85,22 +107,39 @@ private fun ShellPreviewHost(
                 onSyncBackStack = {},
                 onSearchQueryChange = {},
                 onClearSearch = {},
-                homeContent = { scope ->
-                    HikeLibraryScreen(
-                        uiState = HikeLibraryUiState(),
-                        searchQuery = scope.searchQueryState.value,
-                        showSearchHeader = scope.showsInlineSearch,
-                        onSearchQueryChange = scope.onSearchQueryChange,
-                        onClearSearch = scope.onClearSearch,
-                        onSearchFocusChanged = scope.onSearchFocusChanged,
-                        onOpenSettings = scope.onOpenSettings,
-                        onOpenHike = scope.onOpenHike,
-                        onRequestDelete = {},
-                        onConfirmDelete = {},
-                        onCancelDelete = {}
-                    )
-                }
+                homeContent = { scope -> PreviewHomeContent(scope) }
             )
         }
+    }
+}
+
+@Composable
+private fun PreviewHomeContent(scope: ShellHomeScope) {
+    Column {
+        if (scope.showsInlineSearch) {
+            HomeDockedHeader(
+                scope = scope,
+                showChips = true,
+                tipsStateFlow = remember { MutableStateFlow(FirstRunTipsState.Disabled) },
+                onDismissTip = {},
+                onClearSearch = scope.onClearSearch,
+                onSubmitSearch = {},
+                onSearchFocusChanged = scope.onSearchFocusChanged,
+                searchFocusRequester = remember { FocusRequester() }
+            )
+        }
+        HikeLibraryScreen(
+            uiState = HikeLibraryUiState(),
+            searchQuery = scope.searchQueryState.value,
+            showSearchHeader = false,
+            onSearchQueryChange = scope.onSearchQueryChange,
+            onClearSearch = scope.onClearSearch,
+            onSearchFocusChanged = scope.onSearchFocusChanged,
+            onOpenSettings = scope.onOpenSettings,
+            onOpenHike = scope.onOpenHike,
+            onRequestDelete = {},
+            onConfirmDelete = {},
+            onCancelDelete = {}
+        )
     }
 }
