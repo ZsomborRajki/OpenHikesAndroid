@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -42,8 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.common.photos.PhotoCreditNotice
+import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
-import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.TrailPhotoTestTags
 import java.io.File
@@ -286,7 +287,7 @@ private fun rememberDecodedPhoto(path: String?, maxEdgePx: Int): ImageBitmap? {
         } else {
             withContext(Dispatchers.IO) {
                 val bytes = runCatching { File(path).takeIf(File::isFile)?.readBytes() }.getOrNull()
-                bytes?.let { PhotoBitmapDecoder.decodeUpright(it, maxEdgePx) }
+                bytes?.let { PhotoBitmapDecoder.decodeUprightBitmap(it, maxEdgePx)?.asImageBitmap() }
             }
         }
     }

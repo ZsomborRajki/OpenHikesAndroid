@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityListing
@@ -54,7 +56,6 @@ import app.openhikes.core.model.WaymarkColor
 import app.openhikes.core.ui.components.HikePhotoTileCornerRadius
 import app.openhikes.core.ui.components.HikePhotoTileSize
 import app.openhikes.core.ui.components.HikePhotoTileSpacing
-import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.rememberFocusReturn
@@ -519,7 +520,7 @@ internal suspend fun decodeFileBitmap(filePath: String?, maxEdgePx: Int): ImageB
     withContext(Dispatchers.IO) {
         val bytes = runCatching { File(filePath).takeIf(File::isFile)?.readBytes() }.getOrNull()
         if (bytes != null && bytes.isNotEmpty()) {
-            PhotoBitmapDecoder.decodeUpright(bytes, maxEdgePx)
+            PhotoBitmapDecoder.decodeUprightBitmap(bytes, maxEdgePx)?.asImageBitmap()
         } else {
             null
         }

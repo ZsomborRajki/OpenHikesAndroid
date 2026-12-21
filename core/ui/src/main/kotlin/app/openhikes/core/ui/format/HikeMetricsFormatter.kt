@@ -97,6 +97,12 @@ object HikeMetricsFormatter {
         }
     }
 
+    /** The rounded time that both [formatDuration] and [formatSpokenDuration] display. */
+    fun durationDisplaySeconds(seconds: Double): Long {
+        val totalSeconds = seconds.roundToLong().coerceAtLeast(0L)
+        return if (totalSeconds < SECONDS_PER_MINUTE) totalSeconds else totalSeconds - totalSeconds % SECONDS_PER_MINUTE
+    }
+
     /**
      * Time already spent on the compact clock, in whole minutes rounded down: `0m`, `12m`, `1h 5m`.
      * For a figure that stands still between two widget redraws, where seconds would read as a
@@ -142,7 +148,7 @@ object HikeMetricsFormatter {
         width: LocaleUnits.DurationUnits,
         join: (hours: String, minutes: String) -> String
     ): String {
-        val totalSeconds = seconds.roundToLong().coerceAtLeast(0L)
+        val totalSeconds = durationDisplaySeconds(seconds)
         val totalMinutes = totalSeconds / SECONDS_PER_MINUTE
         val hours = totalMinutes / MINUTES_PER_HOUR
         val minutes = totalMinutes % MINUTES_PER_HOUR
@@ -150,7 +156,7 @@ object HikeMetricsFormatter {
             hours > 0 && minutes > 0 -> join(width.hours(hours), width.minutes(minutes))
             hours > 0 -> width.hours(hours)
             totalMinutes > 0 -> width.minutes(totalMinutes)
-            else -> width.seconds(totalSeconds % SECONDS_PER_MINUTE)
+            else -> width.seconds(totalSeconds)
         }
     }
 
