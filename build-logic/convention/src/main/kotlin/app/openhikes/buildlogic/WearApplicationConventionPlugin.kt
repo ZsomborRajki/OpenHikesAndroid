@@ -17,7 +17,7 @@ class WearApplicationConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         with(target) {
             pluginManager.apply("com.android.application")
-            pluginManager.apply("org.jetbrains.kotlin.plugin.compose")
+            configureComposeCompiler()
 
             extensions.configure<ApplicationExtension> {
                 configureKotlinAndroid(this)
