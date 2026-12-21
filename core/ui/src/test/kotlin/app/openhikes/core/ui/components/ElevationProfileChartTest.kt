@@ -21,12 +21,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationChartCoverage
+import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -250,6 +252,112 @@ class ElevationProfileChartTest {
         assertThat(plotDraws).isEqualTo(drawsBefore)
     }
 
+    @Test
+    fun aLongTrailWithLittleClimbFillsThePlotAndIsLabeledWithTheHeightsItReaches() {
+        // Some thirty kilometers for a third of a kilometer of height.
+        val profile = profileOf(532.0, 700.0, 867.0, 640.0, stepDegrees = 0.09)
+        assertThat(profile.totalDistanceMeters).isGreaterThan(29_000.0)
+
+        val domain = elevationDomain(profile)
+        assertThat(domain.start).isWithin(HEIGHT_TOLERANCE).of(498.5)
+        assertThat(domain.endInclusive).isWithin(HEIGHT_TOLERANCE).of(900.5)
+
+        setChart(profile)
+        composeRule.onNodeWithText("532 m – 867 m").assertIsDisplayed()
+    }
+
+    @Test
+    fun aLevelTrailStaysLevelOnAnAxisOfAHundredMetersAroundIt() {
+        val profile = profileOf(500.0, 520.0, 505.0)
+
+        val domain = elevationDomain(profile)
+        assertThat(domain.start).isWithin(HEIGHT_TOLERANCE).of(450.0)
+        assertThat(domain.endInclusive).isWithin(HEIGHT_TOLERANCE).of(570.0)
+
+        setChart(profile)
+        composeRule.onNodeWithText("500 m – 520 m").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSteepTrailFillsThePlotOnTheSameScaleHoweverLongItIs() {
+        val steep = profileOf(600.0, 1_400.0, 900.0, stepDegrees = 0.01)
+        val long = profileOf(600.0, 1_400.0, 900.0, stepDegrees = 0.2)
+
+        val domain = elevationDomain(steep)
+        assertThat(domain.start).isWithin(HEIGHT_TOLERANCE).of(520.0)
+        assertThat(domain.endInclusive).isWithin(HEIGHT_TOLERANCE).of(1_480.0)
+        assertThat(elevationDomain(long)).isEqualTo(domain)
+
+        setChart(steep)
+        composeRule.onNodeWithText("600 m – 1,400 m").assertIsDisplayed()
+    }
+
+    @Test
+    fun aLevelPathJustBelowSeaLevelIsAtZeroWithNoMinusSign() {
+        val profile = profileOf(-0.4, -0.4, -0.4)
+        val domain = elevationDomain(profile)
+        assertThat((domain.start + domain.endInclusive) / 2.0).isWithin(HEIGHT_TOLERANCE).of(-0.4)
+
+        setChart(profile)
+
+        composeRule.onNodeWithText("0 m – 0 m").assertIsDisplayed()
+        composeRule.onNodeWithText("0 m · 0 m").assertIsDisplayed()
+        val spoken = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART)
+            .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertThat(spoken).startsWith("0 meters at ")
+    }
+
+    @Test
+    fun theRangeIsTheStatisticsOwnWhereThePlotLeavesTheHighestPointOut() {
+        // Two heights at the spot the walk resumed at: the plot keeps the later one.
+        val profile = RouteProfile.from(
+            listOf(
+                RouteCoordinate(latitude = 47.70, longitude = 12.80, elevationMeters = 600.0),
+                RouteCoordinate(latitude = 47.71, longitude = 12.80, elevationMeters = 800.0),
+                RouteCoordinate(
+                    latitude = 47.72,
+                    longitude = 12.80,
+                    elevationMeters = 812.0,
+                    boundary = RouteBoundary.PAUSED
+                ),
+                RouteCoordinate(latitude = 47.72, longitude = 12.80, elevationMeters = 805.0),
+                RouteCoordinate(latitude = 47.73, longitude = 12.80, elevationMeters = 700.0)
+            )
+        )
+        assertThat(profile.elevationRange).isEqualTo(600.0..805.0)
+
+        setChart(profile)
+
+        composeRule.onNodeWithText("600 m – 812 m").assertIsDisplayed()
+    }
+
+    private fun setChart(profile: RouteProfile) {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    ElevationProfileChart(
+                        profile = profile,
+                        distanceUnit = DistanceUnit.METRIC,
+                        tintHex = "#1B7F3B",
+                        scrubDistanceProvider = { 0.0 },
+                        onScrubDistance = {}
+                    )
+                }
+            }
+        }
+    }
+
+    /** A walk due north through [heights], [stepDegrees] of latitude between one and the next. */
+    private fun profileOf(vararg heights: Double, stepDegrees: Double = 0.01): RouteProfile = RouteProfile.from(
+        heights.mapIndexed { index, height ->
+            RouteCoordinate(
+                latitude = 47.70 + index * stepDegrees,
+                longitude = 12.80,
+                elevationMeters = height
+            )
+        }
+    )
+
     private fun sampleProfile(): RouteProfile = RouteProfile.from(
         (0..10).map { idx ->
             RouteCoordinate(
@@ -269,4 +377,8 @@ class ElevationProfileChartTest {
             )
         }
     )
+
+    private companion object {
+        const val HEIGHT_TOLERANCE = 0.001
+    }
 }
