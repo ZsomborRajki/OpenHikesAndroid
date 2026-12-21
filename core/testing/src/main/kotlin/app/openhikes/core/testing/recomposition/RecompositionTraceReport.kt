@@ -2,7 +2,8 @@ package app.openhikes.core.testing.recomposition
 
 /**
  * `report.md`: a trace laid out for reading. It leads with what changed against the baselines,
- * when any were given, and with hot spots, then lists every test step by step.
+ * when any were given, and with hot spots, then names the report of each area
+ * ([RecompositionAreaReport]) and lists every test step by step.
  *
  * A step that only composed new content (a launch, a pushed screen) gets one line, because that is
  * what it should do. A step that recomposed something lists each composable and why, because that
@@ -25,6 +26,7 @@ object RecompositionTraceReport {
         append(LEGEND)
         if (comparison != null) appendComparison(comparison)
         appendHotSpots(hotSpots)
+        appendAreas(RecompositionAreas.of(trace))
         appendLine()
         appendLine("## Tests")
         trace.tests.forEach { appendTest(it) }
@@ -52,6 +54,25 @@ object RecompositionTraceReport {
             appendLine("| $composable | ${reasonText(spot.reason)} | ${spot.worst} | ${spot.steps} | $where |")
         }
         appendMore(hotSpots.size - MAX_HOT_SPOTS)
+    }
+
+    private fun StringBuilder.appendAreas(areas: List<RecompositionArea>) {
+        if (areas.isEmpty()) return
+        appendLine()
+        appendLine("## Areas")
+        appendLine()
+        appendLine("The same counts by the part of the app they are in, each with a report of its own.")
+        appendLine()
+        appendLine("| Report | Composables whose own state changed | Their runs | Dragged along |")
+        appendLine("|---|---|---|---|")
+        for (area in areas) {
+            val dragged = area.starts.sumOf { it.dragged }
+            appendLine(
+                "| `areas/${area.name}.md` | ${area.starts.size} | ${area.starts.sumOf {
+                    it.runs
+                }} | $dragged |"
+            )
+        }
     }
 
     private fun StringBuilder.appendTest(test: TracedTest) {
@@ -101,7 +122,7 @@ object RecompositionTraceReport {
     }
 
     private fun why(count: ComposableCount): String = count.causes.joinToString("; ") { cause ->
-        if (count.causes.size == 1) reasonText(cause.reason) else "${reasonText(cause.reason)} ×${cause.runs}"
+        if (count.causes.size == 1) causeText(cause) else "${causeText(cause)} ×${cause.runs}"
     }
 
     private val LEGEND = """

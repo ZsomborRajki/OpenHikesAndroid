@@ -83,6 +83,9 @@ private val BannerCornerRadius = 16.dp
 private val BannerPadding = 12.dp
 private val ListBottomPadding = 20.dp
 
+/** What a row's moves do while the list is not being reordered, when the row offers none. */
+private val NoMove: () -> Unit = {}
+
 /**
  * Stateful hike library route inside the adaptive bottom sheet or side panel.
  */
@@ -448,8 +451,10 @@ private fun HikeLibraryRowsList(
                 canMoveDown = isReorderingRows && !isPinned && index < filteredHikes.lastIndex,
                 onClick = { onOpenHike(hike.id) },
                 onDeleteClick = { onRequestDelete(hike) },
-                onMoveUp = { onMoveHike(index, index - 1) },
-                onMoveDown = { onMoveHike(index, index + 1) },
+                // Only while reordering: they hold the row's index, and would run every row a landing
+                // hike or a new sort shifts, though the row shows the same.
+                onMoveUp = if (isReorderingRows) ({ onMoveHike(index, index - 1) }) else NoMove,
+                onMoveDown = if (isReorderingRows) ({ onMoveHike(index, index + 1) }) else NoMove,
                 onRequestReorder = rowReorderTrigger,
                 lines = lines
             )

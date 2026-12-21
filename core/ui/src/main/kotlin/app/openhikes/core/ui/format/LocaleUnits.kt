@@ -8,7 +8,7 @@ import android.icu.text.DecimalFormatSymbols
 import android.icu.text.ListFormatter
 import android.icu.text.MeasureFormat
 import android.icu.util.MeasureUnit
-import android.os.LocaleList
+import app.openhikes.core.model.MapNameLanguage
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -22,10 +22,10 @@ import java.util.concurrent.ConcurrentHashMap
  * it and kept: the recording clock, GPS fixes and the widget format on every tick, and a tick only
  * formats a number. A change of language arrives as a new [Locale], which gets its own entry.
  *
- * Unit words follow the app's strings. When none of the phone's languages is shipped, unit words
- * fall back to English and figures keep the phone's digits and separators.
+ * Unit words follow the app's strings. When the resource language is unsupported, the words
+ * fall back to English and figures keep the requested digits and separators.
  */
-internal class LocaleUnits private constructor(locales: FormattingLocales, private val preferred: LocaleList?) {
+internal class LocaleUnits private constructor(locales: FormattingLocales) {
     private val locale = locales.words
     private val units = NumberFormatter.withLocale(locale)
     private val figures = NumberFormatter.withLocale(locales.figures)
@@ -168,65 +168,28 @@ internal class LocaleUnits private constructor(locales: FormattingLocales, priva
          * The languages the app's strings ship in, as `app/src/main/res/xml/locales_config.xml`
          * declares them (`LocaleUnitsTest` holds the two together).
          */
-        internal val SHIPPED_LANGUAGES = setOf(
-            "en", "de", "fr", "es", "it", "ru", "pl", "uk", "ro", "nl", "hr", "tr", "el", "hu", "cs", "pt"
-        )
+        internal val SHIPPED_LANGUAGES = MapNameLanguage.APP_LANGUAGES
 
         private val SHORT_COMPACT_CLOCK_LANGUAGES = setOf("uk", "tr")
 
         private val byLocale = ConcurrentHashMap<Locale, LocaleUnits>()
-        private val resolved = ConcurrentHashMap<Locale, Resolution>()
 
-        fun of(locale: Locale): LocaleUnits {
-            val preferred = if (locale.language in SHIPPED_LANGUAGES) null else LocaleList.getDefault()
-            return byLocale[locale]?.takeIf { it.preferred == preferred } ?: run {
-                if (byLocale.size >= MAX_CACHED_LOCALES) byLocale.clear()
-                val units = byLocale.compute(locale) { _, cached ->
-                    cached?.takeIf { it.preferred == preferred } ?: run {
-                        val locales = if (preferred == null) {
-                            FormattingLocales(locale, locale)
-                        } else {
-                            formattingLocales(locale, preferred)
-                        }
-                        LocaleUnits(locales, preferred)
-                    }
-                }
-                checkNotNull(units)
-            }
+        fun of(locale: Locale): LocaleUnits = byLocale[locale] ?: run {
+            if (byLocale.size >= MAX_CACHED_LOCALES) byLocale.clear()
+            byLocale.computeIfAbsent(locale) { LocaleUnits(FormattingLocales(appLanguage(it), it)) }
         }
-
-        /** The language the app's strings are in when [requested] is asked for, on this phone. */
-        internal fun appLanguage(requested: Locale): Locale =
-            if (requested.language in SHIPPED_LANGUAGES) requested else appLanguage(requested, LocaleList.getDefault())
 
         /**
-         * [requested] where the app ships its language. Otherwise the app's strings fall back down
-         * the phone's language list ([preferred]) to the first language they have. With no match,
-         * the words fall back to English in the requested region and the figures stay as requested.
+         * Android has already matched [locale] to the packaged translations. If it is still an
+         * unshipped language, its context uses the default English strings. Keep the region for
+         * English regional spelling. Figures keep the digits and separators of [locale].
          */
-        internal fun appLanguage(requested: Locale, preferred: LocaleList): Locale =
-            formattingLocales(requested, preferred).words
-
-        private fun formattingLocales(requested: Locale, preferred: LocaleList): FormattingLocales =
-            resolved[requested]?.takeIf { it.preferred == preferred }?.locales
-                ?: fallBack(requested, preferred).also { locales ->
-                    if (resolved.size >= MAX_CACHED_LOCALES) resolved.clear()
-                    resolved[requested] = Resolution(preferred, locales)
-                }
-
-        private fun fallBack(requested: Locale, preferred: LocaleList): FormattingLocales {
-            if (requested.language in SHIPPED_LANGUAGES) return FormattingLocales(requested, requested)
-            val fallback = (0 until preferred.size()).map { preferred[it] }
-                .firstOrNull { it.language in SHIPPED_LANGUAGES }
-            val language = fallback?.language ?: "en"
-            // Portuguese differs by country, so it keeps the country its strings were chosen for.
-            val region = if (language == "pt") fallback?.country.orEmpty() else requested.country
-            val words = runCatching { Locale.Builder().setLanguage(language).setRegion(region).build() }
-                .getOrElse { Locale.forLanguageTag(language) }
-            return FormattingLocales(words, if (fallback == null) requested else words)
+        internal fun appLanguage(locale: Locale): Locale = if (locale.language in SHIPPED_LANGUAGES) {
+            locale
+        } else {
+            runCatching { Locale.Builder().setLocale(Locale.ENGLISH).setRegion(locale.country).build() }
+                .getOrDefault(Locale.ENGLISH)
         }
-
-        private class Resolution(val preferred: LocaleList, val locales: FormattingLocales)
     }
 
     private data class FormattingLocales(val words: Locale, val figures: Locale)

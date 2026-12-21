@@ -40,9 +40,6 @@
     <string name="offline_maps_removal_failed_advice">Проверьте свободное место и попробуйте снова.</string>
     <string name="offline_maps_search_empty_title">Нет результатов по запросу «%1$s»</string>
     <string name="offline_maps_search_empty_body">Попробуйте искать по названию страны или региона.</string>
-    <string name="offline_maps_status_waiting_wifi">Ожидание Wi-Fi</string>
-    <string name="offline_maps_status_downloading">%1$s из %2$s</string>
-    <string name="offline_maps_status_checking">Проверка…</string>
     <string name="offline_maps_status_downloaded_with_elevation">Загружено с данными о высоте · %1$s</string>
     <string name="offline_maps_status_downloaded_without_elevation">Загружено без данных о высоте · %1$s</string>
     <string name="offline_maps_status_update_available">Доступно обновление · %1$s</string>
@@ -77,5 +74,4 @@
     <string name="offline_maps_refresh_retry_description">Повторить обновление стран</string>
     <string name="offline_maps_refreshing">Обновление…</string>
     <string name="offline_maps_refreshing_description">Обновление стран</string>
-    <string name="offline_maps_status_paused_conserving">Приостановлено, пока не отключится энергосбережение и устройство не остынет</string>
 </resources>
