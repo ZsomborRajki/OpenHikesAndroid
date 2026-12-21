@@ -24,7 +24,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -48,6 +50,7 @@ import app.openhikes.core.model.RecordingEnergyReason
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingStatsSnapshot
+import app.openhikes.core.model.RecordingTrailContext
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.ui.components.SheetContextActions
@@ -131,9 +134,16 @@ private fun RecordingPointBadge(statsFlow: StateFlow<RecordingStatsSnapshot>, mo
 @Composable
 internal fun RecordingTrailLine(phase: RecordingPhase, statsFlow: StateFlow<RecordingStatsSnapshot>) {
     if (phase == RecordingPhase.IDLE) return
-    val stats by statsFlow.collectAsStateWithLifecycle()
-    val trail = stats.currentTrail?.takeUnless { it.isEmpty }
-    val dominant = stats.dominantTrailName?.takeIf { it.isNotBlank() }
+    // Every fix brings new stats and few bring another trail, so only the trail's part is read here.
+    val stats = statsFlow.collectAsStateWithLifecycle()
+    val trail by remember(stats) { derivedStateOf { stats.value.currentTrail?.takeUnless { it.isEmpty } } }
+    val isStale by remember(stats) { derivedStateOf { stats.value.isCurrentTrailStale } }
+    val dominant by remember(stats) { derivedStateOf { stats.value.dominantTrailName?.takeIf { it.isNotBlank() } } }
+    RecordingTrailLineContent(trail = trail, isStale = isStale, dominant = dominant)
+}
+
+@Composable
+private fun RecordingTrailLineContent(trail: RecordingTrailContext?, isStale: Boolean, dominant: String?) {
     if (trail != null) {
         val primary = trail.name ?: stringResource(R.string.recording_on_mapped_trail)
         val descriptors = buildList {
@@ -158,7 +168,7 @@ internal fun RecordingTrailLine(phase: RecordingPhase, statsFlow: StateFlow<Reco
         RecordingTrailBanner(
             text = visibleText,
             spokenLabel = spoken,
-            alpha = if (stats.isCurrentTrailStale) STALE_TRAIL_ALPHA else 1f
+            alpha = if (isStale) STALE_TRAIL_ALPHA else 1f
         )
     } else if (dominant != null) {
         val label = stringResource(R.string.recording_followed_trail, dominant)
