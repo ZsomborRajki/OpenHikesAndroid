@@ -24,7 +24,8 @@ For each bundle (app/ and wear/build/outputs/bundle/release/) it checks:
   `zipalign -c -P 16 -v 4` on locally generated installable APK splits (including `arm64-v8a`),
   kept in a private temporary directory.
 
-It also lists the declared permissions that need a declaration in Play Console's App content
+It rejects media and storage permissions since the apps use picker grants, and lists the other
+declared permissions that need a declaration in Play Console's App content
 before a release is reviewed (issue #301 tracks them). Those are reported, not failed.
 
 Prints a summary (to $GITHUB_STEP_SUMMARY on GitHub Actions) and exits non-zero on any failure.
@@ -72,16 +73,21 @@ RELEASE_JOURNEY_MARKERS = (b"OpenHikes release journey test anchor", b"release_j
 DECLARATIONS = {
     "android.permission.ACCESS_BACKGROUND_LOCATION": "Location permissions: background location",
     "android.permission.ACTIVITY_RECOGNITION": "Health apps and Data safety: physical activity",
-    "android.permission.READ_MEDIA_IMAGES": "Photo and video permissions",
-    "android.permission.READ_MEDIA_VIDEO": "Photo and video permissions",
-    "android.permission.ACCESS_MEDIA_LOCATION": "Photo and video permissions (photo locations)",
     "android.permission.USE_EXACT_ALARM": "Exact alarm permission",
     "android.permission.USE_FULL_SCREEN_INTENT": "Full-screen intent permission",
-    "android.permission.MANAGE_EXTERNAL_STORAGE": "All files access permission",
     "android.permission.QUERY_ALL_PACKAGES": "All apps (package visibility) permission",
     "android.permission.REQUEST_INSTALL_PACKAGES": "Request install packages permission",
     "android.permission.READ_SMS": "SMS and Call Log permissions",
     "android.permission.READ_CALL_LOG": "SMS and Call Log permissions",
+}
+FORBIDDEN_MEDIA_PERMISSIONS = {
+    "android.permission.READ_MEDIA_IMAGES",
+    "android.permission.READ_MEDIA_VIDEO",
+    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+    "android.permission.ACCESS_MEDIA_LOCATION",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.WRITE_EXTERNAL_STORAGE",
+    "android.permission.MANAGE_EXTERNAL_STORAGE",
 }
 DECLARATION_PREFIXES = {
     "android.permission.FOREGROUND_SERVICE_": "Foreground service permissions",
@@ -145,6 +151,15 @@ def declarations_needed(permissions):
         if declaration is not None:
             needed.setdefault(declaration, []).append(permission)
     return needed
+
+
+def check_media_permissions(report, permissions):
+    forbidden = sorted(FORBIDDEN_MEDIA_PERMISSIONS.intersection(permissions))
+    report.check(
+        not forbidden,
+        "uses picker grants without media or storage permissions",
+        "unexpected permissions: " + ", ".join(forbidden),
+    )
 
 
 def check_network_trust(report, bundle, application_attributes):
@@ -456,6 +471,8 @@ def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, zip
         "android:testOnly is true",
     )
     check_network_trust(report, bundle, attributes)
+    permissions = declared_permissions(root)
+    check_media_permissions(report, permissions)
 
     watch_features = [
         element
@@ -503,7 +520,7 @@ def check_bundle(report, bundletool, form_factor, bundle, mapping, expected, zip
     )
     signers = signer_sha256(bundle)
     report.check(len(signers) == 1, "one signer", f"{len(signers)} signers")
-    return (signers[0] if len(signers) == 1 else None), declared_permissions(root)
+    return (signers[0] if len(signers) == 1 else None), permissions
 
 
 def main():

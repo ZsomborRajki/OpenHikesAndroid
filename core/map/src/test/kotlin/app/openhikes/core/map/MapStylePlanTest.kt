@@ -97,7 +97,8 @@ class MapStylePlanTest {
         )
         assertThat(osmOnline.usesOpenHikesVector).isFalse()
         assertThat(osmOnline.baseStyle).isEqualTo(OpenHikesGlyphs.baseStyle)
-        assertThat(osmOnline.baseRasterTileUrl).isEqualTo(MapStyleCatalog.OSM_RASTER_URL_TEMPLATE)
+        assertThat(osmOnline.baseRasterTileUrl).isNotEqualTo(MapStyleCatalog.OSM_RASTER_URL_TEMPLATE)
+        assertThat(osmOnline.baseRasterTileUrl?.substringBefore('#')).isEqualTo(MapStyleCatalog.OSM_RASTER_URL_TEMPLATE)
         assertThat(osmOnline.baseRasterMaxZoom).isEqualTo(19)
         assertThat(osmOnline.showsHikingRoutes).isTrue()
 
@@ -107,6 +108,13 @@ class MapStylePlanTest {
             loadedRemoteStyleIds = emptySet()
         )
         assertThat(osmOffline.baseRasterTileUrl).isNull()
+
+        val osmAlreadyDrawn = resolveMapStylePlan(
+            overlayState = MapOverlayState(mapStyleId = MapStyleId.OSM_RASTER),
+            allowRemoteRequests = false,
+            loadedRemoteStyleIds = setOf(MapStyleId.OSM_RASTER)
+        )
+        assertThat(osmAlreadyDrawn.baseRasterTileUrl).isEqualTo(osmOnline.baseRasterTileUrl)
     }
 
     @Test

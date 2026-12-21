@@ -19,8 +19,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -33,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,10 +79,21 @@ internal fun PhotoDiscoveryPhaseContent(
     phase: PhotoDiscoveryPhase,
     loadThumbnailBytes: suspend (String) -> ByteArray?,
     onAction: (PhotoDiscoveryAction) -> Unit,
-    onOpenAppSettings: () -> Unit
+    onChoosePhotos: () -> Unit
 ) {
     when (phase) {
-        PhotoDiscoveryPhase.Searching -> DiscoveryProgressState(
+        PhotoDiscoveryPhase.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        PhotoDiscoveryPhase.Choose -> DiscoveryMessageState(
+            tag = OpenHikesTestTags.PHOTO_DISCOVERY_CHOOSE,
+            iconRes = OpenHikesIcons.PhotoLibrary,
+            body = stringResource(R.string.photo_discovery_choose_body),
+            actionLabel = stringResource(R.string.photo_discovery_choose_button),
+            actionTag = OpenHikesTestTags.PHOTO_DISCOVERY_PICK_BUTTON,
+            onAction = onChoosePhotos
+        )
+        PhotoDiscoveryPhase.Matching -> DiscoveryProgressState(
             tag = OpenHikesTestTags.PHOTO_DISCOVERY_SEARCHING,
             message = stringResource(R.string.photo_discovery_searching)
         )
@@ -100,53 +114,28 @@ internal fun PhotoDiscoveryPhaseContent(
             body = stringResource(R.string.photo_discovery_read_failed_body),
             actionLabel = stringResource(R.string.photos_action_try_again),
             actionTag = OpenHikesTestTags.PHOTO_DISCOVERY_RETRY_BUTTON,
-            onAction = { onAction(PhotoDiscoveryAction.RetrySearch) }
+            onAction = { onAction(PhotoDiscoveryAction.RetryLoad) }
         )
-        PhotoDiscoveryPhase.AccessDenied -> DiscoveryMessageState(
-            tag = OpenHikesTestTags.PHOTO_DISCOVERY_DENIED,
+        is PhotoDiscoveryPhase.Empty -> DiscoveryMessageState(
+            tag = OpenHikesTestTags.PHOTO_DISCOVERY_EMPTY,
             iconRes = OpenHikesIcons.PhotoLibrary,
-            title = stringResource(R.string.photo_discovery_denied_title),
-            body = stringResource(R.string.photo_discovery_denied_body),
-            actionLabel = stringResource(R.string.photo_discovery_open_settings),
-            onAction = onOpenAppSettings
-        )
-        PhotoDiscoveryPhase.AccessRestricted -> DiscoveryMessageState(
-            tag = OpenHikesTestTags.PHOTO_DISCOVERY_RESTRICTED,
-            iconRes = OpenHikesIcons.PhotoLibrary,
-            title = stringResource(R.string.photo_discovery_restricted_title),
-            body = stringResource(R.string.photo_discovery_restricted_body)
-        )
-        is PhotoDiscoveryPhase.Empty -> DiscoveryEmptyPhase(
-            isLimitedAccess = phase.isLimitedAccess,
-            onSelectMore = { onAction(PhotoDiscoveryAction.SelectMorePhotos) }
+            title = stringResource(R.string.photo_discovery_empty_title),
+            body = stringResource(
+                if (phase.photoReadFailed) {
+                    R.string.photo_discovery_picker_failed
+                } else {
+                    R.string.photo_discovery_empty_body
+                }
+            ),
+            actionLabel = stringResource(R.string.photo_discovery_choose_button),
+            actionTag = OpenHikesTestTags.PHOTO_DISCOVERY_PICK_BUTTON,
+            onAction = onChoosePhotos
         )
         is PhotoDiscoveryPhase.Results -> DiscoveryResultsGrid(
             results = phase,
             loadThumbnailBytes = loadThumbnailBytes,
             onToggle = { id -> onAction(PhotoDiscoveryAction.ToggleSelection(id)) },
-            onSelectMore = { onAction(PhotoDiscoveryAction.SelectMorePhotos) }
-        )
-    }
-}
-
-@Composable
-private fun DiscoveryEmptyPhase(isLimitedAccess: Boolean, onSelectMore: () -> Unit) {
-    if (isLimitedAccess) {
-        DiscoveryMessageState(
-            tag = OpenHikesTestTags.PHOTO_DISCOVERY_EMPTY,
-            iconRes = OpenHikesIcons.PhotoLibrary,
-            title = stringResource(R.string.photo_discovery_limited_empty_title),
-            body = stringResource(R.string.photo_discovery_limited_empty_body),
-            actionLabel = stringResource(R.string.photo_discovery_select_more),
-            actionTag = OpenHikesTestTags.PHOTO_DISCOVERY_SELECT_MORE_BUTTON,
-            onAction = onSelectMore
-        )
-    } else {
-        DiscoveryMessageState(
-            tag = OpenHikesTestTags.PHOTO_DISCOVERY_EMPTY,
-            iconRes = OpenHikesIcons.PhotoLibrary,
-            title = stringResource(R.string.photo_discovery_empty_title),
-            body = stringResource(R.string.photo_discovery_empty_body)
+            onChoosePhotos = onChoosePhotos
         )
     }
 }
@@ -207,8 +196,8 @@ private fun DiscoveryImportingState(completed: Int, total: Int) {
 private fun DiscoveryMessageState(
     tag: String,
     iconRes: Int,
-    title: String,
     body: String,
+    title: String? = null,
     actionLabel: String? = null,
     actionTag: String? = null,
     onAction: (() -> Unit)? = null
@@ -218,11 +207,11 @@ private fun DiscoveryMessageState(
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp)
-            .testTag(tag)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.verticalScroll(rememberScrollState())
         ) {
             Icon(
                 painter = painterResource(iconRes),
@@ -230,17 +219,21 @@ private fun DiscoveryMessageState(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(StatusIconSize)
             )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
-            )
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag(tag)
+                )
+            }
             Text(
                 text = body,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                modifier = if (title == null) Modifier.testTag(tag) else Modifier
             )
             if (actionLabel != null && onAction != null) {
                 val buttonModifier = Modifier.defaultMinSize(minHeight = DiscoveryControlTouchTarget)
@@ -260,7 +253,7 @@ private fun DiscoveryResultsGrid(
     results: PhotoDiscoveryPhase.Results,
     loadThumbnailBytes: suspend (String) -> ByteArray?,
     onToggle: (String) -> Unit,
-    onSelectMore: () -> Unit
+    onChoosePhotos: () -> Unit
 ) {
     val is24Hour = rememberIs24HourClock()
     LazyVerticalGrid(
@@ -272,23 +265,41 @@ private fun DiscoveryResultsGrid(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID)
     ) {
-        if (results.isLimitedAccess) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "limited-access") {
-                DiscoveryLimitedAccessNotice(onSelectMore = onSelectMore)
+        item(span = { GridItemSpan(maxLineSpan) }, key = "pick-more") {
+            Column {
+                if (results.photoReadFailed) {
+                    Text(
+                        text = stringResource(R.string.photo_discovery_picker_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag(OpenHikesTestTags.PHOTO_DISCOVERY_PICK_FAILED)
+                    )
+                }
+                TextButton(
+                    onClick = onChoosePhotos,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .defaultMinSize(minHeight = DiscoveryControlTouchTarget)
+                        .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_PICK_BUTTON)
+                ) {
+                    Text(text = stringResource(R.string.photo_discovery_select_more))
+                }
             }
         }
         itemsIndexed(
             items = results.matches,
             key = { _, match -> match.id }
         ) { index, match ->
-            DiscoveryPhotoCell(
-                index = index,
-                match = match,
-                isSelected = match.id in results.selectedIds,
-                is24Hour = is24Hour,
-                loadThumbnailBytes = loadThumbnailBytes,
-                onClick = { onToggle(match.id) }
-            )
+            key(results.pickRevision) {
+                DiscoveryPhotoCell(
+                    index = index,
+                    match = match,
+                    isSelected = match.id in results.selectedIds,
+                    is24Hour = is24Hour,
+                    loadThumbnailBytes = loadThumbnailBytes,
+                    onClick = { onToggle(match.id) }
+                )
+            }
         }
         item(span = { GridItemSpan(maxLineSpan) }, key = "footnote") {
             Text(
@@ -297,52 +308,6 @@ private fun DiscoveryResultsGrid(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)
             )
-        }
-    }
-}
-
-/**
- * Scrolls with the grid rather than pinning above it, so at large font sizes it never squeezes the
- * photos the hiker is reviewing.
- */
-@Composable
-private fun DiscoveryLimitedAccessNotice(onSelectMore: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(GridCellCornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(end = 8.dp)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.PhotoLibrary),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = stringResource(R.string.photo_discovery_limited_results_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_LIMITED_NOTICE)
-                )
-            }
-            TextButton(
-                onClick = onSelectMore,
-                modifier = Modifier
-                    .align(Alignment.End)
-                    .defaultMinSize(minHeight = DiscoveryControlTouchTarget)
-                    .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_SELECT_MORE_BUTTON)
-            ) {
-                Text(text = stringResource(R.string.photo_discovery_select_more))
-            }
         }
     }
 }

@@ -230,6 +230,7 @@ data class TrailMakerUiState(
     val isEmpty: Boolean = true,
     val canSnapToPaths: Boolean = false,
     val snapsToPaths: Boolean = true,
+    val drawing: Boolean = false,
     val routeColoring: RouteColoring = RouteColoring.Default,
     val showsColoringSection: Boolean = false,
     val isElevationColoringAvailable: Boolean = false,
@@ -269,6 +270,8 @@ data class TrailMakerUiState(
  */
 sealed interface TrailMakerAction {
     data class SelectTravelMode(val mode: TrailTravelMode) : TrailMakerAction
+
+    data object ToggleDrawing : TrailMakerAction
 
     data class ToggleSnapToPaths(val enabled: Boolean) : TrailMakerAction
 

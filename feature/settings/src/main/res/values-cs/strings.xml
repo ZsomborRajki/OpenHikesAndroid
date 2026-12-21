@@ -47,7 +47,7 @@
     <string name="settings_github">Projekt na GitHubu</string>
     <string name="settings_open_external_link">Otevře se v prohlížeči</string>
     <string name="settings_version_label">Verze</string>
-    <string name="settings_about_footer">Pošlete zpětnou vazbu nebo nahlaste problém na GitHubu. Uveďte prosím verzi zobrazenou výše.</string>
+    <string name="settings_about_footer">Pokud potřebujete pomoc nebo chcete poslat zpětnou vazbu, otevřete sekci Podpora. Uveďte prosím verzi zobrazenou výše.</string>
     <string name="settings_save_error_message">Nastavení se nepodařilo uložit. Zkontrolujte dostupné úložiště a zkuste to znovu.</string>
     <string name="settings_save_error_retry">Opakovat</string>
     <string name="settings_save_error_dismiss">Zavřít</string>
@@ -152,6 +152,10 @@
     <string name="settings_restore_error_too_large">Tato záloha je pro obnovení příliš velká. Uvolněte místo a zkuste to znovu.</string>
     <string name="settings_restore_error_unreadable">Tuto zálohu se nepodařilo přečíst. Může být poškozená nebo neúplná.</string>
     <string name="settings_restore_error_save">Nepodařilo se uložit všechny obnovené túry. Zkontrolujte volné místo a obnovte znovu, abyste přidali zbytek.</string>
+    <string name="settings_remove_recovery_files">Odstranit původní soubory knihovny</string>
+    <string name="settings_recovery_files_summary">Tyto soubory byly ponechány při obnově knihovny ze zálohy.</string>
+    <string name="settings_remove_recovery_confirm">Trvale odstranit původní databáze a fotografie uložené stranou při obnově?</string>
+    <string name="settings_remove_recovery_failed">Nepodařilo se odstranit všechny původní soubory knihovny. Zkuste to znovu.</string>
     <string name="settings_library_unavailable_error">Uložené túry se nepodařilo otevřít, takže zálohování a obnovení jsou zatím vypnuté. Uložené túry zůstaly nedotčené.</string>
     <string name="settings_backup_outcome_dismiss">Zavřít</string>
     <string name="settings_save_error_single_message">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>

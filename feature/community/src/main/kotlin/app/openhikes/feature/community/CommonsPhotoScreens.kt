@@ -82,6 +82,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -153,7 +154,9 @@ class CommonsPhotoDetailViewModel @AssistedInject constructor(
         )
         viewModelScope.launch {
             val photo = sessionStore.areaPhotoById(photoId) ?: return@launch
-            val resolved = runCatching { stopPlaceSearchSource.reverseName(photo.coordinate) }.getOrNull()
+            val resolved = runCatching { stopPlaceSearchSource.reverseName(photo.coordinate) }
+                .onFailure { error -> if (error is CancellationException) throw error }
+                .getOrNull()
                 ?.takeIf(String::isNotBlank)
             placeNameState.value = resolved
         }

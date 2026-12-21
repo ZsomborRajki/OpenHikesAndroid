@@ -10,6 +10,7 @@ class OpenHikesGroundPatternsTest {
         val groups = listOf(
             OpenHikesGroundPatternStyle.FOREST_KINDS,
             OpenHikesGroundPatternStyle.WETLAND_KINDS,
+            OpenHikesGroundPatternStyle.GRASS_KINDS,
             OpenHikesGroundPatternStyle.SCRUB_KINDS,
             OpenHikesGroundPatternStyle.ROCK_KINDS,
             OpenHikesGroundPatternStyle.ORCHARD_KINDS

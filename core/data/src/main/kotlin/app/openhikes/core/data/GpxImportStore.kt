@@ -68,7 +68,7 @@ internal class GpxImportStore(
      * one transaction. A file of one track is never asked about; choosing none keeps nothing.
      */
     suspend fun importFile(bytes: ByteArray, fileName: String?, chooser: GpxTrackChooser): GpxImportResult {
-        val picked = when (val parsed = withContext(defaultDispatcher) { GpxParser.parseContents(bytes) }) {
+        val picked = when (val parsed = withContext(defaultDispatcher) { GpxParser.parseContentsForImport(bytes) }) {
             is GpxParseResult.Failure -> parsed
             is GpxParseResult.Success -> GpxTrackPicker.pick(parsed.value, fileName, chooser, titleWords)
         }

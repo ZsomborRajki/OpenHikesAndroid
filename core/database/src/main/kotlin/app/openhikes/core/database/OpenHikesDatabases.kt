@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.LibraryStorageState
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -16,7 +17,8 @@ import kotlinx.coroutines.withContext
 class OpenHikesDatabases private constructor(
     val portable: OpenHikesDatabase,
     val local: OpenHikesLocalDatabase,
-    val storage: LibraryStorage
+    val storage: LibraryStorage,
+    val recovery: LibraryRecovery? = null
 ) {
     companion object {
         const val PORTABLE_DB_NAME = "openhikes_portable.db"
@@ -33,8 +35,36 @@ class OpenHikesDatabases private constructor(
             portableName: String = PORTABLE_DB_NAME,
             localPath: String = File(context.noBackupFilesDir, LOCAL_DB_NAME).absolutePath
         ): OpenHikesDatabases {
+            val files = LibraryRecoveryFiles(
+                root = File(context.noBackupFilesDir, LibraryRecoveryFiles.DIRECTORY_NAME),
+                portableFile = context.getDatabasePath(portableName),
+                localFile = File(localPath),
+                photoDirectory = File(context.noBackupFilesDir, LibraryStorage.PHOTO_DIRECTORY_NAME)
+            )
+            val opening = LibraryOpening(files::rollBackInterrupted)
+            val recovery = LibraryRecovery(files, opening) {
+                buildOnDisk(
+                    context,
+                    MigrationPolicy.KEEP_UNMIGRATABLE,
+                    ioDispatcher,
+                    files.portable.path,
+                    files.local.path
+                )
+            }
+            return buildOnDisk(context, policy, ioDispatcher, portableName, localPath, opening, recovery)
+        }
+
+        @Suppress("LongParameterList")
+        private fun buildOnDisk(
+            context: Context,
+            policy: MigrationPolicy,
+            ioDispatcher: CoroutineDispatcher,
+            portableName: String,
+            localPath: String,
+            opening: LibraryOpening = LibraryOpening(),
+            recovery: LibraryRecovery? = null
+        ): OpenHikesDatabases {
             File(localPath).parentFile?.mkdirs()
-            val opening = LibraryOpening()
             val factory = KeepingOpenHelperFactory(opening)
             val portable = Room.databaseBuilder(context, OpenHikesDatabase::class.java, portableName)
                 .openHelperFactory(factory)
@@ -47,7 +77,14 @@ class OpenHikesDatabases private constructor(
             return OpenHikesDatabases(
                 portable = portable,
                 local = local,
-                storage = LibraryStorage { withContext(ioDispatcher) { opening.open() } }
+                storage = object : LibraryStorage {
+                    override suspend fun open(): LibraryStorageState = withContext(ioDispatcher) { opening.open() }
+
+                    override suspend fun canRecoverCorruption(): Boolean = withContext(ioDispatcher) {
+                        recovery?.canRecover() == true
+                    }
+                },
+                recovery = recovery
             )
         }
 

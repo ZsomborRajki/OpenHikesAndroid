@@ -37,7 +37,7 @@ class HikeRouteStatisticsTest {
         assertThat(stats.durationSeconds).isWithin(1e-6).of(360.0)
         assertThat(stats.movingDurationSeconds!!).isLessThan(stats.durationSeconds!!)
         assertThat(stats.elevationGainMeters).isWithin(1e-6).of(25.0)
-        assertThat(stats.maxSpeedMps!!).isLessThan(MovementThresholds.MAXIMUM_ON_FOOT_SPEED_MPS)
+        assertThat(stats.maxSpeedMps).isNull()
         assertThat(stats.averageSpeedMps!!).isGreaterThan(0.0)
     }
 }

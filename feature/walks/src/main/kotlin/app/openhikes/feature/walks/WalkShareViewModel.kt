@@ -110,7 +110,6 @@ class WalkShareViewModel @AssistedInject constructor(
     private var loadJob: Job? = null
     private var exportGeneration: Long = 0L
     private var exportJob: Job? = null
-    private var announcementToken: Long = 0L
 
     /**
      * Maps drawn while the editor is open, by the ground they show and how: at most one per shape.
@@ -220,8 +219,7 @@ class WalkShareViewModel @AssistedInject constructor(
             photoLoadFailed = session.photoLoadFailed,
             isExporting = session.isExporting,
             exportFailed = session.exportFailed,
-            pendingSharePhoto = session.pendingSharePhoto,
-            announcementEvent = session.announcementEvent
+            pendingSharePhoto = session.pendingSharePhoto
         )
     }.stateIn(
         scope = viewModelScope,
@@ -270,10 +268,6 @@ class WalkShareViewModel @AssistedInject constructor(
             WalkShareAction.ConsumeSharePhoto -> sessionState.update { it.copy(pendingSharePhoto = null) }
             WalkShareAction.ShareSheetFailed -> sessionState.update { it.copy(exportFailed = true) }
             WalkShareAction.DismissExportError -> sessionState.update { it.copy(exportFailed = false) }
-            is WalkShareAction.ConsumeAnnouncement -> sessionState.update { current ->
-                val isAnnounced = current.announcementEvent?.token == action.token
-                if (isAnnounced) current.copy(announcementEvent = null) else current
-            }
             else -> applyEditorMutation(action)
         }
     }
@@ -314,8 +308,7 @@ class WalkShareViewModel @AssistedInject constructor(
         val mutation = WalkShareEditorReducer.reduce(
             session = sessionState.value,
             currentLayout = before,
-            action = action,
-            nextToken = { ++announcementToken }
+            action = action
         )
         sessionState.value = mutation.session
         mutation.persistedLayout?.let { updated ->

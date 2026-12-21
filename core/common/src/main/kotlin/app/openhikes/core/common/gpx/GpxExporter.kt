@@ -1,11 +1,11 @@
 package app.openhikes.core.common.gpx
 
 import app.openhikes.core.model.ExportedGpx
+import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPoint
-import app.openhikes.core.model.toTrailRuns
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.io.OutputStreamWriter
@@ -38,6 +38,15 @@ object GpxExporter {
         val sb = StringBuilder(PREAMBLE_BYTES_ESTIMATE + hike.route.size * CHARS_PER_POINT_ESTIMATE)
         GpxXmlWriter.appendGpx(sb, hike, photoArchivePaths)
         return sb.toString()
+    }
+
+    /** Streams the complete plain GPX to [output] and measures exactly what the reader will see. */
+    fun writePlainGpx(hike: Hike, output: OutputStream, checkActive: () -> Unit = {}): GpxExportSize {
+        val countedOutput = GpxCountingOutput(output, checkActive)
+        val pointCount = OutputStreamWriter(countedOutput, Charsets.UTF_8).use { writer ->
+            GpxXmlWriter.appendGpx(writer, hike, emptyMap())
+        }
+        return GpxExportSize(countedOutput.byteCount, pointCount)
     }
 
     internal fun countUtf8Bytes(
@@ -98,24 +107,6 @@ object GpxExporter {
         val suffix = "-$dateText.jpeg"
         val availableBytes = MAX_FILENAME_UTF8_BYTES - suffix.toByteArray(Charsets.UTF_8).size
         return fileStem(hikeTitle, availableBytes) + suffix
-    }
-
-    internal fun escaped(text: String): String {
-        val out = StringBuilder(text.length)
-        var offset = 0
-        while (offset < text.length) {
-            val codePoint = text.codePointAt(offset)
-            offset += Character.charCount(codePoint)
-            when (codePoint) {
-                '&'.code -> out.append("&amp;")
-                '<'.code -> out.append("&lt;")
-                '>'.code -> out.append("&gt;")
-                '"'.code -> out.append("&quot;")
-                '\''.code -> out.append("&apos;")
-                else -> if (isValidXmlScalar(codePoint)) out.appendCodePoint(codePoint)
-            }
-        }
-        return out.toString()
     }
 
     private fun fileStem(name: String, availableUtf8Bytes: Int): String {
@@ -179,41 +170,66 @@ object GpxExporter {
     }
 }
 
+/** Measures encoded bytes and every point element, including the reader's waypoints. */
+data class GpxExportSize(val utf8Bytes: Long, val pointCount: Long) {
+    fun exceedsImportLimits(limits: GpxImportLimits = GpxImportLimits()): Boolean =
+        utf8Bytes > limits.maxFileSizeBytes || pointCount > limits.maxPointCount
+}
+
+/** The caller owns the stream. Closing the encoder flushes its bytes before measuring them. */
+private class GpxCountingOutput(private val output: OutputStream, private val checkActive: () -> Unit) :
+    OutputStream() {
+    var byteCount: Long = 0L
+        private set
+
+    override fun write(value: Int) {
+        checkActive()
+        output.write(value)
+        byteCount++
+    }
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+        checkActive()
+        output.write(bytes, offset, length)
+        byteCount += length
+    }
+}
+
 private object GpxXmlWriter {
-    private const val CREATOR = "OpenHikes"
     private const val GPX_NAMESPACE = "http://www.topografix.com/GPX/1/1"
     private const val XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance"
     private const val SCHEMA_LOCATION =
         "http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd"
 
-    fun appendGpx(sb: Appendable, hike: Hike, photoArchivePaths: Map<String, String>) {
+    fun appendGpx(sb: Appendable, hike: Hike, photoArchivePaths: Map<String, String>): Long {
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        sb.append("<gpx version=\"1.1\" creator=\"${GpxExporter.escaped(CREATOR)}\"")
+        sb.append("<gpx version=\"1.1\" creator=\"OpenHikes\"")
         sb.append(" xmlns=\"$GPX_NAMESPACE\"")
         sb.append(" xmlns:xsi=\"$XSI_NAMESPACE\"")
         sb.append(" xsi:schemaLocation=\"$SCHEMA_LOCATION\">\n")
         appendMetadata(sb, hike)
         appendPlaces(sb, hike.places)
-        appendPhotos(sb, hike.orderedPhotos, photoArchivePaths)
+        val photoMarkerCount = appendPhotos(sb, hike.orderedPhotos, photoArchivePaths)
         appendTrack(sb, hike)
         sb.append("</gpx>\n")
+        return hike.route.size.toLong() + hike.places.size + photoMarkerCount
     }
 
     private fun appendMetadata(sb: Appendable, hike: Hike) {
         sb.append("  <metadata>\n")
-        sb.append("    <name>${GpxExporter.escaped(hike.displayTitle)}</name>\n")
+        sb.append("    <name>").appendEscaped(hike.displayTitle).append("</name>\n")
         hike.trackDescription?.let { desc ->
-            sb.append("    <desc>${GpxExporter.escaped(desc)}</desc>\n")
+            sb.append("    <desc>").appendEscaped(desc).append("</desc>\n")
         }
         hike.author?.let { author ->
             sb.append("    <author>\n")
-            sb.append("      <name>${GpxExporter.escaped(author)}</name>\n")
+            sb.append("      <name>").appendEscaped(author).append("</name>\n")
             sb.append("    </author>\n")
         }
         val dateIso = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(hike.dateEpochMillis))
         sb.append("    <time>$dateIso</time>\n")
         hike.keywords?.let { keywords ->
-            sb.append("    <keywords>${GpxExporter.escaped(keywords)}</keywords>\n")
+            sb.append("    <keywords>").appendEscaped(keywords).append("</keywords>\n")
         }
         sb.append("  </metadata>\n")
     }
@@ -227,23 +243,25 @@ private object GpxXmlWriter {
                 sb.append("    <ele>${String.format(Locale.US, "%.2f", ele)}</ele>\n")
             }
             val placeName = place.name.ifBlank { place.symbol ?: "Place" }
-            sb.append("    <name>${GpxExporter.escaped(placeName)}</name>\n")
+            sb.append("    <name>").appendEscaped(placeName).append("</name>\n")
             if (place.note.isNotBlank()) {
-                sb.append("    <desc>${GpxExporter.escaped(place.note)}</desc>\n")
+                sb.append("    <desc>").appendEscaped(place.note).append("</desc>\n")
             }
             place.osm?.let { osm ->
-                sb.append("    <link href=\"${GpxExporter.escaped(osm.url)}\"/>\n")
+                sb.append("    <link href=\"").appendEscaped(osm.url).append("\"/>\n")
             }
             place.symbol?.takeIf { it.isNotBlank() }?.let { sym ->
-                sb.append("    <sym>${GpxExporter.escaped(sym)}</sym>\n")
+                sb.append("    <sym>").appendEscaped(sym).append("</sym>\n")
             }
             sb.append("  </wpt>\n")
         }
     }
 
-    private fun appendPhotos(sb: Appendable, photos: List<HikePhoto>, photoArchivePaths: Map<String, String>) {
+    private fun appendPhotos(sb: Appendable, photos: List<HikePhoto>, photoArchivePaths: Map<String, String>): Int {
+        var markerCount = 0
         for (photo in photos) {
             val coordinate = photo.coordinate ?: continue
+            markerCount++
             val lat = String.format(Locale.US, "%.7f", coordinate.latitude)
             val lon = GpxCoordinateFormat.longitude(coordinate.longitude)
             val iso = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(photo.capturedAtEpochMillis))
@@ -258,34 +276,32 @@ private object GpxXmlWriter {
                 licenseName != null -> "Photo · $licenseName"
                 else -> null
             }
-            credit?.let { sb.append("    <desc>${GpxExporter.escaped(it)}</desc>\n") }
+            credit?.let { sb.append("    <desc>").appendEscaped(it).append("</desc>\n") }
             photoArchivePaths[photo.id]?.let { relativePath ->
-                sb.append("    <link href=\"${GpxExporter.escaped(relativePath)}\"/>\n")
+                sb.append("    <link href=\"").appendEscaped(relativePath).append("\"/>\n")
             }
             photo.license?.sourceUrl?.takeIf { it.isNotBlank() }?.let { sourceUrl ->
-                sb.append("    <link href=\"${GpxExporter.escaped(sourceUrl)}\"/>\n")
+                sb.append("    <link href=\"").appendEscaped(sourceUrl).append("\"/>\n")
             }
             sb.append("    <sym>Photo</sym>\n")
             sb.append("  </wpt>\n")
         }
+        return markerCount
     }
 
     private fun appendTrack(sb: Appendable, hike: Hike) {
         sb.append("  <trk>\n")
-        sb.append("    <name>${GpxExporter.escaped(hike.displayTitle)}</name>\n")
+        sb.append("    <name>").appendEscaped(hike.displayTitle).append("</name>\n")
         hike.trackDescription?.let { desc ->
-            sb.append("    <desc>${GpxExporter.escaped(desc)}</desc>\n")
+            sb.append("    <desc>").appendEscaped(desc).append("</desc>\n")
         }
         sb.append("    <trkseg>\n")
-        val runs = hike.route.toTrailRuns()
-        runs.pieces.forEachIndexed { index, range ->
-            if (index > 0) {
+        hike.route.forEachIndexed { index, point ->
+            if (index > 0 && point.isPauseBoundary) {
                 sb.append("    </trkseg>\n")
                 sb.append("    <trkseg>\n")
             }
-            for (pointIdx in range) {
-                appendPoint(sb, hike.route[pointIdx])
-            }
+            appendPoint(sb, point)
         }
         sb.append("    </trkseg>\n")
         sb.append("  </trk>\n")
@@ -313,6 +329,34 @@ private object GpxXmlWriter {
     }
 }
 
+private fun Appendable.appendEscaped(text: String): Appendable {
+    var start = 0
+    var offset = 0
+    while (offset < text.length) {
+        val codePoint = text.codePointAt(offset)
+        val next = offset + Character.charCount(codePoint)
+        val replacement = when (codePoint) {
+            '&'.code -> "&amp;"
+            '<'.code -> "&lt;"
+            '>'.code -> "&gt;"
+            '"'.code -> "&quot;"
+            '\''.code -> "&apos;"
+            else -> if (isValidXmlScalar(codePoint)) null else ""
+        }
+        if (replacement != null) {
+            append(text, start, offset)
+            append(replacement)
+            start = next
+        } else if (next - start >= XML_TEXT_CHUNK_SIZE) {
+            append(text, start, next)
+            start = next
+        }
+        offset = next
+    }
+    return append(text, start, offset)
+}
+
+private const val XML_TEXT_CHUNK_SIZE = 4_096
 private const val FIRST_PRINTABLE_XML_SCALAR = 0x20
 private const val MAX_BMP_XML_SCALAR = 0xD7FF
 private const val MIN_BMP_AFTER_SURROGATES_SCALAR = 0xE000

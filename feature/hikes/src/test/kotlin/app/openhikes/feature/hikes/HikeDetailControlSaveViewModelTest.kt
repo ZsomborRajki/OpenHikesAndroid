@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
@@ -463,6 +464,7 @@ class HikeDetailControlSaveViewModelTest {
         userSettingsRepository: UserSettingsRepository = settings,
         trailWalkController: FakeTrailWalkController = walkController
     ): HikeDetailViewModel = HikeDetailViewModel(
+        savedState = SavedStateHandle(),
         rawHikeId = hike.id.value,
         photoPinWords = EnglishPhotoPinWords,
         appReviewPrompt = FakeAppReviewPrompt(),

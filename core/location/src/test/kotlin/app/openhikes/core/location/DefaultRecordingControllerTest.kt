@@ -201,9 +201,9 @@ class DefaultRecordingControllerTest {
         val harness = createHarness(UnconfinedTestDispatcher(testScheduler))
         try {
             harness.controller.start()
-            harness.locationFeed.emitFix(fixAt(0L, 47.71842, clock = harness.clock))
+            harness.locationFeed.emitFix(fixAt(0L, 47.71842, clock = harness.clock).copy(elevationMeters = 0.0))
             harness.clock.advanceBy(Duration.ofSeconds(10))
-            harness.locationFeed.emitFix(fixAt(0L, 47.71900, clock = harness.clock))
+            harness.locationFeed.emitFix(fixAt(0L, 47.71900, clock = harness.clock).copy(elevationMeters = 0.0))
 
             assertThat(harness.controller.settledStopStep()).isEqualTo(RecordingStopStep.ASK_NAME)
             harness.hikeRepository.nextFinalizeFailure = IOException("Disk full")
@@ -213,10 +213,12 @@ class DefaultRecordingControllerTest {
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
             assertThat(harness.controller.state.value.canRetrySave).isTrue()
             assertThat(harness.journal.metadataFile.exists()).isTrue()
+            assertThat(harness.journal.loadSession()?.points?.map { it.elevationMeters }).containsExactly(0.0, 0.0)
 
             val retried = harness.controller.retrySave()
             assertThat(retried.isSuccess).isTrue()
             assertThat(retried.getOrThrow().displayTitle).isEqualTo("Ridge Attempt")
+            assertThat(retried.getOrThrow().route.map { it.elevationMeters }).containsExactly(null, null)
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
             assertThat(harness.journal.journalFile.exists()).isFalse()
             assertThat(harness.hikeRepository.hikes.first()).hasSize(1)

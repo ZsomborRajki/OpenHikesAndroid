@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import android.util.LruCache
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
 import app.openhikes.core.model.HikePhoto
 import java.io.File
 import java.io.IOException
@@ -45,7 +46,7 @@ interface HikePhotoStore {
     fun isRemoved(photoId: String): Boolean
 
     companion object {
-        const val DIRECTORY_NAME = "hike_photos"
+        const val DIRECTORY_NAME = LibraryStorage.PHOTO_DIRECTORY_NAME
         const val THUMBNAILS_DIR_NAME = "thumbnails"
         const val THUMBNAIL_MAX_EDGE_PX = 512
         const val DISPLAY_MAX_EDGE_PX = 2688

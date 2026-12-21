@@ -10,6 +10,7 @@ import app.openhikes.core.model.HeldPhoneRecording
 import app.openhikes.core.model.WatchCommandAnswer
 import app.openhikes.core.model.WatchMirrorPublication
 import app.openhikes.core.model.WatchPhoneLinkState
+import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.core.model.WatchRecordingCommand
 import java.util.UUID
@@ -48,6 +49,24 @@ class PhoneRecordingRepository @Inject constructor(
     private var commandDeadline = 0L
     private var lastRequestAtMonotonicMillis: Long? = null
 
+    // Kept through expiry and disconnection, with each phone using its own clock.
+    private val readingOrder = mutableMapOf<String, ReadingOrder>()
+    private var heldPhone: String? = null
+
+    private class ReadingOrder {
+        var latestActiveAt = Long.MIN_VALUE
+        private var latestEndAt = Long.MIN_VALUE
+
+        fun isStaleStop(reading: WatchPhoneRecording): Boolean =
+            reading.recordingEnded && reading.updatedAtEpochMillis < latestActiveAt
+
+        fun recordEnd(at: Long): Boolean {
+            if (at < latestActiveAt || at <= latestEndAt) return false
+            latestEndAt = at
+            return true
+        }
+    }
+
     val state: StateFlow<WatchPhoneLinkState> = mutableState.asStateFlow()
 
     /**
@@ -82,31 +101,63 @@ class PhoneRecordingRepository @Inject constructor(
         }
     }
 
-    fun receive(message: WearableMessage) {
+    /** Applies a message and reports a new recording end from a push. */
+    fun receive(message: WearableMessage): Boolean {
         val now = clock.monotonicMillis()
-        when (message.path) {
+        return when (message.path) {
             WatchLinkPaths.RECORDING -> WatchLinkCodec.decodeRecording(message.payload)?.let { reading ->
-                silenceJob?.cancel()
-                mutate { it.received(reading, now) }
-                scheduleExpiry()
-            }
-            WatchLinkPaths.COMMAND_OUTCOME -> WatchLinkCodec.decodeOutcome(message.payload)?.let { outcome ->
-                synchronized(lock) {
-                    val isPending = mutableState.value.wait.pending?.id == outcome.commandId &&
-                        commandJobId == outcome.commandId
-                    if (isPending && now >= commandDeadline) {
-                        endUndelivered(outcome.commandId)
-                    }
-                    mutableState.value = mutableState.value.answered(WatchCommandAnswer.Answered(outcome), now)
-                    if (isPending && commandJobId == outcome.commandId) {
-                        commandJob?.cancel()
-                        commandJob = null
-                        commandJobId = null
-                    }
+                val ended = synchronized(lock) {
+                    val phone = message.sourceNodeId
+                    val order = readingOrder.getOrPut(phone) { ReadingOrder() }
+                    // A late stop must not restore an idle mirror cleared by expiry or link loss.
+                    if (order.isStaleStop(reading)) return false
+                    silenceJob?.cancel()
+                    val previous = mutableState.value
+                    val previousOnThisPhone = previous.held.takeIf { heldPhone == phone }
+                    val next = previous.received(reading, now)
+                    val accepted = next.held?.recording === reading
+                    publishReading(next, reading, phone)
+                    reading.signalsEnd(previousOnThisPhone, accepted) && order.recordEnd(reading.updatedAtEpochMillis)
                 }
                 scheduleExpiry()
+                ended
+            } ?: false
+
+            WatchLinkPaths.COMMAND_OUTCOME -> {
+                WatchLinkCodec.decodeOutcome(message.payload)?.let { outcome ->
+                    synchronized(lock) {
+                        val isPending = mutableState.value.wait.pending?.id == outcome.commandId &&
+                            commandJobId == outcome.commandId
+                        if (isPending && now >= commandDeadline) {
+                            endUndelivered(outcome.commandId)
+                        }
+                        val next = mutableState.value.answered(WatchCommandAnswer.Answered(outcome), now)
+                        publishReading(next, outcome.recording, message.sourceNodeId)
+                        if (isPending && commandJobId == outcome.commandId) {
+                            commandJob?.cancel()
+                            commandJob = null
+                            commandJobId = null
+                        }
+                    }
+                    scheduleExpiry()
+                }
+                false
+            }
+
+            else -> false
+        }
+    }
+
+    /** Updates the mirror and remembers the latest active reading, under [lock]. */
+    private fun publishReading(next: WatchPhoneLinkState, reading: WatchPhoneRecording, phone: String) {
+        if (next.held?.recording === reading) {
+            heldPhone = phone
+            if (reading.isActive) {
+                val order = readingOrder.getOrPut(phone) { ReadingOrder() }
+                order.latestActiveAt = maxOf(order.latestActiveAt, reading.updatedAtEpochMillis)
             }
         }
+        mutableState.value = next
     }
 
     fun phoneReachabilityChanged(isReachable: Boolean) {
@@ -240,3 +291,10 @@ class PhoneRecordingRepository @Inject constructor(
         const val COMMAND_TIMEOUT_MILLIS: Long = 10_000L
     }
 }
+
+/**
+ * A plain idle push from an older phone can show a stop when it replaces an active reading.
+ * A marked stop also works from cold or after an idle reply.
+ */
+private fun WatchPhoneRecording.signalsEnd(previous: HeldPhoneRecording?, accepted: Boolean): Boolean =
+    !isActive && (recordingEnded || (accepted && previous?.recording?.isActive == true))

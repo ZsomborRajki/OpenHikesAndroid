@@ -23,6 +23,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -130,6 +131,33 @@ class TrailMakerJourneyTest {
             openTrailMaker()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_OPEN_START))
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun drawingBesideAnOfflinePathSnapsToItAndReopensWithDrawingOff() {
+        val intent = baseIntent(trailGraph = TestFixtures.THUMSEE_RIDGE_PATH_GRAPH_NAME)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            openTrailMaker()
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_DRAW).performClick()
+            composeRule.waitUntilMainLooperShows { renderer.lastTrailDraftOverlay.value?.drawing == true }
+            val alongside = listOf(GeoCoordinate(47.71835, 12.8318), GeoCoordinate(47.7189, 12.8318))
+            composeRule.runOnIdle { renderer.simulateTrailStroke(TrailStroke(alongside, 25.0)) }
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastTrailDraftOverlay.value?.legs?.singleOrNull()?.snap == TrailLegSnap.Snapped
+            }
+            val drawn = requireNotNull(renderer.lastTrailDraftOverlay.value).legs.single().coordinates
+            assertThat(drawn.size).isGreaterThan(2)
+            assertThat(drawn.map(GeoCoordinate::longitude).distinct()).containsExactly(12.8317)
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_BACK).performClick()
+            openTrailMaker()
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastTrailDraftOverlay.value?.legs?.singleOrNull()?.snap == TrailLegSnap.Snapped
+            }
+            val restored = requireNotNull(renderer.lastTrailDraftOverlay.value)
+            assertThat(restored.drawing).isFalse()
+            assertThat(restored.legs.single().coordinates).isEqualTo(drawn)
         }
     }
 

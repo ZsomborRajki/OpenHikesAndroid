@@ -5,6 +5,7 @@ import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import app.openhikes.core.common.storage.RefetchableCache
+import app.openhikes.core.model.MapStyleCatalog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -28,6 +29,14 @@ private const val MAPLIBRE_CACHE_FILE_NAME = "maplibre-cache.db"
  */
 internal const val MAP_CACHE_BYTE_LIMIT = 50L * 1_024L * 1_024L
 
+/**
+ * MapLibre indexes tiles by the full template (`Resource::tile`, `OfflineDatabase::getTile`).
+ * A fixed fragment keeps the current raster source from reading older OpenStreetMap entries written
+ * without the expiry requirement. [MapHttpFetcher] drops the fragment before making the request.
+ */
+internal const val OPEN_STREET_MAP_AMBIENT_TILE_TEMPLATE =
+    "${MapStyleCatalog.OSM_RASTER_URL_TEMPLATE}#openhikes-must-revalidate"
+
 /** SQLite writes beside its database; all of it is the cache's disk use. */
 private val DATABASE_SIDECAR_SUFFIXES = listOf("", "-wal", "-shm", "-journal")
 
@@ -45,8 +54,8 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  *
  * What MapLibre Native does with it, read in the source of the build maplibre-compose 0.20.0 runs
  * (maplibre-native-ffi 0.202610.0, on MapLibre Native 43e10605). Every request the engine makes
- * goes to the app's [OpenHikesMapResourceProvider] ([MapHttpResources]), which answers it as the
- * engine's own loader would have; the cache stores those answers as it stored that loader's:
+ * goes to the app's [OpenHikesMapResourceProvider] ([MapHttpResources]), and the cache stores
+ * those answers as it stored the engine's own loader's:
  *
  * - It stores every tile and resource answered, and when a new one would pass the size it deletes
  *   the least recently drawn ones: by size only, never by age (`OfflineDatabase::putInternal`,
@@ -58,20 +67,11 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  * - It draws a stored tile at once unless it expired and must be revalidated
  *   (`Response::isUsable`). Online, [MapHttpResources] asks again when the tile expires, or at once
  *   when it came with no expiry, revalidating with its validator, as the engine's loader did
- *   (`OnlineFileRequest::activate`). Offline what it may draw stays drawn, however old.
+ *   (`OnlineFileRequest::activate`).
  * - It can only be resized, cleared whole, or marked expired whole ([offlineStorage]): nothing
  *   deletes one provider's tiles or the expired ones.
  *
- * Against each tile host's terms, as read on December 19, 2026:
- *
- * - OpenStreetMap: the OSMF tile policy asks clients to "Honour server caching headers
- *   (Cache-Control, Expires, Etag)" and says "Offline use is not permitted on tile.openstreetmap.org."
- *   Its tiles come with `stale-if-error=604800` (a stale tile may stand in for a failed request for 7
- *   days), which this engine does not read, so offline it draws one however old. Not established as
- *   allowed. The cache drops nothing by host or by age, and the app hands it the same expiry and
- *   flag for OpenStreetMap's tiles as the engine's own loader did, so this is unchanged.
- * - OpenFreeMap: its terms limit offline downloads (at most 3,000 tiles and 50 MB each, started by
- *   the user) and say nothing about a client's cache of the tiles a map viewed.
+ * See the MapLibre ambient cache section of docs/architecture.md for each provider's policy.
  */
 @OptIn(ExperimentalMaplibreComposeApi::class)
 internal fun MapRuntimeOptions.Builder.useAmbientCache(file: File) {

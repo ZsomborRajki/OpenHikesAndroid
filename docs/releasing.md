@@ -33,7 +33,8 @@ On a `v*` tag:
    test-only, the watch's Wear OS declarations, the R8 mapping inside each
    bundle, network trust (no network security config, no cleartext traffic,
    and nothing of the release journey's test anchor, which only
-   `benchmarkRelease` trusts), 16 KB page-size alignment for any bundle carrying
+   `benchmarkRelease` trusts), picker-only media access (no media or storage permissions),
+   16 KB page-size alignment for any bundle carrying
    native libraries (`PAGE_ALIGNMENT_16K` in `BundleConfig`, 64-bit ELF
    `PT_LOAD` alignment of at least `2**14` pointing to the exact ABI and library
    on regression, and `zipalign -c -P 16 -v 4` on locally generated installable

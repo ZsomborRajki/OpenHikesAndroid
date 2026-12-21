@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Crtaj rutu</string>
+    <string name="trail_draw_hint">Rutu crtajte jednim prstom. Kartu pomičite s dva.</string>
     <string name="trail_maker_title">Nova staza</string>
     <string name="trail_maker_save_description">Spremi stazu</string>
     <string name="trail_maker_close_description">Zatvori izradu staze</string>

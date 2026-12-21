@@ -2,6 +2,8 @@ package app.openhikes.feature.hikes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -10,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -17,10 +20,13 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.ui.components.SheetContextActionRow
+import app.openhikes.core.ui.navigation.HikeDetailMapActions
 import com.android.tools.screenshot.PreviewTest
 
 @PreviewTest
@@ -127,11 +133,13 @@ private fun HikeDetailPreviewSurface(darkTheme: Boolean, title: String = "Thumse
         route = route
     )
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
-        PreviewSheetSurface(inSidePanel = inSidePanel) {
+        PreviewSheetSurface(hike.id, inSidePanel = inSidePanel) { mapActions ->
             HikeDetailScreen(
+                mapActions = mapActions,
                 uiState = HikeDetailUiState(
                     hikeId = hike.id,
                     hike = hike,
+                    lineSketch = HikeLineSketch.fitRoute(route),
                     profile = RouteProfile.from(route),
                     statistics = HikeRouteStatistics.from(distance, route),
                     distanceUnit = DistanceUnit.METRIC,
@@ -160,9 +168,23 @@ private fun HikeDetailPreviewSurface(darkTheme: Boolean, title: String = "Thumse
  * 800dp window, inside its 12dp margin and 16dp top inset) beside a stand-in for the map.
  */
 @Composable
-private fun PreviewSheetSurface(inSidePanel: Boolean, content: @Composable () -> Unit) {
+internal fun PreviewSheetSurface(
+    hikeId: HikeId,
+    inSidePanel: Boolean,
+    content: @Composable (HikeDetailMapActions?) -> Unit
+) {
     if (!inSidePanel) {
-        Surface(content = content)
+        val host = remember(hikeId) { HikeDetailMapActions(hikeId) }
+        Column(modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+            host.actions?.let { actions ->
+                SheetContextActionRow(
+                    actions = actions,
+                    floatsOverMap = true,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+            Surface(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) { content(host) }
+        }
         return
     }
     Box(
@@ -178,7 +200,7 @@ private fun PreviewSheetSurface(inSidePanel: Boolean, content: @Composable () ->
                 .width(326.dp)
                 .fillMaxHeight()
         ) {
-            Box(modifier = Modifier.padding(top = 16.dp)) { content() }
+            Box(modifier = Modifier.padding(top = 16.dp)) { content(null) }
         }
     }
 }

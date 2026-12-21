@@ -26,6 +26,14 @@ class HikePhotoTimeline private constructor(private val fixes: List<TimedFix>) {
     val searchWindow: LongRange
         get() = (startEpochMillis - GRACE_INTERVAL_MILLIS)..(endEpochMillis + GRACE_INTERVAL_MILLIS)
 
+    /** A capture strictly between the last fix before a pause and the first fix after it. */
+    internal fun isPausedAt(epochMillis: Long): Boolean {
+        if (epochMillis <= startEpochMillis || epochMillis >= endEpochMillis) return false
+        val index = findFloorIndex(epochMillis)
+        val earlier = fixes[index]
+        return earlier.timestampEpochMillis != epochMillis && earlier.segment != fixes[index + 1].segment
+    }
+
     fun positionAt(epochMillis: Long): TimelinePosition? {
         val first = fixes.first()
         val last = fixes.last()
