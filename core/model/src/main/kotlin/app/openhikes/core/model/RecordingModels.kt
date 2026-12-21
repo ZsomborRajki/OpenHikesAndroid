@@ -184,7 +184,11 @@ data class TrackJournalMetadata(
 /**
  * Decoded journal session returned during crash recovery and final save preparation.
  */
-data class TrackJournalSession(val metadata: TrackJournalMetadata, val points: List<RecordingPoint>)
+data class TrackJournalSession(
+    val metadata: TrackJournalMetadata,
+    val points: List<RecordingPoint>,
+    val sharePlaces: List<GpxWaypoint>? = null
+)
 
 /**
  * Summary of an interrupted recording surfaced when user confirmation is needed after relaunch.

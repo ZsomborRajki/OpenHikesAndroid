@@ -140,7 +140,7 @@ private fun HikerCameraTarget.toCameraUpdate(focusPadding: DpPadding): CameraUpd
     padding = focusPadding
 )
 
-private val HikerDotColor = Color(0xFF1A73E8)
+internal val HikerDotColor = Color(0xFF1A73E8)
 private const val HIKER_POSITION_LAYER_ID = "openhikes-hiker-position"
 private const val ACCURACY_FILL_ALPHA = 0.15f
 private const val ACCURACY_BORDER_ALPHA = 0.45f

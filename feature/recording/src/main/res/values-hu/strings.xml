@@ -55,6 +55,8 @@
     <string name="recording_kept_unreadable_body">Az OpenHikes nem tudta beolvasni az ezen a készüléken váró túrát. Változatlanul megmarad, és az OpenHikes minden megnyitáskor újra megpróbálja, vagy amikor az Újrapróbálkozás gombra koppint. Addig nem rögzíthet másik túrát, mert az felülírná. Vesse el, ha új túrát szeretne rögzíteni.</string>
     <string name="recording_kept_actions_hint">Ossza meg GPX-fájlként, ha most szeretne másolatot; a túra itt marad. Vesse el, ha helyette új túrát szeretne rögzíteni.</string>
     <string name="recording_kept_share_gpx">GPX-fájl megosztása</string>
+    <string name="recording_kept_share_without_photos">A GPX-fájl az útvonalat és az elérhető helyeket tartalmazza. A fájl nem tartalmazza a fényképeket és azok helyadatait.</string>
+    <string name="recording_kept_share_track_only">A GPX-fájl csak az útvonalat tartalmazza. A helyek nem érhetők el. A fájl nem tartalmazza a fényképeket és azok helyadatait.</string>
     <string name="recording_kept_share_failed">Nem sikerült előkészíteni a túrát a megosztáshoz. Próbálja újra.</string>
     <string name="recording_kept_discard_title">Elveti ezt a túrát?</string>
     <string name="recording_kept_discard_body">A(z) „%1$s” túra törlődik erről a készülékről, és nem kerül a mentett túrák közé. Ez nem vonható vissza.</string>
