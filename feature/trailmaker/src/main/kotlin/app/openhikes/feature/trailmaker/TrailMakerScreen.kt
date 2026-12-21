@@ -78,6 +78,9 @@ fun TrailMakerRoute(
     }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Read only by the windows they are typed in, so a letter leaves the screen behind them alone.
+    val nameDraft = viewModel.nameDraft.collectAsStateWithLifecycle()
+    val stopSearch = viewModel.stopSearch.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val chooserTitle = stringResource(R.string.trail_place_share_chooser)
     // The view model words the map pins TalkBack reads, so a change of the app's language, which
@@ -103,12 +106,15 @@ fun TrailMakerRoute(
             viewModel.onAction(TrailMakerAction.SharePlace(title = title, body = body))
         },
         onAction = viewModel::onAction,
-        modifier = modifier
+        modifier = modifier,
+        nameDraft = { nameDraft.value },
+        stopSearch = { stopSearch.value }
     )
 }
 
 /**
  * Stateless Material 3 Expressive Trail Maker screen hosted inside the adaptive sheet/side panel.
+ * [nameDraft] and [stopSearch] change with every letter typed, so only their own windows read them.
  */
 @Composable
 fun TrailMakerScreen(
@@ -121,7 +127,9 @@ fun TrailMakerScreen(
     onRetryClose: () -> Unit,
     onSharePlace: (String, String) -> Unit,
     onAction: (TrailMakerAction) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nameDraft: () -> String = { "" },
+    stopSearch: () -> TrailStopSearchUiState? = { null }
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         // A drawing on temporary storage is lost when the screen goes, so system Back asks first;
@@ -146,6 +154,8 @@ fun TrailMakerScreen(
 
         TrailMakerOverlays(
             uiState = uiState,
+            nameDraft = nameDraft,
+            stopSearch = stopSearch,
             onBack = onBack,
             onDiscardTrail = onDiscardTrail,
             onKeepForLater = onKeepForLater,
@@ -313,6 +323,8 @@ private fun TrailMapColoringCard(
 @Composable
 private fun TrailMakerOverlays(
     uiState: TrailMakerUiState,
+    nameDraft: () -> String,
+    stopSearch: () -> TrailStopSearchUiState?,
     onBack: () -> Unit,
     onDiscardTrail: () -> Unit,
     onKeepForLater: () -> Unit,
@@ -323,6 +335,7 @@ private fun TrailMakerOverlays(
 ) {
     TrailMakerDialogs(
         uiState = uiState,
+        nameDraft = nameDraft,
         onBack = onBack,
         onDiscardTrail = onDiscardTrail,
         onKeepForLater = onKeepForLater,
@@ -331,12 +344,7 @@ private fun TrailMakerOverlays(
         onAction = onAction
     )
 
-    uiState.stopSearch?.let { searchState ->
-        TrailStopSearchOverlay(
-            state = searchState,
-            onAction = onAction
-        )
-    }
+    TrailStopSearchOverlay(stopSearch = stopSearch, onAction = onAction)
 
     uiState.placeCard?.let { card ->
         TrailPlaceCardDialog(
