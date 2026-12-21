@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWidgetMetricKind
 import app.openhikes.core.model.WeatherUvCategory
 import app.openhikes.core.ui.R
@@ -96,6 +97,8 @@ interface TrailWidgetWords {
      * [remaining] is `null` until a fix places the hiker on the trail.
      */
     fun walkProgress(percent: String, isPaused: Boolean, remaining: String?): String
+
+    fun walkDirection(direction: TrailWalkDirection): String
 
     /** A trail followed without a walk: `40% · 6.2 km left`. */
     fun trailProgress(percent: String, remaining: String): String
@@ -208,6 +211,13 @@ class ResourceFormatterWords(private val context: Context) :
 
     override fun trailProgress(percent: String, remaining: String): String =
         context.getString(R.string.trail_widget_trail_left, percent, remaining)
+
+    override fun walkDirection(direction: TrailWalkDirection): String = context.getString(
+        when (direction) {
+            TrailWalkDirection.TOWARDS_START -> R.string.trail_widget_toward_start
+            TrailWalkDirection.TOWARDS_END -> R.string.trail_widget_toward_end
+        }
+    )
 
     override fun recordingTitle(isCapturingFixes: Boolean): String = context.getString(
         if (isCapturingFixes) R.string.trail_widget_recording else R.string.trail_widget_recording_paused

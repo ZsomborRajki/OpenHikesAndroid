@@ -1,12 +1,14 @@
 package app.openhikes.core.common.widget
 
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
-import app.openhikes.core.model.TrailWidgetLineDecimator
+import app.openhikes.core.model.TrailWalkDirection
+import app.openhikes.core.model.widgetPosition
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
@@ -24,6 +26,8 @@ class WidgetSnapshotCodecTest {
                 GeoCoordinate(47.65, 12.88)
             ),
             pauseIndices = listOf(2),
+            polylineDistancesMeters = listOf(0.0, 8_000.0, 8_000.0),
+            routeRevision = "23abb5",
             elevationLowMeters = 530.0,
             elevationHighMeters = 910.0,
             elevationGainMeters = 420.0,
@@ -42,13 +46,18 @@ class WidgetSnapshotCodecTest {
                 activeSeconds = 2_400.0,
                 startedAtEpochMillis = 1_749_997_000_000L,
                 secondsLeft = 3_600.0,
-                metersLeft = 4_800.0
+                metersLeft = 4_800.0,
+                direction = TrailWalkDirection.TOWARDS_START
             ),
             updatedAtEpochMillis = 1_750_000_010_000L
         )
 
         val encoded = WidgetSnapshotCodec.encodeTrail(original)
         assertThat(WidgetSnapshotCodec.decodeTrail(encoded)).isEqualTo(original)
+        val unknownDirection = encoded.replace("towardsStart", "futureDirection")
+        val unknown = checkNotNull(WidgetSnapshotCodec.decodeTrail(unknownDirection))
+        assertThat(unknown.liveFix).isEqualTo(original.liveFix)
+        assertThat(unknown.widgetPosition).isNull()
     }
 
     @Test
@@ -57,14 +66,14 @@ class WidgetSnapshotCodecTest {
             val offset = step * 1e-5
             RouteCoordinate(latitude = 47.63 + offset, longitude = 12.86 + offset)
         }
-        val decimated = TrailWidgetLineDecimator.decimate(longRoute)
-        val snapshot = SharedTrailSnapshot(
-            hikeId = HikeId("long-trail"),
-            title = "Very long trail",
-            tintHex = "#34C759FF",
-            totalDistanceMeters = 90_000.0,
-            polyline = decimated.polyline,
-            pauseIndices = decimated.pauseIndices,
+        val snapshot = SharedTrailSnapshot.fromHike(
+            hike = Hike(
+                id = HikeId("long-trail"),
+                title = "Very long trail",
+                distanceMeters = 0.0,
+                dateEpochMillis = 1_750_000_000_000L,
+                route = longRoute
+            ),
             updatedAtEpochMillis = 1_750_000_000_000L
         )
 
@@ -169,6 +178,10 @@ class WidgetSnapshotCodecTest {
         assertThat(decoded.elevationProfileMeters).isNull()
         assertThat(decoded.elevationProfilePauseIndices).isNull()
         assertThat(decoded.walk?.ascentLeftMeters).isNull()
+        assertThat(decoded.widgetPosition).isNull()
+        assertThat(decoded.walk?.direction).isNull()
+        assertThat(decoded.polylineDistancesMeters).isNull()
+        assertThat(decoded.routeRevision).isNull()
     }
 
     @Test

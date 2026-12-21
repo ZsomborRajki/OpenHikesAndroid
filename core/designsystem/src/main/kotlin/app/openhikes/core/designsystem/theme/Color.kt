@@ -67,6 +67,7 @@ private val StoneDarkSurfaceContainerLow = Color(0xFF171D19)
 private val StoneDarkSurfaceContainer = Color(0xFF1B211D)
 private val StoneDarkSurfaceContainerHigh = Color(0xFF252B27)
 private val StoneDarkSurfaceContainerHighest = Color(0xFF303632)
+private val StoneDarkSurfaceBright = Color(0xFF353B37)
 
 val OpenHikesLightColorScheme: ColorScheme = lightColorScheme(
     primary = PineLightPrimary,
@@ -112,6 +113,7 @@ val OpenHikesDarkColorScheme: ColorScheme = darkColorScheme(
     background = StoneDarkBackground,
     onBackground = StoneDarkOnBackground,
     surface = StoneDarkSurface,
+    surfaceBright = StoneDarkSurfaceBright,
     onSurface = StoneDarkOnSurface,
     surfaceVariant = StoneDarkSurfaceVariant,
     onSurfaceVariant = StoneDarkOnSurfaceVariant,

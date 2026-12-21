@@ -12,6 +12,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.designsystem.theme.mapSheetSurface
 import app.openhikes.core.model.MapScaleBar
 import app.openhikes.core.model.MapScaleUnit
 import app.openhikes.shell.HomeChipRow
@@ -75,7 +76,7 @@ private fun HomeChipsPreviewHost(darkTheme: Boolean, floatsOverMap: Boolean, isC
         val backdrop = if (floatsOverMap) {
             MaterialTheme.colorScheme.surfaceVariant
         } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+            MaterialTheme.colorScheme.mapSheetSurface
         }
         Box(modifier = Modifier.background(backdrop)) {
             HomeChipRow(

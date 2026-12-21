@@ -48,7 +48,6 @@ data class AddHikePlaceUiState(
     val name: String = TrailPlaceSymbol.VIEWPOINT.rawValue,
     val symbol: TrailPlaceSymbol? = TrailPlaceSymbol.VIEWPOINT,
     val note: String = "",
-    val coordinate: GeoCoordinate,
     val stagedPhotos: List<StagedPlacePhoto> = emptyList(),
     val isStagingPhoto: Boolean = false,
     val isSaving: Boolean = false,
@@ -111,8 +110,13 @@ class AddHikePlaceViewModel @AssistedInject constructor(
      */
     private var savedPlace: TrailPoint? = null
 
-    private val uiStateFlow = MutableStateFlow(AddHikePlaceUiState(coordinate = initialCoordinate))
+    private val uiStateFlow = MutableStateFlow(AddHikePlaceUiState())
     val uiState: StateFlow<AddHikePlaceUiState> = uiStateFlow.asStateFlow()
+
+    private val coordinateFlow = MutableStateFlow(initialCoordinate)
+
+    /** Where the place would land. Moves with every frame of a pan, so it is kept out of [uiState]. */
+    val coordinate: StateFlow<GeoCoordinate> = coordinateFlow.asStateFlow()
 
     private val ownedStagedIds: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
@@ -131,7 +135,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private val placementInteractionHandler = object : TrailPlacesMapInteractionHandler {
         override fun onPlacementCoordinateChanged(coordinate: GeoCoordinate) {
             hasProjectedCoordinate = true
-            uiStateFlow.update { it.copy(coordinate = coordinate) }
+            coordinateFlow.value = coordinate
         }
     }
 
@@ -413,7 +417,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         return TrailPoint(
             id = placeId,
             hikeId = hikeId,
-            coordinate = current.coordinate,
+            coordinate = coordinateFlow.value,
             name = storedName,
             symbol = current.symbol?.rawValue,
             note = BoundedText.boundedOrEmpty(current.note, TextBound.NOTES)
@@ -490,7 +494,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         viewModelScope.launch {
             mapCameraTracker.cameraState.drop(1).collect { camera ->
                 if (!hasProjectedCoordinate) {
-                    uiStateFlow.update { it.copy(coordinate = camera.center) }
+                    coordinateFlow.value = camera.center
                 }
             }
         }

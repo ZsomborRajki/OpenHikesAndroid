@@ -110,7 +110,8 @@ class TrailStatsGlanceWidgetTest {
         // TalkBack hears every line, the one the size dropped too.
         onNode(
             hasContentDescription(
-                "62 percent hiked, 95 meters still to climb, 945 meters now · top 1,040 meters, 14 degrees Celsius"
+                "62 percent hiked, Toward the trail end, 95 meters still to climb, " +
+                    "945 meters now · top 1,040 meters, 14 degrees Celsius"
             )
         ).assertExists()
     }

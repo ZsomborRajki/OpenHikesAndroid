@@ -50,6 +50,23 @@ class RecompositionTraceTest {
     }
 
     @Test
+    fun runsWithDifferentArgumentsAreToldApartAndNameWhatStartedThem() {
+        val trace = RecompositionTrace.of(
+            listOf(
+                traceRow(ROW, RecompositionKind.PARENT, runs = 5, cause = "under $SHELL", arguments = "2"),
+                traceRow(ROW, RecompositionKind.PARENT, runs = 1, cause = "under $SHELL", arguments = "none"),
+                traceRow(SHELL, RecompositionKind.INVALIDATED, cause = "State<Int>")
+            ),
+            noSources
+        )
+
+        val causes = trace.tests.single().steps.single().composables.associate { it.composable to it.causes }
+        assertThat(causes.getValue(ROW).map { it.arguments to it.runs }).containsExactly("2" to 5, "none" to 1)
+        assertThat(causes.getValue(ROW).map { it.startedBy }.toSet()).containsExactly(SHELL)
+        assertThat(causes.getValue(SHELL).single().startedBy).isNull()
+    }
+
+    @Test
     fun theMostRunsInOnePlaceLeaveOutTheFirstComposition() {
         val trace = RecompositionTrace.of(listOf(traceRow(ROW, RecompositionKind.COMPOSED, runs = 12)), noSources)
 

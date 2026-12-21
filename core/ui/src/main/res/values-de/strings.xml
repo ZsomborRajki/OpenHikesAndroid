@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Pausiert · %1$s gewandert</string>
     <string name="trail_widget_walk_left">%1$s gewandert · noch %2$s</string>
     <string name="trail_widget_walk_paused_left">Pausiert · %1$s gewandert · noch %2$s</string>
+    <string name="trail_widget_toward_start">Richtung Anfang der Route</string>
+    <string name="trail_widget_toward_end">Richtung Ende der Route</string>
     <string name="trail_widget_trail_left">%1$s · noch %2$s</string>
     <string name="trail_widget_recording">Wanderung wird aufgezeichnet</string>
     <string name="trail_widget_recording_paused">Aufzeichnung pausiert</string>
@@ -264,4 +266,9 @@
     <string name="place_filter_save_dismiss">Schließen</string>
     <string name="place_filter_save_try_again">Erneut versuchen</string>
     <string name="community_listing_route_not_loaded">Route nicht geladen</string>
+
+    <string name="offline_download_status_waiting_wifi">Warten auf WLAN</string>
+    <string name="offline_download_status_paused_conserving">Pausiert, bis der Energiesparmodus aus ist und das Gerät abgekühlt ist</string>
+    <string name="offline_download_status_downloading">%1$s von %2$s</string>
+    <string name="offline_download_status_checking">Wird geprüft …</string>
 </resources>
