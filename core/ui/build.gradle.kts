@@ -22,7 +22,6 @@ dependencies {
     api(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.exifinterface)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit4)

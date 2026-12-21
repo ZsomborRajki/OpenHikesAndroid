@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -30,11 +31,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.data.PhotoBitmapDecoder
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PhotoUnavailableReason
-import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
 import app.openhikes.core.ui.format.rememberIs24HourClock
 import app.openhikes.core.ui.photo.FullScreenPhotoViewer
@@ -346,4 +347,4 @@ private fun PhotoViewerDialogs(uiState: HikePhotoViewerUiState, onAction: (HikeP
 }
 
 private fun decodeDisplayBitmap(bytes: ByteArray): ImageBitmap? =
-    PhotoBitmapDecoder.decodeUpright(bytes, DISPLAY_MAX_EDGE_PX)
+    PhotoBitmapDecoder.decodeUprightBitmap(bytes, DISPLAY_MAX_EDGE_PX)?.asImageBitmap()
