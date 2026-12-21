@@ -441,7 +441,7 @@ private fun HikeDetailContentList(
             item(key = "elevation") {
                 Column(verticalArrangement = Arrangement.spacedBy(DetailSectionSpacing)) {
                     if (uiState.isWalkingThisHike) ActiveWalk(uiState, callbacks)
-                    if (hike.route.size > 1) HikeElevation(uiState, callbacks)
+                    if (hike.route.size > 1) HikeRouteOverview(uiState, callbacks)
                 }
             }
         }
@@ -497,16 +497,6 @@ private fun ActiveWalk(uiState: HikeDetailUiState, callbacks: DetailListCallback
 
 private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
     val hike = uiState.hike ?: return
-    val routeEdit = hike.routeEdit
-    if (routeEdit != null && routeEdit.isOwedALook && hike.route.size > 1) {
-        item(key = "route_check_notice") {
-            HikeRouteCheckNoticeCard(
-                routeEdit = routeEdit,
-                distanceUnit = uiState.distanceUnit,
-                onClick = callbacks.onOpenRouteEdit
-            )
-        }
-    }
     item(key = "actions") {
         HikeDetailActionsRow(
             onZoomToRoute = callbacks.onZoomToRoute,
@@ -550,8 +540,17 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
 }
 
 @Composable
-private fun HikeElevation(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
+private fun HikeRouteOverview(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
     val hike = uiState.hike ?: return
+    // A just-saved trace that needs review must say so even in the half-height sheet.
+    val routeEdit = hike.routeEdit
+    if (routeEdit != null && routeEdit.isOwedALook) {
+        HikeRouteCheckNoticeCard(
+            routeEdit = routeEdit,
+            distanceUnit = uiState.distanceUnit,
+            onClick = callbacks.onOpenRouteEdit
+        )
+    }
     val profile = uiState.profile
     if (profile != null && profile.samples.size > 1) {
         ElevationProfileChart(
