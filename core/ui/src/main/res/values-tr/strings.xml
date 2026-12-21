@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Duraklatıldı · %1$s yüründü</string>
     <string name="trail_widget_walk_left">%1$s yüründü · %2$s kaldı</string>
     <string name="trail_widget_walk_paused_left">Duraklatıldı · %1$s yüründü · %2$s kaldı</string>
+    <string name="trail_widget_toward_start">Rotanın başlangıcına doğru</string>
+    <string name="trail_widget_toward_end">Rotanın sonuna doğru</string>
     <string name="trail_widget_trail_left">%1$s · %2$s kaldı</string>
     <string name="trail_widget_recording">Yürüyüş Kaydediliyor</string>
     <string name="trail_widget_recording_paused">Kayıt Duraklatıldı</string>

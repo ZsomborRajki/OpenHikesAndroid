@@ -6,6 +6,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWidgetPolicy
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
@@ -66,6 +67,7 @@ class TrailWidgetFormatterTest {
             totalDistanceMeters = 10_000.0,
             polyline = listOf(GeoCoordinate(47.63, 12.86), GeoCoordinate(47.64, 12.87)),
             elevationGainMeters = 420.0,
+            polylineDistancesMeters = listOf(0.0, 10_000.0),
             liveFix = SharedTrailSnapshot.LiveFix(
                 coordinate = GeoCoordinate(47.635, 12.865),
                 distanceAlongRouteMeters = 6_200.0,
@@ -79,13 +81,30 @@ class TrailWidgetFormatterTest {
                 furthestDistanceMeters = 8_000.0,
                 activeSeconds = 1_800.0,
                 startedAtEpochMillis = now - 1_800_000L,
-                metersLeft = 6_200.0
+                metersLeft = 6_200.0,
+                direction = TrailWalkDirection.TOWARDS_START
             ),
             updatedAtEpochMillis = now
         )
 
         val status = TrailWidgetFormatter.progressStatusText(snapshot, DistanceUnit.METRIC, words, Locale.US)
         assertThat(status).isEqualTo("Paused · 50% hiked · 6.2 km left")
+        val spoken = TrailWidgetFormatter.trailAccessibilityDescription(
+            snapshot,
+            emptyList(),
+            null,
+            DistanceUnit.METRIC,
+            words,
+            Locale.US
+        )
+        val stats = TrailWidgetFormatter.trailStats(snapshot, now, DistanceUnit.METRIC, words, Locale.US)
+        assertThat(spoken).contains("Toward the trail start")
+        assertThat(stats.spokenLead).contains("Toward the trail start")
+
+        val oldSnapshot = snapshot.copy(walk = checkNotNull(snapshot.walk).copy(direction = null))
+        val oldStats = TrailWidgetFormatter.trailStats(oldSnapshot, now, DistanceUnit.METRIC, words, Locale.US)
+        assertThat(oldStats.spokenLead).doesNotContain("Toward the trail start")
+        assertThat(oldStats.progress).isEqualTo(stats.progress)
     }
 
     @Test

@@ -203,12 +203,9 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         nowEpochMillis: Long
     ): SharedTrailSnapshot = withContext(defaultDispatcher) {
         trailWalkWidgetSync.buildSnapshotIfActiveWalk(hike = hike, nowEpochMillis = nowEpochMillis)
-            ?: SharedTrailSnapshot.fromHike(
-                hike = hike,
-                updatedAtEpochMillis = preserved?.takeIf { it.hasWalkProgress }?.updatedAtEpochMillis ?: nowEpochMillis,
-                liveFix = preserved?.liveFix,
-                walk = preserved?.walk
-            )
+            ?: SharedTrailSnapshot.fromHike(hike = hike, updatedAtEpochMillis = nowEpochMillis).let { candidate ->
+                if (preserved == null) candidate else candidate.retainingProgressOf(preserved)
+            }
     }
 
     private suspend fun publishSelectedTrailSnapshot(hike: Hike) {
@@ -283,13 +280,21 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     private fun SharedTrailSnapshot.withRouteContentOver(current: SharedTrailSnapshot?): SharedTrailSnapshot? = when {
         current == null -> this
         current.hasSameTrailContent(this) -> null
-        else -> copy(
-            liveFix = current.liveFix,
-            walk = current.walk,
-            updatedAtEpochMillis = if (current.hasWalkProgress) current.updatedAtEpochMillis else updatedAtEpochMillis
-        )
+        else -> retainingProgressOf(current)
     }
-
-    private val SharedTrailSnapshot.hasWalkProgress: Boolean
-        get() = walk != null || liveFix != null
 }
+
+private fun SharedTrailSnapshot.retainingProgressOf(current: SharedTrailSnapshot): SharedTrailSnapshot {
+    val sameLine = polyline == current.polyline &&
+        pauseIndices == current.pauseIndices &&
+        polylineDistancesMeters == current.polylineDistancesMeters
+    return copy(
+        liveFix = current.liveFix,
+        // A match on the route before an edit cannot place a direction cue on the new line.
+        walk = current.walk?.let { if (sameLine) it else it.copy(direction = null) },
+        updatedAtEpochMillis = if (current.hasWalkProgress) current.updatedAtEpochMillis else updatedAtEpochMillis
+    )
+}
+
+private val SharedTrailSnapshot.hasWalkProgress: Boolean
+    get() = walk != null || liveFix != null

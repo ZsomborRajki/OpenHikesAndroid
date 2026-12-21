@@ -10,9 +10,11 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWidgetPolicy
 import app.openhikes.core.model.isWalkLiveAt
+import app.openhikes.core.model.widgetPosition
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
@@ -442,7 +444,7 @@ class RecordingAndWalkWidgetSyncTest {
     }
 
     @Test
-    fun walkSnapshotCarriesTheClimbStillAhead() = runTest {
+    fun walkSnapshotCarriesTheMatchDirectionAndClimbStillAhead() = runTest {
         val clock = TestClock(startInstant)
         val store = SyncWidgetStore()
         val hike = sampleWalkHike(clock.nowEpochMillis())
@@ -467,7 +469,8 @@ class RecordingAndWalkWidgetSyncTest {
             metersLeft = 700.0,
             secondsLeft = 600.0,
             ascentLeftMeters = 80.0,
-            lastMatchedDistanceMeters = 400.0
+            lastMatchedDistanceMeters = 400.0,
+            direction = TrailWalkDirection.TOWARDS_START
         )
 
         sync.handleUpdate(TrailWalkWidgetSync.WalkSyncInput(walkSession, walkProgress))
@@ -475,6 +478,9 @@ class RecordingAndWalkWidgetSyncTest {
         val saved = checkNotNull(store.loadSelectedTrail())
         assertThat(saved.walk?.ascentLeftMeters).isEqualTo(80.0)
         assertThat(saved.elevationProfileMeters).isNotEmpty()
+        assertThat(saved.widgetPosition?.direction).isEqualTo(TrailWalkDirection.TOWARDS_START)
+        assertThat(saved.liveFix?.distanceAlongRouteMeters).isEqualTo(400.0)
+        assertThat(saved.progressFraction).isEqualTo(0.5)
     }
 
     @Test

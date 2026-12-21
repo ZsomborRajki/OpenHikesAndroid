@@ -31,7 +31,9 @@ data class SharedTrailSnapshot(
     val liveFix: LiveFix? = null,
     val walk: Walk? = null,
     val updatedAtEpochMillis: Long,
-    val schemaVersion: Int = CURRENT_SCHEMA_VERSION
+    val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    /** Original pause-aware distances at retained polyline vertices, present on new snapshots. */
+    val polylineDistancesMeters: List<Double>? = null
 ) {
     /**
      * Walk progress snapshot for a trail currently being followed.
@@ -49,7 +51,9 @@ data class SharedTrailSnapshot(
         val startedAtEpochMillis: Long,
         val secondsLeft: Double? = null,
         val metersLeft: Double? = null,
-        val ascentLeftMeters: Double? = null
+        val ascentLeftMeters: Double? = null,
+        /** The walk's decided direction, absent before a decision or in an older snapshot. */
+        val direction: TrailWalkDirection? = null
     ) {
         enum class State(val storageKey: String) {
             ACTIVE("active"),
@@ -187,7 +191,8 @@ data class SharedTrailSnapshot(
                 elevationProfilePauseIndices = sketch.pauseIndices.takeIf { it.isNotEmpty() },
                 liveFix = liveFix,
                 walk = walk,
-                updatedAtEpochMillis = updatedAtEpochMillis
+                updatedAtEpochMillis = updatedAtEpochMillis,
+                polylineDistancesMeters = decimated.sourceIndices.map { resolvedProfile.distances[it] }
             )
         }
     }

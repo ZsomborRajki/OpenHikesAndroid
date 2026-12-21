@@ -5,6 +5,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWidgetEntry
 
 /**
@@ -41,6 +42,7 @@ object TrailWidgetPreviewData {
         tintHex = "#2E7D32FF",
         totalDistanceMeters = 8_400.0,
         polyline = placeholderPolyline,
+        polylineDistancesMeters = listOf(0.0, 1_500.0, 3_900.0, 5_200.0, 5_200.0, 6_300.0, 7_200.0, 8_400.0),
         pauseIndices = listOf(4),
         elevationLowMeters = 620.0,
         elevationHighMeters = 1_040.0,
@@ -62,7 +64,8 @@ object TrailWidgetPreviewData {
             startedAtEpochMillis = PREVIEW_EPOCH_MILLIS - 3_900_000L,
             secondsLeft = 2_400.0,
             metersLeft = 3_200.0,
-            ascentLeftMeters = 95.0
+            ascentLeftMeters = 95.0,
+            direction = TrailWalkDirection.TOWARDS_END
         ),
         updatedAtEpochMillis = PREVIEW_EPOCH_MILLIS
     )

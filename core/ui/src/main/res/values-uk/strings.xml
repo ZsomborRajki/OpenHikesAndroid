@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Призупинено · Пройдено %1$s</string>
     <string name="trail_widget_walk_left">Пройдено %1$s · залишилося %2$s</string>
     <string name="trail_widget_walk_paused_left">Призупинено · Пройдено %1$s · залишилося %2$s</string>
+    <string name="trail_widget_toward_start">У напрямку початку маршруту</string>
+    <string name="trail_widget_toward_end">У напрямку кінця маршруту</string>
     <string name="trail_widget_trail_left">%1$s · залишилося %2$s</string>
     <string name="trail_widget_recording">Триває запис походу</string>
     <string name="trail_widget_recording_paused">Запис призупинено</string>

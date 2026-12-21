@@ -191,6 +191,8 @@
     <string name="trail_widget_walk_paused">Suspendată · Distanță parcursă: %1$s</string>
     <string name="trail_widget_walk_left">Distanță parcursă: %1$s · încă %2$s</string>
     <string name="trail_widget_walk_paused_left">Suspendată · Distanță parcursă: %1$s · încă %2$s</string>
+    <string name="trail_widget_toward_start">Spre începutul traseului</string>
+    <string name="trail_widget_toward_end">Spre sfârșitul traseului</string>
     <string name="trail_widget_trail_left">%1$s · încă %2$s</string>
     <string name="trail_widget_recording">Înregistrare în curs</string>
     <string name="trail_widget_recording_paused">Înregistrare suspendată</string>

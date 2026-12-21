@@ -5,6 +5,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TrailWalkDirection
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -15,10 +16,8 @@ import kotlinx.serialization.json.Json
  * Rejects unsupported schema versions, non-finite coordinates/figures, and blank identifiers so a
  * corrupt file degrades gracefully to an empty widget state instead of crashing updates.
  *
- * Fields added since schema 1 (the elevation profile and its pauses, a walk's climb ahead, a
- * recording's own clock) are optional on the wire, so a file the app wrote before them still
- * decodes, and the schema version stays 1. The iOS payloads are a separate format: only this
- * codec's own older files have to keep decoding.
+ * Fields added since schema 1 are optional on the wire so existing files still decode.
+ * The iOS payloads use a separate format.
  */
 object WidgetSnapshotCodec {
     private val json = Json {
@@ -56,6 +55,7 @@ private fun SharedTrailSnapshot.toWire(): TrailSnapshotWire = TrailSnapshotWire(
     tintHex = tintHex,
     totalDistanceMeters = totalDistanceMeters,
     polyline = polyline.map { CoordWire(it.latitude, it.longitude) },
+    polylineDistancesMeters = polylineDistancesMeters,
     pauseIndices = pauseIndices,
     elevationLowMeters = elevationLowMeters,
     elevationHighMeters = elevationHighMeters,
@@ -81,7 +81,8 @@ private fun SharedTrailSnapshot.toWire(): TrailSnapshotWire = TrailSnapshotWire(
             startedAtEpochMillis = it.startedAtEpochMillis,
             secondsLeft = it.secondsLeft,
             metersLeft = it.metersLeft,
-            ascentLeftMeters = it.ascentLeftMeters
+            ascentLeftMeters = it.ascentLeftMeters,
+            direction = it.direction?.storedId
         )
     },
     updatedAtEpochMillis = updatedAtEpochMillis
@@ -130,7 +131,12 @@ private fun TrailSnapshotWire.toModel(): SharedTrailSnapshot? {
             liveFix = resolvedFix,
             walk = resolvedWalk,
             updatedAtEpochMillis = updatedAtEpochMillis,
-            schemaVersion = schemaVersion
+            schemaVersion = schemaVersion,
+            polylineDistancesMeters = polylineDistancesMeters?.takeIf { distances ->
+                distances.size == coords.size &&
+                    distances.all { it in 0.0..totalDistanceMeters } &&
+                    distances.zipWithNext().all { (left, right) -> left <= right }
+            }
         )
     } else {
         null
@@ -269,7 +275,8 @@ private fun WalkWire.toModel(): SharedTrailSnapshot.Walk? {
             startedAtEpochMillis = startedAtEpochMillis,
             secondsLeft = secondsLeft,
             metersLeft = metersLeft,
-            ascentLeftMeters = ascentLeftMeters
+            ascentLeftMeters = ascentLeftMeters,
+            direction = TrailWalkDirection.fromStoredId(direction)
         )
     } else {
         null
@@ -299,7 +306,8 @@ private data class WalkWire(
     val startedAtEpochMillis: Long,
     val secondsLeft: Double? = null,
     val metersLeft: Double? = null,
-    val ascentLeftMeters: Double? = null
+    val ascentLeftMeters: Double? = null,
+    val direction: String? = null
 )
 
 @Serializable
@@ -310,6 +318,7 @@ private data class TrailSnapshotWire(
     val tintHex: String,
     val totalDistanceMeters: Double,
     val polyline: List<CoordWire>,
+    val polylineDistancesMeters: List<Double>? = null,
     val pauseIndices: List<Int> = emptyList(),
     val elevationLowMeters: Double? = null,
     val elevationHighMeters: Double? = null,

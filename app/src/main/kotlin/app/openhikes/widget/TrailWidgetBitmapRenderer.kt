@@ -9,9 +9,12 @@ import android.graphics.Path
 import android.graphics.RectF
 import androidx.annotation.ColorInt
 import androidx.core.graphics.createBitmap
+import app.openhikes.core.model.DirectedTrailWidgetRuns
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.TrailWidgetPosition
 import app.openhikes.core.model.TrailWidgetProjection
 import app.openhikes.core.model.WalkSharePoint
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -33,6 +36,7 @@ object TrailWidgetBitmapRenderer {
     private const val DOT_DASH_GAP_FACTOR = 2.0f
     private const val FIX_RING_MULTIPLIER = 2.6f
     private const val FIX_DOT_MULTIPLIER = 1.6f
+    private const val AHEAD_WIDTH_SHARE = 0.52f
     private const val GRID_DIVISIONS = 4
     private const val HEX_LENGTH_RGB = 6
     private const val HEX_LENGTH_RGBA = 8
@@ -84,7 +88,9 @@ object TrailWidgetBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         insetPx: Float,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        markEnds: Boolean = false,
+        position: TrailWidgetPosition? = null
     ): Bitmap {
         val safeWidth = widthPx.coerceAtLeast(MIN_BITMAP_PX)
         val safeHeight = heightPx.coerceAtLeast(MIN_BITMAP_PX)
@@ -99,7 +105,9 @@ object TrailWidgetBitmapRenderer {
             widthPx = safeWidth,
             heightPx = safeHeight,
             insetPx = insetPx,
-            isDarkTheme = isDarkTheme
+            isDarkTheme = isDarkTheme,
+            markEnds = markEnds,
+            position = position
         )
         return bitmap
     }
@@ -119,7 +127,9 @@ object TrailWidgetBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         insetPx: Float,
-        isDarkTheme: Boolean
+        isDarkTheme: Boolean,
+        markEnds: Boolean = false,
+        position: TrailWidgetPosition? = null
     ) {
         drawSubtleGrid(canvas, widthPx, heightPx, isDarkTheme)
         drawLine(
@@ -136,7 +146,9 @@ object TrailWidgetBitmapRenderer {
                 Color.argb(CASING_DARK_ALPHA, 0, 0, 0)
             } else {
                 Color.argb(CASING_LIGHT_ALPHA, BYTE_MASK, BYTE_MASK, BYTE_MASK)
-            }
+            },
+            markEnds = markEnds,
+            position = position
         )
     }
 
@@ -156,7 +168,9 @@ object TrailWidgetBitmapRenderer {
         widthPx: Int,
         heightPx: Int,
         insetPx: Float,
-        @ColorInt casingArgb: Int?
+        @ColorInt casingArgb: Int?,
+        markEnds: Boolean = false,
+        position: TrailWidgetPosition? = null
     ) {
         val projected = TrailWidgetProjection.project(
             polyline = polyline,
@@ -164,12 +178,21 @@ object TrailWidgetBitmapRenderer {
             liveFix = liveFix,
             widthPx = widthPx.toDouble(),
             heightPx = heightPx.toDouble(),
-            insetPx = insetPx.toDouble()
+            insetPx = insetPx.toDouble(),
+            position = position
         ) ?: return
 
         val strokeWidth = max(lineWidthPx, 1.5f)
         drawPausedStretches(canvas, projected.pausedStretches, tintColorArgb, strokeWidth)
-        drawWalkedRuns(canvas, projected.walkedRuns, tintColorArgb, strokeWidth, casingArgb)
+        val directed = projected.directedRuns
+        if (directed == null) {
+            drawWalkedRuns(canvas, projected.walkedRuns, tintColorArgb, strokeWidth, casingArgb)
+        } else {
+            drawDirectedRuns(canvas, directed, tintColorArgb, strokeWidth, casingArgb)
+        }
+        if (markEnds && projected.walkedRuns.isNotEmpty()) {
+            drawEndMarks(canvas, projected.start, projected.end, strokeWidth, tintColorArgb)
+        }
         projected.liveFixPoint?.let { point ->
             drawLiveFixDot(canvas, point, tintColorArgb, strokeWidth)
         }
@@ -286,6 +309,36 @@ object TrailWidgetBitmapRenderer {
         canvas.drawPath(path, linePaint)
     }
 
+    private fun drawDirectedRuns(
+        canvas: Canvas,
+        runs: DirectedTrailWidgetRuns,
+        @ColorInt tint: Int,
+        width: Float,
+        @ColorInt casing: Int?
+    ) {
+        val behind = buildMultiPolylinePath(runs.behind)
+        val ahead = buildMultiPolylinePath(runs.ahead)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        // A translucent tint is composited once where the two widths cross or overlap.
+        fun drawPair(@ColorInt color: Int, extraWidth: Float) {
+            val alpha = Color.alpha(color)
+            val layer = if (alpha < BYTE_MASK) canvas.saveLayerAlpha(null, alpha) else canvas.save()
+            paint.color = color or Color.BLACK
+            paint.strokeWidth = width * AHEAD_WIDTH_SHARE + extraWidth
+            canvas.drawPath(ahead, paint)
+            paint.strokeWidth = width + extraWidth
+            canvas.drawPath(behind, paint)
+            canvas.restoreToCount(layer)
+        }
+        casing?.let { drawPair(it, CASING_WIDTH_BONUS) }
+        drawPair(tint, 0f)
+    }
+
     private fun drawLiveFixDot(
         canvas: Canvas,
         point: WalkSharePoint,
@@ -316,5 +369,48 @@ object TrailWidgetBitmapRenderer {
             }
         }
         return path
+    }
+}
+
+private const val END_MARK_RADIUS_FACTOR = 1.65f
+private const val END_MARK_BORDER = 0.78f
+private const val END_MARK_FILL = 0.58f
+private const val START_MARK_CENTER = 0.29f
+
+private fun drawEndMarks(
+    canvas: Canvas,
+    start: WalkSharePoint,
+    end: WalkSharePoint,
+    width: Float,
+    @ColorInt tint: Int
+) {
+    val radius = width * END_MARK_RADIUS_FACTOR
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    fun circle(scale: Float, @ColorInt color: Int) {
+        paint.color = color
+        canvas.drawCircle(start.x.toFloat(), start.y.toFloat(), scale * radius, paint)
+    }
+    circle(1f, Color.BLACK)
+    circle(END_MARK_BORDER, Color.WHITE)
+    circle(END_MARK_FILL, tint or Color.BLACK)
+    circle(START_MARK_CENTER, Color.WHITE)
+    if (hypot(end.x - start.x, end.y - start.y) >= radius * 2f) {
+        fun diamond(scale: Float, @ColorInt color: Int) {
+            val x = end.x.toFloat()
+            val y = end.y.toFloat()
+            val reach = scale * radius
+            val path = Path().apply {
+                moveTo(x, y - reach)
+                lineTo(x + reach, y)
+                lineTo(x, y + reach)
+                lineTo(x - reach, y)
+                close()
+            }
+            paint.color = color
+            canvas.drawPath(path, paint)
+        }
+        diamond(1f, Color.BLACK)
+        diamond(END_MARK_BORDER, Color.WHITE)
+        diamond(END_MARK_FILL, tint or Color.BLACK)
     }
 }

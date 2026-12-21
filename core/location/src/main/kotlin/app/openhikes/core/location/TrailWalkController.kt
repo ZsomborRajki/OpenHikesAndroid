@@ -11,6 +11,7 @@ import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunctionCoverage
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.WalkTimeLeftMark
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -185,7 +186,8 @@ data class TrailWalkProgressState(
     val lastMatchedDistanceMeters: Double? = null,
     val isOnRoute: Boolean = true,
     val followMarkerHikeId: HikeId? = null,
-    val followMarkerDistanceMeters: Double? = null
+    val followMarkerDistanceMeters: Double? = null,
+    val direction: TrailWalkDirection? = null
 )
 
 /**

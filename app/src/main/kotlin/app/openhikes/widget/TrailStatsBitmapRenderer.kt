@@ -11,6 +11,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailStatsProfile
+import app.openhikes.core.model.TrailWidgetPosition
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -62,7 +63,9 @@ internal object TrailStatsBitmapRenderer {
         heightPx: Int,
         lineWidthPx: Float,
         insetPx: Float,
-        topPx: Float = 0f
+        topPx: Float = 0f,
+        markEnds: Boolean = false,
+        position: TrailWidgetPosition? = null
     ): Bitmap {
         val width = widthPx.coerceAtLeast(MIN_BITMAP_PX)
         val height = heightPx.coerceAtLeast(MIN_BITMAP_PX)
@@ -81,7 +84,9 @@ internal object TrailStatsBitmapRenderer {
             widthPx = width,
             heightPx = height - top,
             insetPx = insetPx,
-            casingArgb = null
+            casingArgb = null,
+            markEnds = markEnds,
+            position = position
         )
         return bitmap
     }
