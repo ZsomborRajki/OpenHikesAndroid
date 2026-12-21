@@ -2,12 +2,16 @@ package app.openhikes.wear.link
 
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WatchWalkSender
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
+import app.openhikes.core.testing.FakeWatchWalkRetryScheduler
 import app.openhikes.core.testing.FakeWearableMessageLink
+import app.openhikes.core.testing.InMemoryWatchWalkOutbox
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -31,7 +35,16 @@ class PhoneLinkReceiverTest {
     @Test
     fun onlyThePhoneCapabilityMovesTheMirror() = runTest {
         val repository = repository()
-        val receiver = PhoneLinkReceiver(repository)
+        val sender = WatchWalkSender(
+            link = link,
+            outbox = InMemoryWatchWalkOutbox(),
+            retryScheduler = FakeWatchWalkRetryScheduler(),
+            recordingCheck = { false },
+            appVersion = 1L,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            scope = backgroundScope
+        )
+        val receiver = PhoneLinkReceiver(repository, sender)
 
         receiver.peerReachabilityChanged("some_other_capability", isNearbyReachable = true)
         runCurrent()

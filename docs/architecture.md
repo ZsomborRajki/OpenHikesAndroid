@@ -714,7 +714,10 @@ own crash-safe journal and hands it to the phone's library.
 - **When the phone sends (`WatchMirrorPublication`):** state changes at once;
   figures at the 20 s floor only while the watch is looking (a 90 s lease the
   app renews every 60 s and a tile glance opens); an unchanged walk every
-  5 minutes as a keepalive. A command forgets the baseline.
+  5 minutes as a keepalive. A command forgets the baseline. The first idle
+  push after an active recording marks its end in the existing message, even
+  if the watch missed every active reading. Earlier watches read it as an
+  ordinary idle push.
 - **Watch half:** `:core:wearable`'s `DataLayerListenerService` (Play services'
   bound listener) hands messages to `PhoneLinkReceiver`, which feeds
   `PhoneRecordingRepository`, whose `WatchPhoneLinkState` is the one value
@@ -794,9 +797,16 @@ own crash-safe journal and hands it to the phone's library.
   a recomposition or a configuration change), Stop (or Save) on the watch, the
   phone asking (`walk/request`, as its app starts with a durable library), and
   the hiker's Try again. It also runs when nobody asked: the phone coming back
-  in reach (Play services wakes the listener), the process's own retry (60 s,
-  doubling to 30 min, while the process lives), and an attempt of the
-  background retry. The recorder letting go of a walk a round had to leave
+  in reach (Play services wakes the listener), either device stopping its
+  recording, the process's own retry (60 s, doubling to 30 min, while the
+  process lives), and an attempt of the background retry. A watch Stop that
+  saves a hike uses its existing asked-for round. A short or unsaved Stop
+  starts an automatic round for earlier waiting hikes. The phone's marked idle
+  push can start a round even in a fresh watch process. Earlier phones'
+  idle pushes can do the same when they replace a running or paused reading.
+  Order and dedupe use the phone's reading time. An idle refresh without a
+  stop, an expired reading, and a lost connection provide no stop signal.
+  The recorder letting go of a walk a round had to leave
   behind runs that round again, asked for if it was. The watch app's process
   starting is not a reason for a round: the tile, the phone's pushes, and the
   background retry start it far more often than a walk waits.
@@ -823,11 +833,11 @@ own crash-safe journal and hands it to the phone's library.
   process ended mid-attempt. A version of a walk gets at most four, however
   often the retry is armed again and whoever arms it, so a phone whose app
   keeps dying and asking buys no more wake-ups. A walk past its bound is never
-  the reason for an attempt, but still goes in any round that runs, for the
-  next ask. *The schedule:* a round about to offer a walk with attempts left to
-  a phone in reach starts it over just before its first message, so a process
-  that is frozen or ends mid-send, or after a failed send or a lost or
-  `unavailable` answer, still tries again; attempts then come about 5, 15, 35,
+  the reason for a timed attempt, but still goes in any round that runs,
+  including when a recording ends. *The schedule:* a round about to offer a
+  walk with attempts left to a phone in reach starts it over just before its
+  first message, so a process that is frozen or ends mid-send, or after a
+  failed send or a lost or `unavailable` answer, still tries again; attempts then come about 5, 15, 35,
   and 75 minutes in (a 5-minute initial delay, then exponential back-off from
   10 minutes, which WorkManager caps at 5 hours). These are minimums, counted
   from the end of each run, that Doze and the standby bucket stretch. While an

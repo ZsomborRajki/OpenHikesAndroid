@@ -46,9 +46,9 @@ class PhoneRecordingRepositoryTest {
     private fun reading(state: WatchPhoneRecordingState = WatchPhoneRecordingState.RECORDING, at: Long = 1_000L) =
         WatchPhoneRecording(state = state, elapsedSeconds = 60.0, distanceMeters = 320.0, updatedAtEpochMillis = at)
 
-    private fun PhoneRecordingRepository.push(recording: WatchPhoneRecording) = receive(
+    private fun PhoneRecordingRepository.push(recording: WatchPhoneRecording, phone: String = PHONE) = receive(
         app.openhikes.core.common.watch.WearableMessage(
-            PHONE,
+            phone,
             WatchLinkPaths.RECORDING,
             WatchLinkCodec.encodeRecording(recording)
         )
@@ -181,6 +181,33 @@ class PhoneRecordingRepositoryTest {
         runCurrent()
         assertThat(link.sentTo(WatchLinkPaths.RECORDING_REQUEST)).hasSize(1)
         assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.Checking)
+    }
+
+    @Test
+    fun aStopFromBeforeTheLatestRecordingCannotEndAReachabilityCheck() = runTest {
+        val repository = repository()
+        repository.push(reading(at = 3_000L))
+        repository.phoneReachabilityChanged(isReachable = false)
+        repository.phoneReachabilityChanged(isReachable = true)
+        runCurrent()
+
+        val stopped = repository.push(WatchPhoneRecording.idle(2_000L).copy(recordingEnded = true))
+
+        assertThat(stopped).isFalse()
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.Checking)
+    }
+
+    @Test
+    fun stopOrderingUsesEachPhonesOwnClock() = runTest {
+        val repository = repository()
+        repository.push(reading(at = 3_000L))
+        assertThat(repository.push(WatchPhoneRecording.idle(4_000L).copy(recordingEnded = true))).isTrue()
+        repository.phoneReachabilityChanged(isReachable = false)
+
+        val stopped = repository.push(WatchPhoneRecording.idle(2_000L).copy(recordingEnded = true), phone = "new-phone")
+
+        assertThat(stopped).isTrue()
+        assertThat(repository.state.value.display).isEqualTo(WatchPhoneRecordingDisplay.NotRecording)
     }
 
     @Test
