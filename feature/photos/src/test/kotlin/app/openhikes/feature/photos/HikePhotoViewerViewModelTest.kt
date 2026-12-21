@@ -474,6 +474,29 @@ class HikePhotoViewerViewModelTest {
     }
 
     @Test
+    fun turningBackToThePhotoBeingDeletedSelectsItSoAFailedDeleteLeavesTheShownPhotoSelected() = runTest {
+        val hikeId = HikeId("h1")
+        val p1 = HikePhoto(id = "p1", hikeId = hikeId, capturedAtEpochMillis = 1_000L)
+        val p2 = HikePhoto(id = "p2", hikeId = hikeId, capturedAtEpochMillis = 2_000L)
+        val repo = TestPhotoHikeRepository(sampleHike(hikeId, listOf(p1, p2)))
+        val gate = CompletableDeferred<Unit>().also { repo.removeGate = it }
+        repo.delegate.nextPhotoRemoveFailure = IOException("Disk busy")
+        val viewModel = createViewModel(hikeId, "p1", repo)
+        advanceUntilIdle()
+        viewModel.onAction(HikePhotoViewerAction.RequestDelete)
+        viewModel.onAction(HikePhotoViewerAction.ConfirmDelete)
+        runCurrent()
+
+        viewModel.onAction(HikePhotoViewerAction.SelectPhoto("p2"))
+        viewModel.onAction(HikePhotoViewerAction.SelectPhoto("p1"))
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.errorMessage).isEqualTo(PhotoViewerError.DELETE_FAILED)
+        assertThat(viewModel.uiState.value.currentPhotoId).isEqualTo("p1")
+    }
+
+    @Test
     fun failedDeletePreservesSelectedImageAndAllowsRetry() = runTest {
         val hikeId = HikeId("h1")
         val p1 = HikePhoto(
