@@ -172,7 +172,7 @@ class HttpRoutingGraphSquareDataSourceTest {
         val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
         server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(sampleSquareBytes())).build())
         val harness = createDataSource(
-            conditions = TileNetworkConditions(isOnline = true, isMetered = true),
+            conditions = MutableStateFlow(TileNetworkConditions(isOnline = true, isMetered = true)),
             ioDispatcher = UnconfinedTestDispatcher(testScheduler)
         )
 
@@ -188,6 +188,44 @@ class HttpRoutingGraphSquareDataSourceTest {
         assertThat(cachedSpeculative).isEqualTo(interactive)
         assertThat(server.requestCount).isEqualTo(1)
         harness.scope.cancel()
+    }
+
+    @Test
+    fun retiredArchiveIsAskedForAgainOnlyWhileTheReadsPurposeIsStillAllowed() = runTest {
+        val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
+        val unmetered = TileNetworkConditions(isOnline = true)
+        suspend fun read(purpose: TileNetworkPurpose, afterRefresh: TileNetworkConditions): RoutingSquareReadResult {
+            tempDir.listFiles()?.forEach { it.deleteRecursively() }
+            val conditions = MutableStateFlow(unmetered)
+            val harness = createDataSource(
+                conditions = conditions,
+                routingArchive = "routing-20261220-00",
+                onManifestFetch = { conditions.value = afterRefresh },
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+            )
+            return harness.dataSource.readRegion(region, purpose).also { harness.scope.cancel() }
+        }
+        val requestedArchives = mutableListOf<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val archive = request.url.pathSegments.first()
+                requestedArchives += archive
+                return MockResponse.Builder().code(if (archive == "routing-20261220-00") 204 else 410).build()
+            }
+        }
+        val answered = RoutingSquareReadResult.Graph(TrailGraph.Empty)
+        val refused = RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
+        val metered = unmetered.copy(isMetered = true)
+
+        assertThat(read(TileNetworkPurpose.SPECULATIVE, afterRefresh = unmetered)).isEqualTo(answered)
+        assertThat(read(TileNetworkPurpose.INTERACTIVE, afterRefresh = metered)).isEqualTo(answered)
+        assertThat(requestedArchives).hasSize(4)
+
+        requestedArchives.clear()
+        assertThat(read(TileNetworkPurpose.SPECULATIVE, afterRefresh = metered)).isEqualTo(refused)
+        assertThat(read(TileNetworkPurpose.SPECULATIVE, afterRefresh = unmetered.copy(isPowerSaveMode = true)))
+            .isEqualTo(refused)
+        assertThat(requestedArchives).containsExactly("routing-20261122-00", "routing-20261122-00")
     }
 
     @Test
@@ -300,16 +338,19 @@ class HttpRoutingGraphSquareDataSourceTest {
 
     private fun createDataSource(
         allowsNetwork: Boolean = true,
-        conditions: TileNetworkConditions = TileNetworkConditions(isOnline = allowsNetwork),
+        conditions: MutableStateFlow<TileNetworkConditions> =
+            MutableStateFlow(TileNetworkConditions(isOnline = allowsNetwork)),
+        routingArchive: String = "routing-20261122-00",
+        onManifestFetch: () -> Unit = {},
         downloaded: Map<TrailGraphRegion, ByteArray> = emptyMap(),
         ioDispatcher: CoroutineDispatcher
     ): Harness {
         val baseUrl = server.url("/").toString().trimEnd('/')
         val policy = object : TileNetworkPolicy {
-            override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(conditions)
-            override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(conditions.isOnline)
+            override val conditions: StateFlow<TileNetworkConditions> = conditions
+            override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(conditions.value.isOnline)
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-                TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !conditions.isOnline)
+                TileNetworkPolicyEvaluator.evaluate(purpose, conditions.value)
         }
         val clock = TestClock(1_780_000_000_000L)
         val manifest = VectorTileArchiveManifest(
@@ -318,11 +359,14 @@ class HttpRoutingGraphSquareDataSourceTest {
             basemaps = listOf(
                 VectorTileArchiveManifest.BasemapArchive("planet-20261118", schema = 4, maximumZoom = 15)
             ),
-            routing = listOf(VectorTileArchiveManifest.SquareArchive("routing-20261122-00", generation = 1, zoom = 12))
+            routing = listOf(VectorTileArchiveManifest.SquareArchive(routingArchive, generation = 1, zoom = 12))
         )
         val manager = VectorTileArchivesManager(
             manifestDataSource = object : VectorTileManifestDataSource {
-                override suspend fun fetchManifest(): VectorTileArchiveManifest = manifest
+                override suspend fun fetchManifest(): VectorTileArchiveManifest {
+                    onManifestFetch()
+                    return manifest
+                }
             },
             tileNetworkPolicy = policy,
             clock = clock,

@@ -153,6 +153,7 @@ fun WalkShareScreen(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val isWide = maxWidth > maxHeight
+            val stripState = WalkSharePictureStripState.of(uiState)
             Column(modifier = Modifier.fillMaxSize()) {
                 WalkShareTopBar(
                     uiState = uiState,
@@ -163,7 +164,7 @@ fun WalkShareScreen(
                     Row(modifier = Modifier.weight(1f)) {
                         WalkShareCardStage(uiState, zoneId, onAction, Modifier.weight(1f))
                         WalkSharePictureStrip(
-                            uiState = uiState,
+                            state = stripState,
                             isUpright = true,
                             loadThumbnailBytes = loadThumbnailBytes,
                             onAction = onAction,
@@ -173,7 +174,7 @@ fun WalkShareScreen(
                 } else {
                     WalkShareCardStage(uiState, zoneId, onAction, Modifier.weight(1f))
                     WalkSharePictureStrip(
-                        uiState = uiState,
+                        state = stripState,
                         isUpright = false,
                         loadThumbnailBytes = loadThumbnailBytes,
                         onAction = onAction,
