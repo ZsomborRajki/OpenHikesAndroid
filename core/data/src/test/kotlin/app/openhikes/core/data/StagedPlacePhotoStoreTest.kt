@@ -18,10 +18,12 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StagedPlacePhotoStoreTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -81,6 +83,33 @@ class StagedPlacePhotoStoreTest {
         assertThat(tightStore.stageCameraBytes(ByteArray(0))).isNull()
         assertThat(tightStore.stageCameraBytes(oversized)).isNull()
         assertThat(tightStore.sweepAbandoned()).isEqualTo(0)
+    }
+
+    @Test
+    fun keepsStagedOriginalsWhenPreviewEncodingRunsOutOfMemory() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val original = encodeTestJpeg(width = 40, height = 30)
+        val uri = "content://media/picker/0/local/1"
+        val photoFileIo = TestPhotoFileIo().apply {
+            pickedByUri[uri] = PickedImagePayload(original, "media:1")
+        }
+        val store = DiskStagedPlacePhotoStore(
+            rootDir = tempFolder.newFolder("staged_without_preview"),
+            photoFileIo = photoFileIo,
+            cleanupScope = backgroundScope,
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher,
+            previewRenderer = { throw OutOfMemoryError("Preview allocation failed") }
+        )
+
+        val picked = requireNotNull(store.stagePickedUri(uri))
+        val camera = requireNotNull(store.stageCameraBytes(original))
+
+        for (staged in listOf(picked, camera)) {
+            assertThat(staged.previewBytes).isNull()
+            assertThat(store.isActive(staged.id)).isTrue()
+            assertThat(store.readOriginalBytes(staged.id)).isEqualTo(original)
+        }
     }
 
     @Test

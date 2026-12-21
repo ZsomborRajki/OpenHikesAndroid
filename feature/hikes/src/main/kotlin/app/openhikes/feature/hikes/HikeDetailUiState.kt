@@ -260,6 +260,9 @@ sealed interface HikePhotoAction {
 /**
  * Chip-row actions for the hike sheet: photos and Add Place once the hike has loaded, and the
  * junction warnings toggle while this is the trail being followed.
+ *
+ * Built anew from each state, so its callbacks are [SendAction]s: they compare by value, the actions
+ * of two states that offer the same chips are equal, and the header is left alone.
  */
 internal fun HikeDetailUiState.sheetContextActions(
     onWalkAction: (HikeWalkAction) -> Unit,
@@ -267,18 +270,18 @@ internal fun HikeDetailUiState.sheetContextActions(
     onPhotoAction: (HikePhotoAction) -> Unit
 ): SheetContextActions = SheetContextActions(
     showPhotoActions = hike != null,
-    onTakePhoto = { onPhotoAction(HikePhotoAction.TakePhoto) },
-    onAddPhotosFromLibrary = { onPhotoAction(HikePhotoAction.AddPhotosFromLibrary) },
+    onTakePhoto = SendAction(onPhotoAction, HikePhotoAction.TakePhoto),
+    onAddPhotosFromLibrary = SendAction(onPhotoAction, HikePhotoAction.AddPhotosFromLibrary),
     showAddPlace = hike != null,
-    onAddPlace = { onPlaceAction(HikePlaceAction.AddPlaceOnMap) },
+    onAddPlace = SendAction(onPlaceAction, HikePlaceAction.AddPlaceOnMap),
     junctionWarnings = if (isWalkingThisHike && walkSession.isJunctionWarningsOffered) {
         JunctionWarningsAction(
             isEnabled = shownControlValues[HikeControl.JUNCTION_WARNINGS]
                 ?: walkSession.isJunctionWarningsEnabled,
-            onToggle = { onWalkAction(HikeWalkAction.ToggleJunctionWarnings) },
+            onToggle = SendAction(onWalkAction, HikeWalkAction.ToggleJunctionWarnings),
             speechStatus = walkSession.junctionSpeechStatus,
             coverage = walkSession.junctionCoverage,
-            onRetrySpeech = { onWalkAction(HikeWalkAction.RetryJunctionSpeech) }
+            onRetrySpeech = SendAction(onWalkAction, HikeWalkAction.RetryJunctionSpeech)
         )
     } else {
         null
@@ -287,3 +290,8 @@ internal fun HikeDetailUiState.sheetContextActions(
 
 /** The choice to hand off a GPX whose encoded bytes or points exceed the import limit. */
 enum class HikeGpxLimitPrompt { SAVE, SHARE }
+
+/** Calls [send] with [action]; equal to another that sends the same action to the same place. */
+private data class SendAction<A>(private val send: (A) -> Unit, private val action: A) : () -> Unit {
+    override fun invoke() = send(action)
+}
