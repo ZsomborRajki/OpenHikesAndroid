@@ -3,6 +3,7 @@ package app.openhikes.core.map
 import app.openhikes.core.data.ReliefHeightsAnswer
 import app.openhikes.core.data.ReliefSquaresSource
 import app.openhikes.core.model.AppBuildInfo
+import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
@@ -52,6 +53,30 @@ class OpenHikesMapResourceProviderTest {
         }
     }
 
+    @Test
+    fun openStreetMapUsesADistinctCacheKeyAndSendsTheOfficialTileUrl() = runTest {
+        val provider = provider()
+        val plan = resolveMapStylePlan(
+            overlayState = MapOverlayState(mapStyleId = MapStyleId.OSM_RASTER),
+            allowRemoteRequests = true,
+            loadedRemoteStyleIds = emptySet()
+        )
+        val tileUrl = checkNotNull(plan.baseRasterTileUrl)
+            .replace("{z}", "15")
+            .replace("{x}", "17000")
+            .replace("{y}", "11000")
+        responses += okResponse()
+
+        val load = provider.loadFromWeb(MapHttpRequest(tileUrl)).toMapResourceLoad() as MapResourceLoad.Bytes
+
+        assertThat(tileUrl).isNotEqualTo(OSM_TILE)
+        assertThat(load.mustRevalidate).isTrue()
+        val sent = server.takeRequest()
+        assertThat(sent.url.encodedPath).isEqualTo(OSM_TILE.toHttpUrl().encodedPath)
+        assertThat(sent.url.encodedQuery).isNull()
+        assertThat(sent.headers[OpenHikesUserAgent.HEADER_NAME]).isEqualTo(OpenHikesUserAgent.build(buildInfo))
+    }
+
     @After
     fun stopServer() {
         server.close()
@@ -97,7 +122,7 @@ class OpenHikesMapResourceProviderTest {
     fun theAppsOwnSchemesAreAnsweredOnThePhone() = runTest {
         val provider = provider()
 
-        for (url in listOf(RELIEF_TILE, GLYPHS)) {
+        for (url in listOf(RELIEF_TILE, GLYPHS, "${OpenHikesPointSprites.URL}@2x.png")) {
             assertThat(provider.accepts(url)).isTrue()
             assertThat(provider.acceptsUrl(url)).isTrue()
         }
@@ -114,6 +139,7 @@ class OpenHikesMapResourceProviderTest {
         val httpClient = NetworkProvidesModule.provideTileOkHttpClient(buildInfo).newBuilder()
             .addInterceptor { chain ->
                 val request = chain.request()
+                assertThat(request.url.fragment).isNull()
                 val local = server.url(request.url.encodedPath).newBuilder()
                     .encodedQuery(request.url.encodedQuery)
                     .build()
@@ -129,6 +155,7 @@ class OpenHikesMapResourceProviderTest {
                 defaultDispatcher = dispatcher
             ),
             glyphs = OpenHikesGlyphResourceProvider(rasterizer = { _, _ -> null }, defaultDispatcher = dispatcher),
+            sprites = OpenHikesPointSprites(dispatcher),
             web = MapHttpResources(fetcher = fetcher, tileNetworkPolicy = policy)
         )
     }

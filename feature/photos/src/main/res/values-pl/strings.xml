@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Zdjęcia z tej wędrówki</string>
     <string name="photo_discovery_add">Dodaj</string>
     <string name="photo_discovery_add_count">Dodaj %1$d</string>
-    <string name="photo_discovery_searching">Przeszukiwanie Twojej biblioteki zdjęć…</string>
+    <string name="photo_discovery_searching">Dopasowywanie wybranych zdjęć…</string>
     <string name="photo_discovery_importing">Dodawanie %1$d z %2$d…</string>
     <string name="photo_discovery_select_all">Zaznacz wszystkie</string>
     <string name="photo_discovery_deselect_all">Odznacz wszystkie</string>
@@ -42,18 +42,14 @@
         <item quantity="many">Wybrano %1$d z %2$d</item>
         <item quantity="other">Wybrano %1$d z %2$d</item>
     </plurals>
-    <string name="photo_discovery_footnote">Dopasowano według czasu i miejsca zrobienia każdego zdjęcia. Nic nie zostanie dodane, dopóki nie stukniesz „Dodaj”.</string>
+    <string name="photo_discovery_footnote">Dopasowanie uwzględnia godzinę zrobienia zdjęcia i jego lokalizację, jeśli jest dostępna. Zdjęcia zostaną dodane po dotknięciu przycisku Dodaj.</string>
     <string name="photo_discovery_import_failed">Niektórych zdjęć nie udało się dodać. Spróbuj dodać je ponownie.</string>
-    <string name="photo_discovery_empty_title">Nie znaleziono zdjęć</string>
-    <string name="photo_discovery_empty_body">W Twojej bibliotece zdjęć nie ma niczego zrobionego podczas tej wędrówki – albo wszystko już tu jest.</string>
-    <string name="photo_discovery_limited_empty_title">Brak dostępnych zdjęć z tej wędrówki</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes widzi tylko zdjęcia, do których ma dostęp, a żadnego z nich nie zrobiono podczas tej wędrówki. Daj dostęp do większej liczby zdjęć, aby poszukać ponownie.</string>
+    <string name="photo_discovery_empty_title">Brak pasujących zdjęć</string>
+    <string name="photo_discovery_empty_body">Wybrane zdjęcia nie pasują do tej wędrówki lub zostały już dodane. Możesz też ręcznie dodać zdjęcia z poziomu wędrówki.</string>
+    <string name="photo_discovery_choose_body">Wybierz zdjęcia z tej wędrówki. Przed dodaniem możesz sprawdzić, które zdjęcia pasują.</string>
+    <string name="photo_discovery_choose_button">Wybierz zdjęcia</string>
+    <string name="photo_discovery_picker_failed">Nie udało się otworzyć niektórych zdjęć. Spróbuj wybrać je ponownie.</string>
     <string name="photo_discovery_select_more">Wybierz więcej zdjęć…</string>
-    <string name="photo_discovery_denied_title">Dostęp do zdjęć wyłączony</string>
-    <string name="photo_discovery_denied_body">OpenHikes musi odczytać Twoją bibliotekę zdjęć, aby znaleźć zdjęcia zrobione podczas tej wędrówki. Możesz to włączyć w Ustawieniach.</string>
-    <string name="photo_discovery_open_settings">Otwórz Ustawienia</string>
-    <string name="photo_discovery_restricted_title">Brak dostępu do zdjęć</string>
-    <string name="photo_discovery_restricted_body">Dostęp do biblioteki zdjęć jest wyłączony na tym urządzeniu, więc OpenHikes nie może szukać zdjęć z tej wędrówki.</string>
     <string name="photo_discovery_unsupported_title">Brak danych o czasie na tej trasie</string>
     <string name="photo_discovery_unsupported_body">Trasa tej wędrówki nie zawiera czasu dotarcia do każdego punktu, więc zdjęć nie da się do niej dopasować według czasu. Przejdź ją z OpenHikes, a będzie to możliwe.</string>
     <string name="photo_discovery_read_failed_title">Nie udało się wyszukać</string>
@@ -64,6 +60,5 @@
     <string name="photo_discovery_evidence_time_and_place">dopasowane według czasu i miejsca</string>
     <string name="photo_discovery_evidence_walk">umieszczone według postępu wędrówki</string>
     <string name="photo_discovery_cell_description">Zdjęcie zrobione o %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes widzi tylko udostępnione mu zdjęcia. Udostępnij więcej, aby poszukać innych z tej wędrówki.</string>
     <string name="photos_viewer_photograph_description">Fotografia</string>
 </resources>

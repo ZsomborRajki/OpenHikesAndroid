@@ -4,6 +4,8 @@ import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.model.LibraryRecoveryState
+import app.openhikes.core.model.RetainedLibraryState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -18,6 +20,21 @@ class FakeLibraryBackupRepository(private val fileName: String = "OpenHikes Libr
     val restoreUris = mutableListOf<String>()
 
     override val state: StateFlow<LibraryBackupState> = mutableState
+    override val recoveryState = MutableStateFlow<LibraryRecoveryState>(LibraryRecoveryState.Idle)
+    override val retainedLibrary = MutableStateFlow(RetainedLibraryState())
+    val recoveryUris = mutableListOf<String>()
+
+    override fun startRecovery(uriString: String): Boolean {
+        recoveryUris.add(uriString)
+        recoveryState.value = LibraryRecoveryState.Restoring
+        return true
+    }
+
+    override suspend fun refreshRetainedLibrary() = Unit
+
+    override fun deleteRetainedLibrary() {
+        retainedLibrary.value = RetainedLibraryState()
+    }
 
     override fun backupFileName(): String = fileName
 

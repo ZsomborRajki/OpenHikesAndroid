@@ -47,7 +47,7 @@
     <string name="settings_github">A projekt a GitHubon</string>
     <string name="settings_open_external_link">Böngészőben nyílik meg</string>
     <string name="settings_version_label">Verzió</string>
-    <string name="settings_about_footer">Visszajelzést küldhet vagy hibát jelenthet a GitHubon. Kérjük, adja meg a fenti verziót.</string>
+    <string name="settings_about_footer">Ha segítségre van szüksége, vagy visszajelzést szeretne küldeni, válassza a Támogatás lehetőséget. Kérjük, adja meg a fenti verziót.</string>
     <string name="settings_save_error_message">Nem sikerült menteni a beállítást. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="settings_save_error_retry">Újra</string>
     <string name="settings_save_error_dismiss">Bezárás</string>
@@ -130,6 +130,10 @@
     <string name="settings_restore_error_too_large">Ez a mentés túl nagy a visszaállításhoz. Szabadítson fel helyet, majd próbálja újra.</string>
     <string name="settings_restore_error_unreadable">Nem sikerült beolvasni ezt a mentést. Lehet, hogy sérült vagy hiányos.</string>
     <string name="settings_restore_error_save">Nem sikerült minden visszaállított túrát menteni. Ellenőrizze a szabad tárhelyet, majd indítsa újra a visszaállítást a többi túra hozzáadásához.</string>
+    <string name="settings_remove_recovery_files">Eredeti könyvtárfájlok törlése</string>
+    <string name="settings_recovery_files_summary">Ezek a fájlok megmaradtak, amikor a könyvtárát biztonsági mentésből helyreállította.</string>
+    <string name="settings_remove_recovery_confirm">Végleg törli a helyreállítás során félretett eredeti adatbázisokat és fotókat?</string>
+    <string name="settings_remove_recovery_failed">Nem sikerült az összes eredeti könyvtárfájlt törölni. Próbálja újra.</string>
     <string name="settings_library_unavailable_error">Az OpenHikes nem tudta megnyitni a mentett túráit, ezért a biztonsági mentés és a visszaállítás egyelőre ki van kapcsolva. A mentett túrák érintetlenek maradtak.</string>
     <string name="settings_backup_outcome_dismiss">Bezárás</string>
     <string name="settings_save_error_single_message">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>

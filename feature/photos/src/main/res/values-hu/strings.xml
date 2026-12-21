@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">A túra fotói</string>
     <string name="photo_discovery_add">Hozzáadás</string>
     <string name="photo_discovery_add_count">%1$d hozzáadása</string>
-    <string name="photo_discovery_searching">Keresés a fotókönyvtárában…</string>
+    <string name="photo_discovery_searching">A kiválasztott fotók párosítása…</string>
     <string name="photo_discovery_importing">%1$d / %2$d hozzáadása…</string>
     <string name="photo_discovery_select_all">Összes kijelölése</string>
     <string name="photo_discovery_deselect_all">Kijelölés megszüntetése</string>
@@ -40,18 +40,14 @@
         <item quantity="one">%2$d fotóból %1$d kiválasztva</item>
         <item quantity="other">%2$d fotóból %1$d kiválasztva</item>
     </plurals>
-    <string name="photo_discovery_footnote">Az egyes fotók készítési ideje és helye alapján egyeztetve. Semmi sem kerül hozzáadásra, amíg nem koppint a Hozzáadás gombra.</string>
+    <string name="photo_discovery_footnote">A fotók a készítés időpontja és a rendelkezésre álló helyadatok alapján kerülnek a térképre. A hozzáadáshoz koppintson a Hozzáadás gombra.</string>
     <string name="photo_discovery_import_failed">Néhány fotót nem sikerült hozzáadni. Próbálja újra hozzáadni őket.</string>
-    <string name="photo_discovery_empty_title">Nem található fotó</string>
-    <string name="photo_discovery_empty_body">A fotókönyvtárában semmi sem készült, amíg ezen a túrán volt – vagy ami készült, az már mind itt van.</string>
-    <string name="photo_discovery_limited_empty_title">Nincsenek megosztott fotók ebből a túrából</string>
-    <string name="photo_discovery_limited_empty_body">Az OpenHikes csak azokat a fotókat látja, amelyeket megosztott vele, és egyik sem a túra során készült. Ossza meg többet, és keressen újra.</string>
+    <string name="photo_discovery_empty_title">Nincs egyező fotó</string>
+    <string name="photo_discovery_empty_body">A kiválasztott fotók nem illenek ehhez a túrához, vagy már hozzá vannak adva. A túra adatlapjáról kézzel is hozzáadhat fotókat.</string>
+    <string name="photo_discovery_choose_body">Válassza ki a túrán készült fotókat. Hozzáadás előtt átnézheti a túrához illő képeket.</string>
+    <string name="photo_discovery_choose_button">Fotók kiválasztása</string>
+    <string name="photo_discovery_picker_failed">Néhány fotót nem sikerült megnyitni. Próbálja meg újra kiválasztani őket.</string>
     <string name="photo_discovery_select_more">További fotók kiválasztása…</string>
-    <string name="photo_discovery_denied_title">Fotóhozzáférés kikapcsolva</string>
-    <string name="photo_discovery_denied_body">Az OpenHikesnak hozzá kell férnie a fotókönyvtárához, hogy megtalálja a túra során készült képeket. Ezt a Beállításokban kapcsolhatja be.</string>
-    <string name="photo_discovery_open_settings">Beállítások megnyitása</string>
-    <string name="photo_discovery_restricted_title">A fotóhozzáférés nem érhető el</string>
-    <string name="photo_discovery_restricted_body">A fotókönyvtár-hozzáférés ki van kapcsolva ezen a készüléken, ezért az OpenHikes nem tud képeket keresni ehhez a túrához.</string>
     <string name="photo_discovery_unsupported_title">Ennek az útvonalnak nincsenek időadatai</string>
     <string name="photo_discovery_unsupported_body">A túra útvonala nem rögzíti, mikor ért el az egyes pontokhoz, ezért a fotók nem egyeztethetők vele idő alapján. Járja be az OpenHikesszal, és utána már igen.</string>
     <string name="photo_discovery_read_failed_title">Nem sikerült keresni</string>
@@ -62,6 +58,5 @@
     <string name="photo_discovery_evidence_time_and_place">idő és hely alapján is egyeztetve</string>
     <string name="photo_discovery_evidence_walk">elhelyezve aszerint, hogy hol tartott a túrán</string>
     <string name="photo_discovery_cell_description">Fotó, készült: %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">Az OpenHikes csak a megosztott fotókat látja. Osszon meg több fotót, hogy az alkalmazás további képeket kereshessen erről a túráról.</string>
     <string name="photos_viewer_photograph_description">Fénykép</string>
 </resources>

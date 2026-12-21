@@ -28,6 +28,9 @@ import org.maplibre.compose.util.MaplibreComposable
 internal object OpenHikesGroundPatternStyle {
     const val FOREST_MIN_ZOOM = 13f
     const val WETLAND_MIN_ZOOM = 10f
+    const val GRASS_MIN_ZOOM = 14f
+    const val GRASS_TILE_DP = 36f
+    const val GRASS_OPACITY = 0.38f
     const val SCRUB_MIN_ZOOM = 13f
     const val ROCK_MIN_ZOOM = 13f
     const val ORCHARD_MIN_ZOOM = 13f
@@ -46,6 +49,7 @@ internal object OpenHikesGroundPatternStyle {
 
     val FOREST_KINDS: List<String> = listOf("forest", "wood", "trees")
     val WETLAND_KINDS: List<String> = listOf("wetland", "mud", "marsh", "bog", "swamp")
+    val GRASS_KINDS = listOf("grassland", "meadow", "pasture")
     val SCRUB_KINDS: List<String> = listOf("scrub", "shrub")
     val ROCK_KINDS: List<String> = listOf("bare_rock", "scree", "shingle")
     val ORCHARD_KINDS: List<String> = listOf("orchard", "vineyard", "plant_nursery")
@@ -162,6 +166,20 @@ internal data class WetlandPatternPainter(private val ink: Color) : Painter() {
     }
 }
 
+/** Sparse blades on open ground, leaving garden and village-green fills plain. */
+internal data class GrassPatternPainter(private val ink: Color) : Painter() {
+    override val intrinsicSize: Size = Size.Unspecified
+
+    override fun DrawScope.onDraw() {
+        val unit = size.width / OpenHikesGroundPatternStyle.GRASS_TILE_DP
+        for (center in PatternGeometry.GRASS_TUFTS) {
+            val foot = center * unit
+            drawLine(ink, foot, foot + PatternGeometry.GRASS_LEFT * unit, unit)
+            drawLine(ink, foot, foot + PatternGeometry.GRASS_RIGHT * unit, unit)
+        }
+    }
+}
+
 /**
  * Clustered small bush tufts laid over scrub and shrub areas from zoom 13.
  */
@@ -257,6 +275,9 @@ private object PatternGeometry {
     const val MARSH_SIDE_HEIGHT = 0.75f
     const val MARSH_CENTER_HEIGHT = 0.90f
 
+    val GRASS_LEFT = Offset(-2f, -3f)
+    val GRASS_RIGHT = Offset(1f, -4f)
+    val GRASS_TUFTS = listOf(Offset(8f, 10f), Offset(26f, 28f))
     const val SCRUB_RADIUS = 0.055f
     const val SCRUB_X1 = 0.26f
     const val SCRUB_Y1 = 0.30f
@@ -315,6 +336,14 @@ private fun groundPatternSpecs(palette: OpenHikesVectorPalette): List<GroundPatt
         painter = WetlandPatternPainter(palette.patternWetland),
         tileDp = OpenHikesGroundPatternStyle.WETLAND_TILE_DP,
         opacity = OpenHikesGroundPatternStyle.WETLAND_OPACITY
+    ),
+    GroundPatternSpec(
+        id = "openhikes-pattern-grassland",
+        minZoom = OpenHikesGroundPatternStyle.GRASS_MIN_ZOOM,
+        kinds = OpenHikesGroundPatternStyle.GRASS_KINDS,
+        painter = GrassPatternPainter(palette.patternScrub),
+        tileDp = OpenHikesGroundPatternStyle.GRASS_TILE_DP,
+        opacity = OpenHikesGroundPatternStyle.GRASS_OPACITY
     ),
     GroundPatternSpec(
         id = "openhikes-pattern-scrub",

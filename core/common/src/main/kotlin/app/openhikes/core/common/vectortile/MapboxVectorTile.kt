@@ -50,6 +50,15 @@ class MvtFeature(
 ) {
     fun string(key: String): String? = (properties[key] as? MvtValue.Text)?.value
 
+    fun number(key: String): Double? = when (val value = properties[key]) {
+        is MvtValue.DoubleNum -> value.value
+        is MvtValue.FloatNum -> value.value.toDouble()
+        is MvtValue.IntNum -> value.value.toDouble()
+        is MvtValue.UintNum -> value.value.toDouble()
+        is MvtValue.SintNum -> value.value.toDouble()
+        else -> null
+    }
+
     fun boolean(key: String): Boolean = when (val value = properties[key]) {
         is MvtValue.Bool -> value.value
         is MvtValue.IntNum -> value.value != 0L

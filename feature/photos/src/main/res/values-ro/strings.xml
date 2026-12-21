@@ -32,7 +32,7 @@
     <string name="photo_discovery_title">Pozele acestei drumeții</string>
     <string name="photo_discovery_add">Adăugați</string>
     <string name="photo_discovery_add_count">Adăugați %1$d</string>
-    <string name="photo_discovery_searching">Se caută în biblioteca foto…</string>
+    <string name="photo_discovery_searching">Se asociază pozele selectate…</string>
     <string name="photo_discovery_importing">Se adaugă %1$d din %2$d…</string>
     <string name="photo_discovery_select_all">Selectați tot</string>
     <string name="photo_discovery_deselect_all">Deselectați tot</string>
@@ -41,18 +41,14 @@
         <item quantity="few">%1$d din %2$d selectate</item>
         <item quantity="other">%1$d din %2$d selectate</item>
     </plurals>
-    <string name="photo_discovery_footnote">Potrivite după ora și locul în care a fost făcută fiecare poză. Nu se adaugă nimic până nu apăsați „Adăugați”.</string>
+    <string name="photo_discovery_footnote">Pozele se asociază după ora la care au fost făcute și după locație, dacă este disponibilă. Pozele se adaugă doar când apăsați Adăugați.</string>
     <string name="photo_discovery_import_failed">Unele poze nu au putut fi adăugate. Încercați să le adăugați din nou.</string>
-    <string name="photo_discovery_empty_title">Nu s-au găsit poze</string>
-    <string name="photo_discovery_empty_body">Nicio poză din biblioteca foto nu a fost făcută în timpul acestei drumeții – sau toate cele făcute atunci sunt deja aici.</string>
-    <string name="photo_discovery_limited_empty_title">Nicio poză partajată din această drumeție</string>
-    <string name="photo_discovery_limited_empty_body">OpenHikes poate vedea doar pozele la care i-ați permis accesul și niciuna dintre ele nu a fost făcută în timpul acestei drumeții. Permiteți accesul la mai multe poze pentru a căuta din nou.</string>
+    <string name="photo_discovery_empty_title">Nicio poză potrivită</string>
+    <string name="photo_discovery_empty_body">Pozele selectate nu se potrivesc cu această drumeție sau au fost deja adăugate. Puteți adăuga poze și manual, din pagina drumeției.</string>
+    <string name="photo_discovery_choose_body">Alegeți pozele făcute în această drumeție. Puteți verifica ce poze se potrivesc înainte de a le adăuga.</string>
+    <string name="photo_discovery_choose_button">Alegeți poze</string>
+    <string name="photo_discovery_picker_failed">Unele poze nu au putut fi deschise. Încercați să le selectați din nou.</string>
     <string name="photo_discovery_select_more">Selectați mai multe poze…</string>
-    <string name="photo_discovery_denied_title">Acces la poze dezactivat</string>
-    <string name="photo_discovery_denied_body">OpenHikes trebuie să citească biblioteca foto pentru a găsi pozele făcute în timpul acestei drumeții. Puteți activa accesul în Setări.</string>
-    <string name="photo_discovery_open_settings">Deschideți setările</string>
-    <string name="photo_discovery_restricted_title">Acces la poze indisponibil</string>
-    <string name="photo_discovery_restricted_body">Accesul la biblioteca foto este dezactivat pe acest dispozitiv, deci OpenHikes nu poate căuta poze din această drumeție.</string>
     <string name="photo_discovery_unsupported_title">Rută fără marcaje de timp</string>
     <string name="photo_discovery_unsupported_body">Ruta acestei drumeții nu înregistrează momentul în care a fost atins fiecare punct, așa că pozele nu pot fi asociate cu ea după oră. Faceți drumeția cu OpenHikes și asocierea va fi posibilă.</string>
     <string name="photo_discovery_read_failed_title">Nu s-a putut căuta</string>
@@ -63,6 +59,5 @@
     <string name="photo_discovery_evidence_time_and_place">asociată după oră și loc</string>
     <string name="photo_discovery_evidence_walk">plasată după progresul drumeției</string>
     <string name="photo_discovery_cell_description">Poză făcută la %1$s, %2$s</string>
-    <string name="photo_discovery_limited_results_body">OpenHikes vede doar fotografiile pe care i le-ai permis. Permite mai multe ca să cauți altele din această drumeție.</string>
     <string name="photos_viewer_photograph_description">Fotografie</string>
 </resources>

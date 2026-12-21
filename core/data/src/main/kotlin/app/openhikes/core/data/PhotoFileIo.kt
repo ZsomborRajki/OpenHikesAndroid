@@ -20,7 +20,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
@@ -111,72 +110,15 @@ internal class AndroidPhotoFileIo(
             )
         }
 
+    private val documents = ExportDocumentWriter(context, ioDispatcher)
+
     override suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit> =
-        writeStreamToUri(uriString) { output ->
-            output.write(bytes)
-            output.flush()
-        }
+        documents.write(uriString) { output -> output.write(bytes) }
 
     override suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> =
-        withContext(ioDispatcher) {
-            var opened = false
-            var succeeded = false
-            try {
-                val uri = uriString.toUri()
-                val stream = context.contentResolver.openOutputStream(uri, "w")
-                    ?: context.contentResolver.openOutputStream(uri)
-                    ?: throw IOException("Unable to open output stream for $uriString")
-                opened = true
-                stream.use { output ->
-                    writer(output)
-                    output.flush()
-                }
-                succeeded = true
-                Result.success(Unit)
-            } catch (error: IOException) {
-                Result.failure(error)
-            } catch (error: IllegalStateException) {
-                Result.failure(error)
-            } catch (error: SecurityException) {
-                Result.failure(error)
-            } catch (error: IllegalArgumentException) {
-                Result.failure(error)
-            } finally {
-                if (!succeeded) {
-                    withContext(NonCancellable) {
-                        if (opened) deleteUriInternal(uriString) else deleteIfEmptyInternal(uriString)
-                    }
-                }
-            }
-        }
+        documents.write(uriString, writer)
 
-    override suspend fun deleteUriIfEmpty(uriString: String) {
-        withContext(ioDispatcher) { deleteIfEmptyInternal(uriString) }
-    }
-
-    private fun deleteIfEmptyInternal(uriString: String) {
-        val uri = runCatching { uriString.toUri() }.getOrNull() ?: return
-        val isEmpty = if (uri.scheme == "file") {
-            uri.path?.let { File(it) }?.let { it.isFile && it.length() == 0L } == true
-        } else {
-            runCatching { context.contentResolver.openInputStream(uri)?.use { it.read() < 0 } }.getOrNull() == true
-        }
-        if (isEmpty) deleteUriInternal(uriString)
-    }
-
-    private fun deleteUriInternal(uriString: String) {
-        val uri = runCatching { uriString.toUri() }.getOrNull() ?: return
-        if (uri.scheme == "file") {
-            uri.path?.let { File(it).delete() }
-            return
-        }
-        val deletedDoc = runCatching {
-            DocumentsContract.deleteDocument(context.contentResolver, uri)
-        }.getOrDefault(false)
-        if (!deletedDoc) {
-            runCatching { context.contentResolver.delete(uri, null, null) }
-        }
-    }
+    override suspend fun deleteUriIfEmpty(uriString: String) = documents.deleteIfEmpty(uriString)
 
     private suspend fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray? = try {
         context.contentResolver.openInputStream(uri)?.use { stream ->

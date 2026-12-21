@@ -8,8 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,8 +34,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,23 +64,39 @@ private val PhotoCalloutCardElevation = 6.dp
 @Composable
 internal fun MapOverlayScope.TrailPhotosInteractiveOverlay(
     trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
-    interactionHandlerProvider: () -> TrailPhotosMapInteractionHandler?
+    interactionHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
+    viewportPadding: PaddingValues,
+    cameraFocusPadding: PaddingValues,
+    sheetTopProvider: () -> Float
 ) {
     val overlay by trailPhotosOverlayState.collectAsStateWithLifecycle()
     val current = overlay?.takeIf { it.hasVisibleContent } ?: return
     val currentHandlerProvider by rememberUpdatedState(interactionHandlerProvider)
+    val targets = remember { MapMarkerTargets() }
+    val usablePadding = remember(viewportPadding, cameraFocusPadding) { viewportPadding + cameraFocusPadding }
+    TrackSheetTop(targets = targets, sheetTopProvider = sheetTopProvider)
 
-    current.pins.forEach { item ->
-        MapPhotoPinMarker(
+    current.pins.forEachIndexed { index, item ->
+        PhotoPinTarget(
             item = item,
             isSelected = item.id == current.selectedPinId,
-            onClick = { currentHandlerProvider()?.onTapPhotoPin(item.id) }
+            targets = targets,
+            stackIndex = index,
+            usablePadding = usablePadding,
+            onClick = { currentHandlerProvider()?.onTapPhotoPin(item.id) },
+            modifier = Modifier.placedAt(
+                position = Position(longitude = item.coordinate.longitude, latitude = item.coordinate.latitude),
+                alignment = Alignment.Center
+            )
         )
     }
 
     current.selectedPin?.let { selected ->
         MapPhotoPinCallout(
             item = selected,
+            targets = targets,
+            stackIndex = current.pins.size,
+            usablePadding = usablePadding,
             handlerProvider = { currentHandlerProvider() },
             onOpenPhoto = { currentHandlerProvider()?.onTapPhotoCallout(selected.pin.photo.id) }
         )
@@ -87,26 +104,29 @@ internal fun MapOverlayScope.TrailPhotosInteractiveOverlay(
 }
 
 @Composable
-private fun MapOverlayScope.MapPhotoPinMarker(item: MapPhotoPinItem, isSelected: Boolean, onClick: () -> Unit) {
+internal fun PhotoPinTarget(
+    item: MapPhotoPinItem,
+    isSelected: Boolean,
+    targets: MapMarkerTargets,
+    stackIndex: Int,
+    usablePadding: PaddingValues,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val pinColor = parseHexColorOrDefault(item.tintHex, MaterialTheme.colorScheme.primary)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .placedAt(
-                position = Position(
-                    longitude = item.coordinate.longitude,
-                    latitude = item.coordinate.latitude
-                ),
-                alignment = Alignment.Center
-            )
+        modifier = modifier
             .size(PhotoPinTouchTargetSize)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = item.spokenLabel
-                role = Role.Button
-                selected = isSelected
-            }
             .testTag(OpenHikesTestTags.PHOTO_PIN)
+            .accessibleMapMarker(
+                targets = targets,
+                stackIndex = stackIndex,
+                usablePadding = usablePadding,
+                label = item.spokenLabel
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { selected = isSelected }
     ) {
         Surface(
             color = pinColor,
@@ -130,6 +150,9 @@ private fun MapOverlayScope.MapPhotoPinMarker(item: MapPhotoPinItem, isSelected:
 @Composable
 private fun MapOverlayScope.MapPhotoPinCallout(
     item: MapPhotoPinItem,
+    targets: MapMarkerTargets,
+    stackIndex: Int,
+    usablePadding: PaddingValues,
     handlerProvider: () -> TrailPhotosMapInteractionHandler?,
     onOpenPhoto: () -> Unit
 ) {
@@ -147,12 +170,14 @@ private fun MapOverlayScope.MapPhotoPinCallout(
                 alignment = Alignment.BottomCenter
             )
             .offset(y = PhotoCalloutVerticalOffset)
-            .clickable(role = Role.Button, onClick = onOpenPhoto)
-            .semantics {
-                contentDescription = item.previewAccessibilityLabel
-                role = Role.Button
-            }
             .testTag(OpenHikesTestTags.PHOTO_PIN_PREVIEW)
+            .accessibleMapMarker(
+                targets = targets,
+                stackIndex = stackIndex,
+                usablePadding = usablePadding,
+                label = item.previewAccessibilityLabel
+            )
+            .clickable(role = Role.Button, onClick = onOpenPhoto)
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),

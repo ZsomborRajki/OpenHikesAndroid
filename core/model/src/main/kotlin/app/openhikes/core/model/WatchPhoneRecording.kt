@@ -47,7 +47,8 @@ enum class WatchPhoneRecordingState(val wireKey: String) {
  * saw and refuses a press meant for one that has since ended.
  *
  * [updatedAtEpochMillis] is the phone's clock. The watch compares it only with other readings from
- * the same phone, never with its own clock.
+ * the same phone, never with its own clock. [recordingEnded] marks the idle push after an active
+ * reading. An ordinary idle answer does not mark a stop.
  */
 data class WatchPhoneRecording(
     val state: WatchPhoneRecordingState,
@@ -58,7 +59,8 @@ data class WatchPhoneRecording(
     val isTrailNameStale: Boolean = false,
     val isAutoPaused: Boolean = false,
     val updatedAtEpochMillis: Long,
-    val recordingToken: String? = null
+    val recordingToken: String? = null,
+    val recordingEnded: Boolean = false
 ) {
     val isActive: Boolean
         get() = state.isActive

@@ -57,6 +57,8 @@
     <string name="recording_kept_unreadable_body">OpenHikes nije mogao pročitati turu koja čeka na ovom uređaju. Ostaje kakva jest, a OpenHikes pokušava ponovno pri svakom otvaranju, ili kad dodirnete Pokušaj ponovno. Do tada ne možete snimiti drugu turu jer bi je zamijenila. Odbacite je da biste snimili novu turu.</string>
     <string name="recording_kept_actions_hint">Podijelite je kao GPX datoteku da odmah zadržite kopiju; ona ostaje ovdje. Odbacite je da biste umjesto nje snimili novu turu.</string>
     <string name="recording_kept_share_gpx">Podijeli GPX datoteku</string>
+    <string name="recording_kept_share_without_photos">GPX datoteka sadrži rutu i dostupna mjesta. Fotografije i njihove lokacije nisu uključene.</string>
+    <string name="recording_kept_share_track_only">GPX datoteka sadrži samo rutu. Mjesta nisu dostupna. Fotografije i njihove lokacije nisu uključene.</string>
     <string name="recording_kept_share_failed">Turu nije moguće pripremiti za dijeljenje. Pokušajte ponovno.</string>
     <string name="recording_kept_discard_title">Odbaciti ovu turu?</string>
     <string name="recording_kept_discard_body">“%1$s” bit će uklonjena s ovog uređaja i neće biti dodana spremljenim turama. Ovo se ne može poništiti.</string>

@@ -78,6 +78,7 @@
     <string name="hikes_control_save_failed_error">No se pudo guardar «%1$s». Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
     <string name="hikes_control_save_try_again">Reintentar</string>
     <string name="hikes_export_failed_error">No se ha podido exportar este archivo GPX. Vuelve a intentarlo.</string>
+    <string name="hikes_export_expired_error">Esta exportación ha caducado. Vuelve a elegir Guardar en Archivos.</string>
     <string name="hikes_export_success_message">Archivo GPX guardado.</string>
     <string name="hike_detail_not_found">Esta excursión ya no está en tu biblioteca.</string>
     <string name="hike_detail_zoom_to_route">Ampliar a la ruta</string>
@@ -299,6 +300,10 @@
     <string name="hike_archive_no_photos_share_body">Ninguna foto de esta excursión está en este dispositivo. Aún puedes compartir el archivo GPX en su lugar.</string>
     <string name="hike_detail_share_picture">Compartir imagen</string>
     <string name="hike_detail_share_sheet_title">Compartir excursión</string>
+    <string name="hike_gpx_limit_title">El GPX supera los límites de importación</string>
+    <string name="hike_gpx_limit_body">OpenHikes no puede volver a abrir este GPX porque supera el límite de tamaño de archivo o de número de puntos. Aun así, puedes exportar el archivo completo para usarlo en otro lugar.</string>
+    <string name="hike_gpx_limit_save_full">Guardar GPX completo</string>
+    <string name="hike_gpx_limit_share_full">Compartir GPX completo</string>
     <string name="hike_detail_offline_paused_conserving">La descarga está en pausa hasta que se desactive el ahorro de batería y el dispositivo se enfríe. Después continuará sola.</string>
     <string name="hike_detail_community_photos_try_again">Reintentar</string>
     <plurals name="hike_detail_community_photos_missing">

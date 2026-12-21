@@ -8,6 +8,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.PlaceSearchOutage
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphEdge
 import app.openhikes.core.model.TrailGraphEdgeId
@@ -28,6 +29,21 @@ import org.junit.Test
 class LocalTrailStopGroundTest {
     private val dispatcher = StandardTestDispatcher()
     private val hut = GeoCoordinate(latitude = 47.7225, longitude = 12.8301)
+
+    @Test
+    fun drawingFindsOnlyNamedPlacesOnTheLineEvenWhenOnlyKeptSquaresAnswer() = runTest(dispatcher) {
+        val squares = RecordingPlaceSquares(
+            PlaceSquaresAnswer.Unreachable(PlaceSearchOutage.OFFLINE),
+            kept = listOf(place("Lakeshore Hut", hut), place("", hut), place("Peak", hut.copy(longitude = 12.84)))
+        )
+        val line = listOf(-0.005, 0.005).map { RouteCoordinate(hut.latitude + it, hut.longitude) }
+        val stops = ground(squares).placesAlong(line)
+        assertThat(stops.map { it.place.name }).containsExactly("Lakeshore Hut")
+        assertThat(stops.single().anchor?.distanceAlongRouteMeters).isWithin(2.0).of(556.0)
+        assertThat(squares.squareSearches).isEqualTo(1)
+        assertThat(squares.keptSearches).isEqualTo(1)
+        assertThat(squares.lastSymbols).containsExactlyElementsIn(TrailPlaceSymbol.entries)
+    }
 
     @Test
     fun aMappedHutBesideTheStopNamesItFromThePlaceSquares() = runTest(dispatcher) {

@@ -77,6 +77,7 @@
     <string name="hikes_control_save_failed_error">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="hikes_control_save_try_again">Újrapróbálkozás</string>
     <string name="hikes_export_failed_error">Nem sikerült exportálni ezt a GPX-fájlt. Próbálja újra.</string>
+    <string name="hikes_export_expired_error">Az exportálási kérelem lejárt. Válassza újra a mentést a Fájlokba.</string>
     <string name="hikes_export_success_message">GPX-fájl mentve.</string>
     <string name="hike_detail_not_found">Ez a túra már nincs a könyvtárában.</string>
     <string name="hike_detail_zoom_to_route">Nagyítás az útvonalra</string>
@@ -279,6 +280,10 @@
     <string name="hike_archive_no_photos_share_body">A túra egyik fotója sincs ezen a készüléken. A GPX-fájlt így is megoszthatja.</string>
     <string name="hike_detail_share_picture">Kép megosztása</string>
     <string name="hike_detail_share_sheet_title">Túra megosztása</string>
+    <string name="hike_gpx_limit_title">A GPX-fájl túllépi az importálási korlátokat</string>
+    <string name="hike_gpx_limit_body">Az OpenHikes nem tudja újra megnyitni ezt a GPX-fájlt, mert a fájl mérete vagy a pontok száma meghaladja a megengedett értéket. A teljes fájlt továbbra is exportálhatja más alkalmazásban való használatra.</string>
+    <string name="hike_gpx_limit_save_full">Teljes GPX-fájl mentése</string>
+    <string name="hike_gpx_limit_share_full">Teljes GPX-fájl megosztása</string>
     <string name="hike_detail_offline_paused_conserving">A letöltés szünetel, amíg az akkumulátorkímélő ki nem kapcsol és az eszköz le nem hűl, aztán magától folytatódik.</string>
     <string name="hike_detail_community_photos_try_again">Újra</string>
     <plurals name="hike_detail_community_photos_missing">

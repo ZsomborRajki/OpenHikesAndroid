@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="trail_draw_route">Kreslit trasu</string>
+    <string name="trail_draw_hint">Trasu kreslete jedním prstem. Mapu posouvejte dvěma.</string>
     <string name="trail_maker_title">Nová trasa</string>
     <string name="trail_maker_save_description">Uložit trasu</string>
     <string name="trail_maker_close_description">Zavřít tvůrce tras</string>

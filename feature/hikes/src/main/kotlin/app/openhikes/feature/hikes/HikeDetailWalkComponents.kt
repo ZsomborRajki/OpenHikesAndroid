@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -209,8 +211,21 @@ internal fun HikeDetailSegmentRow(
     }
 }
 
+/** Start Hike stays pinned while the hiker browses below the progress card. */
+@Composable
+internal fun ShowRouteOverviewWhenWalkStarts(uiState: HikeDetailUiState, listState: LazyListState) {
+    var wasWalking by remember(uiState.hikeId) { mutableStateOf(uiState.isWalkingThisHike) }
+    LaunchedEffect(uiState.isWalkingThisHike) {
+        val isBrowsingDetails = uiState.selectedTab == HikeDetailTab.DETAILS && !uiState.isRenaming
+        if (uiState.isWalkingThisHike && !wasWalking && isBrowsingDetails) {
+            listState.requestScrollToItem(0)
+        }
+        wasWalking = uiState.isWalkingThisHike
+    }
+}
+
 /**
- * Live trail-following status card displayed above both Details and History tabs while a walk
+ * Live trail-following status card displayed on both the Details and History tabs while a walk
  * is active or paused on this hike. High-frequency progress and 1 Hz elapsed time are read
  * inside isolated leaf composables.
  */

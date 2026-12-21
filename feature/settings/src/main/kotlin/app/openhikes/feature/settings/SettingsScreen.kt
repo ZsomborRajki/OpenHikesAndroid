@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationCredit
@@ -86,7 +87,7 @@ fun SettingsRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     val backupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(LIBRARY_BACKUP_MIME_TYPE)
+        contract = ActivityResultContracts.CreateDocument(LibraryBackupRepository.MIME_TYPE)
     ) { uri -> viewModel.onBackupDestinationPicked(uri?.toString()) }
     val restoreLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -139,8 +140,9 @@ fun SettingsRoute(
         onOpenOfflineMaps = onOpenOfflineMaps,
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
         onBackUpLibrary = { backupLauncher.launch(viewModel.backupFileName()) },
-        onRestoreLibrary = { restoreLauncher.launch(LIBRARY_BACKUP_PICKER_TYPES) },
+        onRestoreLibrary = { restoreLauncher.launch(LibraryBackupRepository.pickerTypes()) },
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
+        onDeleteRetainedLibrary = viewModel::onDeleteRetainedLibrary,
         onClearMapCache = viewModel::onClearMapCache,
         onAutoSaveTilesChange = viewModel::onAutoSaveTilesChange,
         onDeleteAllKeptTiles = viewModel::onDeleteAllKeptTiles,
@@ -150,16 +152,6 @@ fun SettingsRoute(
         backgroundTracking = backgroundTracking
     )
 }
-
-private const val LIBRARY_BACKUP_MIME_TYPE = "application/zip"
-
-/** Providers label zips inconsistently, so the restore picker accepts the common spellings. */
-private val LIBRARY_BACKUP_PICKER_TYPES = arrayOf(
-    LIBRARY_BACKUP_MIME_TYPE,
-    "application/x-zip-compressed",
-    "application/x-zip",
-    "application/octet-stream"
-)
 
 /**
  * Stateless Material 3 Expressive settings screen used in runtime, previews, and tests.
@@ -182,6 +174,7 @@ fun SettingsScreen(
     onBackUpLibrary: () -> Unit = {},
     onRestoreLibrary: () -> Unit = {},
     onDismissLibraryBackupOutcome: () -> Unit = {},
+    onDeleteRetainedLibrary: () -> Unit = {},
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
     onClearMapCache: () -> Unit = {},
     onCommonsPhotosChange: (Boolean) -> Unit = {},
@@ -223,6 +216,7 @@ fun SettingsScreen(
             onBackUpLibrary = onBackUpLibrary,
             onRestoreLibrary = onRestoreLibrary,
             onDismissLibraryBackupOutcome = onDismissLibraryBackupOutcome,
+            onDeleteRetainedLibrary = onDeleteRetainedLibrary,
             onClearMapCache = onClearMapCache,
             onAutoSaveTilesChange = onAutoSaveTilesChange,
             onDeleteAllKeptTiles = onDeleteAllKeptTiles,
@@ -251,6 +245,7 @@ private fun SettingsPreferenceList(
     onBackUpLibrary: () -> Unit,
     onRestoreLibrary: () -> Unit,
     onDismissLibraryBackupOutcome: () -> Unit,
+    onDeleteRetainedLibrary: () -> Unit,
     onClearMapCache: () -> Unit,
     onAutoSaveTilesChange: (Boolean) -> Unit,
     onDeleteAllKeptTiles: () -> Unit,
@@ -322,7 +317,9 @@ private fun SettingsPreferenceList(
                 hasHikes = uiState.hasHikes,
                 onBackUpLibrary = onBackUpLibrary,
                 onRestoreLibrary = onRestoreLibrary,
-                onDismissOutcome = onDismissLibraryBackupOutcome
+                onDismissOutcome = onDismissLibraryBackupOutcome,
+                retainedLibrary = uiState.retainedLibrary,
+                onDeleteRetainedLibrary = onDeleteRetainedLibrary
             )
         }
         item(key = "about") {

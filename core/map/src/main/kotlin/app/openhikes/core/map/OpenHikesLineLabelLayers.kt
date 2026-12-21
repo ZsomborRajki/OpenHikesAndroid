@@ -86,8 +86,8 @@ internal object OpenHikesLineLabelStyle {
     const val SIZE_ZOOM_MID = 15
     const val SIZE_ZOOM_HIGH = 17
 
-    /** How far a name is repeated along a long line: Carto's 300 pixels for a street. */
-    const val NAME_SPACING_DP = 300f
+    /** Give MapLibre a second chance to place a street name between nearby shops and route signs. */
+    const val NAME_SPACING_DP = 220f
 
     /** How far apart a road's plates stand: iOS's 380, half Carto's `@shield-spacing`. */
     const val PLATE_SPACING_DP = 380f
@@ -95,7 +95,7 @@ internal object OpenHikesLineLabelStyle {
     /** The sharpest turn from one letter to the next a name follows, in degrees. */
     const val NAME_MAX_ANGLE_DEGREES = 30f
     const val BESIDE_OFFSET_EM = 0.9f
-    const val NAME_PADDING_DP = 2f
+    const val NAME_PADDING_DP = 1f
     const val PLATE_PADDING_DP = 8f
 
     /** Around a plate's letters, inside its edge, and its corners. */

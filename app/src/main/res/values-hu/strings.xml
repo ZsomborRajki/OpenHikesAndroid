@@ -43,6 +43,9 @@
     <string name="library_storage_temporary_body">Az OpenHikes nem tudta megnyitni a mentett túráit. Ez az indítás ideiglenes tárhelyet használ, ezért a módosítások nem maradnak meg az újraindítás után. A meglévő adatok érintetlenek maradtak.</string>
     <string name="library_storage_temporary_recording">Egy kivétel van: a most rögzített túra ezen a készüléken marad, és magától bekerül a mentett túrák közé, amikor az OpenHikes újra meg tudja nyitni őket. Egyszerre csak egy túra várhat így, ezért másikat csak azután rögzíthet, hogy ez bekerült a mentett túrák közé, vagy elvetette.</string>
     <string name="library_storage_temporary_dismiss">OK</string>
+    <string name="library_recovery_offer">A könyvtárfájl sérült. Válasszon egy OpenHikes-biztonsági mentést a túrái visszaállításához. Az eredeti fájlokat később a Beállításokban törölheti.</string>
+    <string name="library_recovery_ready">A biztonsági mentés visszaállt. A túrái az OpenHikes következő indításakor jelennek meg.</string>
+    <string name="library_recovery_failed">Nem sikerült helyreállítani a könyvtárat. Az eredeti fájlok megmaradtak.</string>
     <string name="map_search_area_label">Keresés ezen a területen</string>
     <string name="map_search_area_searching">Keresés…</string>
     <string name="walk_started_pill_label">Túra elindítva ezen az útvonalon: %1$s</string>

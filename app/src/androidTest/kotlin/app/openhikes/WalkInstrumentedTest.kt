@@ -82,6 +82,7 @@ class WalkInstrumentedTest {
             assertThat(seededWalk.endReason).isEqualTo(TrailWalkEndReason.ENDED)
             assertThat(seededWalk.coveredFraction).isWithin(FRACTION_TOLERANCE).of(HALF_LOOP_FRACTION)
 
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("segment_tabs")
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SEGMENT_HISTORY).performClick()
             // The active walk card sits above the history and the list is lazy, so on a phone's
             // half-height sheet the walk's row is not composed until the list scrolls to it.

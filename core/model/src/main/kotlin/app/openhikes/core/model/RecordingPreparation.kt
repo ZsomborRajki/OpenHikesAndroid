@@ -52,7 +52,7 @@ object RecordingPreparation {
         gapDistances: Map<Int, GapDistanceEvidence> = emptyMap(),
         routeChoices: Map<Int, TrailRouteChoice> = emptyMap()
     ): RecordingPreparationResult {
-        val normalized = normalizedPoints(points)
+        val normalized = normalizedForSave(points)
         if (!hasDrawableLeg(normalized)) return RecordingPreparationResult.TooShort
         val match = graph?.let { trailGraph ->
             TrailMatcher.match(points = normalized, graph = trailGraph, gapDistances = gapDistances)
@@ -77,7 +77,7 @@ object RecordingPreparation {
         graph: TrailGraph? = null,
         gapDistances: Map<Int, GapDistanceEvidence> = emptyMap()
     ): RecordingPreparationResult {
-        val normalized = normalizedPoints(points)
+        val normalized = normalizedForSave(points)
         if (!hasDrawableLeg(normalized)) return RecordingPreparationResult.TooShort
         val match = graph?.let { trailGraph ->
             TrailMatcher.match(points = normalized, graph = trailGraph, gapDistances = gapDistances)
@@ -168,6 +168,13 @@ object RecordingPreparation {
             shape = RouteShape.of(route)
         )
     }
+
+    private fun normalizedForSave(points: List<RecordingPoint>): List<RecordingPoint> =
+        PlausibleElevation.clearingPlaceholderZeros(
+            points = normalizedPoints(points),
+            elevationOf = { point -> if (point.hasFlag(RecordingPointFlags.CARRIED)) null else point.elevationMeters },
+            clearElevation = { it.copy(elevationMeters = null) }
+        )
 
     fun normalizedPoints(points: List<RecordingPoint>): List<RecordingPoint> {
         if (points.isEmpty()) return emptyList()

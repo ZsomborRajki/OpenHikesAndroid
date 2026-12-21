@@ -22,6 +22,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.model.TrailStroke
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -34,6 +35,41 @@ import org.robolectric.RobolectricTestRunner
 class TrailDraftMapGesturesTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun drawingCommitsOnLiftAndALateSecondFingerCancelsTheWholeLine() {
+        val strokes = mutableListOf<TrailStroke>()
+        composeRule.setContent {
+            TrailDrawingSurface(
+                project = { GeoCoordinate(47.0 + it.y * 0.0001, 12.0 + it.x * 0.0001) },
+                metersPerDp = { 2.0 },
+                onStroke = { strokes.add(it) },
+                modifier = Modifier.size(300.dp).testTag("drawing")
+            )
+        }
+        val surface = composeRule.onNodeWithTag("drawing")
+        surface.performTouchInput {
+            down(Offset(10f, 20f))
+            up()
+            down(0, Offset(10f, 20f))
+            moveBy(0, Offset(90f, 20f))
+            down(1, Offset(60f, 100f))
+            moveBy(1, Offset(40f, 20f))
+            up(1)
+            up(0)
+            down(Offset(10f, 20f))
+            moveBy(Offset(90f, 20f))
+        }
+        composeRule.runOnIdle { assertThat(strokes).isEmpty() }
+        surface.performTouchInput {
+            moveBy(Offset(0f, 60f))
+            up()
+        }
+        composeRule.runOnIdle {
+            assertThat(strokes.single().coordinates).hasSize(3)
+            assertThat(strokes.single().reachMeters).isEqualTo(60.0)
+        }
+    }
 
     @Test
     fun longPressDropsPinWithNearestLegHitWhileShortTapAndPanDoNot() {
