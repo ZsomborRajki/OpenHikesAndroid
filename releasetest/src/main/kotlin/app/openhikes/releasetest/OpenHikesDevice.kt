@@ -251,11 +251,9 @@ class OpenHikesDevice(
 
     /** Waits until what [band] of the map shows is [accepted], saying what it last showed if it never is. */
     private fun awaitMapBand(what: String, band: Rect, accepted: (BandColors) -> Boolean) {
-        val background = AppMapLook.DEFAULT_STYLE_BACKGROUND_RGB
-        val hikeLine = AppMapLook.HIKE_LINE_PALETTE_RGB
         var last: BandColors? = null
         val met = errorDialogs.waitFor(LAUNCH_TIMEOUT_MILLIS) {
-            val colors = ScreenColors.inBand(instrumentation.uiAutomation, band, background, hikeLine)
+            val colors = ScreenColors.inBand(instrumentation.uiAutomation, band)
             last = colors
             accepted(colors)
         }
