@@ -156,6 +156,32 @@ class OpenHikesAddressLabelComposerTest {
     }
 
     @Test
+    fun writesTheBuildingNameAgainAfterTheSameNamedPointLabelExpires() {
+        val extras = tile(
+            "pois" to listOf(point(2000, 2000, "kind" to "school", "name" to "Academy", "area" to 0.000002)),
+            "building_names" to listOf(point(2010, 2005, "name" to "Academy", "area" to 0.00002))
+        )
+        val layers = MapboxVectorTile.decode(
+            OpenHikesLabelTileComposer.compose(
+                basemapBytes = byteArrayOf(),
+                extrasBytes = extras,
+                language = "en",
+                heightText = { "" }
+            )
+        ).layers
+        fun visibility(feature: MvtFeature) = feature.number("min_zoom") to feature.number("max_zoom")
+
+        val area = layers.getValue(OpenHikesLabelTileComposer.OUTPUT_LAYER).features.single()
+        assertThat(visibility(area)).isEqualTo(15.0 to 19.0)
+        val buildings = layers.getValue(OpenHikesAddressLabelComposer.OUTPUT_BUILDING_NAMES).features
+        assertThat(buildings.map { it.string("label") }.distinct()).containsExactly("Academy")
+        assertThat(buildings.map(::visibility)).containsExactly(
+            13.0 to 15.0,
+            19.0 to OpenHikesLabelCategory.NO_LAST_ZOOM.toDouble()
+        ).inOrder()
+    }
+
+    @Test
     fun labelTileCarriesBuildingNamesAndHouseNumbersAlongsidePointLabels() {
         val basemap = tile(
             "buildings" to listOf(point(400, 400, "kind" to "address", "addr_housenumber" to "12B")),

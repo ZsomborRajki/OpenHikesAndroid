@@ -40,10 +40,10 @@ object OpenHikesAddressLabelComposer {
     const val BUILDING_MIN_PIXELS = 3000.0
 
     /**
-     * How near a same-named POI label takes over a building's own name, from the zoom the POI's is
-     * written at, in style-tile pixels (256px tile): matches iOS `VectorTileBuildingNames.reach`.
+     * How near a same-named POI label takes over a building's own name, in map dp.
+     * Matches iOS `VectorTileBuildingNames.reach` at the same ground scale.
      */
-    const val DEDUP_REACH_STYLE_PX = 48.0
+    const val DEDUP_REACH_DP = 48.0
 
     private const val MAP_TILE_DP = 512.0
     private const val LONGEST_UNSHORTENED = 10
@@ -119,9 +119,8 @@ object OpenHikesAddressLabelComposer {
 
     /**
      * Extracts named buildings from extras `building_names`, computing area-based `min_zoom`,
-     * sorting largest buildings first, and giving way to a same-named point label near it from
-     * the zoom that label is written at: where the building's name is written first, it stays
-     * until then (`max_zoom`), so the building is never left unnamed in between.
+     * sorting largest buildings first, and giving way to nearby same-named point labels only
+     * within their zoom ranges. A building can need several ranges on the same overzoomed tile.
      */
     fun buildingNamesLayer(
         buildingNames: MvtLayer?,
@@ -142,7 +141,10 @@ object OpenHikesAddressLabelComposer {
             )
         }.orEmpty()
         return candidates.takeIf { it.isNotEmpty() }?.let { sorted ->
-            MvtLayer(OUTPUT_BUILDING_NAMES, targetExtent, sorted.mapIndexed(::toBuildingNameFeature))
+            val features = sorted.flatMapIndexed { index, candidate ->
+                candidate.zooms.map { toBuildingNameFeature(index, candidate, it) }
+            }
+            MvtLayer(OUTPUT_BUILDING_NAMES, targetExtent, features)
         }
     }
 
@@ -154,7 +156,7 @@ object OpenHikesAddressLabelComposer {
         targetTile: TileAddress?,
         existingNamesByText: Map<String, List<NamedPoint>>
     ): List<BuildingNameCandidate> {
-        val reachUnits = DEDUP_REACH_STYLE_PX * (targetExtent / MAP_TILE_DP)
+        val reachUnits = DEDUP_REACH_DP * (targetExtent / MAP_TILE_DP)
         val candidates = buildingNames.features.flatMap { feature ->
             candidatesForFeature(
                 feature = feature,
@@ -198,44 +200,45 @@ object OpenHikesAddressLabelComposer {
         return decodePoints(feature.geometry).mapNotNull { (rx, ry) ->
             val (x, y) = projectPoint(rx, ry, sourceExtent, targetExtent, extrasTile, targetTile)
                 ?: return@mapNotNull null
-            val inBounds = x in 0 until targetExtent && y in 0 until targetExtent
-            val replacedFrom = existingPoints
-                .filter { hypot((it.x - x).toDouble(), (it.y - y).toDouble()) <= reachUnits }
-                .minOfOrNull { it.minZoom }
-                ?: OpenHikesLabelCategory.NO_LAST_ZOOM
-            if (inBounds && replacedFrom > minZoom) {
-                BuildingNameCandidate(
-                    name = name,
-                    minZoom = minZoom,
-                    maxZoom = replacedFrom,
-                    area = areaScore,
-                    x = x,
-                    y = y
-                )
-            } else {
-                null
-            }
+            if (x !in 0 until targetExtent || y !in 0 until targetExtent) return@mapNotNull null
+            val nearby = existingPoints.filter { hypot((it.x - x).toDouble(), (it.y - y).toDouble()) <= reachUnits }
+            val zooms = uncoveredZooms(minZoom, nearby)
+            zooms.takeIf { it.isNotEmpty() }?.let { BuildingNameCandidate(name, it, areaScore, x, y) }
         }
     }
 
-    private fun toBuildingNameFeature(index: Int, candidate: BuildingNameCandidate): MvtFeature = MvtFeature(
-        type = MvtGeometryType.POINT,
-        properties = mapOf(
-            PROP_LABEL to MvtValue.Text(candidate.name),
-            PROP_MIN_ZOOM to MvtValue.IntNum(candidate.minZoom.toLong()),
-            PROP_MAX_ZOOM to MvtValue.IntNum(candidate.maxZoom.toLong()),
-            PROP_SORT to MvtValue.IntNum(index.toLong())
-        ),
-        geometry = encodePoint(candidate.x, candidate.y)
-    )
+    private fun uncoveredZooms(minZoom: Int, points: List<NamedPoint>): List<IntRange> = buildList {
+        var start = minZoom
+        for (point in points.sortedBy { it.minZoom }) {
+            if (start < point.minZoom) add(start until point.minZoom)
+            start = maxOf(start, point.maxZoom)
+        }
+        if (start < OpenHikesLabelCategory.NO_LAST_ZOOM) add(start until OpenHikesLabelCategory.NO_LAST_ZOOM)
+    }
 
-    /** A point label already written in the tile, and the first zoom it is written at. */
-    data class NamedPoint(val x: Int, val y: Int, val minZoom: Int)
+    private fun toBuildingNameFeature(index: Int, candidate: BuildingNameCandidate, zooms: IntRange): MvtFeature =
+        MvtFeature(
+            type = MvtGeometryType.POINT,
+            properties = mapOf(
+                PROP_LABEL to MvtValue.Text(candidate.name),
+                PROP_MIN_ZOOM to MvtValue.IntNum(zooms.first.toLong()),
+                PROP_MAX_ZOOM to MvtValue.IntNum(zooms.last + 1L),
+                PROP_SORT to MvtValue.IntNum(index.toLong())
+            ),
+            geometry = encodePoint(candidate.x, candidate.y)
+        )
+
+    /** A point label on the same tile, visible at [minZoom] and hidden from [maxZoom]. */
+    data class NamedPoint(
+        val x: Int,
+        val y: Int,
+        val minZoom: Int,
+        val maxZoom: Int = OpenHikesLabelCategory.NO_LAST_ZOOM
+    )
 
     private data class BuildingNameCandidate(
         val name: String,
-        val minZoom: Int,
-        val maxZoom: Int,
+        val zooms: List<IntRange>,
         val area: Double,
         val x: Int,
         val y: Int
